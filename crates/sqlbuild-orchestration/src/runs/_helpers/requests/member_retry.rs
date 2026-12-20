@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
 use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
@@ -28,9 +27,16 @@ use crate::runs::models::{
     JobGroupContext, JobGroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin,
     RunRequest, RunStatus,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The member's next attempt, attempt N+1, which its dependents wait for, and the next attempts of the other members its failure blocked; it takes the place of a queued automatic retry and leaves the `[retry]` policy's count alone. Whether it was new.
 pub(crate) async fn member_retry_in(
@@ -43,7 +49,8 @@ pub(crate) async fn member_retry_in(
     let (transaction, group, plan) = loop {
         plans += 1;
         let read = begin(store, TransactionMode::Read).await?;
-        let (read, before) = group_version(read, request.job_group_run_id).await?;
+        let (read, before) =
+            group_version(read, (request.job_group_run_id, &request.job_key)).await?;
         let prepared = if !before.is_empty() {
             let (read, group) = load_group(read, request.job_group_run_id).await?;
             let plan = plan_retry(read, &group, request).await;
@@ -54,15 +61,30 @@ pub(crate) async fn member_retry_in(
         };
         let transaction = begin(store, TransactionMode::Write).await?;
         if let Some(writer) = transaction.writer() {
-            writer.step.get_or_init(|| crate::store::models::LeaseStep {
-                name: crate::store::constants::MEMBER_RETRY_OPERATION,
-                run_id: Some(request.run_id),
-            });
+            writer
+                .step
+                .get_or_init(|| dagnet_store::store::models::LeaseStep {
+                    name: crate::runs::constants::MEMBER_RETRY_OPERATION,
+                    run_id: Some(request.run_id),
+                });
             writer.group.get_or_init(|| request.job_group_run_id);
             writer.principal.get_or_init(|| credentials);
         }
-        let (transaction, current) = group_version(transaction, request.job_group_run_id).await?;
+        let (transaction, current) =
+            group_version(transaction, (request.job_group_run_id, &request.job_key)).await?;
         if current != before {
+            if let Some((group, _)) = prepared
+                && group.children.iter().any(|child| {
+                    child.request_json.run_id == request.run_id
+                        && child.request_json.job_key.as_ref() == Some(&request.job_key)
+                })
+                && before
+                    .iter()
+                    .map(|row| &row["run_id"])
+                    .eq(current.iter().map(|row| &row["run_id"]))
+            {
+                break (transaction, group, Err(ControlError::GroupChanged));
+            }
             if plans >= crate::runs::constants::MEMBER_RETRY_PLANS {
                 return Err(ControlError::GroupChanged);
             }
@@ -188,13 +210,16 @@ pub(crate) async fn member_retry_in(
     Ok((transaction, true))
 }
 
-/// Each attempt's event cursor changes with its lifecycle and node results. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
+/// What a retry of `job` plans from in `group`: every attempt's status, worker, node set and cancel, and the event cursor, which moves with each lifecycle change and node result, of every attempt except those of other members running on a worker. The plan reads such a member's nodes only once it ends, which changes its status, so its progress reports leave the version alone and a busy group can't refuse every retry. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
 async fn group_version(
     transaction: ControlTransaction,
-    group: Uuid,
-) -> Result<(ControlTransaction, Vec<crate::store::types::Row>), ControlError> {
-    query(transaction, "SELECT run_id, status, worker_instance, last_event_storage_id, node_set_storage_id, cancel_requested_at \
-        FROM sqb_runs WHERE (run_id=$1 AND kind='group') OR parent_run_id=$1 ORDER BY run_id", vec![Parameter::Id(group)]).await
+    (group, job): (Uuid, &str),
+) -> Result<(ControlTransaction, Vec<dagnet_store::store::types::Row>), ControlError> {
+    query(transaction, "SELECT run_id, status, worker_instance, \
+        CASE WHEN job_key IS DISTINCT FROM $2 AND worker_instance IS NOT NULL AND status IN ('launched', 'running', 'unresponsive') \
+        THEN NULL ELSE last_event_storage_id END AS last_event_storage_id, node_set_storage_id, cancel_requested_at \
+        FROM sqb_runs WHERE (run_id=$1 AND kind='group') OR parent_run_id=$1 ORDER BY run_id",
+        vec![Parameter::Id(group), Parameter::Text(job.to_owned())]).await
 }
 
 fn retry_source<'a>(
@@ -329,7 +354,7 @@ async fn resumed_attempts(
         "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES})"),
         vec![Parameter::Id(group_id)]).await?;
-    let mut unfinished: BTreeMap<Uuid, Vec<crate::store::types::Row>> = BTreeMap::new();
+    let mut unfinished: BTreeMap<Uuid, Vec<dagnet_store::store::types::Row>> = BTreeMap::new();
     for row in rows {
         let id = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;

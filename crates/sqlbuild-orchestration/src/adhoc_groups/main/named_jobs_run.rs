@@ -9,8 +9,8 @@ use crate::declarations::main::definitions::frozen_definitions::frozen_definitio
 use crate::declarations::models::{JobDefinition, JobGroupDefinition};
 use crate::runs::constants::ADHOC_GROUP_LABEL;
 use crate::runs::models::{RunKind, RunRequest};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// The run `together`, the authorized build of the `named` jobs frozen as `members`, launches: the run of the one job it names, frozen as the ad hoc build of it with the job's pools and narrowing; otherwise a group run of the jobs whose members run as the jobs' own runs, each frozen the same way, in the order and with the waits `named` gives.
 pub(crate) async fn named_jobs_run(

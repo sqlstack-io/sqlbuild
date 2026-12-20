@@ -1,6 +1,6 @@
 [targets.python]
 analyzer = "python"
-roots = ["src/sqlbuild"]
+roots = ["src/sqlbuild", "src/dagnet"]
 tests = ["tests"]
 tooling = ["scripts"]
 rule_modules = [
@@ -48,17 +48,17 @@ symbols = ["*"]
 reason = "Native code imports this module by path and reads its attributes by name."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.discovered_result_json"]
+modules = ["dagnet.python_nodes.main.discovered_result_json"]
 symbols = ["discovered_result_json"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_discover_definition"]
+modules = ["dagnet.python_nodes.main.read_discover_definition"]
 symbols = ["read_discover_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes._helpers.discovered_results"]
+modules = ["dagnet.python_nodes._helpers.discovered_results"]
 symbols = ["item_dependency_refs"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
@@ -224,7 +224,7 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.compiler.auditing.types"]
-symbols = ["AuditEvaluationMode", "AuditOutcome", "AuditSeverity", "ThresholdOperator"]
+symbols = ["AuditEvaluationMode", "AuditOutcome", "ThresholdOperator"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -328,37 +328,37 @@ symbols = ["BoundSentinel"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics._helpers.process_resources"]
+modules = ["dagnet.diagnostics._helpers.process_resources"]
 symbols = ["read_process_resources"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.constants"]
+modules = ["dagnet.diagnostics.constants"]
 symbols = ["SQL_PRIVATE_RECORD_MARKER"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.main.diagnostics_context"]
+modules = ["dagnet.diagnostics.main.diagnostics_context"]
 symbols = ["diagnostics_context"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.main.log_debug_event"]
+modules = ["dagnet.diagnostics.main.log_debug_event"]
 symbols = ["log_debug_event"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.main.log_sql"]
+modules = ["dagnet.diagnostics.main.log_sql"]
 symbols = ["log_sql"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.main.process_resource_reporting"]
+modules = ["dagnet.diagnostics.main.process_resource_reporting"]
 symbols = ["process_resource_reporting"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.models"]
+modules = ["dagnet.diagnostics.models"]
 symbols = ["ProcessResourceUsage"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
@@ -668,58 +668,58 @@ symbols = ["ReplayRequirementState"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.provider.exceptions"]
+modules = ["dagnet.provider.exceptions"]
 symbols = ["ProviderInputError"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.provider.main.session"]
+modules = ["dagnet.provider.main.session"]
 symbols = ["build_provider_session"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.constants"]
+modules = ["dagnet.python_nodes.constants"]
 symbols = ["RELATION_RENDERER"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_asset_definition"]
+modules = ["dagnet.python_nodes.main.read_asset_definition"]
 symbols = ["read_asset_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_audit_factory_definition"]
+modules = ["dagnet.python_nodes.main.read_audit_factory_definition"]
 symbols = ["read_audit_factory_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_check_definition"]
+modules = ["dagnet.python_nodes.main.read_check_definition"]
 symbols = ["read_check_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_factory_definition"]
+modules = ["dagnet.python_nodes.main.read_factory_definition"]
 symbols = ["read_factory_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_hook_definition"]
+modules = ["dagnet.python_nodes.main.read_hook_definition"]
 symbols = ["read_hook_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_loader_definition"]
+modules = ["dagnet.python_nodes.main.read_loader_definition"]
 symbols = ["read_loader_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.models"]
+modules = ["dagnet.python_nodes.models"]
 symbols = ["AuditCase", "NodeSetRef", "SqlResourceRef"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.types"]
-symbols = ["PythonCheckSeverity", "SqlResourceRefKind"]
+modules = ["dagnet.python_nodes.types"]
+symbols = ["AuditSeverity", "PythonCheckSeverity", "SqlResourceRefKind"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -733,22 +733,22 @@ symbols = ["custom_rule_payloads"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.classes.text_tee"]
+modules = ["dagnet.runtime.compute_logs.classes.text_tee"]
 symbols = ["TextComputeLogTee"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.exceptions"]
+modules = ["dagnet.runtime.compute_logs.exceptions"]
 symbols = ["CaptureAlreadyExistsError", "CaptureNotFoundError", "CaptureStateError", "ComputeLogMetadataError", "ComputeLogPathError", "InvalidCaptureIdError", "InvalidComputeLogCursorError", "InvalidComputeLogLimitError"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.models"]
+modules = ["dagnet.runtime.compute_logs.models"]
 symbols = ["CaptureByteCounts", "CaptureInventory", "CaptureInventoryItem", "CaptureMetadata", "ComputeLogReadChunk", "FinalCaptureMetadata", "PruneResult"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.types"]
+modules = ["dagnet.runtime.compute_logs.types"]
 symbols = ["ComputeLogStream"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
@@ -803,17 +803,17 @@ symbols = ["RunStatus"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.execution_limits.exceptions"]
+modules = ["dagnet.runtime.execution_limits.exceptions"]
 symbols = ["ExecutionDurationLimitError"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.execution_limits.main.execution_deadline_scope"]
+modules = ["dagnet.runtime.execution_limits.main.execution_deadline_scope"]
 symbols = ["execution_deadline_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended"]
+modules = ["dagnet.runtime.execution_limits.main.execution_deadlines_suspended"]
 symbols = ["execution_deadlines_suspended"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
@@ -823,72 +823,72 @@ symbols = ["audit_evidence_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.execution_limits.main.statement_activity"]
+modules = ["dagnet.runtime.execution_limits.main.statement_activity"]
 symbols = ["statement_activity"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.execution_limits.main.cancel_running_statements"]
+modules = ["dagnet.runtime.execution_limits.main.cancel_running_statements"]
 symbols = ["cancel_running_statements"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.execution_limits.models"]
+modules = ["dagnet.runtime.execution_limits.models"]
 symbols = ["RunItemTimeouts"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.classes.event_dispatcher"]
+modules = ["dagnet.runtime.observability.classes.event_dispatcher"]
 symbols = ["EventDispatcher"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.classes.operation_lifecycle"]
+modules = ["dagnet.runtime.observability.classes.operation_lifecycle"]
 symbols = ["OperationLifecycle"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.classes.statement_lifecycle"]
+modules = ["dagnet.runtime.observability.classes.statement_lifecycle"]
 symbols = ["StatementLifecycle"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.exceptions"]
+modules = ["dagnet.runtime.observability.exceptions"]
 symbols = ["ObservabilityValidationError"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.create_lifecycle_event"]
+modules = ["dagnet.runtime.observability.main.create_lifecycle_event"]
 symbols = ["create_lifecycle_event"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.current_execution_identity"]
+modules = ["dagnet.runtime.observability.main.current_execution_identity"]
 symbols = ["current_execution_identity"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.current_event_dispatcher"]
+modules = ["dagnet.runtime.observability.main.current_event_dispatcher"]
 symbols = ["current_event_dispatcher"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.diagnostic_log_to_json"]
+modules = ["dagnet.runtime.observability.main.diagnostic_log_to_json"]
 symbols = ["diagnostic_log_to_json"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.dispatcher_scope"]
+modules = ["dagnet.runtime.observability.main.dispatcher_scope"]
 symbols = ["dispatcher_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.invocation_external_context_scope"]
+modules = ["dagnet.runtime.observability.main.invocation_external_context_scope"]
 symbols = ["invocation_external_context_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.invocation_scope"]
+modules = ["dagnet.runtime.observability.main.invocation_scope"]
 symbols = ["invocation_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
@@ -903,42 +903,42 @@ symbols = ["LostRunStatements"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.lifecycle_event_from_json"]
+modules = ["dagnet.runtime.observability.main.lifecycle_event_from_json"]
 symbols = ["lifecycle_event_from_json"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.lifecycle_event_to_json"]
+modules = ["dagnet.runtime.observability.main.lifecycle_event_to_json"]
 symbols = ["lifecycle_event_to_json"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.run_scope"]
+modules = ["dagnet.runtime.observability.main.run_scope"]
 symbols = ["run_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.models"]
+modules = ["dagnet.runtime.observability.models"]
 symbols = ["DiagnosticLog", "LifecycleEvent", "OperationAttributes"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.exceptions"]
+modules = ["dagnet.runtime.output_capture.exceptions"]
 symbols = ["CommandOutputValidationError", "OutputCaptureInputError"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.main.configured_output_capture_scope"]
+modules = ["dagnet.runtime.output_capture.main.configured_output_capture_scope"]
 symbols = ["configured_output_capture_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.models"]
+modules = ["dagnet.runtime.output_capture.models"]
 symbols = ["BoundCommandOutputSink", "CommandOutputCaptureSummary", "CommandOutputRecord", "OutputCaptureContext"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.types"]
+modules = ["dagnet.runtime.output_capture.types"]
 symbols = ["CommandOutputStream", "OutputRecordPriority"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
@@ -1416,6 +1416,10 @@ paths = ["crates/dagnet-selector-syntax/src/selector/_helpers/json.rs", "crates/
 reason = "Each escapes a string for its own target: JSON for the web UI, a Python literal and a ClickHouse literal. The selector crate has no dependencies so it builds to WebAssembly, and cannot use sqlbuild-core's JSON emitter."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-planner/src/plan_output/_helpers/migrations.rs", "crates/sqlbuild-python-planner/src/plan_output/_helpers/plan_text.rs"]
+reason = "column, load_text and sink_text each read one plan record into its own text type field by field; the records share no fields, so only the field-read shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_metadata/main/location_reads/preview_state_parts.rs"]
 reason = "state_migration and state_old_name_view each move one mirrored record type into its own state type field by field; the two tables share only the state location fields."
 
@@ -1472,8 +1476,16 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_per
 reason = "Each person run read hands its own lookup (a check result's kept rows, a statement's SQL) to sensitive_run_read with the permission and audit action it needs (view.evidence and evidence.read, view.sql and sql.read); only the delegating call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/assign_builtin_role.rs", "crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/health/main/read_health_details.rs"]
+paths = ["crates/dagnet-auth/src/access/main/administrators/assign_builtin_role.rs", "crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/health/main/read_health_details.rs"]
 reason = "Each authorizes its own action through begin_authorized in the transaction mode its work needs, then does different work: assign a role, list role definitions, report health details. Only the authorize call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/dagnet-auth/src/access/main/administrators/assign_builtin_role.rs", "crates/dagnet-auth/src/access/main/administrators/change_administrator.rs"]
+reason = "Both start a write with begin_authorized. Role assignments always need role.assign. Administrator changes choose role.assign or user.manage and enforce final-administrator protection."
+
+[[dupes.allowlist]]
+paths = ["crates/dagnet-api/src/api/_helpers/administrators.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs"]
+reason = "The role holdings and health details routes share Axum extractors and a JSON response wrapper. Each calls its own authorized read and exposes a separate OpenAPI operation."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/scheduler/main/active_job_run.rs"]
@@ -1496,11 +1508,11 @@ paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/sr
 reason = "ExecutionPhase::value and NodeAction::as_str each name their own enum's stored strings, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs"]
+paths = ["crates/sqlbuild-host/src/models.rs", "crates/dagnet-api/src/api/models.rs"]
 reason = "ExecutionResourceKind::value and ApiErrorCode::as_str each name their own enum's variants, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-core/src/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs"]
+paths = ["crates/sqlbuild-core/src/models.rs", "crates/dagnet-api/src/api/models.rs"]
 reason = "SqlValueKind::as_str and ApiErrorCode::as_str each name their own enum's variants, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
 
 [[dupes.allowlist]]
@@ -1528,11 +1540,11 @@ paths = ["crates/sqlbuild-rules/src/custom_rule_cache/main/parse_custom_rule_cac
 reason = "Each reads its own cache format: the SQL rule cache checks its version and the build identity and returns findings by path, the custom-rule cache checks only its version, because its identities already include the build, and returns rules by code. Only the parse-and-filter shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/api/_helpers/resources/administrators.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/audit.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/changed_builds.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/location_work.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_checks.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_cost.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_location_work.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_maintenance.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_node_sql.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_reads.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_republish.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/service_accounts.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/warehouse_metadata.rs"]
+paths = ["crates/dagnet-api/src/api/_helpers/administrators.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/administrators.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/audit.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/changed_builds.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/location_work.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_checks.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_cost.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_location_work.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_maintenance.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_node_sql.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_reads.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_republish.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs", "crates/dagnet-api/src/api/_helpers/service_accounts.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/warehouse_metadata.rs"]
 reason = "Each function is one utoipa-annotated axum route: OpenAPI needs one annotated handler per operation, and each body only checks the caller's scope and calls one store operation. Scope checks and store work live in their shared owners."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/authorization/main/decisions/read_security_audit.rs", "crates/sqlbuild-orchestration/src/credentials/_helpers/active_session.rs", "crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/list_person_jobs.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_person_trigger_changes.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_person_triggers.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_triggers.rs", "crates/sqlbuild-orchestration/src/platform/main/work/read_location_work.rs", "crates/sqlbuild-orchestration/src/platform/main/health/read_person_location_health.rs", "crates/sqlbuild-orchestration/src/platform/main/health/location_health.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/current_snapshot_record.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_runs.rs", "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_person_ticks.rs", "crates/sqlbuild-orchestration/src/store/main/read_records.rs", "crates/sqlbuild-orchestration/src/platform/main/work/location_work.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_ticks.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/attempts.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/facts.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_sensor_events.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_documents.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_nodes.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_statements.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs", "crates/sqlbuild-orchestration/src/scheduler/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/failing_syncs.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/release_refusal.rs"]
+paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/authorization/main/decisions/read_security_audit.rs", "crates/dagnet-auth/src/credentials/_helpers/active_session.rs", "crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/list_person_jobs.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_person_trigger_changes.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_person_triggers.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_triggers.rs", "crates/sqlbuild-orchestration/src/platform/main/work/read_location_work.rs", "crates/sqlbuild-orchestration/src/platform/main/health/read_person_location_health.rs", "crates/sqlbuild-orchestration/src/platform/main/health/location_health.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/current_snapshot_record.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_runs.rs", "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_person_ticks.rs", "crates/dagnet-store/src/store/main/read_records.rs", "crates/sqlbuild-orchestration/src/platform/main/work/location_work.rs", "crates/dagnet-control/src/scheduler/main/list_ticks.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/attempts.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/facts.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_sensor_events.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_documents.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_nodes.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_statements.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs", "crates/dagnet-control/src/scheduler/main/ticks_in.rs", "crates/dagnet-control/src/scheduler/main/target_ticks_in.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/failing_syncs.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/release_refusal.rs"]
 reason = "Each is one control-store read with its own SQL and record type. Transactions, person authorization and decoding go through the shared begin_authorized, row_in_target, query_records, read_records and query_bodies helpers; what remains alike is the call shape."
 
 [[dupes.allowlist]]
@@ -1556,7 +1568,7 @@ paths = ["crates/sqlbuild-analysis/src/sql_test_attachment/_helpers/attachment_c
 reason = "Three crates that don't depend on each other each keep the first of every key of their own record type, in order; only the five-line seen-set filter is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/credentials/_helpers/locations.rs", "crates/sqlbuild-orchestration/src/credentials/main/identities/insert_principal.rs"]
+paths = ["crates/dagnet-auth/src/credentials/_helpers/locations.rs", "crates/dagnet-auth/src/credentials/main/identities/insert_principal.rs"]
 reason = "Locations and principals are separate identity tables with different columns and audit kinds, each created by its own operation."
 
 [[dupes.allowlist]]
@@ -1568,7 +1580,7 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/_helpers/cost_sele
 reason = "The period and the selection's cost rows come from the shared selection_costs_in_days; the selection read summarises them against the period before, the series read checks its group limit and builds one daily series per group. Only the forwarded store, planner, location and selector arguments are alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/scheduler/main/_next_cron_time.rs", "crates/sqlbuild-orchestration/src/scheduler/main/_previous_cron_time.rs"]
+paths = ["crates/dagnet-control/src/scheduler/main/_next_cron_time.rs", "crates/dagnet-control/src/scheduler/main/_previous_cron_time.rs"]
 reason = "Forward and backward cron searches differ in search start, inclusivity and stop condition; the fold and gap rules they share live in calendar.rs."
 
 [[dupes.allowlist]]
@@ -1580,7 +1592,7 @@ paths = ["crates/sqlbuild-analysis/src/type_system/models.rs", "crates/sqlbuild-
 reason = "Enum-to-string match tables: each lists its own variants and the wire or table names they pin."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-analysis/src/semantic_validation/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs", "crates/sqlbuild-orchestration/src/credentials/models.rs"]
+paths = ["crates/sqlbuild-analysis/src/semantic_validation/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs", "crates/dagnet-auth/src/credentials/models.rs"]
 reason = "Hand-written Debug implementations that each choose which of their own fields to show, so secrets and large catalogs stay out of logs."
 
 [[dupes.allowlist]]
@@ -1677,7 +1689,7 @@ reason = "This callback preserves signal.signal's required positional handler pr
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
-path = "src/sqlbuild/runtime/user_code/classes/user_code_finder.py"
+path = "src/dagnet/runtime/user_code/classes/user_code_finder.py"
 symbols = ["UserCodeFinder.find_spec"]
 reason = "importlib calls meta-path finders positionally as find_spec(fullname, path, target)."
 
@@ -1722,7 +1734,7 @@ symbols = ["asset"]
 reason = "@asset's keywords are its public authoring API; for_each is the eleventh, and grouping them would change every project."
 [[targets.python.rule_exceptions]]
 rule = "FFS010"
-path = "src/sqlbuild/python_nodes/main/apply_asset.py"
+path = "src/dagnet/python_nodes/main/apply_asset.py"
 symbols = ["apply_asset"]
 reason = "apply_asset takes @asset's public keywords one for one, so both signatures stay readable side by side."
 [[targets.python.rule_exceptions]]
@@ -1738,7 +1750,7 @@ reason = "Bare @hook is evaluated by Python as hook(function), requiring positio
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
-path = "src/sqlbuild/python_nodes/_helpers/loader_authoring.py"
+path = "src/dagnet/python_nodes/_helpers/loader_authoring.py"
 symbols = ["loader"]
 reason = "Bare @loader is evaluated by Python as loader(function), requiring positional function calling."
 
@@ -1778,6 +1790,136 @@ reason = "These imports provide the documented sqlbuild.rules package-root autho
 rule = "FFR307"
 path = "src/sqlbuild/_native_host.py"
 reason = "The native host boundary: the one module native code imports by path, naming every staying-Python entry point native code may call."
+
+[[targets.python.rule_exceptions]]
+rule = "FFL106"
+path = "src/dagnet/engine/types.py"
+reason = "SubworkItem and SubworkOutcome bound DagEngine.run_subwork's type parameters, which the reachability analysis does not follow."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/dagnet/_native.py"
+reason = "Dagnet's one native module: it names the functions dagnet calls from the extension the wheel ships, the only file XSB085 lets import sqlbuild."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/compute_logs.py"
+reason = "Documented public sqlbuild.compute_logs facade over the dagnet runtime that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/event_sinks.py"
+reason = "Documented public sqlbuild.event_sinks facade over the dagnet runtime that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/event_sinks.py"
+reason = "Documented public sqlbuild.event_sinks facade over the dagnet runtime that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/observability.py"
+reason = "Documented public sqlbuild.observability facade over the dagnet runtime that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/observability.py"
+reason = "Documented public sqlbuild.observability facade over the dagnet runtime that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/assets.py"
+reason = "Documented public sqlbuild.assets facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/audits.py"
+reason = "Documented public sqlbuild.audits facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/audits.py"
+reason = "Documented public sqlbuild.audits facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/orchestration.py"
+reason = "Documented public sqlbuild.orchestration facade over the dagnet declaration records that implement it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/orchestration.py"
+reason = "Documented public sqlbuild.orchestration facade over the dagnet declaration records that implement it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR309"
+path = "src/dagnet/orchestration_declarations/__init__.py"
+reason = "Native bindings own declaration validation, snapshot compilation and sensor evaluation; this package only declares the calendar, sensor and event records they read."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/checks.py"
+reason = "Documented public sqlbuild.checks facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/discovery.py"
+reason = "Documented public sqlbuild.discovery facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/factories.py"
+reason = "Documented public sqlbuild.factories facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/functions.py"
+reason = "Documented public sqlbuild.functions facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/functions.py"
+reason = "Documented public sqlbuild.functions facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/hooks.py"
+reason = "Documented public sqlbuild.hooks facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/loaders.py"
+reason = "Documented public sqlbuild.loaders facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/loaders.py"
+reason = "Documented public sqlbuild.loaders facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/providers.py"
+reason = "Documented public sqlbuild.providers facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/providers.py"
+reason = "Documented public sqlbuild.providers facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/refs.py"
+reason = "Documented public sqlbuild.refs facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/retries.py"
+reason = "Documented public sqlbuild.retries facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/retries.py"
+reason = "Documented public sqlbuild.retries facade over the dagnet SDK that implements it, so user imports stay unchanged."
 
 [[targets.python.rule_exceptions]]
 rule = "FFR307"
@@ -1851,12 +1993,12 @@ reason = "The Compose outage helpers poll a real server, location and webhook re
 
 [[targets.python.rule_exceptions]]
 rule = "FFT104"
-path = "tests/unit/src/sqlbuild/python_nodes/helpers.py"
+path = "tests/unit/src/dagnet/python_nodes/helpers.py"
 reason = "node_module_files rewrites an inline node module into one kind-named file per declaration by walking its syntax tree, which needs branches by node kind; the tests that call it remain branch-free."
 
 [[targets.python.rule_exceptions]]
 rule = "FFT106"
-path = "tests/unit/src/sqlbuild/python_nodes/helpers.py"
+path = "tests/unit/src/dagnet/python_nodes/helpers.py"
 reason = "node_module_files collects names across the declarations of an inline module with nested comprehensions over its syntax tree; the tests that call it remain branch-free."
 
 [targets.rust]
@@ -1904,7 +2046,7 @@ thresholds = { max_helpers_container_buckets = 92 }
 reason = "The bindings helpers container is above the bucket limit; this caps it at its current bucket count until cohesive groups move into their own modules or crates. Lower the cap as buckets move out."
 
 [targets.rust.rule_options.XSB076]
-schema_paths = ["crates/sqlbuild-orchestration/src/store"]
+schema_paths = ["crates/sqlbuild-orchestration/src/store_migrations"]
 allowed = [
     "sqb_locations.created_by=Audit history read through audit exports: who created the location.",
     "sqb_password_credentials.changed_at=Audit history read through audit exports: when a password last changed.",
@@ -1960,7 +2102,6 @@ allowed_paths = [
 liveness_paths = [
     "crates/sqlbuild-orchestration/src/worker/main/start_worker.rs=The worker must report startup over its bound client, never through the control writer.",
     "crates/sqlbuild-orchestration/src/scheduler/_helpers/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
-    "crates/sqlbuild-orchestration/src/scheduler/main/renew_lease.rs=Only the dedicated renewal operation may extend leadership.",
     "crates/sqlbuild-orchestration/src/runs/main/execution/heartbeat_run.rs=An ordinary heartbeat must not wait for the control writer.",
     "crates/sqlbuild-orchestration/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
 ]
@@ -2009,9 +2150,9 @@ exceptions = [
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
-path = "crates/sqlbuild-orchestration/src/credentials/models.rs"
-symbols = ["IssuedServiceKey", "NewServiceKey"]
-reason = "They implement Debug manually so a debug print never shows the service account key they carry; other models derive it."
+path = "crates/dagnet-auth/src/credentials/models.rs"
+symbols = ["ServiceKey"]
+reason = "It implements Debug manually so a debug print never shows the service account key it holds; other models derive it."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
@@ -2196,7 +2337,7 @@ reason = "CompactAnalysisJob holds a prepared analysis closure, which cannot imp
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
-path = "crates/sqlbuild-orchestration/src/credentials/models.rs"
+path = "crates/dagnet-auth/src/credentials/models.rs"
 symbols = ["IssuedToken", "IssuedSession", "StartedLogin"]
 reason = "Issued credentials and handoffs implement Debug manually to redact bearer, CSRF and approval secrets; deriving Debug would expose them."
 
@@ -2214,7 +2355,7 @@ reason = "Person credential and handoff models implement Debug manually to redac
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/plain_http.rs"
+path = "crates/dagnet-api/src/api/_helpers/plain_http.rs"
 symbols = ["warn_plain_http"]
 reason = "Locations, workers and remote publication share this client; it warns once per process on stderr, before any request, when a bearer token would travel over plain HTTP to a non-loopback host."
 
@@ -2232,15 +2373,9 @@ reason = "A queued run whose stored record the scheduler can't read is failed, o
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/scheduler/main/check_lease.rs"
-symbols = ["check_lease"]
-reason = "A scheduler step that still holds its lease but has under ten seconds of it left succeeds, so its caller has nothing to return; the server log is where an operator sees which step and run came close to being fenced and how much lease was left, before a fence happens. It logs the step name, run ID and milliseconds only."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/scheduler/models.rs"
-symbols = ["SchedulerLease::log"]
-reason = "A lease renewal still waiting near the lease's end, and a lease lost at a renewal or step check, happen inside the scheduler's own loop, which has no caller to tell; the server log is where operators see what the renewal waited on and how late it came, before and when the scheduler is fenced. It logs the step name, run ID, holding route and milliseconds only."
+path = "crates/sqlbuild-orchestration/src/health/main/log_server_line.rs"
+symbols = ["log_server_line"]
+reason = "It writes SQLBuild's server log, for events with no caller left to tell: a request that reached the slow-request limit, already answered or abandoned, and a scheduler lease renewal waiting near the lease's end, a step close to it or a lease lost, inside the scheduler's own loop. Operators read there which route was slow and where its time went, and what a renewal waited on and how late it came. Callers log route templates or paths without query strings, step names, run IDs and milliseconds, never a secret or SQL."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
@@ -2250,25 +2385,25 @@ reason = "A queued row whose run ID can't be read can't be failed, so it stays q
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/writer_summaries.rs"
+path = "crates/dagnet-store/src/writer_summary/main/writer_summaries.rs"
 symbols = ["writer_summaries"]
 reason = "The writer summary runs as one of the server's roles with no caller to return to; the server log is where operators reconstruct a minute in which control database writers queued, by operation, after the fact. It logs route templates, counts and milliseconds only."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs"
-symbols = ["relay"]
+path = "crates/dagnet-store/src/store/main/relay_changes.rs"
+symbols = ["relay_changes"]
 reason = "The change relay runs as one of the server's roles with no caller to return to: it never ends the server, so the server log is where operators see that pages are refetching because the listen session went silent or could not listen again."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/store/_helpers/postgres_pool.rs"
+path = "crates/dagnet-store/src/store/_helpers/postgres_pool.rs"
 symbols = ["refreshed_url"]
 reason = "A rejected control database login is re-read from the URL file inside whichever request or role met it, which has no caller to tell beyond its own error; the server log is where operators see that a rotated URL was picked up, or why the file couldn't be used. It names the file, never the URL or its password."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/log_cause.rs"
+path = "crates/dagnet-store/src/causes/main/log_cause.rs"
 symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."
 
@@ -2280,19 +2415,19 @@ reason = "A request the server refuses as invalid or conflicting gets its reason
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
+path = "crates/dagnet-store/src/causes/main/log_read_timeout.rs"
 symbols = ["log_read_timeout"]
 reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/log_statement_timeout.rs"
+path = "crates/dagnet-store/src/causes/main/log_statement_timeout.rs"
 symbols = ["log_statement_timeout"]
 reason = "Background work the control database stopped at its statement limit is retried rather than failing the server, and health stays as it was until the streak lasts; the server log is where operators see each stop and when the work runs again. It logs the work's name and durations, never SQL."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/_helpers/writer_summary.rs"
+path = "crates/dagnet-store/src/writer_summary/main/log_long_writer_hold.rs"
 symbols = ["log_long_writer_hold"]
 reason = "A writer that held the control database's writer lock long has already committed or let go when its turn ends, and every writer queued behind it waited; the server log is where operators see which route or background work held it and for how long. It logs the route template, never a path, query or SQL."
 
@@ -2301,12 +2436,6 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/snapshots/main/cache/snapshot_cache_summaries.rs"
 symbols = ["snapshot_cache_summaries"]
 reason = "The server log is where operators see whether the decoded-snapshot cache is big enough: its hits, misses, evictions, held size and decode-budget wait over the last few minutes, logged only when pages read snapshots. It has no caller to return them to, and it logs counts only, never a snapshot, path or SQL."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/_log_slow_request.rs"
-symbols = ["log_slow_request"]
-reason = "A request that reaches the server's slow-request limit has been answered or abandoned by then; the server log is where operators see which route was slow, for whom, and whether snapshot decodes or control store statements took the time. It logs the path without its query string, so no secret or SQL reaches the log."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
@@ -2462,6 +2591,16 @@ reason = "The workspace allows unsafe code only in dagnet-process, for the platf
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
+path = "crates/dagnet-process/src/cpu_time/main/process_cpu_time.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; Windows reports a process's CPU time only through GetProcessTimes, which control-store tests read to tell waiting from working, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/cpu_time/main/process_cpu_time.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; Windows reports a process's CPU time only through GetProcessTimes, which control-store tests read to tell waiting from working, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH013"
 path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
 reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
@@ -2490,10 +2629,17 @@ crate_names = [
     "dagnet-core",
     "dagnet-discovery",
     "dagnet-cursor",
+    "dagnet-engine",
     "dagnet-history",
     "dagnet-planner",
+    "dagnet-cli",
     "dagnet-process",
+    "dagnet-auth",
+    "dagnet-control",
+    "dagnet-api",
+    "dagnet-worker",
     "dagnet-selector-syntax",
+    "dagnet-store",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
     "sqlbuild-build-features",
@@ -3482,7 +3628,7 @@ pending_budgets = [
     "crates/sqlbuild-python-project/src/compiled_views/models.rs=34",
     "crates/sqlbuild-python-project/src/fingerprints/_helpers/storage_io.rs=12",
     "crates/sqlbuild-python-project/src/graph/_helpers/python_nodes/python_node_graph.rs=4",
-    "crates/sqlbuild-python-project/src/graph/models.rs=10",
+    "crates/sqlbuild-python-project/src/graph/models.rs=9",
     "crates/sqlbuild-python-project/src/lineage/_helpers/lineage_facts.rs=2",
     "crates/sqlbuild-python-project/src/planner_identity/_helpers/graph.rs=1",
     "crates/sqlbuild-python-project/src/planner_scope/models.rs=3",
@@ -3683,7 +3829,7 @@ reason = "The overrides keep queue.Queue.put's and get's positional protocol, wh
 
 [[targets.python.rule_exceptions]]
 rule = "FFS201"
-path = "src/sqlbuild/orchestration_declarations/models/sensor_context.py"
+path = "src/dagnet/orchestration_declarations/models/sensor_context.py"
 reason = "Only SensorContext lives here: invocation-local ctx.cursor assignment proposes progress, committed solely by native fenced completion. The package regression guards this declaration-only scope; class-symbol exceptions are unsupported."
 
 [[dupes.allowlist]]
@@ -3731,7 +3877,7 @@ paths = ["crates/sqlbuild-python-base/src/presentation_text/_helpers/getters.rs"
 reason = "Direct `#[getter]` readers of each module's own pyclass; each matches its own class and field names."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-analysis/src/semantic_validation/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs", "crates/sqlbuild-orchestration/src/credentials/models.rs", "crates/sqlbuild-python-base/src/native_host/models.rs"]
+paths = ["crates/sqlbuild-analysis/src/semantic_validation/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs", "crates/dagnet-auth/src/credentials/models.rs", "crates/sqlbuild-python-base/src/native_host/models.rs"]
 reason = "Hand-written Debug implementations that each choose which of their own fields to show, so secrets, caches and large catalogs stay out of logs."
 
 [[dupes.allowlist]]
@@ -4339,7 +4485,7 @@ paths = ["crates/sqlbuild-analysis/src/sql_tree/_helpers/source_map.rs"]
 reason = "source_start and source_end apply opposite boundary rules: a start inside a rewrite maps to the start of the replaced text, while an exclusive end inside or closing one maps to its end, and an end at a removal maps to where the removed text began. Only the partition-and-shift shape is alike."
 
 [[dupes.allowlist]]
-paths = ["src/sqlbuild/python_nodes/main/_apply_loader.py", "src/sqlbuild/python_nodes/main/apply_asset.py", "src/sqlbuild/python_nodes/main/apply_check.py", "src/sqlbuild/python_nodes/main/apply_hook.py", "src/sqlbuild/python_nodes/main/apply_task.py", "src/sqlbuild/assets.py", "src/sqlbuild/python_nodes/_helpers/loader_authoring.py"]
+paths = ["src/dagnet/python_nodes/main/_apply_loader.py", "src/dagnet/python_nodes/main/apply_asset.py", "src/dagnet/python_nodes/main/apply_check.py", "src/dagnet/python_nodes/main/apply_hook.py", "src/dagnet/python_nodes/main/apply_task.py", "src/sqlbuild/assets.py", "src/dagnet/python_nodes/_helpers/loader_authoring.py"]
 reason = "Each is one public Python node decorator with its own keyword arguments and definition record. Dependency normalisation and description resolution go through the shared normalize_python_node_dependencies and resolve_description; only the decorate-and-attach shape is alike."
 
 [[dupes.allowlist]]
@@ -4347,7 +4493,7 @@ paths = ["crates/sqlbuild-python-compile/src/rules/_helpers/configuration/catalo
 reason = "Each reads a two-field key from a different record type (a SqlResourceRef's kind value, a CompiledObjectKey's resource type, a rule catalogue or graph row); only the read-two-fields shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/credentials/main/locations/location_named.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/location_reads/read_development_location.rs"]
+paths = ["crates/dagnet-auth/src/credentials/main/locations/location_named.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/location_reads/read_development_location.rs"]
 reason = "One reads the active location with a name, the other the development location of a target whose project path matches; each is one control-store read with its own SQL and filter, and only the read-then-decode-the-identity shape is alike."
 
 [[dupes.allowlist]]
@@ -4372,7 +4518,7 @@ reason = "Each method writes one discovery feature's own fixture files for the c
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
-path = "crates/sqlbuild-orchestration/src/store/_helpers/copy_count.rs"
+path = "crates/sqlbuild-orchestration/src/snapshots/_helpers/whole_snapshot.rs"
 symbols = ["count_copy"]
 reason = "Test-only (cfg(test)): the republish load test counts the whole-snapshot copies the API server makes while it serves readers, and the server's request tasks have no handle to the test and inherit no task-local; the measurement runs alone in its own process, so the process-wide count is the test's own."
 

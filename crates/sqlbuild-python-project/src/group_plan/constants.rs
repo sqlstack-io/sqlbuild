@@ -12,3 +12,5 @@ pub(crate) const PROJECT_SHAPE_BUILDS: &str = "project_shape_builds";
 pub(crate) const SCOPE_GRAPH_BUILDS: &str = "scope_graph_builds";
 /// Times a project's execution order and downstream edges were built for planner scopes.
 pub(crate) const SCOPE_ORDER_BUILDS: &str = "scope_order_builds";
+/// Times a native node pair was converted to a `CompiledObjectKey`, which a group plan's members share.
+pub(crate) const OBJECT_KEY_BUILDS: &str = "object_key_builds";

@@ -5,7 +5,7 @@ use crate::sensors::constants::SOURCE_NODE_KIND;
 use crate::sensors::main::sensor_setting_error::sensor_setting_error;
 use crate::sensors::models::{SensorCondition, SensorDefinition};
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) fn validate_sensors(
     definitions: &Definitions,

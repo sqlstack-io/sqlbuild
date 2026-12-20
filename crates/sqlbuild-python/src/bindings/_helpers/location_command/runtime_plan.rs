@@ -24,11 +24,14 @@ use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
 };
-use crate::bindings::_helpers::location_command::types::{HeldProject, PlannedProject};
+use crate::bindings::_helpers::location_command::snapshot::compiled_upstream;
+use crate::bindings::_helpers::location_command::types::{
+    HeldProject, PlanUpstream, PlannedProject,
+};
 use crate::bindings::_helpers::plan_command::plan::PlanProject;
 use crate::bindings::_helpers::plan_command::plan::location_plan;
+use dagnet_cli::dispatch::models::Dispatch;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
-use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_python_base::native_host::models::AfterPause;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
@@ -45,6 +48,7 @@ use sqlbuild_python_planner::planner_phases::models::{PlanStepListener, PlanStop
 use sqlbuild_python_project::group_plan::main::within_group_plan::within_group_plan;
 use sqlbuild_python_project::job_settings::main::pinned_plan::pinned_plan;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
+use sqlbuild_python_project::job_settings::models::FrozenSelection;
 
 /// The synced state the runtime plans previews from, and the mirror version it was read at.
 struct HeldState {
@@ -88,15 +92,18 @@ fn requested_state(
 /// A plan or, when `group`, a group plan's reply, planned from the project [`plan_project`] gives it; a request that project can't serve fails, a group's with no member planned and the failure each member reports.
 pub(super) fn plan_reply<'py>(
     py: Python<'py>,
-    (held, planned): (Option<&HeldProject<'py>>, &mut PlannedProject<'py>),
+    (held, planned, upstream): (
+        Option<&HeldProject<'py>>,
+        &mut PlannedProject<'py>,
+        &mut PlanUpstream,
+    ),
     request: &Value,
     group: bool,
 ) -> PyResult<Value> {
     match plan_project(py, (held, planned), request) {
-        Ok(project) if group => runtime_group_plan(py, project, request),
-        Ok(project) => {
-            AfterPause::ResumeAndCollect.paused(py, || runtime_plan(py, project, request))?
-        }
+        Ok(project) if group => runtime_group_plan(py, (project, upstream), request),
+        Ok(project) => AfterPause::ResumeAndCollect
+            .paused(py, || runtime_plan(py, (project, upstream), request))?,
         Err(error) if error.is_instance_of::<PyException>(py) => {
             let failure = failure(py, &error)?;
             let message: &str = failure["message"].as_str().unwrap_or_default();
@@ -146,7 +153,7 @@ fn plan_project<'a, 'py>(
 /// One plan request's reply: `sqb plan`'s exit code and JSON output, or for a clone or janitor the plan of what it would do, or why it failed; a group member's plan counts the request's `upstream` nodes as built. A `plan_progress` line names each step as it starts.
 fn runtime_plan<'py>(
     py: Python<'py>,
-    held: Option<&HeldProject<'py>>,
+    (held, upstream): (Option<&HeldProject<'py>>, &mut PlanUpstream),
     request: &Value,
 ) -> PyResult<Value> {
     let _steps = PlanStepListener::enter(report_step);
@@ -161,7 +168,7 @@ fn runtime_plan<'py>(
     };
     let planned = match previews {
         RunCommand::Clone | RunCommand::Janitor => previewed(py, (&argv, &select), previews),
-        _ => build_plan(py, held, request, (argv, &select)),
+        _ => build_plan(py, (held, upstream), request, (argv, &select)),
     };
     Ok(match planned {
         Ok((exit_code, Some(output))) => json!({"exit_code": exit_code, "output": output}),
@@ -218,10 +225,34 @@ fn previewed(
     Ok((0, Some(document.to_string())))
 }
 
+/// The excludes a worker's build of the request's frozen `selection` takes, from its project's upstream keys, which `upstream` keeps for the request's generation; none without a project or a generation to plan.
+fn plan_excludes(
+    (held, upstream): (Option<&HeldProject<'_>>, &mut PlanUpstream),
+    request: &Value,
+) -> PyResult<Vec<String>> {
+    let (Some((discovered, compiled)), Some(generation)) = (held, request["generation"].as_i64())
+    else {
+        return Ok(Vec::new());
+    };
+    let selection: BTreeSet<String> = match request.get("selection") {
+        Some(selection) => serde_json::from_value(selection.clone())
+            .map_err(|error| PyValueError::new_err(error.to_string()))?,
+        None => return Ok(Vec::new()),
+    };
+    if upstream
+        .as_ref()
+        .is_none_or(|(planned, _)| *planned != generation)
+    {
+        *upstream = Some((generation, compiled_upstream(compiled, discovered)?));
+    }
+    let keys = upstream.as_ref().map(|(_, keys)| keys);
+    Ok(keys.map_or_else(Vec::new, |keys| FrozenSelection::excludes(&selection, keys)))
+}
+
 /// `sqb plan` of a build from the request's synced state; a group member's plan counts the request's `upstream` nodes as built.
 fn build_plan<'py>(
     py: Python<'py>,
-    held: Option<&HeldProject<'py>>,
+    (held, plan_upstream): (Option<&HeldProject<'py>>, &mut PlanUpstream),
     request: &Value,
     (mut argv, select): (Vec<String>, &[String]),
 ) -> PyResult<(i32, Option<String>)> {
@@ -233,6 +264,9 @@ fn build_plan<'py>(
         None => BTreeSet::new(),
     };
     argv.extend(pinned.flags.clone());
+    for exclude in plan_excludes((held, plan_upstream), request)? {
+        argv.extend(["--exclude".to_owned(), exclude]);
+    }
     let planned = || -> PyResult<(i32, Option<String>)> {
         let args = parsed_args(py, (&argv, select))?;
         let project = match held {
@@ -250,13 +284,14 @@ fn build_plan<'py>(
 /// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once, its members' source freshness checks logged as one line. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan. A group asked to stop plans no further member and replies with the members it planned, which its caller counts as no plan for any member.
 fn runtime_group_plan<'py>(
     py: Python<'py>,
-    held: Option<&HeldProject<'py>>,
+    (held, upstream): (Option<&HeldProject<'py>>, &mut PlanUpstream),
     request: &Value,
 ) -> PyResult<Value> {
     let members: &[Value] = request["members"].as_array().map_or(&[], Vec::as_slice);
     let shared = [
         "copy",
         "version",
+        "generation",
         "consumption",
         "project_dir",
         "target",
@@ -279,7 +314,7 @@ fn runtime_group_plan<'py>(
             for key in shared {
                 planned[key] = request[key].clone();
             }
-            replies.push(match runtime_plan(py, held, &planned) {
+            replies.push(match runtime_plan(py, (held, upstream), &planned) {
                 Ok(reply) => reply,
                 Err(error) => {
                     write_stderr(py, &format!("Location plan failed: {error}\n"))?;

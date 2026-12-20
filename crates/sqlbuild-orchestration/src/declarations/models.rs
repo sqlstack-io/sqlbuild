@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::runs::models::{RunCommand, RunWork};
-use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::sensors::models::{SensorDefinition, SensorResume};
-use crate::store::errors::ControlError;
+use crate::snapshots::constants::UNREADABLE_WORDING;
+use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
+use dagnet_control::scheduler::models::Schedule;
+use dagnet_store::store::errors::ControlError;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -511,19 +513,6 @@ pub enum DependencyFailure {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Schedule {
-    Cron {
-        expression: String,
-        timezone: String,
-    },
-    Calendar {
-        times: BTreeSet<DateTime<Utc>>,
-        refresh_at: DateTime<Utc>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TriggerDefinition {
     pub description: String,
@@ -547,6 +536,23 @@ pub struct Definitions {
     pub triggers: BTreeMap<String, TriggerDefinition>,
     pub sensors: BTreeMap<String, SensorDefinition>,
     pub roles: Option<serde_json::Value>,
+}
+
+impl Definitions {
+    /// A malformed declaration fails just the work pinned to that snapshot.
+    pub(crate) fn frozen(
+        snapshot_id: Uuid,
+        documents: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<Self, ControlError> {
+        crate::declarations::_helpers::documents::decode_definitions(documents).map_err(|detail| {
+            ControlError::UnreadableSnapshot {
+                snapshot_id,
+                run_id: None,
+                detail,
+                wording: UNREADABLE_WORDING,
+            }
+        })
+    }
 }
 
 /// Legacy schedule documents retain their stored shape; sensors add a distinct condition shape.
@@ -671,7 +677,7 @@ pub struct PersonTriggerRecord {
     #[serde(flatten)]
     pub trigger: TriggerRecord,
     /// A schedule's newest tick.
-    pub latest_tick: Option<crate::scheduler::models::TickRecord>,
+    pub latest_tick: Option<dagnet_control::scheduler::models::TickRecord>,
     /// A sensor's newest tick, as its own history lists it first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_sensor_tick: Option<crate::sensors::models::PersonSensorEvaluation>,
@@ -932,6 +938,7 @@ impl FrozenDefinitions {
                 snapshot_id,
                 run_id: None,
                 detail: "its declarations were not read".into(),
+                wording: UNREADABLE_WORDING,
             })
         })
     }

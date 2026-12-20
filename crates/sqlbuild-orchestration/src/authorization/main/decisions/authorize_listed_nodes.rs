@@ -4,11 +4,13 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Authorize the person to list `(location_id, target)`, and return the current snapshot's nodes the decision covered.
 pub(crate) async fn authorize_listed_nodes(

@@ -6,16 +6,13 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::tests::warehouse_history_helpers::seed_target;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::_helpers::statement_count::{LONGEST_HOLD, STATEMENTS, TRANSACTIONS};
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store};
-use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
 use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
@@ -29,6 +26,11 @@ use crate::warehouse_metadata::models::{
 use crate::warehouse_metadata::tests::test_types::{
     IngestPage, IngestPageCostTestCase, PageCost, ReconcileOutcome,
 };
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::testing::{LONGEST_HOLD, STATEMENTS, TRANSACTIONS};
 
 /// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
@@ -88,7 +90,7 @@ pub(crate) async fn redelivered_fingerprints(
 ) -> Option<(Vec<String>, bool, bool)> {
     let fixture = open_test_store(backend).await?;
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let page: Vec<Value> = fingerprint_records(records);
@@ -162,7 +164,7 @@ pub(crate) async fn interrupted_fingerprints(
 ) -> Option<(usize, bool, bool)> {
     let fixture = open_test_store(backend).await?;
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let page: Vec<Value> = fingerprint_records(records);

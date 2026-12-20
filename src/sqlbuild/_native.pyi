@@ -14,6 +14,36 @@ from pathlib import Path, PurePath
 from types import TracebackType
 from typing import Any, ClassVar, Literal, Protocol, Self, TextIO, TypedDict, overload
 
+from dagnet.diagnostics.models import ProcessResourceUsage
+from dagnet.provider.classes.container import ProviderContainer
+from dagnet.provider.classes.provider import Provider
+from dagnet.provider.classes.session import ProviderSession
+from dagnet.python_nodes.models import (
+    AuditCase,
+    ColumnLineageRef,
+    RetryPolicy,
+    SqlResourceRef,
+)
+from dagnet.python_nodes.types import PythonCheckSeverity
+from dagnet.runtime.compute_logs.models import (
+    CaptureByteCounts,
+    CaptureInventory,
+    CaptureMetadata,
+    ComputeLogReadChunk,
+    FinalCaptureMetadata,
+    PruneResult,
+)
+from dagnet.runtime.compute_logs.types import ComputeLogStream
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.models import DiagnosticLog, LifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
+from dagnet.runtime.output_capture.models import (
+    BoundCommandOutputSink,
+    CommandOutputCaptureSummary,
+    CommandOutputRecord,
+    OutputCaptureContext,
+)
+from dagnet.runtime.output_capture.types import CommandOutputStream
 from sqlbuild.adapter.contract.classes.base_adapter import (
     BaseAdapter,
 )
@@ -70,7 +100,6 @@ from sqlbuild.compiler.references.models import (
 from sqlbuild.cost.models import CostResourceContext, RunCostSummary, StatementExecutionTelemetry
 from sqlbuild.cost.types import CostStatus
 from sqlbuild.cursor_algebra.types import Bound, BoundSentinel, CursorScalar
-from sqlbuild.diagnostics.models import ProcessResourceUsage
 from sqlbuild.executor.auditing.models import (
     AuditExecutionResult,
 )
@@ -112,26 +141,7 @@ from sqlbuild.microbatches.models import (
     ReplayRequirementProjection,
 )
 from sqlbuild.microbatches.types import MicrobatchRecordType
-from sqlbuild.provider.classes.container import ProviderContainer
-from sqlbuild.provider.classes.provider import Provider
-from sqlbuild.provider.classes.session import ProviderSession
-from sqlbuild.python_nodes.models import (
-    AuditCase,
-    ColumnLineageRef,
-    RetryPolicy,
-    SqlResourceRef,
-)
-from sqlbuild.python_nodes.types import PythonCheckSeverity
 from sqlbuild.rule_engine.types import RuleCheck, RuleOptionValue
-from sqlbuild.runtime.compute_logs.models import (
-    CaptureByteCounts,
-    CaptureInventory,
-    CaptureMetadata,
-    ComputeLogReadChunk,
-    FinalCaptureMetadata,
-    PruneResult,
-)
-from sqlbuild.runtime.compute_logs.types import ComputeLogStream
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 from sqlbuild.runtime.execution_history.models import (
@@ -147,16 +157,6 @@ from sqlbuild.runtime.execution_history.types import (
     LifecycleEventLogStorage,
     RunStorage,
 )
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.models import DiagnosticLog, LifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
-from sqlbuild.runtime.output_capture.models import (
-    BoundCommandOutputSink,
-    CommandOutputCaptureSummary,
-    CommandOutputRecord,
-    OutputCaptureContext,
-)
-from sqlbuild.runtime.output_capture.types import CommandOutputStream
 
 BUILD_IDENTITY: str
 HOST_ENTRIES: tuple[tuple[str, str, str], ...]
@@ -2206,6 +2206,9 @@ def rebind_declaration_scope(
     discovered_inputs: DiscoveredProjectInputs,
     loaded_macros: dict[str, LoadedMacro],
 ) -> DeclarationScopeBuild | None: ...
+
+class DeclaredColumnCatalog:
+    """The source and model column declarations `ctx.columns` reads."""
 
 class NativeMacroExpansion:
     def __init__(
@@ -4305,8 +4308,7 @@ def lifecycle_event_catalogued(*, schema_version: object, event_type: object) ->
 def lifecycle_event_terminal(*, schema_version: int, event_type: str) -> bool: ...
 def validate_lifecycle_schema_version(*, value: object) -> None: ...
 def freeze_lifecycle_json(*, value: object, path: str) -> JSONValue: ...
-def validate_lifecycle_required_text(*, value: object, field_name: str) -> None: ...
-def validate_lifecycle_optional_text(*, value: object, field_name: str) -> None: ...
+def validate_execution_identity(*, identity: object) -> None: ...
 def validate_lifecycle_event(*, event: LifecycleEvent) -> None: ...
 def validate_lifecycle_invocation_sequence(*, value: object) -> None: ...
 def validate_diagnostic_log(*, record: DiagnosticLog) -> None: ...
@@ -5816,9 +5818,6 @@ def build_direct_source_freshness_planning_result(
     state_table_exists_by_schema: Mapping[str, bool],
     filter_previous_to_sources: bool = False,
 ) -> DirectSourceFreshnessPlanningResult: ...
-def build_direct_source_freshness_propagation_result(
-    *, source_freshness: DirectSourceFreshnessPlanningResult, scope: PlannerScope
-) -> DirectSourceFreshnessPropagationResult: ...
 def redact_diagnostic_text(value: str) -> str: ...
 def redact_diagnostic_value(*, name: str, value: object) -> object: ...
 def sql_log_record(
@@ -6005,13 +6004,6 @@ def compute_microbatch_range(
     replaces_relation: bool = False,
     cursor_input_relations: tuple[CursorInputRelation, ...] = (),
 ) -> CursorBounds | None: ...
-def resolve_cursor_overrides(
-    *,
-    model: CompiledModelView,
-    cursor_overrides: CursorOverrides | None,
-    start_cursor_override: str | None,
-    end_cursor_override: str | None,
-) -> tuple[str | None, str | None]: ...
 def build_planner_relations_context(
     *,
     project: CompiledProjectView,
@@ -9213,6 +9205,7 @@ class CompiledResourceType(StrEnum):
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
     PYTHON = "python"
+    SINK = "sink"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""
@@ -12151,6 +12144,7 @@ class TargetConfig(NativeRecord):
     connection_name: str | None
     vars: dict[str, object]
     connections: dict[str, dict[str, object]]
+    sinks: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12191,6 +12185,7 @@ class TargetConfig(NativeRecord):
         connection_name: str | None = ...,
         vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
+        sinks: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
@@ -12234,6 +12229,7 @@ class LocalTargetConfig(NativeRecord):
     connection_name: str | None
     vars: dict[str, object]
     connections: dict[str, dict[str, object]]
+    sinks: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12274,6 +12270,7 @@ class LocalTargetConfig(NativeRecord):
         connection_name: str | None = ...,
         vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
+        sinks: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
@@ -14291,6 +14288,7 @@ class ModelPlanEntry(NativeRecord):
     cursor_column: str | None
     cursor_type: str | None
     cursor_grain: str | None
+    append_cursor_inclusive: bool
     cursor_start: str | None
     cursor_end: str | None
     lookback: str | None
@@ -14396,6 +14394,7 @@ class ModelPlanEntry(NativeRecord):
         cursor_column: str | None = ...,
         cursor_type: str | None = ...,
         cursor_grain: str | None = ...,
+        append_cursor_inclusive: bool = ...,
         cursor_start: str | None = ...,
         cursor_end: str | None = ...,
         lookback: str | None = ...,
@@ -14553,6 +14552,31 @@ class LoadPlanEntry(NativeRecord):
         plan_ready: bool = ...,
         python_deps: tuple[str, ...] = ...,
         privilege_refusal: PlanWarning | None = ...,
+    ) -> None: ...
+
+class SinkPlanEntry(NativeRecord):
+    """A model sink the plan selects: what it will do on the build's target."""
+
+    key: CompiledObjectKey
+    name: str
+    model: str
+    sink: str
+    action: str
+    reason: str | None
+    full_refresh: bool
+    reload: bool
+    explicit: bool
+    def __init__(
+        self,
+        key: CompiledObjectKey,
+        name: str,
+        model: str,
+        sink: str,
+        action: str,
+        reason: str | None = ...,
+        full_refresh: bool = ...,
+        reload: bool = ...,
+        explicit: bool = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):
@@ -14882,6 +14906,7 @@ class PlanOutput(NativeRecord):
     seed_entries: tuple[SeedPlanEntry, ...]
     source_load_entries: tuple[SourceLoadPlanEntry, ...]
     load_entries: tuple[LoadPlanEntry, ...]
+    sink_entries: tuple[SinkPlanEntry, ...]
     function_entries: tuple[FunctionPlanEntry, ...]
     audit_entries: tuple[AuditPlanEntry, ...]
     test_entries: tuple[SqlTestPlanEntry, ...]
@@ -14924,6 +14949,7 @@ class PlanOutput(NativeRecord):
         seed_entries: tuple[SeedPlanEntry, ...] = ...,
         source_load_entries: tuple[SourceLoadPlanEntry, ...] = ...,
         load_entries: tuple[LoadPlanEntry, ...] = ...,
+        sink_entries: tuple[SinkPlanEntry, ...] = ...,
         function_entries: tuple[FunctionPlanEntry, ...] = ...,
         audit_entries: tuple[AuditPlanEntry, ...] = ...,
         test_entries: tuple[SqlTestPlanEntry, ...] = ...,
@@ -15675,6 +15701,7 @@ class CompilePipelineResult(NativeRecord):
     python_plan_entries: tuple[PythonPlanEntry, ...]
     job_limits: dict[str, int]
     node_jobs: dict[CompiledObjectKey, tuple[str, ...]]
+    node_retries: dict[CompiledObjectKey, tuple[int, int]]
     node_warehouses: dict[CompiledObjectKey, str]
     node_query_tags: dict[CompiledObjectKey, str]
     python_node_warehouses: dict[str, str]
@@ -15689,6 +15716,7 @@ class CompilePipelineResult(NativeRecord):
         python_plan_entries: tuple[PythonPlanEntry, ...] = ...,
         job_limits: dict[str, int] = ...,
         node_jobs: dict[CompiledObjectKey, tuple[str, ...]] = ...,
+        node_retries: dict[CompiledObjectKey, tuple[int, int]] = ...,
         node_warehouses: dict[CompiledObjectKey, str] = ...,
         node_query_tags: dict[CompiledObjectKey, str] = ...,
         python_node_warehouses: dict[str, str] = ...,
@@ -15826,6 +15854,8 @@ class MacroContext(NativeRecord):
     _constant_declarations: Mapping[str, ConstantDeclaration]
     _enforce_explicit_references: bool
     _lexical_syntax: SqlLexicalSyntax | None
+    _column_catalog: DeclaredColumnCatalog | None
+    _expansion: NativeMacroExpansion | None
     def __init__(
         self,
         adapter_name: str,
@@ -15839,9 +15869,15 @@ class MacroContext(NativeRecord):
         _constant_declarations: Mapping[str, ConstantDeclaration] = ...,
         _enforce_explicit_references: bool = ...,
         _lexical_syntax: SqlLexicalSyntax | None = ...,
+        _column_catalog: DeclaredColumnCatalog | None = ...,
+        _expansion: NativeMacroExpansion | None = ...,
     ) -> None: ...
     def render_constant(self, name: str) -> str: ...
     def render_enum_member(self, *, enum_name: str, member_name: str) -> str: ...
+    @overload
+    def columns(self, *, source: str) -> tuple[tuple[str, str | None], ...]: ...
+    @overload
+    def columns(self, *, ref: str) -> tuple[tuple[str, str | None], ...]: ...
 
 class DeclarationResolutionContext(NativeRecord):
     """Declarations visible during one authored SQL expansion."""

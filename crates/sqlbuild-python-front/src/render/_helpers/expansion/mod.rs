@@ -1,3 +1,4 @@
+pub(crate) mod declared_columns;
 pub(crate) mod macro_evaluation;
 pub(crate) mod macro_expansion;
 pub(crate) mod macro_expansion_facts;

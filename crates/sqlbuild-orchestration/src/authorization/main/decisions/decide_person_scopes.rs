@@ -2,10 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::decide_person_grants::decide_person_grants;
-use crate::credentials::models::{DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use crate::authorization::models::DefaultRole;
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::decisions::decide_person_grants::decide_person_grants;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Each scope's refusal as a launch would show it, `None` where granted; `None` overall for an inactive person.
 pub(crate) async fn decide_person_scopes(

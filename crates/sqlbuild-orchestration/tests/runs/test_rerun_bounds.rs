@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
-use crate::credentials::models::AuditContext;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
 use crate::runs::main::execution::{
     advance_groups::advance_groups, claim_next_run::claim_next_run,
@@ -31,11 +31,13 @@ use crate::runs::tests::test_types::{
 use crate::runs::types::PastRuns;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 /// A job run that selected customers and its source, whose source failed and model was skipped.
 const BOTH: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0001;

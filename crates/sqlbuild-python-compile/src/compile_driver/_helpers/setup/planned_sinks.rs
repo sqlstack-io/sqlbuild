@@ -1,0 +1,158 @@
+//! The plan entries of a build's selected model sinks: what each will do on the target, and why when it delivers nothing.
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use pyo3::IntoPyObjectExt;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::{PyString, PyStringMethods};
+use sqlbuild_analysis::graph::main::selection_named_sinks::selection_named_sinks;
+use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_model_config::model_sinks::models::ModelSinkEntry;
+use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
+use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
+use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::compile_driver::main::configured_target_sinks::configured_target_sinks;
+use sqlbuild_python_front::compile_driver::models::TargetSinks;
+use sqlbuild_python_front::declared_targets::main::sink_off_reason::sink_off_reason;
+use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
+use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
+use sqlbuild_python_project::graph::models::NativeProjectGraph;
+use sqlbuild_python_project::job_settings::main::graph_with_jobs::graph_with_jobs;
+use sqlbuild_python_project::planner_selection::main::graph_with_audits_and_runs::graph_with_audits_and_runs;
+
+use crate::compile_driver::constants::{
+    FULL_REFRESH_REASON, RELOAD_ACTION, SINK_RESOURCE, SKIP_ACTION, SKIPPED_ACTION,
+};
+
+/// The `SinkPlanEntry` of each `selected` sink of `project`'s models, in project order, on the project's target.
+pub(crate) fn sink_entries<'py>(
+    discovered: &Bound<'py, PyAny>,
+    project: &Bound<'py, PyAny>,
+    plan: &Bound<'py, PyAny>,
+    selected: &HashMap<String, bool>,
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let py: Python<'py> = project.py();
+    let target: Option<String> = native_field(project, "effective_target_name")?.extract()?;
+    let targets: BTreeMap<String, TargetSinks> = target_sinks(discovered)?;
+    let built: HashMap<String, Result<bool, String>> = built_models(plan)?;
+    let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
+    for model in compiled_models(project)?.try_iter()? {
+        for (model, entry) in model_sinks(&model?)? {
+            let name: String = format!("{model}.{}", entry.sink);
+            let Some(explicit) = selected.get(&name).copied() else {
+                continue;
+            };
+            let (action, reason) = match sink_off_reason(&entry, &targets, target.as_deref()) {
+                Some((action, reason)) => (action, Some(reason)),
+                None => sink_action(&entry, (&model, built.get(&model).cloned())),
+            };
+            entries.push(sink_plan_entry(
+                py,
+                (&model, &entry, explicit),
+                (action, reason),
+            )?);
+        }
+    }
+    Ok(entries)
+}
+
+/// What `entry`, on for the target, will do: nothing when the plan skips its `model`, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't select its model.
+fn sink_action(
+    entry: &ModelSinkEntry,
+    (model, run): (&str, Option<Result<bool, String>>),
+) -> (&'static str, Option<String>) {
+    let action: &'static str = match run {
+        None => "existing_table",
+        Some(Err(reason)) => {
+            return (
+                SKIPPED_ACTION,
+                Some(format!(
+                    "skipped: {model} wasn't built ({})",
+                    reason.replace('_', " ")
+                )),
+            );
+        }
+        Some(Ok(true)) if entry.full_refresh => RELOAD_ACTION,
+        Some(Ok(true)) => "no_reload",
+        Some(Ok(false)) => "deliver",
+    };
+    (action, None)
+}
+
+/// Each selected model of the plan, by name: whether it runs as a full refresh, or the planner's reason when it skips the model.
+fn built_models(plan: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Result<bool, String>>> {
+    let mut built: HashMap<String, Result<bool, String>> = HashMap::new();
+    for entry in native_field(plan, "model_entries")?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        let action: String = native_field(&native_field(&entry, "action")?, "value")?.extract()?;
+        let reason: String = native_field(&native_field(&entry, "reason")?, "value")?.extract()?;
+        let run: Result<bool, String> = match action == SKIP_ACTION {
+            true => Err(reason),
+            false => Ok(reason == FULL_REFRESH_REASON),
+        };
+        built.insert(native_field(&entry, "name")?.extract()?, run);
+    }
+    Ok(built)
+}
+
+/// The `<model>.<sink>` names of the sinks the plan selects, each with whether `select` names it as a sink, also through a job or a past run, rather than through its model.
+pub(crate) fn selected_sinks(
+    project: &Bound<'_, PyAny>,
+    plan: &Bound<'_, PyAny>,
+    select: &[String],
+) -> PyResult<HashMap<String, bool>> {
+    let native: Bound<'_, NativeProjectGraph> =
+        native_field(project, "lineage_graph")?.cast_into()?;
+    let graph: &ProjectGraph = native.get().graph();
+    let graph: Cow<'_, ProjectGraph> =
+        graph_with_audits_and_runs(project, graph, select)?.unwrap_or(Cow::Borrowed(graph));
+    let graph: Cow<'_, ProjectGraph> = graph_with_jobs(project.py(), &graph, select, &[])?;
+    let named: HashSet<String> = selection_named_sinks(&graph, select)
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    let mut selected: HashMap<String, bool> = HashMap::new();
+    for key in native_field(plan, "selected_keys")?.try_iter()? {
+        let key: Bound<'_, PyAny> = key?;
+        if native_field(&key, "resource_type")?.str()?.to_cow()? == SINK_RESOURCE {
+            let name: String = native_field(&key, "name")?.extract()?;
+            let explicit: bool = named.contains(&name);
+            selected.insert(name, explicit);
+        }
+    }
+    Ok(selected)
+}
+
+/// Each declared target's sink settings from the project's and local config files.
+fn target_sinks(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, TargetSinks>> {
+    configured_target_sinks((
+        &native_field(discovered, "project_config")?,
+        &native_field(discovered, "local_config")?,
+    ))
+}
+
+/// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.
+fn sink_plan_entry<'py>(
+    py: Python<'py>,
+    (model, entry, explicit): (&str, &ModelSinkEntry, bool),
+    (action, reason): (&str, Option<String>),
+) -> PyResult<Bound<'py, PyAny>> {
+    let name: String = format!("{model}.{}", entry.sink);
+    new_record_with(
+        py,
+        RecordId::SinkPlanEntry,
+        &[
+            ("key", new_object_key(py, (SINK_RESOURCE, &name))?),
+            ("name", PyString::new(py, &name).into_any()),
+            ("model", PyString::new(py, model).into_any()),
+            ("sink", PyString::new(py, &entry.sink).into_any()),
+            ("action", PyString::new(py, action).into_any()),
+            ("reason", reason.into_bound_py_any(py)?),
+            ("full_refresh", entry.full_refresh.into_bound_py_any(py)?),
+            ("reload", (action == RELOAD_ACTION).into_bound_py_any(py)?),
+            ("explicit", explicit.into_bound_py_any(py)?),
+        ],
+    )
+}

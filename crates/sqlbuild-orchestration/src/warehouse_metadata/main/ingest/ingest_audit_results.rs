@@ -3,14 +3,14 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::events::ingest_events;
 use crate::warehouse_metadata::_helpers::ingestion::{batch_records, ignored_failure};
 use crate::warehouse_metadata::models::{
     MetadataBatch, StateEventImport, WarehouseAuditRecord, WarehouseStateLocation,
     WarehouseSyncResponse,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 pub async fn ingest_audit_results(
     store: &ControlStore,

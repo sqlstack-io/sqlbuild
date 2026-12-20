@@ -1,4 +1,4 @@
-//! The sections of the text plan: header, providers, loads, models, functions, seeds, warnings.
+//! The sections of the text plan: header, providers, loads, models, sinks, functions, seeds, warnings.
 
 use crate::cli_text::_helpers::bounded_sections::{
     capped_names, name_column_width, name_value_line, overflow_line, section_header, strip_ansi,
@@ -17,7 +17,7 @@ use crate::cli_text::constants::{
 use crate::cli_text::models::{
     CliStyle, CursorPlanText, DiagnosticTone, DisplayLimit, FunctionPlanText, ModelPlanText,
     PlanTextReport, PlanWarningText, ProviderUsageText, PythonPlanText, SchemaFindingText,
-    SourceFreshnessText, SourceLoadPlanText,
+    SinkPlanText, SourceFreshnessText, SourceLoadPlanText,
 };
 use crate::constants::{
     AUTOMATIC_START_CAPPED_CODE, FUTURE_CURSOR_CAPPED_CODE, TABLE_LAYOUT_NOTE_CODE,
@@ -72,6 +72,11 @@ pub(crate) fn ready_summary(report: &PlanTextReport, full_refresh: bool) -> Stri
         selected: report.models.len() + report.seeds.len() + report.functions.len(),
         sources: report.source_loads.len(),
         loads: report.loads.len(),
+        sinks: report
+            .sinks
+            .iter()
+            .filter(|sink| sink.reason.is_none())
+            .count(),
         reloads_sources: report.source_loads.iter().any(|load| load.is_reload)
             || report.loads.iter().any(|load| load.is_reload),
         python: report.python_entries.len(),
@@ -99,7 +104,8 @@ pub(crate) fn plan_name_width(report: &PlanTextReport) -> usize {
                     .python_entries
                     .iter()
                     .map(|entry| entry.name.as_str()),
-            ),
+            )
+            .chain(report.sinks.iter().map(|sink| sink.model.as_str())),
     )
 }
 
@@ -352,6 +358,31 @@ pub(crate) fn load_lines(report: &PlanTextReport, width: usize) -> Vec<String> {
             lines
         },
     )
+}
+
+/// `Sinks (N)`: each selected sink under its model's name, with what it will do when that isn't a plain delivery.
+pub(crate) fn sink_lines(report: &PlanTextReport, width: usize) -> Vec<String> {
+    if report.sinks.is_empty() {
+        return Vec::new();
+    }
+    section_lines("Sinks", &report.sinks, &report.display, |sink| {
+        vec![name_value_line(&sink.model, &sink_label(sink), width, true)]
+    })
+}
+
+/// `sink <name>`, then ` · ` and why it delivers nothing, or how it delivers when that differs.
+fn sink_label(sink: &SinkPlanText) -> String {
+    let detail: Option<&str> = match (sink.reason.as_deref(), sink.action.as_str()) {
+        (Some(reason), _) => Some(reason),
+        (None, "existing_table") => Some("from the existing table"),
+        (None, "reload") => Some("reload (full refresh)"),
+        (None, "no_reload") => Some("not reloaded (full_refresh false)"),
+        (None, _) => None,
+    };
+    match detail {
+        Some(detail) => format!("sink {} · {detail}", sink.sink),
+        None => format!("sink {}", sink.sink),
+    }
 }
 
 fn microbatch_lines(cursor: &CursorPlanText) -> Vec<String> {

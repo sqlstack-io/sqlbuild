@@ -125,3 +125,47 @@ class LayoutBlocksPlanE2ETestCase:
     expected_plan_exit_code: int
     expected_plan_fragment: str
     expected_build_exit_code: int
+
+
+@dataclass(frozen=True)
+class ModelSinkPlanE2ETestCase:
+    """One plan of the model sinks project and the sink lines it must and must not show."""
+
+    description: str
+    setup_commands: tuple[tuple[str, ...], ...]
+    plan_args: tuple[str, ...]
+    expected_patterns: tuple[str, ...]
+    unexpected_patterns: tuple[str, ...]
+    file_edits: tuple[tuple[str, str, str], ...] = ()
+    """`(path, old, new)` replacements made in the project's files before it runs."""
+
+
+@dataclass(frozen=True)
+class ModelSinkPlanJsonE2ETestCase:
+    """One JSON plan of the model sinks project and the `sinks` rows it holds."""
+
+    description: str
+    plan_args: tuple[str, ...]
+    expected_sinks: list[dict[str, object]]
+    file_edits: tuple[tuple[str, str, str], ...] = ()
+    """`(path, old, new)` replacements made in the project's files before it runs."""
+
+
+@dataclass(frozen=True)
+class ModelSinkCommandE2ETestCase:
+    """One command over the model sinks project, after `setup_commands`, and what it prints."""
+
+    description: str
+    setup_commands: tuple[tuple[str, ...], ...]
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    unexpected_fragments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DeferredAliasedUpstreamE2ETestCase:
+    description: str
+    prod_sql: str
+    expected_ids: tuple[int, ...] = ()
+    expected_output_fragments: tuple[str, ...] = ()

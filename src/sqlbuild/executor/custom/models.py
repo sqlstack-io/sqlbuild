@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from dagnet.provider.main.runtime import ProviderContainer, _empty_provider_container
 from sqlbuild._native import SchemaFinding
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
@@ -15,7 +16,6 @@ from sqlbuild.adapter.contract.models import ColumnInfo, RelationInfo
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.custom.main._execute_sql import execute_sql_with_recording
 from sqlbuild.executor.custom.main._qualify_relation import qualify_custom_relation
-from sqlbuild.provider.main.runtime import ProviderContainer, _empty_provider_container
 
 
 @dataclass(frozen=True)

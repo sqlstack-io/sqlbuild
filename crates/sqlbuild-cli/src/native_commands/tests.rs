@@ -33,6 +33,7 @@ mod provider_secrets;
 mod rules;
 #[path = "tests/test_scheduler_runtime.rs"]
 mod scheduler_runtime;
+#[cfg(unix)]
 #[path = "tests/test_sink_checks.rs"]
 mod sink_checks;
 #[path = "tests/test_sync_recovery.rs"]

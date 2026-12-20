@@ -9,19 +9,22 @@ use uuid::Uuid;
 use crate::api::models::{ApiAuthentication, ServerFacts};
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::test_types::RecordedRequest;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::{ServerHealth, ServerRequestThreshold};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::main::{query::query, write::write};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 const ROUTE: &str = "/api/locations/{location_id}/targets/{target}/snapshots";
 
@@ -108,7 +111,7 @@ pub(super) async fn server_request_rows(
         ))
         .bearer_auth(&token.bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .send()

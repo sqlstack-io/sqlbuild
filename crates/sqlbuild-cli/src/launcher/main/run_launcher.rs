@@ -5,7 +5,7 @@ use std::io::Write;
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime};
 
-use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
+use dagnet_api::releases::main::set_release_version::set_release_version;
 
 use crate::launcher::_helpers::dispatch::launch;
 use crate::launcher::_helpers::handoff::process_exit;

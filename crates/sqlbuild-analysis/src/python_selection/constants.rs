@@ -13,8 +13,9 @@ pub(crate) const SEED_KIND: &str = "seed";
 pub(crate) const SOURCE_KIND: &str = "source";
 /// `load:<name>` selects a load, a SQL graph node.
 pub(crate) const LOAD_KIND: &str = "load";
+pub(crate) const SINK_KIND: &str = "sink";
 /// The SQL node kinds a job builds as its own output, snapshots being models; sources count only when a loader writes them.
-pub(crate) const BUILT_SQL_KINDS: [&str; 3] = ["model", "seed", "load"];
+pub(crate) const BUILT_SQL_KINDS: [&str; 4] = ["model", "seed", "load", "sink"];
 /// A written selector term that selects by tag.
 pub(crate) const TAG_TERM_PREFIX: &str = "tag:";
 /// Added under the nodes that more than one member of a job group builds.

@@ -11,8 +11,8 @@ use crate::platform::models::{
     SyncRequest, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
     WarehouseSyncState,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The sync of `target` from its newest report, with the newest request for one the location hasn't started.
 pub(crate) async fn target_sync(

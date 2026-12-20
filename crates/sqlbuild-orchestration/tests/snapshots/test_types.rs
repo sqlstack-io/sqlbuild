@@ -1,11 +1,18 @@
 //! Cases that alter a disposable schema to verify startup rejection.
 
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::Backend;
 
 #[derive(Debug)]
 pub(super) struct SchemaRejectionCase {
     pub(super) description: &'static str,
     pub(super) update_sql: &'static str,
+}
+
+pub(super) struct UnknownKindTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    pub(super) document: &'static str,
+    pub(super) expected_refusal: (&'static str, usize),
 }
 
 #[derive(Debug)]
@@ -135,8 +142,17 @@ pub(super) struct PublicationTurnsTestCase {
 #[derive(Debug)]
 pub(super) struct LargePublicationTestCase {
     pub(super) description: &'static str,
-    pub(super) backend: Backend,
-    pub(super) expected_statements: usize,
+    pub(super) rounds: usize,
+    pub(super) backends: [Backend; 2],
+    pub(super) expected_final_turn_statements: [usize; 2],
+}
+
+/// One first publication of a large project: how long its writer held the lock, `None` when it was stopped at the time limit, the CPU time the process used meanwhile, `None` if the platform reported none, and its final turn's statements.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(super) struct HoldSample {
+    pub(super) held: Option<std::time::Duration>,
+    pub(super) cpu: Option<std::time::Duration>,
+    pub(super) final_turn_statements: usize,
 }
 
 /// The writer turns one publication took.
@@ -152,6 +168,13 @@ pub(super) struct CollectedBodyTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,
     pub(super) expected_whole: bool,
+}
+
+#[derive(Debug)]
+pub(super) struct SourceLinksTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    pub(super) expected_links: usize,
 }
 
 #[derive(Debug)]

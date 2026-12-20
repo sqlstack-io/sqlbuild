@@ -1,5 +1,6 @@
 //! Existing human authentication mechanisms share live authority, never machine authority.
 
+use crate::authorization::models::Action;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -11,17 +12,12 @@ use crate::api::tests::person_sessions_helpers::{
 };
 use crate::api::tests::person_sessions_test_types::SessionRoleCase;
 use crate::api::tests::test_types::LocationWorkTestCase;
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
 };
-use crate::credentials::main::{
-    identities::create_principal::create_principal, sessions::login_password::login_password,
-    sessions::set_password::set_password,
-};
-use crate::credentials::models::{
-    AuditContext, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
-};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::LocationWork;
@@ -31,11 +27,17 @@ use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::RoleAssignmentRequest;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::sessions::login_password::login_password;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_work_kind_remain_enforced()
@@ -197,7 +199,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
             let mut listed_seed_runs = 0;
             for role_case in roles {
                 for role in role_case.role.iter().copied() {
-                    assign_builtin_role(
+                    assign_builtin_role::<Action>(
                         &replica,
                         (&context, admin_session.identity.principal_id),
                         &RoleAssignmentRequest {
@@ -656,7 +658,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                     json!({"work":expected_work,"runs":expected_runs,"claims":0})
                 );
                 for role in role_case.role.iter().copied() {
-                    assign_builtin_role(
+                    assign_builtin_role::<Action>(
                         &replica,
                         (&context, admin_session.identity.principal_id),
                         &RoleAssignmentRequest {
@@ -735,12 +737,12 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 listed_seed_runs > 0,
                 "the system-requested run was listed and checked"
             );
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 &replica,
                 (&context, admin_session.identity.principal_id),
                 &RoleAssignmentRequest {
                     principal_id: person,
-                    role: crate::credentials::models::BuiltinRole::Developer.into(),
+                    role: dagnet_auth::access::models::BuiltinRole::Developer.into(),
                     location_id: Some(location),
                     target: Some("development".into()),
                     revoke: false,

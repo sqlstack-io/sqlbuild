@@ -18,11 +18,16 @@ pub fn publish_plan_summary(
             reloads_sources |= native_field(&load?, "is_reload")?.is_truthy()?;
         }
     }
+    let mut sinks: usize = 0;
+    for sink in native_field(plan_output, "sink_entries")?.try_iter()? {
+        sinks += usize::from(native_field(&sink?, "reason")?.is_none());
+    }
     let counts: PlanSummaryCounts = PlanSummaryCounts {
         full_refresh: false,
         selected: count("model_entries")? + count("seed_entries")? + count("function_entries")?,
         sources: count("source_load_entries")?,
         loads: count("load_entries")?,
+        sinks,
         reloads_sources,
         python: python_entries.len()?,
         audits: count("selected_audit_names")?,

@@ -9,6 +9,7 @@ use crate::graph::_helpers::project::record_rows::{
 };
 use crate::graph::main::project::load_rows::load_rows;
 use crate::graph::main::project::project_graph::project_graph;
+use crate::graph::main::project::sink_rows::sink_rows;
 use crate::graph::models::ResourceRow;
 
 /// `CompiledProject.lineage_graph`: lineage edges, tags, folders and names indexed natively.
@@ -28,5 +29,6 @@ pub fn record_lineage_graph(instance: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> 
         function_tags,
     )?);
     rows.extend(load_rows(&native_field(instance, "loads")?)?);
+    rows.extend(sink_rows(&native_field(instance, "models")?)?);
     project_graph(rows)?.into_py_any(instance.py())
 }

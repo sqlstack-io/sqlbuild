@@ -4,20 +4,20 @@ use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
 use crate::scheduler::models::SchedulerState;
 use crate::scheduler::tests::test_types::SensorFairnessTestCase;
 use crate::sensors::models::SensorEvaluationOutcome;
 use crate::sensors::tests::helpers::{append_events, evaluations, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_pending_custom_sensors_when_scheduling_then_rechecks_wait_and_other_locations_progress() {

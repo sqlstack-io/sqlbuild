@@ -1,18 +1,19 @@
 //! The change relay keeps relaying through a LISTEN session that went silent and through notifications this server can't read.
 
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use std::time::Duration;
 
 use futures_util::StreamExt;
 use tokio::sync::broadcast;
 
-use crate::api::_helpers::resources::changes::relay;
 use crate::api::tests::changes_helpers::{notify_change, silencing_proxy};
 use crate::api::tests::test_types::ChangeRelayTestCase;
-use crate::store::main::listen_changes::listen_changes;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::ChangeMessage;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::changes::models::ChangeMessage;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::relay_changes::relay_changes;
+use dagnet_store::store::testing::listen_changes;
 
 #[test]
 fn given_a_silent_listen_session_or_an_unreadable_notification_when_relaying_then_later_changes_still_reach_observers()
@@ -41,14 +42,17 @@ fn given_a_silent_listen_session_or_an_unreadable_notification_when_relaying_the
                 .expect("isolated store");
             migrate_store(&fixture.store).await.expect("migrate");
             let proxy = silencing_proxy(&fixture.store).await;
-            let listener = listen_changes(&proxy.pool)
+            let listener = listen_changes((&proxy.pool, SQLBUILD_STORE_HOST.prefix))
                 .await
                 .expect("listen through the proxy");
             let (sender, mut observed) = broadcast::channel(64);
-            let relaying = tokio::spawn(relay(
+            let relaying = tokio::spawn(relay_changes(
                 fixture.store.clone(),
                 (Some(listener), sender),
-                (Duration::from_millis(200), Duration::from_millis(500)),
+                (
+                    (Duration::from_millis(200), Duration::from_millis(500)),
+                    ChangeMessage::Resync,
+                ),
             ));
             proxy
                 .silence

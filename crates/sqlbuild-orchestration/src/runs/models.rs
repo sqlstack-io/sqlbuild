@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::declarations::models::{PoolSlots, ShownVariable};
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
@@ -271,6 +271,9 @@ pub struct RunRequest {
     /// Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inherited_window: bool,
+    /// The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its worker selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub named_sinks: BTreeSet<String>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -400,6 +403,7 @@ pub struct RunRecord {
     /// The display name of the requesting principal; never set for system actors.
     pub requester_name: Option<String>,
     pub priority: i64,
+    #[serde(deserialize_with = "narrowing::frozen_rewrite_history")]
     pub rewrite_history: bool,
     pub status: RunStatus,
     pub status_reason: Option<String>,
@@ -1353,13 +1357,13 @@ impl RunChange {
     /// The change a stored fact's payload holds; none when the fact is gone, such as after its history was pruned.
     pub(crate) fn stored(
         payload: &serde_json::Value,
-    ) -> Result<Option<Self>, crate::store::errors::ControlError> {
+    ) -> Result<Option<Self>, dagnet_store::store::errors::ControlError> {
         if payload.is_null() {
             return Ok(None);
         }
         serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
             .map(|request| Some(request.change))
-            .map_err(|error| crate::store::errors::ControlError::Invalid(error.to_string()))
+            .map_err(|error| dagnet_store::store::errors::ControlError::Invalid(error.to_string()))
     }
 
     /// The warnings a node's finishing fact reports; none for any other change.
@@ -1449,9 +1453,9 @@ pub struct RunChangeRequest {
 /// Constructed after authentication; this authority is never deserialized from a request body.
 #[derive(Clone, Copy, Debug)]
 pub enum RunAuthority<'a> {
-    Scheduler(&'a crate::scheduler::models::SchedulerLease),
+    Scheduler(&'a dagnet_control::scheduler::models::SchedulerLease),
     Worker { run_id: Uuid, claim_id: Uuid },
-    Operator(&'a crate::credentials::models::AuditContext),
+    Operator(&'a dagnet_auth::credentials::models::AuditContext),
 }
 
 /// A node a claimed run waits for, and the run holding it when that run shares its location and target.
@@ -1592,7 +1596,7 @@ impl JobGroupContext {
     }
 
     /// Why a person can't retry or cancel `job` in this group run: it isn't a member, or its stored record can't be read.
-    pub(crate) fn no_member(&self, job: &str) -> crate::store::errors::ControlError {
+    pub(crate) fn no_member(&self, job: &str) -> dagnet_store::store::errors::ControlError {
         let message = if self.unreadable.iter().any(|member| member.job_key == job) {
             format!(
                 "{job}'s stored run record can't be read, so this job group run can't retry or cancel it; start a new run instead"
@@ -1600,7 +1604,7 @@ impl JobGroupContext {
         } else {
             format!("{job} is not a member of this job group run")
         };
-        crate::store::errors::ControlError::Invalid(message)
+        dagnet_store::store::errors::ControlError::Invalid(message)
     }
 }
 
@@ -1655,6 +1659,8 @@ pub struct CommandPlan {
     pub job_settings: BTreeMap<String, serde_json::Value>,
     /// Whether the cursor window in `settings` came from the past run the command selects from.
     pub inherited_window: bool,
+    /// The sink keys of `selection` the command names itself, rather than through their models.
+    pub named_sinks: BTreeSet<String>,
 }
 
 /// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
@@ -1730,9 +1736,9 @@ pub struct RunLogRetention {
 }
 
 impl RunLogRetention {
-    pub fn new(days: u16, count: u16) -> Result<Self, crate::store::errors::ControlError> {
+    pub fn new(days: u16, count: u16) -> Result<Self, dagnet_store::store::errors::ControlError> {
         if days == 0 || count == 0 {
-            return Err(crate::store::errors::ControlError::Invalid(
+            return Err(dagnet_store::store::errors::ControlError::Invalid(
                 "run log retention must keep at least one day and one run".into(),
             ));
         }

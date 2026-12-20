@@ -23,13 +23,15 @@ export class PostgresCluster {
 	private readonly bin = binaries();
 	private readonly root = mkdtempSync(join(tmpdir(), 'sqb-postgres-'));
 	private readonly data = join(this.root, 'data');
+	private readonly replica = join(this.root, 'replica');
 	private port = 0;
 	/** The session that keeps a smart shutdown from finishing. */
 	private holder: ChildProcess | null = null;
 
-	private run(program: string, args: string[]): void {
+	private run(program: string, args: string[]): string {
 		const result = spawnSync(join(this.bin, program), args, { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`${program} failed: ${result.stderr || result.stdout || result.error}`);
+		return result.stdout.trim();
 	}
 
 	async start(): Promise<void> {
@@ -38,7 +40,34 @@ export class PostgresCluster {
 			this.run('initdb', ['-D', this.data, '-U', 'postgres', '--auth=trust', '-E', 'UTF8', '--no-sync']);
 			this.url = `postgresql://postgres@127.0.0.1:${this.port}/postgres`;
 		}
-		this.run('pg_ctl', ['-D', this.data, '-l', join(this.root, 'log'), '-w', '-o', `-p ${this.port} -k ${this.root} -c listen_addresses=127.0.0.1`, 'start']);
+		this.launch(this.data, this.port);
+	}
+
+	private launch(data: string, port: number): void {
+		this.run('pg_ctl', ['-D', data, '-l', join(this.root, 'log'), '-w', '-o', `-p ${port} -k ${this.root} -c listen_addresses=127.0.0.1`, 'start']);
+	}
+
+	async startReplica(): Promise<void> {
+		this.run('pg_basebackup', ['-d', this.url, '-D', this.replica, '-R', '--checkpoint=fast']);
+		this.launch(this.replica, await freePort());
+	}
+
+	async waitForReplay(): Promise<void> {
+		const query = (sql: string) => this.run('psql', [this.url, '-XAt', '-c', sql]);
+		const flushed = query('SELECT pg_current_wal_flush_lsn()');
+		const end = Date.now() + 30_000;
+		while (query(`SELECT replay_lsn >= '${flushed}' FROM pg_stat_replication WHERE state = 'streaming'`) !== 't') {
+			if (Date.now() > end) throw new Error(`Replica did not replay through ${flushed}`);
+			await new Promise(resolve => setTimeout(resolve, 250));
+		}
+	}
+
+	/** A fast shutdown streams the last committed writes. Move the promoted replica to the original endpoint. */
+	failOver(): void {
+		this.run('pg_ctl', ['-D', this.data, '-m', 'fast', '-w', 'stop']);
+		this.run('pg_ctl', ['-D', this.replica, '-w', 'promote']);
+		this.run('pg_ctl', ['-D', this.replica, '-m', 'fast', '-w', 'stop']);
+		this.launch(this.replica, this.port);
 	}
 
 	/**
@@ -77,7 +106,9 @@ export class PostgresCluster {
 
 	async destroy(): Promise<void> {
 		this.holder?.kill('SIGKILL');
-		if (existsSync(join(this.data, 'postmaster.pid'))) this.run('pg_ctl', ['-D', this.data, '-m', 'immediate', '-w', 'stop']);
+		for (const data of [this.replica, this.data]) {
+			if (existsSync(join(data, 'postmaster.pid'))) this.run('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']);
+		}
 		rmSync(this.root, { recursive: true, force: true });
 	}
 }

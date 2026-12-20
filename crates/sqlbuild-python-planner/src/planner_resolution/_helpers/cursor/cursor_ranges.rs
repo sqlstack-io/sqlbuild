@@ -2,7 +2,6 @@
 
 use crate::planner_resolution::constants::BOUNDED_BACKFILL;
 use crate::planner_resolution::main::cursor::config_str::config_str;
-use crate::planner_resolution::main::cursor::model_cursor_overrides::model_cursor_overrides;
 use crate::planner_resolution::main::cursor::plan_cursor_bounds::plan_cursor_bounds;
 use crate::planner_resolution::main::cursor::resolve_effective_timestamp_grain::resolve_effective_timestamp_grain;
 use crate::planner_resolution::models::CursorWindowInputs;
@@ -484,21 +483,4 @@ pub(crate) fn compute_microbatch_range<'py>(
         (&WINDOW_REQUIRED, &WINDOW_OPTIONAL),
     )?;
     microbatch_range(&args.value("model")?, &window_inputs(&args)?)
-}
-
-/// Resolve typed cursor overrides to generic start/end for one model.
-#[pyfunction]
-#[pyo3(signature = (*, model, cursor_overrides, start_cursor_override, end_cursor_override))]
-pub(crate) fn resolve_cursor_overrides<'py>(
-    model: &Bound<'py, PyAny>,
-    cursor_overrides: &Bound<'py, PyAny>,
-    start_cursor_override: Bound<'py, PyAny>,
-    end_cursor_override: Bound<'py, PyAny>,
-) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
-    let (window, _) = model_cursor_overrides(
-        model,
-        cursor_overrides,
-        (start_cursor_override, end_cursor_override),
-    )?;
-    Ok(window)
 }

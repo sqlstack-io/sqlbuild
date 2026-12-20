@@ -151,6 +151,18 @@ pub const COLUMN_FAMILIES_CHANGED: FullCompileReason = FullCompileReason::expect
     "column_families_changed",
     "a model's dynamic column families changed",
 );
+pub const COLUMNS_READ_CHANGED: FullCompileReason = FullCompileReason::expected(
+    "columns_read_changed",
+    "model {} changed the columns it declares, which a macro reads",
+);
+pub const COLUMNS_INFERRED_CHANGED: FullCompileReason = FullCompileReason::expected(
+    "columns_inferred_changed",
+    "model {} decides the inferred columns a macro reads",
+);
+pub const COLUMNS_OUTSIDE_DELTA: FullCompileReason = FullCompileReason::expected(
+    "columns_outside_delta",
+    "a macro read the declared columns of {}, which the edit does not recompile",
+);
 pub const LOAD_READS_PROJECT: FullCompileReason = FullCompileReason::expected(
     "load_reads_project",
     "a load's job: or tag: depends_on needs the whole project's nodes",
@@ -292,6 +304,9 @@ pub const FULL_COMPILE_REASONS: &[FullCompileReason] = &[
     AUDITS_JOBS_SELECT,
     CROSS_MODEL_RULE,
     COLUMN_FAMILIES_CHANGED,
+    COLUMNS_READ_CHANGED,
+    COLUMNS_INFERRED_CHANGED,
+    COLUMNS_OUTSIDE_DELTA,
     LOAD_READS_PROJECT,
     NO_FILE_CHANGED,
     REUSE_CHECK_SKIPPED,

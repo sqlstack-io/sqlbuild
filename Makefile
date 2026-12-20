@@ -148,6 +148,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_order_through_unselected.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dynamic_column_contract.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_table_contract_types.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_source_column_drift.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dag_json_behavior.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_declared_keys.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_declared_nullability.py \
@@ -194,6 +195,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_target_concurrency.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_template_expressions.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_terminal_failure.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_job_retry.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_typed_date_constants.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_no_load_sources.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_warehouse_comments.py \
@@ -739,7 +741,7 @@ coverage:
 	@mkdir -p /tmp/opencode
 	@log="/tmp/opencode/coverage-$$(date +%Y%m%d-%H%M%S).log"; \
 	PYTHONUNBUFFERED=1 uv run pytest tests -m "not real_warehouse and not dbt" -vv --color=yes \
-		--cov=src/sqlbuild --cov-branch \
+		--cov=src/sqlbuild --cov=src/dagnet --cov-branch \
 		--cov-report=term-missing --cov-report=html --cov-report=xml \
 		2>&1 | tee "$$log"; \
 	status=$${PIPESTATUS[0]}; \

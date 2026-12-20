@@ -39,6 +39,8 @@ pub struct ProjectGraph {
     pub job_files: BTreeMap<String, Option<String>>,
     /// The functions each job's selectors name without walking the graph, which alone take its settings; a job absent here gives them to every function it selects.
     pub job_functions: Option<BTreeMap<String, BTreeSet<ObjectKey>>>,
+    /// The model sinks each job and job group's own selectors name with `sink:` or `kind:sink`, rather than reach through their models; a published job's, whose selectors aren't known, are every sink it selects. `None` until a command attaches jobs.
+    pub job_sinks: Option<BTreeMap<String, Result<BTreeSet<ObjectKey>, SelectorError>>>,
     /// The audit names `audit:` selects; `None` where a command cannot select audits.
     pub audits: Option<BTreeSet<String>>,
     /// What each run named by `run:`, `failed:` or `skipped:` selected, by the ID as typed; `None` until a command attaches them.
@@ -91,14 +93,24 @@ pub struct BuildResources {
     pub upstream_functions: bool,
     pub upstream_seeds: bool,
     pub downstream_functions: bool,
+    /// The sinks of every selected model, which deliver when their model builds.
+    pub model_sinks: bool,
 }
 
 impl BuildResources {
-    /// What `--select`/`--exclude` resolution adds: upstream functions only.
+    /// What `--select`/`--exclude` resolution adds: upstream functions, and the selected models' sinks.
     pub const SELECTION: Self = Self {
         upstream_functions: true,
         upstream_seeds: false,
         downstream_functions: false,
+        model_sinks: true,
+    };
+    /// What an `--exclude` takes with it: the excluded models' sinks.
+    pub const EXCLUSION: Self = Self {
+        upstream_functions: false,
+        upstream_seeds: false,
+        downstream_functions: false,
+        model_sinks: true,
     };
 }
 

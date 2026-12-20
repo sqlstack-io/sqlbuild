@@ -1,12 +1,12 @@
 //! A pool that waited full is exhausted; one that waited with room was trying to connect.
 
-use crate::health::main::control_cause::control_cause;
-use crate::health::models::ControlCauseCase;
 use crate::health::tests::helpers::target;
 use crate::health::tests::test_types::{
     ForeignErrorTestCase, PoolTimeoutTestCase, ProtocolErrorTestCase,
 };
-use crate::store::errors::ControlError;
+use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::causes::models::ControlCauseCase;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_a_pool_timeout_when_described_then_a_full_pool_is_busy_and_a_pool_with_room_is_unreachable()

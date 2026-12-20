@@ -9,7 +9,7 @@ pub mod api;
 
 pub mod authorization;
 
-pub mod credentials;
+pub mod control_store;
 
 pub mod declarations;
 
@@ -28,7 +28,6 @@ pub mod plan_reads;
 
 pub mod platform;
 
-pub mod preferences;
 pub mod releases;
 
 pub mod run_output;
@@ -41,15 +40,14 @@ pub mod sensors;
 
 pub mod snapshots;
 
-pub mod store;
+pub(crate) mod changes;
 
 pub mod store_migrations;
+pub mod store_recall;
 
 pub mod warehouse_history;
 
 pub mod warehouse_metadata;
-
-pub mod tls;
 
 pub mod webhooks;
 

@@ -14,16 +14,17 @@ use crate::api::_helpers::authentication::password_transport::{self, deny, guard
 use crate::api::_helpers::authentication::proxy_settings::{ProxySettings, canonical_username};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_origin;
 use crate::api::_helpers::authentication::service_keys;
-use crate::api::constants::HTTP_SCHEME;
-use crate::api::errors::ApiError;
 use crate::api::models::{
     BrowserLoginMethod, BrowserOrigin, ProxyLogoutUrl, TrustedProxyAuthentication,
 };
-use crate::authorization::main::people::resolve_proxy_person::resolve_proxy_person;
-use crate::authorization::models::ProxyPerson;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use crate::authorization::constants::PROXY_PRINCIPAL_PREFIX;
+use dagnet_api::api::constants::HTTP_SCHEME;
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::people::resolve_proxy_person::resolve_proxy_person;
+use dagnet_auth::access::models::ProxyPerson;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The trusted-proxy sign-in routes, and the proxy settings they check requests against.
 pub(crate) fn router(
@@ -105,17 +106,21 @@ async fn authenticate(
         return deny(&context);
     };
     let binding = settings.identities.get(&username).copied();
-    let principal_id =
-        match resolve_proxy_person(&store, &context, (&username, binding, settings.provision))
-            .await?
-        {
-            ProxyPerson::Person(principal_id) => principal_id,
-            ProxyPerson::Refused => return deny(&context),
-            ProxyPerson::NameTaken => {
-                settings.note_taken_username(&username);
-                return deny(&context);
-            }
-        };
+    let principal_id = match resolve_proxy_person(
+        &store,
+        &context,
+        (&username, binding, settings.provision),
+        PROXY_PRINCIPAL_PREFIX,
+    )
+    .await?
+    {
+        ProxyPerson::Person(principal_id) => principal_id,
+        ProxyPerson::Refused => return deny(&context),
+        ProxyPerson::NameTaken => {
+            settings.note_taken_username(&username);
+            return deny(&context);
+        }
+    };
     context.actor = format!("principal:{principal_id}");
     context.granting_role = "trusted-proxy".into();
     let profile = settings.profile(request.headers());

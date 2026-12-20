@@ -586,6 +586,7 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("cursor_column", FieldDefault::None),
         FieldSpec::new("cursor_type", FieldDefault::None),
         FieldSpec::new("cursor_grain", FieldDefault::None),
+        FieldSpec::new("append_cursor_inclusive", FieldDefault::True),
         FieldSpec::new("cursor_start", FieldDefault::None),
         FieldSpec::new("cursor_end", FieldDefault::None),
         FieldSpec::new("lookback", FieldDefault::None),
@@ -720,6 +721,21 @@ const R_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("plan_ready", FieldDefault::True),
         FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
         FieldSpec::new("privilege_refusal", FieldDefault::None),
+    ],
+};
+const R_SINK_PLAN_ENTRY: RecordSpec = RecordSpec {
+    name: "SinkPlanEntry",
+    doc: "A model sink the plan selects: what it will do on the build's target.",
+    fields: &[
+        FieldSpec::required("key"),
+        FieldSpec::required("name"),
+        FieldSpec::required("model"),
+        FieldSpec::required("sink"),
+        FieldSpec::required("action"),
+        FieldSpec::new("reason", FieldDefault::None),
+        FieldSpec::new("full_refresh", FieldDefault::True),
+        FieldSpec::new("reload", FieldDefault::False),
+        FieldSpec::new("explicit", FieldDefault::False),
     ],
 };
 const R_SOURCE_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
@@ -931,6 +947,7 @@ const R_PLAN_OUTPUT: RecordSpec = RecordSpec {
         FieldSpec::new("seed_entries", FieldDefault::EmptyTuple),
         FieldSpec::new("source_load_entries", FieldDefault::EmptyTuple),
         FieldSpec::new("load_entries", FieldDefault::EmptyTuple),
+        FieldSpec::new("sink_entries", FieldDefault::EmptyTuple),
         FieldSpec::new("function_entries", FieldDefault::EmptyTuple),
         FieldSpec::new("audit_entries", FieldDefault::EmptyTuple),
         FieldSpec::new("test_entries", FieldDefault::EmptyTuple),
@@ -1012,6 +1029,7 @@ pub(crate) const PLANNER_RECORDS: &[RecordSpec] = &[
     R_CLONE_SOURCE_PLAN_ENTRY,
     R_SEED_PLAN_ENTRY,
     R_LOAD_PLAN_ENTRY,
+    R_SINK_PLAN_ENTRY,
     R_SOURCE_LOAD_PLAN_ENTRY,
     R_FUNCTION_PLAN_ENTRY,
     R_AUDIT_PLAN_ENTRY,

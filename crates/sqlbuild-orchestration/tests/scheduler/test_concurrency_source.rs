@@ -6,9 +6,12 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
+use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::{
@@ -31,14 +34,14 @@ use crate::scheduler::tests::contracts::test_types::{
 };
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::sensors::tests::helpers::append_events;
+use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::constants::UNREADABLE_PUBLICATION;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
-use crate::store_migrations::_helpers::migration_run::migrate_with;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::migrations::main::migrate::migrate;
+use dagnet_store::store::errors::ControlError;
 
 /// The schedule of a group whose snapshot can't be read, as the live problems list it.
 const SKIPPED: &str = "nightly_orders: this trigger's job was published by an earlier SQLBuild release and can't be read; it runs again after its location publishes again";
@@ -76,9 +79,12 @@ fn given_jobs_published_before_0004_when_migrating_then_plain_job_runs_work_and_
                 .await
                 .expect("required backend");
             let store = &fixture.store;
-            migrate_with(store, &MIGRATIONS[..2])
-                .await
-                .expect("a store at version 3");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..2], &RELEASED_COMPONENTS),
+            )
+            .await
+            .expect("a store at version 3");
             let roles = role_fixture(store).await;
             let location = roles.location_id;
             let mut input = upgrade_snapshot(
@@ -123,9 +129,12 @@ fn given_jobs_published_before_0004_when_migrating_then_plain_job_runs_work_and_
                 ]
             };
 
-            migrate_with(store, &MIGRATIONS[..3])
-                .await
-                .expect("migrate to version 4");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..3], &RELEASED_COMPONENTS),
+            )
+            .await
+            .expect("migrate to version 4");
             let stored = rows(
                 store,
                 "SELECT definition_json FROM sqb_jobs WHERE job_key='orders'",
@@ -219,9 +228,12 @@ fn given_a_group_schedule_published_before_0004_when_the_scheduler_cycles_then_o
                 .await
                 .expect("required backend");
             let store = &fixture.store;
-            migrate_with(store, &MIGRATIONS[..2])
-                .await
-                .expect("a store at version 3");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..2], &RELEASED_COMPONENTS),
+            )
+            .await
+            .expect("a store at version 3");
             let roles = role_fixture(store).await;
             let location = roles.location_id;
             let schedule = |name: &str, job: &str| {
@@ -235,9 +247,12 @@ fn given_a_group_schedule_published_before_0004_when_the_scheduler_cycles_then_o
             publish_snapshot(store, &input).await.expect("publish");
             store_old_job_definitions(store, test_case.stored_source).await;
             store_old_documents(store, test_case.stored_source).await;
-            migrate_with(store, &MIGRATIONS[..3])
-                .await
-                .expect("migrate to version 4");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..3], &RELEASED_COMPONENTS),
+            )
+            .await
+            .expect("migrate to version 4");
             let other = create_location(store, "returns", "test-admin")
                 .await
                 .expect("another location");
@@ -319,9 +334,12 @@ fn given_a_job_published_before_0004_when_its_run_fails_before_a_republish_then_
                 .await
                 .expect("required backend");
             let store = &fixture.store;
-            migrate_with(store, &MIGRATIONS[..2])
-                .await
-                .expect("a store at version 3");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..2], &RELEASED_COMPONENTS),
+            )
+            .await
+            .expect("a store at version 3");
             let location = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
@@ -335,9 +353,12 @@ fn given_a_job_published_before_0004_when_its_run_fails_before_a_republish_then_
             publish_snapshot(store, &input).await.expect("publish");
             store_old_job_definitions(store, test_case.stored_source).await;
             store_old_documents(store, test_case.stored_source).await;
-            migrate_with(store, &MIGRATIONS[..3])
-                .await
-                .expect("migrate to version 4");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..3], &RELEASED_COMPONENTS),
+            )
+            .await
+            .expect("migrate to version 4");
             request_job_run(store, (&operator(), None), &manual_run(location, "orders"))
                 .await
                 .expect("a manual run of the migrated job");

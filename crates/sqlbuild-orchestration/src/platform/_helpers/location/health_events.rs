@@ -4,10 +4,12 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
-use crate::store::errors::ControlError;
-use crate::store::main::append_control_event::append_control_event;
-use crate::store::models::{Change, ControlEvent, ControlTransaction};
+use crate::store_recall::main::append_control_event::append_control_event;
+use crate::store_recall::models::ControlEvent;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Append the report's event, refusing one that conflicts with a durable fact, and announce what it changed.
 pub(crate) async fn append_health(

@@ -4,8 +4,10 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Records a scan page carries, and the size of the control namespace scanned beside the retained one.
 const SCAN_PAGE: usize = 100;
@@ -246,7 +248,7 @@ async fn post(
         .post(url)
         .bearer_auth(bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .json(body)
@@ -259,7 +261,7 @@ async fn post(
     body
 }
 
-async fn observations(store: &ControlStore, table: &str) -> Vec<crate::store::types::Row> {
+async fn observations(store: &ControlStore, table: &str) -> Vec<dagnet_store::store::types::Row> {
     let (transaction, rows) = query(begin(store, TransactionMode::Read).await.expect("read"),
         &format!("SELECT event_id,target,record_json FROM {table} WHERE state_schema IN ('reconcile_orders','reconcile_inventory') ORDER BY event_id"), vec![]).await.expect("mirror facts");
     commit(transaction).await.expect("close read");

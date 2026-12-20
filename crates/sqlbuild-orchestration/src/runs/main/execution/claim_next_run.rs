@@ -14,10 +14,10 @@ use crate::runs::_helpers::lifecycle::claims::{
 };
 use crate::runs::_helpers::lifecycle::unreadable::{fail_other_release, fail_unreadable_run};
 use crate::runs::models::{JobGroupContext, QueueCandidate, RunClaim, RunDispatch, RunRequest};
-use crate::scheduler::models::SchedulerLease;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, ControlTransaction};
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
 /// Limits come from one installation configuration, never from competing per-job declarations. A run whose snapshot another SQLBuild release published fails before launch. A queued run whose own stored record doesn't decode fails with its decode error in the claim's transaction, and the claim moves on past it. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here. A run frozen again from a newer version gets a new node set, which a run page holding an older version reads whole.
 pub async fn claim_next_run<'a>(
@@ -71,7 +71,7 @@ async fn claim_once(
             let run_id = candidate.request_json.run_id;
             let ready;
             (transaction, (groups, ready)) =
-                child_ready(transaction, &candidate.request_json, groups)
+                child_ready(transaction, &candidate.request_json, groups, file)
                     .await
                     .map_err(|error| error.for_run(run_id))?;
             if !ready {

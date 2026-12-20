@@ -44,6 +44,12 @@ _MONITORING_TOOL: int = sys.monitoring.OPTIMIZER_ID
             expected_graph_builds=2,
         ),
         NativeGraphSelectionTestCase(
+            description="expand multiple folder matches in both directions",
+            select=("--select", "+sql/models/marts+"),
+            expected_models=frozenset({"stg_orders", "orders", "customers"}),
+            expected_graph_builds=2,
+        ),
+        NativeGraphSelectionTestCase(
             description="models-rooted folder",
             select=("--select", "sql/models/marts"),
             expected_models=frozenset({"orders", "customers"}),

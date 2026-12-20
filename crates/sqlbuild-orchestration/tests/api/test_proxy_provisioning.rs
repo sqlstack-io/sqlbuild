@@ -13,12 +13,12 @@ use crate::api::tests::proxy_provisioning_helpers::{
 use crate::api::tests::test_types::{
     ProxyPeerTrustTestCase, ProxyPeersDefaultTestCase, ProxyProvisioningTestCase,
 };
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::tests::role_helpers::role_fixture;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::authorization::tests::role_helpers::role_fixture;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_store::store::models::Parameter;
 
 #[test]
 fn given_a_host_rewriting_http_proxy_when_people_sign_in_then_newcomers_become_viewers_and_spoofing_is_refused()
@@ -175,6 +175,12 @@ fn given_a_host_rewriting_http_proxy_when_people_sign_in_then_newcomers_become_v
             );
             let principal: uuid::Uuid =
                 serde_json::from_value(first["access"]["principal_id"].clone()).expect("person");
+            assert_eq!(
+                principal.to_string(),
+                "3cff96b2-49bc-586d-8fed-a3266fc8d655",
+                "{}: the existing proxy identity for orders-viewer",
+                test_case.description
+            );
             assert_eq!(
                 rows(store, "SELECT role_key, location_id, target FROM sqb_role_assignments WHERE principal_id=$1", vec![Parameter::Id(principal)]).await,
                 serde_json::from_str::<Value>(test_case.expected_roles).expect("expected roles"),

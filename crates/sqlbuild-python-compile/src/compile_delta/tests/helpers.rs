@@ -135,6 +135,17 @@ pub(crate) fn image() -> ProjectImage {
             "sql/models/orders.sql".to_owned(),
             strings(&["order_quality"]),
         )]),
+        column_reads: BTreeMap::from([
+            (
+                ("model".to_owned(), "orders".to_owned()),
+                Some(vec![
+                    ("order_id".to_owned(), Some("INTEGER".to_owned())),
+                    ("note".to_owned(), None),
+                ]),
+            ),
+            (("source".to_owned(), "customers".to_owned()), None),
+        ]),
+        inferred_inputs: BTreeSet::from(["customers".to_owned()]),
         rules: Some(ImageRules::Retained(RetainedRows {
             request_json: request,
             rows: RULE_ROWS.to_vec(),
@@ -156,6 +167,7 @@ pub(crate) fn facts(image: &ProjectImage) -> String {
                 &image.relations,
                 &image.fact_digests,
                 &image.model_subjects,
+                &image.inferred_inputs,
             ),
             (
                 &image.diagnostics,
@@ -169,6 +181,7 @@ pub(crate) fn facts(image: &ProjectImage) -> String {
                 &image.lint_file_keys,
                 &image.header_keys,
                 &image.audit_references,
+                &image.column_reads,
             ),
         )
     )

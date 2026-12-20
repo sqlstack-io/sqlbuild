@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunClaim, RunRequest};
-use crate::scheduler::models::SchedulerLease;
-use crate::store::models::ControlStore;
 use chrono::{TimeDelta, Utc};
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
 use crate::runs::tests::helpers::queue;
@@ -18,8 +18,8 @@ pub(crate) async fn worker_heartbeat(
     url: &str,
     claim: &RunClaim,
 ) -> reqwest::RequestBuilder {
-    use crate::credentials::main::tokens::issue_token::issue_token;
-    use crate::credentials::models::{AuditContext, CredentialScope};
+    use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+    use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
     let run_id = claim.request.run_id;
     let worker = issue_token(
         store,
@@ -37,13 +37,13 @@ pub(crate) async fn worker_heartbeat(
     )
     .await
     .expect("worker credential");
-    crate::tls::main::client_builder::client_builder()
+    dagnet_api::tls::main::client_builder::client_builder()
         .build()
         .expect("HTTP client")
         .post(format!("{url}/api/runs/{run_id}/heartbeat"))
         .bearer_auth(worker.bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
 }
@@ -79,7 +79,8 @@ pub(crate) async fn start_run(
 
 pub(crate) async fn age_heartbeat(store: &ControlStore, run_id: Uuid, seconds: i64) {
     let timestamp = Utc::now() - TimeDelta::seconds(seconds);
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };
@@ -105,20 +106,23 @@ pub(crate) async fn age_heartbeat(store: &ControlStore, run_id: Uuid, seconds: i
 
 /// On a fresh `backend` store, `stale` running workers fall silent and one monitor pass observes them: how many it marked, and the statements each of its writer turns issued.
 pub(crate) async fn monitor_turn_cost(
-    backend: crate::store::tests::store_test_types::Backend,
+    backend: crate::control_store::tests::store_test_types::Backend,
     stale: usize,
 ) -> (usize, usize) {
-    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+    let fixture = crate::control_store::tests::store_helpers::open_test_store(backend)
         .await
         .expect("required backend");
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
-    let location =
-        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
-            .await
-            .expect("location");
+    let location = crate::authorization::tests::location_helpers::create_location(
+        store,
+        "orders",
+        "test-admin",
+    )
+    .await
+    .expect("location");
     let published = crate::snapshots::main::publication::publish_snapshot::publish_snapshot(
         store,
         &crate::runs::tests::helpers::snapshot(location),
@@ -130,7 +134,8 @@ pub(crate) async fn monitor_turn_cost(
             .await
             .expect("elect")
             .expect("leader");
-    let lease = crate::store::tests::lease_helpers::extend_lease_through_test(store, elected).await;
+    let lease =
+        crate::control_store::tests::lease_helpers::extend_lease_through_test(store, elected).await;
     for index in 0..stale {
         let mut input = crate::runs::tests::helpers::request(
             (location, published.snapshot_id),
@@ -142,7 +147,7 @@ pub(crate) async fn monitor_turn_cost(
         start_run(store, &lease, &input).await;
         age_heartbeat(store, input.run_id, 50).await;
     }
-    let ((marked, turns), statements) = crate::store::_helpers::statement_count::STATEMENTS
+    let ((marked, turns), statements) = dagnet_store::store::testing::STATEMENTS
         .scope(std::cell::Cell::new(0), async {
             let observed = crate::api::tests::helpers::begun(
                 crate::runs::main::execution::monitor_runs::monitor_runs(store, &lease),
@@ -150,14 +155,14 @@ pub(crate) async fn monitor_turn_cost(
             .await;
             (
                 observed,
-                crate::store::_helpers::statement_count::STATEMENTS.with(std::cell::Cell::get),
+                dagnet_store::store::testing::STATEMENTS.with(std::cell::Cell::get),
             )
         })
         .await;
     let writes = turns
         .iter()
-        .filter(|mode| matches!(mode, crate::store::models::TransactionMode::Write))
+        .filter(|mode| matches!(mode, dagnet_store::store::models::TransactionMode::Write))
         .count();
-    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     (marked.expect("monitor pass"), statements / writes)
 }

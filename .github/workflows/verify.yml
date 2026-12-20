@@ -66,14 +66,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # The main this run tests the change on. Every comparison with a base reads it, so nothing
-      # main gained after a pull request last synced is charged to that pull request.
+      # The main this run tests the change on, or for a dispatched branch, where it left main.
+      # Every comparison with a base reads it, so nothing main gained after a branch last synced is
+      # charged to that branch.
       - name: Resolve the comparison base
         id: base
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: >-
+          github.event_name == 'pull_request' || github.event_name == 'merge_group'
+          || github.event_name == 'workflow_dispatch'
         env:
           EVENT_NAME: ${{ github.event_name }}
-          SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha }}
+          SHA: >-
+            ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha
+            || 'origin/main' }}
         run: |
           sha="$(scripts/comparison_base/comparison_base.sh "${EVENT_NAME}" "${SHA}")"
           echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
@@ -232,8 +237,9 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              crates/sqlbuild-orchestration/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
+              crates/sqlbuild-orchestration/*|crates/dagnet-store/*|crates/dagnet-auth/*|crates/dagnet-control/*|crates/dagnet-api/*|crates/dagnet-worker/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
+                ui_faults=true
                 ;;
             esac
             case "${path}" in
@@ -244,7 +250,7 @@ jobs:
               # CLI's ad-hoc planner and command parser, whose refusals the UI's recorded ones must
               # match; and the plan display, whose warning groups the UI's recorded ones must match.
               # Every crate path here also selects the wheels the job installs.
-              ui/*|.github/workflows/verify.yml|crates/sqlbuild-core/src/plan_display/*|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-cli/src/adhoc/*|crates/sqlbuild-cli/src/argv/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/sensors/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs)
+              ui/*|.github/workflows/verify.yml|crates/sqlbuild-core/src/plan_display/*|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-cli/src/adhoc/*|crates/sqlbuild-cli/src/argv/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/dagnet-store/*|crates/sqlbuild-orchestration/src/control_store/*|crates/sqlbuild-orchestration/src/store_recall/*|crates/sqlbuild-orchestration/src/changes/constants.rs|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/dagnet-control/*|crates/sqlbuild-orchestration/src/sensors/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs)
                 ui_real=true
                 ;;
             esac
@@ -255,7 +261,7 @@ jobs:
               # supervisor; and crashes the server recovers from: the worker supervisor, the worker's
               # reports, and the run lifecycle's write claims and projection. Slow, so they run nightly
               # and on the changes that can break them.
-              .github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/worker/*|crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/*|ui/e2e/real/server.ts|ui/e2e/real/cluster.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/src/lib/platform/health.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/store/errors.rs|crates/sqlbuild-orchestration/src/store/constants.rs|crates/sqlbuild-orchestration/src/store/main/open_store.rs|crates/sqlbuild-orchestration/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
+              .github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/worker/*|crates/dagnet-worker/*|crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/*|ui/e2e/real/server.ts|ui/e2e/real/cluster.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/src/lib/platform/health.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/dagnet-store/src/causes/*|crates/dagnet-store/src/store/errors.rs|crates/dagnet-store/src/store/constants.rs|crates/sqlbuild-orchestration/src/control_store/*|crates/sqlbuild-orchestration/src/changes/constants.rs|crates/dagnet-api/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/dagnet-store/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
                 ui_faults=true
                 ;;
             esac
@@ -265,7 +271,7 @@ jobs:
               # admission; the worker client, the API routes it calls and their token checks, output
               # and snapshot reads; the server's health; the location's warehouse history sync and
               # the routes it calls; and the gate itself.
-              .github/workflows/verify.yml|Cargo.lock|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/worker/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/run_output/*|crates/sqlbuild-orchestration/src/credentials/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/router.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/warehouse_metadata/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/warehouse_metadata.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/platform/_helpers/location/work_client.rs|crates/sqlbuild-orchestration/src/platform/_helpers/location/location_heartbeat.rs|crates/sqlbuild-orchestration/src/platform/main/health/report_location_health.rs|crates/sqlbuild-orchestration/src/platform/main/installation/require_instance.rs|crates/sqlbuild-orchestration/tests/runs/load_gate/*|crates/sqlbuild-orchestration/tests/runs/location_sync/*|crates/sqlbuild-orchestration/tests/runs/test_load_gate.rs)
+              .github/workflows/verify.yml|Cargo.lock|crates/dagnet-store/*|crates/sqlbuild-orchestration/src/control_store/*|crates/sqlbuild-orchestration/src/store_recall/*|crates/sqlbuild-orchestration/src/changes/constants.rs|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/dagnet-control/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/worker/*|crates/dagnet-worker/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/run_output/*|crates/dagnet-auth/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/router.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/warehouse_metadata/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/warehouse_metadata.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/platform/_helpers/location/work_client.rs|crates/sqlbuild-orchestration/src/platform/_helpers/location/location_heartbeat.rs|crates/sqlbuild-orchestration/src/platform/main/health/report_location_health.rs|crates/sqlbuild-orchestration/src/platform/main/installation/require_instance.rs|crates/sqlbuild-orchestration/tests/runs/load_gate/*|crates/sqlbuild-orchestration/tests/runs/location_sync/*|crates/sqlbuild-orchestration/tests/runs/test_load_gate.rs)
                 load_gate=true
                 ;;
             esac
@@ -306,7 +312,7 @@ jobs:
                 broad=true
                 performance=true
                 ;;
-              src/sqlbuild/executor/build/*|src/sqlbuild/executor/run/*|src/sqlbuild/presentation/*)
+              src/sqlbuild/executor/build/*|src/sqlbuild/executor/run/*|src/sqlbuild/presentation/*|src/dagnet/engine/*)
                 # Inspection, plan, and build guards run inside the fresh-process compile jobs.
                 broad=true
                 performance=true
@@ -609,11 +615,9 @@ jobs:
           path: dist
       - name: Install the prebuilt extension and CLI
         run: uv pip install --no-deps dist/*.whl
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: clients/typescript/package-lock.json
+          lockfiles: clients/typescript/package-lock.json
       - name: Fetch the base for the new-duplicate check
         run: git fetch --no-tags --depth=1 origin "$BASE_REF"
         env:
@@ -701,7 +705,7 @@ jobs:
     needs: [changes, lockfile]
     if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/docker-hub-mirror
@@ -731,6 +735,31 @@ jobs:
           # tests, not the concurrent workers or connections each test starts.
           RUST_TEST_THREADS: "2"
         run: make rust-check
+
+  minimum_rust:
+    name: Minimum Rust version
+    needs: [changes, lockfile]
+    if: needs.changes.outputs.checks == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the workspace's minimum Rust version
+        run: |
+          msrv=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          if [[ "$msrv" != *.*.* ]]; then msrv="${msrv}.0"; fi
+          rustup toolchain install "$msrv" --profile minimal
+          rustup default "$msrv"
+          # Only this toolchain stays, so the cache key holds when the image's stable changes.
+          if rustup toolchain list | grep -q '^stable'; then rustup toolchain uninstall stable; fi
+          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+          echo "PYO3_PYTHON=$(which python3)" >> "$GITHUB_ENV"
+      # Main saves this cache in rust-cache.yml.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-minimum-rust
+          save-if: false
+      - run: cargo check --locked --workspace --all-targets --all-features
 
   e2e_shards:
     name: DuckDB E2E (${{ matrix.name }})
@@ -902,13 +931,19 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-windows
+          shared-key: verify-windows-dev
           save-if: false
       - name: Test the native discovery crates (walk, junctions, ordering, read errors)
         run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
+      # The dev profile the tests above use, so they share its dependency builds: these checks cover
+      # Windows behaviour, and a release build ran close to the timeout whenever the cache missed.
+      # The workspace crates build at opt-level 1 so the YAML reader's time limits still hold.
       - name: Install SQLBuild and pytest
+        env:
+          MATURIN_PEP517_ARGS: --profile dev
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
         run: |
           uv sync --locked --no-dev --python 3.12
           uv pip install "pytest>=8.4.2" "pytest-xdist>=3.8.0"
@@ -960,10 +995,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@v2
+      # Rust Build Cache saves this cache for Windows only; macOS builds cold inside the timeout.
+      - if: runner.os == 'Windows'
+        uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-recovery-${{ matrix.name }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: verify-recovery-v2-${{ matrix.name }}
+          save-if: false
       - name: Start a native PostgreSQL server
         run: |
           if [[ "${RUNNER_OS}" == "macOS" ]]; then
@@ -980,6 +1017,8 @@ jobs:
         run: cargo test --locked -p dagnet-process
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
         run: cargo test --locked -p sqlbuild-cli --test launcher
+      # Selected alone, so the control store tests build with their own dependency features; a
+      # selection with the CLI would turn on the CLI's features for them too.
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL
         env:
           SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgresql://postgres@127.0.0.1:5433/postgres
@@ -1217,6 +1256,8 @@ jobs:
         with:
           ref: ${{ needs.changes.outputs.base_sha || 'main' }}
           path: base
+      # The head's key: the pruned cache holds only packages built from source, which the base
+      # almost always shares, and Rust Build Cache saves no key per base.
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1224,8 +1265,6 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-            base/uv.lock
-            base/Cargo.lock
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
@@ -1622,11 +1661,9 @@ jobs:
           path: dist
       - name: Install the wheel built from this commit
         run: uv pip install --no-deps dist/*.whl
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Build the UI
         working-directory: ui
         run: |
@@ -1657,11 +1694,16 @@ jobs:
     # this commit: the control database unreachable or refusing the login, a location that stops
     # reporting, the server stopped and started. Minutes of waiting each, so beside ui_real rather
     # than in it, nightly and when the code they cover changes, on the pull request as in the queue.
-    name: UI through real outages
+    name: Real server (${{ matrix.scenario }})
     needs: [changes, lockfile, wheels]
     if: needs.changes.outputs.ui_faults == 'true' && needs.changes.outputs.wheels == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [faults, recovery, memory]
+    # The nightly run repeats each recovery spec three times, about seven minutes a pass.
+    timeout-minutes: ${{ github.event_name == 'schedule' && (matrix.scenario == 'memory' && 130 || matrix.scenario == 'recovery' && 35) || 20 }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1679,11 +1721,9 @@ jobs:
           path: dist
       - name: Install the wheel built from this commit
         run: uv pip install --no-deps dist/*.whl
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Build the UI
         working-directory: ui
         run: |
@@ -1695,16 +1735,36 @@ jobs:
           sudo systemctl start postgresql.service
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
       - name: Control database, location and server outages on a real server
+        if: matrix.scenario == 'faults'
         working-directory: ui
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
+      - name: Interrupt live transactions, workers and retries
+        if: matrix.scenario == 'recovery'
+        working-directory: ui
+        env:
+          SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          REPEATS: ${{ github.event_name == 'schedule' && 3 || 1 }}
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=recovery --repeat-each="$REPEATS" --reporter=line
+      - name: Run two builds on a 10K-model project under 3 GiB without swap
+        if: matrix.scenario == 'memory'
+        working-directory: ui
+        run: |
+          sudo systemd-run --wait --collect --pipe --same-dir \
+            --uid="$(id -u)" --gid="$(id -g)" \
+            --setenv="HOME=${HOME}" --setenv="PATH=${PATH}" \
+            --setenv="SQB=${GITHUB_WORKSPACE}/.venv/bin/sqb" \
+            --setenv="SQB_TEST_CONTROL_POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres" \
+            --setenv="SQLBUILD_MEMORY_SOAK=${{ github.event_name == 'schedule' }}" \
+            --property=MemoryMax=3G --property=MemorySwapMax=0 \
+            npx playwright test --project=memory --reporter=line
       - name: Keep the server logs and failure context of a failed spec
         # A job that runs out of time is cancelled, not failed, and its logs matter most.
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-faults-server-logs-${{ github.run_attempt }}
+          name: ui-${{ matrix.scenario }}-server-logs-${{ github.run_attempt }}
           path: ui/test-results/
           retention-days: 14
   podman:
@@ -1760,11 +1820,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
       - uses: dtolnay/rust-toolchain@master
@@ -1803,11 +1861,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Build the demo
@@ -1842,11 +1898,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Build the static bundle sqb server embeds
@@ -1960,6 +2014,7 @@ jobs:
         docs_skill,
         tests,
         native_checks,
+        minimum_rust,
         e2e_shards,
         compiler_differential,
         compiler_differential_python_versions,
@@ -1996,6 +2051,7 @@ jobs:
           DOCS_SKILL_RESULT: ${{ needs.docs_skill.result }}
           TESTS_RESULT: ${{ needs.tests.result }}
           NATIVE_CHECKS_RESULT: ${{ needs.native_checks.result }}
+          MINIMUM_RUST_RESULT: ${{ needs.minimum_rust.result }}
           E2E_SHARDS_RESULT: ${{ needs.e2e_shards.result }}
           COMPILER_DIFFERENTIAL_RESULT: ${{ needs.compiler_differential.result }}
           COMPILER_DIFFERENTIAL_PYTHON_VERSIONS_RESULT: ${{ needs.compiler_differential_python_versions.result }}
@@ -2053,7 +2109,7 @@ jobs:
             echo "SQL Server tests did not pass: ${SQLSERVER_RESULT}" >&2
             exit 1
           fi
-          for result in "${NATIVE_BUILD_RESULT}" "${CHECKS_RESULT}" "${TESTS_RESULT}" "${NATIVE_CHECKS_RESULT}"; do
+          for result in "${NATIVE_BUILD_RESULT}" "${CHECKS_RESULT}" "${TESTS_RESULT}" "${NATIVE_CHECKS_RESULT}" "${MINIMUM_RUST_RESULT}"; do
             if [[ "${result}" != "success" ]] && \
                ! [[ "${CHECKS_SELECTED}" == "false" && "${result}" == "skipped" ]]; then
               echo "Required static or native checks did not pass: ${result}" >&2

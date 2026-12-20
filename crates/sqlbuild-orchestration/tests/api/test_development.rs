@@ -3,10 +3,7 @@
 use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts};
-use crate::credentials::main::identities::development_person::development_person;
-use crate::credentials::main::locations::development_location::development_location;
-use crate::credentials::main::locations::location_named::location_named;
-use crate::credentials::models::AuditContext;
+use crate::authorization::main::people::development_person::development_person;
 use crate::declarations::main::{
     triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
     triggers::pause_development_triggers::pause_development_triggers,
@@ -15,17 +12,20 @@ use crate::declarations::models::{TriggerChange, TriggerChangeRequest, TriggerSt
 use crate::snapshots::main::{
     publication::publish_snapshot::publish_snapshot, reads::current_snapshot::current_snapshot,
 };
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::locations::development_location::development_location;
+use dagnet_auth::credentials::main::locations::location_named::location_named;
+use dagnet_auth::credentials::models::AuditContext;
 
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::test_types::DevelopmentTestCase;
-use crate::credentials::tests::helpers::location_state;
+use crate::authorization::tests::helpers::location_state;
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pauses_commit_atomically()

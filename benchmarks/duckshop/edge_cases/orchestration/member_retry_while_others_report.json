@@ -1,0 +1,45 @@
+{
+  "description": "A nightly group loads customers and stages products side by side, then builds orders from the load. When the load fails, a person retries it through the server's API while products_job is still running and reporting progress on every write turn, so the group's members keep changing while the retry is planned; the retry must still be accepted.",
+  "jobs": {
+    "loads_job": {
+      "description": "Load customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "orders_job": {
+      "description": "Build orders and inventory from customers",
+      "selection": [
+        "inventory",
+        "orders"
+      ]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": [
+        "products"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Load customers, then build what reads them, beside products",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "loads_job": [],
+        "orders_job": [
+          "loads_job"
+        ],
+        "products_job": []
+      },
+      "dependency_failure": {
+        "orders_job": "skip"
+      }
+    }
+  }
+}

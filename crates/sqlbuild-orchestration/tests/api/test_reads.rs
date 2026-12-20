@@ -1,26 +1,25 @@
 //! Real HTTP reads keep both location and target scope, including guessed nested resource IDs.
 
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::credentials::main::identities::create_principal::create_principal;
+use crate::authorization::models::Action;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Parameter, TransactionMode};
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::main::tokens::revoke_token::revoke_token;
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, CredentialScope, DefaultRole, RoleAssignmentRequest,
-};
+use crate::authorization::models::DefaultRole;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
@@ -30,10 +29,15 @@ use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome,
 use crate::runs::tests::helpers::request_run;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::helpers::publish_recall;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::publish_recall;
 use crate::worker::main::connect_worker::connect_worker;
 use chrono::Utc;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use reqwest::StatusCode;
 use serde_json::json;
 use sqlbuild_recall::records::main::output_row::output_row;
@@ -44,12 +48,12 @@ use crate::api::tests::helpers::{read_json, start_api, stop_api};
 use crate::api::tests::output_helpers::chunk;
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::ApiReadTestCase;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::{request, snapshot};
-use crate::store::tests::clock_helpers::with_database_clock;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_store::store::testing::with_database_clock;
 
 #[test]
 fn given_published_locations_and_scheduled_work_when_read_through_http_then_resources_and_histories_remain_scoped()
@@ -278,7 +282,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("Recall scope denial")
@@ -289,7 +293,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             assert_eq!(
                 client
                     .get(recall_path.replace("/recall/events?", "/recall/unknown?"))
-                    .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                    .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                     .send()
                     .await
                     .expect("unknown view")
@@ -423,7 +427,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let viewer = create_principal(store, &audit, "orders-viewer")
                 .await
                 .expect("viewer");
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&audit, administrator),
                 &RoleAssignmentRequest {
@@ -698,7 +702,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(format!("{path}?limit=invalid"))
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("invalid limit")
@@ -719,7 +723,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&worker.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&worker.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("wrong credential scope")
@@ -729,7 +733,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path.replace(&location_id.to_string(), &other.to_string()))
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("cross-location read")
@@ -753,7 +757,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("nested ID cannot bypass scope")
@@ -853,7 +857,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("revoked read")

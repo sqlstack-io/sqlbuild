@@ -1,11 +1,12 @@
 //! A keyed caller asks for a republish or reads one back over the bearer transport, HTTP or HTTPS.
 
+use crate::releases::main::client_release::client_release;
 use uuid::Uuid;
 
-use crate::api::errors::ClientError;
-use crate::api::main::client_response::client_response;
-use crate::api::main::connect_client::connect_client;
 use crate::platform::models::{RepublishCall, RepublishStatus};
+use dagnet_api::api::errors::ClientError;
+use dagnet_api::api::main::client_response::client_response;
+use dagnet_api::api::main::connect_client::connect_client;
 
 /// The republish as `key`'s principal sees it after `call`; `None` when there is no such request.
 pub async fn call_remote_republish(
@@ -13,7 +14,7 @@ pub async fn call_remote_republish(
     (location_id, target): (Uuid, &str),
     call: RepublishCall<'_>,
 ) -> Result<Option<RepublishStatus>, ClientError> {
-    let connection = connect_client(server_url, key)?;
+    let connection = connect_client(server_url, key, client_release())?;
     let location: String = location_id.to_string();
     let base = [
         "api",

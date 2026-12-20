@@ -2,17 +2,21 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::_helpers::requests::permissions::{authorize_execution, authorize_run_cancel};
 use crate::runs::models::{
     CancelMemberRequest, CancelRunRequest, RunAuthority, RunChange, RunChangeRequest,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 pub(crate) async fn cancel_person_run(
     store: &ControlStore,

@@ -2,6 +2,29 @@
 
 use crate::algebra::models::{DurationSpan, Grain, Scalar};
 
+/// The typed bounds of one request. Each omitted side inherits its generic bound.
+#[derive(Debug, Default)]
+pub struct CursorOverrides<T> {
+    pub timestamp: (Option<T>, Option<T>),
+    pub integer: (Option<T>, Option<T>),
+}
+
+impl<T> CursorOverrides<T> {
+    /// A typed bound only applies to a node with the corresponding cursor type.
+    #[must_use]
+    pub fn resolve<'a>(&'a self, kind: Option<&str>, fallback: (&'a T, &'a T)) -> (&'a T, &'a T) {
+        let bounds = match kind {
+            Some("timestamp") => &self.timestamp,
+            Some("integer") => &self.integer,
+            _ => return fallback,
+        };
+        (
+            bounds.0.as_ref().unwrap_or(fallback.0),
+            bounds.1.as_ref().unwrap_or(fallback.1),
+        )
+    }
+}
+
 /// Discovered values used to determine a half-open cursor window.
 #[derive(Debug)]
 pub struct CursorSnapshot {

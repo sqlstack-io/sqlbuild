@@ -4,14 +4,15 @@ use std::time::{Duration, Instant};
 use chrono::DateTime;
 use uuid::Uuid;
 
-use crate::declarations::models::{Schedule, TriggerDefinition, TriggerStatus};
-use crate::scheduler::constants::MISSED_COUNT_LIMIT;
-use crate::scheduler::main::_plan_ticks::plan_ticks;
-use crate::scheduler::models::TickState;
+use crate::declarations::models::{TriggerDefinition, TriggerStatus};
 use crate::scheduler::tests::helpers::{
     covered_seconds, request_seconds, skipped_seconds, state, time,
 };
 use crate::scheduler::tests::test_types::{CronCatchUpTestCase, TickTestCase};
+use dagnet_control::scheduler::constants::MISSED_COUNT_LIMIT;
+use dagnet_control::scheduler::main::plan_ticks::plan_ticks;
+use dagnet_control::scheduler::models::Schedule;
+use dagnet_control::scheduler::models::TickState;
 
 /// Counting years of per-minute times stops at the limit well inside one scheduler cycle.
 const MISSED_COUNT_BUDGET: Duration = Duration::from_secs(2);
@@ -120,8 +121,8 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
     ];
     for test_case in test_cases {
         let (trigger, input) = state(&test_case);
-        let plan =
-            plan_ticks(&trigger, &input, time(test_case.now_second)).expect("plan valid schedule");
+        let plan = plan_ticks(&trigger.schedule, &input, time(test_case.now_second))
+            .expect("plan valid schedule");
         assert_eq!(
             request_seconds(&plan),
             test_case.expected_requests,
@@ -161,8 +162,8 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             plan.next_due_at.map(|time| time.timestamp()),
             test_case.expected_next
         );
-        let retried =
-            plan_ticks(&trigger, &input, time(test_case.now_second)).expect("retry schedule");
+        let retried = plan_ticks(&trigger.schedule, &input, time(test_case.now_second))
+            .expect("retry schedule");
         assert_eq!(
             plan, retried,
             "a retry has exactly the same deterministic tick and run IDs"
@@ -175,11 +176,11 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
                 + test_case.expected_covered.len()
                 + test_case.expected_skipped.len()
         );
-        let advanced = crate::scheduler::models::TickState {
+        let advanced = dagnet_control::scheduler::models::TickState {
             last_tick_for: plan.last_tick_for,
             ..input
         };
-        let second = plan_ticks(&trigger, &advanced, time(test_case.now_second))
+        let second = plan_ticks(&trigger.schedule, &advanced, time(test_case.now_second))
             .expect("plan from committed cursor");
         assert!(second.actions.iter().all(|next| {
             plan.actions
@@ -252,7 +253,7 @@ fn given_a_cron_schedule_when_a_gap_folds_due_times_then_the_catch_up_tick_count
             active_run: None,
         };
         let started = Instant::now();
-        let plan = plan_ticks(&trigger, &state, utc(test_case.now)).expect("plan cron");
+        let plan = plan_ticks(&trigger.schedule, &state, utc(test_case.now)).expect("plan cron");
         let elapsed = started.elapsed();
         assert!(
             elapsed < MISSED_COUNT_BUDGET,

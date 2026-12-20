@@ -8,22 +8,22 @@ use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::{require_location, same_snapshot_release};
 use crate::api::_helpers::resources::docker_image;
-use crate::api::_helpers::resources::request_json::request_json;
-use crate::api::constants::DECOMPRESSED_BODY_BYTES;
-use crate::api::errors::ApiError;
 use crate::api::models::{DevelopmentScope, DockerImageSource};
-use crate::credentials::models::TokenIdentity;
 use crate::snapshots::main::publication::publish_development_snapshot::publish_development_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use crate::snapshots::models::{CurrentSnapshot, SnapshotInput, SnapshotRecord};
-use crate::store::models::ControlStore;
+use dagnet_api::api::constants::DECOMPRESSED_BODY_BYTES;
+use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::main::request_json::request_json;
+use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/snapshots",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     request_body = SnapshotInput,
-    responses((status = 200, body = SnapshotRecord), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = SnapshotRecord), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Stale generation, or a snapshot from another SQLBuild release"), (status = 413, description = "Body over its wire or decompressed bound"),
         (status = 415, description = "Content encoding other than gzip")), security(("bearer" = [])))]

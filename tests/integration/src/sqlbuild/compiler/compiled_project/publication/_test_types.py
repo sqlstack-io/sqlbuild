@@ -812,6 +812,23 @@ class DevelopmentEnvFileTestCase:
 
 
 @dataclass(frozen=True)
+class PublishedSinkTestCase:
+    description: str
+    execution: WorkerExecutionTestCase
+    # Each run node of the job's run on the worker as (key, status).
+    expected_nodes: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class NamedJobsSinkTestCase:
+    description: str
+    # The ad-hoc build an admin launches once the scheduled run ends; its children are checked.
+    adhoc: list[str]
+    # Each child's (job, node, status), by job and node.
+    expected_nodes: list[tuple[str, str, str]]
+
+
+@dataclass(frozen=True)
 class WorkerReportTestCase:
     description: str
     execution: WorkerExecutionTestCase
@@ -1085,6 +1102,15 @@ class PlanPreviewTestCase:
     expected_window_models: tuple[str, ...]
     expected_unplanned_cursor_models: tuple[str, ...]
     expected_added_unknowns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SinkPlanPreviewTestCase:
+    description: str
+    # The node keys the location plans, as the server freezes them.
+    selection: list[str]
+    # Each planned sink as (name, action).
+    expected_sinks: list[tuple[str, str]]
 
 
 @dataclass(frozen=True)
@@ -1807,3 +1833,31 @@ class PlanWakeTestCase:
     # The longest any of those plans may take from asking to its result, in seconds: well under the
     # two seconds a plan slot waits between polls.
     expected_max_seconds: float
+
+
+@dataclass(frozen=True)
+class SlowServerStartTestCase:
+    """A server that announces its control API only after `ready_after_seconds`."""
+
+    description: str
+    ready_after_seconds: float
+    address: str
+    expected_api_url: str
+
+
+@dataclass(frozen=True)
+class HeldWarehouseTestCase:
+    """A warehouse file another process holds for `held_seconds` after it is written."""
+
+    description: str
+    held_seconds: float
+    expected_rows: list[tuple[Any, ...]]
+
+
+@dataclass(frozen=True)
+class LatePidTestCase:
+    """A worker that creates its PID file before it writes its PID into it."""
+
+    description: str
+    pid_after_seconds: float
+    expected_reads_worker_pid: bool

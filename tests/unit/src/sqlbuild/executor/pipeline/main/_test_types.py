@@ -36,3 +36,10 @@ class EmptySqlPhaseTestCase:
     expected_event_types: tuple[str, ...]
     expected_phase: dict[str, object] | None
     expected_connects: int
+
+
+@dataclass(frozen=True)
+class ConnectionFailureTestCase:
+    description: str
+    error: Exception
+    expected_type: type[Exception]

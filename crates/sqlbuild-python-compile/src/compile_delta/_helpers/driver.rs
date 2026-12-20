@@ -6,11 +6,12 @@ use crate::compile_delta::models::DeltaOutcome;
 use crate::compile_delta::models::ElsewhereDiagnostics;
 use crate::compile_delta::models::Finished;
 use sqlbuild_core::full_compile::constants::{
-    ANALYSIS_ORDER_CHANGED, CUSTOM_RULE_MATERIALIZATION, CUSTOM_RULE_READS_HEADER, DAG_REQUESTED,
-    DECLARATIONS_CHANGED, DEFERRAL, EDIT_COMPILE_FAILED, EDIT_DOES_NOT_PARSE, EDIT_REPORTS_ERRORS,
-    EDIT_UNREADABLE, EXCLUSION, FILES_ADDED_OR_REMOVED, IMAGE_FACT_UNRECORDED, IMAGE_UNREADABLE,
-    INJECTION_IN_USE, MANIFEST_REQUESTED, NO_FILE_CHANGED, NO_MODELS_ANALYSED, NO_PROJECT_IMAGE,
-    NO_REPORT, NO_RULES_REQUEST, NOTHING_CAPTURED, OUTPUT_FORMAT_CHANGED, PREVIOUS_COMPILE_ERRORS,
+    ANALYSIS_ORDER_CHANGED, COLUMNS_INFERRED_CHANGED, COLUMNS_READ_CHANGED,
+    CUSTOM_RULE_MATERIALIZATION, CUSTOM_RULE_READS_HEADER, DAG_REQUESTED, DECLARATIONS_CHANGED,
+    DEFERRAL, EDIT_COMPILE_FAILED, EDIT_DOES_NOT_PARSE, EDIT_REPORTS_ERRORS, EDIT_UNREADABLE,
+    EXCLUSION, FILES_ADDED_OR_REMOVED, IMAGE_FACT_UNRECORDED, IMAGE_UNREADABLE, INJECTION_IN_USE,
+    MANIFEST_REQUESTED, NO_FILE_CHANGED, NO_MODELS_ANALYSED, NO_PROJECT_IMAGE, NO_REPORT,
+    NO_RULES_REQUEST, NOTHING_CAPTURED, OUTPUT_FORMAT_CHANGED, PREVIOUS_COMPILE_ERRORS,
     PREVIOUS_RULES_FAILED, PROFILING_FLAG, PROJECT_FILE_CHANGED, REFERENCES_CHANGED,
     REPORTS_DIFFER, REUSE_CHECK_SKIPPED, RICH_LINEAGE, SELECTION, SHAPES_REACH_TOO_FAR,
     SQL_VALIDATION_OFF, STORED_PROBLEMS_ELSEWHERE, STORED_REPORT_CHANGED, TEST_CHAIN_CHANGED,
@@ -41,12 +42,14 @@ use crate::compile_driver::types::PhasesOutcome;
 use crate::compile_outputs::models::NativeReuseAttempt;
 use crate::rules::main::custom::stored_custom_rule_refusal::stored_custom_rule_refusal;
 use sqlbuild_discovery::header_changes::constants::AUDIT_KEYS;
+use sqlbuild_discovery::header_changes::constants::COLUMN_KEYS;
 use sqlbuild_discovery::header_changes::main::custom_rule_reads::custom_rule_reads;
 use sqlbuild_discovery::header_changes::main::header_change::header_change;
 use sqlbuild_discovery::header_changes::models::HeaderChange;
 use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
 use sqlbuild_python_base::build_progress::models::{NativeProgressProjector, PhaseRecorder};
 use sqlbuild_python_base::compile_context::constants::ERRORS_ON_DELTA_PATH;
+use sqlbuild_python_base::compile_context::constants::MODEL_READ_KIND;
 use sqlbuild_python_base::compile_context::main::delta::start_capture::start_capture;
 use sqlbuild_python_base::compile_context::main::delta::take_capture::take_capture;
 use sqlbuild_python_base::compile_context::main::delta::take_delta_unsupported::take_delta_unsupported;
@@ -182,6 +185,8 @@ pub(crate) struct Rerun {
     tests: BTreeSet<String>,
     /// Whether a rerun model's header changed the audits it attaches.
     audits_changed: bool,
+    /// The rerun models whose header changed the columns they declare.
+    columns_changed: BTreeSet<String>,
 }
 
 impl Rerun {
@@ -314,6 +319,7 @@ fn lent_injection(
         lint_model_keys: image.lint_model_keys.take(),
         lint_file_keys: image.lint_file_keys.take(),
         audit_references: image.audit_references.clone(),
+        column_reads: image.column_reads.clone(),
         ..DeltaInjection::default()
     };
     (image, injection)
@@ -588,6 +594,26 @@ pub(crate) fn prepared(
     let Some(image) = ProjectImage::decode(std::mem::take(&mut stored.image), gate) else {
         return Ok(Err(IMAGE_UNREADABLE.into()));
     };
+    if let Some((_, read)) = image
+        .column_reads
+        .keys()
+        .find(|(kind, name)| kind == MODEL_READ_KIND && rerun.columns_changed.contains(name))
+    {
+        return Ok(Err(FullCompile {
+            reason: COLUMNS_READ_CHANGED,
+            detail: Some(read.clone()),
+        }));
+    }
+    if let Some(input) = rerun
+        .models
+        .iter()
+        .find(|model| image.inferred_inputs.contains(*model))
+    {
+        return Ok(Err(FullCompile {
+            reason: COLUMNS_INFERRED_CHANGED,
+            detail: Some(input.clone()),
+        }));
+    }
     Ok(Ok(Prepared {
         base: Base {
             store_path,
@@ -867,6 +893,9 @@ fn first_rerun(
             HeaderChange::Unsupported(reason) => return Err(reason),
             HeaderChange::Patched(keys) => {
                 rerun.audits_changed |= AUDIT_KEYS.iter().any(|key| keys.contains(*key));
+                if COLUMN_KEYS.iter().any(|key| keys.contains(*key)) {
+                    rerun.columns_changed.insert(name.to_owned());
+                }
                 if gate.has_model_subjects && keys.contains("materialized") {
                     return Err(CUSTOM_RULE_MATERIALIZATION.into());
                 }
@@ -1211,6 +1240,8 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         .collect();
     pinned.extend(capture.pinned_sources);
     image.pinned_sources = pinned.into_iter().collect();
+    image.column_reads.extend(capture.column_reads);
+    image.inferred_inputs.extend(capture.inferred_inputs);
     for (path, names) in capture.test_sources {
         image.test_sources.insert(path, names.into_iter().collect());
     }

@@ -293,6 +293,14 @@ side, so qualifying them with either alias would drop the keys of rows found onl
 """
 
 [[rules.rule_ignores]]
+rules = ["SQLCLEAN027"]
+paths = ["sql/models/staging/edge_cases/stg_edge_supplier_note_codes.sql"]
+reason = """
+The edge case groups by the bare supplier code, which only the joined source without declared
+columns can hold. Qualifying it would remove the shape under test.
+"""
+
+[[rules.rule_ignores]]
 rules = ["SQLCLEAN003", "SQLCLEAN023", "SQLCLEAN027", "SQLCLEAN051"]
 paths = ["sql/models/intermediate/edge_cases/int_edge_join_keys.sql"]
 reason = """

@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use crate::runs::main::listings::runs_invocations::runs_invocations;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// `scheduler/<run>`, then `worker/<claim>` when the scheduler recorded a claim.
 pub(crate) async fn run_invocations(

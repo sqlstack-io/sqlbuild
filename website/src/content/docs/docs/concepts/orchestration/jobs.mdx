@@ -56,7 +56,7 @@ cpus = 2
 | `overlap` | No | `queue` (default) or `skip`; see [Overlap and retries](#overlap-and-retries) |
 | `pools` | No | Pool slots the job takes, such as `{ warehouse_heavy = 1 }`; see [Pools](/docs/concepts/concurrency#jobs-sharing-something-else-pools) |
 | `schedule` | No | Cron or calendar schedule; see [Schedules and calendars](/docs/concepts/orchestration/schedules-and-calendars) |
-| `[retry]` | No | `attempts` (`2`–`11`) and `delay_seconds` (`0`–`86400`) |
+| `[retry]` | No | `attempts` (`2`–`11`) and `delay_seconds` (`0`–`86400`); applies to the job's runs and to builds naming the job; see [Overlap and retries](#overlap-and-retries) |
 | `[clone]` | No | Turns the job into a clone job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
 | `[janitor]` | No | Turns the job into a janitor job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
 | `[settings]` | No | Build jobs only. Build options (`concurrency`, `vars`, `full_refresh`, `changed`, `run_tests`, `build_functions`, `ignore_audit_failures`, `warehouse`, etc.); cannot set `select` or `exclude` |
@@ -140,7 +140,7 @@ job's nodes:
 | `warehouse` | Name of a warehouse of the build target, such as `"large"`, for the job's nodes; see [A job's own warehouse](/docs/concepts/adapters/snowflake#a-jobs-own-warehouse) |
 | `query_tag` | Your own text in the tag of every statement the job's SQL nodes send; a model's own `query_tag` wins ([Adding your own text to a build's tags](/docs/concepts/observability#adding-your-own-text-to-a-builds-tags)) |
 | `concurrency` | Concurrent node cap for that job; the build's overall limit is `max(configured, sum(job limits))` |
-| `[retry]` | Retry policy for the job's nodes |
+| `[retry]` | Reruns of the job's failed SQL nodes; see [Overlap and retries](#overlap-and-retries) |
 
 Every other setting (`vars`, `changed`, `fail_fast`, etc.) is **build-wide**: all named jobs must
 agree on it unless a CLI flag overrides it. For `vars`, they must agree on every variable `--vars`
@@ -174,7 +174,8 @@ order, and a job left with no node of its own isn't in the run. The Plan page pl
 its own, in that order.
 
 A build that also selects other nodes, puts `+` on a job, names one job twice, or names jobs that
-read each other's nodes stays one ad-hoc run, which applies the jobs' settings as described above.
+read each other's nodes stays one ad-hoc run, which applies the jobs' settings as described above
+except `[retry]`: it doesn't retry.
 
 ## Running part of a job
 
@@ -208,11 +209,28 @@ A job's own `select` and `exclude` don't make its runs partial.
 | `source_new_data`, `source_stale` | Checked again on the next poll; starts once the job is idle if still true |
 | Polling sensor | Starts once idle if the sensor returns the same `run_key` again |
 
-With `[retry]`, a failed node and the nodes it skipped are retried after `delay_seconds` until they
-succeed or reach `attempts` total runs (counted per node). A retry can start while unrelated nodes
-of the same run are still building once its own upstreams are done; nodes failing while a retry is
-queued join it. Cancelling a run cancels its queued retries, and manually rerunning a node removes
-it from a queued retry.
+With `[retry]`, a failed node of one of the job's runs on a server, and the nodes it skipped, are
+retried after `delay_seconds` until they succeed or reach `attempts` total runs (counted per node).
+A retry can start while unrelated nodes of the same run are still building once its own upstreams
+are done; nodes failing while a retry is queued join it. Cancelling a run cancels its queued
+retries, and manually rerunning a node removes it from a queued retry. A job group's member retries
+its unfinished nodes once it ends, counting attempts per member; see
+[Member outcomes, retries, and cancellation](/docs/concepts/orchestration/job-groups#member-outcomes-retries-and-cancellation).
+
+Every failure is retried, whatever its error.
+
+`sqb build` on the command line applies a job's `[retry]` when it names the job
+(`--select job:nightly_orders_job`) or a job group holding it. A failed SQL node of the job is rerun
+after `delay_seconds` until it succeeds or reaches `attempts` runs, and the nodes that read it wait
+for it. Each failed attempt prints a `Retry` line with its error. A node that failed after writing
+its table, such as in a post-hook, isn't rerun, nor is an incremental append that failed while
+writing. Loads, microbatch models and the audits `sqb plan` lists under `Audit gates` aren't rerun
+either. Python nodes keep their own
+[retry policy](/docs/concepts/python-nodes/assets#retries), and `--no-job-settings` turns the job's
+`[retry]` off.
+
+Two jobs named in one build that give a SQL node different `[retry]` tables still fail it with `S027`.
+Set `[retry]` in only one of them, or pass `--no-job-settings`.
 
 ## Rename models in jobs
 

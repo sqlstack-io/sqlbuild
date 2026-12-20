@@ -7,16 +7,17 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::resources::cached_json::cached_json;
-use crate::api::errors::ApiError;
 use crate::api::models::{CheckResultPath, ReadQuery};
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::node_states::main::list_person_checks::list_person_checks;
 use crate::node_states::models::NodeStateCache;
-use crate::store::models::ControlStore;
 use crate::warehouse_history::main::checks::read_person_check::read_person_check;
 use crate::warehouse_history::main::checks::read_person_check_evidence::read_person_check_evidence;
 use crate::warehouse_history::main::checks::read_person_check_sql::read_person_check_sql;
 use crate::warehouse_history::models::{CheckEvidence, CheckResult, CheckSql};
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks", operation_id = "listPersonChecks",
     params(("location_id" = Uuid, Path), ("target" = String, Path),
@@ -25,7 +26,7 @@ use crate::warehouse_history::models::{CheckEvidence, CheckResult, CheckSql};
             headers(("ETag" = String, description = "\"<snapshot_id>:<digest of the body>\", or \"<digest>\" before the first publication"))),
         (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn list(
     (Extension(cache), Extension(context)): (Extension<NodeStateCache>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -47,7 +48,7 @@ pub(crate) async fn list(
         ("limit" = Option<u32>, Query, description = "Maximum results, newest first; defaults to 50, capped at 1000")),
     responses((status = 200, body = Vec<CheckResult>, description = "Empty for an unknown check"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn history(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -71,7 +72,7 @@ pub(crate) async fn history(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}/sql", operation_id = "readPersonCheckSql",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path)),
     responses((status = 200, body = Option<CheckSql>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn sql(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path((location_id, target, binding_key)): Path<(Uuid, String, String)>,
@@ -90,7 +91,7 @@ pub(crate) async fn sql(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}/results/{event_id}/evidence", operation_id = "readPersonCheckEvidence",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path), ("event_id" = Uuid, Path)),
     responses((status = 200, body = Option<CheckEvidence>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn evidence(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path(path): Path<CheckResultPath>,

@@ -2,9 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
-use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::role_helpers::{assign, credentials, role_fixture};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
@@ -18,12 +19,15 @@ use crate::sensors::tests::helpers::{
 };
 use crate::sensors::tests::test_types::SkipEventTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_a_sensor_stuck_on_a_failing_event_when_an_operator_skips_it_then_the_next_event_runs_and_the_skip_is_recorded()

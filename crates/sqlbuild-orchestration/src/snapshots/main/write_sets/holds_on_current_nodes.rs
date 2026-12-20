@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Whether the person holds `action` on every node of the target's current snapshot, decided without recording a denial.
 pub(crate) async fn holds_on_current_nodes(

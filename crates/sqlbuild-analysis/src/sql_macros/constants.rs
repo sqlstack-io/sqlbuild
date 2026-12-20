@@ -26,6 +26,8 @@ pub const LITERAL_REQUIRED_CODE: &str = "P023";
 pub const RETURNS_MISMATCH_CODE: &str = "P024";
 /// An expression macro body that misuses the type of an `ANY` family argument.
 pub const BODY_TYPE_CODE: &str = "P025";
+/// A Python macro's `ctx.columns` call that names no relation with declared columns.
+pub const MACRO_COLUMNS_CODE: &str = "P029";
 /// A declaration a SQL macro body uses that is not visible from the macro file.
 pub const BODY_SCOPE_CODE: &str = "S026";
 

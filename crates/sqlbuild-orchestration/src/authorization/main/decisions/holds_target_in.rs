@@ -2,14 +2,15 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::person_grants::{
-    GrantDecision, decide_grant, person_role_rows,
-};
-use crate::credentials::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
+use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
+use dagnet_auth::access::models::GrantDecision;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Whether an active person holds `action` on every current node of the target, in the caller's transaction.
 pub(crate) async fn holds_target_in(

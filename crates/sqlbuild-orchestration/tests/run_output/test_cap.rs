@@ -1,6 +1,8 @@
 //! Past `max_bytes_per_run` a run keeps its first part and its newest part, and counts the lines left out between them.
 
-use crate::credentials::models::DefaultRole;
+use crate::authorization::models::DefaultRole;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
@@ -9,8 +11,6 @@ use crate::run_output::tests::helpers::{
     batch, claimed_run, object_count, output_store, page_query, reader, segment,
 };
 use crate::run_output::tests::test_types::{OutputCapTestCase, PageStart};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_run_past_its_byte_cap_when_its_output_is_read_then_the_first_and_last_parts_remain_with_a_gap()

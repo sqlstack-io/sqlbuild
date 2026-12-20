@@ -14,14 +14,18 @@ use crate::api::tests::test_types::{
     AttentionAcknowledgementTestCase, AttentionSnoozeTestCase, AutomaticWithdrawalTestCase,
     ListingPlanTestCase, NamedWithdrawalTestCase, SnoozeParseTestCase,
 };
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::role_fixture;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{analyze_fixture, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::role_fixture;
+use crate::control_store::tests::store_helpers::{
+    analyze_fixture, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_an_ongoing_condition_when_a_person_acknowledges_it_then_everyone_reads_its_shape_until_it_changes_or_is_withdrawn()

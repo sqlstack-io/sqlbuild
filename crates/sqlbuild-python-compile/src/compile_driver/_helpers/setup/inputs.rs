@@ -11,12 +11,17 @@ use sqlbuild_host::entries::models::UserCodeHost;
 
 use crate::compile_attachment::main::build_declaration_scope::build_declaration_scope;
 use crate::compile_attachment::main::build_model_inputs::build_model_inputs;
+use crate::compile_driver::_helpers::setup::column_waves::infer_targets;
 use crate::input_loops::main::attach_checks::attach_checks;
+use crate::input_loops::main::attach_held_models::attach_held_models;
 use crate::input_loops::main::attach_resources::attach_resources;
+use crate::input_loops::main::held_column_targets::held_column_targets;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
+use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
@@ -28,8 +33,14 @@ use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::reso
 use sqlbuild_python_front::model_config::main::config::run_id::run_id;
 use sqlbuild_python_front::render::main::declarations::public_declaration_indexes::public_declaration_indexes;
 use sqlbuild_python_front::render::main::declarations::public_model_schema_index::public_model_schema_index;
+use sqlbuild_python_front::render::main::expansion::declared_column_catalog::declared_column_catalog;
+use sqlbuild_python_front::render::main::expansion::set_column_inference::set_column_inference;
+use sqlbuild_python_front::render::models::ColumnInference;
+use sqlbuild_python_front::render::types::InferredColumns;
 use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 use sqlbuild_python_project::compiled_views::main::project::compile_inputs_view::compile_inputs_view;
+use sqlbuild_python_project::compiled_views::models::NativeModelInput;
+use std::collections::HashMap;
 
 const REQUIRED: [&str; 2] = ["discovered_inputs", "adapter_context"];
 const OPTIONAL: [&str; 8] = [
@@ -62,6 +73,103 @@ struct ModelBuild<'py> {
     context: Bound<'py, PyAny>,
 }
 
+/// Render the held models in waves, given the models so far and the attached seeds, functions and sources.
+type HeldWaves<'a, 'py> = dyn Fn(
+        ModelBuild<'py>,
+        (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    ) -> PyResult<ModelBuild<'py>>
+    + 'a;
+
+/// `models` with the held models rendered in waves until a wave infers nothing new.
+fn render_held_models<'py>(
+    models: ModelBuild<'py>,
+    macro_context: &Bound<'py, PyAny>,
+    (adapter, rich_lineage): (&Bound<'py, PyAny>, bool),
+    provisional: &dyn Fn(&ModelBuild<'py>) -> PyResult<Bound<'py, PyAny>>,
+) -> PyResult<ModelBuild<'py>> {
+    let mut models: ModelBuild<'py> = models;
+    let mut inferred: HashMap<String, InferredColumns> = HashMap::new();
+    if !held_column_targets(&models.native_project)?.is_empty() {
+        let profile: Bound<'py, PyAny> =
+            Dialect::of(adapter)?.syntax_value("expression_inference_profile")?;
+        loop {
+            let held: Vec<(String, String)> = held_column_targets(&models.native_project)?;
+            if held.is_empty() {
+                break;
+            }
+            let targets: Vec<String> = held.iter().map(|(_, target)| target.clone()).collect();
+            let found: HashMap<String, InferredColumns> =
+                infer_targets(&provisional(&models)?, (&profile, rich_lineage), &targets)?;
+            let known: usize = inferred.len();
+            inferred.extend(found);
+            let progressed: bool = inferred.len() > known;
+            if !progressed {
+                for (target, reason) in waiting_reasons(&held) {
+                    inferred.entry(target).or_insert(Err(reason));
+                }
+            }
+            set_column_inference(
+                macro_context,
+                if progressed {
+                    ColumnInference::Holding(inferred.clone())
+                } else {
+                    ColumnInference::Settled(inferred.clone())
+                },
+            )?;
+            models = with_held_models(models)?;
+            if !progressed {
+                break;
+            }
+        }
+    }
+    set_column_inference(macro_context, ColumnInference::Settled(inferred))?;
+    Ok(models)
+}
+
+/// `models` with the models the last wave rendered appended to its inputs.
+fn with_held_models(models: ModelBuild<'_>) -> PyResult<ModelBuild<'_>> {
+    let held: Vec<Bound<'_, NativeModelInput>> = attach_held_models(&models.native_project)?;
+    if held.is_empty() {
+        return Ok(models);
+    }
+    let mut inputs: Vec<Bound<'_, PyAny>> = models.inputs.try_iter()?.collect::<PyResult<_>>()?;
+    inputs.extend(held.into_iter().map(Bound::into_any));
+    Ok(ModelBuild {
+        inputs: PyTuple::new(models.inputs.py(), inputs)?.into_any(),
+        ..models
+    })
+}
+
+/// Why each target the held models wait for cannot be inferred once no wave makes progress.
+fn waiting_reasons(held: &[(String, String)]) -> Vec<(String, String)> {
+    let waits: HashMap<&str, &str> = held
+        .iter()
+        .map(|(model, target)| (model.as_str(), target.as_str()))
+        .collect();
+    held.iter()
+        .map(|(_, target)| {
+            let mut chain: Vec<&str> = vec![target.as_str()];
+            while let Some(next) = waits.get(chain[chain.len() - 1]) {
+                let repeats: bool = chain.contains(next);
+                chain.push(next);
+                if repeats {
+                    break;
+                }
+            }
+            let reason: String = if chain.len() > 1 {
+                format!(
+                    "its macros read inferred columns in a cycle: {}",
+                    chain.join(" -> ")
+                )
+            } else {
+                "a model upstream of it waits for inferred columns that cannot be inferred"
+                    .to_owned()
+            };
+            (target.clone(), reason)
+        })
+        .collect()
+}
+
 /// Seeds, functions and sources, and `(tests, scenarios, audits, diagnostics)` as attached.
 struct AttachedResources<'py> {
     seeds: Bound<'py, PyAny>,
@@ -82,7 +190,7 @@ pub(crate) fn build_compile_inputs<'py>(
     attached_inputs(py, &InputsRequest::read(&arguments)?)
 }
 
-/// The undecorated `build_compile_inputs`.
+/// The undecorated `build_compile_inputs`; source and function macros read declarations only.
 pub(crate) fn compile_inputs<'py>(
     py: Python<'py>,
     request: &InputsRequest,
@@ -131,71 +239,112 @@ pub(crate) fn compile_inputs<'py>(
             ),
         ],
     )?;
+    set_column_inference(
+        &target.macro_context,
+        ColumnInference::Holding(HashMap::new()),
+    )?;
     let models: ModelBuild<'py> = model_build(
         request,
         &discovered,
         (&model_context, &target.compile_cache_dir),
     )?;
-    let attached: AttachedResources<'py> = attached_resources(
+    set_column_inference(
+        &target.macro_context,
+        ColumnInference::Settled(HashMap::new()),
+    )?;
+    let connection: Bound<'py, PyAny> = effective_connection(request, &discovered, &target)?;
+    let fields = |models: &ModelBuild<'py>,
+                  (seeds, functions, sources): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+                  checks: Option<&Bound<'py, PyAny>>|
+     -> PyResult<Bound<'py, PyDict>> {
+        let check: &dyn Fn(usize) -> PyResult<Bound<'py, PyAny>> = &|index: usize| match checks {
+            Some(checks) => checks.get_item(index),
+            None => Ok(PyTuple::empty(py).into_any()),
+        };
+        keywords(
+            py,
+            &[
+                (
+                    "project_config",
+                    native_field(&discovered, "project_config")?,
+                ),
+                ("local_config", native_field(&discovered, "local_config")?),
+                ("discovered_inputs", discovered.clone()),
+                ("sql_lexical_syntax", syntax.clone()),
+                ("run_id", run_id.clone()),
+                ("effective_target_name", target.target_name.clone()),
+                ("effective_target", target.target.clone()),
+                ("compile_cache_dir", target.compile_cache_dir.clone()),
+                ("effective_connection", connection.clone()),
+                ("effective_settings", target.settings.clone()),
+                (
+                    "no_sql_validation",
+                    PyBool::new(py, request.no_sql_validation)
+                        .to_owned()
+                        .into_any(),
+                ),
+                (
+                    "local_database_path_key",
+                    native_field(&value_renderer, "local_database_path_key")?,
+                ),
+                ("effective_vars", target.vars.clone()),
+                ("macro_context", target.macro_context.clone()),
+                (
+                    "loaded_macros",
+                    native_field(&declaration_scope, "loaded_macros")?,
+                ),
+                ("public_enums", models.enums.clone()),
+                ("public_constants", models.constants.clone()),
+                ("model_inputs", models.inputs.clone()),
+                ("seed_inputs", seeds.clone()),
+                ("source_inputs", sources.clone()),
+                ("sql_function_inputs", functions.clone()),
+                ("test_inputs", check(0)?),
+                ("scenario_inputs", check(1)?),
+                ("audit_inputs", check(2)?),
+                ("diagnostics", check(3)?),
+                (
+                    "external_sql_reference_resolver",
+                    request.external_sql_reference_resolver.bind(py).clone(),
+                ),
+                ("scope_index", native_field(&declaration_scope, "index")?),
+                ("declaration_scope", declaration_scope.clone()),
+            ],
+        )
+    };
+    let waves = |models: ModelBuild<'py>,
+                 resources: (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>)|
+     -> PyResult<ModelBuild<'py>> {
+        render_held_models(
+            models,
+            &target.macro_context,
+            (
+                &native_field(&adapter_context, "value_renderer")?,
+                request.rich_column_lineage,
+            ),
+            &|models: &ModelBuild<'py>| {
+                compile_inputs_view(
+                    &fields(models, resources, None)?,
+                    Some(models.native_project.clone().cast_into()?),
+                )
+            },
+        )
+    };
+    let (attached, models): (AttachedResources<'py>, ModelBuild<'py>) = attached_resources(
         request,
         &adapter_context,
         (&discovered, &declaration_scope),
-        &models,
+        (models, &waves),
     )?;
-    let fields: Bound<'py, PyDict> = keywords(
-        py,
-        &[
-            (
-                "project_config",
-                native_field(&discovered, "project_config")?,
-            ),
-            ("local_config", native_field(&discovered, "local_config")?),
-            ("discovered_inputs", discovered.clone()),
-            ("sql_lexical_syntax", syntax),
-            ("run_id", run_id),
-            ("effective_target_name", target.target_name.clone()),
-            ("effective_target", target.target.clone()),
-            ("compile_cache_dir", target.compile_cache_dir.clone()),
-            (
-                "effective_connection",
-                effective_connection(request, &discovered, &target)?,
-            ),
-            ("effective_settings", target.settings.clone()),
-            (
-                "no_sql_validation",
-                PyBool::new(py, request.no_sql_validation)
-                    .to_owned()
-                    .into_any(),
-            ),
-            (
-                "local_database_path_key",
-                native_field(&value_renderer, "local_database_path_key")?,
-            ),
-            ("effective_vars", target.vars.clone()),
-            ("macro_context", target.macro_context.clone()),
-            (
-                "loaded_macros",
-                native_field(&declaration_scope, "loaded_macros")?,
-            ),
-            ("public_enums", models.enums.clone()),
-            ("public_constants", models.constants.clone()),
-            ("model_inputs", models.inputs.clone()),
-            ("seed_inputs", attached.seeds),
-            ("source_inputs", attached.sources),
-            ("sql_function_inputs", attached.functions),
-            ("test_inputs", attached.checks.get_item(0)?),
-            ("scenario_inputs", attached.checks.get_item(1)?),
-            ("audit_inputs", attached.checks.get_item(2)?),
-            ("diagnostics", attached.checks.get_item(3)?),
-            (
-                "external_sql_reference_resolver",
-                request.external_sql_reference_resolver.bind(py).clone(),
-            ),
-            ("scope_index", native_field(&declaration_scope, "index")?),
-            ("declaration_scope", declaration_scope),
-        ],
-    )?;
-    compile_inputs_view(&fields, Some(models.native_project.cast_into()?))
+    let resources = (&attached.seeds, &attached.functions, &attached.sources);
+    compile_inputs_view(
+        &fields(&models, resources, Some(&attached.checks))?,
+        Some(models.native_project.clone().cast_into()?),
+    )
 }
 
 /// The selected target with the macro call store, and the effective vars, settings and macro context.
@@ -265,6 +414,12 @@ fn target_context<'py>(
             (
                 "_enforce_explicit_references",
                 native_field(&project_config, "references")?.getattr("enforce_explicit")?,
+            ),
+            (
+                "_column_catalog",
+                declared_column_catalog(discovered)?
+                    .into_bound(py)
+                    .into_any(),
             ),
         ],
     )?;
@@ -336,10 +491,10 @@ fn attached_resources<'py>(
     request: &InputsRequest,
     adapter_context: &Bound<'py, PyAny>,
     (discovered, declaration_scope): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    models: &ModelBuild<'py>,
-) -> PyResult<AttachedResources<'py>> {
+    (models, waves): (ModelBuild<'py>, &HeldWaves<'_, 'py>),
+) -> PyResult<(AttachedResources<'py>, ModelBuild<'py>)> {
     let py: Python<'py> = discovered.py();
-    let context: &Bound<'py, PyAny> = &models.context;
+    let context: &Bound<'py, PyAny> = &models.context.clone();
     let settings: Bound<'py, PyAny> = native_field(context, "effective_settings")?;
     let resources: Bound<'py, PyAny> = attach_resources(
         (
@@ -375,6 +530,10 @@ fn attached_resources<'py>(
     )?
     .into_any();
     let sources: Bound<'py, PyAny> = resources.get_item(2)?;
+    let models: ModelBuild<'py> = waves(
+        models,
+        (&resources.get_item(0)?, &resources.get_item(1)?, &sources),
+    )?;
     let checks: Bound<'py, PyAny> = attach_checks(
         (
             discovered,
@@ -395,12 +554,15 @@ fn attached_resources<'py>(
         ),
     )?
     .into_any();
-    Ok(AttachedResources {
-        seeds: resources.get_item(0)?,
-        functions: resources.get_item(1)?,
-        sources,
-        checks,
-    })
+    Ok((
+        AttachedResources {
+            seeds: resources.get_item(0)?,
+            functions: resources.get_item(1)?,
+            sources,
+            checks,
+        },
+        models,
+    ))
 }
 
 /// The resolved connection when given, otherwise the configured one for the target.

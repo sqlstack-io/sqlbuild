@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::convert::Infallible;
 
-use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
-use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcomes};
+use dagnet_engine::execution_graph::main::execution_graph::execution_graph;
+use dagnet_engine::execution_graph::models::{ExecutionGraph, Outcomes};
 use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
 use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
 use sqlbuild_orchestration::group_outcomes::models::{
@@ -35,7 +35,7 @@ fn published_graph(
     snapshot: &NativeOrchestrationSnapshot,
     upstream: &[UpstreamOutcome],
 ) -> ExecutionGraph {
-    let published = published_upstream(snapshot);
+    let published = published_upstream(&snapshot.input.nodes);
     let mut edges: Vec<(String, String)> = Vec::new();
     for (key, deps) in &published {
         edges.extend(deps.iter().map(|dep| (dep.clone(), key.clone())));

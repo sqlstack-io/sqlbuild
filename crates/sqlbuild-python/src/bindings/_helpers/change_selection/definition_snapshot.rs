@@ -35,6 +35,8 @@ use sqlbuild_python_project::resource_views::main::source_reads::source_entry::s
 
 /// Header values that rename rather than redefine a model.
 const RENAME_CONFIG_KEYS: [&str; 2] = ["migrate_from", "description"];
+/// Header values that deliver a model's table elsewhere without changing the model.
+const DELIVERY_CONFIG_KEYS: [&str; 1] = ["sinks"];
 const MIGRATE_FROM_KEY: &str = "migrate_from";
 const MATERIALIZED_KEY: &str = "materialized";
 /// Which header keys were authored, rather than inherited from defaults, does not change a model.
@@ -233,14 +235,14 @@ fn migrate_from(config_values: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     value.try_iter()?.map(|name| name?.extract()).collect()
 }
 
-/// The resolved configuration of a model, defaults and path defaults included, without renames.
+/// The resolved configuration of a model, defaults and path defaults included, without renames or sinks.
 fn config_digest(fingerprints: &Fingerprinting, config: &Bound<'_, PyAny>) -> PyResult<String> {
     let mut encoded: Value = fingerprints.canonical(config, &[AUTHORED_KEYS_FIELD])?;
     if let Value::Object(fields) = &mut encoded
         && let Some(Value::Object(values)) = fields.get_mut("values")
     {
-        for key in RENAME_CONFIG_KEYS {
-            values.remove(key);
+        for key in RENAME_CONFIG_KEYS.iter().chain(&DELIVERY_CONFIG_KEYS) {
+            values.remove(*key);
         }
     }
     Ok(definition_digest(&[&encoded.to_string()]))

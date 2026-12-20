@@ -1,4 +1,27 @@
-//! A load as SQLBuild declares it, and why SQLLoad refuses one.
+//! A load as SQLBuild declares it, why SQLLoad refuses one, and the warehouse its check never opens.
+
+use std::sync::Arc;
+
+use sqlload::adapters::session::errors::SessionError;
+use sqlload::adapters::session::types::{CallerConnection, CallerSession};
+
+/// The warehouse a compile check writes to, which it never opens.
+#[derive(Debug)]
+pub(crate) struct UnopenedWarehouse;
+
+impl CallerConnection for UnopenedWarehouse {
+    fn open(&self) -> Result<Arc<dyn CallerSession>, SessionError> {
+        Err(SessionError::new(
+            "a compile check never connects to the warehouse",
+        ))
+    }
+
+    fn describe(&self) -> String {
+        "the project's warehouse".to_owned()
+    }
+}
+
+use crate::source_connections::models::TemplatedSetting;
 
 /// One sources file's load: its settings, and the sources it fills.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +80,8 @@ pub struct TypeMismatch {
 #[derive(Clone, Debug)]
 pub struct LoadCheck {
     pub connections: toml::Table,
+    /// The settings of `connections` written as templates; a problem with one whose value compile didn't know waits for the load to connect.
+    pub templated: Vec<TemplatedSetting>,
     /// The project's SQLBuild connections, which no load can read: each name, and whether it sets `kind`.
     pub warehouse_connections: Vec<(String, bool)>,
     pub warehouse: sqlload::column_types::models::Warehouse,

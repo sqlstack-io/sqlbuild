@@ -24,6 +24,7 @@ use sqlbuild_python_front::compile_attachment::main::target_selection::target_se
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_effective_collection_rendering::resolve_effective_collection_rendering;
 use sqlbuild_python_front::render::main::declarations::public_declaration_indexes::public_declaration_indexes;
+use sqlbuild_python_front::render::main::expansion::declared_column_catalog::declared_column_catalog;
 use sqlbuild_python_front::render::models::SqlExpansionInputs;
 
 /// Build the declaration scope of `discovered`; a static scope lends only its index to macros.
@@ -157,6 +158,12 @@ pub(crate) fn sql_expansion_inputs(sources: ExpansionSources<'_>) -> PyResult<Sq
             (
                 "_lexical_syntax",
                 native_field(&value_renderer, "sql_lexical_syntax")?,
+            ),
+            (
+                "_column_catalog",
+                declared_column_catalog(&discovered)?
+                    .into_bound(py)
+                    .into_any(),
             ),
         ],
     )?;

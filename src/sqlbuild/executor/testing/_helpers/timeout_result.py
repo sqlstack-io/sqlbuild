@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dagnet.runtime.execution_limits.main.timeout_report_lines import timeout_report_lines
+from dagnet.runtime.execution_limits.models import ItemTimeoutReport
 from sqlbuild._native import SqlTestPlanEntry
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.testing.constants import (
@@ -12,8 +14,6 @@ from sqlbuild.executor.testing.constants import (
 )
 from sqlbuild.executor.testing.models import SqlTestExecutionResult, StepResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
-from sqlbuild.runtime.execution_limits.main.timeout_report_lines import timeout_report_lines
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutReport
 
 _SCENARIO_ADVICE: tuple[str, ...] = (
     "  2. If this test checks behaviour across several models, consider a scenario",

@@ -48,6 +48,7 @@
 			"docs/concepts/incremental",
 			"docs/concepts/snapshots",
 			"docs/concepts/models/dynamic",
+			"docs/concepts/models/sinks",
 			"docs/concepts/functions",
 			{
 				"label": "Macros",
@@ -111,6 +112,7 @@
 			"docs/concepts/models/type-enforcement",
 			"docs/concepts/models/schemas",
 			"docs/concepts/models/keys",
+			"docs/concepts/semantic-layer",
 			{
 				"label": "Rules",
 				"collapsed": true,

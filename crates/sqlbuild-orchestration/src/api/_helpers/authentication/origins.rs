@@ -1,7 +1,8 @@
 //! The browser origin every sign-in method checks requests against.
 
-use crate::api::constants::{HTTP_SCHEME, HTTPS_SCHEME, ROOT_PATH};
-use crate::store::errors::ControlError;
+use crate::api::constants::{HTTPS_SCHEME, ROOT_PATH};
+use dagnet_api::api::constants::HTTP_SCHEME;
+use dagnet_store::store::errors::ControlError;
 
 /// A bare `https://` origin, or with `allow_http` also an `http://` one, in its serialized form.
 pub(crate) fn parse_origin_with(

@@ -1,6 +1,7 @@
 //! Snapshot retention keeps recent publications per location and target, collected in small batches.
 
 use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT};
+use dagnet_store::store::models::UnreadableWording;
 
 pub(crate) const DEFAULT_SNAPSHOT_RETENTION_COUNT: u16 = 10;
 pub(crate) const SNAPSHOT_RETENTION_BATCH: usize = 10;
@@ -108,7 +109,7 @@ pub(crate) const CONTENT: [((&str, &str), &str, &str); 3] = [
         "",
     ),
     (
-        ("sqb_snapshot_sources", "text_hash"),
+        ("sqb_source_links", "text_hash"),
         "sqb_source_texts",
         " AND NOT EXISTS (SELECT 1 FROM sqb_warehouse_fingerprints f \
          WHERE f.definition_text_hash=sqb_source_texts.text_hash)",
@@ -119,16 +120,11 @@ pub(crate) const CONTENT: [((&str, &str), &str, &str); 3] = [
         "",
     ),
 ];
-/// The content-addressed tables a publication's bodies go in, with their hash columns: node definitions, source texts and documents, in the order `snapshot_bodies` lists them.
-pub(crate) const BODY_TABLES: [(&str, &str); 3] = [
-    ("sqb_node_definitions", "node_hash"),
-    ("sqb_source_texts", "text_hash"),
-    ("sqb_documents", "document_hash"),
-];
 /// Node kinds a build writes when they are selected.
 pub(crate) const WRITER_NODE_KINDS: [&str; 4] = ["model", "seed", "udf", "table_fn"];
-/// Graph kinds in the order the CLI builds its project graph: models, sources, seeds, functions, then loads.
-pub(crate) const GRAPH_KINDS: [&str; 6] = ["model", "source", "seed", "udf", "table_fn", "load"];
+/// Graph kinds in the order the CLI builds its project graph: models, sources, seeds, functions, loads, then model sinks.
+pub(crate) const GRAPH_KINDS: [&str; 7] =
+    ["model", "source", "seed", "udf", "table_fn", "load", "sink"];
 /// Node kinds every build of a node that calls one plans, as the planner adds them to each selection it resolves.
 pub(crate) const FUNCTION_NODE_KINDS: [&str; 2] = ["udf", "table_fn"];
 pub(crate) const MODEL_NODE_KIND: &str = "model";
@@ -148,3 +144,15 @@ pub(crate) const BUILD_WAREHOUSE_GROUP: &str = "build";
 
 /// Snapshots whose documents one statement reads.
 pub(crate) const SNAPSHOTS_PER_STATEMENT: usize = 100;
+
+/// Why a run whose pinned snapshot no longer decodes fails on its own.
+pub(crate) const UNREADABLE_SNAPSHOT: &str = "this run's snapshot was published by an earlier SQLBuild release and can't be read; rerun it after its location publishes again";
+/// The reason a queued run whose own stored record no longer decodes ends failed, followed by the decode error.
+pub(crate) const RUN_RECORD_UNREADABLE: &str = "run_record_unreadable";
+/// Why a request that reads a published snapshot that no longer decodes, such as a job page, a group run request or an ad hoc plan, fails on its own.
+pub(crate) const UNREADABLE_PUBLICATION: &str = "this location's published snapshot came from an earlier SQLBuild release and this server can't read it; it works again after the location publishes again";
+/// How SQLBuild tells people a snapshot no longer decodes: for a run that reads it, and for any other request.
+pub(crate) const UNREADABLE_WORDING: UnreadableWording = UnreadableWording {
+    run: UNREADABLE_SNAPSHOT,
+    request: UNREADABLE_PUBLICATION,
+};

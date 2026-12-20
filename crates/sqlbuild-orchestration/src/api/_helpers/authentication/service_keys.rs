@@ -15,16 +15,18 @@ use uuid::Uuid;
 use crate::api::_helpers::authentication::password_transport::{
     deny, private_cache_control, single_header,
 };
-use crate::api::errors::ApiError;
 use crate::api::models::{KeyRefusals, LoginMode, LoginModeAnswer};
-use crate::credentials::constants::{KEY_REFUSAL_INTERVAL_SECONDS, SERVICE_KEY_PREFIX};
-use crate::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
-use crate::credentials::main::service_keys::record_refused_key::record_refused_key;
-use crate::credentials::main::service_keys::record_service_key_use::record_service_key_use;
-use crate::credentials::models::{
-    AuditContext, AuthenticatedPerson, DefaultRole, ServiceKeyCheck, ServiceKeyIdentity,
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::DefaultRole;
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::constants::KEY_REFUSAL_INTERVAL_SECONDS;
+use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
+use dagnet_auth::credentials::main::service_keys::record_refused_key::record_refused_key;
+use dagnet_auth::credentials::main::service_keys::record_service_key_use::record_service_key_use;
+use dagnet_auth::credentials::models::{
+    AuditContext, AuthenticatedPerson, ServiceKeyCheck, ServiceKeyIdentity,
 };
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 /// Forget refusals beyond this many keys; at worst a refusal is audited again sooner.
 const REFUSALS_KEPT: usize = 10_000;

@@ -6306,6 +6306,8 @@ export interface components {
             member_audits?: {
                 [key: string]: string[];
             };
+            /** @description The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its worker selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept. */
+            named_sinks?: string[];
             narrowing?: null | components["schemas"]["RunNarrowing"];
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */
@@ -6900,7 +6902,7 @@ export interface components {
             role?: null | components["schemas"]["BuiltinRole"];
         };
         /**
-         * @description How a service account key came to be: made by SQLBuild, or chosen with the CLI's `--key-from-env`.
+         * @description How a service account key came to be: issued by the server, or chosen by its owner and imported.
          * @enum {string}
          */
         ServiceKeyOrigin: "issued" | "imported";

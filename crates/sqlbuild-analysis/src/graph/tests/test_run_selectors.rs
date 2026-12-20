@@ -1,7 +1,13 @@
+use std::collections::BTreeMap;
+
 use crate::graph::main::run_selector_ids::run_selector_ids;
-use crate::graph::tests::helpers::{failure, names, run_selection};
+use crate::graph::main::selection_named_sinks::selection_named_sinks;
+use crate::graph::models::{ProjectGraph, RunResults};
+use crate::graph::tests::helpers::{
+    SINKS_PROJECT, failure, key, names, project_graph, run_selection,
+};
 use crate::graph::tests::test_types::{
-    RunSelectorErrorTestCase, RunSelectorIdsTestCase, RunSelectorTestCase,
+    NamedSinksTestCase, RunSelectorErrorTestCase, RunSelectorIdsTestCase, RunSelectorTestCase,
 };
 
 #[test]
@@ -152,6 +158,59 @@ fn given_selectors_when_scanning_then_run_ids_are_listed_as_typed() {
         assert_eq!(
             run_selector_ids(&selectors),
             names(test_case.expected_ids),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_past_run_when_reading_its_named_sinks_then_only_its_failed_sinks_count() {
+    let mut graph: ProjectGraph = project_graph(SINKS_PROJECT);
+    let keys = |pairs: &[(&str, &str)]| pairs.iter().map(key).collect();
+    graph.runs = Some(BTreeMap::from([(
+        "01a1d3b9".to_owned(),
+        RunResults {
+            selected: keys(&[
+                ("model", "orders"),
+                ("sink", "orders.serving"),
+                ("sink", "orders.archive"),
+            ]),
+            failed: keys(&[("model", "orders"), ("sink", "orders.serving")]),
+            skipped: keys(&[("sink", "orders.archive")]),
+        },
+    )]));
+    let test_cases = [
+        NamedSinksTestCase {
+            description: "failed: names the sinks the run refused or failed to deliver",
+            select: &["failed:01a1d3b9"],
+            expected_sinks: &["orders.serving"],
+        },
+        NamedSinksTestCase {
+            description: "skipped: reaches the sinks the run skipped through their models",
+            select: &["skipped:01a1d3b9"],
+            expected_sinks: &[],
+        },
+        NamedSinksTestCase {
+            description: "run: reaches the run's sinks through their models",
+            select: &["run:01a1d3b9"],
+            expected_sinks: &[],
+        },
+        NamedSinksTestCase {
+            description: "sink: beside a run names that sink too",
+            select: &["run:01a1d3b9 sink:orders.archive"],
+            expected_sinks: &["orders.archive"],
+        },
+    ];
+
+    for test_case in test_cases {
+        let select: Vec<String> = test_case.select.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(
+            selection_named_sinks(&graph, &select)
+                .into_iter()
+                .map(|(_, name)| name)
+                .collect::<Vec<String>>(),
+            test_case.expected_sinks,
             "{}",
             test_case.description
         );

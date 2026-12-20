@@ -8,9 +8,9 @@ use uuid::Uuid;
 use crate::plan_reads::models::PlanModelDiff;
 use crate::platform::constants::PLAN_DIFF_INSERT_ROWS;
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Store each model's diff of the plan, a batch of rows per statement.
 pub(crate) async fn store_plan_diffs(

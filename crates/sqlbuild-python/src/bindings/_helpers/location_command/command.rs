@@ -8,6 +8,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use dagnet_control::scheduler::models::Schedule;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
@@ -18,9 +19,7 @@ use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_st
 use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
 use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
-use sqlbuild_orchestration::declarations::models::{
-    Schedule, TriggerDeclaration, TriggerDefinition,
-};
+use sqlbuild_orchestration::declarations::models::{TriggerDeclaration, TriggerDefinition};
 use sqlbuild_orchestration::dev_events::main::compile_summary::compile_summary;
 use sqlbuild_orchestration::dev_events::main::emit_dev_steps::emit_dev_steps;
 use sqlbuild_orchestration::dev_events::models::{DevPhase, DevStepState};
@@ -398,7 +397,7 @@ pub(super) fn publish_location<'py>(
             &arguments.value("server_url")?.extract::<String>()?,
             &bearer,
         )?.map_err(|error| {
-            let message = if let sqlbuild_orchestration::api::errors::ClientError::Transport(transport) = &error {
+            let message = if let dagnet_api::api::errors::ClientError::Transport(transport) = &error {
                 let cause = if transport.is_timeout() { " (the server did not answer in time)" } else { "" };
                 format!("Publication outcome is unknown; generation {} may already be published. Check the current snapshot before retrying: {error}{cause}", input.generation)
             } else {

@@ -25,12 +25,12 @@ use crate::runs::types::RunsListing;
 use crate::snapshots::constants::SOURCE_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 /// Newest first after an optional cursor, optionally only the runs with a row for one node (queueing writes one per selected node), or the queue in claim order with each run's queue state. A row that can't be read is named by a marker rather than left out or failing the listing.
 pub(crate) async fn list_runs_in(
@@ -169,7 +169,7 @@ async fn runs_where(
         "SELECT r.run_id, r.location_id, r.target, r.snapshot_id, s.generation AS snapshot_generation, s.git_revision, \
          s.git_dirty, s.sqb_version, r.image_id, r.job_key, r.kind, r.origin, r.parent_run_id, r.root_run_id, \
          r.trigger_id, t.name AS trigger_name, r.tick_id, r.rerun_of_run_id, r.requested_by, p.name AS requester_name, r.priority, \
-         r.rewrite_history, r.status, r.status_reason, r.queued_at, r.launched_at, r.started_at, r.ended_at, r.cancel_requested_at, \
+         r.request_json AS rewrite_history, r.status, r.status_reason, r.queued_at, r.launched_at, r.started_at, r.ended_at, r.cancel_requested_at, \
          r.last_heartbeat_at, r.node_counts_json, r.ignored_audit_failures, r.last_event_storage_id, r.request_json AS narrowing, r.request_json AS backfill_window, r.request_json AS member_attempt, r.authored_json AS command, \
          r.request_json AS work, r.request_json AS stale_reads, r.request_json AS settings, r.request_json AS adhoc_jobs \
          FROM sqb_runs r LEFT JOIN sqb_triggers t ON t.trigger_id=r.trigger_id \
@@ -305,7 +305,7 @@ pub(crate) async fn node_changes_in(
         let mut parameters: Vec<Parameter> = members.iter().copied().map(Parameter::Id).collect();
         let changed_since = since.map_or(String::new(), |since| {
             parameters.push(Parameter::Integer(since));
-            format!(" AND changed_storage_id>${}", count + 1)
+            format!(" AND sqb_run_nodes.changed_storage_id>${}", count + 1)
         });
         let order = transaction.byte_order("node_key");
         let rows;

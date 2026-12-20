@@ -223,13 +223,6 @@ pub struct CurrentSnapshot {
     pub changes: Vec<SnapshotChange>,
 }
 
-/// Canonical identity is shared by publication and worker verification; only publication compresses.
-#[derive(Debug)]
-pub(crate) struct NodeContent<'a> {
-    pub(crate) definition: Vec<u8>,
-    pub(crate) sources: BTreeMap<&'static str, (String, &'a str)>,
-}
-
 /// What a published node contributes to a write set, without the rest of its definition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct WriterNode {
@@ -242,21 +235,6 @@ pub(crate) struct WriterNode {
     pub(crate) managed: bool,
 }
 
-#[derive(Debug)]
-pub(crate) struct PreparedNode {
-    pub(crate) kind: String,
-    pub(crate) hash: String,
-    pub(crate) definition: Vec<u8>,
-    pub(crate) sources: BTreeMap<&'static str, (String, Vec<u8>)>,
-}
-
-#[derive(Debug)]
-pub(crate) struct PreparedSnapshot {
-    pub(crate) nodes: BTreeMap<String, PreparedNode>,
-    pub(crate) documents: BTreeMap<String, (String, Vec<u8>)>,
-    pub(crate) manifest_digest: String,
-}
-
 /// Installation configuration: how many recent publications to keep per location and target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SnapshotRetention {
@@ -264,9 +242,9 @@ pub struct SnapshotRetention {
 }
 
 impl SnapshotRetention {
-    pub fn count(count: u16) -> Result<Self, crate::store::errors::ControlError> {
+    pub fn count(count: u16) -> Result<Self, dagnet_store::store::errors::ControlError> {
         if count == 0 {
-            return Err(crate::store::errors::ControlError::Invalid(
+            return Err(dagnet_store::store::errors::ControlError::Invalid(
                 "snapshot retention must keep at least one snapshot".into(),
             ));
         }

@@ -22,3 +22,4 @@ REPEAT_MARKER: str = " (*)"
 HOST_SIDE: str = "host"
 TARGET_SIDE: str = "target"
 FEATURE_CRATE: str = "crates/sqlbuild-build-features/Cargo.toml"
+CARGO_TREE_TIMEOUT_SECONDS: float = 300.0

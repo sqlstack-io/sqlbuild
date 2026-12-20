@@ -1,7 +1,3 @@
-use crate::api::errors::ClientError;
-use crate::api::models::ApiErrorCode;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::main::work::location_work::location_work;
@@ -12,19 +8,23 @@ use crate::platform::models::{
     LocationWorkRecord, LocationWorkRequest, LocationWorkResult,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::{Duration, Utc};
+use dagnet_api::api::errors::ClientError;
+use dagnet_api::api::models::ApiErrorCode;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use reqwest::StatusCode;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::{age_refusals, check_in, refusals, refused, start_api, stop_api};
 use crate::api::tests::test_types::{LocationWorkTestCase, WorkRefusalTestCase};
 use crate::api::tests::work_helpers::execute;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::snapshot;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable_results_are_enforced()
@@ -288,7 +288,7 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                 .get(format!("{url}/{}", request.request_id))
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()

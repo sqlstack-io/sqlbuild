@@ -1,5 +1,6 @@
 //! Person reads never queue behind writers, never use a revoked role, never answer without their audit record, and check and read in one read transaction; the location reader's reads take no writer turn.
 
+use crate::authorization::models::Action;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -14,11 +15,13 @@ use crate::api::tests::helpers::{begun, start_api_with_authentication, stop_api}
 use crate::api::tests::test_types::{
     LocationReadTransactionsTestCase, ReadTransactionTestCase, RecordedTransactionsTestCase,
 };
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::{assign, credentials, role_fixture};
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
@@ -40,14 +43,7 @@ use crate::run_output::tests::test_types::PageStart;
 use crate::runs::tests::helpers::snapshot;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode::{self, Read, Write};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::location_reads::{
     read_preview_copy::read_preview_copy, read_statistics_due::read_statistics_due,
     read_sync_due::read_sync_due, read_watermark::read_watermark,
@@ -56,6 +52,17 @@ use crate::warehouse_metadata::models::{
     PreviewCopyRead, StatisticsDueRead, WarehouseHistoryKind, WarehouseStateLocation,
     WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
+use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::models::TransactionMode::{Read, Write};
 
 #[test]
 fn given_person_reads_when_roles_change_audits_fail_or_a_writer_holds_the_store_then_reads_stay_authorized_audited_and_unqueued()
@@ -479,7 +486,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 revoke,
             };
             assert!(
-                assign_builtin_role(store, (&context, admin), &administrator(false))
+                assign_builtin_role::<Action>(store, (&context, admin), &administrator(false))
                     .await
                     .expect("grant")
             );
@@ -505,7 +512,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 test_case.description
             );
             assert!(
-                assign_builtin_role(store, (&context, admin), &administrator(true))
+                assign_builtin_role::<Action>(store, (&context, admin), &administrator(true))
                     .await
                     .expect("revoke")
             );

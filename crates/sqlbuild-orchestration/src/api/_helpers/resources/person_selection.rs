@@ -7,8 +7,7 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::runs::main::requests::evaluate_selection::evaluate_selection;
 use crate::runs::main::requests::read_person_past_runs::read_person_past_runs;
 use crate::runs::main::requests::read_selection_variables::read_selection_variables;
@@ -18,7 +17,9 @@ use crate::runs::models::{
 };
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::models::SelectionVariables;
-use crate::store::models::ControlStore;
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/selection",
     operation_id = "evaluateSelection",
@@ -28,8 +29,8 @@ use crate::store::models::ControlStore;
         ("offset" = Option<u32>, Query, description = "Sorted keys to skip"),
         ("limit" = Option<u32>, Query, description = "Page size; defaults to 1,000, clamped to 1..10,000")),
     responses((status = 200, body = SelectionEvaluation, description = "The selected keys, or why `sqb` refuses the selectors"),
-        (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn evaluate(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -55,7 +56,7 @@ pub(crate) async fn evaluate(
     operation_id = "readSelectionVocabulary",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = SelectionVocabulary),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn vocabulary(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -81,7 +82,7 @@ pub(crate) async fn vocabulary(
     operation_id = "readSelectionVariables",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = SelectionVariables, description = "The project's variables on the target, with values for a reader who holds view.sql"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn variables(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -105,7 +106,7 @@ pub(crate) async fn variables(
     params(("location_id" = Uuid, Path), ("target" = String, Path),
         ("ids" = Option<String>, Query, description = "Comma-separated run IDs, each full or a unique prefix of at least 8 characters")),
     responses((status = 200, body = PastRunsRead, description = "What each run selected, didn't finish and skipped, or why one can't be read"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn past_runs(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),

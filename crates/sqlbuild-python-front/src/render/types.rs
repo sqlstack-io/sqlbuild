@@ -18,3 +18,9 @@ pub trait MacroScopes<'py> {
     /// The context the file at `path` sees, or `None` when the compile is unscoped.
     fn file_context(&self, path: &str) -> PyResult<Option<Bound<'py, PyAny>>>;
 }
+
+/// A declared column's name and authored type, as `ctx.columns` returns it.
+pub type DeclaredColumn = (String, Option<String>);
+
+/// A model's inferred `(name, type)` columns, or why the compile could not infer them.
+pub type InferredColumns = Result<Vec<DeclaredColumn>, String>;

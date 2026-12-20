@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{ask, plan_request, register_instance};
 use crate::api::tests::test_types::GroupFreezeTestCase;
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::models::LocationWork;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
@@ -15,9 +15,9 @@ use crate::runs::models::AdhocCheckRequest;
 use crate::runs::tests::helpers::group_snapshot;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::credentials::models::AuditContext;
 
 #[test]
 fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_each_member_freezes_alone()

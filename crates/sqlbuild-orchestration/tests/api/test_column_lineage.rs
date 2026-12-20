@@ -4,18 +4,19 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::test_types::ColumnLineageTestCase;
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::person_reads::read_person_column_lineage::read_person_column_lineage;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_published_column_lineage_when_people_read_a_node_then_only_its_reachable_columns_return() {

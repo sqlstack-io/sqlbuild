@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 
 
 class SchedulerConnection:

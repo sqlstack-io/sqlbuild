@@ -11,8 +11,11 @@ clients/typescript/tests/** linguist-documentation
 clients/typescript/scripts/** linguist-documentation
 
 # The control-store SQL is embedded in the binaries and checksummed; keep it LF on every checkout.
-crates/sqlbuild-orchestration/src/store/*.sql text eol=lf
-crates/sqlbuild-orchestration/tests/store/schema/baseline/*.sql text eol=lf
+crates/sqlbuild-orchestration/src/store_migrations/*.sql text eol=lf
+crates/sqlbuild-orchestration/tests/control_store/schema/baseline/*.sql text eol=lf
+
+# Authorization tests compare embedded matrices byte for byte with LF-delimited output.
+crates/sqlbuild-orchestration/tests/authorization/matrix/*.txt text eol=lf
 
 # Shell scripts run directly on the Windows runners too, where a CRLF checkout breaks them.
 *.sh text eol=lf

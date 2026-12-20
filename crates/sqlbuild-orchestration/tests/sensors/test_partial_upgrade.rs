@@ -3,7 +3,12 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
+use crate::control_store::tests::schema::helpers::{
+    POSTGRES_STORE, SQLITE_STORE, create_unversioned_baseline,
+};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::models::{NodeOutcome, RunOutcome};
 use crate::runs::tests::helpers::{json_column, snapshot};
@@ -12,16 +17,18 @@ use crate::sensors::models::{RunEventKind, SensorDefinition};
 use crate::sensors::tests::helpers::{finish_run, watch_kinds, watched_run_kinds};
 use crate::sensors::tests::test_types::PartialOutcomeUpgradeTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::TransactionMode;
-use crate::store::tests::helpers::read_recall_events;
-use crate::store::tests::schema::helpers::{
-    POSTGRES_STORE, SQLITE_STORE, create_unversioned_baseline,
-};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store_migrations::_helpers::migration::{MIGRATIONS, migration_sql, statements};
-use crate::store_migrations::_helpers::migration_run::migrate_with;
+use crate::store_migrations::_helpers::migration::COMPONENTS;
+use crate::store_migrations::_helpers::migration::MIGRATIONS;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_store::migrations::main::migrate::migrate;
+use dagnet_store::migrations::testing::migration_sql;
+use dagnet_store::migrations::testing::statements;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_failed_runs_and_failed_watchers()
@@ -84,14 +91,25 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
                 test_case.dialect.baseline_checksum,
             )
             .await;
-            migrate_with(store, &MIGRATIONS[..before_0012])
-                .await
-                .expect("a store from before 0012");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..before_0012], &RELEASED_COMPONENTS),
+            )
+            .await
+            .expect("a store from before 0012");
             // This build finishes the fixture's run, records each node's action, warning count and the
             // event that changed it, and clears its write-claim waits, which 0016, 0021, 0019 and 0013
-            // add: lend the old store those columns and that table here and drop them before the
-            // upgrade creates them.
+            // add, and reads sources through the shared links 0032 adds: lend the old store those
+            // columns, that table and that layout here and restore them before the upgrade creates them.
             let mut transaction = begin(store, TransactionMode::Write).await.expect("lend");
+            for statement in [
+                "ALTER TABLE sqb_snapshot_nodes ADD COLUMN source_owner TEXT",
+                "ALTER TABLE sqb_snapshot_sources RENAME TO sqb_source_links",
+            ] {
+                (transaction, _) = query(transaction, statement, Vec::new())
+                    .await
+                    .expect("lend the snapshot writer its source layout");
+            }
             for lent in MIGRATIONS.iter().filter(|migration| {
                 [
                     "write_claim_waits",
@@ -101,7 +119,11 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
                 ]
                 .contains(&migration.name)
             }) {
-                for statement in statements(&migration_sql(store, lent)) {
+                for statement in statements(&migration_sql(
+                    store,
+                    &sqlbuild_schema(MIGRATIONS, &COMPONENTS),
+                    lent,
+                )) {
                     (transaction, _) = query(transaction, statement, Vec::new())
                         .await
                         .expect("lend what this build writes");
@@ -148,6 +170,11 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             .await;
             let mut transaction = begin(store, TransactionMode::Write).await.expect("mark");
             for statement in [
+                "ALTER TABLE sqb_source_links RENAME TO sqb_snapshot_sources",
+                "INSERT INTO sqb_snapshot_sources (snapshot_id, node_key, kind, text_hash) \
+                 SELECT n.snapshot_id, n.node_key, s.kind, s.text_hash FROM sqb_snapshot_nodes n \
+                 JOIN sqb_snapshot_sources s ON s.snapshot_id=n.snapshot_id AND s.node_key=n.source_owner",
+                "ALTER TABLE sqb_snapshot_nodes DROP COLUMN source_owner",
                 "DROP TABLE sqb_write_claim_waits",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN action",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN warning_count",

@@ -1,5 +1,7 @@
 //! Service accounts call with a key on any address; only its hash is kept, and it acts under its own name.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
 use reqwest::StatusCode;
@@ -22,18 +24,17 @@ use crate::api::tests::test_types::{
     LoginModeTestCase, PersonImportTestCase, ProxyBindingTestCase, ProxyKeyTestCase,
     ServiceAccountLifecycleTestCase, ServiceAccountPermissionTestCase, ServiceAccountRoleTestCase,
 };
-use crate::authorization::_helpers::administrator_roles::assign_role_in;
-use crate::authorization::main::roles::grant_admin::grant_admin;
-use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::credentials::_helpers::service_keys::key_hash;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{
-    BuiltinRole, NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
-};
-use crate::store::main::{begin::begin, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
+use dagnet_auth::access::main::service_accounts::create_service_account::create_service_account;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
+use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 #[test]
 fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_working_keys_authenticate()
@@ -114,7 +115,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
             let stored = rows(store, "sqb_service_account_keys").await;
             assert_eq!(
                 stored[0]["secret_hash"],
-                json!(key_hash(&key)),
+                json!(sha256_hex(key.as_bytes())),
                 "{}: only the hash is stored",
                 test_case.description
             );
@@ -149,7 +150,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -160,7 +161,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&json!({"username": "ada", "password": PASSWORD}))
@@ -178,9 +179,9 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
             let added = keyed
                 .post(format!("{url}/api/admin/service-accounts"))
                 .header(HOST, NETWORK_HOST)
-                .bearer_auth(&ops.key)
+                .bearer_auth(&ops.key.0)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&json!({"name": "report-export", "role": "viewer"}))
@@ -192,7 +193,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -338,7 +339,10 @@ fn given_people_with_built_in_roles_when_they_manage_service_accounts_then_only_
             };
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            password_administrator(store, "ada").await;
+            let ada = password_person(store, "ada").await;
+            grant_admin(store, &owner(), ada)
+                .await
+                .expect("administrator");
             let person = password_person(store, "sam").await;
             let role = RoleAssignmentRequest {
                 principal_id: person,
@@ -347,13 +351,9 @@ fn given_people_with_built_in_roles_when_they_manage_service_accounts_then_only_
                 target: None,
                 revoke: false,
             };
-            assign_role_in(
-                begin(store, TransactionMode::Write).await.expect("write"),
-                &owner(),
-                &role,
-            )
-            .await
-            .expect("role");
+            assign_builtin_role::<Action>(store, (&owner(), ada), &role)
+                .await
+                .expect("role");
             let api = start_api_with_authentication(
                 store,
                 ApiAuthentication {
@@ -416,10 +416,11 @@ fn given_a_chosen_key_that_breaks_the_import_rules_when_the_owner_imports_it_the
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let refused = create_service_account(
+            let refused = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Owner),
                 (&request, Some(test_case.key)),
+                SERVICE_KEY_PREFIX,
             )
             .await
             .map(|issued| issued.account.name);
@@ -461,17 +462,18 @@ fn given_a_chosen_key_of_at_least_32_characters_when_the_owner_imports_it_then_i
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let issued = create_service_account(
+            let issued = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Owner),
                 (&request, Some(test_case.key)),
+                SERVICE_KEY_PREFIX,
             )
             .await
             .expect("imported");
             let api = start_api_with_authentication(store, ApiAuthentication::default()).await;
             assert_eq!(
                 (
-                    issued.key.as_str(),
+                    issued.key.0.as_str(),
                     serde_json::to_value(issued.account.keys[0].origin).expect("origin"),
                     keyed_bootstrap(&script(), &api.url, test_case.key).await.0
                 ),
@@ -510,10 +512,11 @@ fn given_a_person_when_they_offer_a_chosen_key_then_only_the_cli_may_import_one(
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let refused = create_service_account(
+            let refused = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Person(person)),
                 (&request, Some("sqbk_0123456789abcdefghijABCDEFGHIJKLMNOP")),
+                SERVICE_KEY_PREFIX,
             )
             .await;
             assert!(
@@ -595,7 +598,7 @@ fn given_a_trusted_proxy_when_a_request_carries_the_identity_header_then_only_pr
                 .get(format!("{}/api/control/bootstrap", api.url))
                 .header(HOST, "control.example.com")
                 .header("x-sqb-user", "ada");
-            let response = (test_case.authorize)(request, &deploy.key)
+            let response = (test_case.authorize)(request, &deploy.key.0)
                 .send()
                 .await
                 .expect("request");
@@ -695,7 +698,7 @@ fn given_a_server_without_sign_in_when_person_routes_are_called_then_only_servic
             let request = script()
                 .get(format!("{}/api/control/bootstrap", api.url))
                 .header(HOST, NETWORK_HOST);
-            let response = (test_case.authorize)(request, &deploy.key)
+            let response = (test_case.authorize)(request, &deploy.key.0)
                 .send()
                 .await
                 .expect("request");
@@ -888,9 +891,9 @@ fn given_a_service_account_when_its_key_manages_accounts_or_roles_then_its_role_
             let response = script()
                 .post(format!("{}{}", api.url, fill(test_case.path)))
                 .header(HOST, NETWORK_HOST)
-                .bearer_auth(&caller.key)
+                .bearer_auth(&caller.key.0)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&body)

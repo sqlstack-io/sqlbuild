@@ -3,9 +3,12 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::close_test_store;
+use crate::control_store::tests::store_helpers::open_test_store;
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::models::ServerPoolCaps;
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -14,9 +17,9 @@ use crate::platform::tests::test_types::FailedDeployTestCase;
 use crate::runs::models::RunLogRetention;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::credentials::models::AuditContext;
 
 #[test]
 fn given_a_failed_load_after_a_publication_when_people_read_health_then_it_is_the_failed_deploy_until_a_later_publication()

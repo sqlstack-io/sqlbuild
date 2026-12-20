@@ -9,6 +9,12 @@ use sqlbuild_python_base::records::models::GetterEntry;
 pub(crate) const LOADER_KIND: &str = "loader";
 /// The resource type of a load's graph key.
 pub(crate) const LOAD_RESOURCE: &str = "load";
+/// The resource type of a model sink's graph key, `("sink", "<model>.<sink>")`.
+pub(crate) const SINK_RESOURCE: &str = "sink";
+/// The resource type of a model's graph key.
+pub(crate) const MODEL_RESOURCE: &str = "model";
+/// The config key listing a model's sinks.
+pub(crate) const SINKS_CONFIG_KEY: &str = "sinks";
 
 /// The getter readers of this module's native pyclasses.
 pub const GETTERS: &[GetterEntry] = &[GetterEntry {

@@ -1,6 +1,6 @@
 use crate::python_selection::tests::helpers::{
     discovered_python_graph, excluded_names, expected_names, expected_run, function_chain_run,
-    indexed_folder, node_names, published_orders_graph, run, run_over,
+    indexed_folder, model_sink_run, node_names, published_orders_graph, run, run_over,
 };
 use crate::python_selection::tests::test_types::{
     InventoryTestCase, NodeSelectorTestCase, RunSelectionTestCase,
@@ -407,6 +407,45 @@ fn given_an_excluded_function_when_resolving_a_run_then_only_it_is_left_out_and_
     for test_case in test_cases {
         assert_eq!(
             function_chain_run(test_case.select, test_case.exclude),
+            expected_run(test_case.expected_selection),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_model_sinks_when_resolving_a_run_then_an_excluded_model_takes_its_sinks_with_it() {
+    let test_cases = [
+        RunSelectionTestCase {
+            description: "a selected model brings its sinks",
+            select: &["orders"],
+            exclude: &[],
+            expected_selection: Ok((
+                &[
+                    ("model", "orders"),
+                    ("sink", "orders.crm"),
+                    ("sink", "orders.serving"),
+                ],
+                &[],
+            )),
+        },
+        RunSelectionTestCase {
+            description: "an excluded model takes its sinks out of kind:sink",
+            select: &["kind:sink customers"],
+            exclude: &["orders"],
+            expected_selection: Ok((&[("model", "customers")], &[])),
+        },
+        RunSelectionTestCase {
+            description: "excluding one sink keeps the model and its other sink",
+            select: &["orders"],
+            exclude: &["sink:orders.serving"],
+            expected_selection: Ok((&[("model", "orders"), ("sink", "orders.crm")], &[])),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            model_sink_run(test_case.select, test_case.exclude),
             expected_run(test_case.expected_selection),
             "{}",
             test_case.description

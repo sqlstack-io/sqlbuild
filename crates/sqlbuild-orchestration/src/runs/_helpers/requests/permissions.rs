@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::denial_detail::with_denial_detail;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{
     applied_settings, applying_jobs, gives_build_settings,
 };
@@ -14,9 +14,11 @@ use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::constants::VARS_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunRequest};
 use crate::runs::types::ExecutionScope;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Settings that override incremental windows; any of them rewrites history.
 const CURSOR_SETTINGS: [&str; 6] = [

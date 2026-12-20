@@ -248,6 +248,10 @@ pub(crate) fn load_result_text(load: &LoadExecutionResult<Bound<'_, PyAny>>) -> 
             reason: load.skip_reason.clone(),
         },
         error_message: load.error_message.clone(),
+        error_code: load
+            .failure
+            .as_ref()
+            .and_then(|failure| failure.code.clone()),
         warnings: load.warning_messages.clone(),
     }
 }

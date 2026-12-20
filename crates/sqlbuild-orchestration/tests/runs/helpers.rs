@@ -1,13 +1,9 @@
 //! Run fixtures exercise native queues and Recall against isolated real databases.
 
+use crate::authorization::models::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::api::errors::ApiError;
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, RoleAssignmentRequest, RoleKey};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::requests::publication::publish_request;
@@ -20,17 +16,24 @@ use crate::runs::tests::test_types::{AdhocCommandTestCase, AdhocPeople};
 use crate::runs::types::RunsListing;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use chrono::TimeDelta;
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::main::output_row::output_row;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use sqlbuild_recall::records::models::{
     ArtifactInput, OutputChunk, OutputStream, RecallRow, RowEnvelope,
 };
@@ -42,10 +45,10 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunClaim, RunLogRetention};
 use crate::runs::tests::claim_helpers::succeed;
-use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::store::main::append_recall::append_recall;
+use crate::store_recall::main::append_recall::append_recall;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 
 pub(crate) async fn request_run(
     store: &ControlStore,
@@ -152,6 +155,7 @@ pub(crate) fn request(
         member_audits: Default::default(),
         load: false,
         inherited_window: false,
+        named_sinks: Default::default(),
     }
 }
 
@@ -260,7 +264,7 @@ pub(crate) async fn adhoc_fixture(
     .await;
     let stranger = person_with(store, (context, admin), "orders-stranger", &[]).await;
     let builder = person_with(store, (context, admin), "orders-builder", &[]).await;
-    assign_builtin_role(
+    assign_builtin_role::<Action>(
         store,
         (context, admin),
         &RoleAssignmentRequest {
@@ -310,7 +314,7 @@ async fn person_with(
         .await
         .expect("person");
     for role in roles.iter().copied() {
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (context, admin),
             &RoleAssignmentRequest {
@@ -1009,8 +1013,8 @@ pub(crate) async fn core_decision(
     BTreeMap<String, String>,
     Vec<crate::group_outcomes::models::HeldBackNode>,
 ) {
-    use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
-    use sqlbuild_core::execution_graph::models::Outcomes;
+    use dagnet_engine::execution_graph::main::execution_graph::execution_graph;
+    use dagnet_engine::execution_graph::models::Outcomes;
 
     use crate::group_outcomes::main::held_back::held_back;
 
@@ -1139,20 +1143,23 @@ pub(crate) async fn recorded(store: &ControlStore, run_id: Uuid) -> Value {
 
 /// On a fresh `backend` store, `retries` retries of the job `orders` wait in its queue for their delay, then its schedule's first tick falls due: the rows that tick's statements returned, and whether it requested a new run rather than covering a waiting one.
 pub(crate) async fn trigger_rows_read(
-    backend: crate::store::tests::store_test_types::Backend,
+    backend: crate::control_store::tests::store_test_types::Backend,
     retries: usize,
 ) -> (usize, bool) {
-    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+    let fixture = crate::control_store::tests::store_helpers::open_test_store(backend)
         .await
         .expect("required backend");
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
-    let location =
-        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
-            .await
-            .expect("location");
+    let location = crate::authorization::tests::location_helpers::create_location(
+        store,
+        "orders",
+        "test-admin",
+    )
+    .await
+    .expect("location");
     let mut input = snapshot(location);
     input.documents.insert(
         "jobs".into(),
@@ -1196,7 +1203,7 @@ pub(crate) async fn trigger_rows_read(
             .await
             .expect("elect")
             .expect("leader");
-    let (plan, rows) = crate::store::_helpers::statement_count::ROWS
+    let (plan, rows) = dagnet_store::store::testing::ROWS
         .scope(std::cell::Cell::new(0), async {
             let plan = crate::scheduler::tests::contracts::helpers::evaluate_trigger(
                 store, &lease, trigger,
@@ -1206,27 +1213,27 @@ pub(crate) async fn trigger_rows_read(
             .expect("active trigger");
             (
                 plan,
-                crate::store::_helpers::statement_count::ROWS.with(std::cell::Cell::get),
+                dagnet_store::store::testing::ROWS.with(std::cell::Cell::get),
             )
         })
         .await;
-    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     let requested = matches!(
         plan.actions[0].decision,
-        crate::scheduler::models::TickDecision::Requested { .. }
+        dagnet_control::scheduler::models::TickDecision::Requested { .. }
     );
     (rows, requested)
 }
 
 /// On a fresh SQLite store, `history` finished runs of one target, each with a worker log, ended an hour apart, whose logs are pruned to the newest 25: the VM steps of the costliest writer turn pruning them to the newest 20, and the logs it pruned.
 pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
-    let fixture = crate::store::tests::store_helpers::open_test_store(
-        crate::store::tests::store_test_types::Backend::Sqlite,
+    let fixture = crate::control_store::tests::store_helpers::open_test_store(
+        crate::control_store::tests::store_test_types::Backend::Sqlite,
     )
     .await
     .expect("store");
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let location = create_location(store, "orders", "test-admin")
@@ -1241,12 +1248,13 @@ pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
     prune_run_logs(store, keep(25))
         .await
         .expect("first pruning");
-    let (pruned, (_, steps)) = crate::store::tests::store_helpers::costliest_writer_turn(async {
-        prune_run_logs(store, keep(20))
-            .await
-            .expect("second pruning")
-    })
-    .await;
-    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    let (pruned, (_, steps)) =
+        crate::control_store::tests::store_helpers::costliest_writer_turn(async {
+            prune_run_logs(store, keep(20))
+                .await
+                .expect("second pruning")
+        })
+        .await;
+    crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     (steps, pruned)
 }

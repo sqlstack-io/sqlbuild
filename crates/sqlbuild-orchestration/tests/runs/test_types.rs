@@ -4,15 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::credentials::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
     NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
     RunWindow,
 };
+use dagnet_auth::access::models::BuiltinRole;
 
-pub(crate) use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::store_test_types::Backend;
+pub(crate) use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(crate) struct PersonRunPermissionTestCase {
     pub(crate) description: &'static str,
@@ -186,6 +186,12 @@ pub(crate) struct InterruptedUnreadableGroupTestCase {
     pub(crate) expected_stopped: &'static [(&'static str, usize)],
     pub(crate) expected_resumed: &'static [(&'static str, usize)],
     pub(crate) expected_claimed: bool,
+}
+
+pub(crate) struct LockedParentTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_locked: [(&'static str, usize); 2],
+    pub(crate) expected_resumed: [(&'static str, usize); 2],
 }
 
 pub(crate) struct AdmissionParent {
@@ -452,6 +458,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             jobs: Default::default(),
             job_settings: Default::default(),
             inherited_window: false,
+            named_sinks: Default::default(),
         };
         let mut excluded: std::collections::BTreeSet<String> = Default::default();
         let mut excluding = false;
@@ -1171,13 +1178,25 @@ pub(crate) struct RetryBoundaryTestCase {
 
 /// DuckShop's member-retry group run with its staging member claimed.
 pub(crate) struct MemberRetryGroup {
-    pub(crate) context: crate::credentials::models::AuditContext,
+    pub(crate) context: dagnet_auth::credentials::models::AuditContext,
     pub(crate) location_id: uuid::Uuid,
     /// The location's administrator, and the support person, who may only view.
     pub(crate) people: (uuid::Uuid, uuid::Uuid),
+    /// The administrator's session credential, for requests to the server's API.
+    pub(crate) bearer: String,
     pub(crate) group: uuid::Uuid,
-    pub(crate) lease: crate::scheduler::models::SchedulerLease,
+    pub(crate) lease: dagnet_control::scheduler::models::SchedulerLease,
     pub(crate) staging: crate::runs::models::RunClaim,
+}
+
+/// A person's retry of a failed member, sent to the server's API while another member reports progress without pause.
+pub(crate) struct BusyGroupMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The answer's HTTP status, and whether the retry was new.
+    pub(crate) expected_answer: (u16, bool),
+    /// The retried member's attempts in the group run, oldest first, as `attempt status`.
+    pub(crate) expected_attempts: &'static [&'static str],
 }
 
 /// A person's retry of a failed member whose automatic retry waits out its delay.
@@ -1616,7 +1635,7 @@ pub(crate) struct RefusedConfirmationTestCase {
     pub(crate) ending: LostRunEnding,
     pub(crate) rebuilt: &'static [&'static str],
     /// Who asks: the administrator or the view-only person.
-    pub(crate) confirmer: fn(&crate::credentials::tests::test_types::RoleFixture) -> uuid::Uuid,
+    pub(crate) confirmer: fn(&crate::authorization::tests::test_types::RoleFixture) -> uuid::Uuid,
     pub(crate) reason: &'static str,
     /// The refusal, without a denial's decision ID.
     pub(crate) expected_refusal: &'static str,
@@ -1652,8 +1671,8 @@ pub(crate) struct StepCost {
 pub(crate) struct Started {
     pub(crate) location: Uuid,
     pub(crate) group: Uuid,
-    pub(crate) lease: crate::scheduler::models::SchedulerLease,
-    pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
+    pub(crate) lease: dagnet_control::scheduler::models::SchedulerLease,
+    pub(crate) person: (dagnet_auth::credentials::models::AuditContext, Uuid),
 }
 
 /// Two publications of the same models, with short and with long SQL, on one backend.
@@ -1798,7 +1817,7 @@ pub(crate) struct GroupFilterTestCase {
 /// A filtered run of the four-job group on one store, and the jobs each round of it claims.
 pub(crate) struct GroupFilterOrderTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     pub(crate) select: &'static [&'static str],
     /// The jobs each round claims together, in order.
     pub(crate) expected_rounds: &'static [&'static [&'static str]],
@@ -1808,7 +1827,7 @@ pub(crate) struct GroupFilterOrderTestCase {
 /// The four-job group failing at job_b on one store, then its failures rerun as a filter of the group.
 pub(crate) struct GroupFailuresRerunTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The jobs each round of the full run claims, job_b failing.
     pub(crate) expected_failed_rounds: &'static [&'static [&'static str]],
     /// Each member of the rerun, with the nodes it runs.
@@ -1825,7 +1844,7 @@ pub(crate) struct GroupFailuresRerunTestCase {
 /// A rerun of a run that failed only a singular audit, as a run of the group filtered to what didn't succeed, on one store.
 pub(crate) struct GroupAuditRerunTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The job or group the source run runs, and its member that fails the audit.
     pub(crate) source: (&'static str, &'static str),
     /// How that member's nodes end, and the model the audit failed attached to, if any.
@@ -1841,7 +1860,7 @@ pub(crate) struct GroupAuditRerunTestCase {
 /// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
 pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The source run's own filter.
     pub(crate) source_select: &'static [&'static str],
     /// Whether the source run runs to its end before the new run is requested.

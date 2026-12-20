@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::health::first_record::query_first_record;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 #[derive(Deserialize)]
 struct Completion {

@@ -1,10 +1,10 @@
 //! Commands that change a person by ID and say whom they changed.
 
-use sqlbuild_orchestration::authorization::main::roles::grant_admin::grant_admin;
-use sqlbuild_orchestration::credentials::main::sessions::set_password::set_password;
-use sqlbuild_orchestration::credentials::models::{AuditContext, PasswordAuthority};
-use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
+use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::command::admin_actions::name_or_id;

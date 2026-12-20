@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::authorization::_helpers::custom_roles::{
-    decode_grants, decode_roles, record_role_change,
-};
-use crate::credentials::models::RoleGrant;
+use crate::authorization::_helpers::custom_roles::{decode_roles, record_role_change};
+use crate::authorization::types::RoleGrant;
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use dagnet_auth::access::main::decisions::decode_grants::decode_grants;
+use dagnet_auth::credentials::models::CredentialChange;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn publish_custom_roles(
     mut transaction: ControlTransaction,
@@ -70,6 +70,6 @@ pub(crate) async fn publish_custom_roles(
         )
         .await?;
     }
-    transaction.changes.insert(Change::Credentials);
+    transaction.changes.insert(CredentialChange::Credentials);
     Ok(transaction)
 }

@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
-use crate::store::errors::ControlError;
-use crate::tls::main::client_builder::client_builder;
 use crate::webhooks::constants::REQUEST_TIMEOUT_SECONDS;
 use crate::webhooks::models::{Webhook, WebhookSource};
+use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_store::store::errors::ControlError;
 
 /// Changing the endpoint creates a new consumer, starting from the retained event history.
 pub fn connect_webhook(endpoint: &str, source: WebhookSource) -> Result<Webhook, ControlError> {

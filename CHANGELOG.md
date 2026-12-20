@@ -1,5 +1,151 @@
 # Changelog
 
+## [0.394.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.393.0...v0.394.0) (2026-12-20)
+
+
+### Features
+
+* let ctx.columns read a model's inferred columns ([#2639](https://github.com/sqlstack-io/sqlbuild/issues/2639)) ([32477e2](https://github.com/sqlstack-io/sqlbuild/commit/32477e241bfa3c60c7df304925289141fa774156))
+
+
+### Bug Fixes
+
+* publish model sinks in location snapshots ([#2636](https://github.com/sqlstack-io/sqlbuild/issues/2636)) ([fe0482e](https://github.com/sqlstack-io/sqlbuild/commit/fe0482eec4b89403214972d56494e2dd7c9d6054))
+* resume an exclusive append cursor at the target's full precision ([#2632](https://github.com/sqlstack-io/sqlbuild/issues/2632)) ([de65ab8](https://github.com/sqlstack-io/sqlbuild/commit/de65ab86082735e603d6543aed141b2b9dba3773))
+* run loads on SQLLoad 0.111.1 ([#2634](https://github.com/sqlstack-io/sqlbuild/issues/2634)) ([6ca50ea](https://github.com/sqlstack-io/sqlbuild/commit/6ca50eaa7012e3c138bd6667d0cc0bfb5b95e542))
+
+## [0.393.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.392.0...v0.393.0) (2026-12-20)
+
+
+### Features
+
+* build on SQLBabel 0.119.0 ([#2614](https://github.com/sqlstack-io/sqlbuild/issues/2614)) ([5af3071](https://github.com/sqlstack-io/sqlbuild/commit/5af3071b02c6ae53f631b6736757854c7ad632a8))
+* warn when an enforced source's warehouse table has undeclared columns ([#2628](https://github.com/sqlstack-io/sqlbuild/issues/2628)) ([e1a1f46](https://github.com/sqlstack-io/sqlbuild/commit/e1a1f462de34344efdfae12ace0d2c2d535df74e))
+
+
+### Bug Fixes
+
+* check templated source connections again when their variables change ([#2631](https://github.com/sqlstack-io/sqlbuild/issues/2631)) ([f66d0e0](https://github.com/sqlstack-io/sqlbuild/commit/f66d0e075c9f3831f5424c037a302cc205bbbab5))
+* keep a provider findable while parallel steps first use it ([#2630](https://github.com/sqlstack-io/sqlbuild/issues/2630)) ([5456b25](https://github.com/sqlstack-io/sqlbuild/commit/5456b25ba5e65b750cc6ec665a09d0174998bc83))
+
+## [0.392.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.391.0...v0.392.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* check semantic join reach and write target/semantic.json ([#2620](https://github.com/sqlstack-io/sqlbuild/issues/2620)) ([cf2f379](https://github.com/sqlstack-io/sqlbuild/commit/cf2f379e985d89ef0bcfff8eda119834b8a20b2d))
+* let macros read declared columns with ctx.columns ([#2611](https://github.com/sqlstack-io/sqlbuild/issues/2611)) ([9bdfff3](https://github.com/sqlstack-io/sqlbuild/commit/9bdfff3b0edcf6f27da5c5c37ab1f2b539da7950))
+* run loads on SQLLoad 0.111.0 ([#2609](https://github.com/sqlstack-io/sqlbuild/issues/2609)) ([f4a7ab7](https://github.com/sqlstack-io/sqlbuild/commit/f4a7ab79d763223a491d09b6b9b6ca1010a56540))
+* run model sinks after their models and refuse a named sink whose model fails ([#2623](https://github.com/sqlstack-io/sqlbuild/issues/2623)) ([ea4b9d5](https://github.com/sqlstack-io/sqlbuild/commit/ea4b9d50822e0d6e474c404630066b7a4eb8a9f5))
+
+
+### Bug Fixes
+
+* keep same-named deferred relations from different schemas ([#2626](https://github.com/sqlstack-io/sqlbuild/issues/2626)) ([0ea601a](https://github.com/sqlstack-io/sqlbuild/commit/0ea601a87fe4616b51d5dc816f6117a8727bac69))
+* retry a named job's failed nodes in a command-line build ([#2618](https://github.com/sqlstack-io/sqlbuild/issues/2618)) ([29a81d3](https://github.com/sqlstack-io/sqlbuild/commit/29a81d353cbc385aaf4353b9d9484fe66aa7e971))
+
+## [0.391.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.390.0...v0.391.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* plan model sinks and select them with sink: and kind:sink ([#2617](https://github.com/sqlstack-io/sqlbuild/issues/2617)) ([2967b5e](https://github.com/sqlstack-io/sqlbuild/commit/2967b5eaeb88c7b814944da431158319e092ff64))
+* refuse semantic references the project doesn't declare at compile ([#2616](https://github.com/sqlstack-io/sqlbuild/issues/2616)) ([0486a63](https://github.com/sqlstack-io/sqlbuild/commit/0486a631b90ed209a0c752d95d9bfb9749ad7fa3))
+
+## [0.390.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.389.0...v0.390.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sinks:** BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* read semantic files and the project's time spine at compile ([#2610](https://github.com/sqlstack-io/sqlbuild/issues/2610)) ([d65b86b](https://github.com/sqlstack-io/sqlbuild/commit/d65b86ba2ef6c6c98c0cb8571ceb69f4a2028c60))
+* **sinks:** declare model sinks per target, checked at compile ([#2605](https://github.com/sqlstack-io/sqlbuild/issues/2605)) ([6f18856](https://github.com/sqlstack-io/sqlbuild/commit/6f18856ea678e80ac465fe84d5feb8f7ea3607ac))
+
+
+### Bug Fixes
+
+* bind columns inside typed date functions when planning binds source columns ([#2589](https://github.com/sqlstack-io/sqlbuild/issues/2589)) ([2517b3e](https://github.com/sqlstack-io/sqlbuild/commit/2517b3e8c17bb03f2206c07494dbefb6a684919e))
+* pin polyglot to the release that groups keys only unknown-column sources hold ([#2594](https://github.com/sqlstack-io/sqlbuild/issues/2594)) ([bdb30f9](https://github.com/sqlstack-io/sqlbuild/commit/bdb30f9d9963e62db47f5d1f0f6c2c382c3a54ba))
+
+## [0.389.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.1...v0.389.0) (2026-12-20)
+
+
+### Features
+
+* read MODEL semantic blocks and inherit entities from declared keys ([#2606](https://github.com/sqlstack-io/sqlbuild/issues/2606)) ([5a96f09](https://github.com/sqlstack-io/sqlbuild/commit/5a96f09cedbbfd3e80aaeabfec8953d547615c45))
+* run loads on SQLLoad 0.109.0 ([#2603](https://github.com/sqlstack-io/sqlbuild/issues/2603)) ([5d7689b](https://github.com/sqlstack-io/sqlbuild/commit/5d7689b249540094988481f21ca930fc504859f0))
+
+
+### Bug Fixes
+
+* name a source's missing declared columns when the warehouse drops them ([#2601](https://github.com/sqlstack-io/sqlbuild/issues/2601)) ([7edbfbb](https://github.com/sqlstack-io/sqlbuild/commit/7edbfbb1e11b36ac03e35cea9bf834706cb735fb))
+
+## [0.388.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.0...v0.388.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* alternate the compile ratio guard's run order and refuse sqb preview without a model ([#2592](https://github.com/sqlstack-io/sqlbuild/issues/2592)) ([b6b233e](https://github.com/sqlstack-io/sqlbuild/commit/b6b233e08c0756a3c54fd83bc026461f241bde7d))
+* check templated source connection settings where compile can read them ([#2600](https://github.com/sqlstack-io/sqlbuild/issues/2600)) ([b4a5f07](https://github.com/sqlstack-io/sqlbuild/commit/b4a5f07cf5f7b265027c2be7f9185e1888502c83))
+* recover stalled control work and preserve group outcomes across interruptions ([#2581](https://github.com/sqlstack-io/sqlbuild/issues/2581)) ([1573cf5](https://github.com/sqlstack-io/sqlbuild/commit/1573cf5863147ffdd282fed6dc13d98af84be412))
+* **ui:** keep a search hit in view when an earlier output page answers late ([#2593](https://github.com/sqlstack-io/sqlbuild/issues/2593)) ([ad3b1ee](https://github.com/sqlstack-io/sqlbuild/commit/ad3b1ee0a81724c16af4ebf7078b62269f427c04))
+
+## [0.388.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.1...v0.388.0) (2026-12-19)
+
+
+### Features
+
+* read model tables through SQLBuild's session on SQLLoad 0.108.0 ([#2582](https://github.com/sqlstack-io/sqlbuild/issues/2582)) ([28f5b31](https://github.com/sqlstack-io/sqlbuild/commit/28f5b31d9d71847406d9cc3258f30f05387556a0))
+
+
+### Bug Fixes
+
+* accept a member retry while the group's other members report progress ([#2583](https://github.com/sqlstack-io/sqlbuild/issues/2583)) ([8ac2bec](https://github.com/sqlstack-io/sqlbuild/commit/8ac2becc8f6001bcb14797e3ef71bd29f578713a))
+
+
+### Performance Improvements
+
+* share plan keys across a group plan's members ([#2577](https://github.com/sqlstack-io/sqlbuild/issues/2577)) ([53be2d1](https://github.com/sqlstack-io/sqlbuild/commit/53be2d195d72bc496e8df8549bd2c72721295718))
+
+## [0.387.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.0...v0.387.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* bound each cargo tree call in the build features check ([#2574](https://github.com/sqlstack-io/sqlbuild/issues/2574)) ([2ed4b01](https://github.com/sqlstack-io/sqlbuild/commit/2ed4b01149d057e50273c20f60e4e933b0845dd6))
+
+
+### Performance Improvements
+
+* share snapshot sources. Stop old servers before upgrading. PostgreSQL refuses delegated source grants or a source owner without SELECT on snapshot nodes ([#2579](https://github.com/sqlstack-io/sqlbuild/issues/2579)) ([8509d0b](https://github.com/sqlstack-io/sqlbuild/commit/8509d0bbaff3656ba0deb68d82bf2fb0c95cd1f4))
+
+## [0.387.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.386.0...v0.387.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* preview a model's rows read-only from the CLI and a shared server ([#2533](https://github.com/sqlstack-io/sqlbuild/issues/2533)) ([f1c77a7](https://github.com/sqlstack-io/sqlbuild/commit/f1c77a7f3bcc0ff8af0ee9c67e90d52c418d84d9))
+
+
+### Tests
+
+* check every documented sign-in against the pinned SQLLoad ([#2561](https://github.com/sqlstack-io/sqlbuild/issues/2561)) ([9fdbca9](https://github.com/sqlstack-io/sqlbuild/commit/9fdbca90a5df1561c1fd7ee475ebc58d585aa510))
+
 ## [0.386.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.385.0...v0.386.0) (2026-12-19)
 
 

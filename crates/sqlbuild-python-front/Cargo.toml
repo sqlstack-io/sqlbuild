@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+once_cell.workspace = true
 dagnet-discovery.workspace = true
 dagnet-history.workspace = true
 dagnet-core.workspace = true
@@ -28,6 +29,9 @@ sqlbuild-discovery.workspace = true
 sqlbuild-host.workspace = true
 sqlbuild-load.workspace = true
 sqlbuild-model-config.workspace = true
+dagnet-auth.workspace = true
+dagnet-control.workspace = true
+dagnet-store.workspace = true
 sqlbuild-orchestration.workspace = true
 sqlbuild-pysource.workspace = true
 sqlbuild-python-base.workspace = true

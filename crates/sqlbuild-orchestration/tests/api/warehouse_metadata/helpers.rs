@@ -4,16 +4,17 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
 use crate::platform::models::{LocationHealthReport, LocationWorkClient};
-use crate::store::main::decompress::decompress;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseWatermarkRead};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decompress::decompress;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub(crate) async fn fingerprint_history(
     store: &ControlStore,
@@ -139,7 +140,7 @@ pub(crate) async fn fingerprint_history(
                 .post(endpoint)
                 .bearer_auth(bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE
                 )
                 .json(&body)
@@ -183,7 +184,7 @@ pub(crate) async fn fingerprint_history(
             .post(&url)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
@@ -238,7 +239,7 @@ pub(crate) async fn fingerprint_history(
             .post(&url)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
@@ -438,7 +439,7 @@ pub(crate) async fn fingerprint_history(
                 .post(endpoint)
                 .bearer_auth(bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE
                 )
                 .json(&body)
@@ -487,7 +488,7 @@ pub(crate) async fn fingerprint_history(
             .get(&health_url)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE,
             )
             .send()
@@ -514,7 +515,7 @@ pub(crate) async fn fingerprint_history(
                 .post(&health_url)
                 .bearer_auth(bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE
                 )
                 .json(&invalid)
@@ -531,7 +532,7 @@ pub(crate) async fn fingerprint_history(
                 .post(&health_url)
                 .bearer_auth(bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE
                 )
                 .json(&invalid)
@@ -573,7 +574,7 @@ pub(crate) async fn sync_due_scope(
             .post(endpoint)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE,
             )
             .json(&body(session, 1))
@@ -612,7 +613,7 @@ pub(crate) async fn sync_due_scope(
                 .post(endpoint)
                 .bearer_auth(bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE
                 )
                 .json(&request)

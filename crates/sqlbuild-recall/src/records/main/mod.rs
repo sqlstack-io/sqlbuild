@@ -16,5 +16,4 @@ pub mod meta_row;
 pub mod output_row;
 pub mod parse_event;
 pub mod parse_timestamp;
-pub mod sha256_hex;
 pub mod timestamp_micros;

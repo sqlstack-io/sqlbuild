@@ -1,5 +1,6 @@
 //! A seeded target with scoped people, password sessions, fixtures and audit reads for warehouse history API tests.
 
+use crate::authorization::models::Action;
 use chrono::{Duration, Utc};
 use futures_util::future::BoxFuture;
 use reqwest::{Client, StatusCode, header};
@@ -9,29 +10,28 @@ use uuid::Uuid;
 use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::test_types::TestApi;
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
-};
-use crate::credentials::main::{
-    identities::create_principal::create_principal, sessions::login_password::login_password,
-    sessions::set_password::set_password,
-};
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
-};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseSyncResponse};
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::sessions::login_password::login_password;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub(crate) const ORIGIN: &str = "https://control.example.com";
 pub(crate) const PASSWORD: &str = "orders-password-2026";
@@ -139,7 +139,7 @@ pub(crate) async fn seed_target(store: &ControlStore) -> (Uuid, Uuid) {
         )
         .await
         .expect("password");
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (&context, admin_session.identity.principal_id),
             &RoleAssignmentRequest {

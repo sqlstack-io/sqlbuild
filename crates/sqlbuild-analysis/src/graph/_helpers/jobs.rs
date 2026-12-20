@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use crate::graph::_helpers::named_sinks::named_sinks;
 use crate::graph::_helpers::selectors::{Keys, is_function, resolve, tokens};
 use crate::graph::constants::{UNKNOWN_NAME_CODE, UNMAPPED_KIND_CODE};
 use crate::graph::models::{JobSelection, ProjectGraph};
 use dagnet_selector_syntax::selector::constants::{
-    EXPANSION_MARKER, INTERSECTION_SEPARATOR, PATH_SEPARATOR,
+    EXPANSION_MARKER, INTERSECTION_SEPARATOR, PATH_SEPARATOR, SINK_RESOURCE,
 };
 use dagnet_selector_syntax::selector::errors::SelectorError;
 
@@ -24,6 +25,7 @@ pub(crate) fn attach_with(
     resolve_job: impl Fn(&ProjectGraph, &[String], &[String]) -> Result<Keys, SelectorError>,
 ) -> ProjectGraph {
     graph.jobs = None;
+    graph.job_sinks = None;
     graph.job_groups = catalog
         .iter()
         .filter(|(_, selection)| {
@@ -104,9 +106,55 @@ pub(crate) fn attach_with(
             functions.insert(name.clone(), named_functions(&graph, select, exclude));
         }
     }
+    graph.job_sinks = Some(job_sinks(&graph, &catalog));
     graph.jobs = Some(resolved);
     graph.job_functions = Some(functions);
     graph
+}
+
+/// The sinks each job's selectors name, and each job group's members', for [`ProjectGraph::job_sinks`]; a job whose selectors aren't known names every sink it selects.
+fn job_sinks(
+    graph: &ProjectGraph,
+    catalog: &BTreeMap<String, JobSelection>,
+) -> BTreeMap<String, Result<Keys, SelectorError>> {
+    let mut sinks: BTreeMap<String, Keys> = BTreeMap::new();
+    for (name, selection) in catalog {
+        let named: Keys = match selection {
+            JobSelection::Job {
+                written: Some((select, exclude)),
+                ..
+            }
+            | JobSelection::Job {
+                select, exclude, ..
+            }
+            | JobSelection::Resolved {
+                written: Some((select, exclude)),
+                ..
+            } => named_sinks(graph, select, exclude),
+            JobSelection::Resolved { keys, .. } => keys
+                .iter()
+                .filter(|key| key.0 == SINK_RESOURCE)
+                .cloned()
+                .collect(),
+            JobSelection::JobGroup { .. } | JobSelection::Unselectable { .. } => continue,
+        };
+        sinks.insert(name.clone(), named);
+    }
+    for (name, selection) in catalog {
+        if let JobSelection::JobGroup { members } = selection {
+            let named: Keys = members
+                .iter()
+                .filter_map(|member| sinks.get(member))
+                .flatten()
+                .cloned()
+                .collect();
+            sinks.insert(name.clone(), named);
+        }
+    }
+    sinks
+        .into_iter()
+        .map(|(name, named)| (name, Ok(named)))
+        .collect()
 }
 
 /// The functions `select` names, less those `exclude` reaches, without `+` or a path walking the graph to them; a function a selection only needs, or reaches upstream, is not among them.

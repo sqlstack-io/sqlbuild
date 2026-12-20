@@ -1,6 +1,6 @@
 //! Python's planner selector grammar and resolution over the project graph.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::convert::Infallible;
 
 use crate::assembly::project::types::ObjectKey;
@@ -8,9 +8,9 @@ use crate::graph::_helpers::run_selectors::{audit, run_results};
 use crate::graph::constants::{
     FUNCTION_KIND_ALIAS, JOBS_ROOT, MODEL_RESOURCE, MODEL_ROOT, MODEL_ROOT_PREFIX, PATH_ROOT_CODE,
     PATH_ROOT_ERROR, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE, SELECTABLE_NODE_KINDS,
-    SQL_FILE_SUFFIX, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, TABLE_FUNCTION_RESOURCE, UDF_RESOURCE,
-    UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE,
-    UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE,
+    SINK_NAME_SEPARATOR, SQL_FILE_SUFFIX, SUGGESTION_CUTOFF, SUGGESTION_LIMIT,
+    TABLE_FUNCTION_RESOURCE, UDF_RESOURCE, UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD,
+    UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE, UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE,
 };
 use crate::graph::models::{BuildResources, EdgeDirection as Direction, ProjectGraph};
 use dagnet_core::text::main::close_matches::close_matches;
@@ -19,7 +19,7 @@ use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use dagnet_selector_syntax::selector::constants::{
     AUDIT_KIND, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, KIND_SEPARATOR,
     LOAD_RESOURCE, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_SELECTOR_CODE, RUN_SELECTOR_KINDS,
-    SEED_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
+    SEED_RESOURCE, SINK_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
 };
 use dagnet_selector_syntax::selector::errors::SelectorError;
 use dagnet_selector_syntax::selector::main::parse_selector::parse_selector as parse;
@@ -27,6 +27,8 @@ use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 pub(crate) type Keys = BTreeSet<ObjectKey>;
 type Resolved = Result<Keys, SelectorError>;
+/// Each job and job group's nodes, as [`ProjectGraph::jobs`] holds them, or why it fails.
+pub(crate) type JobKeys = BTreeMap<String, Resolved>;
 
 pub(crate) fn error(code: &'static str, message: String) -> SelectorError {
     SelectorError {
@@ -56,7 +58,9 @@ pub(crate) fn resolve(
     } else {
         tokens(graph, &others)?
     };
-    let excluded: Keys = tokens(graph, exclude)?;
+    let mut excluded: Keys = tokens(graph, exclude)?;
+    let excluded_sinks: Keys = model_sinks(graph, &excluded);
+    excluded.extend(excluded_sinks);
     let scoped: Keys = selected.difference(&excluded).cloned().collect();
     let mut built: Keys = build_resources(graph, &scoped, BuildResources::SELECTION)
         .difference(&excluded)
@@ -67,7 +71,7 @@ pub(crate) fn resolve(
 }
 
 /// Whether `token` selects whole jobs, a bare name counting only when it names no graph resource.
-fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
+pub(crate) fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
     !token.contains(INTERSECTION_SEPARATOR)
         && parse(token).is_ok_and(|parsed| {
             parsed.selects_whole_job(|name| {
@@ -104,16 +108,15 @@ pub(crate) fn build_resources(
         expanded.extend(reached.into_iter().cloned());
     }
     if include.upstream_seeds {
-        let mut reached: HashSet<&ObjectKey> = HashSet::new();
-        let Ok(()) = breadth_first_reach(selected, None, &mut reached, |current| {
-            Ok::<_, Infallible>(graph.edges(current, Direction::Upstream))
-        });
+        let reached = graph.closure(selected, Direction::Upstream);
         expanded.extend(
             reached
-                .into_iter()
                 .filter(|upstream| upstream.0 == SEED_RESOURCE)
                 .cloned(),
         );
+    }
+    if include.model_sinks {
+        expanded.extend(model_sinks(graph, selected));
     }
     if include.downstream_functions {
         for key in selected.iter().filter(|key| key.0 == MODEL_RESOURCE) {
@@ -127,6 +130,16 @@ pub(crate) fn build_resources(
         }
     }
     expanded
+}
+
+/// The sinks of the models in `keys`, which deliver when their model builds and go when it is excluded.
+pub(crate) fn model_sinks(graph: &ProjectGraph, keys: &Keys) -> Keys {
+    keys.iter()
+        .filter(|key| key.0 == MODEL_RESOURCE)
+        .flat_map(|key| graph.edges(key, Direction::Downstream))
+        .filter(|key| key.0 == SINK_RESOURCE)
+        .cloned()
+        .collect()
 }
 
 pub(crate) fn is_function(key: &ObjectKey) -> bool {
@@ -172,15 +185,14 @@ fn single(graph: &ProjectGraph, raw: &str) -> Resolved {
             downstream,
         } => {
             let keys: Keys = matched(graph, &kind, &value)?;
-            let mut result: Keys = keys.clone();
-            for key in &keys {
-                if upstream {
-                    result.extend(graph.closure(key, Direction::Upstream));
-                }
-                if downstream {
-                    result.extend(graph.closure(key, Direction::Downstream));
-                }
+            let mut result = Keys::new();
+            if upstream {
+                result.extend(graph.closure(&keys, Direction::Upstream).cloned());
             }
+            if downstream {
+                result.extend(graph.closure(&keys, Direction::Downstream).cloned());
+            }
+            result.extend(keys);
             Ok(result)
         }
     }
@@ -199,10 +211,10 @@ fn path(graph: &ProjectGraph, names: (&str, &str), expand: (bool, bool)) -> Reso
         ));
     };
     if expand.0 {
-        result.extend(graph.closure(&start, Direction::Upstream));
+        result.extend(graph.closure([&start], Direction::Upstream).cloned());
     }
     if expand.1 {
-        result.extend(graph.closure(&end, Direction::Downstream));
+        result.extend(graph.closure([&end], Direction::Downstream).cloned());
     }
     Ok(result)
 }
@@ -262,9 +274,9 @@ pub(crate) fn matched(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved
             Ok(keys)
         }
         PATH_KIND => folder(graph, value),
-        JOB_KIND => job(graph, value, false),
-        JOB_GROUP_KIND => job(graph, value, true),
-        JOBPATH_KIND => job_folder(graph, value),
+        JOB_KIND => job(graph, graph.jobs.as_ref(), value, false),
+        JOB_GROUP_KIND => job(graph, graph.jobs.as_ref(), value, true),
+        JOBPATH_KIND => job_folder(graph, graph.jobs.as_ref(), value),
         AUDIT_KIND => audit(graph, value),
         kind if RUN_SELECTOR_KINDS.contains(&kind) => run_results(graph, (kind, value)),
         NODE_KIND_KIND => of_kind(graph, value),
@@ -281,9 +293,23 @@ pub(crate) fn matched(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved
                 return Ok(keys);
             }
             let pattern: bool = is_pattern(value);
+            if kind == NAME_KIND
+                && graph
+                    .key_named(value)
+                    .is_some_and(|key| key.0 == SINK_RESOURCE)
+            {
+                return Err(SelectorError {
+                    code: UNKNOWN_NAME_CODE,
+                    message: format!("unknown selector name '{value}'"),
+                    help: Some(format!(
+                        "did you mean '{SINK_RESOURCE}{KIND_SEPARATOR}{value}'?"
+                    )),
+                });
+            }
             let names: Vec<&str> = graph
                 .names
                 .iter()
+                .filter(|(_, key)| key.0 != SINK_RESOURCE)
                 .map(|(name, _)| name.as_str())
                 .chain(
                     graph
@@ -317,7 +343,17 @@ pub(crate) fn suggestion(value: &str, mut names: Vec<&str>) -> Option<String> {
 fn lookup(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved {
     let resource: Option<&str> = match kind {
         NAME_KIND => None,
-        SEED_RESOURCE | SOURCE_RESOURCE | LOAD_RESOURCE => Some(kind),
+        SINK_RESOURCE if !is_pattern(value) && !value.contains(SINK_NAME_SEPARATOR) => {
+            return Err(error(
+                UNKNOWN_NAME_CODE,
+                format!(
+                    "selector '{SINK_RESOURCE}{KIND_SEPARATOR}{value}' names no sink; a sink \
+                     selector names its model and sink, such as \
+                     '{SINK_RESOURCE}{KIND_SEPARATOR}{value}{SINK_NAME_SEPARATOR}<sink>'"
+                ),
+            ));
+        }
+        SEED_RESOURCE | SOURCE_RESOURCE | LOAD_RESOURCE | SINK_RESOURCE => Some(kind),
         _ => {
             return Err(error(
                 UNMAPPED_KIND_CODE,
@@ -325,7 +361,10 @@ fn lookup(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved {
             ));
         }
     };
-    let kind_matches = |key: &ObjectKey| resource.is_none_or(|resource| key.0 == resource);
+    let kind_matches = |key: &ObjectKey| match resource {
+        Some(resource) => key.0 == resource,
+        None => key.0 != SINK_RESOURCE,
+    };
     if !is_pattern(value) {
         if resource.is_none()
             && graph.key_named(value).is_none()
@@ -391,13 +430,18 @@ pub(crate) fn unknown_node_kind(value: &str) -> SelectorError {
     }
 }
 
-/// The nodes the jobs, or with `groups` the job groups, `value` names or matches select.
-fn job(graph: &ProjectGraph, value: &str, groups: bool) -> Resolved {
+/// What `jobs` holds for the jobs, or with `groups` the job groups, `value` names or matches: by default the nodes [`ProjectGraph::jobs`] says they select.
+pub(crate) fn job(
+    graph: &ProjectGraph,
+    jobs: Option<&JobKeys>,
+    value: &str,
+    groups: bool,
+) -> Resolved {
     let (kind, noun, other_kind, other_noun) = match groups {
         true => (JOB_GROUP_KIND, "job group", JOB_KIND, "job"),
         false => (JOB_KIND, "job", JOB_GROUP_KIND, "job group"),
     };
-    let Some(jobs) = &graph.jobs else {
+    let Some(jobs) = jobs else {
         return Err(error(
             UNMAPPED_KIND_CODE,
             format!(
@@ -430,10 +474,10 @@ fn job(graph: &ProjectGraph, value: &str, groups: bool) -> Resolved {
     Ok(keys)
 }
 
-/// The nodes the jobs declared in folder `value` below [`JOBS_ROOT`], or in its subfolders, select.
-fn job_folder(graph: &ProjectGraph, value: &str) -> Resolved {
+/// What `jobs` holds for the jobs declared in folder `value` below [`JOBS_ROOT`], or in its subfolders: by default the nodes they select.
+pub(crate) fn job_folder(graph: &ProjectGraph, jobs: Option<&JobKeys>, value: &str) -> Resolved {
     let selector: String = format!("{JOBPATH_KIND}{KIND_SEPARATOR}{value}");
-    let Some(jobs) = &graph.jobs else {
+    let Some(jobs) = jobs else {
         return Err(error(
             UNMAPPED_KIND_CODE,
             format!("selector '{selector}' selects jobs; jobs cannot be selected here"),

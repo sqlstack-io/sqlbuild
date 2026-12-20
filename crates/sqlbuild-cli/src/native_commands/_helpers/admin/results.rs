@@ -1,7 +1,7 @@
 //! Each admin command's JSON result, which `--json` prints.
 
+use dagnet_auth::access::models::ServiceAccountSummary;
 use serde_json::{Value, json};
-use sqlbuild_orchestration::credentials::models::ServiceAccountSummary;
 
 use crate::native_commands::models::AdminDone;
 

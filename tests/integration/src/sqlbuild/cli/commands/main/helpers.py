@@ -53,7 +53,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     SharedProjectBuildsTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 from tests.unit.src.sqlbuild.rule_engine._helpers.run.helpers import rebuild_identity
 
 STAGE_CAPTURE_SUFFIX: str = ".json"
@@ -2528,6 +2528,43 @@ def write_memory_shop_project(
             ),
         },
     )
+
+
+SINK_BUILD_PROJECT_TOML: str = (
+    'name = "model_sinks"\nadapter = "duckdb"\ndefault_target = "prod"\n\n'
+    '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+    'user = "loader"\n\n'
+    '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
+    '[targets.prod]\nconnection = "local"\nschema = "prod"\n\n'
+    '[targets.ci]\nconnection = "local"\nschema = "ci"\n\n'
+    '[targets.prod.sinks.serving]\nconnection = "clickhouse_prod"\nloader_schema = "default"\n\n'
+    "[targets.ci.sinks.serving]\nenabled = false\n"
+)
+SINK_ORDERS_HEADER: str = (
+    'MODEL (description "Orders", materialized table,\n'
+    "  sinks ((to serving, table orders, write_strategy replace)));\n"
+)
+SINK_ORDERS_SQL: str = SINK_ORDERS_HEADER + "SELECT 1 AS order_id\n"
+SINK_BROKEN_ORDERS_SQL: str = SINK_ORDERS_HEADER + "SELECT missing_column FROM prod.nowhere\n"
+SINK_INCREMENTAL_ORDERS_SQL: str = SINK_ORDERS_SQL.replace(
+    "materialized table", "materialized incremental, incremental_strategy append"
+)
+SINK_READING_ORDERS_SQL: str = SINK_ORDERS_HEADER + 'SELECT order_id FROM __ref("raw_orders")\n'
+SINK_BROKEN_RAW_ORDERS_SQL: str = (
+    'MODEL (description "Raw orders", materialized table);\n'
+    "SELECT CAST('x' AS INTEGER) AS order_id\n"
+)
+SINK_AUDITED_RAW_ORDERS_SQL: str = (
+    'MODEL (description "Raw orders", materialized table,\n'
+    "  columns (order_id (type INTEGER, audits [not_null])));\n"
+    "SELECT CAST(NULL AS INTEGER) AS order_id\n"
+)
+SINK_DISABLED_ORDERS_SQL: str = SINK_ORDERS_SQL.replace(
+    "materialized table,", "materialized table, enabled false,"
+)
+SINK_BROKEN_OTHER_SQL: str = (
+    'MODEL (description "Broken", materialized table);\nSELECT missing_column FROM prod.nowhere\n'
+)
 
 
 _SHARED_PROJECT_MODEL: str = (

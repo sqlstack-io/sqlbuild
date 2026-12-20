@@ -3,8 +3,10 @@
 use chrono::TimeDelta;
 use uuid::Uuid;
 
-use crate::credentials::models::DefaultRole;
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
@@ -17,10 +19,10 @@ use crate::sensors::tests::helpers::{
 };
 use crate::sensors::tests::test_types::SensorFailingTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_a_long_failing_streak_when_reading_whether_a_sensor_fails_then_since_is_its_first_failure_and_only_unanswered_abandonment_counts()

@@ -1,16 +1,24 @@
-"""What a node the build does not run reports, and how its lifecycle records the skip."""
+"""What a node the build does not run reports, and how its lifecycle records the skip or refusal."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Any
 
+from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 from sqlbuild._native import (
+    BuildVerdicts,
     CompiledObjectKey,
     CompiledResourceType,
+    SinkPlanEntry,
     SkipOrigin,
     SourceEntry,
 )
+from sqlbuild.executor.build._helpers.indexes import canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import skipped_build_load_result
+from sqlbuild.executor.build.constants import BUILD_SINK_MODEL_FAILED_CODE, SINK_NOT_DELIVERED
 from sqlbuild.executor.build.models import (
     BuildIndexes,
     FunctionExecutionResult,
@@ -19,10 +27,9 @@ from sqlbuild.executor.build.models import (
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.run.models import ModelExecutionResult
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
+from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 
 def skipped_node_result(
@@ -31,6 +38,7 @@ def skipped_node_result(
     indexes: BuildIndexes,
     source_map: Mapping[str, SourceEntry],
     reason: str,
+    built: tuple[Sequence[ModelExecutionResult], BuildVerdicts | None, bool] = ((), None, False),
 ) -> (
     ModelExecutionResult
     | SeedExecutionResult
@@ -38,7 +46,7 @@ def skipped_node_result(
     | LoadExecutionResult
     | None
 ):
-    """The skipped result `key` reports for `reason`, or None when the plan has no entry for it."""
+    """`key`'s skipped result for `reason`, or None without a plan entry; a sink reads `built`."""
 
     if key.resource_type == CompiledResourceType.MODEL:
         if (model := indexes.model_entries_by_key.get(key)) is not None:
@@ -64,7 +72,90 @@ def skipped_node_result(
     elif key.resource_type == CompiledResourceType.SOURCE:
         if (load := indexes.source_load_entries_by_key.get(key)) is not None:
             return skipped_load_result(source=source_map[load.name], reason=reason)
+    elif key.resource_type == CompiledResourceType.SINK:
+        if (sink := indexes.sink_entries_by_key.get(key)) is not None:
+            return sink_result(
+                entry=sink,
+                held=_held(key=key, indexes=indexes, built=built, reason=reason),
+                models=built[0],
+            )
     return None
+
+
+def _held(
+    *,
+    key: CompiledObjectKey,
+    indexes: BuildIndexes,
+    built: tuple[Sequence[ModelExecutionResult], BuildVerdicts | None, bool],
+    reason: str,
+) -> tuple[str, bool] | None:
+    """Why sink `key` didn't run, and whether a failure caused it; None when it was dispatched."""
+
+    verdicts: BuildVerdicts | None = built[1]
+    if verdicts is None or not (built[2] or verdicts.holds(key)):
+        return None
+    cause: SkipOrigin | None = verdicts.skip_cause(canonical_resource_id(indexes=indexes, key=key))
+    return reason, cause is not None and cause.failed
+
+
+def sink_result(
+    *,
+    entry: SinkPlanEntry,
+    held: tuple[str, bool] | None,
+    models: Sequence[ModelExecutionResult] = (),
+) -> LoadExecutionResult:
+    """`entry`'s result: its plan reason, or why `held` its model back, else not delivered yet."""
+
+    fields: dict[str, Any] = {
+        "source_name": entry.name,
+        "loader_name": "",
+        "target": entry.name,
+        "resource_kind": ExecutionResourceKind.SINK,
+        "rows_affected": None,
+    }
+    model: ModelExecutionResult | None = next(
+        (result for result in models if result.model_name == entry.model), None
+    )
+    reason: str = entry.reason or SINK_NOT_DELIVERED
+    if entry.reason is None and held is not None:
+        reason = _unbuilt_reason(entry=entry, model=model, held=held[0])
+        if entry.explicit and held[1]:
+            return failed_result(
+                LoadExecutionResult,
+                reason=f"sink {entry.name} was selected, but {reason.removeprefix('skipped: ')}",
+                code=BUILD_SINK_MODEL_FAILED_CODE,
+                **fields,
+            )
+    return LoadExecutionResult(status=ExecutionStatus.SKIPPED, skip_reason=reason, **fields)
+
+
+def _unbuilt_reason(*, entry: SinkPlanEntry, model: ModelExecutionResult | None, held: str) -> str:
+    """Why the sink has no fresh table: its model's failure or skip, else `held`."""
+
+    if model is None or model.status == ExecutionStatus.SUCCESS:
+        return held
+    why: str = held
+    if model.status == ExecutionStatus.FAILED:
+        why = f"failed with {model.error_code}" if model.error_code else "failed"
+    elif model.skip_reason:
+        why = model.skip_reason
+    return f"skipped: {entry.model} wasn't built ({why})"
+
+
+def record_unrun(
+    *, lifecycle: ResourceAttemptLifecycle, result: object, cause: SkipOrigin | None
+) -> None:
+    """Record a node the scheduler never ran: refused when `result` failed, else skipped."""
+
+    failure: object = getattr(result, "failure", None)
+    if failure is not None:
+        lifecycle.failed(error_code=getattr(failure, "code", None))
+        return
+    lifecycle.skipped(
+        skip_code="stopped" if getattr(result, "build_stopped", False) else "scheduler",
+        skip_mode=getattr(getattr(result, "skip_mode", None), "value", None),
+        cause=cause,
+    )
 
 
 def record_skip(

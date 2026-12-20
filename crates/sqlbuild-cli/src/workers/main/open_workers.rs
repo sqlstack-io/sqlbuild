@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 use crate::workers::_helpers::configuration::{
     check_executable_releases, resolve_locations, validate_configuration,

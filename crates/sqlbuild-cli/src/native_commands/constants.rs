@@ -246,8 +246,7 @@ pub(crate) const DEFAULT_PLAN_SLOTS: u32 = 4;
 pub(crate) const METADATA_OVERLAP_SECONDS: i64 = 300;
 
 /// A source-key cursor can repeat the last row's base64-encoded definition beside the records.
-pub(crate) const METADATA_REPLY_BYTES: u64 =
-    3 * sqlbuild_orchestration::api::constants::BODY_BYTES as u64;
+pub(crate) const METADATA_REPLY_BYTES: u64 = 3 * dagnet_api::api::constants::BODY_BYTES as u64;
 
 /// Bound piped terminal input independently of the credential owner's password policy.
 pub(crate) const PASSWORD_INPUT_BYTES: u64 = 4096;
@@ -298,6 +297,10 @@ pub(crate) const CHANGED_SETTING: &str = "changed";
 pub(crate) const LOAD_KIND: &str = "load";
 /// An audit's node kind; a plan selects a frozen audit back with `audit:<name>`.
 pub(crate) const AUDIT_KIND: &str = "audit";
+/// A model sink's node kind, keyed `sink:<model>.<sink>`; a plan selects a sink without its model back by its key.
+pub(crate) const SINK_KIND: &str = "sink";
+/// A model's node kind; a model's name has no `.`, so a sink key's model is its name before the first one.
+pub(crate) const MODEL_KIND: &str = "model";
 
 /// What a second signal during worker shutdown prints before it kills the workers.
 pub(crate) const FORCED_WORKER_STOP: &str =

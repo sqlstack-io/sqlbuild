@@ -6,7 +6,7 @@ use crate::declarations::_helpers::group_waits::upstream_keys;
 use crate::declarations::main::groups::group_waits::group_waits;
 use crate::declarations::models::{GroupWaits, JobDefinition};
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The members of `group` each member waits for by lineage, less those `exclusions` names, which it reads without waiting for.
 pub fn group_dependencies(

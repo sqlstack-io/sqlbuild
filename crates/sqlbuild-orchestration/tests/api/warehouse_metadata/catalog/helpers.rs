@@ -4,14 +4,16 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::close_store;
 use crate::platform::models::LocationWorkClient;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, TransactionMode};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::close_store;
 use crate::warehouse_metadata::models::MetadataBatch;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub(crate) async fn catalog_history(
     store: &ControlStore,
@@ -204,7 +206,7 @@ async fn post(
         .post(url)
         .bearer_auth(bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .json(body)

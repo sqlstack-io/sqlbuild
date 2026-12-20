@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import (
     DiscoveredPythonNode,
     PlanOutput,
@@ -13,7 +14,6 @@ from sqlbuild._native import (
 )
 from sqlbuild.compiler.compile.types import CompiledProjectView
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
-from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.refs import model, source
 from tests.unit.src.sqlbuild.compiler.pipeline.main._test_types import (
     PythonRelationTargetScopeTestCase,

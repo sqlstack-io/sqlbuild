@@ -10,11 +10,11 @@ use crate::api::tests::warehouse_history_helpers::{
     get, login, percent_encoded as urlencoding, seed_target, series_totals as totals,
     start_password_api,
 };
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::{request, request_run, rows, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_history::_helpers::cost_selection::cost_folder;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 

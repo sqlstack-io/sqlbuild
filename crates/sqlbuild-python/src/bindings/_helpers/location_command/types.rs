@@ -1,5 +1,7 @@
 //! Values a location's runtime keeps between requests.
 
+use std::collections::BTreeMap;
+
 use pyo3::prelude::{Bound, PyAny};
 use sqlbuild_orchestration::platform::models::PublishedGeneration;
 
@@ -11,3 +13,6 @@ pub(crate) type PublishedLocation<'py> = (PublishedGeneration, HeldProject<'py>,
 
 /// The project a runtime that has published nothing compiled for a published generation's plans, or `None` in it when that project failed to compile.
 pub(crate) type PlannedProject<'py> = Option<(i64, Option<HeldProject<'py>>)>;
+
+/// Each node's direct upstream keys in the project a published generation's plans use, kept for the generation they were read for until the runtime publishes again.
+pub(crate) type PlanUpstream = Option<(i64, BTreeMap<String, Vec<String>>)>;

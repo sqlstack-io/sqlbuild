@@ -7,6 +7,7 @@ use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use chrono::{DateTime, Utc};
+use dagnet_store::store::errors::ControlError;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::{
@@ -14,7 +15,6 @@ use sqlbuild_orchestration::platform::constants::{
 };
 use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember, WorkProgressPings};
 use sqlbuild_orchestration::runs::models::RunCommand;
-use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -296,6 +296,7 @@ fn member_requests(
         let key: PlanKey = PlanKey {
             argv: input.argv.clone(),
             select: input.select.clone(),
+            selection: member.selection.clone(),
             consumption: held.consumption,
             jobs: member.jobs.clone(),
             given: input.given.clone(),
@@ -314,6 +315,7 @@ fn member_requests(
                 "job": member.job,
                 "argv": input.argv,
                 "select": input.select,
+                "selection": member.selection,
                 "jobs": member.jobs,
                 "given": input.given,
                 "upstream": member.upstream,

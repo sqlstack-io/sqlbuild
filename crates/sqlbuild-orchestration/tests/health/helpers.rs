@@ -1,6 +1,6 @@
-use crate::health::models::ControlTarget;
 use crate::health::tests::test_types::CodedError;
-use crate::store::errors::ControlError;
+use dagnet_store::causes::models::ControlTarget;
+use dagnet_store::store::errors::ControlError;
 
 /// The control database the tests' sentences name.
 pub(crate) fn target() -> ControlTarget {
@@ -50,8 +50,9 @@ pub(crate) fn unresolved(
         std::io::ErrorKind::Other,
         "failed to lookup address information: Name or service not known",
     );
-    let cause = crate::health::main::control_cause::control_cause(&error, (&target(), false))
-        .expect("a database cause");
+    let cause =
+        dagnet_store::causes::main::control_cause::control_cause(&error, (&target(), false))
+            .expect("a database cause");
     health.control_failed(&cause, (at, None));
 }
 

@@ -48,6 +48,17 @@ pub(crate) fn frozen_window<'de, D: Deserializer<'de>>(
         .map_err(serde::de::Error::custom)
 }
 
+/// Whether a run rewrites history, from its stored frozen request, which records it only when it does, or of an already projected record.
+pub(crate) fn frozen_rewrite_history<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<bool, D::Error> {
+    let value: Value = frozen(deserializer)?;
+    Ok(match value {
+        Value::Bool(rewrites) => rewrites,
+        stored => stored.get("rewrite_history").and_then(Value::as_bool) == Some(true),
+    })
+}
+
 /// The build-wide settings a run applies, its own then those its pinned jobs give, from its stored frozen request, which always has its run ID, or of an already projected record, which is the settings alone.
 pub(crate) fn frozen_settings<'de, D: Deserializer<'de>>(
     deserializer: D,

@@ -2,13 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 use crate::snapshots::_helpers::content::{json_bytes, prepare_node};
 use crate::snapshots::constants::SNAPSHOT_DOCUMENT_KINDS;
 use crate::snapshots::main::publication::stored_document::stored_document;
-use crate::snapshots::models::{PreparedNode, PreparedSnapshot, SnapshotInput};
-use crate::store::errors::ControlError;
+use crate::snapshots::models::SnapshotInput;
+use dagnet_core::snapshot::models::{PreparedNode, PreparedSnapshot};
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) fn prepare_snapshot(input: &SnapshotInput) -> Result<PreparedSnapshot, ControlError> {
     if input.target.trim().is_empty()

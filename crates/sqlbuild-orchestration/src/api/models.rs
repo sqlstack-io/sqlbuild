@@ -12,26 +12,17 @@ use crate::api::_helpers::authentication::{cli_login, oidc};
 use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
-    person_node_sql, person_operations, person_plans, person_preferences, person_reads,
-    person_republish, person_run_follow, person_selection, run_reads, runs, server_health,
-    service_accounts, snapshots, trigger_reads, warehouse_metadata,
+    person_node_sql, person_operations, person_plans, person_reads, person_republish,
+    person_run_follow, person_selection, run_reads, runs, server_health, snapshots, trigger_reads,
+    warehouse_metadata,
 };
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
-    administrators::change,
-    administrators::assign,
-    administrators::people,
-    administrators::holdings,
     administrators::definitions,
     administrators::server,
     crate::api::_helpers::authentication::service_keys::keys_only_mode,
-    service_accounts::list,
-    service_accounts::create,
-    service_accounts::rotate,
-    service_accounts::revoke,
-    service_accounts::disable,
-    service_accounts::role,
     audit::read,
     person_operations::request_job,
     person_operations::request_adhoc,
@@ -63,11 +54,6 @@ use crate::api::_helpers::resources::{
     person_run_follow::follow_run,
     person_reads::run_ignored_audits,
     person_reads::run_warehouses,
-    person_reads::run_cost,
-    person_reads::cost_summary,
-    person_cost::cost_selection,
-    person_cost::cost_series,
-    person_reads::node_costs,
     person_reads::run_statement_sql,
     person_reads::run_check_evidence,
     person_reads::run_output,
@@ -103,7 +89,6 @@ use crate::api::_helpers::resources::{
     person_maintenance::read,
     person_maintenance::lost_run_blocks,
     person_bootstrap::read,
-    person_preferences::set,
     person_maintenance::coverage,
     person_location_work::request,
     person_location_work::request_sync,
@@ -165,6 +150,17 @@ use crate::api::_helpers::resources::{
     trigger_reads::current,
     trigger_reads::events,
     trigger_reads::ticks,
+))]
+pub(crate) struct ControlApi;
+
+/// SQLBuild's warehouse endpoints: metadata reports and syncs, changed builds and warehouse cost.
+#[derive(Debug, utoipa::OpenApi)]
+#[openapi(paths(
+    person_reads::run_cost,
+    person_reads::cost_summary,
+    person_cost::cost_selection,
+    person_cost::cost_series,
+    person_reads::node_costs,
     warehouse_metadata::report,
     warehouse_metadata::preview_copy,
     changed_builds::report,
@@ -176,7 +172,7 @@ use crate::api::_helpers::resources::{
     warehouse_metadata::scan_tokens,
     warehouse_metadata::scan_token
 ))]
-pub(crate) struct ControlApi;
+pub(crate) struct WarehouseApi;
 
 /// A page of runs, newest first; the `before_*` pair names the last run of the previous page, and `node` keeps the runs that select that node. `queued` lists the queue instead.
 #[derive(Debug, Deserialize)]
@@ -425,11 +421,6 @@ pub(crate) enum ReadResource {
     Trigger,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct MutationResponse {
-    pub applied: bool,
-}
-
 /// Each change of a trigger batch, in order: applied, or already made by an earlier request with the same event ID.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TriggerBatchResponse {
@@ -443,111 +434,9 @@ pub struct TriggerChoiceNeededBody {
     pub sensors: Vec<crate::sensors::models::SensorChoiceNeeded>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ApiErrorBody {
-    pub error: String,
-    /// Why a 4xx other than 401, 403 or 404 refused the request, from a closed set; absent on other errors.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<ApiErrorCode>,
-    /// The request body field the refusal names, as a dotted path such as `change.reason_code`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub field: Option<String>,
-    /// The run the refused request addressed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub run_id: Option<uuid::Uuid>,
-    /// Existing durable denial audit ID; absent when no decision was recorded.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decision_id: Option<uuid::Uuid>,
-    /// This request's ID, as the server log and the `x-request-id` header name it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_id: Option<uuid::Uuid>,
-    /// The control database failure behind the error, when one is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cause: Option<ErrorCause>,
-}
-
-/// Why the server refused a request with a 4xx status other than 401, 403 or 404, whose status already says why and whose body stays minimal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ApiErrorCode {
-    /// The request breaks one of the server's rules; the message says which.
-    InvalidRequest,
-    /// The body isn't JSON the server can parse.
-    MalformedBody,
-    /// The body is JSON, but `field` is missing, unknown or of the wrong type.
-    WrongShape,
-    BodyTooLarge,
-    UnsupportedMediaType,
-    Conflict,
-    /// The location the request needs hasn't checked in.
-    NotCheckingIn,
-    /// The location process hasn't checked in for this target yet; it may retry after its next check-in.
-    UnregisteredInstance,
-    /// A pinned snapshot the request reads no longer decodes.
-    UnreadableSnapshot,
-    RateLimited,
-    /// The location or worker runs a different SQLBuild release than the server.
-    ReleaseMismatch,
-    /// A code from a newer server than this client.
-    #[serde(other)]
-    Other,
-}
-
-impl ApiErrorCode {
-    /// The code a refusal with `status` has when nothing more specific set one; `None` outside 4xx and for 401, 403 and 404.
-    pub(crate) const fn for_status(status: axum::http::StatusCode) -> Option<Self> {
-        Some(match status {
-            axum::http::StatusCode::BAD_REQUEST => Self::InvalidRequest,
-            axum::http::StatusCode::CONFLICT => Self::Conflict,
-            axum::http::StatusCode::PAYLOAD_TOO_LARGE => Self::BodyTooLarge,
-            axum::http::StatusCode::UNSUPPORTED_MEDIA_TYPE => Self::UnsupportedMediaType,
-            axum::http::StatusCode::UNPROCESSABLE_ENTITY => Self::WrongShape,
-            axum::http::StatusCode::TOO_MANY_REQUESTS => Self::RateLimited,
-            _ => return None,
-        })
-    }
-
-    /// The code as the response body spells it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::InvalidRequest => "invalid_request",
-            Self::MalformedBody => "malformed_body",
-            Self::WrongShape => "wrong_shape",
-            Self::BodyTooLarge => "body_too_large",
-            Self::UnsupportedMediaType => "unsupported_media_type",
-            Self::Conflict => "conflict",
-            Self::NotCheckingIn => "not_checking_in",
-            Self::UnregisteredInstance => "unregistered_instance",
-            Self::UnreadableSnapshot => "unreadable_snapshot",
-            Self::RateLimited => "rate_limited",
-            Self::ReleaseMismatch => "release_mismatch",
-            Self::Other => "other",
-        }
-    }
-}
-
-/// A control database failure as an error response names it: its case and since when it has been failing.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ErrorCause {
-    pub case: crate::health::models::ControlCauseCase,
-    pub since: chrono::DateTime<chrono::Utc>,
-}
-
 /// The ID the request middleware gives each request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RequestId(pub(crate) uuid::Uuid);
-
-/// A JSON request body whose refusal is an API error naming its code and the field it failed at, unlike axum's plain-text `Json` rejection.
-#[derive(Debug)]
-pub(crate) struct JsonBody<T>(pub(crate) T);
-
-/// An error response's body and cause, which the request middleware completes with the request's ID and the cause's place.
-#[derive(Clone, Debug)]
-pub(crate) struct ErrorReply {
-    pub(crate) body: ApiErrorBody,
-    pub(crate) cause: Option<crate::health::models::ControlCause>,
-}
 
 /// How people sign in to this server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -585,7 +474,7 @@ pub struct ControlBootstrap {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logout_url: Option<String>,
     /// The signed-in person's own UI preferences.
-    pub preferences: crate::preferences::models::PersonPreferences,
+    pub preferences: dagnet_control::preferences::models::PersonPreferences,
 }
 
 /// SSE invalidation topics; `all` means refetch the authorized REST resources.
@@ -654,7 +543,7 @@ impl HumanLogin {
 #[derive(Debug, Default)]
 pub struct ApiAuthentication {
     pub login: HumanLogin,
-    pub default_role: crate::credentials::models::DefaultRole,
+    pub default_role: crate::authorization::models::DefaultRole,
 }
 
 /// Only the server's installation configuration selects the daemon and container to inspect.
@@ -753,7 +642,7 @@ impl openidconnect::AdditionalClaims for OidcExtraClaims {}
 #[serde(deny_unknown_fields)]
 pub struct GroupRole {
     pub group: String,
-    pub role: crate::credentials::models::RoleKey,
+    pub role: dagnet_auth::access::models::RoleKey,
     pub location_id: Option<uuid::Uuid>,
     pub target: Option<String>,
 }
@@ -829,7 +718,7 @@ pub(crate) struct PasswordPersonRequest {
     pub(crate) name: String,
     pub(crate) password: String,
     #[serde(default)]
-    pub(crate) role: Option<crate::credentials::models::BuiltinRole>,
+    pub(crate) role: Option<dagnet_auth::access::models::BuiltinRole>,
 }
 
 impl std::fmt::Debug for PasswordPersonRequest {
@@ -850,7 +739,7 @@ pub struct PersonCreated {
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PasswordSessionResponse {
-    pub identity: crate::credentials::models::SessionIdentity,
+    pub identity: dagnet_auth::credentials::models::SessionIdentity,
     pub csrf_token: String,
 }
 
@@ -883,7 +772,7 @@ pub(crate) struct CliLoginClaimRequest {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub(crate) struct CliLoginSessionResponse {
-    pub(crate) identity: crate::credentials::models::SessionIdentity,
+    pub(crate) identity: dagnet_auth::credentials::models::SessionIdentity,
     pub(crate) bearer: String,
 }
 
@@ -923,15 +812,9 @@ impl std::fmt::Debug for PasswordSessionResponse {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct AuthenticationDenial {
-    pub error: String,
-    pub request_id: uuid::Uuid,
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct ChangeFeed {
-    pub(crate) sender: tokio::sync::broadcast::Sender<crate::store::models::ChangeMessage>,
+    pub(crate) sender: tokio::sync::broadcast::Sender<crate::changes::models::ChangeMessage>,
     pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
 }
 
@@ -946,19 +829,19 @@ pub(crate) enum ChangeSubscriber {
     Person {
         principal_id: uuid::Uuid,
         session: Option<axum::http::HeaderValue>,
-        default_role: crate::credentials::models::DefaultRole,
+        default_role: crate::authorization::models::DefaultRole,
     },
 }
 
 /// Sensitive headers redact the bearer from Debug output and all wire notifications.
 #[derive(Debug)]
 pub(crate) struct ChangeStream {
-    pub(crate) store: crate::store::models::ControlStore,
+    pub(crate) store: dagnet_store::store::models::ControlStore,
     pub(crate) subscriber: ChangeSubscriber,
     pub(crate) location_id: uuid::Uuid,
     pub(crate) target: String,
     pub(crate) target_hash: String,
-    pub(crate) receiver: tokio::sync::broadcast::Receiver<crate::store::models::ChangeMessage>,
+    pub(crate) receiver: tokio::sync::broadcast::Receiver<crate::changes::models::ChangeMessage>,
     pub(crate) updates:
         tokio::sync::broadcast::Receiver<crate::node_states::models::NodeStatusUpdate>,
     /// Keeps the target's node states refreshed while the stream is open.
@@ -968,26 +851,11 @@ pub(crate) struct ChangeStream {
     pub(crate) initial: bool,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct ControlClient {
-    pub(crate) client: reqwest::Client,
-    pub(crate) authorization: reqwest::header::HeaderValue,
-    pub(crate) base_url: reqwest::Url,
-}
-
 /// One file of the built web UI, embedded at compile time and served at `path`.
 #[derive(Debug)]
 pub(crate) struct UiAsset {
     pub(crate) path: &'static str,
     pub(crate) body: &'static [u8],
-}
-
-/// A decompressing reader that fails once it would yield more than `remaining` bytes.
-#[derive(Debug)]
-pub(crate) struct BoundedReader<R> {
-    pub(crate) inner: R,
-    pub(crate) remaining: usize,
-    pub(crate) exceeded: bool,
 }
 
 /// What the server was started with, reported by the settings read.
@@ -1005,10 +873,10 @@ pub struct ServerFacts {
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
     /// Which locations republish without credentials.
-    pub anonymous_republish: crate::credentials::models::AnonymousRepublish,
+    pub anonymous_republish: crate::api::models::AnonymousRepublish,
     /// Whether run lists, details and logs take requests without credentials, and with their output and error text.
-    pub anonymous_run_reads: crate::credentials::models::AnonymousRunReads,
-    pub audit: crate::credentials::models::AuditRetention,
+    pub anonymous_run_reads: crate::api::models::AnonymousRunReads,
+    pub audit: dagnet_auth::credentials::models::AuditRetention,
     pub statistics: crate::warehouse_metadata::models::StatisticsRetention,
     pub snapshots: crate::snapshots::models::SnapshotRetention,
     pub run_logs: crate::runs::models::RunLogRetention,
@@ -1060,3 +928,54 @@ pub struct ServerRetention {
 /// When each service key's refusal was last audited, kept per router so the throttle stays local.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KeyRefusals(pub(crate) Arc<Mutex<HashMap<uuid::Uuid, Instant>>>);
+
+/// A request without credentials that the server's anonymous republish setting let through to a republish route.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AnonymousRepublisher;
+
+/// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Republisher(pub(crate) Option<Uuid>);
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Republisher {
+    type Rejection = axum::http::StatusCode;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        match (
+            parts.extensions.get::<AuthenticatedPerson>(),
+            parts.extensions.get::<AnonymousRepublisher>(),
+        ) {
+            (Some(AuthenticatedPerson(principal, _)), _) => Ok(Self(Some(*principal))),
+            (None, Some(AnonymousRepublisher)) => Ok(Self(None)),
+            (None, None) => Err(axum::http::StatusCode::UNAUTHORIZED),
+        }
+    }
+}
+
+/// Which locations republish without credentials: `[server] allow_anonymous_republish`, unless the location's own entry in `[server.anonymous_republish_locations]` says otherwise. Only the server's configuration sets either.
+#[derive(Clone, Debug, Default)]
+pub struct AnonymousRepublish {
+    pub allowed: bool,
+    pub locations: std::collections::BTreeMap<Uuid, bool>,
+}
+
+impl AnonymousRepublish {
+    /// Whether `location_id` takes republish requests, and their status and discovered-set reads, without credentials.
+    #[must_use]
+    pub fn allows(&self, location_id: Uuid) -> bool {
+        self.locations
+            .get(&location_id)
+            .copied()
+            .unwrap_or(self.allowed)
+    }
+}
+
+/// Whether run lists, a run's details and its logs take requests without credentials, and whether those reads include output and error text: `[server.anonymous_run_reads]`, off unless the server's configuration turns it on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AnonymousRunReads {
+    pub enabled: bool,
+    pub evidence: bool,
+}

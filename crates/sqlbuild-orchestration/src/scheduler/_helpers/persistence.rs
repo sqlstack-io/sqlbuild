@@ -1,13 +1,14 @@
 //! Deterministic tick insertion gates all run facts; retries cannot queue a second run.
 
+use crate::changes::models::Change;
 use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{RunOrigin, RunRequest};
-use crate::scheduler::models::{DueTrigger, SchedulerLease, TickDecision, TickPlan};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
-use sqlbuild_recall::schema::models::ColumnType;
+use crate::scheduler::models::DueTrigger;
+use dagnet_control::scheduler::models::{SchedulerLease, TickDecision, TickPlan};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, NullKind, Parameter};
 
 pub(crate) async fn persist_ticks(
     transaction: ControlTransaction,
@@ -36,7 +37,7 @@ pub(crate) async fn persist_ticks(
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (trigger_id, scheduled_for) DO NOTHING RETURNING tick_id",
             vec![Parameter::Id(action.tick_id), Parameter::Id(trigger.trigger_id), Parameter::Time(action.scheduled_for), Parameter::Time(now), Parameter::Integer(lease.epoch),
                 Parameter::Text(outcome.into()), Parameter::OptionalId(run), Parameter::OptionalId(covered), Parameter::OptionalId(active),
-                action.missed.map_or(Parameter::Null(ColumnType::Integer), |missed| Parameter::Integer(missed.count)),
+                action.missed.map_or(Parameter::Null(NullKind::Integer), |missed| Parameter::Integer(missed.count)),
                 Parameter::OptionalTime(action.missed.map(|missed| missed.first)),
                 Parameter::OptionalTime(action.missed.map(|missed| missed.last))]).await?;
         if !inserted.is_empty() {
@@ -80,6 +81,7 @@ pub(crate) async fn persist_ticks(
                 member_audits: Default::default(),
                 load: false,
                 inherited_window: false,
+                named_sinks: Default::default(),
             };
             transaction = queue_run(transaction, &request).await?;
         }

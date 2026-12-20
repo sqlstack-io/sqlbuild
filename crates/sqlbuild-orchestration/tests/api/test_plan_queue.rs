@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::api::tests::helpers::turns;
 use crate::api::tests::plans_helpers::{queue_plans, register_instance};
 use crate::api::tests::test_types::{
     HeldPlanTestCase, PlanQueuePositionTestCase, ScopedPollTestCase,
 };
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::constants::HELD_PLAN_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
@@ -20,10 +21,11 @@ use crate::platform::models::{
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_more_plans_than_a_location_runs_when_each_requester_reads_theirs_then_it_waits_in_the_queue_behind_the_plans_asked_before_it()
@@ -79,7 +81,17 @@ fn given_more_plans_than_a_location_runs_when_each_requester_reads_theirs_then_i
             publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("publish");
-            let poll = register_instance(store, location).await;
+            let (poll, check_in) = turns(register_instance(store, location)).await;
+            let (empty, poll_turns) = turns(claim_location_work(store, location, &poll)).await;
+            assert!(
+                empty.expect("idle poll").is_none()
+                    && poll_turns
+                        .iter()
+                        .all(|(mode, _)| *mode == TransactionMode::Read)
+                    && (matches!(test_case.backend, Backend::Sqlite) || check_in.is_empty()),
+                "{}: idle polls only read and PostgreSQL check-ins never take the writer",
+                test_case.description
+            );
             let queued = queue_plans(store, (&context, admin), location, test_case.queued).await;
             let steps = || async {
                 let mut steps = Vec::new();

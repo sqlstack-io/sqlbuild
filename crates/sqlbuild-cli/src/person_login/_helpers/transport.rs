@@ -3,10 +3,11 @@
 use std::path::Path;
 use std::time::Duration;
 
+use dagnet_api::api::models::ApiErrorBody;
+use dagnet_api::api::models::MutationResponse;
+use dagnet_auth::credentials::models::SessionIdentity;
 use reqwest::header::{AUTHORIZATION, HeaderValue};
 use sqlbuild_orchestration::api::main::parse_origin::parse_origin;
-use sqlbuild_orchestration::api::models::{ApiErrorBody, MutationResponse};
-use sqlbuild_orchestration::credentials::models::SessionIdentity;
 use sqlbuild_orchestration::platform::models::{PersonWorkRequest, RepublishCall, RepublishStatus};
 use sqlbuild_orchestration::runs::models::PastRunsRead;
 use sqlbuild_orchestration::sensors::models::{SensorEventChoice, SensorTrialEvents};
@@ -16,7 +17,7 @@ use uuid::Uuid;
 use crate::person_login::_helpers::credentials;
 use crate::person_login::constants::REQUEST_SECONDS;
 use crate::person_login::models::{Bootstrap, LocationTarget, PersonClient, PersonCredential};
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 pub(crate) fn connect(origin: &str, ca: Option<&Path>) -> Result<PersonClient, std::io::Error> {
     let mut builder = client_builder()

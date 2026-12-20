@@ -4,17 +4,18 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
 use crate::platform::models::LocationWorkClient;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
-use crate::store::models::{ControlStore, TransactionMode};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use crate::warehouse_metadata::models::{
     WarehouseHistoryKind, WarehouseSyncResponse, WarehouseWatermarkRead,
 };
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub(crate) async fn event_history(
     store: &ControlStore,
@@ -72,7 +73,7 @@ pub(crate) async fn event_history(
                 .post(url)
                 .bearer_auth(bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE
                 )
                 .json(&invalid)
@@ -91,7 +92,7 @@ pub(crate) async fn event_history(
             ))
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&batch)
@@ -164,7 +165,7 @@ pub(crate) async fn event_history(
             .post(url)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
@@ -210,7 +211,7 @@ pub(crate) async fn event_history(
             .post(url)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
@@ -247,7 +248,7 @@ async fn sync_events(
         .post(url)
         .bearer_auth(bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .json(batch)

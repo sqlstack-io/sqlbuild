@@ -8,8 +8,8 @@ use serde_json::Value;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::constants::PUBLICATIONS_PER_TARGET;
 use crate::runs::models::{PlannerResource, PublishedJobs};
@@ -23,9 +23,12 @@ use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::main::write_sets::writer_nodes::writer_nodes;
 use crate::snapshots::models::CachedPublication;
 use crate::snapshots::models::{SnapshotNode, SnapshotRecord};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
 /// Python node kinds, in the order the CLI discovers them.
 const PYTHON_NODE_KINDS: [&str; 3] = ["asset", "loader", "check"];

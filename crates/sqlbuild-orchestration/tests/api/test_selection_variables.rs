@@ -1,22 +1,26 @@
 //! A target's published variables reach people by name, with their values only for one with view.sql.
 
+use crate::authorization::models::Action;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::{read_back_view, withheld_view};
 use crate::api::tests::test_types::SelectionVariablesTestCase;
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::requests::read_selection_variables::read_selection_variables;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_published_variables_when_people_read_them_then_each_lists_who_sets_and_reads_it() {
@@ -97,7 +101,7 @@ fn given_published_variables_when_people_read_them_then_each_lists_who_sets_and_
             let viewer = create_principal(store, &audit, "orders-viewer")
                 .await
                 .expect("viewer");
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&audit, admin),
                 &RoleAssignmentRequest {

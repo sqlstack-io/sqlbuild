@@ -7,18 +7,18 @@ use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::denials_helpers::{audited_scope, job, masked, person_send, trigger};
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::{DenialRequest, DenialTestCase};
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::role_fixture;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::role_fixture;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 /// An action a refused request needs, and the built-in roles that grant it, as the refusal names them.
 type Refused = (&'static str, &'static str);

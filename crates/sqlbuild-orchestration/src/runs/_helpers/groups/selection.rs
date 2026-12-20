@@ -10,25 +10,33 @@ use crate::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
 use crate::runs::_helpers::groups::context::{held_group, load_group};
 use crate::runs::_helpers::groups::decisions::upstream_seeds;
 use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 /// `groups`, holding `request`'s group when it has one, and whether nothing holds `request` back, its group read once into `groups`, so a claim reads each group once however many of its members it passes over. A caller that changes a member's status in the same transaction drops its read of that member's group first.
 pub(crate) async fn child_ready(
     transaction: ControlTransaction,
     request: &RunRequest,
     groups: BTreeMap<Uuid, JobGroupContext>,
+    file: Option<&str>,
 ) -> Result<(ControlTransaction, (BTreeMap<Uuid, JobGroupContext>, bool)), ControlError> {
     let Some(parent_id) = request.parent_run_id else {
         return Ok((transaction, (groups, true)));
     };
     let now = transaction.now;
     let (transaction, groups) = held_group(transaction, parent_id, groups).await?;
-    let waits = group_child_waits(&groups[&parent_id], request, now)?;
-    Ok((transaction, (groups, waits.is_empty())))
+    let group = &groups[&parent_id];
+    let waits = group_child_waits(group, request, now)?;
+    let file_busy = file.is_some()
+        && group.parent.request_json.snapshot_id == request.snapshot_id
+        && group
+            .children
+            .iter()
+            .any(|child| child.state.worker_instance.is_some());
+    Ok((transaction, (groups, waits.is_empty() && !file_busy)))
 }
 
 /// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running; before its `not_before` time, that time too.

@@ -2,9 +2,9 @@
 
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::models::{RunAuthority, RunChangeRequest};
-use crate::store::errors::ControlError;
-use crate::store::main::write::write;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::ControlStore;
 
 /// A change whose run failure links under `origin`, the address people reach the UI at, as a worker's report through the API.
 pub async fn change_run_linked(

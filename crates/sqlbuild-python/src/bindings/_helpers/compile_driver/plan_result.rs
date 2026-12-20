@@ -19,6 +19,7 @@ use sqlbuild_python_compile::compile_driver::main::jobs::with_unbuilt_functions:
 use sqlbuild_python_compile::compile_driver::main::setup::build_python_run_plan_outputs::build_python_run_plan_outputs;
 use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
 use sqlbuild_python_compile::compile_driver::main::setup::python_read_source_names_for::python_read_source_names_for;
+use sqlbuild_python_compile::compile_driver::main::setup::with_planned_sinks::with_planned_sinks;
 use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
 use sqlbuild_python_compile::compile_driver::main::stages::gather_deferred_relations::gather_deferred_relations;
 use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
@@ -259,6 +260,14 @@ pub(crate) fn pipeline_result<'py>(
     let custom_materializations: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::LoadCustomMaterializations)?
             .call1((native_field(discovered, "materialization_files")?,))?;
+    let plan_output: Bound<'py, PyAny> = with_planned_sinks(
+        discovered,
+        project,
+        (
+            &plan_output,
+            &native_field(options, "select")?.extract::<Vec<String>>()?,
+        ),
+    )?;
     let python_outputs: Bound<'py, PyAny> = build_python_run_plan_outputs(
         (discovered, &plan_output),
         (&run_selection, &selected_python_node_names),

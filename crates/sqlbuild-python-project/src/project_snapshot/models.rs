@@ -23,6 +23,9 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_worker::WorkerOwner;
 use crate::project_snapshot::_helpers::snapshot::snapshot_worker::unavailable;
 use crate::project_snapshot::_helpers::snapshot::unplanned_held_back::unplanned_held_back;
 use crate::project_snapshot::types::NodeKeys;
+use dagnet_api::api::errors::ClientError;
+use dagnet_engine::execution_graph::main::skip_reason::skip_reason;
+use dagnet_engine::execution_graph::models::SkipCause;
 use pyo3::exceptions::PyKeyboardInterrupt;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::exceptions::PyValueError;
@@ -36,15 +39,12 @@ use pyo3::prelude::Python;
 use pyo3::pyclass;
 use pyo3::pymethods;
 use pyo3::types::PyStringMethods;
-use sqlbuild_core::execution_graph::main::skip_reason::skip_reason;
-use sqlbuild_core::execution_graph::models::SkipCause;
 use sqlbuild_core::models::ResourceKind;
 use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_host::models::LifeCycleEvent;
 use sqlbuild_host::models::SqlTestOutcome;
 use sqlbuild_host::types::ResultEnum;
-use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::group_outcomes::models::HeldBackKind;
 use sqlbuild_orchestration::group_outcomes::models::HeldBackNode;
 use sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome;
@@ -1834,6 +1834,7 @@ impl NativeOrchestrationWorker {
             RunChange::Finished { .. } => outbox.push(request).and_then(|()| outbox.drain()),
             _ => outbox.push(request),
         }
+        .map_err(WorkerError::from)
         .map_err(|error| match error {
             WorkerError::ConflictingChange { .. } => PyRuntimeError::new_err(error.to_string()),
             error => ControlServerLost::new_err(error.to_string()),

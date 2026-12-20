@@ -7,8 +7,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::api::tests::warehouse_history_helpers::{ORIGIN, batch, fixture};
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
+use dagnet_store::store::models::ControlStore;
 
 /// A list read: its status, ETag and the `(run_id, outcome)` of each check.
 pub(crate) type ListRead = (StatusCode, Option<String>, Vec<(String, String)>);

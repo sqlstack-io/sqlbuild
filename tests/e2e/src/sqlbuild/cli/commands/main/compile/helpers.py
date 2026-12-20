@@ -66,7 +66,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     SetOperationModel,
     StaleStoreArrangement,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
+    prepare_inline_project,
+    run_sqb,
+)
 from tests.integration.src.sqlbuild.compiler.compile.helpers import (
     MACRO_BRIDGE_PROJECT_FILES,
     MACRO_CALL_LOG_ENV_VAR,
@@ -1282,6 +1286,89 @@ def measure_model_sql_bytes(project_dir: Path) -> int:
 def measure_compiled_test_sql_bytes(project_dir: Path) -> int:
     compiled_tests_dir: Path = project_dir / "target" / "compiled" / "tests"
     return sum(path.stat().st_size for path in compiled_tests_dir.rglob("*.sql"))
+
+
+# Each chain level's select list over the level before it, with and without a macro reading its
+# inferred columns.
+_CHAIN_SELECTS: dict[bool, str] = {False: "order_id, amount", True: "@py.cast_all('{previous}')"}
+
+
+def write_inferred_columns_chain_project(
+    *, project_dir: Path, filler_count: int, depth: int, readers: bool
+) -> None:
+    """Write `filler_count` declared models and a `depth` model chain over an undeclared one."""
+    write_project_file(
+        project_dir,
+        "sqlbuild_project.toml",
+        'name = "inferred_chain"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        '[connection]\ndatabase = "chain.duckdb"\n\n[targets.dev]\nschema = "analytics"\n\n'
+        "[scopes]\nenforce_placement = false\n",
+    )
+    write_project_file(
+        project_dir,
+        "sql/sources/raw.yml",
+        "sources:\n  - name: raw_orders\n    description: One row per order\n    columns:\n"
+        "      - name: order_id\n        type: INTEGER\n"
+        "      - name: amount\n        type: DECIMAL(18, 2)\n",
+    )
+    write_project_file(
+        project_dir,
+        "sql/macros/python/cast_all.py",
+        "def cast_all(ctx, name: str) -> str:\n"
+        '    """Cast every column of a model to its type."""\n'
+        '    return ", ".join(f"CAST({column} AS {kind}) AS {column}"'
+        " for column, kind in ctx.columns(ref=name))\n",
+    )
+    for index in range(filler_count):
+        write_project_file(
+            project_dir,
+            f"sql/models/filler_{index}.sql",
+            'MODEL (\n  description "Declared orders",\n'
+            "  columns (order_id (type INTEGER), amount (type DECIMAL(18, 2))),\n);\n\n"
+            'SELECT order_id, amount\nFROM __source("raw_orders")\n',
+        )
+    write_project_file(
+        project_dir,
+        "sql/models/chain_0.sql",
+        'MODEL (description "Undeclared orders");\n\n'
+        'SELECT order_id, amount\nFROM __source("raw_orders")\n',
+    )
+    for level in range(1, depth + 1):
+        select: str = _CHAIN_SELECTS[readers].format(previous=f"chain_{level - 1}")
+        write_project_file(
+            project_dir,
+            f"sql/models/chain_{level}.sql",
+            f'MODEL (description "Level {level}");\n\n'
+            f'SELECT {select}\nFROM __ref("chain_{level - 1}")\n',
+        )
+
+
+def run_inferred_columns_chain_benchmark(
+    *, root: Path, filler_count: int, depth: int, expected_max_seconds: float
+) -> tuple[float, float]:
+    """The faster of two cold compiles each, without and with inferred-column readers."""
+    skip_actions: dict[bool, Callable[[], None]] = {
+        False: _continue_compile_benchmark,
+        True: _skip_compile_benchmark,
+    }
+    skip_actions[os.environ.get("SQLBUILD_SKIP_PERFORMANCE_TESTS") == "1"]()
+    timings: dict[bool, list[float]] = {False: [], True: []}
+    for attempt in range(2):
+        for readers in (False, True):
+            project_dir: Path = root / f"chain_{readers}_{attempt}"
+            write_inferred_columns_chain_project(
+                project_dir=project_dir, filler_count=filler_count, depth=depth, readers=readers
+            )
+            timings[readers].append(
+                _run_compile_benchmark(
+                    project_dir=project_dir, expected_max_seconds=expected_max_seconds
+                )
+            )
+    deepest: str = (
+        root / "chain_True_1" / "target" / "compiled" / "sql" / "models" / f"chain_{depth}.sql"
+    ).read_text(encoding="utf-8")
+    assert "CAST(order_id AS INTEGER) AS order_id" in deepest, deepest
+    return min(timings[False]), min(timings[True])
 
 
 def measure_declared_model_columns(project_dir: Path) -> int:
@@ -5069,6 +5156,175 @@ def macro_call_store_compile(
     )
 
 
+MACRO_COLUMNS_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "columns_demo"\n'
+        'adapter = "duckdb"\n'
+        'default_target = "dev"\n\n'
+        "[connection]\n"
+        'database = "columns.duckdb"\n\n'
+        "[targets.dev]\n"
+        'schema = "analytics"\n\n'
+        "[scopes]\n"
+        "enforce_placement = false\n"
+    ),
+    "sql/sources/raw.yml": (
+        "sources:\n"
+        "  - name: raw_orders\n"
+        "    description: One row per order\n"
+        "    columns:\n"
+        "      - name: order_id\n"
+        "        type: INTEGER\n"
+        "      - name: amount\n"
+        "        type: DECIMAL(18, 2)\n"
+        "      - name: currency_code\n"
+        "        type: VARCHAR\n"
+        "      - name: amount_usd\n"
+        "        type: DECIMAL(18, 2)\n"
+        "  - name: raw_regions\n"
+        "    description: One row per region\n"
+        "    columns:\n"
+        "      - name: region\n"
+        "        type: VARCHAR\n"
+        "  - name: raw_bare\n"
+        "    description: A source that declares no columns\n"
+    ),
+    "sql/schemas/money.sql": (
+        "SCHEMA (\n"
+        "  name money,\n"
+        "  columns (\n"
+        "    currency_code (type VARCHAR),\n"
+        "    amount (type DECIMAL(18, 2)),\n"
+        "    amount_usd (type DECIMAL(18, 2)),\n"
+        "  ),\n"
+        ");\n"
+    ),
+    "sql/models/stg_orders.sql": (
+        "MODEL (\n"
+        '  description "One row per order, staged",\n'
+        "  model_schema money,\n"
+        "  columns (\n"
+        "    order_id (type INTEGER),\n"
+        "    amount (audits [not_null]),\n"
+        "  ),\n"
+        ");\n\n"
+        "SELECT order_id, amount, currency_code, amount_usd\n"
+        'FROM __source("raw_orders")\n'
+    ),
+    "sql/models/order_columns.sql": (
+        'MODEL (description "Every declared column of the raw orders");\n\n'
+        "SELECT @py.source_column_list('raw_orders')\n"
+        'FROM __source("raw_orders")\n'
+    ),
+    "sql/models/staged_columns.sql": (
+        'MODEL (description "Every declared column of the staged orders, cast to its type");\n\n'
+        "SELECT @py.model_column_list('stg_orders')\n"
+        'FROM __ref("stg_orders")\n'
+    ),
+    "sql/models/labelled_regions.sql": (
+        "MODEL (\n"
+        '  description "Regions with a label that reads no declarations",\n'
+        "  columns (region (type VARCHAR)),\n"
+        ");\n\n"
+        "SELECT region, @py.label('north') AS label\n"
+        'FROM __source("raw_regions")\n'
+    ),
+    "sql/models/plain_numbers.sql": (
+        "MODEL (\n"
+        '  description "Numbers no macro reads",\n'
+        "  columns (n (type INTEGER)),\n"
+        ");\n\n"
+        "SELECT 1 AS n\n"
+    ),
+    "sql/macros/python/columns.py": (
+        '"""Macros that read declared columns, and one that reads none."""\n\n'
+        "import os\n\n\n"
+        "def _log(name: str) -> None:\n"
+        f'    path = os.environ.get("{MACRO_CALL_LOG_ENV_VAR}")\n'
+        "    if path:\n"
+        '        with open(path, "a", encoding="utf-8") as log:\n'
+        '            log.write(name + "\\n")\n\n\n'
+        "def source_column_list(ctx, name: str) -> str:\n"
+        '    """Select every declared column of a source."""\n'
+        '    _log("source_column_list")\n'
+        '    return ", ".join(column for column, _ in ctx.columns(source=name))\n\n\n'
+        "def model_column_list(ctx, name: str) -> str:\n"
+        '    """Select every declared column of a model, cast to its declared type."""\n'
+        '    _log("model_column_list")\n'
+        '    return ", ".join(\n'
+        '        f"CAST({column} AS {kind}) AS {column}"\n'
+        "        for column, kind in ctx.columns(ref=name)\n"
+        "    )\n\n\n"
+        "def label(ctx, value: str) -> str:\n"
+        '    """Quote a label for the target, reading the context but no declarations."""\n'
+        '    _log("label")\n'
+        "    return f\"'{value}:{ctx.target_name}'\"\n"
+    ),
+}
+MACRO_COLUMNS_PROBE_PATH: str = "sql/macros/python/probe.py"
+
+
+def prepare_macro_columns_project(*, project_dir: Path) -> None:
+    """Write a project whose macros read declared source and model columns through ctx.columns."""
+
+    for relative_path, content in MACRO_COLUMNS_PROJECT_FILES.items():
+        write_project_file(project_dir, relative_path, content)
+
+
+def stored_macro_columns_compile(
+    *, tmp_path: Path, env: tuple[tuple[str, str], ...] = ()
+) -> tuple[Path, MacroCallStoreRun]:
+    """Write the ctx.columns project and compile it once in `env`, storing its image and calls."""
+
+    project_dir: Path = tmp_path / "project"
+    prepare_macro_columns_project(project_dir=project_dir)
+    (tmp_path / "extlib").mkdir()
+    run: MacroCallStoreRun = macro_call_store_compile(
+        project_dir=project_dir,
+        extlib=tmp_path / "extlib",
+        log_path=tmp_path / "calls.log",
+        project_reuse=True,
+        extra_env=env,
+    )
+    return project_dir, run
+
+
+def edited_macro_columns_compile(
+    *,
+    tmp_path: Path,
+    edit: tuple[str, tuple[tuple[str, str], ...]],
+    env: tuple[tuple[str, str], ...],
+) -> MacroCallStoreRun:
+    """Apply `edit`'s replacements to the stored ctx.columns project, then compile it in `env`."""
+
+    relative_path, replacements = edit
+    for old, new in replacements:
+        replace_project_text(tmp_path / "project", relative_path, old, new)
+    return macro_call_store_compile(
+        project_dir=tmp_path / "project",
+        extlib=tmp_path / "extlib",
+        log_path=tmp_path / "calls.log",
+        project_reuse=True,
+        extra_env=env,
+    )
+
+
+def write_macro_columns_probe(*, project_dir: Path, call: str) -> None:
+    """Add a model whose macro returns the text of one ctx.columns call."""
+
+    write_project_file(
+        project_dir,
+        MACRO_COLUMNS_PROBE_PATH,
+        f'def probe(ctx) -> str:\n    """Return one ctx.columns call."""\n'
+        f"    return repr({call})\n",
+    )
+    write_project_file(
+        project_dir,
+        "sql/models/probe.sql",
+        'MODEL (description "Probe");\n\nSELECT @py.probe() AS probe\n',
+    )
+
+
 def freeze_macro_call_store_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Break the store key: every project and module state looks like the first one."""
 
@@ -5744,3 +6000,21 @@ def loaded_source_files(
             "    return [{'id': 1}]\n"
         ),
     }
+
+
+def model_sink_files(project: str, models: dict[str, str], local: str = "") -> dict[str, str]:
+    """The files of a project with `project`, `models` and `local` as its local file."""
+
+    return {"sqlbuild_project.toml": project, "sqlbuild_local.toml": local, **models}
+
+
+def semantic_layer_project(tmp_path: Path, model_file: str, replacement: tuple[str, str]) -> Path:
+    """The semantic-layer fixture under `tmp_path`, with `replacement` applied to `model_file`."""
+
+    project_dir: Path = tmp_path / "semantic_layer"
+    shutil.copytree(REPO_ROOT / "benchmarks/duckshop/edge_cases/semantic_layer", project_dir)
+    (project_dir / "storage").mkdir(exist_ok=True)
+    model: Path = project_dir / model_file
+    old, new = replacement
+    model.write_text(model.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    return project_dir

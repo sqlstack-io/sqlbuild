@@ -2,9 +2,10 @@ use crate::dispatch::constants::{
     BUILD_ROUTE, CLONE_ROUTE, COMPILE_ROUTE, DBT_PLAN_ROUTE, FORMAT_ROUTE, REFACTOR_ROUTE,
 };
 use crate::dispatch::main::command_dispatch::command_dispatch;
-use crate::dispatch::models::{CommandFacts, Dispatch};
+use crate::dispatch::models::CommandFacts;
 use crate::dispatch::tests::helpers::{facts, failure, runs};
 use crate::dispatch::tests::test_types::CommandDispatchTestCase;
+use dagnet_cli::dispatch::models::Dispatch;
 
 #[test]
 fn given_parsed_command_when_dispatching_then_selects_python_dispatcher_route() {

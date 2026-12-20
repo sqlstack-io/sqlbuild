@@ -1,5 +1,6 @@
 //! What a server knows of its own health, kept in memory so it answers while the control database can't.
 
+use dagnet_store::causes::models::{ControlCause, ControlCauseCase, ControlTarget};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -7,87 +8,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::store::models::ControlStore;
-
-/// Which kind of control database failure an error is; the sentence people read follows from it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ControlCauseCase {
-    /// The database host's name doesn't resolve.
-    NameLookup,
-    /// The connection was refused, timed out or dropped.
-    Unreachable,
-    /// The database refused the configured login.
-    LoginRejected,
-    /// The database has no free connections for this server.
-    NoFreeConnections,
-    /// The database is shutting down or starting up.
-    Restarting,
-    /// Every pooled connection stayed busy for the whole wait.
-    PoolExhausted,
-    /// Another process holds the SQLite database's lock.
-    Locked,
-    /// The database cut off a server session: a statement ran past its limit, or a transaction sat idle past its own.
-    SessionCutOff,
-    /// Any other control database error, read by its own message.
-    Other,
-}
-
-/// A failed control database operation as it is reported: the sentence, its case and each cause's own message.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ControlCause {
-    pub case: ControlCauseCase,
-    /// What people read, such as "Can't reach the control database: db.internal doesn't resolve (DNS)".
-    pub message: String,
-    /// The error and each of its sources, by their own messages; for administrators and the server log.
-    pub chain: Vec<String>,
-    /// Whether the same operation may succeed when retried.
-    pub transient: bool,
-    /// The pool's wait ran out, which is a full pool or a database that can't be reached.
-    pub(crate) waited_for_pool: bool,
-}
-
-impl ControlCause {
-    /// This cause at `target`, whose pool is `pool_full` or not, with the sentence that names it.
-    #[must_use]
-    pub fn at(self, target: &ControlTarget, pool_full: bool) -> Self {
-        let case = match self.case {
-            ControlCauseCase::Unreachable | ControlCauseCase::PoolExhausted
-                if self.waited_for_pool =>
-            {
-                if pool_full {
-                    ControlCauseCase::PoolExhausted
-                } else {
-                    ControlCauseCase::Unreachable
-                }
-            }
-            case => case,
-        };
-        Self {
-            case,
-            message: crate::health::_helpers::sentence::sentence(case, target, &self.chain[0]),
-            ..self
-        }
-    }
-
-    /// Whether the control database can't be used while this lasts: a failure a retry may outlast, or a refused login.
-    #[must_use]
-    pub fn unavailable(&self) -> bool {
-        self.transient || self.case == ControlCauseCase::LoginRejected
-    }
-}
-
-/// Where the control database is, for the sentences that name it; read from its URL, never its password.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ControlTarget {
-    pub host: Option<String>,
-    pub port: Option<u16>,
-    pub user: Option<String>,
-    /// The pool's connection limit.
-    pub connections: u32,
-    /// How long a request waits for a pooled connection, in seconds.
-    pub wait_seconds: u64,
-}
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store_notes::models::StoreRequest;
+use dagnet_store::writer_summary::models::WriterSummary;
 
 /// A part of the server whose health is reported.
 #[derive(
@@ -243,50 +166,6 @@ pub struct ComponentDetails {
     pub writer_summary: Option<WriterSummary>,
 }
 
-/// One server's control database writes over the last minute: how many writers wait for a turn, and how long writers waited for their turn and held the writer lock, overall and by operation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct WriterSummary {
-    /// This server's over-budget writes since midnight UTC or server start, whichever came later.
-    #[serde(default)]
-    pub over_budget_today: u64,
-    /// Longest completed hold in the past hour, in milliseconds.
-    pub longest_hour_ms: Option<u64>,
-    pub longest_hour_operation: Option<String>,
-    pub longest_hour_ended_at: Option<DateTime<Utc>>,
-    /// How far back the summary looks, in seconds.
-    pub window_seconds: u64,
-    /// Writers waiting for a turn now.
-    pub waiting: u64,
-    /// The most writers waiting at once.
-    pub peak_waiting: u64,
-    /// Turns writers asked for.
-    pub turns: u64,
-    /// How long writers waited for their turn, in milliseconds.
-    pub wait_ms: WriterTimes,
-    /// How long writers held the writer lock, in milliseconds.
-    pub hold_ms: WriterTimes,
-    /// The same by operation, the longest total wait and hold first.
-    pub operations: Vec<WriterOperationSummary>,
-}
-
-/// One operation's control database writes over the last minute.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct WriterOperationSummary {
-    /// The API route the writes served, or `background work`.
-    pub operation: String,
-    pub turns: u64,
-    pub wait_ms: WriterTimes,
-    pub hold_ms: WriterTimes,
-}
-
-/// The median, 95th percentile and longest of some writer times, in whole milliseconds; all zero when there were none.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct WriterTimes {
-    pub p50: u64,
-    pub p95: u64,
-    pub max: u64,
-}
-
 /// `GET /api/health/details`: what administrators see beside the public report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HealthDetails {
@@ -374,7 +253,7 @@ impl ServerHealth {
     /// The opened store, which names the database and whose pool tells a full pool from an unreachable database.
     pub fn attach_store(&self, store: &ControlStore) {
         let mut state = self.state();
-        state.target = crate::health::_helpers::store_target::store_target(store);
+        state.target = dagnet_store::causes::main::store_target::store_target(store);
         state.store = Some(store.clone());
     }
 
@@ -385,7 +264,7 @@ impl ServerHealth {
         let pool_full = state
             .store
             .as_ref()
-            .is_some_and(crate::health::_helpers::pool::pool_full);
+            .is_some_and(dagnet_store::store::main::pool_full::pool_full);
         let cause = cause.at(&state.target, pool_full);
         match &state.pool_wait_cause {
             Some(learned) if cause.waited_for_pool => learned.clone(),
@@ -567,50 +446,19 @@ impl ServerHealth {
     }
 }
 
-/// A server session PostgreSQL cut off: a statement that ran past its limit, or a transaction left idle past its own.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SessionCutOff {
-    pub(crate) at: DateTime<Utc>,
-    /// The transaction sat idle past its limit, rather than a statement running past its own.
-    pub(crate) idle: bool,
-    pub(crate) error: String,
-}
-
-/// The cut-off sessions not yet reported, oldest first, each with the database it belongs to.
-#[derive(Debug)]
-pub(crate) struct SessionCutOffs {
-    pub(crate) pending: Mutex<Vec<(String, SessionCutOff)>>,
-}
-
-impl SessionCutOffs {
-    pub(crate) const fn new() -> Self {
-        Self {
-            pending: Mutex::new(Vec::new()),
-        }
-    }
-}
-
 /// Where one API request's time went, gathered by the code it runs while it runs.
 #[derive(Debug, Default)]
 pub(crate) struct RequestTimings {
-    /// The route template the request matched, such as `/api/runs/{run_id}`.
-    pub(crate) route: Mutex<Option<String>>,
     /// The person the request was authenticated as.
     pub(crate) person_id: Mutex<Option<Uuid>>,
-    /// Control store statements, and the microseconds they took.
-    pub(crate) store: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+    /// What the control store noted while serving the request: its route, statements and writer turns.
+    pub(crate) store: Arc<StoreRequest>,
     /// Microseconds spent waiting for the snapshot decode budget.
     pub(crate) decode_wait_micros: std::sync::atomic::AtomicU64,
     /// Snapshot nodes decoded, and their compressed bytes.
     pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
     /// The first whole snapshot the request read, decoded or already cached.
     pub(crate) snapshot: Mutex<Option<Uuid>>,
-    /// Control store writer turns the request took, the microseconds it waited for them in all, and its longest single wait; a wait counts until the writer could start, or until it failed to.
-    pub(crate) writer: (
-        std::sync::atomic::AtomicU64,
-        std::sync::atomic::AtomicU64,
-        std::sync::atomic::AtomicU64,
-    ),
 }
 
 /// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.
@@ -640,9 +488,9 @@ pub struct ServerRequestRetention {
 }
 
 impl ServerRequestRetention {
-    pub fn days(days: u16) -> Result<Self, crate::store::errors::ControlError> {
+    pub fn days(days: u16) -> Result<Self, dagnet_store::store::errors::ControlError> {
         if days == 0 {
-            return Err(crate::store::errors::ControlError::Invalid(
+            return Err(dagnet_store::store::errors::ControlError::Invalid(
                 "[retention] server_request_days must be between 1 and 65535".into(),
             ));
         }

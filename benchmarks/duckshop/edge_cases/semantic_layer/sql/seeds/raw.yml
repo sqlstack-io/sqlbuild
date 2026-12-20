@@ -1,0 +1,45 @@
+seeds:
+  - name: raw_users
+    description: Marketplace users as the account service exports them.
+    columns:
+      - name: user_id
+        type: INTEGER
+      - name: country
+        type: VARCHAR
+      - name: signed_up_at
+        type: TIMESTAMP
+  - name: raw_customer_plans
+    description: Customer plan changes as the billing system reports them.
+    columns:
+      - name: customer_id
+        type: INTEGER
+      - name: plan_tier
+        type: VARCHAR
+      - name: updated_at
+        type: TIMESTAMP
+  - name: raw_orders
+    description: Orders as the checkout service exports them.
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: customer_id
+        type: INTEGER
+      - name: ordered_at
+        type: TIMESTAMP
+      - name: status
+        type: VARCHAR
+      - name: net_amount
+        type: DECIMAL(18, 2)
+  - name: raw_trades
+    description: Trades between two users as the marketplace ledger records them.
+    columns:
+      - name: trade_id
+        type: INTEGER
+      - name: buyer_id
+        type: INTEGER
+      - name: seller_id
+        type: INTEGER
+      - name: traded_at
+        type: TIMESTAMP
+      - name: amount
+        type: DECIMAL(18, 2)

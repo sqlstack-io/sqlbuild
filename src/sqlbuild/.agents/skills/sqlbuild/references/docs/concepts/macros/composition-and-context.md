@@ -152,8 +152,8 @@ Details:
 
 ## Macro context
 
-When the first parameter is named `ctx`, SQLBuild passes a `MacroContext` with adapter, target, and
-project-variable information:
+When the first parameter is named `ctx`, SQLBuild passes a `MacroContext` with adapter, target,
+project-variable and declaration information:
 
 ```python
 # sql/macros/python/datetime.py
@@ -199,3 +199,60 @@ def active_status_filter(ctx) -> str:
 
 Callers can still pass explicit `@const(...)` or `@enum(...)` values as macro arguments. Context
 lookups are intended for policy owned by the macro; both forms use the caller's declaration scope.
+
+### Model and source columns
+
+`ctx.columns(source=...)` and `ctx.columns(ref=...)` return a source's or a model's columns as
+`(name, type)` pairs. Use them to generate a select list instead of restating every column:
+
+```python
+# sql/models/staging/_sqlbuild/_macros/python/columns.py
+def typed_columns(ctx, source: str) -> str:
+    return ", ".join(f"{name}::{kind}" for name, kind in ctx.columns(source=source))
+```
+
+```sql
+SELECT @py.typed_columns('raw_orders')
+FROM __source("raw_orders")
+```
+
+| Call | Returns |
+|------|---------|
+| `ctx.columns(source="raw_orders")` | The source's `columns` from its YAML, in declaration order |
+| `ctx.columns(ref="stg_orders")` on a model that declares columns | The model's `model_schema` columns, then the columns only its `MODEL` header lists |
+| `ctx.columns(ref="stg_orders")` on a model that declares none | The columns SQLBuild's SQL analysis infers from the model's SQL, in select order, with their inferred types |
+
+Declarations decide which columns a model has and their order. A declared column without a type
+takes the inferred type of the column with the same name:
+
+```sql
+MODEL (
+  description "Orders in major units",
+  columns (
+    order_id (type INT),
+    amount (description "Order total in major units"),
+  ),
+);
+
+SELECT order_id, amount
+FROM __ref("stg_orders")
+```
+
+Here `ctx.columns(ref="int_orders")` returns `order_id` as `INT` and `amount` with the type
+inferred from `stg_orders`.
+
+- A type is `None` when neither the declaration nor the SQL analysis gives one, such as a declared
+  column the model's SQL doesn't select.
+- The columns come from the project's declarations and SQL, never from the warehouse. Editing a
+  declaration, or the SQL of a model whose inferred columns a macro reads, recompiles every model
+  whose macros read them.
+- A source that declares no columns fails with `P029`. Add them with
+  `sqb contract generate --from <target> --select source:raw_orders --write`.
+- A model that declares no columns fails with `P029` when its columns cannot be inferred: it selects
+  `*` from a relation whose columns aren't known, SQL analysis is off (`--no-sql-validation`), or
+  macros read each other's inferred columns in a cycle. Declare the model's columns as a literal
+  `columns (...)` list in its `MODEL` header.
+- An unknown name fails with `P029`, and so does a model whose `model_schema` names no public
+  schema.
+- Pass exactly one keyword with a name as text. Any other call, such as `ctx.columns("raw_orders")`,
+  fails the macro call with `P001`.

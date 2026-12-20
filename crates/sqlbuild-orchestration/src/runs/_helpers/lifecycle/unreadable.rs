@@ -12,16 +12,20 @@ use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
-use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
-use crate::scheduler::main::{check_lease::check_lease, renew_lease::renew_lease};
-use crate::scheduler::models::SchedulerLease;
-use crate::store::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
-use crate::store::models::{
+use crate::snapshots::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
+use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{
     ControlStore, ControlTransaction, LeaseStep, Parameter, TransactionMode,
 };
-use crate::store::types::Row;
+use dagnet_store::store::types::Row;
 
 /// Stored rows already logged as unaddressable, by their raw run ID, so each is logged once per process.
 static UNADDRESSABLE_LOGGED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -276,12 +280,17 @@ pub(crate) async fn fail_unreadable_group_page(
         .await?;
     }
     if !more {
+        let locking = if transaction.is_postgres() {
+            " FOR NO KEY UPDATE SKIP LOCKED"
+        } else {
+            ""
+        };
         let open;
         (transaction, open) = query(
             transaction,
-            "SELECT 1 AS open FROM sqb_runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
+            &format!("SELECT 1 AS open FROM sqb_runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
              AND NOT EXISTS (SELECT 1 FROM sqb_runs m WHERE m.parent_run_id=$1 \
-             AND m.status IN ('queued','launched','running','unresponsive'))",
+             AND m.status IN ('queued','launched','running','unresponsive')){locking}"),
             vec![Parameter::Id(group_id)],
         )
         .await?;

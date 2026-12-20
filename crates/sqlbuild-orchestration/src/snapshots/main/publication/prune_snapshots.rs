@@ -7,9 +7,11 @@ use crate::snapshots::constants::{
     SNAPSHOT_RETENTION_BATCH,
 };
 use crate::snapshots::models::SnapshotRetention;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// Each target's snapshots past the limit go a page per writer turn, oldest first; a repeated or interrupted pass finds only what is still expired, and a snapshot something still references waits for a later pass.
 pub(crate) async fn prune_snapshots(
@@ -113,7 +115,7 @@ async fn delete_snapshots(
         );
     }
     for table in [
-        "sqb_snapshot_sources",
+        "sqb_source_links",
         "sqb_snapshot_nodes",
         "sqb_snapshot_documents",
         "sqb_snapshot_changes",

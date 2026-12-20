@@ -8,7 +8,7 @@ use crate::planner_entries::_helpers::entries::declared_keys::{
 use crate::planner_entries::_helpers::entries::values::{
     MICROBATCH_CONCURRENCY_MESSAGE, error_of, native, none, planner_type, replaced, string,
 };
-use crate::planner_entries::_helpers::entries::window_turns::window_turn;
+use crate::planner_entries::_helpers::entries::window_turns::{typed_bounds, window_turn};
 use crate::planner_entries::models::WindowTally;
 use crate::planner_entries::models::{
     ModelPlanContext, PlanEntriesRequest, PlanEntryBuildInputs, PlannerRelationsContext,
@@ -27,6 +27,8 @@ use crate::planner_resolution::main::cursor::plan_cursor_bounds::plan_cursor_bou
 use crate::planner_resolution::main::cursor::with_cursor_safety_warnings::with_cursor_safety_warnings;
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::main::references::resolve_model_sql::resolve_model_sql;
+use crate::planner_resolution::main::references::source_contract_drift::source_contract_drift;
+use crate::planner_resolution::main::references::undeclared_source_columns::undeclared_source_columns;
 use crate::planner_resolution::models::CursorWindowInputs;
 use crate::planner_resolution::models::ModelSqlRequest as SqlRequest;
 use crate::planner_resolution::models::Resolution;
@@ -266,28 +268,57 @@ fn check_binding_diagnostics<'py>(
             errors.push(diagnostic);
         }
     }
+    let warehouse_columns = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_warehouse_columns
+    })?;
     let bound = object(
         py,
         source_binding_diagnostics(
             project,
-            &class_field(relations, |context: &PlannerRelationsContext| {
-                &context.source_warehouse_columns
-            })?,
+            &warehouse_columns,
             &dialect.syntax("expression_inference_profile")?.call0()?,
             selected_keys,
         )?,
     )?;
+    let mut bound_errors: Vec<Bound<'py, PyAny>> = Vec::new();
     for diagnostic in bound.try_iter()? {
         let diagnostic = diagnostic?;
         if native_field(&diagnostic, "is_error")?.is_truthy()? {
+            bound_errors.push(diagnostic);
+        }
+    }
+    if errors.is_empty() && bound_errors.is_empty() {
+        return Ok(());
+    }
+    let source_map = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_read_map
+    })?;
+    let (violations, affected) = source_contract_drift(
+        project,
+        (&source_map, &warehouse_columns),
+        dialect,
+        selected_keys,
+    )?;
+    for diagnostic in bound_errors {
+        let model: Option<String> = native_field(&diagnostic, "resource_name")?.extract()?;
+        if !model.is_some_and(|name| affected.contains(&name)) {
             errors.push(diagnostic);
         }
     }
-    let Some(first) = errors.first() else {
-        return Ok(());
-    };
+    let followed = violations.len() + errors.len() > 1;
     let mut lines: Vec<String> = Vec::new();
-    for diagnostic in &errors {
+    for (index, violation) in violations.iter().enumerate() {
+        let mut line = if index == 0 {
+            violation.message.clone()
+        } else {
+            format!("error[{}]: {}", violation.code, violation.message)
+        };
+        if let (true, Some(help)) = (followed, violation.help) {
+            line.push_str(&format!("\n  = help: {help}"));
+        }
+        lines.push(line);
+    }
+    for (index, diagnostic) in errors.iter().enumerate() {
         let position = |field: &str| -> PyResult<String> {
             let value = native_field(diagnostic, field)?;
             Ok(if value.is_truthy()? {
@@ -296,20 +327,38 @@ fn check_binding_diagnostics<'py>(
                 "1".to_owned()
             })
         };
+        let label = if violations.is_empty() && index == 0 {
+            String::new()
+        } else {
+            format!("error[{}]: ", native_field(diagnostic, "code")?.str()?)
+        };
         lines.push(format!(
-            "error[{}]: {}\n  --> {}:{}:{}",
-            native_field(diagnostic, "code")?.str()?,
+            "{label}{}\n  --> {}:{}:{}",
             native_field(diagnostic, "message")?.str()?,
             native_field(diagnostic, "path")?.str()?,
             position("line")?,
             position("column")?,
         ));
     }
+    let mut fields = vec![(
+        "code",
+        match (violations.first(), errors.first()) {
+            (Some(violation), _) => string(py, violation.code),
+            (None, Some(first)) => native_field(first, "code")?,
+            (None, None) => return Ok(()),
+        },
+    )];
+    if let (false, Some(help)) = (
+        followed,
+        violations.first().and_then(|violation| violation.help),
+    ) {
+        fields.push(("help", string(py, help)));
+    }
     Err(error_of(
         py,
         ErrorId::PlannerInput,
         &lines.join("\n"),
-        &[("code", native_field(first, "code")?)],
+        &fields,
     ))
 }
 
@@ -490,6 +539,7 @@ pub(crate) fn plan_entries<'py>(
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut warnings: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut tally = WindowTally::default();
+    let cursor_overrides = typed_bounds(&cursor_overrides)?;
     for key in &scope_data.order {
         let name = &key.1;
         if !scope_data.selected.contains(key) || !models.contains(name)? {
@@ -501,10 +551,7 @@ pub(crate) fn plan_entries<'py>(
         let resolved = models.get_item(name)?;
         let turn = window_turn(
             &model,
-            (
-                &cursor_overrides,
-                (start_override.clone(), end_override.clone()),
-            ),
+            (&cursor_overrides, (&start_override, &end_override)),
             |overrides| {
                 plan_model_from_change(&ModelPlanRequest {
                     model: model.clone(),
@@ -575,6 +622,28 @@ pub(crate) fn plan_entries<'py>(
     if let Some(warning) = check_microbatch_concurrency(&project, &dialect, &entries, concurrency)?
     {
         warnings.push(warning);
+    }
+    let lookups = (
+        relations_context.source_read_map.bind(py).clone(),
+        relations_context.source_warehouse_columns.bind(py).clone(),
+    );
+    for warning in
+        undeclared_source_columns(&project, (&lookups.0, &lookups.1), &dialect, &selected_keys)?
+    {
+        warnings.push(native(
+            py,
+            RecordId::PlanWarning,
+            &[
+                ("model_name", none(py)),
+                (
+                    "severity",
+                    enum_member(py, RecordId::WarningSeverity, "WARNING")?,
+                ),
+                ("code", string(py, warning.code)),
+                ("message", string(py, &warning.message)),
+                ("help", string(py, warning.help.unwrap_or_default())),
+            ],
+        )?);
     }
     count_stage(py, PLAN_MODEL_ENTRIES, entries.len() as u64)?;
     Ok(ModelEntryResults { entries, warnings })

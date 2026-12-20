@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::declarations::_helpers::reads::jobs_in;
 use crate::declarations::models::{JobRecord, ServerPoolCaps};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Each current job and group of `target`, its pools against this server's `caps`.
 pub(crate) async fn current_jobs(

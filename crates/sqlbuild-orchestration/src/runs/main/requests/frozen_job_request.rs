@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::models::JobDefinition;
 use crate::runs::_helpers::requests::adhoc::publication_plan;
 use crate::runs::_helpers::requests::job_rerun::link_group_rerun;
@@ -16,9 +15,11 @@ use crate::runs::models::{
     JobRunRequest, RunCommand, RunKind, RunNarrowing, RunOrigin, RunRequest,
 };
 use crate::runs::types::CommandPlanner;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::snapshots::constants::UNREADABLE_WORDING;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Without a planner, a request that narrows the job is refused; a stored job that no longer decodes fails only this request, as `ControlError::UnreadableSnapshot`.
 pub(crate) async fn frozen_job_request(
@@ -43,6 +44,7 @@ pub(crate) async fn frozen_job_request(
             snapshot_id,
             run_id: None,
             detail: error.to_string(),
+            wording: UNREADABLE_WORDING,
         })?;
     let image_id = serde_json::from_value(row["image_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -100,6 +102,7 @@ pub(crate) async fn frozen_job_request(
         member_audits,
         load: false,
         inherited_window: false,
+        named_sinks: Default::default(),
     };
     link_group_rerun(transaction, source, frozen).await
 }

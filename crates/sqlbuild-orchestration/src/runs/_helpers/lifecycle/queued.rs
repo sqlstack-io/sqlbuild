@@ -1,11 +1,10 @@
-//! Initial run and node rows written when a run is queued; `rewrite_history` records what the request's own frozen inputs rewrite.
+//! Initial run and node rows written when a run is queued; the stored request records whether its own frozen inputs rewrite history.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::{Value, json};
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
 use crate::runs::_helpers::lifecycle::events::append_run_events;
 use crate::runs::_helpers::requests::permissions::rewrites_history;
@@ -14,13 +13,16 @@ use crate::runs::models::RunRequest;
 use crate::snapshots::main::reads::decoded_snapshot_nodes::decoded_snapshot_nodes;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::types::SnapshotNodes;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use chrono::DateTime;
+use chrono::SecondsFormat;
+use chrono::Utc;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 use uuid::Uuid;
 
 /// The stored columns of a queued run's row, in the order `queued_row` holds them, with each one's PostgreSQL type.
-const QUEUED_COLUMNS: [(&str, &str); 23] = [
+const QUEUED_COLUMNS: [(&str, &str); 22] = [
     ("run_id", "UUID"),
     ("location_id", "UUID"),
     ("target", "TEXT"),
@@ -42,7 +44,6 @@ const QUEUED_COLUMNS: [(&str, &str); 23] = [
     ("node_counts_json", "JSONB"),
     ("last_event_storage_id", "BIGINT"),
     ("request_json", "JSONB"),
-    ("rewrite_history", "BOOLEAN"),
     ("node_set_storage_id", "BIGINT"),
 ];
 
@@ -80,7 +81,7 @@ async fn project_queued_runs(
          root_run_id=excluded.root_run_id,trigger_id=excluded.trigger_id,tick_id=excluded.tick_id,rerun_of_run_id=excluded.rerun_of_run_id, \
          requested_by=excluded.requested_by,priority=excluded.priority,selection_json=excluded.selection_json,write_set_digest=excluded.write_set_digest, \
          status=excluded.status,queued_at=excluded.queued_at,node_counts_json=excluded.node_counts_json,last_event_storage_id=excluded.last_event_storage_id, \
-         request_json=excluded.request_json,rewrite_history=excluded.rewrite_history,node_set_storage_id=excluded.node_set_storage_id,status_reason=NULL,launched_at=NULL,started_at=NULL,ended_at=NULL,cancel_requested_at=NULL",
+         request_json=excluded.request_json,node_set_storage_id=excluded.node_set_storage_id,status_reason=NULL,launched_at=NULL,started_at=NULL,ended_at=NULL,cancel_requested_at=NULL",
         names.join(","), values.join(",")),
         vec![Parameter::Json(Value::Array(rows))]).await?;
     let pending: Vec<(&RunRequest, &BTreeSet<String>)> = queued
@@ -118,8 +119,7 @@ fn queued_row(
         now.to_rfc3339_opts(SecondsFormat::Micros, true),
         pending_counts(request).to_string(),
         cursor,
-        json!(request).to_string(),
-        rewrites_history(request, std::slice::from_ref(request)),
+        stored_request(request).to_string(),
         cursor,
     ]))
 }
@@ -171,7 +171,7 @@ async fn rewrite_queued_request(
     let (transaction, rows) = query(transaction,
         "UPDATE sqb_runs SET request_json=$2, selection_json=$3, write_set_digest=$4, node_counts_json=$5 \
          WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
-        vec![Parameter::Id(request.run_id), Parameter::Json(json!(request)), Parameter::Json(selection),
+        vec![Parameter::Id(request.run_id), Parameter::Json(stored_request(request)), Parameter::Json(selection),
             Parameter::Text(write_set_digest(request)?), Parameter::Json(pending_counts(request))]).await?;
     Ok((transaction, !rows.is_empty()))
 }
@@ -184,12 +184,11 @@ pub(crate) async fn refreeze_queued_run(
     let selection = serde_json::to_value(&request.selection)
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (transaction, rows) = query(transaction,
-        "UPDATE sqb_runs SET snapshot_id=$2, image_id=$3, request_json=$4, selection_json=$5, write_set_digest=$6, node_counts_json=$7, rewrite_history=$8 \
+        "UPDATE sqb_runs SET snapshot_id=$2, image_id=$3, request_json=$4, selection_json=$5, write_set_digest=$6, node_counts_json=$7 \
          WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
         vec![Parameter::Id(request.run_id), Parameter::Id(request.snapshot_id), Parameter::OptionalText(request.image_id.clone()),
-            Parameter::Json(json!(request)), Parameter::Json(selection), Parameter::Text(write_set_digest(request)?),
-            Parameter::Json(pending_counts(request)),
-            Parameter::Boolean(rewrites_history(request, std::slice::from_ref(request)))]).await?;
+            Parameter::Json(stored_request(request)), Parameter::Json(selection), Parameter::Text(write_set_digest(request)?),
+            Parameter::Json(pending_counts(request))]).await?;
     if rows.is_empty() {
         return Ok((transaction, false));
     }
@@ -215,7 +214,7 @@ pub(crate) async fn record_stale_reads(
         "UPDATE sqb_runs SET request_json=$2 WHERE run_id=$1",
         vec![
             Parameter::Id(request.run_id),
-            Parameter::Json(json!(request)),
+            Parameter::Json(stored_request(request)),
         ],
     )
     .await?;
@@ -326,4 +325,15 @@ pub(crate) async fn queue_members(
         })
         .collect::<Result<_, ControlError>>()?;
     project_queued_runs(transaction, &queued).await
+}
+
+/// `request` as its run row stores it: the request, and `rewrite_history` when its own frozen inputs rewrite history.
+pub(in crate::runs) fn stored_request(request: &RunRequest) -> Value {
+    let mut stored: Value = json!(request);
+    if rewrites_history(request, std::slice::from_ref(request))
+        && let Value::Object(fields) = &mut stored
+    {
+        fields.insert("rewrite_history".to_owned(), Value::Bool(true));
+    }
+    stored
 }

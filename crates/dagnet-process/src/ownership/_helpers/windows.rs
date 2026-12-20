@@ -29,14 +29,16 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_SET_QUOTA, PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME,
 };
 
-use crate::ownership::constants::JOB_PREFIX;
 use crate::ownership::models::Claim;
 
 pub(crate) fn job_name(claim: &Claim<'_>) -> Vec<u16> {
-    format!("{JOB_PREFIX}{}-{}", claim.location_id, claim.claim_id)
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect()
+    format!(
+        "{}{}-{}",
+        claim.names.job_prefix, claim.location_id, claim.claim_id
+    )
+    .encode_utf16()
+    .chain(std::iter::once(0))
+    .collect()
 }
 
 /// Take ownership of a handle a successful Win32 call just returned.

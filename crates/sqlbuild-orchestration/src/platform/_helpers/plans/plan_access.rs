@@ -4,16 +4,19 @@ use chrono::TimeDelta;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::platform::_helpers::location::work_stall::fence_stall;
 use crate::platform::_helpers::plans::plan_members::plans_mut;
 use crate::platform::constants::PLAN_READ_RECORD_SECONDS;
 use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{LocationWork, LocationWorkOutcome, LocationWorkRecord};
 use crate::snapshots::main::write_sets::holds_on_current_nodes::holds_on_current_nodes;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// An unfinished plan whose read is not recorded in the last `PLAN_READ_RECORD_SECONDS`, or whose requester had left its page, which a read undoes.
 const UNRECORDED_READ: &str = "request_id=$1 AND completed_at IS NULL \
@@ -25,43 +28,50 @@ pub(crate) async fn read_person_plan_with_sql(
     (context, principal_id): (&AuditContext, Uuid),
     (location_id, target, request_id): (Uuid, &str, Uuid),
 ) -> Result<Option<(LocationWorkRecord, bool)>, ControlError> {
-    let (transaction, context) = authorize_listing(
-        begin(store, TransactionMode::Read).await?,
-        (context, principal_id),
-        (location_id, target),
-        DefaultRole::None,
-    )
-    .await?;
-    let (transaction, record) =
-        read_target_work(transaction, (location_id, target, request_id)).await?;
-    let Some(mut record) = record.filter(|record| {
-        record.requested_by == context.actor
-            && matches!(record.request_json.work, LocationWork::Plan { .. })
-    }) else {
+    loop {
+        let (transaction, context) = authorize_listing(
+            begin(store, TransactionMode::Read).await?,
+            (context, principal_id),
+            (location_id, target),
+            DefaultRole::None,
+        )
+        .await?;
+        let (transaction, record, stalled) =
+            read_target_work(transaction, (location_id, target, request_id)).await?;
+        let Some(mut record) = record.filter(|record| {
+            record.requested_by == context.actor
+                && matches!(record.request_json.work, LocationWork::Plan { .. })
+        }) else {
+            commit(transaction).await?;
+            return Ok(None);
+        };
+        if stalled {
+            commit(transaction).await?;
+            fence_stall(store, (location_id, target, request_id)).await?;
+            continue;
+        }
+        let (transaction, sql) = holds_on_current_nodes(
+            transaction,
+            principal_id,
+            (Action::ViewSql, location_id, target),
+        )
+        .await?;
+        let now = transaction.now;
+        let (transaction, due) = query(
+            transaction,
+            &format!("SELECT request_id FROM sqb_location_work WHERE {UNRECORDED_READ}"),
+            unrecorded_read(request_id, now),
+        )
+        .await?;
         commit(transaction).await?;
-        return Ok(None);
-    };
-    let (transaction, sql) = holds_on_current_nodes(
-        transaction,
-        principal_id,
-        (Action::ViewSql, location_id, target),
-    )
-    .await?;
-    let now = transaction.now;
-    let (transaction, due) = query(
-        transaction,
-        &format!("SELECT request_id FROM sqb_location_work WHERE {UNRECORDED_READ}"),
-        unrecorded_read(request_id, now),
-    )
-    .await?;
-    commit(transaction).await?;
-    if !due.is_empty() {
-        drop(record_plan_read(store, request_id).await);
+        if !due.is_empty() {
+            drop(record_plan_read(store, request_id).await);
+        }
+        if !sql {
+            without_code_diffs(&mut record);
+        }
+        return Ok(Some((record, sql)));
     }
-    if !sql {
-        without_code_diffs(&mut record);
-    }
-    Ok(Some((record, sql)))
 }
 
 fn unrecorded_read(request_id: Uuid, now: chrono::DateTime<chrono::Utc>) -> Vec<Parameter> {

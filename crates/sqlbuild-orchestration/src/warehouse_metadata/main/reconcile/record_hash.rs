@@ -1,6 +1,5 @@
 //! The hash a location and its server both give one warehouse history record, so a reconcile compares hashes instead of sending rows.
 
-use crate::store::errors::ControlError;
 use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::models::{
     WarehouseAuditRecord, WarehouseColumnMigrationRecord, WarehouseConsumptionRecord,
@@ -9,6 +8,7 @@ use crate::warehouse_metadata::models::{
     WarehouseNodeResultRecord, WarehouseObservationRecord, WarehouseOldNameRecord,
     WarehouseResourceCostRecord,
 };
+use dagnet_store::store::errors::ControlError;
 
 /// The hash the server gives `record` when it arrives in a page of `kind`: the record read as that kind's struct, as ingestion reads it, so a location's hash matches whichever struct an untagged read gave it.
 pub fn page_record_hash(

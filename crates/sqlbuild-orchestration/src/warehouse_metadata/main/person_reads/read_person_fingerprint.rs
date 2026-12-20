@@ -2,14 +2,16 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_fingerprint;
 use crate::warehouse_metadata::models::{FingerprintObservation, FingerprintQuery};
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 
 pub async fn read_person_fingerprint(
     store: &ControlStore,

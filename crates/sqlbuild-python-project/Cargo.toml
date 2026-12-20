@@ -8,9 +8,11 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-engine.workspace = true
 dagnet-discovery.workspace = true
 dagnet-planner.workspace = true
 dagnet-core.workspace = true
+dagnet-cli.workspace = true
 dagnet-selector-syntax.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
@@ -26,6 +28,9 @@ sqlbuild-cli.workspace = true
 sqlbuild-config.workspace = true
 sqlbuild-core.workspace = true
 dagnet-cursor.workspace = true
+dagnet-control.workspace = true
+dagnet-api.workspace = true
+dagnet-store.workspace = true
 sqlbuild-discovery.workspace = true
 sqlbuild-host.workspace = true
 sqlbuild-model-config.workspace = true

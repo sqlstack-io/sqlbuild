@@ -7,7 +7,7 @@ pub const DELTA_DISABLE_ENV_VAR: &str = "SQLBUILD_DISABLE_DELTA_COMPILE";
 pub const DELTA_VERIFY_ENV_VAR: &str = "SQLBUILD_VERIFY_DELTA_COMPILE";
 
 /// Changes whenever the image's meaning changes, so an older image is never read.
-pub const IMAGE_FORMAT: &str = "sqlbuild-project-image-v9";
+pub const IMAGE_FORMAT: &str = "sqlbuild-project-image-v10";
 
 pub const GATE_SECTION: &str = "gate";
 

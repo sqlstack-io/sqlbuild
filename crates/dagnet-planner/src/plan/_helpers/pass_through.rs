@@ -1,6 +1,6 @@
 //! The unselected nodes that pass the order of selected nodes through, and the wait counts they add.
 
-use crate::plan::models::Graph;
+use dagnet_discovery::graph::models::Graph;
 
 /// How many of `nodes` are `counted`.
 pub(crate) fn counted_count(nodes: &[usize], counted: &[bool]) -> usize {

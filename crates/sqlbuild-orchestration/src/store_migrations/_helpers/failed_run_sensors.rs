@@ -7,10 +7,10 @@ use std::pin::Pin;
 use serde_json::Value;
 
 use crate::sensors::models::RunEventKind;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::store_migrations::_helpers::trigger_documents::rewrite_trigger_documents;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The run outcome 0012 folds into `failed`.
 const PARTIAL: &str = "partial";
@@ -28,7 +28,7 @@ async fn rewrite_sensors(
     let transaction = rewrite_documents(transaction).await?;
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT trigger_id, definition_json FROM sqb_triggers WHERE kind='sensor'",
+        "SELECT trigger_id, definition_json FROM {prefix}triggers WHERE kind='sensor'",
         Vec::new(),
     )
     .await?;
@@ -41,7 +41,7 @@ async fn rewrite_sensors(
             .map_err(|error| ControlError::Schema(format!("stored trigger ID: {error}")))?;
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_triggers SET definition_json=$2 WHERE trigger_id=$1",
+            "UPDATE {prefix}triggers SET definition_json=$2 WHERE trigger_id=$1",
             vec![Parameter::Id(trigger_id), Parameter::Json(definition)],
         )
         .await?;

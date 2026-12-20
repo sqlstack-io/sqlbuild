@@ -10,17 +10,20 @@ use crate::api::tests::changes_helpers::{
 };
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::PersonLiveTestCase;
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, orders_grant, role_fixture};
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, orders_grant, role_fixture};
+use crate::changes::models::Change;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::{Change, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_people_with_different_roles_when_they_bootstrap_and_subscribe_then_only_permitted_locations_and_topics_are_exposed()

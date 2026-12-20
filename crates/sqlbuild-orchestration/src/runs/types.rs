@@ -1,6 +1,6 @@
 //! The command planner the server is built with; the CLI owns the grammar and the selector resolver.
 
-use crate::credentials::models::PermissionScope;
+use crate::authorization::types::PermissionScope;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::models::{

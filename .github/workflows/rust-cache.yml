@@ -89,6 +89,38 @@ jobs:
           cargo clippy --workspace --all-targets --all-features -- -D warnings
           cargo test --workspace --all-features --no-run
 
+  minimum_rust:
+    name: Minimum Rust version check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the workspace's minimum Rust version
+        run: |
+          msrv=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          if [[ "$msrv" != *.*.* ]]; then msrv="${msrv}.0"; fi
+          rustup toolchain install "$msrv" --profile minimal
+          rustup default "$msrv"
+          # Only this toolchain stays, so the cache key holds when the image's stable changes.
+          if rustup toolchain list | grep -q '^stable'; then rustup toolchain uninstall stable; fi
+          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+          echo "PYO3_PYTHON=$(which python3)" >> "$GITHUB_ENV"
+      - name: Look up the cache
+        id: lookup
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-minimum-rust
+          lookup-only: true
+          save-if: false
+      - name: Restore the closest cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-minimum-rust
+      - name: Check the workspace as Verify does
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: cargo check --locked --workspace --all-targets --all-features
+
   windows:
     name: Windows extension
     runs-on: windows-2025
@@ -108,14 +140,14 @@ jobs:
         id: lookup
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-windows
+          shared-key: verify-windows-dev
           lookup-only: true
           save-if: false
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-windows
+          shared-key: verify-windows-dev
       - name: Build the native discovery tests as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
         run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery --no-run
@@ -124,4 +156,132 @@ jobs:
         run: uv python install 3.12
       - name: Build the extension as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
+        env:
+          MATURIN_PEP517_ARGS: --profile dev
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
         run: uv sync --locked --no-dev --python 3.12
+
+  # Each uv cache Verify restores, pruned to the packages uv built from source. The key comes from
+  # setup-uv with the same dependency files as the Verify jobs that restore it.
+  uv:
+    name: uv packages (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux, keyed with Cargo.lock
+            runner: ubuntu-24.04
+            files: |
+              uv.lock
+              Cargo.lock
+            sync: --all-groups --all-extras
+          - name: Linux
+            runner: ubuntu-24.04
+            files: uv.lock
+            sync: --all-groups --all-extras
+          - name: Windows
+            runner: windows-2025
+            files: |
+              uv.lock
+              Cargo.lock
+            sync: --no-dev
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: uv
+        uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.files }}
+      - name: Fill and prune the cache
+        if: steps.uv.outputs.cache-hit != 'true'
+        env:
+          SYNC: ${{ matrix.sync }}
+        run: |
+          uv python install 3.12
+          # The project's own packages are left out: their builds are keyed on the Rust sources.
+          uv sync --locked --python 3.12 ${SYNC} --no-install-package sqlbuild --no-install-package sqlbuild-cli
+          uv cache prune --ci
+      - if: steps.uv.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/setup-uv-cache
+          key: ${{ steps.uv.outputs.cache-key }}
+
+  # Only Windows: macOS builds the recovery tests cold well inside Verify's timeout, and its cache
+  # would not fit the repository's cache budget.
+  recovery:
+    name: Scheduler recovery (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+      - name: Look up the cache
+        id: lookup
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-recovery-v2-${{ matrix.name }}
+          lookup-only: true
+          save-if: false
+      - name: Restore the closest cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-recovery-v2-${{ matrix.name }}
+      - name: Build the scheduler recovery tests as Verify does
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: |
+          cargo test --locked -p dagnet-process --no-run
+          cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --lib --test launcher --no-run
+
+  # The repository's caches share a 10 GB budget, and GitHub evicts the least recently used once it
+  # is full. A new lockfile or toolchain saves every cache above under a new key while the old ones
+  # stay, so the budget overflowed and evicted the Windows caches the merge queue needs. Main keeps
+  # only the newest cache of each Rust key prefix (the key without its toolchain and lockfile
+  # hashes), and none for prefixes no workflow saves any more.
+  prune:
+    name: Delete superseded Rust caches
+    needs: [linux, checks, windows, recovery]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Delete every main Rust cache but the newest of each key prefix
+        # bash, not the default `bash -e`, so a failed jq fails the step through pipefail.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Prefixes of keys that nothing saves any more.
+          RETIRED: v0-rust-verify-windows-Windows_NT-x64-
+        run: |
+          caches="$(gh cache list --repo "${GITHUB_REPOSITORY}" --ref refs/heads/main --key v0-rust- \
+            --sort created_at --order desc --limit 1000 --json id,key)"
+          jq -r --arg retired "${RETIRED}" '
+            [.[] | . + {prefix: (.key | split("-") | .[:-2] | join("-"))}]
+            | group_by(.prefix) | map(
+                if (.[0].key | startswith($retired)) then .[] else .[1:][] end)
+            | .[] | "\(.id) \(.key)"' <<< "${caches}" \
+            | while read -r id key; do
+                echo "Deleting ${key}"
+                gh cache delete "${id}" --repo "${GITHUB_REPOSITORY}" \
+                  || echo "::warning::Could not delete ${key}"
+              done

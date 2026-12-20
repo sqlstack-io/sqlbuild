@@ -69,6 +69,18 @@ class CompilePerformanceGuardTestCase:
 
 
 @dataclass(frozen=True)
+class InferredColumnsChainGuardTestCase:
+    """A chain of models whose macros read the previous model's inferred columns, with budgets."""
+
+    description: str
+    filler_count: int
+    depth: int
+    expected_max_ratio: float
+    """The longest the readers' compile may take, as a multiple of the same chain without them."""
+    expected_max_seconds: float
+
+
+@dataclass(frozen=True)
 class CompileScalingGuardTestCase:
     description: str
     model_count: int
@@ -1570,6 +1582,14 @@ class LoaderOptionsCompileTestCase:
 
 
 @dataclass(frozen=True)
+class TemplatedConnectionCompileTestCase:
+    description: str
+    environment: dict[str, str]
+    expected_exit_code: int
+    expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
 class DeclaredTypeCompileTestCase:
     """A project whose loaded source declares a column type, and what `sqb compile` says of it."""
 
@@ -1631,3 +1651,128 @@ class ReservedAuditNameJsonTestCase:
     description: str
     audit_path: str
     expected_path: str
+
+
+@dataclass(frozen=True)
+class MacroColumnsReadTestCase:
+    """A model whose macro reads declared columns, and the select list it compiles to."""
+
+    description: str
+    expected_model: str
+    expected_sql: str
+
+
+@dataclass(frozen=True)
+class MacroColumnsEditTestCase:
+    """An edit after a stored compile of a project whose macros read declared columns."""
+
+    description: str
+    earlier_edits: tuple[tuple[str, tuple[tuple[str, str], ...]], ...]
+    relative_path: str
+    replacements: tuple[tuple[str, str], ...]
+    env: tuple[tuple[str, str], ...]
+    expected_model: str
+    expected_sql: str
+    expected_stderr_line: str
+    expected_logged_calls: int
+
+
+@dataclass(frozen=True)
+class MacroColumnsRefusalTestCase:
+    """A ctx.columns call the compile refuses, and the lines its error shows."""
+
+    description: str
+    call: str
+    expected_lines: tuple[str, ...]
+    files: tuple[tuple[str, str], ...] = ()
+    """Project files written before the compile, as `(relative path, content)`."""
+    args: tuple[str, ...] = ()
+    """Extra `sqb compile` arguments."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsInferenceTestCase:
+    """A ctx.columns read of a model without full declarations, and the columns it returns."""
+
+    description: str
+    files: tuple[tuple[str, str], ...]
+    """Project files written before the compile, as `(relative path, content)`."""
+    call: str
+    expected_probe: str
+    """The compiled select of the model whose macro returns the call's result."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsInferredEditTestCase:
+    """An edit after a stored compile whose macro read a model's inferred columns."""
+
+    description: str
+    edits: tuple[tuple[str, str, str], ...]
+    """Each edited file's project-relative path, the text it replaces, and the replacement."""
+    expected_stderr_line: str
+    expected_sql: str
+    """Text the reader's compiled SQL contains after the edit."""
+    files: tuple[tuple[str, str], ...] = ()
+    """Files the project adds before its stored compile."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsReaderTestCase:
+    """Macros that read models' columns from function bodies, guarded calls or held models."""
+
+    description: str
+    files: tuple[tuple[str, str], ...]
+    expected_compiled: tuple[tuple[str, str], ...] = ()
+    """Each compiled file, relative to `target/compiled`, and text it contains."""
+    expected_exit_code: int = 0
+    expected_output: str = ""
+    """Text the compile's output contains, such as the error it raises."""
+
+
+@dataclass(frozen=True)
+class ModelSinkCompileTestCase:
+    description: str
+    repo_files: dict[str, str]
+    expected_exit_code: int
+    expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
+class ModelSinkSinceTestCase:
+    description: str
+    edited_model: str
+    expected_change_line: str
+
+
+@dataclass(frozen=True)
+class SemanticLayerTestCase:
+    """One edit of the semantic-layer fixture, and what `sqb compile` reports."""
+
+    description: str
+    model_file: str
+    replacement: tuple[str, str]
+    expected_exit_code: int
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SemanticJsonTestCase:
+    """One edit of the semantic-layer fixture, and what `target/semantic.json` then holds."""
+
+    description: str
+    model_file: str
+    replacement: tuple[str, str]
+    expected_paths: list[str]
+    expected_time_spine: dict[str, str] | None
+    expected_trade_entities: dict[str, dict[str, str]]
+    expected_user_model: dict[str, object]
+
+
+@dataclass(frozen=True)
+class SemanticLayerPlanTestCase:
+    """One edit of a built semantic-layer fixture, and the plan reason of each changed model."""
+
+    description: str
+    model_file: str
+    replacement: tuple[str, str]
+    expected_reasons: dict[str, str]

@@ -5,10 +5,7 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
-use crate::api::errors::ApiError;
 use crate::api::models::ServerFacts;
-use crate::credentials::models::TokenIdentity;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_catalog::ingest_catalog;
 use crate::warehouse_metadata::main::ingest::ingest_column_migrations::ingest_column_migrations;
@@ -37,10 +34,13 @@ use crate::warehouse_metadata::models::{
     WarehouseScanTokenRead, WarehouseScanTokenSave, WarehouseScanTokens, WarehouseSyncDue,
     WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,
 };
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata", operation_id = "report_metadata",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = MetadataBatch,
-    responses((status = 200, body = WarehouseSyncResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = WarehouseSyncResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
 pub(crate) async fn report(
@@ -76,7 +76,7 @@ pub(crate) async fn report(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/statistics-due",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = StatisticsDueRead,
-    responses((status = 200, body = StatisticsRead), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = StatisticsRead), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
 pub(crate) async fn statistics_due(
@@ -94,7 +94,7 @@ pub(crate) async fn statistics_due(
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/watermark",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseWatermarkRead,
     responses((status = 200, body = Option<chrono::DateTime<chrono::Utc>>),
-        (status = 400, body = crate::api::models::ApiErrorBody),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")),
     security(("bearer" = [])))]
@@ -112,7 +112,7 @@ pub(crate) async fn watermark(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/sync-due",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseSyncDueRead,
-    responses((status = 200, body = WarehouseSyncDue), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = WarehouseSyncDue), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")),
     security(("bearer" = [])))]
@@ -131,7 +131,7 @@ pub(crate) async fn sync_due(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/preview-copy",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = PreviewCopyRead,
-    responses((status = 200, body = PreviewCopy), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = PreviewCopy), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")),
     security(("bearer" = [])))]
@@ -149,7 +149,7 @@ pub(crate) async fn preview_copy(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/record-hashes",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseRecordHashRead,
-    responses((status = 200, body = WarehouseRecordHashes), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = WarehouseRecordHashes), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
 pub(crate) async fn record_hashes(
@@ -166,7 +166,7 @@ pub(crate) async fn record_hashes(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/record-removal",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseRecordRemoval,
-    responses((status = 200, body = WarehouseSyncResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = WarehouseSyncResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
 pub(crate) async fn record_removal(
@@ -183,7 +183,7 @@ pub(crate) async fn record_removal(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/scan-tokens",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseScanTokenRead,
-    responses((status = 200, body = WarehouseScanTokens), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = WarehouseScanTokens), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
 pub(crate) async fn scan_tokens(
@@ -200,7 +200,7 @@ pub(crate) async fn scan_tokens(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/scan-token",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseScanTokenSave,
-    responses((status = 200, body = WarehouseSyncResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = WarehouseSyncResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
 pub(crate) async fn scan_token(

@@ -134,6 +134,15 @@ class HttpLoaderE2ETestCase:
 
 
 @dataclass(frozen=True)
+class TemplatedConnectionLoadE2ETestCase:
+    description: str
+    url_variables: tuple[str, ...]
+    expected_load_code: int
+    expected_stderr_fragment: str
+    expected_loaded: bool
+
+
+@dataclass(frozen=True)
 class NativeColumnTypesE2ETestCase:
     """Columns declared as DuckDB types, a loader module, and the columns and rows it creates."""
 

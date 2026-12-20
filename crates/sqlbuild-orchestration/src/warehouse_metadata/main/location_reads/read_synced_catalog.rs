@@ -3,13 +3,13 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_metadata::constants::SYNCED_CATALOG_SQL;
 use crate::warehouse_metadata::models::{SyncedCatalogRelation, WarehouseCatalogRecord};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Every mirrored relation of the location's target, current as of its last scan's start (no later than its receipt) or later.
 pub async fn read_synced_catalog(

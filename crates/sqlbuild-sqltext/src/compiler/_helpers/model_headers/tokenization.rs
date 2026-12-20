@@ -5,8 +5,8 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::compiler::models::{AuthoredValue, NestingFailure};
 use crate::constants::{
-    COLUMNS_KEY, CONSTANT_CALL, INLINE_SQL_HOOK, MAX_HEADER_NESTING_DEPTH, OUTSIDE_KEY, SQL_HOOK,
-    THRESHOLDS_KEY, TYPE_KEY,
+    COLUMNS_KEY, CONSTANT_CALL, INLINE_SQL_HOOK, MAX_HEADER_NESTING_DEPTH, OUTSIDE_KEY,
+    SINK_TARGETS_KEY, SINKS_KEY, SQL_HOOK, THRESHOLDS_KEY, TYPE_KEY,
 };
 use crate::header_strings::constants::{
     AUDITS_KEY, DESCRIPTION_KEY, POSITION_SUFFIX, TRIPLE_QUOTE_INSIDE, TRIPLE_QUOTE_LENGTH,
@@ -97,6 +97,8 @@ struct ParseMapOptions<'a> {
     record_column_entries: bool,
     /// Whether a `description` string here is prose, stored folded.
     prose_descriptions: bool,
+    /// An entry of a `sinks` list, whose `targets` is a parenthesized list of target names.
+    sink_entry: bool,
 }
 
 impl<'a> HeaderParser<'a> {
@@ -159,6 +161,10 @@ impl<'a> HeaderParser<'a> {
                 self.parse_outside()?
             } else if matches!(key.as_str(), "pre_hooks" | "post_hooks") {
                 self.parse_hook_field(&key)?
+            } else if options.end.is_none() && key == SINKS_KEY {
+                self.parse_sinks_field()?
+            } else if options.sink_entry && key == SINK_TARGETS_KEY {
+                self.parse_sink_targets()?
             } else if options.column_metadata && key == TYPE_KEY {
                 self.parse_type()?
             } else if options.prose_descriptions
@@ -270,6 +276,7 @@ impl<'a> HeaderParser<'a> {
                     column_metadata: options.nested_metadata,
                     record_column_entries: options.record_nested_columns,
                     prose_descriptions: options.nested_metadata,
+                    sink_entry: false,
                 })?))
             });
         }
@@ -341,6 +348,59 @@ impl<'a> HeaderParser<'a> {
         }
         self.consume_symbol(end)?;
         Ok(values)
+    }
+
+    /// `sinks ((to <sink>, ...), ...)`: a parenthesized list of sink entries, each a parenthesized mapping.
+    fn parse_sinks_field(&mut self) -> Result<AuthoredValue, String> {
+        let position: usize = self.peek().2;
+        let shape = || {
+            format!(
+                "{SINKS_KEY} must be a list of sink entries such as \
+                 {SINKS_KEY} ((to serving, table orders_summary)) at position {position}"
+            )
+        };
+        if !self.match_symbol(OPEN_PAREN) {
+            return Err(shape());
+        }
+        self.nested(position, |parser| {
+            let mut entries: Vec<AuthoredValue> = Vec::new();
+            while !parser.at_end_symbol(Some(CLOSE_PAREN)) {
+                if parser.match_symbol(",") {
+                    continue;
+                }
+                let entry: usize = parser.peek().2;
+                if !parser.match_symbol(OPEN_PAREN) {
+                    return Err(shape());
+                }
+                entries.push(AuthoredValue::Map(parser.nested(entry, |parser| {
+                    parser.parse_map(ParseMapOptions {
+                        end: Some(CLOSE_PAREN),
+                        sink_entry: true,
+                        ..ParseMapOptions::default()
+                    })
+                })?));
+                parser.match_symbol(",");
+            }
+            parser.consume_symbol(CLOSE_PAREN)?;
+            Ok(AuthoredValue::List(entries))
+        })
+    }
+
+    /// A sink entry's `targets (<target>, ...)`: the names of the targets it delivers on.
+    fn parse_sink_targets(&mut self) -> Result<AuthoredValue, String> {
+        let position: usize = self.peek().2;
+        if !self.match_symbol(OPEN_PAREN) {
+            return Err(format!(
+                "{SINK_TARGETS_KEY} must be a list of target names such as \
+                 {SINK_TARGETS_KEY} (prod) at position {position}"
+            ));
+        }
+        self.nested(position, |parser| {
+            Ok(AuthoredValue::List(parser.parse_sequence(
+                CLOSE_PAREN,
+                ParseValueOptions::default(),
+            )?))
+        })
     }
 
     fn parse_hook_field(&mut self, field: &str) -> Result<AuthoredValue, String> {

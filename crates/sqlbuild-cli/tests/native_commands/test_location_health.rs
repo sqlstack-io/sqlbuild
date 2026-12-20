@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::admin_helpers::administer;
 use crate::helpers::{api_ready, start_control};
 use crate::test_types::LocationHealthTestCase;
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_location_health_reports_when_checking_health_then_down_falling_back_or_missing_secret_locations_exit_nonzero()

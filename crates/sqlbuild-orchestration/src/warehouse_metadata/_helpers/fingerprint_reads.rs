@@ -4,10 +4,12 @@ use std::collections::{BTreeSet, HashMap};
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, decompress::decompress, query::query};
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::models::{FingerprintObservation, FingerprintQuery};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::decompress::decompress;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Nodes read per statement; well under both stores' bound-parameter limits.
 const NODES_PER_STATEMENT: usize = 100;

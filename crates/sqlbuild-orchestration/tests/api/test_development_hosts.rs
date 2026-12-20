@@ -5,16 +5,16 @@ use uuid::Uuid;
 
 use crate::api::main::serve_api::serve_api;
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts};
-use crate::credentials::main::identities::development_person::development_person;
-use crate::credentials::models::AuditContext;
+use crate::authorization::main::people::development_person::development_person;
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 
 use crate::api::tests::helpers::{start_api_on, stop_api};
 use crate::api::tests::test_types::{DevelopmentHostTestCase, DevelopmentListenerTestCase};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::tls::main::client_builder::client_builder;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_a_development_server_when_a_request_names_a_host_and_origin_then_only_local_and_allowed_names_pass()

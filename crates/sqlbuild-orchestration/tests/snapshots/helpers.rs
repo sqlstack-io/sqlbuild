@@ -2,32 +2,36 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
+use crate::control_store::main::open_store::open_store;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
-use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::_helpers::statement_count::{STATEMENTS, TURNS};
-use crate::store::errors::ControlError;
-use crate::store::main::open_store::open_store;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::snapshots::models::{SnapshotInput, SnapshotNode, SnapshotRecord};
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::testing::{HOLD_CPU, LONGEST_HOLD, STATEMENTS, TURNS};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, costliest_writer_turn, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::models::SnapshotRetention;
-use crate::snapshots::tests::test_types::{PublicationTurns, SchemaRejectionCase};
-use crate::store::main::{query::query, write::write};
-use crate::store::models::Parameter;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{
-    close_store, close_test_store, costliest_writer_turn, open_test_store,
-};
-use crate::store::tests::store_test_types::Backend;
+use crate::snapshots::tests::test_types::{HoldSample, PublicationTurns, SchemaRejectionCase};
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::Parameter;
 
 pub(super) fn snapshot(location_id: Uuid) -> SnapshotInput {
     SnapshotInput {
@@ -370,10 +374,10 @@ pub(super) async fn retained_snapshot_state(store: &ControlStore, location_id: U
     let transaction = begin(store, TransactionMode::Read)
         .await
         .expect("snapshot state");
-    let (transaction, rows) = crate::store::main::query::query(
+    let (transaction, rows) = dagnet_store::store::main::query::query(
         transaction,
         "SELECT generation FROM sqb_snapshots WHERE location_id=$1 ORDER BY generation",
-        vec![crate::store::models::Parameter::Id(location_id)],
+        vec![dagnet_store::store::models::Parameter::Id(location_id)],
     )
     .await
     .expect("generations");
@@ -388,7 +392,7 @@ pub(super) async fn retention_counts(store: &ControlStore) -> (i64, i64) {
     let transaction = begin(store, TransactionMode::Read)
         .await
         .expect("retention counts");
-    let (transaction, rows) = crate::store::main::query::query(
+    let (transaction, rows) = dagnet_store::store::main::query::query(
         transaction,
         "SELECT (SELECT COUNT(*) FROM sqb_source_texts) AS texts, \
          (SELECT COUNT(*) FROM sqb_source_texts t WHERE NOT EXISTS \
@@ -695,12 +699,78 @@ pub(super) async fn publication_turns(
     store: &ControlStore,
     input: &SnapshotInput,
 ) -> PublicationTurns {
-    let turns = STATEMENTS
+    let (published, turns) = counted_publication(store, input).await;
+    published.expect("publish");
+    turns
+}
+
+/// Ten thousand nodes of one model first published on a fresh `backend` store, as one sample; `None` without the backend.
+pub(super) async fn first_large_publication(backend: Backend) -> Option<HoldSample> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let mut input = crate::runs::tests::helpers::snapshot(location);
+    let model = input.nodes["orders"].clone();
+    input
+        .nodes
+        .extend((0..10_000).map(|node| (format!("node_{node:03}"), model.clone())));
+    let ((published, turns), held, cpu) = LONGEST_HOLD
+        .scope(
+            Cell::new(Duration::ZERO),
+            HOLD_CPU.scope(Cell::new((None, None)), async {
+                let counted = counted_publication(store, &input).await;
+                (
+                    counted,
+                    LONGEST_HOLD.with(Cell::get),
+                    HOLD_CPU.with(Cell::get).1,
+                )
+            }),
+        )
+        .await;
+    let held: Option<Duration> = published
+        .map(|_| Some(held))
+        .or_else(|error| {
+            matches!(error, ControlError::WriterBudgetExceeded(_))
+                .then_some(None)
+                .ok_or(error)
+        })
+        .expect("publish");
+    close_test_store(fixture).await;
+    Some(HoldSample {
+        held,
+        cpu,
+        final_turn_statements: turns.final_turn_statements,
+    })
+}
+
+/// `rounds` samples of `first_large_publication` on each of `backends`, swapping which publishes first every round so load on the machine falls on both alike; `None` without PostgreSQL.
+pub(super) fn alternating_large_publications(
+    backends: [Backend; 2],
+    rounds: usize,
+) -> Option<[Vec<HoldSample>; 2]> {
+    let mut samples: [Vec<HoldSample>; 2] = [Vec::new(), Vec::new()];
+    for order in [[0, 1], [1, 0]].into_iter().cycle().take(rounds) {
+        for index in order {
+            samples[index].push(run(first_large_publication(backends[index]))?);
+        }
+    }
+    Some(samples)
+}
+
+/// What publishing `input` returned and the writer turns it took.
+async fn counted_publication(
+    store: &ControlStore,
+    input: &SnapshotInput,
+) -> (Result<SnapshotRecord, ControlError>, PublicationTurns) {
+    let (published, turns) = STATEMENTS
         .scope(
             Cell::new(0),
             TURNS.scope(RefCell::new(Vec::new()), async {
-                publish_snapshot(store, input).await.expect("publish");
-                TURNS.with(RefCell::take)
+                let published = publish_snapshot(store, input).await;
+                (published, TURNS.with(RefCell::take))
             }),
         )
         .await;
@@ -709,7 +779,7 @@ pub(super) async fn publication_turns(
         .filter(|(mode, _)| *mode == TransactionMode::Write)
         .map(|(_, statements)| *statements)
         .collect();
-    PublicationTurns {
+    let counted = PublicationTurns {
         staging_turns: staging.len(),
         largest_staging_turn: staging.into_iter().max().unwrap_or_default(),
         final_turn_statements: turns
@@ -717,7 +787,8 @@ pub(super) async fn publication_turns(
             .filter(|(mode, _)| *mode == TransactionMode::Publish)
             .map(|(_, statements)| *statements)
             .sum(),
-    }
+    };
+    (published, counted)
 }
 
 /// On a fresh SQLite store, `snapshots` generations of one target that nothing references, stored as bare snapshot rows, collected down to the newest ten: the VM steps of the costliest collection writer turn, and the snapshots left.

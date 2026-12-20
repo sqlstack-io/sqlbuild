@@ -1,8 +1,5 @@
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
-};
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::models::Action;
+use crate::authorization::models::DefaultRole;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::list_person_platform_events::list_person_platform_events;
@@ -13,19 +10,25 @@ use crate::platform::models::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::TimeDelta;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::tests::helpers::snapshot;
 use crate::platform::tests::test_types::ProblemsTestCase;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_listed_targets_appear()
@@ -100,7 +103,7 @@ fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_lis
             .await
             .expect("stale check-ins");
             commit(transaction).await.expect("aged check-ins");
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, admin),
                 &RoleAssignmentRequest {

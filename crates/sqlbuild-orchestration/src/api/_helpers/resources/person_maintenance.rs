@@ -4,24 +4,25 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
 use crate::api::models::ServerFacts;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::lost_runs::models::LostRunBlock;
 use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
-use crate::store::models::ControlStore;
 use crate::warehouse_history::main::maintenance::read_person_maintenance::read_person_maintenance;
 use crate::warehouse_history::main::maintenance::read_person_microbatch_coverage::read_person_microbatch_coverage;
 use crate::warehouse_history::models::{
     CoverageQuery, MaintenanceHistory, MaintenanceQuery, MicrobatchCoverage,
 };
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/maintenance", operation_id = "readPersonMaintenance",
     params(("location_id" = Uuid, Path), ("target" = String, Path),
         ("node" = Option<String>, Query, description = "Only moves into this model, and no janitor events"),
         ("limit" = Option<u32>, Query, description = "Maximum moves and janitor events each; defaults to 100, capped at 1000")),
     responses((status = 200, body = MaintenanceHistory), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn read(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -43,7 +44,7 @@ pub(crate) async fn read(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = Vec<LostRunBlock>, description = "Every lost run still blocking nodes on the target, the oldest loss first"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn lost_run_blocks(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
@@ -66,7 +67,7 @@ pub(crate) async fn lost_run_blocks(
         ("limit" = Option<u32>, Query, description = "Maximum newest batches; defaults to 200, capped at 1000")),
     responses((status = 200, body = Option<MicrobatchCoverage>, description = "Null when the model has no tracked coverage"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn coverage(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,

@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
 PYTHON_CLI: Path = Path(sys.executable).with_name("sqlbuild-python")
 NATIVE_SQB: Path = Path(sys.executable).with_name("sqb")
@@ -35,6 +35,10 @@ STOP_HANG_SECONDS: int = 120
 EMPTY_RESULT: bytes = b'{"rows": []}'
 NUMBERED_LINE: re.Pattern[bytes] = re.compile(rb"^(\d+) std(?:out|err)$", re.MULTILINE)
 INCOMPLETE_HISTORY: re.Pattern[str] = re.compile(r"incomplete \((\d+) dropped, (\d+) failed\)")
+LEAK_REPORT: re.Pattern[bytes] = re.compile(
+    rb"^nanobind: leaked [^\n]*(?:\n(?:nanobind: | - |See https://nanobind\.)[^\n]*)*\n?\Z",
+    re.MULTILINE,
+)
 PROJECT_TOML: str = (
     'name = "orders_shop"\n'
     'adapter = "duckdb"\n'
@@ -110,6 +114,11 @@ def byte_difference(actual: bytes, expected: bytes) -> str:
         f"lengths {len(actual)} and {len(expected)}; the first {offset} bytes match\n"
         f"actual:   {actual[window]!r}\nexpected: {expected[window]!r}"
     )
+
+
+def without_leak_report(stderr: bytes) -> bytes:
+    """`stderr` without the reference-leak report DuckDB's nanobind bindings may print at exit."""
+    return LEAK_REPORT.sub(b"", stderr)
 
 
 def write_project(project_dir: Path, *, extra_toml: str = "", targets: int = 1) -> Path:

@@ -2,8 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
+use dagnet_auth::credentials::models::AuditContext;
 use std::collections::BTreeMap;
 
 use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT};
@@ -12,11 +14,11 @@ use crate::discovered_sets::models::DiscoveredReadback;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 
 /// Each set's status, fetch time, digest and tags in the current snapshot; `None` before a publication. Without a person, the caller is anonymous where the server allows republish without credentials.
 pub async fn read_person_discovered(

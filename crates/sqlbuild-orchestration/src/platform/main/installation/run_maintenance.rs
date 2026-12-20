@@ -4,8 +4,6 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
-use crate::health::main::control_outage::control_outage;
-use crate::health::main::log_statement_timeout::log_statement_timeout;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::{
     reclaim_sqlite_space, retain, wal_checkpoint,
@@ -13,9 +11,11 @@ use crate::platform::_helpers::maintenance::retention::{
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::constants::MAINTENANCE_INTERVAL;
 use crate::platform::models::RetentionPolicies;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::webhooks::models::{Webhook, WebhookSource};
+use dagnet_store::causes::main::control_outage::control_outage;
+use dagnet_store::causes::main::log_statement_timeout::log_statement_timeout;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Only this server's security-audit sinks acknowledge; `report` hears each new retained count.
 pub async fn run_maintenance(
@@ -69,6 +69,11 @@ pub async fn run_maintenance(
 
 /// Whether maintenance waits out `error` from `step` until its next pass, as `control_outage` decides; a step stopped at the control database's statement limit says so in the log.
 fn waited_out(step: &str, error: &ControlError) -> bool {
+    if let ControlError::WriterBudgetExceeded(_) = error {
+        crate::health::main::log_server_line::log_server_line(&format!(
+            "writer_budget_retry work=maintenance/{step}"
+        ));
+    }
     if error.timed_out() {
         log_statement_timeout(
             &format!("maintenance/{step}"),

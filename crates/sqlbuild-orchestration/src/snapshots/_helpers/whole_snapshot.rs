@@ -3,8 +3,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 
-use std::sync::atomic::Ordering;
-
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
@@ -15,9 +13,35 @@ use crate::snapshots::constants::{
 };
 use crate::snapshots::models::{DecodedSnapshot, SnapshotNode, SnapshotNodeCache};
 use crate::snapshots::types::SnapshotNodes;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+#[cfg(test)]
+use std::cell::Cell;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+
+#[cfg(test)]
+tokio::task_local! {
+    /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
+    pub(crate) static DECODED: Cell<usize>;
+}
+
+/// Whole snapshots decoded, catalogs built from one, and node-state bodies serialized, in that order.
+#[cfg(test)]
+pub(crate) static COPIES: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+/// The index in [`COPIES`] of a whole-snapshot decode.
+#[cfg(test)]
+pub(crate) const DECODED_SNAPSHOT: usize = 0;
+/// The index in [`COPIES`] of a catalog built from a decoded snapshot.
+#[cfg(test)]
+pub(crate) const BUILT_CATALOG: usize = 1;
+/// The index in [`COPIES`] of a serialized node-state body.
+#[cfg(test)]
+pub(crate) const STATES_BODY: usize = 2;
 
 /// Every store's decoded snapshots; snapshot IDs are unique, so stores never share an entry.
 pub(crate) static SNAPSHOT_NODES: SnapshotNodeCache = SnapshotNodeCache::new();
@@ -67,8 +91,8 @@ pub(crate) async fn cached_nodes(
         .get_or_try_init(|| async move {
             let read = read_budgeted(cache, store, snapshot_id);
             #[cfg(test)]
-            let read = crate::store::_helpers::statement_count::STATEMENTS
-                .scope(std::cell::Cell::new(0), read);
+            let read =
+                dagnet_store::store::testing::STATEMENTS.scope(std::cell::Cell::new(0), read);
             let (nodes, bytes) = read.await?;
             *decoding = Some(bytes);
             Ok::<_, ControlError>(Arc::new(nodes))
@@ -151,8 +175,8 @@ pub(crate) async fn read_budgeted(
     snapshot_id: Uuid,
 ) -> Result<(BTreeMap<String, SnapshotNode>, u64), ControlError> {
     #[cfg(test)]
-    crate::store::_helpers::copy_count::count_copy(
-        crate::store::_helpers::copy_count::DECODED_SNAPSHOT,
+    crate::snapshots::_helpers::whole_snapshot::count_copy(
+        crate::snapshots::_helpers::whole_snapshot::DECODED_SNAPSHOT,
     );
     let (count, compressed) = stored_size(store, snapshot_id).await?;
     let estimate = compressed
@@ -239,7 +263,7 @@ async fn node_page(
     store: &ControlStore,
     snapshot_id: Uuid,
     after: Option<&str>,
-) -> Result<Vec<crate::store::types::Row>, ControlError> {
+) -> Result<Vec<dagnet_store::store::types::Row>, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let mut parameters = vec![Parameter::Id(snapshot_id)];
     let cursor = match after {
@@ -257,4 +281,24 @@ async fn node_page(
     let (transaction, rows) = query(transaction, &select, parameters).await?;
     commit(transaction).await?;
     Ok(rows)
+}
+
+/// Count one copy of `kind`.
+#[cfg(test)]
+pub(crate) fn count_copy(kind: usize) {
+    COPIES[kind].fetch_add(1, Ordering::SeqCst);
+}
+
+/// The copies made since the last call, which starts the next count.
+#[cfg(test)]
+pub(crate) fn take_copies() -> [usize; 3] {
+    COPIES
+        .each_ref()
+        .map(|count| count.swap(0, Ordering::SeqCst))
+}
+
+/// Count `nodes` decoded definitions when the current task counts them.
+#[cfg(test)]
+pub(crate) fn count_decoded(nodes: usize) {
+    let _ = DECODED.try_with(|count| count.set(count.get() + nodes));
 }
