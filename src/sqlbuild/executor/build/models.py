@@ -22,6 +22,7 @@ from sqlbuild._native import (
     LoadPlanEntry,
     ModelPlanEntry,
     SeedPlanEntry,
+    SinkPlanEntry,
     SnapshotsConfig,
     SourceLoadPlanEntry,
     SqlTestPlanEntry,
@@ -111,6 +112,8 @@ class BuildRuntimeParams:
     dynamic_hold: DynamicHold | None = None
     job_limits: Mapping[str, int] = field(default_factory=dict)
     node_jobs: Mapping[CompiledObjectKey, tuple[str, ...]] = field(default_factory=dict)
+    node_retries: Mapping[CompiledObjectKey, tuple[int, int]] = field(default_factory=dict)
+    """Each node's `(attempts, delay_seconds)` from its job's `[retry]`, unused on a server."""
     node_warehouses: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     node_query_tags: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     write_claims: WriteClaims | None = None
@@ -226,6 +229,7 @@ class BuildIndexes:
         default_factory=dict
     )
     load_entries_by_key: dict[CompiledObjectKey, LoadPlanEntry] = field(default_factory=dict)
+    sink_entries_by_key: dict[CompiledObjectKey, SinkPlanEntry] = field(default_factory=dict)
     test_entries_by_key: dict[CompiledObjectKey, SqlTestPlanEntry] = field(default_factory=dict)
     source_audits_by_source: dict[str, tuple[AuditPlanEntry, ...]] = field(default_factory=dict)
     seed_audits_by_seed: dict[str, tuple[AuditPlanEntry, ...]] = field(default_factory=dict)

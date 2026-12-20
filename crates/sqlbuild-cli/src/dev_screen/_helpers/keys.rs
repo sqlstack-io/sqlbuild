@@ -19,7 +19,7 @@ use crate::dev_screen::constants::{
 use crate::dev_screen::models::{KeyInput, ScreenMessage};
 use crate::dev_stop::main::stop_switch::stop_switch;
 #[cfg(unix)]
-use crate::dev_stop::models::StopReason;
+use dagnet_cli::dev_stop::models::StopReason;
 
 /// The key thread; dropping it stops the thread and restores the terminal.
 pub(crate) struct KeyReader {

@@ -17,6 +17,8 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 
 const VALUE_RENDERER_FIELD: &str = "_value_renderer";
+/// Context fields left out of the key: column reads are recorded per call, and the expansion varies.
+const UNKEYED_FIELDS: [&str; 2] = ["_column_catalog", "_expansion"];
 /// Nesting at which a value counts as too deep to key, as Python's recursion limit stops it.
 const MAX_DEPTH: usize = 900;
 /// Stack left below which one more level of `canonical` moves onto a new stack segment.
@@ -213,6 +215,9 @@ pub(crate) fn canonical_context<'py>(
     for field in types.fields.call1((macro_context,))?.try_iter()? {
         let name: Bound<'py, PyAny> = native_field(&field?, "name")?;
         let name_text: String = name.extract()?;
+        if UNKEYED_FIELDS.contains(&name_text.as_str()) {
+            continue;
+        }
         let value: Bound<'py, PyAny> = macro_context.getattr(name_text.as_str())?;
         let canonical: JsonValue = if name_text == VALUE_RENDERER_FIELD {
             JsonValue::String(type_name(&value.get_type().into_any())?)

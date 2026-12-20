@@ -1,7 +1,8 @@
 //! `finalize_waves`: the selected nodes in dependency waves, waiting for selected nodes upstream through unselected ones.
 
 use crate::plan::_helpers::pass_through::{counted_count, pass_through};
-use crate::plan::models::{Cycle, Graph};
+use crate::plan::models::Cycle;
+use dagnet_discovery::graph::models::Graph;
 
 /// Waves of the `selected` nodes, each ascending after the selected nodes upstream of it; an unselected node between two selected ones passes their order through, as SQLBuild's build scheduler does, and a cycle errs with the selected nodes left over.
 pub fn finalize_waves(graph: &Graph, selected: &[bool]) -> Result<Vec<Vec<usize>>, Cycle> {

@@ -12,11 +12,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use dagnet_cli::dispatch::models::Dispatch;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyString};
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
-use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_orchestration::runs::main::requests::applied_build_settings::applied_build_settings;
 use sqlbuild_orchestration::runs::models::{RunChange, RunCommand, RunOutcome, RunRequest};

@@ -19,6 +19,7 @@ from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
 from dagnet.provider.main.runtime import ProviderContainer
 from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -34,6 +35,7 @@ from sqlbuild._native import (
     CompiledResourceType,
     CostContext,
     DiscoveredLoaderFunction,
+    FailureRecord,
     FunctionPlanEntry,
     IncrementalMode,
     IncrementalStrategy,
@@ -47,7 +49,9 @@ from sqlbuild._native import (
     SourceEntry,
     SqlTestPlanEntry,
     TableTypePlanEntry,
+    interrupt_observed,
     output_node_scope,
+    termination_requested,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -91,7 +95,11 @@ from sqlbuild.executor.build._helpers.scheduler import (
     settle_python_steps,
     with_python_jobs,
 )
-from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_node_result
+from sqlbuild.executor.build._helpers.skipped_node import (
+    record_skip,
+    record_unrun,
+    skipped_node_result,
+)
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
 from sqlbuild.executor.build.classes.end_audits import EndAudits
@@ -99,10 +107,12 @@ from sqlbuild.executor.build.classes.node_progress import NodeProgress
 from sqlbuild.executor.build.classes.pass_through import PassThrough
 from sqlbuild.executor.build.classes.scheduler_connection import SchedulerConnection
 from sqlbuild.executor.build.constants import (
+    APPEND_RETRY_PHASES,
     BUILD_FUNCTION_EXCLUDED_CODE,
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
+    RETRY_WAIT_SLICE_SECONDS,
     SCHEDULER_FAILURE_REASON,
 )
 from sqlbuild.executor.build.exceptions import BuildSchedulerError
@@ -641,6 +651,7 @@ class BuildScheduler:
             return key in self._indexes.load_entries_by_key
 
         if key.resource_type == CompiledResourceType.SINK:
+            self.record_skipped(key)
             return False
 
         if key.resource_type == CompiledResourceType.MODEL:
@@ -766,7 +777,98 @@ class BuildScheduler:
         return self._execute_concurrent_microbatch_node(key=key, connection=slot)
 
     def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> ScheduledResult:
-        """Run warehouse node `key` as one attempt, with its scopes and node boundary."""
+        """Run warehouse node `key`, rerunning a failed attempt as its job's `[retry]` allows."""
+
+        attempts, delay_seconds = self._retry_policy(key)
+        attempt: int = 1
+        while True:
+            result: ScheduledResult = self._execute_attempt(
+                key=key, connection=connection, attempt=attempt
+            )
+            if attempt >= attempts or not self._retryable(key=key, result=result):
+                return result
+            self._report_retry(
+                key=key, result=result, attempt=attempt, of=(attempts, delay_seconds)
+            )
+            if not self._wait_before_retry(delay_seconds):
+                return result
+            connection = self._usable_for_retry(connection)
+            attempt += 1
+
+    def _retry_policy(self, key: CompiledObjectKey) -> tuple[int, int]:
+        """`key`'s `(attempts, delay_seconds)`; one for a server worker, a load or a microbatch."""
+
+        planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
+        if (
+            self._runtime.write_claims is not None
+            or key.resource_type == CompiledResourceType.LOAD
+            or (planned is not None and planned.incremental_mode == IncrementalMode.MICROBATCH)
+        ):
+            return (1, 0)
+        return self._runtime.node_retries.get(key, (1, 0))
+
+    def _retryable(self, *, key: CompiledObjectKey, result: ScheduledResult) -> bool:
+        """Whether failed `result` of `key` can rerun its plan without applying a write twice."""
+
+        planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
+        return (
+            _resource_result_failed(result)
+            and getattr(result, "promoted_relation", None) is None
+            and (
+                planned is None
+                or planned.action != PlanAction.INCREMENTAL_APPEND
+                or getattr(result, "failed_phase", None) in APPEND_RETRY_PHASES
+            )
+            and not self._stopping()
+        )
+
+    def _stopping(self) -> bool:
+        """Whether the build stops: fail-fast, SIGTERM or a Ctrl+C the command has seen."""
+
+        return self._engine.stop or termination_requested() or interrupt_observed()
+
+    def _wait_before_retry(self, delay_seconds: int) -> bool:
+        """Wait `delay_seconds` for a retry; False once the build stops or passes its deadline."""
+
+        until: float = time.monotonic() + delay_seconds
+        while not self._stopping():
+            try:
+                enforce_execution_deadline()
+            except ExecutionDurationLimitError:
+                return False
+            remaining: float = until - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(remaining, RETRY_WAIT_SLICE_SECONDS))
+        return False
+
+    def _usable_for_retry(self, connection: Any) -> Any:
+        """`connection` or its replacement, the original marked so the pool replaces it too."""
+
+        usable: Any = self._connection_recovery.usable(connection)
+        if usable is not connection:
+            self._connection_recovery.check_before_reuse(connection)
+        return usable
+
+    def _report_retry(
+        self, *, key: CompiledObjectKey, result: ScheduledResult, attempt: int, of: tuple[int, int]
+    ) -> None:
+        """Say that attempt `attempt` of `key`'s `(attempts, delay_seconds)` failed, and why."""
+
+        if self._callbacks.on_lifecycle_progress is None:
+            return
+        failure: FailureRecord | None = getattr(result, "failure", None)
+        code: str = "" if failure is None or failure.code is None else f"[{failure.code}] "
+        reason: str = "" if failure is None else f": {code}{failure.reason}"
+        self._callbacks.on_lifecycle_progress(
+            f"    Retry {key.name}  attempt {attempt} of {of[0]} failed, "
+            f"retrying in {of[1]}s{reason}"
+        )
+
+    def _execute_attempt(
+        self, *, key: CompiledObjectKey, connection: Any, attempt: int
+    ) -> ScheduledResult:
+        """Run warehouse node `key` as attempt `attempt`, with its scopes and node boundary."""
 
         resource_kind: str = self._canonical_resource_kind(key=key)
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
@@ -774,6 +876,7 @@ class BuildScheduler:
             resource_id=canonical_resource_id(indexes=self._indexes, key=key),
             resource_kind=resource_kind,
             resource_name=key.name,
+            attempt_number=attempt,
             run_id=self._run_id,
             plan_action=None if planned is None else str(planned.action),
             plan_reason_code=None if planned is None else str(planned.reason),
@@ -1473,10 +1576,12 @@ class BuildScheduler:
             indexes=self._indexes,
             source_map=self._plan.source_map,
             reason=self._node_skip_reason(key),
+            built=(self._model_results, self._verdicts, self._engine.stop),
         )
         if result is not None:
-            root: str | None = self._node_skip_root(key)
-            stopped: bool = root is None and self._engine.failure_stopped
+            refused: bool = _resource_result_failed(result)
+            root: str | None = None if refused else self._node_skip_root(key)
+            stopped: bool = not refused and root is None and self._engine.failure_stopped
             self._record_skipped_result(
                 key=key,
                 result=dataclasses.replace(result, skipped_because_of=root, build_stopped=stopped),
@@ -1499,11 +1604,7 @@ class BuildScheduler:
         ) as lifecycle:
             skip_mode: object = getattr(result, "skip_mode", None)
             self._mark_unbuilt(key=key)
-            lifecycle.skipped(
-                skip_code="stopped" if result.build_stopped else "scheduler",
-                skip_mode=getattr(skip_mode, "value", None),
-                cause=self._skip_cause(key),
-            )
+            record_unrun(lifecycle=lifecycle, result=result, cause=self._skip_cause(key))
         if isinstance(result, ModelExecutionResult):
             self._model_results.append(result)
             publish_completed_audit_results(result.audit_results)

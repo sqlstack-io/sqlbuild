@@ -14,6 +14,7 @@ use sqlbuild_python_base::compile_context::models::CapturedModel;
 use sqlbuild_python_base::compile_context::models::Decoder;
 use sqlbuild_python_base::compile_context::models::Encoder;
 use sqlbuild_python_base::compile_context::models::ModelCoverage;
+use sqlbuild_python_base::compile_context::types::ColumnReads;
 
 /// The upstream kind of a model another model reads.
 const MODEL_KIND: &str = "model";
@@ -120,6 +121,7 @@ pub(crate) struct StoredFacts {
     pub(crate) lint_model_keys: Option<Vec<(String, String)>>,
     pub(crate) lint_file_keys: Option<Vec<(String, Option<String>)>>,
     pub(crate) audit_references: BTreeMap<String, Vec<String>>,
+    pub(crate) column_reads: ColumnReads,
 }
 
 pub(crate) fn section<'a>(sections: &'a ImageSections, name: &str) -> Option<&'a [u8]> {
@@ -288,6 +290,19 @@ impl StoredFacts {
             encoder.string(path);
             encoder.strings(names.iter().map(String::as_str));
         }
+        encoder.count(self.column_reads.len());
+        for ((kind, name), columns) in &self.column_reads {
+            encoder.string(kind);
+            encoder.string(name);
+            encoder.flag(columns.is_some());
+            if let Some(columns) = columns {
+                encoder.count(columns.len());
+                for (column, column_type) in columns {
+                    encoder.string(column);
+                    encoder.optional_string(column_type.as_deref());
+                }
+            }
+        }
         encoder.bytes(&misc);
         Ok(encoder.finish())
     }
@@ -337,6 +352,21 @@ impl StoredFacts {
             .list(|decoder| Some((decoder.string()?, decoder.strings()?)))?
             .into_iter()
             .collect();
+        let column_reads: ColumnReads = decoder
+            .list(|decoder| {
+                let target: (String, String) = (decoder.string()?, decoder.string()?);
+                let columns =
+                    if decoder.flag()? {
+                        Some(decoder.list(|decoder| {
+                            Some((decoder.string()?, decoder.optional_string()?))
+                        })?)
+                    } else {
+                        None
+                    };
+                Some((target, columns))
+            })?
+            .into_iter()
+            .collect();
         let StoredMisc {
             diagnostics,
             text_models,
@@ -365,6 +395,7 @@ impl StoredFacts {
             lint_model_keys,
             lint_file_keys,
             audit_references,
+            column_reads,
         })
     }
 }

@@ -6,27 +6,28 @@ use std::io::{Seek, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
+use dagnet_cli::compute_logs::constants::{
+    DEFAULT_RETENTION_COUNT, MAX_READ_BYTES, STREAM_FILE_NAMES,
+};
+use dagnet_cli::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
+use dagnet_cli::compute_logs::main::capture_inventory::capture_inventory;
+use dagnet_cli::compute_logs::main::capture_is_complete::capture_is_complete;
+use dagnet_cli::compute_logs::main::check_completion::check_completion;
+use dagnet_cli::compute_logs::main::complete_capture::complete_capture;
+use dagnet_cli::compute_logs::main::delete_capture::delete_capture;
+use dagnet_cli::compute_logs::main::open_log_root::open_log_root;
+use dagnet_cli::compute_logs::main::prune_captures::prune_captures;
+use dagnet_cli::compute_logs::main::publish_capture::publish_capture;
+use dagnet_cli::compute_logs::main::read_capture_document::read_capture_document;
+use dagnet_cli::compute_logs::main::read_stream_chunk::read_stream_chunk;
+use dagnet_cli::compute_logs::main::stream_byte_counts::stream_byte_counts;
+use dagnet_cli::compute_logs::main::validate_capture_id::validate_capture_id;
+use dagnet_cli::compute_logs::models::CaptureDocument;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyRef, PyResult, Python, pyclass, pymethods};
 use pyo3::types::{PyBytes, PyBytesMethods, PyDict, PyString, PyStringMethods, PyTuple};
-use sqlbuild_cli::compute_logs::constants::{
-    DEFAULT_RETENTION_COUNT, MAX_READ_BYTES, STREAM_FILE_NAMES,
-};
-use sqlbuild_cli::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
-use sqlbuild_cli::compute_logs::main::capture_inventory::capture_inventory;
-use sqlbuild_cli::compute_logs::main::capture_is_complete::capture_is_complete;
-use sqlbuild_cli::compute_logs::main::check_completion::check_completion;
-use sqlbuild_cli::compute_logs::main::complete_capture::complete_capture;
-use sqlbuild_cli::compute_logs::main::delete_capture::delete_capture;
-use sqlbuild_cli::compute_logs::main::open_log_root::open_log_root;
-use sqlbuild_cli::compute_logs::main::prune_captures::prune_captures;
-use sqlbuild_cli::compute_logs::main::publish_capture::publish_capture;
-use sqlbuild_cli::compute_logs::main::read_capture_document::read_capture_document;
-use sqlbuild_cli::compute_logs::main::read_stream_chunk::read_stream_chunk;
-use sqlbuild_cli::compute_logs::main::stream_byte_counts::stream_byte_counts;
-use sqlbuild_cli::compute_logs::main::validate_capture_id::validate_capture_id;
-use sqlbuild_cli::compute_logs::models::CaptureDocument;
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_recall::writer::models::RecallSession;
 
@@ -194,7 +195,11 @@ impl LocalFilesystemComputeLogStorage {
     ) -> PyResult<Self> {
         let root = checked(
             py,
-            open_log_root(&project_dir, root.as_deref(), retention_count),
+            open_log_root(
+                &state_project_dir(&project_dir),
+                root.as_deref(),
+                retention_count,
+            ),
         )?;
         Ok(Self {
             root,

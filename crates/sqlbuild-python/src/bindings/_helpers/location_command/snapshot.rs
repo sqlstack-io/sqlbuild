@@ -202,19 +202,19 @@ fn python_nodes(
         }
     }
     let mut outputs: Vec<(String, SnapshotNode)> = Vec::new();
-    for (node, (key, deps)) in graph.nodes.iter().zip(selected.node_deps()) {
+    for node in selected.node_deps() {
+        let key = node.key();
         let Some(published) = nodes.get_mut(&key) else {
             return Err(PyValueError::new_err(format!(
                 "Python node {key} is missing from the snapshot"
             )));
         };
-        published.definition["deps"] = json!(deps);
-        if let Some(sets) = selected.set_dependencies(&node.name) {
+        published.definition["deps"] = json!(node.deps);
+        if let Some(sets) = selected.set_dependencies(node.name) {
             published.definition["set_dependencies"] = sets;
         }
-        published.definition["tags"] =
-            json!(tags.get(node.name.as_str()).cloned().unwrap_or_default());
-        if let Some(source) = selected.intermediate_source(&node.kind, &node.name) {
+        published.definition["tags"] = json!(tags.get(node.name).cloned().unwrap_or_default());
+        if let Some(source) = selected.intermediate_source(node.kind, node.name) {
             let mut definition = json!({
                 "name": node.name,
                 "entry": {"loader": node.name},

@@ -31,6 +31,10 @@ _PHASE_FIELDS: tuple[str, ...] = ("failed_phase", "phase")
 _MESSAGE_FIELDS: tuple[str, ...] = ("error_message", "message")
 _CODE_FIELD: str = "error_code"
 _DETAIL_FIELD: str = "error_detail"
+_LOAD_RESULT_PREFIXES: dict[object, str] = {
+    ExecutionResourceKind.LOAD: "load",
+    ExecutionResourceKind.SINK: "sink",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,8 +68,7 @@ _SHAPES: dict[type[Any], _FailedShape] = {
         "status",
         (ExecutionStatus.FAILED,),
         lambda v: (
-            f"{'load' if v.get('resource_kind') == ExecutionResourceKind.LOAD else 'source'}:"
-            f"{v['source_name']}"
+            f"{_LOAD_RESULT_PREFIXES.get(v.get('resource_kind'), 'source')}:{v['source_name']}"
         ),
     ),
     PythonNodeExecutionResult: _FailedShape(

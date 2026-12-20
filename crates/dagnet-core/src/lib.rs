@@ -5,4 +5,5 @@
 pub mod digest;
 pub mod json;
 pub mod posix_path;
+pub mod snapshot;
 pub mod text;

@@ -50,3 +50,9 @@ pub(crate) const LAYOUT_EXTRA_PATHS_HELP: &str =
 pub(crate) const LAYOUT_HELP_CONTINUATION: &str = "\n          ";
 /// The prefix of a further D018 help line.
 pub(crate) const LAYOUT_HELP_LINE: &str = "\n  = help: ";
+
+/// The note `sqb compile --manifest` prints when a model's semantics cannot be read for `target/semantic.json`.
+pub(crate) const UNWRITTEN_NOTE_PREFIX: &str =
+    "note: target/semantic.json isn't written: the semantic block of model ";
+pub(crate) const UNWRITTEN_NOTE_SUFFIX: &str =
+    " can't be read before compile, as when its keys name a model_schema's columns";

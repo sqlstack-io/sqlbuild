@@ -1,6 +1,5 @@
-use crate::dispatch::models::{
-    CommandFacts, Dispatch, DispatchFailure, ExportSummary, ExporterLoss, Route,
-};
+use crate::dispatch::models::{CommandFacts, ExportSummary, ExporterLoss};
+use dagnet_cli::dispatch::models::{Dispatch, DispatchFailure, Route};
 
 /// Facts of `command` and `subcommand` with every flag off and every required value present.
 pub(super) fn facts(command: &str, subcommand: Option<&str>) -> CommandFacts {

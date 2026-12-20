@@ -87,6 +87,12 @@ pub(super) struct RunSelectorTestCase {
     pub(super) expected_keys: &'static [&'static str],
 }
 
+pub(super) struct NamedSinksTestCase {
+    pub(super) description: &'static str,
+    pub(super) select: &'static [&'static str],
+    pub(super) expected_sinks: &'static [&'static str],
+}
+
 pub(super) struct RunSelectorErrorTestCase {
     pub(super) description: &'static str,
     /// Whether the command attached audits and past runs.

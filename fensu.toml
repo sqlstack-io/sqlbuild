@@ -2624,6 +2624,7 @@ crate_names = [
     "dagnet-engine",
     "dagnet-history",
     "dagnet-planner",
+    "dagnet-cli",
     "dagnet-process",
     "dagnet-auth",
     "dagnet-control",

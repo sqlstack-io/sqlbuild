@@ -151,10 +151,12 @@ impl<V> ResultIdentity for LoadExecutionResult<V> {
     }
 }
 
-/// A load result's resource id: `load:<name>` for a load node, else `source:<name>`.
+/// A load result's resource id: `load:<name>` for a load node, `sink:<name>` for a model sink, else `source:<name>`.
 fn load_resource_id(kind: &str, name: &str) -> String {
-    let prefix: &str = if kind == ExecutionResourceKind::Load.value() {
-        "load"
+    let prefix: &str = if kind == ExecutionResourceKind::Load.value()
+        || kind == ExecutionResourceKind::Sink.value()
+    {
+        kind
     } else {
         "source"
     };

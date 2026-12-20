@@ -37,6 +37,7 @@ pub const SEMANTIC_HEADER_KEY: &str = "semantic";
 pub const COLUMNS_HEADER_KEY: &str = "columns";
 pub const AUDITS_HEADER_KEY: &str = "audits";
 pub const KEYS_HEADER_KEY: &str = "keys";
+pub const DESCRIPTION_HEADER_KEY: &str = "description";
 /// The snapshot settings a point-in-time entity is read from, in `SnapshotNodes` order.
 pub const SNAPSHOT_HEADER_KEYS: [&str; 4] = [
     "materialized",

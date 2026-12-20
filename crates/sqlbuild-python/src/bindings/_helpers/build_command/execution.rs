@@ -445,6 +445,7 @@ pub(crate) fn execute_build_plan<'py>(
                 ("providers", providers.clone()),
                 ("job_limits", planned("job_limits")?),
                 ("node_jobs", planned("node_jobs")?),
+                ("node_retries", planned("node_retries")?),
                 ("node_warehouses", planned("node_warehouses")?),
                 ("node_query_tags", planned("node_query_tags")?),
                 (

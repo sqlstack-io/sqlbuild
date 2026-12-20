@@ -8,6 +8,8 @@ use crate::model_files::_helpers::native_nodes::NativeNode;
 use crate::model_files::models::{NativeAudit, NativeColumn};
 
 pub(crate) const COLUMNS_KEY: &str = "columns";
+/// The header's `model_schema` key.
+pub(crate) const MODEL_SCHEMA_KEY: &str = "model_schema";
 
 pub(crate) static NULL_VALUE: AuthoredValue = AuthoredValue::Null;
 

@@ -16,9 +16,9 @@ use uuid::Uuid;
 use crate::dev_screen::models::ScreenMessage;
 use crate::dev_stop::constants::{
     CANCEL_DEADLINE, CANCEL_POLL, CANCEL_REASON, DEV_ACTOR, DEV_GRANTING_ROLE, RUN_SCAN,
-    STOP_DEADLINE, STOP_GRACE,
 };
 use crate::dev_stop::main::stop_switch::stop_switch;
+use dagnet_cli::dev_stop::constants::{STOP_DEADLINE, STOP_GRACE};
 
 /// The dev target whose runs a stop cancels.
 pub(crate) struct DevRuns {

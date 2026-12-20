@@ -1,3 +1,4 @@
+pub mod declared_column_catalog;
 pub mod expanded;
 pub mod expansion_result;
 pub mod macro_expansion_classes;

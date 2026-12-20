@@ -11,6 +11,7 @@ Online: https://sqlbuild.com/docs/concepts/models/sinks/
 - Declaring a sink on a target
 - Listing a model's sinks
 - Planning sinks
+- Building sinks
 - Which targets need the sink
 - Dynamic models
 - What compile checks
@@ -19,8 +20,9 @@ A sink delivers a model's table to a destination SQLLoad writes to, such as a Cl
 that serves dashboards. You declare each sink per target in the project file and list the sinks a
 model uses in its `MODEL` header; `sqb compile` checks them.
 
-`sqb plan` shows the sinks a build will deliver. Builds don't deliver them yet; delivery is coming in
-a later release.
+`sqb plan` shows the sinks a build will deliver, and `sqb build` decides which ones run. Builds
+don't deliver them yet: a sink that would deliver is skipped with `delivery not available yet`.
+Delivery is coming in a later release.
 
 ```toml
 # sqlbuild_project.toml
@@ -108,6 +110,25 @@ Sinks (2)
 | `sink serving · skipped: orders wasn't built (disabled)` | The plan skips the selected model, so nothing is delivered. |
 
 `sqb plan --json` lists the same sinks under `sinks`, each with its `action` and `reload`.
+
+## Building sinks
+
+`sqb build` runs each selected sink after its model, and lists it with its outcome:
+
+```text
+  1/2  table     orders               OK     0.04s
+  2/2  sink      orders.serving       SKIP   0.00s  delivery not available yet
+```
+
+A sink runs only when its model builds in the same run, or when you select the sink itself. When
+the model isn't built, the sink is skipped and says why, such as
+`skipped: orders wasn't built (upstream raw_orders failed)`. A sink you select as
+`sink:<model>.<sink>` or `kind:sink` whose model fails in the same run fails with `N014`, so the
+build exits non-zero. `sqb build --json` lists each sink under `assets` with `kind` `sink`.
+
+When a build writes an integration results file for [Dagster](../../integrations/dagster.md)
+or [Rivers](../../integrations/rivers.md), sink results aren't included, so those tools don't show
+whether a sink was delivered, skipped or refused. The build output and `sqb build --json` show it.
 
 ## Which targets need the sink
 

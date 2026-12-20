@@ -175,6 +175,7 @@ pub enum ExecutionResourceKind {
     Custom,
     Snapshot,
     Load,
+    Sink,
 }
 
 impl ResultEnum for ExecutionResourceKind {
@@ -189,6 +190,7 @@ impl ResultEnum for ExecutionResourceKind {
         Self::Custom,
         Self::Snapshot,
         Self::Load,
+        Self::Sink,
     ];
 
     fn value(self) -> &'static str {
@@ -203,6 +205,7 @@ impl ResultEnum for ExecutionResourceKind {
             Self::Custom => "custom",
             Self::Snapshot => "snapshot",
             Self::Load => "load",
+            Self::Sink => "sink",
         }
     }
 }

@@ -9,7 +9,7 @@ use crate::build_progress::_helpers::rows::{
 use crate::build_progress::_helpers::text::{
     counter_text, execution_status_display, format_duration, skip_detail, truncate_name,
 };
-use crate::build_progress::constants::{FAILED, SKIPPED, SUB_INDENT};
+use crate::build_progress::constants::{FAILED, SINK_KIND, SKIPPED, SUB_INDENT};
 use crate::build_progress::models::{ErrorText, ProgressLayout, ResourceResult, SkipText};
 use crate::cli_text::models::CliStyle;
 use crate::number_text::main::format_thousands::format_thousands;
@@ -88,7 +88,16 @@ pub fn render_resource_result(
                 && let Some(message) = load.error_message.as_deref().filter(|m| !m.is_empty())
             {
                 text.push_str(&error_detail(
-                    (&ErrorText::default(), message),
+                    (
+                        &ErrorText {
+                            code: load
+                                .error_code
+                                .clone()
+                                .filter(|_| load.resource_kind == SINK_KIND),
+                            ..ErrorText::default()
+                        },
+                        message,
+                    ),
                     (prefix_width(layout), layout.columns),
                     false,
                     style,

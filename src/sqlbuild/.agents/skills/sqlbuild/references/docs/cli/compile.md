@@ -59,7 +59,7 @@ Positional `SELECTOR` arguments work like `--select`.
 | `--allow-missing-secrets` | Run without provider secrets ([Secrets](../concepts/python-nodes/providers.md#secrets)) |
 | `--defer-to <target>` | Resolve unselected references against another target |
 | `--lineage-mode fast\|rich\|none` | Column lineage mode (default `fast`; see [Column lineage modes](#column-lineage-modes)) |
-| `--manifest`, `--dag` | Write `target/manifest.json` or `target/sqlbuild_dag.json` |
+| `--manifest`, `--dag` | Write `target/manifest.json` (and `target/semantic.json` for a [semantic layer](../concepts/semantic-layer.md#compiled-output)) or `target/sqlbuild_dag.json` |
 | `--json` | Emit full structured compile report as JSON |
 | `--verbose`, `-v` | List every model, partial semantic checks, and slowest Rules ([Text output](#text-output)) |
 

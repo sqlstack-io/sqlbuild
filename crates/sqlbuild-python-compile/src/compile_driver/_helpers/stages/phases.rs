@@ -62,7 +62,11 @@ pub(crate) fn manifest_payload<'py>(
             &native_field(&discovered, "local_config")?,
         )?;
         Ok(build_manifest(
-            (&native_field(&graph, "project")?, &py.None().into_bound(py)),
+            (
+                &native_field(&graph, "project")?,
+                &py.None().into_bound(py),
+                &discovered,
+            ),
             (
                 native_field(&project_config, "name")?.extract()?,
                 adapter_type.extract()?,

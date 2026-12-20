@@ -5073,6 +5073,175 @@ def macro_call_store_compile(
     )
 
 
+MACRO_COLUMNS_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "columns_demo"\n'
+        'adapter = "duckdb"\n'
+        'default_target = "dev"\n\n'
+        "[connection]\n"
+        'database = "columns.duckdb"\n\n'
+        "[targets.dev]\n"
+        'schema = "analytics"\n\n'
+        "[scopes]\n"
+        "enforce_placement = false\n"
+    ),
+    "sql/sources/raw.yml": (
+        "sources:\n"
+        "  - name: raw_orders\n"
+        "    description: One row per order\n"
+        "    columns:\n"
+        "      - name: order_id\n"
+        "        type: INTEGER\n"
+        "      - name: amount\n"
+        "        type: DECIMAL(18, 2)\n"
+        "      - name: currency_code\n"
+        "        type: VARCHAR\n"
+        "      - name: amount_usd\n"
+        "        type: DECIMAL(18, 2)\n"
+        "  - name: raw_regions\n"
+        "    description: One row per region\n"
+        "    columns:\n"
+        "      - name: region\n"
+        "        type: VARCHAR\n"
+        "  - name: raw_bare\n"
+        "    description: A source that declares no columns\n"
+    ),
+    "sql/schemas/money.sql": (
+        "SCHEMA (\n"
+        "  name money,\n"
+        "  columns (\n"
+        "    currency_code (type VARCHAR),\n"
+        "    amount (type DECIMAL(18, 2)),\n"
+        "    amount_usd (type DECIMAL(18, 2)),\n"
+        "  ),\n"
+        ");\n"
+    ),
+    "sql/models/stg_orders.sql": (
+        "MODEL (\n"
+        '  description "One row per order, staged",\n'
+        "  model_schema money,\n"
+        "  columns (\n"
+        "    order_id (type INTEGER),\n"
+        "    amount (audits [not_null]),\n"
+        "  ),\n"
+        ");\n\n"
+        "SELECT order_id, amount, currency_code, amount_usd\n"
+        'FROM __source("raw_orders")\n'
+    ),
+    "sql/models/order_columns.sql": (
+        'MODEL (description "Every declared column of the raw orders");\n\n'
+        "SELECT @py.source_column_list('raw_orders')\n"
+        'FROM __source("raw_orders")\n'
+    ),
+    "sql/models/staged_columns.sql": (
+        'MODEL (description "Every declared column of the staged orders, cast to its type");\n\n'
+        "SELECT @py.model_column_list('stg_orders')\n"
+        'FROM __ref("stg_orders")\n'
+    ),
+    "sql/models/labelled_regions.sql": (
+        "MODEL (\n"
+        '  description "Regions with a label that reads no declarations",\n'
+        "  columns (region (type VARCHAR)),\n"
+        ");\n\n"
+        "SELECT region, @py.label('north') AS label\n"
+        'FROM __source("raw_regions")\n'
+    ),
+    "sql/models/plain_numbers.sql": (
+        "MODEL (\n"
+        '  description "Numbers no macro reads",\n'
+        "  columns (n (type INTEGER)),\n"
+        ");\n\n"
+        "SELECT 1 AS n\n"
+    ),
+    "sql/macros/python/columns.py": (
+        '"""Macros that read declared columns, and one that reads none."""\n\n'
+        "import os\n\n\n"
+        "def _log(name: str) -> None:\n"
+        f'    path = os.environ.get("{MACRO_CALL_LOG_ENV_VAR}")\n'
+        "    if path:\n"
+        '        with open(path, "a", encoding="utf-8") as log:\n'
+        '            log.write(name + "\\n")\n\n\n'
+        "def source_column_list(ctx, name: str) -> str:\n"
+        '    """Select every declared column of a source."""\n'
+        '    _log("source_column_list")\n'
+        '    return ", ".join(column for column, _ in ctx.columns(source=name))\n\n\n'
+        "def model_column_list(ctx, name: str) -> str:\n"
+        '    """Select every declared column of a model, cast to its declared type."""\n'
+        '    _log("model_column_list")\n'
+        '    return ", ".join(\n'
+        '        f"CAST({column} AS {kind}) AS {column}"\n'
+        "        for column, kind in ctx.columns(ref=name)\n"
+        "    )\n\n\n"
+        "def label(ctx, value: str) -> str:\n"
+        '    """Quote a label for the target, reading the context but no declarations."""\n'
+        '    _log("label")\n'
+        "    return f\"'{value}:{ctx.target_name}'\"\n"
+    ),
+}
+MACRO_COLUMNS_PROBE_PATH: str = "sql/macros/python/probe.py"
+
+
+def prepare_macro_columns_project(*, project_dir: Path) -> None:
+    """Write a project whose macros read declared source and model columns through ctx.columns."""
+
+    for relative_path, content in MACRO_COLUMNS_PROJECT_FILES.items():
+        write_project_file(project_dir, relative_path, content)
+
+
+def stored_macro_columns_compile(
+    *, tmp_path: Path, env: tuple[tuple[str, str], ...] = ()
+) -> tuple[Path, MacroCallStoreRun]:
+    """Write the ctx.columns project and compile it once in `env`, storing its image and calls."""
+
+    project_dir: Path = tmp_path / "project"
+    prepare_macro_columns_project(project_dir=project_dir)
+    (tmp_path / "extlib").mkdir()
+    run: MacroCallStoreRun = macro_call_store_compile(
+        project_dir=project_dir,
+        extlib=tmp_path / "extlib",
+        log_path=tmp_path / "calls.log",
+        project_reuse=True,
+        extra_env=env,
+    )
+    return project_dir, run
+
+
+def edited_macro_columns_compile(
+    *,
+    tmp_path: Path,
+    edit: tuple[str, tuple[tuple[str, str], ...]],
+    env: tuple[tuple[str, str], ...],
+) -> MacroCallStoreRun:
+    """Apply `edit`'s replacements to the stored ctx.columns project, then compile it in `env`."""
+
+    relative_path, replacements = edit
+    for old, new in replacements:
+        replace_project_text(tmp_path / "project", relative_path, old, new)
+    return macro_call_store_compile(
+        project_dir=tmp_path / "project",
+        extlib=tmp_path / "extlib",
+        log_path=tmp_path / "calls.log",
+        project_reuse=True,
+        extra_env=env,
+    )
+
+
+def write_macro_columns_probe(*, project_dir: Path, call: str) -> None:
+    """Add a model whose macro returns the text of one ctx.columns call."""
+
+    write_project_file(
+        project_dir,
+        MACRO_COLUMNS_PROBE_PATH,
+        f'def probe(ctx) -> str:\n    """Return one ctx.columns call."""\n'
+        f"    return repr({call})\n",
+    )
+    write_project_file(
+        project_dir,
+        "sql/models/probe.sql",
+        'MODEL (description "Probe");\n\nSELECT @py.probe() AS probe\n',
+    )
+
+
 def freeze_macro_call_store_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Break the store key: every project and module state looks like the first one."""
 
