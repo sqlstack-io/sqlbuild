@@ -38,7 +38,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
 
 _SINK_ROW: str = r"sink\s+orders\.serving\s+"
 _SKIPPED_SINK: str = _SINK_ROW + r"SKIP\s+[\d.]+s\s+"
-_DELIVERED_SINK: str = _SINK_ROW + r"OK\s+[\d.]+s\s+rows=1  to files\.orders"
+_DELIVERED_SINK: str = _SINK_ROW + r"OK\s+[\d.]+s\s+rows=1  to \S+/delivered/orders/orders/"
 _STOPPED: str = "--fail-fast stopped the build"
 _SINK_DELIVERY: str = "sqlbuild.executor.loads.main._run_sink.run_sqlload_project"
 _DEGRADED: str = "integration output degraded"
@@ -341,7 +341,7 @@ def test_given_a_deferring_build_when_a_sink_is_selected_alone_then_it_never_rea
             },
             argv=("--select", "orders +sink:customers.serving"),
             expected_sinks={
-                "orders.serving": ("sink", "success", None, None, "files.orders", 1),
+                "orders.serving": ("sink", "success", None, None, "delivered/orders/orders/", 1),
                 "customers.serving": ("sink", "failed", None, "N014", "customers.serving", None),
             },
         ),
@@ -364,7 +364,7 @@ def test_given_model_sinks_when_building_json_then_each_sink_is_an_asset_with_it
             asset["status"],
             asset.get("skip_reason"),
             asset.get("error_code"),
-            asset.get("target"),
+            str(asset.get("target")).removeprefix(f"{tmp_path}/"),
             asset.get("rows_loaded"),
         )
         for asset in payload["assets"]
