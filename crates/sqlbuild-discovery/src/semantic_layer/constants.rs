@@ -11,10 +11,51 @@ pub const GRAINS: [&str; 7] = [
 /// The coarsest grain, kept apart so `GRAINS` reads finest first.
 pub const YEAR_GRAIN: &str = "year";
 /// Words an expression may use that name no metric.
-pub const SQL_WORDS: [&str; 18] = [
-    "and", "or", "not", "null", "is", "in", "case", "when", "then", "else", "end", "true", "false",
-    "as", "between", "like", "distinct", "interval",
+pub const SQL_WORDS: [&str; 41] = [
+    "and",
+    "or",
+    "not",
+    "null",
+    "is",
+    "in",
+    "case",
+    "when",
+    "then",
+    "else",
+    "end",
+    "true",
+    "false",
+    "as",
+    "between",
+    "like",
+    "ilike",
+    "similar",
+    "escape",
+    "distinct",
+    "from",
+    "interval",
+    "current_date",
+    "current_time",
+    "current_timestamp",
+    "over",
+    "partition",
+    "by",
+    "order",
+    "filter",
+    "where",
+    "exists",
+    "at",
+    "time",
+    "zone",
+    "asc",
+    "desc",
+    "nulls",
+    "first",
+    "last",
+    "to",
 ];
+/// The operator after which an expression names a type, not a metric.
+pub const CAST_OPERATOR: &str = "::";
 /// The word after which an expression names a type, not a metric.
 pub const CAST_WORD: &str = "as";
 /// The fewest parts a dimension path has when a grain ends it: an entity, a dimension and the grain.
@@ -30,3 +71,5 @@ pub const DIMENSION_HELP: &str = "name a dimension as <entity>__<dimension>, thr
 pub const TIME_SPINE_KEY: &str = "time_spine";
 pub const TIME_SPINE_MODEL_KEY: &str = "model";
 pub const TIME_SPINE_COLUMN_KEY: &str = "column";
+/// The header key that binds a model to a SCHEMA declaration, whose columns discovery does not read.
+pub const MODEL_SCHEMA_KEY: &str = "model_schema";

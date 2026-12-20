@@ -31,6 +31,12 @@ fn owns_entity(model: &LayerModel, name: &str) -> bool {
     model.semantics.model.entities.iter().any(own)
 }
 
+/// Whether `model` declares an entity called `name`, its own or a foreign one.
+fn declares_entity(model: &LayerModel, name: &str) -> bool {
+    let named = |entity: &SemanticEntity| entity.name == name;
+    model.semantics.model.entities.iter().any(named)
+}
+
 /// Whether `model` declares `dimension`, or reads its default time dimension from that column.
 fn declares_dimension(model: &LayerModel, dimension: &str) -> bool {
     let semantics = &model.semantics.model;
@@ -86,31 +92,9 @@ impl<'a> DimensionNames<'a> {
         reached
     }
 
-    /// Why `reference` reaches no dimension, and how to fix it.
-    pub(crate) fn unresolved(&self, reference: &str) -> Option<Unresolved> {
-        let mut parts: Vec<&str> = reference.split(PATH_SEPARATOR).collect();
-        if parts.first() == Some(&METRIC_TIME) {
-            return match parts.as_slice() {
-                [_] => None,
-                [_, grain] if is_grain(grain) => None,
-                _ => Some((
-                    format!("names '{reference}', which is no grain of metric_time"),
-                    Some(DIMENSION_HELP.to_owned()),
-                )),
-            };
-        }
-        if parts.len() >= GRAINED_PATH_PARTS && parts.last().is_some_and(|last| is_grain(last)) {
-            parts.pop();
-        }
-        let Some((dimension, entities)) = parts
-            .split_last()
-            .filter(|(_, entities)| !entities.is_empty())
-        else {
-            return Some((
-                format!("names dimension '{reference}' without the entity it is read through"),
-                Some(DIMENSION_HELP.to_owned()),
-            ));
-        };
+    /// Why the entity path `parts` of `reference`, ending in its dimension, reaches no dimension.
+    fn path_problem(&self, reference: &str, parts: &[&str]) -> Option<Unresolved> {
+        let (dimension, entities) = parts.split_last()?;
         let mut reached: Option<Vec<&'a LayerModel>> = None;
         for entity in entities {
             let next: Vec<&'a LayerModel> = self.reached(reached.as_deref(), entity);
@@ -137,5 +121,39 @@ impl<'a> DimensionNames<'a> {
                 Some(DIMENSION_HELP.to_owned()),
             )
         })
+    }
+
+    /// Why `reference` reaches no dimension or entity, and how to fix it.
+    pub(crate) fn unresolved(&self, reference: &str) -> Option<Unresolved> {
+        let parts: Vec<&str> = reference.split(PATH_SEPARATOR).collect();
+        if parts.first() == Some(&METRIC_TIME) {
+            return match parts.as_slice() {
+                [_] => None,
+                [_, grain] if is_grain(grain) => None,
+                _ => Some((
+                    format!("names '{reference}', which is no grain of metric_time"),
+                    Some(DIMENSION_HELP.to_owned()),
+                )),
+            };
+        }
+        if let [entity] = parts.as_slice() {
+            let declared: bool = self
+                .models
+                .iter()
+                .any(|model| declares_entity(model, entity));
+            return (!declared).then(|| {
+                (
+                    format!("names '{reference}', which is no entity and has no entity it is read through"),
+                    Some(DIMENSION_HELP.to_owned()),
+                )
+            });
+        }
+        let whole: Option<Unresolved> = self.path_problem(reference, &parts);
+        let grained: bool =
+            parts.len() >= GRAINED_PATH_PARTS && parts.last().is_some_and(|last| is_grain(last));
+        if whole.is_none() || !grained {
+            return whole;
+        }
+        self.path_problem(reference, &parts[..parts.len() - 1])
     }
 }

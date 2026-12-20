@@ -17,6 +17,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _ORDERS: str = "sql/models/fct_orders.sql"
 _TRADES: str = "sql/models/fct_trades.sql"
+_USERS: str = "sql/models/dim_users.sql"
 _METRICS: str = "semantic/metrics.toml"
 _VIEW: str = "semantic/views/finance.toml"
 _PROJECT: str = "sqlbuild_project.toml"
@@ -87,6 +88,46 @@ _TRADE_ROLES: str = (
                 "semantic.time_spine.granularity must be one of: second, minute, hour, day, "
                 "week, month, quarter, year"
             ),
+        ),
+        SemanticLayerTestCase(
+            description="a cast and an extracted grain in a derived metric compile",
+            model_file=_ORDERS,
+            replacement=(
+                'expr "total_revenue / order_count"',
+                'expr "total_revenue::double / nullif(order_count, 0) * extract(day from current_date)"',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="counting a number compiles",
+            model_file=_USERS,
+            replacement=(
+                "user_count (agg count, expr user_id)",
+                'user_count (agg count, expr "1")',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a view grouping by an entity compiles",
+            model_file=_VIEW,
+            replacement=(
+                '"dim_users__country", "metric_time"',
+                '"dim_users", "metric_time__month"',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a seed as the time spine compiles",
+            model_file=_PROJECT,
+            replacement=(
+                'model = "dim_dates", column = "date_day"',
+                'model = "raw_users", column = "user_id"',
+            ),
+            expected_exit_code=0,
+            expected_error="",
         ),
         SemanticLayerTestCase(
             description="a derived metric naming a metric no model declares",

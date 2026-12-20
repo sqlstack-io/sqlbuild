@@ -179,5 +179,8 @@ time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }
 
 - Changing only a model's `semantic` block doesn't change how the model builds, so it doesn't make
   the model rebuild.
-- Column names are checked only for models whose header declares `columns`. A dimension or
-  metric with an `expr` isn't checked beyond the metric names it reads.
+- Column names are checked only for models whose header declares `columns` and binds no
+  `model_schema`. A dimension or metric with an `expr` isn't checked beyond the metric names it
+  reads.
+- In a model header, a bare metric name means that model's own metric; name another model's as
+  `<model>.<metric>`. Metric, entity and dimension names are case-sensitive.

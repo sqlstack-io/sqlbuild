@@ -50,15 +50,18 @@ pub(crate) fn validate_discovered_project_inputs(
         let extra_paths: Vec<String> =
             native_field(&native_field(&inputs, "project_config")?, "extra_paths")?.extract()?;
         let files = semantic_declarations(&project_dir, &extra_paths)?;
-        let model_files: Vec<pyo3::Py<NativeModelFile>> =
-            native_field(&inputs, "model_files")?.extract()?;
-        reject_unknown_semantic_references(&project_dir, &model_files, &files)?;
-        Some(inventory)
+        Some((inventory, files))
     };
-    if let Some(inventory) = &inventory {
+    if let Some((inventory, _)) = &inventory {
         facts.orchestration = inventory.names();
     }
     validate_project_inputs(&facts).map_err(|failure| validation_error(py, failure))?;
+    if let Some((_, files)) = &inventory {
+        let model_files: Vec<pyo3::Py<NativeModelFile>> =
+            native_field(&inputs, "model_files")?.extract()?;
+        reject_unknown_semantic_references(&project_dir, (&model_files, files), &facts)?;
+    }
+    let inventory = inventory.map(|(inventory, _)| inventory);
     reject_unknown_targets(&inputs, inventory.as_ref())?;
     let Some(inventory) = inventory else {
         return Ok(());

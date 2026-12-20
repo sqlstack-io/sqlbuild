@@ -7,6 +7,7 @@ use crate::discovery::models::NativeModelFile;
 use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
+use sqlbuild_discovery::project_validation::models::ProjectFacts;
 use sqlbuild_discovery::semantic_files::main::semantic_files::semantic_files;
 use sqlbuild_discovery::semantic_files::models::{SemanticFailure, SemanticFiles};
 use sqlbuild_discovery::semantic_layer::main::check_semantic_layer::check_semantic_layer;
@@ -35,6 +36,18 @@ pub(crate) fn semantic_declarations(
         })
 }
 
+/// The name of every model, seed, source and Python node, any of which can be the time spine.
+fn resource_names(facts: &ProjectFacts) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    names.extend(facts.models.iter().map(|model| model.file.name.clone()));
+    names.extend(facts.seeds.iter().map(|seed| seed.file.name.clone()));
+    for file in &facts.sources {
+        names.extend(file.entries.iter().map(|source| source.name.clone()));
+    }
+    names.extend(facts.nodes.iter().map(|node| node.name.clone()));
+    names
+}
+
 /// Each model file Rust discovered, as the semantic layer reads it.
 fn model_sources(model_files: &[pyo3::Py<NativeModelFile>]) -> Vec<ModelSource> {
     model_files
@@ -55,22 +68,26 @@ fn model_sources(model_files: &[pyo3::Py<NativeModelFile>]) -> Vec<ModelSource> 
 /// Raise the first reference a model header or semantic file makes to something the project does not declare.
 pub(crate) fn reject_unknown_semantic_references(
     project_dir: &Bound<'_, PyAny>,
-    model_files: &[pyo3::Py<NativeModelFile>],
-    files: &SemanticFiles,
+    (model_files, files): (&[pyo3::Py<NativeModelFile>], &SemanticFiles),
+    facts: &ProjectFacts,
 ) -> PyResult<()> {
     let sources: Vec<ModelSource> = model_sources(model_files);
     let Some(models) = layer_models(&sources) else {
         return Ok(());
     };
     let root: PathBuf = project_dir.extract()?;
-    let text: String = std::fs::read_to_string(root.join(PROJECT_CONFIG_FILENAME))?;
+    let text: String = match std::fs::read_to_string(root.join(PROJECT_CONFIG_FILENAME)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
     let setting: Option<TimeSpineSetting> =
         time_spine_setting((PROJECT_CONFIG_FILENAME, &text), &sources);
     if models.is_empty() && files.metrics.is_empty() && files.views.is_empty() && setting.is_none()
     {
         return Ok(());
     }
-    let names: Vec<String> = sources.iter().map(|source| source.name.clone()).collect();
+    let names: Vec<String> = resource_names(facts);
     let models: &[LayerModel] = &models;
     check_semantic_layer(models, files, (setting.as_ref(), &names))
         .map_err(|failure| failure_error(project_dir.py(), failure))

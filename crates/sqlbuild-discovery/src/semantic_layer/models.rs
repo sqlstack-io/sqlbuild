@@ -15,6 +15,8 @@ pub struct LayerModel {
     /// The whole authored file, which errors find their position in.
     pub contents: Arc<str>,
     pub semantics: HeaderSemantics,
+    /// Whether the header binds a SCHEMA, whose columns the checks cannot see.
+    pub schema_bound: bool,
 }
 
 /// `[semantic] time_spine`: the model of one row per period and its period column.
