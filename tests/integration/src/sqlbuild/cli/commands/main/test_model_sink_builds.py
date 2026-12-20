@@ -110,6 +110,24 @@ _DEGRADED: str = "integration output degraded"
             ),
         ),
         SinkBuildTestCase(
+            description="a sink a selected job names whose model fails is refused with N014",
+            models={
+                "sql/models/orders.sql": SINK_BROKEN_ORDERS_SQL,
+                "orchestration/jobs/nightly_job.toml": (
+                    'name = "nightly_job"\ndescription = "Orders and their sink."\n'
+                    'select = "+sink:orders.serving"\n'
+                ),
+            },
+            setup_argv=(),
+            hidden_relations=(),
+            argv=("--select", "job:nightly_job"),
+            expected_exit_code=1,
+            expected_patterns=(
+                rf"{_SINK_ROW}FAIL",
+                r"\[N014\] sink orders\.serving was selected, but orders wasn't built \(failed",
+            ),
+        ),
+        SinkBuildTestCase(
             description="a sink glob selected with its upstream whose model fails is refused",
             models={"sql/models/orders.sql": SINK_BROKEN_ORDERS_SQL},
             setup_argv=(),
