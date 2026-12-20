@@ -8,7 +8,7 @@ use sqlbuild_python_base::compile_context::main::delta::capture::capture;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_front::render::models::InferredColumns;
+use sqlbuild_python_front::render::types::InferredColumns;
 
 use crate::analysis_session::main::session_outcome_analysis::session_outcome_analysis;
 use crate::compile_driver::_helpers::assembly::assembly_analysis::{
@@ -19,8 +19,7 @@ use crate::compile_driver::_helpers::stages::assembly::AssemblyRequest;
 /// The reference kind of a model reference.
 const MODEL_REFERENCE_KIND: &str = "ref";
 
-/// Each of `targets` whose model and upstream models are all rendered in `inputs`, with its
-/// inferred columns or why it has none; the compile's image records those models as the reads' inputs.
+/// The inferred columns, or why there are none, of each of `targets` rendered with its upstream.
 pub(crate) fn infer_targets<'py>(
     inputs: &Bound<'py, PyAny>,
     (inference_profile, rich_lineage): (&Bound<'py, PyAny>, bool),

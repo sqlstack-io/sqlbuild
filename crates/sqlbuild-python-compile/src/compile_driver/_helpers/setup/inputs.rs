@@ -20,6 +20,8 @@ use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
+use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
@@ -34,7 +36,7 @@ use sqlbuild_python_front::render::main::declarations::public_model_schema_index
 use sqlbuild_python_front::render::main::expansion::declared_column_catalog::declared_column_catalog;
 use sqlbuild_python_front::render::main::expansion::set_column_inference::set_column_inference;
 use sqlbuild_python_front::render::models::ColumnInference;
-use sqlbuild_python_front::render::models::InferredColumns;
+use sqlbuild_python_front::render::types::InferredColumns;
 use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 use sqlbuild_python_project::compiled_views::main::project::compile_inputs_view::compile_inputs_view;
 use sqlbuild_python_project::compiled_views::models::NativeModelInput;
@@ -73,66 +75,72 @@ struct ModelBuild<'py> {
 
 /// Render the held models in waves, given the models so far and the attached seeds, functions and sources.
 type HeldWaves<'a, 'py> = dyn Fn(
-        &mut ModelBuild<'py>,
+        ModelBuild<'py>,
         (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    ) -> PyResult<()>
+    ) -> PyResult<ModelBuild<'py>>
     + 'a;
 
-/// Render the held models in waves until none is held: infer what they wait for from the
-/// models rendered so far, then render them again; a wave that infers nothing new is the last.
+/// `models` with the held models rendered in waves until a wave infers nothing new.
 fn render_held_models<'py>(
-    models: &mut ModelBuild<'py>,
+    models: ModelBuild<'py>,
     macro_context: &Bound<'py, PyAny>,
     (adapter, rich_lineage): (&Bound<'py, PyAny>, bool),
     provisional: &dyn Fn(&ModelBuild<'py>) -> PyResult<Bound<'py, PyAny>>,
-) -> PyResult<()> {
-    let py: Python<'py> = macro_context.py();
+) -> PyResult<ModelBuild<'py>> {
+    let mut models: ModelBuild<'py> = models;
     let mut inferred: HashMap<String, InferredColumns> = HashMap::new();
-    let mut profile: Option<Bound<'py, PyAny>> = None;
-    loop {
-        let held: Vec<(String, String)> = held_column_targets(&models.native_project)?;
-        if held.is_empty() {
-            break;
-        }
-        let targets: Vec<String> = held.iter().map(|(_, target)| target.clone()).collect();
-        let profile: &Bound<'py, PyAny> = match &profile {
-            Some(profile) => profile,
-            None => profile.insert(adapter.call_method0("expression_inference_profile")?),
-        };
-        let found: HashMap<String, InferredColumns> =
-            infer_targets(&provisional(models)?, (profile, rich_lineage), &targets)?;
-        let known: usize = inferred.len();
-        inferred.extend(found);
-        let progressed: bool = inferred.len() > known;
-        if !progressed {
-            for (target, reason) in waiting_reasons(&held) {
-                inferred.entry(target).or_insert(Err(reason));
+    if !held_column_targets(&models.native_project)?.is_empty() {
+        let profile: Bound<'py, PyAny> =
+            Dialect::of(adapter)?.syntax_value("expression_inference_profile")?;
+        loop {
+            let held: Vec<(String, String)> = held_column_targets(&models.native_project)?;
+            if held.is_empty() {
+                break;
+            }
+            let targets: Vec<String> = held.iter().map(|(_, target)| target.clone()).collect();
+            let found: HashMap<String, InferredColumns> =
+                infer_targets(&provisional(&models)?, (&profile, rich_lineage), &targets)?;
+            let known: usize = inferred.len();
+            inferred.extend(found);
+            let progressed: bool = inferred.len() > known;
+            if !progressed {
+                for (target, reason) in waiting_reasons(&held) {
+                    inferred.entry(target).or_insert(Err(reason));
+                }
+            }
+            set_column_inference(
+                macro_context,
+                if progressed {
+                    ColumnInference::Holding(inferred.clone())
+                } else {
+                    ColumnInference::Settled(inferred.clone())
+                },
+            )?;
+            models = with_held_models(models)?;
+            if !progressed {
+                break;
             }
         }
-        set_column_inference(
-            macro_context,
-            if progressed {
-                ColumnInference::Holding(inferred.clone())
-            } else {
-                ColumnInference::Settled(inferred.clone())
-            },
-        )?;
-        let held: Vec<Bound<'py, NativeModelInput>> = attach_held_models(&models.native_project)?;
-        if !held.is_empty() {
-            let mut inputs: Vec<Bound<'py, PyAny>> =
-                models.inputs.try_iter()?.collect::<PyResult<_>>()?;
-            inputs.extend(held.into_iter().map(Bound::into_any));
-            models.inputs = PyTuple::new(py, inputs)?.into_any();
-        }
-        if !progressed {
-            break;
-        }
     }
-    set_column_inference(macro_context, ColumnInference::Settled(inferred))
+    set_column_inference(macro_context, ColumnInference::Settled(inferred))?;
+    Ok(models)
 }
 
-/// Why each target the held models wait for cannot be inferred once no wave makes progress:
-/// its own render waits too, naming the chain of waits, or a model upstream of it does.
+/// `models` with the models the last wave rendered appended to its inputs.
+fn with_held_models(models: ModelBuild<'_>) -> PyResult<ModelBuild<'_>> {
+    let held: Vec<Bound<'_, NativeModelInput>> = attach_held_models(&models.native_project)?;
+    if held.is_empty() {
+        return Ok(models);
+    }
+    let mut inputs: Vec<Bound<'_, PyAny>> = models.inputs.try_iter()?.collect::<PyResult<_>>()?;
+    inputs.extend(held.into_iter().map(Bound::into_any));
+    Ok(ModelBuild {
+        inputs: PyTuple::new(models.inputs.py(), inputs)?.into_any(),
+        ..models
+    })
+}
+
+/// Why each target the held models wait for cannot be inferred once no wave makes progress.
 fn waiting_reasons(held: &[(String, String)]) -> Vec<(String, String)> {
     let waits: HashMap<&str, &str> = held
         .iter()
@@ -235,7 +243,7 @@ pub(crate) fn compile_inputs<'py>(
         &target.macro_context,
         ColumnInference::Holding(HashMap::new()),
     )?;
-    let mut models: ModelBuild<'py> = model_build(
+    let models: ModelBuild<'py> = model_build(
         request,
         &discovered,
         (&model_context, &target.compile_cache_dir),
@@ -304,9 +312,9 @@ pub(crate) fn compile_inputs<'py>(
             ],
         )
     };
-    let waves = |models: &mut ModelBuild<'py>,
+    let waves = |models: ModelBuild<'py>,
                  resources: (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>)|
-     -> PyResult<()> {
+     -> PyResult<ModelBuild<'py>> {
         render_held_models(
             models,
             &target.macro_context,
@@ -322,11 +330,11 @@ pub(crate) fn compile_inputs<'py>(
             },
         )
     };
-    let attached: AttachedResources<'py> = attached_resources(
+    let (attached, models): (AttachedResources<'py>, ModelBuild<'py>) = attached_resources(
         request,
         &adapter_context,
         (&discovered, &declaration_scope),
-        (&mut models, &waves),
+        (models, &waves),
     )?;
     let resources = (&attached.seeds, &attached.functions, &attached.sources);
     compile_inputs_view(
@@ -479,8 +487,8 @@ fn attached_resources<'py>(
     request: &InputsRequest,
     adapter_context: &Bound<'py, PyAny>,
     (discovered, declaration_scope): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (models, waves): (&mut ModelBuild<'py>, &HeldWaves<'_, 'py>),
-) -> PyResult<AttachedResources<'py>> {
+    (models, waves): (ModelBuild<'py>, &HeldWaves<'_, 'py>),
+) -> PyResult<(AttachedResources<'py>, ModelBuild<'py>)> {
     let py: Python<'py> = discovered.py();
     let context: &Bound<'py, PyAny> = &models.context.clone();
     let settings: Bound<'py, PyAny> = native_field(context, "effective_settings")?;
@@ -518,7 +526,7 @@ fn attached_resources<'py>(
     )?
     .into_any();
     let sources: Bound<'py, PyAny> = resources.get_item(2)?;
-    waves(
+    let models: ModelBuild<'py> = waves(
         models,
         (&resources.get_item(0)?, &resources.get_item(1)?, &sources),
     )?;
@@ -542,12 +550,15 @@ fn attached_resources<'py>(
         ),
     )?
     .into_any();
-    Ok(AttachedResources {
-        seeds: resources.get_item(0)?,
-        functions: resources.get_item(1)?,
-        sources,
-        checks,
-    })
+    Ok((
+        AttachedResources {
+            seeds: resources.get_item(0)?,
+            functions: resources.get_item(1)?,
+            sources,
+            checks,
+        },
+        models,
+    ))
 }
 
 /// The resolved connection when given, otherwise the configured one for the target.

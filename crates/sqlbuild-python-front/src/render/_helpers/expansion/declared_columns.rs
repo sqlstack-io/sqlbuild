@@ -14,7 +14,6 @@ use sqlbuild_python_base::compile_context::constants::MODEL_READ_KIND;
 use sqlbuild_python_base::compile_context::main::delta::capture::capture;
 use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
-use sqlbuild_python_base::compile_context::main::pending::set_pending_columns::set_pending_columns;
 use sqlbuild_python_base::compile_context::models::DeltaInjection;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -25,9 +24,9 @@ use sqlbuild_render::macro_calls::models::MacroCallEvent;
 use crate::discovery::models::NativeModelFile;
 use crate::render::main::declarations::public_model_schema_index::public_model_schema_index;
 use crate::render::models::{
-    ColumnInference, ColumnsRefusal, DeclaredColumnCatalog, InferredColumns, NativeMacroExpansion,
+    ColumnInference, ColumnsRefusal, DeclaredColumnCatalog, NativeMacroExpansion,
 };
-use crate::render::types::DeclaredColumn;
+use crate::render::types::{DeclaredColumn, InferredColumns};
 
 /// The macro context field holding the project's `DeclaredColumnCatalog`, or `None`.
 pub(crate) const COLUMN_CATALOG_FIELD: &str = "_column_catalog";
@@ -156,7 +155,11 @@ fn model_columns(
     };
     Ok(match (declared, inferred) {
         (declared, None) if !settled => {
-            set_pending_columns(MODEL_READ_KIND, name);
+            catalog
+                .pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get_or_insert_with(|| name.to_owned());
             declared.and_then(|_| {
                 Err(refusal(
                     format!("model '{name}' has no inferred columns yet"),
@@ -333,7 +336,7 @@ fn unknown(kind: &str, name: &str) -> ColumnsRefusal {
 
 fn undeclared(kind: &str, name: &str, selector: &str) -> ColumnsRefusal {
     ColumnsRefusal {
-        inferable: kind == "model",
+        inferable: kind == MODEL_READ_KIND,
         ..refusal(
             format!("{kind} '{name}' declares no columns"),
             &format!(
@@ -351,6 +354,7 @@ pub(crate) fn catalog(discovered: Py<NativeRecord>) -> DeclaredColumnCatalog {
         models: OnceCell::new(),
         schemas: OnceCell::new(),
         inference: std::sync::Mutex::new(ColumnInference::Off),
+        pending: std::sync::Mutex::new(None),
     }
 }
 

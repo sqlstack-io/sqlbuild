@@ -6,3 +6,4 @@ pub mod register_macro_expansion;
 pub mod register_macro_expansion_result;
 pub mod register_macro_modules;
 pub mod set_column_inference;
+pub mod take_pending_columns;

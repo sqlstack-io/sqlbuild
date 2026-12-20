@@ -1288,6 +1288,11 @@ def measure_compiled_test_sql_bytes(project_dir: Path) -> int:
     return sum(path.stat().st_size for path in compiled_tests_dir.rglob("*.sql"))
 
 
+# Each chain level's select list over the level before it, with and without a macro reading its
+# inferred columns.
+_CHAIN_SELECTS: dict[bool, str] = {False: "order_id, amount", True: "@py.cast_all('{previous}')"}
+
+
 def write_inferred_columns_chain_project(
     *, project_dir: Path, filler_count: int, depth: int, readers: bool
 ) -> None:
@@ -1329,7 +1334,7 @@ def write_inferred_columns_chain_project(
         'SELECT order_id, amount\nFROM __source("raw_orders")\n',
     )
     for level in range(1, depth + 1):
-        select: str = f"@py.cast_all('chain_{level - 1}')" if readers else "order_id, amount"
+        select: str = _CHAIN_SELECTS[readers].format(previous=f"chain_{level - 1}")
         write_project_file(
             project_dir,
             f"sql/models/chain_{level}.sql",

@@ -39,6 +39,7 @@ use crate::render::main::calls::span_row::span_row;
 use crate::render::main::calls::span_tuple::span_tuple;
 use crate::render::main::declarations::constant_declaration_sql::constant_declaration_sql;
 use crate::render::types::DeclaredColumn;
+use crate::render::types::InferredColumns;
 use crate::render::types::MacroScopes;
 use crate::render::types::SpanRow;
 use crate::render::types::StateTuple;
@@ -983,10 +984,9 @@ pub struct DeclaredColumnCatalog {
     pub(crate) schemas: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
     /// Which models' inferred columns reads may wait for, and those already inferred.
     pub(crate) inference: std::sync::Mutex<ColumnInference>,
+    /// The model whose inferred columns the current render waits for; the first read wins.
+    pub(crate) pending: std::sync::Mutex<Option<String>>,
 }
-
-/// A model's inferred `(name, type)` columns, or why the compile could not infer them.
-pub type InferredColumns = Result<Vec<DeclaredColumn>, String>;
 
 /// Whether `ctx.columns(ref=...)` falls back to a model's inferred columns.
 #[derive(Debug, Default)]

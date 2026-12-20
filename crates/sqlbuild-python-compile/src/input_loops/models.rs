@@ -100,7 +100,6 @@ use sqlbuild_discovery::model_files::models::HeaderFacts;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::boundary::main::compiler_error::compiler_error;
 use sqlbuild_python_base::cache::models::NativeParseStore;
-use sqlbuild_python_base::compile_context::main::pending::take_pending_columns::take_pending_columns;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_front::discovery::models::ModelFileTexts;
@@ -110,6 +109,7 @@ use sqlbuild_python_front::model_config::models::ContractClasses;
 use sqlbuild_python_front::model_config::models::NativeModelValidator;
 use sqlbuild_python_front::render::main::calls::span_row::span_row;
 use sqlbuild_python_front::render::main::declarations::expand_declarations::expand_declarations;
+use sqlbuild_python_front::render::main::expansion::take_pending_columns::take_pending_columns;
 use sqlbuild_python_front::render::models::ConstantRendering;
 use sqlbuild_python_front::render::models::DeclarationExpansion;
 use sqlbuild_python_front::render::models::DeclarationExpansionClasses;
@@ -351,10 +351,10 @@ impl NativeModelLoop {
                     visibility: &visibility,
                 };
                 gaps.expect_record(project.borrow().inputs().len());
-                let _ = take_pending_columns();
+                take_pending_columns(classes.macros.macro_context())?;
                 let finished: PyResult<FinishedModel<'py>> =
                     self.finish(py, &context, model, &mut gaps);
-                if let Some((_, target)) = take_pending_columns() {
+                if let Some(target) = take_pending_columns(classes.macros.macro_context())? {
                     self.hold(py, (&row, target), cache_dir.as_ref());
                     continue;
                 }
