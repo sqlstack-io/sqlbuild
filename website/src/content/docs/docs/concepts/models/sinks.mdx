@@ -185,7 +185,9 @@ limits:
 - A sink can't write the build's own DuckDB file, through any connection, where it could replace
   the models' tables, or a file the build's connection attaches. The delivery fails, naming the
   connection and the file; point the sink at another file.
-- Two sinks never write one table, even through two connections naming the same file.
+- Two sinks never write one table, even through two connections naming the same file. A
+  relative path is resolved from the project directory first; a `database` set through a template
+  is compared as written.
 
 Sinks into MotherDuck connections aren't supported yet: compile refuses them by name.
 

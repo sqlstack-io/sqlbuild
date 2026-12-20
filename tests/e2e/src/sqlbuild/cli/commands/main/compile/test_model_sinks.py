@@ -502,7 +502,7 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
             description="two DuckDB connections naming one file, written two ways, are one destination",
             repo_files=model_sink_files(
                 _PROJECT
-                + _TWO_DUCKDB_FILES.format(copy="./archive.duckdb")
+                + _TWO_DUCKDB_FILES.format(copy="./data/../archive.duckdb")
                 + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
                 + _SERVING_OFF_ON_CI
                 + _SERVING_PROD.replace("serving", "mirror")
@@ -524,6 +524,22 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
                 _PROJECT
                 + _TWO_DUCKDB_FILES.format(copy="copy.duckdb")
                 + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_PROD.replace("serving", "mirror")
+                .replace("clickhouse_prod", "archive_copy")
+                .replace("default", "main")
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a DuckDB file named like a ClickHouse connection isn't its destination",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _TWO_DUCKDB_FILES.format(copy="clickhouse_prod")
+                + _SERVING_PROD.replace("default", "main")
                 + _SERVING_OFF_ON_CI
                 + _SERVING_PROD.replace("serving", "mirror")
                 .replace("clickhouse_prod", "archive_copy")

@@ -65,9 +65,9 @@ class _RecordingAdapter:
             expected_sink_cursors=0,
             expected_description=None,
             expected_error_fragment=(
-                "the DuckDB file the build writes, where a sink could replace the build's own tables"
+                "connection 'serving' names {root}/shop.duckdb, the DuckDB file the build writes, "
+                "where a sink could replace the build's own tables"
             ),
-            expected_named_file=_BUILD_FILE,
         ),
         SinkDestinationSessionsTestCase(
             description="another file gets its own connection, closed after delivery",
@@ -119,8 +119,10 @@ class _RecordingAdapter:
             expected_sink_closes=0,
             expected_sink_cursors=0,
             expected_description=None,
-            expected_error_fragment="a DuckDB file the build's connection already attaches",
-            expected_named_file="archive.duckdb",
+            expected_error_fragment=(
+                "connection 'serving' names {root}/archive.duckdb, a DuckDB file the build's "
+                "connection already attaches"
+            ),
         ),
         SinkDestinationSessionsTestCase(
             description="a file a MotherDuck build attaches is refused too",
@@ -133,8 +135,10 @@ class _RecordingAdapter:
             expected_sink_closes=0,
             expected_sink_cursors=0,
             expected_description=None,
-            expected_error_fragment="a DuckDB file the build's connection already attaches",
-            expected_named_file="archive.duckdb",
+            expected_error_fragment=(
+                "connection 'serving' names {root}/archive.duckdb, a DuckDB file the build's "
+                "connection already attaches"
+            ),
         ),
     ],
     ids=lambda case: case.description,
@@ -189,8 +193,5 @@ def test_given_a_duckdb_sink_destination_when_opening_its_session_then_the_right
     )
     assert description == test_case.expected_description
     assert (error is None) == (test_case.expected_error_fragment == ""), error
-    assert test_case.expected_error_fragment in str(error or ""), error
+    assert test_case.expected_error_fragment.format(root=tmp_path) in str(error or ""), error
     assert _TOKEN not in str(error) and _URL_TOKEN not in str(error)
-    if test_case.expected_named_file is not None:
-        named: str = str(tmp_path / "." / test_case.expected_named_file)
-        assert f"connection 'serving' names {named}, " in str(error), error

@@ -23,7 +23,6 @@ class SinkDestinationSessionsTestCase:
     expected_sink_cursors: int
     # What the sessions' description says, or None when the block never runs.
     expected_description: str | None
-    # A fragment of the error the block ends with; empty when it ends without one.
+    # A fragment of the error the block ends with, with {root} for the test's folder; empty when it
+    # ends without one.
     expected_error_fragment: str
-    # The file a refusal names, relative to the project, or None when the block isn't refused.
-    expected_named_file: str | None = None
