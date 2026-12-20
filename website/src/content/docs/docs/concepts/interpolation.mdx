@@ -18,11 +18,12 @@ SQLBuild separates dynamic content into two non-overlapping layers:
 | `@@name` | Executable SQL | Compile time — project variable |
 | `@@ENV:NAME` | Executable SQL | Compile time — environment variable |
 | `@@CTX:name` | SQL hooks only | Compile time — destination relation, target, run ID |
+| `@@CTX:key` | Semantic file filters | Query time — the caller's value, bound as a typed literal |
 | `@@@name` | Model SQL | Runtime — custom materialization placeholder |
 | `@name` / `@'name'` | Named SQL hooks & generic audits | Compile time — raw / SQL-literal parameter |
 | `${ENV:...}`, `${CTX:...}`, `${coalesce(...)}` | TOML/YAML config values | Config compilation |
 
-`@@CTX:` is SQL-hook-only so model SQL stays independent of its destination identity. Python hooks
+In SQL, `@@CTX:` is hook-only so model SQL stays independent of its destination identity. Python hooks
 read the same fields on `ctx.destination` ([`HookContext`](/docs/concepts/models/hooks/python#hook-context)).
 
 Visibility of `@enum`, `@const`, and macros follows directory scope rules; see

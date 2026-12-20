@@ -18,10 +18,10 @@ use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
     CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
-    EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, PAUSE_DYNAMIC_KEY,
-    PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, PRESERVE_VALUE, RETENTION_MATERIALIZATIONS,
-    RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS,
-    WAREHOUSE_GROUP_KEYS,
+    EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, MODEL_SINKS_KEY,
+    PAUSE_DYNAMIC_KEY, PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, PRESERVE_VALUE,
+    RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SINK_ENABLED_KEY, TARGET_KEYS,
+    TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS, WAREHOUSE_GROUP_KEYS,
 };
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
@@ -72,6 +72,65 @@ pub(crate) fn load_connections(
                 label: &label,
             },
         )?;
+        loaded.push((
+            name.to_owned(),
+            Built::Value(ConfigValue::Map(entries.to_vec())),
+        ));
+    }
+    Ok(Built::Dict(loaded))
+}
+
+/// A target's `[targets.<target>.sinks]` at `label`: each model sink's SQLLoad target keys, or `enabled = false` alone.
+pub(crate) fn load_model_sinks(
+    payload: Option<&ConfigValue>,
+    (file, label): (ConfigFile, &str),
+) -> Loaded<Built> {
+    let mapping = coerce_mapping(payload, Place { file, label })?;
+    let mut loaded: Vec<(String, Built)> = Vec::new();
+    for (key, value) in mapping {
+        let name = key_name(key);
+        if !is_ascii_identifier(name) {
+            return Err(ConfigFailure::at(
+                file,
+                format!(
+                    "{label} names {name:?}; a sink name is a letter or underscore followed by \
+                     letters, digits or underscores"
+                ),
+            ));
+        }
+        let label = format!("{label}.{name}");
+        let entries = coerce_mapping(
+            Some(value),
+            Place {
+                file,
+                label: &label,
+            },
+        )?;
+        match get(entries, SINK_ENABLED_KEY) {
+            None | Some(ConfigValue::Bool(true)) => {}
+            Some(ConfigValue::Bool(false)) => {
+                if let Some((other, _)) = entries
+                    .iter()
+                    .find(|(other, _)| key_name(other) != SINK_ENABLED_KEY)
+                {
+                    return Err(ConfigFailure::at(
+                        file,
+                        format!(
+                            "{label} sets enabled = false and {}; a sink switched off on a \
+                             target takes no other key, so drop {} or enabled = false",
+                            key_name(other),
+                            key_name(other)
+                        ),
+                    ));
+                }
+            }
+            Some(_) => {
+                return Err(ConfigFailure::at(
+                    file,
+                    format!("{label}.{SINK_ENABLED_KEY} must be true or false"),
+                ));
+            }
+        }
         loaded.push((
             name.to_owned(),
             Built::Value(ConfigValue::Map(entries.to_vec())),
@@ -503,6 +562,13 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
             load_connections(
                 get(mapping, "connections"),
                 (target.file, &format!("{label}.connections")),
+            )?,
+        ),
+        (
+            MODEL_SINKS_KEY,
+            load_model_sinks(
+                get(mapping, MODEL_SINKS_KEY),
+                (target.file, &format!("{label}.{MODEL_SINKS_KEY}")),
             )?,
         ),
     ];

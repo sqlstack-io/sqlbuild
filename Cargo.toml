@@ -135,7 +135,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 pyo3 = { version = "0.29", features = ["abi3-py312"] }
 rpassword = "7.5.4"
 rcgen = "0.14"
-polyglot-sql = { git = "https://github.com/sqlstack-io/polyglot.git", rev = "8767d688c5b504ad609645e27ab77a260d91c5a1", default-features = false, features = [
+polyglot-sql = { git = "https://github.com/sqlstack-io/polyglot.git", rev = "b69c6c41f64018d938c79cce14859571c853fcaf", default-features = false, features = [
     "ast-tools",
     "builder",
     "all-dialects",

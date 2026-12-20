@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::errors::ConfigError;
+use crate::model_sinks::models::SinkTarget;
 
 /// Project-wide facts every model's validation reads.
 #[derive(Clone, Debug)]
@@ -27,6 +28,8 @@ pub struct ProjectValidationFacts {
     pub same_column_name: fn(Option<&str>, &str, &str) -> bool,
     /// Each target with the warehouse names it defines, none for some; a model's `warehouse` must be one of each.
     pub warehouse_names: BTreeMap<String, BTreeSet<String>>,
+    /// Every configured target with the model sinks it configures; a model's sinks must each be configured or switched off on the targets it delivers on.
+    pub sink_targets: BTreeMap<String, SinkTarget>,
 }
 
 /// One extracted SQL reference: its `SqlReferenceKind` value and name.

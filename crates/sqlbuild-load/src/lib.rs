@@ -5,6 +5,7 @@
 pub mod connection_keys;
 pub mod literal_settings;
 pub mod loads;
+pub mod model_sinks;
 pub mod session_options;
 pub mod source_connections;
 pub mod warehouses;
