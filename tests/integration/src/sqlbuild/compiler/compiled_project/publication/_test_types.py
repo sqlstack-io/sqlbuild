@@ -1096,6 +1096,15 @@ class PlanPreviewTestCase:
 
 
 @dataclass(frozen=True)
+class SinkPlanPreviewTestCase:
+    description: str
+    # The node keys the location plans, as the server freezes them.
+    selection: list[str]
+    # Each planned sink as (name, action).
+    expected_sinks: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
 class HeldPlanTestCase:
     description: str
     settings: tuple[dict[str, object], ...]

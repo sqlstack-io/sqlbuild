@@ -16,7 +16,9 @@ use crate::native_commands::_helpers::location::execution::{
     plan_error, plan_failure, without_diffs,
 };
 use crate::native_commands::_helpers::location::plan_document::plan_document;
-use crate::native_commands::constants::{AUDIT_KIND, CHANGED_SETTING, LOAD_KIND};
+use crate::native_commands::constants::{
+    AUDIT_KIND, CHANGED_SETTING, LOAD_KIND, MODEL_KIND, SINK_KIND,
+};
 use crate::native_commands::constants::{PLAN_COMMAND, PLAN_NOT_PRODUCED};
 use crate::native_commands::models::{LocationPlanRequest, LocationRuntimeRequest, LocationServe};
 use crate::native_commands::types::LocationPlan;
@@ -71,23 +73,30 @@ pub(crate) fn given_and_changes(
     (all, plans_changes(settings, jobs))
 }
 
-/// The node names of a frozen selection, each selected as `--select <name>` would, then `job:<name>` for each pinned job.
+/// The node names of a frozen selection, each selected as `--select <name>` would, less each sink whose model it also holds, which the model's name selects back, then `job:<name>` for each pinned job.
 pub(crate) fn selected_names(
     selection: &BTreeSet<String>,
     jobs: &BTreeMap<String, PinnedJob>,
 ) -> Result<Vec<String>, String> {
+    let covered = |key: &&String| match key.split_once(':') {
+        Some((SINK_KIND, name)) => name
+            .split_once('.')
+            .is_some_and(|(model, _)| selection.contains(&format!("{MODEL_KIND}:{model}"))),
+        _ => false,
+    };
     let mut names: Vec<String> = selection
         .iter()
+        .filter(|key| !covered(key))
         .map(|key| selected_name(key))
         .collect::<Result<_, _>>()?;
     names.extend(jobs.keys().map(|job| format!("job:{job}")));
     Ok(names)
 }
 
-/// The name of one frozen node key, such as `model:orders`; a load keeps its key, since its bare name selects nothing, and an audit is `audit:` and its name, without the target an attached audit's key adds.
+/// The name of one frozen node key, such as `model:orders`; a load or sink keeps its key, since its bare name selects nothing, and an audit is `audit:` and its name, without the target an attached audit's key adds.
 fn selected_name(key: &str) -> Result<String, String> {
     match key.split_once(':') {
-        Some((LOAD_KIND, _)) => Ok(key.to_owned()),
+        Some((LOAD_KIND | SINK_KIND, _)) => Ok(key.to_owned()),
         Some((AUDIT_KIND, name)) => Ok(format!(
             "{AUDIT_KIND}:{}",
             name.split(':').next().unwrap_or(name)

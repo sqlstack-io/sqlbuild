@@ -776,6 +776,21 @@ fn given_a_frozen_selection_when_naming_it_for_a_plan_then_each_key_selects_what
             selection: &["audit:unique_order_id:model:orders:order_id"],
             expected_names: &["audit:unique_order_id"],
         },
+        SelectedNamesTestCase {
+            description: "a sink without its model keeps its key",
+            selection: &["sink:orders.serving"],
+            expected_names: &["sink:orders.serving"],
+        },
+        SelectedNamesTestCase {
+            description: "a sink comes back through its model's name, not as a named sink",
+            selection: &["model:orders", "sink:orders.serving"],
+            expected_names: &["orders"],
+        },
+        SelectedNamesTestCase {
+            description: "a model whose name starts another model's leaves that model's sink named",
+            selection: &["model:orders", "sink:orders_daily.serving"],
+            expected_names: &["orders", "sink:orders_daily.serving"],
+        },
     ];
     for test_case in test_cases {
         let selection = test_case
