@@ -746,6 +746,7 @@ jobs:
         working-directory: ui
         run: |
           npm ci --ignore-scripts
+          npx svelte-kit sync
           export DGN_BIN="$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)/debug/dgn"
           test -f packages/dagnet-ui/smoke.test.ts
           npx vitest run --config packages/dagnet-ui/vitest.config.ts

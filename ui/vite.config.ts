@@ -36,7 +36,17 @@ export default defineConfig(({ mode }) => {
 		assetsInclude: ['**/*.wasm'],
 		// Kept in one file, a page that uses only some of the shared layers, such as a modal, doesn't split them into
 		// another file every page then loads. Only these modules: a wider match pulls what they reach onto every page.
-		build: { rollupOptions: { output: { manualChunks: (id: string) => (BITS_CORE.test(id) ? 'bits-ui' : undefined) } } },
+		build: {
+			rollupOptions: {
+				output: {
+					manualChunks(id: string) {
+						if (BITS_CORE.test(id)) return 'bits-ui';
+						// Graph and list controls share these arrows. Load them together instead of preloading each direction.
+						if (id.includes('/@lucide/svelte/dist/icons/chevron')) return 'chevrons';
+					}
+				}
+			}
+		},
 		test: { include: ['src/**/*.test.ts', 'packages/*/src/**/*.test.ts'], environment: 'node' },
 		server: target
 			? {

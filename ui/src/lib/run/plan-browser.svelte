@@ -299,15 +299,15 @@
 <div class="plan-browser">
 	<nav class="index" aria-label="Plan sections">
 		{#if runGroups.length}
-			<div class="heading" data-testid="index-will-run"><span>Will run</span><b>{willRunCount(totals.run, cantRun).toLocaleString()}</b></div>
+			<div class="heading" data-testid="index-will-run">Will run<b>{willRunCount(totals.run, cantRun).toLocaleString()}</b></div>
 			{#each runGroups as g (g.key)}{@render entry(g)}{/each}
 		{/if}
 		{#if wontGroups.length}
-			<div class="heading wont" data-testid="index-wont-run"><span>Won’t run</span><b>{totals.wont.toLocaleString()}</b></div>
+			<div class="heading wont" data-testid="index-wont-run">Won’t run<b>{totals.wont.toLocaleString()}</b></div>
 			{#each wontGroups as g (g.key)}{@render entry(g)}{/each}
 		{/if}
 		{#if cantRun.length}
-			<div class="heading cant" data-testid="index-cant-run"><span>Can’t run</span><b>{cantCount}</b></div>
+			<div class="heading cant" data-testid="index-cant-run">Can’t run<b>{cantCount}</b></div>
 			<!-- raw-button: a table-of-contents entry with its count, highlighted while its section is shown -->
 			<button class="entry" class:selected={cantRunShown} aria-current={cantRunShown ? 'true' : undefined} data-section={CANT_RUN} onclick={() => onselect(CANT_RUN)}>
 				<span class="title">Missing secret</span>
