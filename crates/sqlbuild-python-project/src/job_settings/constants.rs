@@ -16,6 +16,8 @@ pub const AUDIT_NODE_KIND: &str = "audit";
 pub const AUDIT_SELECTOR: &str = "audit:";
 /// A load's published kind; a frozen run selects it back by its key, since its bare name selects nothing.
 pub const LOAD_NODE_KIND: &str = "load";
+/// A model sink's published key prefix; a frozen run selects a sink back by its key, since its bare name selects nothing.
+pub const SINK_KEY_PREFIX: &str = "sink:";
 /// The job setting, `[settings]` key and target key that turns building functions on or off.
 pub const BUILD_FUNCTIONS_SETTING: &str = "build_functions";
 /// Why a janitor job cannot be selected: it cleans up its whole target instead of building nodes.
