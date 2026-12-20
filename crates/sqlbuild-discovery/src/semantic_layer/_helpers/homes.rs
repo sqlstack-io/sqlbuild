@@ -21,14 +21,14 @@ fn union(parts: impl IntoIterator<Item = Option<Vec<String>>>) -> Option<Vec<Str
 impl MetricNames<'_> {
     /// The models whose rows `reference` aggregates, read in the header of `scope` or in a semantic file when `None`; `None` when they can't be told, such as for a semantic file metric with its own `agg`.
     pub(crate) fn homes(&self, reference: &str, scope: Option<&str>) -> Option<Vec<String>> {
-        self.homes_within(reference, scope, &mut Vec::new())
+        self.homes_within(reference, scope, &[])
     }
 
     fn homes_within(
         &self,
         reference: &str,
         scope: Option<&str>,
-        expanding: &mut Vec<String>,
+        expanding: &[String],
     ) -> Option<Vec<String>> {
         if expanding.len() > MAX_METRIC_DEPTH {
             return None;
@@ -52,13 +52,13 @@ impl MetricNames<'_> {
             if entry.agg.is_some() {
                 return None;
             }
-            let mut names: Vec<String> = entry
+            let names: Vec<String> = entry
                 .metric
                 .iter()
                 .cloned()
                 .chain(entry.expr.iter().flat_map(|expr| read_names(expr)))
                 .collect();
-            return self.expand(reference.to_owned(), &mut names, None, expanding);
+            return self.expand(reference.to_owned(), names, None, expanding);
         }
         let mut owners = self
             .models
@@ -75,37 +75,37 @@ impl MetricNames<'_> {
         &self,
         model: &LayerModel,
         name: &str,
-        expanding: &mut Vec<String>,
+        expanding: &[String],
     ) -> Option<Vec<String>> {
-        let mut names: Vec<String> = match &declared(model, name)?.kind {
+        let names: Vec<String> = match &declared(model, name)?.kind {
             MetricKind::Aggregation { .. } => return Some(vec![model.name.clone()]),
             MetricKind::Derived { expr } => read_names(expr),
             MetricKind::Offset { metric, .. } => vec![metric.clone()],
         };
         let key: String = format!("{}.{name}", model.name);
-        self.expand(key, &mut names, Some(&model.name), expanding)
+        self.expand(key, names, Some(&model.name), expanding)
     }
 
     /// The union of the models of each of `names`, read for the metric `key`; `None` when `key` is already being expanded, as in a metric that reads itself.
     fn expand(
         &self,
         key: String,
-        names: &mut Vec<String>,
+        mut names: Vec<String>,
         scope: Option<&str>,
-        expanding: &mut Vec<String>,
+        expanding: &[String],
     ) -> Option<Vec<String>> {
         if expanding.contains(&key) {
             return None;
         }
         names.sort();
         names.dedup();
-        expanding.push(key);
-        let parts: Vec<Option<Vec<String>>> = names
-            .iter()
-            .map(|name| self.homes_within(name, scope, expanding))
-            .collect();
-        expanding.pop();
-        union(parts)
+        let inner: Vec<String> = expanding.iter().cloned().chain([key]).collect();
+        union(
+            names
+                .iter()
+                .map(|name| self.homes_within(name, scope, &inner))
+                .collect::<Vec<_>>(),
+        )
     }
 }
 

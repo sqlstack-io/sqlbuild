@@ -9,18 +9,27 @@ use crate::semantic_layer::_helpers::problems::{failure, metric_dimensions};
 use crate::semantic_layer::constants::PATH_SEPARATOR;
 use crate::semantic_layer::types::Site;
 
+/// The dimension path `name` reads, such as `dim_users__props` for `dim_users__props.tier`, or `None` for a word with no `__`.
+fn dimension_path(name: &str) -> Option<String> {
+    let at: usize = name.find(PATH_SEPARATOR)?;
+    let path: &str = match name[at..].find('.') {
+        Some(dot) => &name[..at + dot],
+        None => name,
+    };
+    Some(path.to_owned())
+}
+
 /// Why a dimension path such as `dim_users__country` that `condition` reads names no dimension, or one `homes` can't join to; other words may be SQL and are left to the warehouse.
 fn condition_problem(
     condition: &str,
     dimensions: &DimensionNames<'_>,
     homes: Option<&[String]>,
 ) -> Option<Unresolved> {
-    let paths = filter_names(condition).into_iter().filter_map(|name| {
-        let at: usize = name.find(PATH_SEPARATOR)?;
-        let field: Option<usize> = name[at..].find('.').map(|dot| at + dot);
-        Some(field.map_or(name.clone(), |dot| name[..dot].to_owned()))
-    });
-    paths.collect::<Vec<_>>().iter().find_map(|name| {
+    let paths: Vec<String> = filter_names(condition)
+        .iter()
+        .filter_map(|name| dimension_path(name))
+        .collect();
+    paths.iter().find_map(|name| {
         dimensions
             .unresolved(name)
             .or_else(|| homes.and_then(|homes| dimensions.reach_problem(name, homes)))
