@@ -8,7 +8,9 @@ use crate::api::models::ServiceKeyPrefix;
 use dagnet_auth::access::types::AccessAction;
 use dagnet_store::store::models::ControlStore;
 
-pub fn access_routes<A: AccessAction>(key_prefix: &'static str) -> Router<ControlStore> {
+pub fn access_routes<A: AccessAction + Send + Sync>(
+    key_prefix: &'static str,
+) -> Router<ControlStore> {
     Router::new()
         .route(
             "/api/control/preferences/{key}",
