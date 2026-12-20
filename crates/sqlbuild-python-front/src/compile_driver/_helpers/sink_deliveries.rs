@@ -24,10 +24,47 @@ use crate::compile_driver::main::configured_target_sinks::configured_target_sink
 use crate::compile_driver::models::{ProjectConfiguration, TargetSink};
 use crate::discovery::models::{ModelFileTexts, NativeModelFile};
 
+/// Visit each sink `plan` delivers on `target` that the target configures, with the project's configuration, its effective vars, what `prepare` gives, and the sink's declaration, keys and node name; `prepare` runs once, only when a sink delivers.
+pub(crate) fn each_planned_sink<'py, T>(
+    (discovered, project, plan): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    target: &str,
+    prepare: impl FnOnce() -> PyResult<T>,
+    mut visit: impl FnMut(
+        (&ProjectConfiguration<'_, 'py>, &Bound<'py, PyDict>, &T),
+        (ModelSinkDeclaration, &toml::Table, String),
+    ) -> PyResult<()>,
+) -> PyResult<()> {
+    let planned: HashMap<(String, String), String> = delivering_sinks(plan)?;
+    if planned.is_empty() {
+        return Ok(());
+    }
+    let (project_dir, project_config, local_config) = (
+        native_field(discovered, "project_dir")?,
+        native_field(discovered, "project_config")?,
+        native_field(discovered, "local_config")?,
+    );
+    let config = ProjectConfiguration {
+        project_dir: &project_dir,
+        project_config: &project_config,
+        local_config: &local_config,
+    };
+    let keys: BTreeMap<String, toml::Table> = target_sink_keys(&config, target)?;
+    let effective_vars: Bound<'py, PyAny> = native_field(project, "effective_vars")?;
+    let effective_vars: &Bound<'py, PyDict> = effective_vars.cast()?;
+    let prepared: T = prepare()?;
+    for model in native_field(discovered, "model_files")?.try_iter()? {
+        for (sink, node) in planned_declarations(&config, &model?, &planned)? {
+            let Some(keys) = keys.get(&sink.sink) else {
+                continue;
+            };
+            visit((&config, effective_vars, &prepared), (sink, keys, node))?;
+        }
+    }
+    Ok(())
+}
+
 /// The `<model>.<sink>` name of each sink `plan` delivers, by its model and sink: those it gives no reason not to.
-pub(crate) fn delivering_sinks(
-    plan: &Bound<'_, PyAny>,
-) -> PyResult<HashMap<(String, String), String>> {
+fn delivering_sinks(plan: &Bound<'_, PyAny>) -> PyResult<HashMap<(String, String), String>> {
     let mut planned: HashMap<(String, String), String> = HashMap::new();
     for entry in native_field(plan, "sink_entries")?.try_iter()? {
         let entry: Bound<'_, PyAny> = entry?;
@@ -45,7 +82,7 @@ pub(crate) fn delivering_sinks(
 }
 
 /// The target keys `target` gives each sink it configures and leaves on.
-pub(crate) fn target_sink_keys(
+fn target_sink_keys(
     config: &ProjectConfiguration<'_, '_>,
     target: &str,
 ) -> PyResult<BTreeMap<String, toml::Table>> {
@@ -62,7 +99,7 @@ pub(crate) fn target_sink_keys(
 }
 
 /// Each sink `model`, a model file, lists that is in `planned`, as SQLLoad checks it, with its node name.
-pub(crate) fn planned_declarations(
+fn planned_declarations(
     config: &ProjectConfiguration<'_, '_>,
     model: &Bound<'_, PyAny>,
     planned: &HashMap<(String, String), String>,
