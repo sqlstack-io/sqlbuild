@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
@@ -105,7 +106,7 @@ def sink_result(
 ) -> LoadExecutionResult:
     """`entry`'s result: its plan reason, or why `held` its model back, else not delivered yet."""
 
-    fields: dict[str, object] = {
+    fields: dict[str, Any] = {
         "source_name": entry.name,
         "loader_name": "",
         "target": entry.name,
