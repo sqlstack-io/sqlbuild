@@ -58,7 +58,7 @@ pub async fn begin(
     let taken: Instant = Instant::now();
     #[cfg(feature = "test-support")]
     if writes {
-        crate::store::_helpers::writer_cpu::note_lock_taken();
+        crate::store::_helpers::hold_cpu::note_lock_taken();
     }
     let transaction = ControlTransaction {
         connection: Some(connection),
