@@ -2592,6 +2592,16 @@ reason = "The workspace allows unsafe code only in dagnet-process, for the platf
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
+path = "crates/dagnet-process/src/cpu_time/main/process_cpu_time.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; Windows reports a process's CPU time only through GetProcessTimes, which control-store tests read to tell waiting from working, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/cpu_time/main/process_cpu_time.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; Windows reports a process's CPU time only through GetProcessTimes, which control-store tests read to tell waiting from working, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH013"
 path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
 reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 

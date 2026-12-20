@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from sqlbuild._native import CompilePipelineResult
+from sqlbuild._native import CompilePipelineResult, PlannerInputError
 from tests.integration.src.sqlbuild.executor.build.snowflake_metadata._test_types import (
     SourceBindingCaseTestCase,
 )
@@ -55,8 +55,9 @@ def test_given_existing_source_without_quoted_case_setting_when_planning_then_re
     test_case: SourceBindingCaseTestCase, tmp_path: Path
 ) -> None:
     write_bundles_project(project_dir=tmp_path, select=test_case.select)
-    with pytest.raises(Exception, match=test_case.expected_error):
+    with pytest.raises(PlannerInputError) as raised:
         _ = plan_offline_snowflake_project(project_dir=tmp_path, warehouse=bundles_warehouse())
+    assert raised.value.code == test_case.expected_error
 
 
 if __name__ == "__main__":
