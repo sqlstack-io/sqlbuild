@@ -4,12 +4,13 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::command::paths::location_watch;
-use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
+use crate::snapshot_files::constants::SNAPSHOT_FILES_DIRECTORY;
 use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::snapshot_files::tests::helpers::{file_names, snapshot, write_files};
 #[cfg(unix)]
 use crate::snapshot_files::tests::test_types::CopiedFileTestCase;
 use crate::snapshot_files::tests::test_types::WriteSnapshotFilesTestCase;
+use dagnet_cli::snapshot_files::main::snapshot_copy::snapshot_copy;
 
 #[test]
 fn given_published_project_when_writing_snapshot_files_then_copy_holds_its_files_without_env_files()
@@ -52,8 +53,11 @@ fn given_published_project_when_writing_snapshot_files_then_copy_holds_its_files
         write_snapshot_files(project.path(), (location, snapshot(0)), &stamps)
             .expect("write again");
 
-        let copy: PathBuf =
-            snapshot_copy(project.path(), (location, snapshot(0))).expect("finished copy");
+        let copy: PathBuf = snapshot_copy(
+            &project.path().join(SNAPSHOT_FILES_DIRECTORY),
+            (location, snapshot(0)),
+        )
+        .expect("finished copy");
         let expected: BTreeSet<String> = test_case
             .expected_copied
             .iter()
@@ -73,7 +77,10 @@ fn given_published_project_when_writing_snapshot_files_then_copy_holds_its_files
             test_case.description
         );
         assert_eq!(
-            snapshot_copy(project.path(), (location, snapshot(1))),
+            snapshot_copy(
+                &project.path().join(SNAPSHOT_FILES_DIRECTORY),
+                (location, snapshot(1))
+            ),
             None,
             "{}: a snapshot without a copy has none",
             test_case.description
@@ -121,7 +128,10 @@ fn given_stamped_file_when_writing_snapshot_files_then_copy_keeps_its_mode_or_fa
 
         let written = write_snapshot_files(project.path(), (location, snapshot(0)), &stamps);
 
-        let copy: Option<PathBuf> = snapshot_copy(project.path(), (location, snapshot(0)));
+        let copy: Option<PathBuf> = snapshot_copy(
+            &project.path().join(SNAPSHOT_FILES_DIRECTORY),
+            (location, snapshot(0)),
+        );
         let mode: Option<u32> = copy.map(|copy| {
             std::fs::metadata(copy.join("models/orders.sql"))
                 .expect("copied model")

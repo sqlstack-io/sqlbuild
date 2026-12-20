@@ -2,7 +2,7 @@
 	// The plan as an index and a pane: the plan's groups listed on the left with their counts, one shown
 	// on the right at a time, its rows a page at a time. Large sections' rows load from the server's
 	// plan as they are shown; none loads until its group is opened.
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { to } from '$lib/paths';

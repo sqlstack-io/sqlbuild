@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { NodeBuildCost } from '$lib/api';
-	import { formatStamp } from '$lib/format/time';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatQueryCost } from '$lib/operate/cost';
 	import { formatMs } from '$lib/build-area/labels';
 

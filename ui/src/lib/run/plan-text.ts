@@ -5,7 +5,7 @@
 
 import { retentionStep } from './plan-steps';
 import type { PlanChanged, PlanDocument, PlanModel, PlanPageSection, PlanWarning, Trigger } from '$lib/api';
-import { formatIn } from '$lib/format/time';
+import { formatIn } from '@sqlstack/ui-kit/time';
 
 export type PlanEntry = {
 	name: string;

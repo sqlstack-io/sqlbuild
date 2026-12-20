@@ -5,10 +5,10 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import type { GroupCard } from '$lib/lineage/catalog-graph';
-	import CompactFace from '$lib/components/graph/compact-face.svelte';
-	import { measureSans } from '$lib/components/graph/compact-title';
-	import { fonts } from '$lib/components/graph/fonts.svelte';
-	import { FOLDER_STATUS_ROOM } from '$lib/lineage/geometry';
+	import CompactFace from '@sqlstack/dagnet-ui/compact-face.svelte';
+	import { measureSans } from '@sqlstack/dagnet-ui/compact-title';
+	import { fonts } from '@sqlstack/dagnet-ui/fonts.svelte';
+	import { FOLDER_STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 	let { id, data }: NodeProps = $props();
 	const d = $derived(data as GroupCard & { loop?: string[] });

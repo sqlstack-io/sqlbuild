@@ -1,14 +1,14 @@
 <script lang="ts">
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import CircleHelpIcon from '@lucide/svelte/icons/circle-help';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { RunTab } from '$lib/api';
-	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { formatAgo } from '$lib/format/time';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import type { RunsState } from './state.svelte';
 	import type { RangePreset, RunsView } from './types';

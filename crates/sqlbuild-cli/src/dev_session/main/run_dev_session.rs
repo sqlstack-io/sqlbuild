@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::dev_screen::models::{ScreenAction, ScreenMessage};
 use crate::dev_screen::types::DevScreenParts;
-use crate::dev_session::_helpers::child::{relay_logs, send_control};
+use crate::dev_session::_helpers::child::send_control;
 use crate::dev_session::_helpers::foreground::connect_in_foreground;
 use crate::dev_session::_helpers::runs::feed_runs;
 use crate::dev_session::_helpers::triggers::feed_triggers;
@@ -25,7 +25,8 @@ use crate::dev_session::constants::{
 use crate::dev_session::models::{DevProject, LocationPipes, RunFeed};
 use crate::dev_session::types::Connecting;
 use crate::dev_stop::main::stop_switch::stop_switch;
-use crate::person_login::main::open_browser::open_browser;
+use dagnet_cli::dev_session::main::relay_logs::relay_logs;
+use dagnet_cli::person_login::main::open_browser::open_browser;
 
 /// Run until shutdown; the location child closing its output, or the first connection failing, is an error. A store read the session repeats, of runs on each poll or of triggers after each publication, warns once and carries on when it fails.
 pub(crate) async fn run_dev_session(
@@ -39,7 +40,11 @@ pub(crate) async fn run_dev_session(
         stdout,
         stderr,
     } = pipes;
-    tokio::spawn(relay_logs(BufReader::new(stderr), screen.clone()));
+    tokio::spawn(relay_logs(
+        BufReader::new(stderr),
+        screen.clone(),
+        ScreenMessage::Log,
+    ));
     let mut events = BufReader::new(stdout).lines();
     let mut feed: RunFeed = RunFeed::default();
     let mut triggers_failing: bool = false;

@@ -2,9 +2,9 @@
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import PageBody from '$lib/components/page-body.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import type { NodeOutputIndex, NodeOutputPage, NodeOutputRow } from '$lib/api';

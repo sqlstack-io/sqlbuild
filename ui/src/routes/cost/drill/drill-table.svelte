@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { CostPrice } from '$lib/api';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { change, changeTitle, costTitle, count, money, shareOf } from '../utils/format';
 	import type { DrillRow, Sort, SortKey, TreeRow } from '../utils/tree';
 	import { BAR_H, barsPath, dayAt } from '../utils/spark';

@@ -4,7 +4,11 @@ pub(super) const SECRET_BYTES: usize = 32;
 pub(super) const POLL_SECONDS: u64 = 1;
 pub(super) const LOGIN_SECONDS: u64 = 300;
 pub(super) const REQUEST_SECONDS: u64 = 15;
-pub(super) const KEYRING_SERVICE: &str = "sqlbuild-cli";
+pub(super) const CREDENTIALS: dagnet_cli::person_login::models::CredentialStore =
+    dagnet_cli::person_login::models::CredentialStore {
+        service: "sqlbuild-cli",
+        directory: ".config/sqlbuild/credentials",
+    };
 /// Overrides `[control] server` and `[control] location`; an extra trusted CA for the server.
 pub(super) const CONTROL_SERVER_ENV: &str = "SQLBUILD_CONTROL_SERVER";
 pub(super) const CONTROL_LOCATION_ENV: &str = "SQLBUILD_CONTROL_LOCATION";

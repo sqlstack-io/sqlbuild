@@ -17,16 +17,16 @@
 		type Icon as IconType
 	} from '@lucide/svelte';
 	import { nodeFields } from '$lib/lineage/node-fields.svelte';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
-	import CompactFace from '$lib/components/graph/compact-face.svelte';
-	import { fonts } from '$lib/components/graph/fonts.svelte';
+	import CompactFace from '@sqlstack/dagnet-ui/compact-face.svelte';
+	import { fonts } from '@sqlstack/dagnet-ui/fonts.svelte';
 	import { fitStatus } from '$lib/lineage/status-line';
 	import { getContext } from 'svelte';
-	import { COMPACT_TAILS, type CompactTails } from '$lib/components/graph/compact-tails';
-	import { measureText, nameOnlyText } from '$lib/components/graph/compact-title';
-	import { cardStage } from '$lib/lineage/fit';
-	import { discoveredStep } from '$lib/lineage/discovered-labels';
+	import { COMPACT_TAILS, type CompactTails } from '@sqlstack/dagnet-ui/compact-tails';
+	import { measureText, nameOnlyText } from '@sqlstack/dagnet-ui/compact-title';
+	import { cardStage } from '@sqlstack/ui-kit/graph/fit';
+	import { discoveredStep } from '@sqlstack/dagnet-ui/discovered-labels';
 
 	type AssetData = {
 		name: string;

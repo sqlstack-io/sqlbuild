@@ -9,8 +9,9 @@ use crate::adhoc::constants::NO_INHERIT_FLAG;
 use crate::adhoc::main::inheriting_selectors::inheriting_selectors;
 use crate::run_selectors::_helpers::past_runs::past_runs;
 use crate::run_selectors::main::inherited_command::inherited_command;
-use crate::run_selectors::main::selected_past_run::selected_past_run;
-use crate::run_selectors::models::{PastRunSettings, PastRunSource};
+use crate::run_selectors::models::PastRunSource;
+use dagnet_cli::run_selectors::main::selected_past_run::selected_past_run;
+use dagnet_cli::run_selectors::models::PastRunSettings;
 
 /// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run or passes `--no-inherit`. `source` is asked only when it selects from one.
 pub fn inherited_argv(
@@ -64,7 +65,10 @@ fn read_settings(
     past_runs(
         source,
         ids,
-        |run| PastRunSettings::from(&run),
+        |run| PastRunSettings {
+            run_id: run.run_id.to_string(),
+            settings: run.settings,
+        },
         |id, run_id, results| {
             let text = results.settings.ok_or_else(|| {
                 format!(

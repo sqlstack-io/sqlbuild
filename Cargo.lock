@@ -1474,12 +1474,19 @@ dependencies = [
 name = "dagnet-cli"
 version = "0.0.0"
 dependencies = [
+ "blake3",
+ "chrono",
+ "ctrlc",
  "dagnet-core",
  "getrandom 0.4.3",
+ "keyring",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "toml",
+ "uuid",
 ]
 
 [[package]]
@@ -1573,6 +1580,24 @@ dependencies = [
 [[package]]
 name = "dagnet-selector-syntax"
 version = "0.0.0"
+
+[[package]]
+name = "dagnet-smoke"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "dagnet-api",
+ "dagnet-control",
+ "dagnet-discovery",
+ "dagnet-planner",
+ "dagnet-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
 
 [[package]]
 name = "dagnet-store"
@@ -6835,9 +6860,7 @@ name = "sqlbuild-cli"
 version = "0.393.0"
 dependencies = [
  "axum",
- "blake3",
  "chrono",
- "ctrlc",
  "dagnet-api",
  "dagnet-auth",
  "dagnet-cli",
@@ -6850,7 +6873,6 @@ dependencies = [
  "dagnet-store",
  "futures-util",
  "getrandom 0.4.3",
- "keyring",
  "reqwest 0.13.5",
  "rpassword",
  "rusqlite",
@@ -6870,7 +6892,6 @@ dependencies = [
  "sqlbuild-rules",
  "tempfile",
  "tokio",
- "toml",
  "uuid",
 ]
 
@@ -7101,6 +7122,7 @@ dependencies = [
 name = "sqlbuild-python-compile"
 version = "0.0.0"
 dependencies = [
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-selector-syntax",
@@ -7112,7 +7134,6 @@ dependencies = [
  "sqlbuild-analysis",
  "sqlbuild-attachments",
  "sqlbuild-cache",
- "sqlbuild-cli",
  "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-discovery",

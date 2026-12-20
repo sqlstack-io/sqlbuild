@@ -13,7 +13,6 @@ from contextlib import contextmanager
 from contextvars import copy_context
 from typing import Any, cast
 
-from dagnet._native import termination_requested
 from dagnet.engine.constants import (
     ABANDONABLE_THREAD_PREFIX,
     CANCEL_GRACE_SECONDS,
@@ -181,7 +180,12 @@ class DagEngine[KeyT, ResultT]:
                 raise
             self.report_state()
         finally:
-            _shutdown_workers(pool=pool, prefix=prefix, abandoned=abandoned)
+            _shutdown_workers(
+                pool=pool,
+                prefix=prefix,
+                abandoned=abandoned,
+                terminating=self._host.termination_requested(),
+            )
         if escaped is not None:
             raise escaped
 
@@ -611,10 +615,11 @@ def _node_label(key: object) -> str:
     return str(name) if resource_type is None else f"{resource_type}:{name}"
 
 
-def _shutdown_workers(*, pool: ThreadPoolExecutor, prefix: str, abandoned: bool) -> None:
+def _shutdown_workers(
+    *, pool: ThreadPoolExecutor, prefix: str, abandoned: bool, terminating: bool
+) -> None:
     """Bound the SIGTERM join and keep live workers' slots open until exit."""
 
-    terminating: bool = termination_requested()
     pool.shutdown(wait=not (abandoned or terminating), cancel_futures=abandoned or terminating)
     if not terminating or abandoned:
         return

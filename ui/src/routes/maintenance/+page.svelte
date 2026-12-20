@@ -1,18 +1,17 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import type { LostRunBlock, OldNameView } from '$lib/api';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import LostRunClaims from '@sqlstack/dagnet-ui/lost-run-claims.svelte';
 	import ConfirmStoppedDialog from '$lib/components/platform/confirm-stopped-dialog.svelte';
-	import { shortRunId as runWord } from '$lib/operate/labels';
-	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatRelation } from '$lib/platform/labels';
 	import { shortRunId } from '$lib/build-area/labels';
 	import {
@@ -100,14 +99,6 @@
 		{ id: 'archived', label: 'Archived', width: '120px' },
 		{ id: 'run', label: 'Run', width: '110px' }
 	];
-	const claimColumns: TableColumn[] = $derived([
-		{ id: 'run', label: 'Lost run', width: '170px' },
-		{ id: 'nodes', label: 'Blocked nodes', minWidth: 220, truncate: false },
-		{ id: 'lost', label: 'Lost', width: '110px', title: 'When the scheduler ended the run because its worker was lost' },
-		{ id: 'clears', label: 'Clears', width: '130px', title: 'When the nodes clear by themselves' },
-		{ id: 'user', label: 'Warehouse user', width: '160px', title: 'Whose query history shows whether its statements stopped' },
-		...(mayConfirm ? [{ id: 'action', label: '', width: '170px', truncate: false }] : [])
-	]);
 </script>
 
 <AppTopbar title="Maintenance">
@@ -195,23 +186,7 @@
 		{/snippet}
 	</DataTable>
 	{:else if tab === 'claims'}
-	<DataTable class="static" columns={claimColumns} rows={shownClaims} key={(b) => b.runId} resource={claims} empty={blocks.length ? 'Nothing matches the search.' : 'No lost run is blocking any node.'}>
-		{#snippet row(b)}
-					<tr data-testid="lost-run-claim">
-						<td>
-							<a class="link" href={to(`/runs/${b.runId}`)}><code>{runWord(b.runId)}</code></a>
-							<div class="cell-desc" title="Its warehouse statements were not confirmed stopped">Not confirmed stopped</div>
-						</td>
-						<td>
-							<div class="nodes">{#each b.nodeKeys.slice(0, 6) as node (node)}<code>{node}</code>{/each}{#if b.nodeKeys.length > 6}<span class="muted">and {b.nodeKeys.length - 6} more</span>{/if}</div>
-						</td>
-						<td><RelativeTime value={formatAgo(b.lostAt, app.now)} exact={formatStamp(b.lostAt)} /></td>
-						<td><RelativeTime value={formatIn(b.clearsAt, app.now)} exact={formatStamp(b.clearsAt)} /></td>
-						<td>{#if b.warehouseUser}<code>{b.warehouseUser}</code>{:else}<span class="muted">Not reported</span>{/if}</td>
-						{#if mayConfirm}<td><Button size="sm" variant="outline" onclick={() => (confirming = b)} data-testid="lost-run-confirm">Confirm stopped</Button></td>{/if}
-					</tr>
-		{/snippet}
-	</DataTable>
+	<LostRunClaims {claims} {shownClaims} now={app.now} {to} onconfirm={mayConfirm ? (block) => (confirming = block) : undefined} />
 	{:else}
 	<DataTable class="static" columns={janitorColumns} rows={shownJanitor} key={(j) => j.eventId} resource={history} empty={janitor.length ? 'Nothing matches the search.' : 'No clean-ups yet.'}>
 		{#snippet row(j)}
@@ -248,12 +223,6 @@
 		white-space: nowrap;
 		color: var(--muted-foreground);
 		font-size: 12px;
-	}
-	.nodes {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 8px;
-		font-size: 12.5px;
 	}
 	.steps li span {
 		color: var(--sb-text-faint);

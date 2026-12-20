@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanDocument, PlanTimings } from '$lib/api';
-import { timingFootnote, timingRows, timingTitle } from './plan-timings';
+import { timingFootnote } from './plan-timings';
+import { timingRows, timingTitle } from '@sqlstack/dagnet-ui/plan-timings';
 
 const timings: PlanTimings = {
 	total_seconds: 10,

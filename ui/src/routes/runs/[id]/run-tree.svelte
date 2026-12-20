@@ -26,12 +26,12 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
-	import { formatStamp } from '$lib/format/time';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { attemptFailure } from '$lib/run/failure';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
@@ -43,7 +43,7 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { clock, groupTiming, timingLines } from './utils/run-timing';
 	import { groupedCount, plural } from '$lib/format/plural';
-	import { splitMiddle } from '$lib/list/choice';
+	import { splitMiddle } from '@sqlstack/ui-kit/list/choice';
 	import { browser } from '$app/environment';
 
 	let {

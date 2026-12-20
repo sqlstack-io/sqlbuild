@@ -1,5 +1,5 @@
 import type { Account, RoleAssignment } from "$lib/api";
-import { sourceChip } from "$lib/platform/access";
+import { sourceChip } from "@sqlstack/dagnet-ui/access";
 import type { BuiltinRole, RoleChange, RoleChoice } from "../types";
 
 /** The built-in roles, lowest first; the dropdown offers these. */

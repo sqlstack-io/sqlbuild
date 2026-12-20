@@ -23,10 +23,8 @@ dagnet-discovery.workspace = true
 dagnet-core.workspace = true
 dagnet-cli.workspace = true
 dagnet-selector-syntax.workspace = true
-blake3.workspace = true
 chrono.workspace = true
 getrandom.workspace = true
-keyring = { workspace = true, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 reqwest.workspace = true
 rpassword.workspace = true
 serde.workspace = true
@@ -49,14 +47,12 @@ sqlbuild-recall.workspace = true
 sqlbuild-rules.workspace = true
 futures-util.workspace = true
 tokio.workspace = true
-toml.workspace = true
 uuid.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-ctrlc.workspace = true
 same-file.workspace = true
 
 [dev-dependencies]

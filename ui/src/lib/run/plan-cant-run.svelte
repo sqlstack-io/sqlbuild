@@ -2,8 +2,8 @@
 	// The nodes a plan can't run because a provider they use is missing secrets: one problem block per
 	// provider (what it needs, what it stops, how to fix it), then a row per node with why it can't run.
 	import type { PlanCantRun } from '$lib/api';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import { cantRunRows, keyName } from './cant-run';
 	import CantRunProblem from './cant-run-problem.svelte';

@@ -1265,20 +1265,19 @@ export function createOperateFixtures(now: number): OperateFixtures {
 	const evaluations: Record<string, SensorEvaluation[]> = {};
 	const runRequests: Record<string, SensorRunRequest[]> = {};
 	const fingerprint = (name: string, version = 1) => `fp:${name.length.toString(16)}${version}a${(name.charCodeAt(0) * 7919).toString(16)}`;
-	/** Older fixtures name a tick by its phase and run count; the person-facing outcome follows from them. */
 	type Phase = 'requested' | 'completed' | 'failed' | 'timed_out' | 'abandoned';
-	const outcomeOf = (phase: Phase, runs: number, skipReason: string | null | undefined): SensorEvaluation['outcome'] =>
-		phase === 'requested' ? 'running' : phase !== 'completed' ? phase : runs ? 'started' : skipReason ? 'skipped' : 'handled';
-	const evalOf = (name: string, seq: number, at: number, phase: Phase, { runRequests = 0, ...extra }: Partial<SensorEvaluation> & { runRequests?: number } = {}): SensorEvaluation => ({
+	const outcomeOf = (phase: Phase, skipReason: string | null | undefined): SensorEvaluation['outcome'] =>
+		phase === 'requested' ? 'running' : phase !== 'completed' ? phase : skipReason ? 'skipped' : 'handled';
+	const evalOf = (name: string, seq: number, at: number, phase: Phase, extra: Partial<SensorEvaluation> = {}): SensorEvaluation => ({
 		id: `eval-${name.replace(/_/g, '-')}-${seq}`,
-		outcome: outcomeOf(phase, runRequests, extra.skipReason),
+		outcome: outcomeOf(phase, extra.skipReason),
 		requestedAt: new Date(at).toISOString(),
 		finishedAt: phase === 'requested' ? null : new Date(at + 1400).toISOString(),
 		cursorBefore: null,
 		cursorAfter: null,
 		eventId: null,
 		eventSummary: null,
-		runIds: Array.from({ length: runRequests }, (_, i) => `run-${name.length.toString(16)}${seq.toString(16)}${i}`),
+		runIds: [],
 		skipReason: null,
 		skippedFor: [],
 		failureCode: phase === 'failed' ? 'sensor_function_failed' : phase === 'timed_out' ? 'timed_out' : null,
@@ -1294,11 +1293,13 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const name = 'on_payments_landed';
 		const list: SensorEvaluation[] = [];
 		for (let i = 40; i >= 0; i--) {
-			list.push(evalOf(name, 900 - i, ago(i * 1.05 + 0.3), 'completed', { cursorBefore: 'freshness_event:81204', cursorAfter: 'freshness_event:81204', skipReason: 'No new data in raw__payments since the cursor' }));
+			list.push(evalOf(name, 921 - i, ago(i * 1.05 + 0.3), 'completed', { cursorBefore: 'freshness_event:81204', cursorAfter: 'freshness_event:81204', skipReason: 'No new data in raw__payments since the cursor' }));
 		}
-		list.push(evalOf(name, 880, ago(206.1), 'completed', { cursorBefore: 'freshness_event:81160', cursorAfter: 'freshness_event:81204', runRequests: 1 }));
+		const runId = 'run-88e1';
+		const started = evalOf(name, 880, ago(206.1), 'completed', { cursorBefore: 'freshness_event:81160', cursorAfter: 'freshness_event:81204' });
+		list.push(started);
 		evaluations[name] = list.sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
-		runRequests[name] = [{ runKey: 'raw__payments@81204', runId: 'run-88e1', evaluationId: `eval-on-payments-landed-880`, requestedAt: isoAgo(206), runStatus: 'success' }];
+		runRequests[name] = [{ runKey: 'raw__payments@81204', runId, evaluationId: started.id, requestedAt: isoAgo(206), runStatus: 'success' }];
 	}
 	{
 		const name = 'after_core_build';
@@ -1322,7 +1323,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 				evalOf(name, 300 + i, t, 'completed', {
 					cursorBefore: `run_event:${4000 + i * 37}`,
 					cursorAfter: `run_event:${4037 + i * 37}`,
-					runRequests: ok ? 1 : 0,
 					skipReason: ok ? null : `${b.run.id} failed; on-success conditions don't fire on failed runs`
 				})
 			);
@@ -1334,13 +1334,16 @@ export function createOperateFixtures(now: number): OperateFixtures {
 	{
 		const name = 'on_fact_orders_rebuilt';
 		const t = Date.parse(records.find((r) => r.run.id === 'run-4f2a')!.run.endedAt!) + 1500;
+		const previous = Date.parse(records.find((r) => r.run.id === 'run-91cd')!.run.endedAt!) + 1500;
+		const queued = record({ id: 'run-5f32', origin: 'sensor', job: 'activity_microbatch', trigger: name, by: SENSOR_DAEMON, queuedAgo: (now - t) / MIN });
+		const completed = record({ id: 'run-5f33', origin: 'sensor', job: 'activity_microbatch', trigger: name, by: SENSOR_DAEMON, queuedAgo: (now - previous) / MIN, startedAgo: (now - previous) / MIN - 0.2, durationMin: 3 });
 		evaluations[name] = [
-			evalOf(name, 512, t, 'completed', { cursorBefore: 'run_event:9311', cursorAfter: 'run_event:9338', runRequests: 1 }),
-			evalOf(name, 511, t - 97 * MIN, 'completed', { cursorBefore: 'run_event:9290', cursorAfter: 'run_event:9311', runRequests: 1 })
+			evalOf(name, 512, t, 'completed', { cursorBefore: 'run_event:9311', cursorAfter: 'run_event:9338' }),
+			evalOf(name, 511, previous, 'completed', { cursorBefore: 'run_event:9290', cursorAfter: 'run_event:9311' })
 		];
 		runRequests[name] = [
-			{ runKey: 'run-4f2a', runId: 'run-5f31', evaluationId: 'eval-on-fact-orders-rebuilt-512', requestedAt: new Date(t).toISOString(), runStatus: 'queued' },
-			{ runKey: 'run-91cd', runId: 'run-91cd', evaluationId: 'eval-on-fact-orders-rebuilt-511', requestedAt: new Date(t - 97 * MIN).toISOString(), runStatus: 'success' }
+			{ runKey: 'run-4f2a', runId: queued.run.id, evaluationId: evaluations[name][0].id, requestedAt: queued.run.queuedAt, runStatus: queued.run.status },
+			{ runKey: 'run-91cd', runId: completed.run.id, evaluationId: evaluations[name][1].id, requestedAt: completed.run.queuedAt, runStatus: completed.run.status }
 		];
 	}
 	{
@@ -1355,21 +1358,33 @@ export function createOperateFixtures(now: number): OperateFixtures {
 	}
 	{
 		const name = 'partner_feed_poll';
+		const loaded = record({ id: 'run-6b01', origin: 'sensor', job: 'load_sources', trigger: name, by: SENSOR_DAEMON, queuedAgo: 70.9, startedAgo: 70.7, durationMin: 5 });
 		const oldFp = fingerprint(name, 1);
 		const stamp = (minutes: number) => new Date(ago(minutes)).toISOString().slice(0, 19) + 'Z';
 		evaluations[name] = [
 			{ ...evalOf(name, 1290, ago(0.4), 'requested', { cursorBefore: stamp(8) }), definitionFingerprint: oldFp },
-			evalOf(name, 1289, ago(5.5), 'completed', { cursorBefore: stamp(70), cursorAfter: stamp(8), runRequests: 1, definitionFingerprint: oldFp }),
-			evalOf(name, 1288, ago(10.6), 'timed_out', { cursorBefore: stamp(70), error: 'No result within 60s; the worker was killed and restarted', definitionFingerprint: oldFp }),
-			evalOf(name, 1287, ago(15.7), 'completed', { cursorBefore: stamp(70), cursorAfter: stamp(70), skipReason: 'No new files', definitionFingerprint: oldFp }),
-			evalOf(name, 1286, ago(20.8), 'abandoned', { cursorBefore: stamp(70), error: 'The location worker restarted during the evaluation', definitionFingerprint: oldFp }),
-			evalOf(name, 1285, ago(25.9), 'failed', { cursorBefore: stamp(70), error: 'orders_api: connection reset by api.example.com', definitionFingerprint: oldFp }),
-			evalOf(name, 1284, ago(71), 'completed', { cursorBefore: stamp(3000), cursorAfter: stamp(70), runRequests: 1, definitionFingerprint: oldFp })
+			evalOf(name, 1289, ago(7.6), 'completed', { cursorBefore: stamp(70), cursorAfter: stamp(8), definitionFingerprint: oldFp }),
+			evalOf(name, 1288, ago(12.7), 'timed_out', { cursorBefore: stamp(70), error: 'No result within 60s; the worker was killed and restarted', definitionFingerprint: oldFp }),
+			evalOf(name, 1287, ago(17.8), 'completed', { cursorBefore: stamp(70), cursorAfter: stamp(70), skipReason: 'No new files', definitionFingerprint: oldFp }),
+			evalOf(name, 1286, ago(22.9), 'abandoned', { cursorBefore: stamp(70), error: 'The location worker restarted during the evaluation', definitionFingerprint: oldFp }),
+			evalOf(name, 1285, ago(28), 'failed', { cursorBefore: stamp(70), error: 'orders_api: connection reset by api.example.com', definitionFingerprint: oldFp }),
+			evalOf(name, 1284, ago(71), 'completed', { cursorBefore: stamp(3000), cursorAfter: stamp(70), definitionFingerprint: oldFp })
 		];
 		runRequests[name] = [
 			{ runKey: 'orders_part_0412.csv', runId: 'run-6b02', evaluationId: 'eval-partner-feed-poll-1289', requestedAt: isoAgo(7.6), runStatus: 'running' },
+			{ runKey: 'orders_part_0411.csv', runId: loaded.run.id, evaluationId: 'eval-partner-feed-poll-1284', requestedAt: loaded.run.queuedAt, runStatus: loaded.run.status },
 			{ runKey: 'orders_part_0398.csv', runId: 'run-f1a9', evaluationId: null, requestedAt: isoAgo(50 * 60), runStatus: 'failed' }
 		];
+	}
+
+	for (const [name, requests] of Object.entries(runRequests)) {
+		const byId = new Map(evaluations[name].map((tick) => [tick.id, tick]));
+		for (const request of requests) {
+			if (!request.evaluationId) continue;
+			const tick = byId.get(request.evaluationId)!;
+			tick.runIds.push(request.runId);
+			tick.outcome = 'started';
+		}
 	}
 
 	const cursors: OperateFixtures['cursors'] = {
@@ -1377,7 +1392,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		after_core_build: { cursor: evaluations.after_core_build[0]?.cursorAfter ?? null, updatedAt: ago(19) },
 		on_fact_orders_rebuilt: { cursor: 'run_event:9338', updatedAt: ago(18) },
 		platform_health_webhook: { cursor: 'platform_event:1202', updatedAt: ago(11.5) },
-		partner_feed_poll: { cursor: new Date(ago(8)).toISOString().slice(0, 19) + 'Z', updatedAt: ago(5.5) }
+		partner_feed_poll: { cursor: new Date(ago(8)).toISOString().slice(0, 19) + 'Z', updatedAt: ago(7.6) }
 	};
 
 	const stateHistory: Record<string, TriggerStateEvent[]> = {

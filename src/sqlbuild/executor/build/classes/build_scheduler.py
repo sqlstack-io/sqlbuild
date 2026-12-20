@@ -682,6 +682,11 @@ class BuildScheduler:
 
         return self._verdicts.holds(key)
 
+    def termination_requested(self) -> bool:
+        """Whether the CLI received a termination signal."""
+
+        return termination_requested()
+
     def settle_after_cancel(
         self,
         *,

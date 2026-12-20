@@ -22,8 +22,9 @@ use uuid::Uuid;
 use crate::workers::_helpers::supervisor::{publish, publish_end};
 use crate::workers::constants::INTERRUPTED_LAUNCH_LIMIT;
 use crate::workers::models::{
-    ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, WorkerExit, Workers,
+    ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, Workers,
 };
+use dagnet_cli::workers::models::WorkerExit;
 
 impl ClaimedWorker {
     /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released, or, when the container API can't stop it, goes to monitoring, which retries the stop until it is seen stopped.

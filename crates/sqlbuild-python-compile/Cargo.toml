@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-cli.workspace = true
 dagnet-discovery.workspace = true
 dagnet-core.workspace = true
 dagnet-selector-syntax.workspace = true
@@ -19,7 +20,6 @@ serde_json.workspace = true
 sqlbuild-analysis.workspace = true
 sqlbuild-attachments.workspace = true
 sqlbuild-cache.workspace = true
-sqlbuild-cli.workspace = true
 sqlbuild-config.workspace = true
 sqlbuild-core.workspace = true
 sqlbuild-discovery.workspace = true

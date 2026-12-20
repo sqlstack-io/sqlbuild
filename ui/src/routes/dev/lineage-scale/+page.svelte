@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
-	import { CARD_HEIGHT, CARD_WIDTH } from '$lib/lineage/geometry';
+	import { CARD_HEIGHT, CARD_WIDTH } from '@sqlstack/ui-kit/graph/geometry';
 	import { drawFar, hitTest } from './graph-draw';
 	import { layoutDag } from './graph-layout';
 	import { scaleGraph } from './scale-graph';

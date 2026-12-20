@@ -2,7 +2,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { DEMO } from '$lib/api';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { groupedCount } from '$lib/format/plural';
 	import { to } from '$lib/paths';
 	import type { RunDetailState } from './state.svelte';

@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/svelte';
-import { CARD_HEIGHT, CARD_WIDTH } from '$lib/lineage/geometry';
+import { CARD_HEIGHT, CARD_WIDTH } from '@sqlstack/ui-kit/graph/geometry';
 
 // Whole-graph layered layout for large projects. Stand-in for what `sqb compile`
 // would emit: columns are dependency depth, and each column is ordered by a few

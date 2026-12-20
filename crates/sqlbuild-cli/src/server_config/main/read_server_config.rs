@@ -19,17 +19,8 @@ pub(crate) fn read_server_config(namespace: &Namespace) -> Result<ServerConfig, 
     let Some(path) = text(namespace, "control_config") else {
         return Ok(ServerConfig::default());
     };
-    let document = std::fs::read_to_string(&path)
-        .map_err(|error| ControlError::Invalid(format!("could not read {path}: {error}")))?;
-    toml::from_str(&document).map_err(|error: toml::de::Error| {
-        let line = error
-            .span()
-            .map_or(1, |span| document[..span.start].matches('\n').count() + 1);
-        ControlError::Invalid(format!(
-            "{path} is not a valid server configuration at line {line}: {}",
-            error.message().trim_end()
-        ))
-    })
+    dagnet_cli::server_config::main::read_server_config::read_server_config(&path)
+        .map_err(ControlError::Invalid)
 }
 
 fn text(namespace: &Namespace, name: &str) -> Option<String> {

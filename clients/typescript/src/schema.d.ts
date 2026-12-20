@@ -6928,7 +6928,7 @@ export interface components {
              */
             last_used_at?: string | null;
             origin: components["schemas"]["ServiceKeyOrigin"];
-            /** @description The non-secret start of the key, e.g. `sqbk_Q7m2xT`. */
+            /** @description The non-secret start of the key. */
             prefix: string;
         };
         SessionIdentity: {

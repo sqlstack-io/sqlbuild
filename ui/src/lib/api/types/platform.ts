@@ -2,8 +2,10 @@
 // Providers, Maintenance) and Admin (users, roles, audit,
 // settings) areas.
 
+import type { AssignmentSource, RoleAssignment, RoleDefinition as SharedRoleDefinition, RoleGrant as SharedRoleGrant } from '@sqlstack/dagnet-ui/access';
+import type { AssignmentScope } from '@sqlstack/dagnet-ui/audit';
+import type { ProviderDeclaration } from '@sqlstack/dagnet-ui/providers';
 import type {
-	AuthMode,
 	BuiltInRole,
 	Capability,
 	Iso,
@@ -16,33 +18,7 @@ import type {
 
 // ---- health: system status and platform events ----
 
-export type SchedulerInstance = {
-	/** The ID the server checks in and holds the scheduler lease under. */
-	instanceId: string;
-	/** Null for a server that doesn't report it. */
-	version: string | null;
-	/** False for servers started with `--no-scheduler`; null for a server that doesn't report it. */
-	schedulerEnabled: boolean | null;
-	lastSeenAt: Iso;
-};
-
-export type SchedulerLease = {
-	holder: string;
-	/** How many times a server has taken the lease. */
-	epoch: number;
-	expiresAt: Iso;
-};
-
-export type SchedulerStatus = {
-	/** Null when no server holds the leader lease. */
-	lease: SchedulerLease | null;
-	/** Servers that checked in within the last few minutes, newest first. */
-	instances: SchedulerInstance[];
-};
-
-export type PlatformHealth = {
-	scheduler: SchedulerStatus;
-};
+export type { SchedulerInstance, SchedulerLease, SchedulerStatus, PlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
 
 export type PlatformEventLink =
 	| { kind: 'trigger'; id: string; name: string; locationId: string }
@@ -263,19 +239,7 @@ export type WarehouseTableSync = {
 	mirroredTotal: number | null;
 };
 
-/** One setting a provider declares. Its value stays in the location's environment and never reaches the server. */
-export type ProviderSetting = {
-	name: string;
-	/** The annotation as written, e.g. `str` or `SecretStr | None`. */
-	type: string;
-	required: boolean;
-	secret: boolean;
-	/** The environment variable the setting is read from. */
-	env: string;
-	description: string | null;
-	/** Whether this required secret is unset in the location's environment. */
-	missing: boolean;
-};
+export type { ProviderSetting } from '@sqlstack/dagnet-ui/providers';
 
 /** Python code that injects a provider. None of it is a catalog node, so it has no page to open. */
 export type ProviderConsumer = {
@@ -283,14 +247,7 @@ export type ProviderConsumer = {
 	name: string;
 };
 
-/** A provider declared in project code (an API client, object storage, a chat webhook), as the location published it. */
-export type ProviderConnection = {
-	name: string;
-	/** The class as `module.Class`. */
-	className: string;
-	description: string;
-	sourceFile: string;
-	settings: ProviderSetting[];
+export type ProviderConnection = ProviderDeclaration & {
 	usedBy: ProviderConsumer[];
 	/** Keys of the snapshot nodes that run the provider's consumers, e.g. `source:orders`. */
 	nodes: string[];
@@ -362,19 +319,7 @@ export type MaintenanceHistory = {
 
 // ---- users and roles ----
 
-export type AccountSource = 'oidc' | 'trusted_proxy' | 'password';
-
-export type Account = Principal & {
-	kind: 'user';
-	/** Null when the server can't tell, such as a person with no password who hasn't used SSO. */
-	source: AccountSource | null;
-	ssoGroups: string[];
-	createdAt: Iso;
-	lastSeenAt: Iso | null;
-	disabled: boolean;
-	/** Signed-in browser sessions; disabling the account revokes them. */
-	activeSessions: number;
-};
+export type { Account, AccountSource } from '@sqlstack/dagnet-ui/people';
 
 /** An API key of a service account; the server stores only a hash. */
 export type ServiceAccountKey = {
@@ -426,22 +371,9 @@ export type NewPasswordAccount = {
 /** How much an action can do: look, operate runs, change warehouse data, or administer access. */
 export type PermissionRisk = 'read' | 'operate' | 'changes_data' | 'administer';
 
-/**
- * Actions on nodes. `nodes` entries are selectors (union); a comma inside an
- * entry intersects, e.g. `tag:finance,group:marts`. `*` is every node.
- */
-export type RoleGrant = { nodes: string[]; permissions: Capability[] };
-
-export type RoleSource = 'built_in' | 'server_config' | 'project';
-export type RoleDefinition = {
-	name: string;
-	source: RoleSource;
-	description: string;
-	/** Built-in roles: their actions on every node. Custom roles: their published grants. */
-	grants: RoleGrant[];
-	/** People holding the role somewhere. */
-	holders: number;
-};
+export type RoleDefinition = SharedRoleDefinition<Capability>;
+export type RoleGrant = SharedRoleGrant<Capability>;
+export type { AssignmentSource, RoleAssignment, RoleSource } from '@sqlstack/dagnet-ui/access';
 
 /** What one selector of a role matches in the current snapshot. */
 export type SelectorMatch = {
@@ -457,58 +389,14 @@ export type RoleDetail = RoleDefinition & {
 };
 
 /** `locationId: null` applies everywhere. */
-export type AssignmentScope = { locationId: string | null };
-
-/**
- * `manual`: given in this UI. `sso`: from an SSO group mapping in the server
- * config. `policy`: declared in a policy file. `built_in`: the server's
- * default role for everyone who signs in. Only manual ones can be removed here.
- */
-export type AssignmentSource = 'manual' | 'sso' | 'policy' | 'built_in';
-
-export type RoleAssignment = {
-	id: string;
-	principal: Principal;
-	role: string;
-	scope: AssignmentScope;
-	source: AssignmentSource;
-	/** For SSO-derived assignments: the mapped group. */
-	ssoGroup: string | null;
-};
+export type { AssignmentScope } from '@sqlstack/dagnet-ui/audit';
 
 /** You can only give roles you hold in that scope. */
 export type RoleAssignmentRequest = { principal: string; role: string; scope: AssignmentScope };
 
 // ---- audit ----
 
-export type AuditOutcome = 'allowed' | 'denied';
-export type AuditEntry = {
-	id: string;
-	at: Iso;
-	actor: Principal;
-	/** A capability, or a recorded event such as `token.issued`; a denial carries the refused capability. */
-	action: string;
-	outcome: AuditOutcome;
-	scope: AssignmentScope & { subject: string | null };
-	/** Role that granted the action, or for denials null. */
-	grantingRole: string | null;
-	/** Denials: the decision ID returned in the permission error, for the access checker. */
-	decisionId: string | null;
-	evidenceRead: boolean;
-	summary: string;
-	before: string | null;
-	after: string | null;
-	ip: string;
-	requestId: string;
-};
-
-export type AuditQuery = {
-	actor?: string;
-	action?: string;
-	outcome?: AuditOutcome;
-	evidenceOnly?: boolean;
-	limit?: number;
-};
+export type { AuditEntry, AuditOutcome, AuditQuery } from '@sqlstack/dagnet-ui/audit';
 
 // ---- access (the mock's authorizer) ----
 
@@ -536,63 +424,6 @@ export type AccessGrantPath = {
 
 // ---- settings ----
 
-export type RetentionSetting = { name: string; value: string; description: string };
+export type { RetentionSetting, ServerSettings } from '@sqlstack/dagnet-ui/settings';
 
-export type ServerSettings = {
-	serverVersion: string;
-	storage: 'postgresql' | 'sqlite';
-	installedAt: Iso;
-	/** A server starts only on the exact schema it creates, so a running server's schema is always current. */
-	schemaChecksum: string;
-	schemaAppliedAt: Iso;
-	/** The control store's database size on disk. */
-	storeBytes: number;
-	authMode: AuthMode;
-	/** Whether this server runs the scheduler; another server may hold the lease. */
-	schedulerEnabled: boolean;
-	retention: RetentionSetting[];
-};
-
-/** How a part of the server, or the server as a whole, stands. */
-export type HealthStatus = 'healthy' | 'degraded' | 'unavailable';
-/** Which kind of control database failure a reason describes. */
-export type ControlCauseCase = 'name_lookup' | 'unreachable' | 'login_rejected' | 'no_free_connections' | 'restarting' | 'pool_exhausted' | 'locked' | 'session_cut_off' | 'other';
-export type HealthComponentKind = 'server' | 'control_database' | 'scheduler' | 'location' | 'event_forwarding' | 'launcher';
-
-/** One part of the server as anyone may see it, read from the server's memory. */
-export type HealthComponent = {
-	component: HealthComponentKind;
-	/** "Control database", "Scheduler", or a location's name. */
-	name: string;
-	locationId: string | null;
-	status: HealthStatus;
-	/** When it stopped being healthy, or since when it has been. */
-	since: string | null;
-	reason: string | null;
-	case: ControlCauseCase | null;
-	/** When it last worked; for a location, its last report. */
-	lastSuccess: string | null;
-	lastFailure: string | null;
-};
-
-/** `GET /api/health`, which answers without signing in and while the control database is unreachable. */
-export type ServerHealth = {
-	leaseAgeMs?: number;
-	status: HealthStatus;
-	checkedAt: string;
-	/** How often to ask again while the server isn't healthy. */
-	retrySeconds: number;
-	server: { version: string; startedAt: string; uptimeSeconds: number };
-	components: HealthComponent[];
-};
-
-/** What administrators see beside the health report. */
-export type HealthComponentDetails = {
-	component: HealthComponentKind;
-	locationId: string | null;
-	host: string | null;
-	errorChain: string[];
-	requestIds: string[];
-	writerHold: string | null;
-	writerBudget?: { overToday: number; longestMs?: number | null; operation?: string | null; endedAt?: string | null };
-};
+export type { HealthStatus, ControlCauseCase, HealthComponentKind, HealthComponent, ServerHealth, HealthComponentDetails } from '@sqlstack/dagnet-ui/health';

@@ -4,7 +4,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { DEMO } from '$lib/api';
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import { nodeLabel } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';

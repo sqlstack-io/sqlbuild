@@ -1,6 +1,5 @@
 pub(crate) mod call_republish;
 pub(crate) mod list_runs;
-pub(crate) mod open_browser;
 pub(crate) mod read_logs;
 pub(crate) mod read_node_sql;
 pub(crate) mod read_past_runs;

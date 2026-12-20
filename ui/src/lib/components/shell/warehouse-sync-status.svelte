@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 
 	// One neutral fact beside the location's name: when its run history last synced from the warehouse.

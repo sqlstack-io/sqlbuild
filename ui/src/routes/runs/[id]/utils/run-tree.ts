@@ -10,7 +10,7 @@ import { describeWait, nodeActionLabel, nodeLabel, type WaitPart } from '$lib/op
 import { canSelectByPath } from '$lib/project-layout';
 import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
-import { formatClock, formatIn } from '$lib/format/time';
+import { formatClock, formatIn } from '@sqlstack/ui-kit/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
 import type { Preparation } from './preparing';
 

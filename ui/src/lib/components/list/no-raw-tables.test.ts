@@ -8,9 +8,6 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = new URL('../../../', import.meta.url).pathname;
 
-/** The shared table, and the UI kit's own primitives, own a raw <table>. */
-const isShared = (file: string) => file === 'lib/components/list/data-table.svelte' || file.startsWith('lib/components/ui/');
-
 function svelteFiles(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
 		const path = join(dir, name);
@@ -33,9 +30,8 @@ const line = (source: string, index: number) => source.slice(0, index).split('\n
 
 function scan(): string[] {
 	const found: string[] = [];
-	for (const path of svelteFiles(SRC)) {
+	for (const path of [...svelteFiles(SRC), ...svelteFiles(join(SRC, '../packages/dagnet-ui/src'))]) {
 		const file = relative(SRC, path);
-		if (isShared(file)) continue;
 		const source = readFileSync(path, 'utf8');
 		for (const match of source.matchAll(/<table[\s>]/g)) {
 			if (!excused(source, match.index)) found.push(`${file}:${line(source, match.index)}`);
@@ -46,7 +42,7 @@ function scan(): string[] {
 
 describe('list tables', () => {
 	it('are the shared DataTable, or an explained exception', () => {
-		expect(scan(), 'Use DataTable from $lib/components/list, or put `<!-- raw-table: why -->` on the line before').toEqual([]);
+		expect(scan(), 'Use DataTable from @sqlstack/ui-kit/list, or put `<!-- raw-table: why -->` on the line before').toEqual([]);
 	});
 
 	it('finds raw tables and honours exceptions (self-test)', () => {

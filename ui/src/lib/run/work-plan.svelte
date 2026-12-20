@@ -1,16 +1,16 @@
 <script lang="ts">
 	// A clone or janitor job's plan: what its run would do to each node, from the location, changing nothing.
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import type { PlannedNode, WorkPlan } from '$lib/api';
 	import { noun } from '$lib/format/plural';
 	import { plannedActionLabel } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { cloneRows, cloneTree, groupKeys, matchesQuery, nameOf, type CloneGroup, type CloneRow } from './clone-groups';

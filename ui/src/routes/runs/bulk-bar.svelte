@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { plural } from '$lib/format/plural';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import type { RunsState } from './state.svelte';
 	import type { BulkAction } from './types';

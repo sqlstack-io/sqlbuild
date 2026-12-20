@@ -22,6 +22,6 @@ describe('page bodies', () => {
 			const source = readFileSync(path, 'utf8');
 			return source.split('\n').flatMap((text, i) => (HAND_SCROLLER.test(text) ? [`${relative(ROUTES, path)}:${i + 1}`] : []));
 		});
-		expect(found, 'Use PageBody from $lib/components/page-body.svelte').toEqual([]);
+		expect(found, 'Use PageBody from @sqlstack/ui-kit/page-body.svelte').toEqual([]);
 	});
 });

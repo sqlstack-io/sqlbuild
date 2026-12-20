@@ -14,7 +14,8 @@ use sqlbuild_orchestration::worker::main::kill_due::kill_due;
 
 use crate::workers::_helpers::supervisor::terminal;
 use crate::workers::constants::STOPPING_CHECK_INTERVAL;
-use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
+use crate::workers::models::{ClaimedWorker, WorkerChild, Workers};
+use dagnet_cli::workers::models::WorkerExit;
 
 /// Why every worker stops when the server shuts down.
 const SHUTDOWN_CAUSE: &str = "the server was shutting down";

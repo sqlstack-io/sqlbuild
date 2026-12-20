@@ -3,9 +3,8 @@
 use crate::native_commands::constants::{
     CONTROL_URL_FILE_SUFFIX, DEFAULT_CONTROL_DATABASE_VARIABLE,
 };
-use crate::server_config::constants::BYTE_UNITS;
-use crate::server_config::models::ByteCount;
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
+use dagnet_cli::server_config::main::bytes_setting::bytes_setting;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::run_output::main::open_output_store::open_output_store;
 use sqlbuild_orchestration::run_output::models::{OutputSettings, OutputStore};
@@ -48,8 +47,9 @@ use crate::native_commands::models::{
     ControlAdmin, CostOptions, NativeCommand, NativeInvocation, RulesAction, RulesOptions,
     ServiceAccountAdmin, SkillsOptions, TokenAdmin,
 };
-use crate::server_config::models::{
-    AnonymousRunReadsSection, RunReadPermission, ServerConfig, ServerSection,
+use crate::server_config::models::ServerConfig;
+use dagnet_cli::server_config::models::{
+    AnonymousRunReadsSection, RunReadPermission, ServerSection,
 };
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
 use sqlbuild_orchestration::health::models::{
@@ -434,11 +434,9 @@ pub(crate) fn control_api_settings(
                 || Ok(ServerRequestRetention::default()),
                 ServerRequestRetention::days,
             )?,
-            snapshot_cache: bytes_setting(
-                &config.server.snapshot_cache,
-                "[server] snapshot_cache",
-            )?
-            .map_or_else(SnapshotCacheLimit::default, SnapshotCacheLimit),
+            snapshot_cache: bytes_setting(&config.server.snapshot_cache, "[server] snapshot_cache")
+                .map_err(ControlError::Invalid)?
+                .map_or_else(SnapshotCacheLimit::default, SnapshotCacheLimit),
             attention_snooze: match &config.server.attention_snooze {
                 Some(text) => AttentionSnooze::parse(text).map_err(|error| match error {
                     ControlError::Invalid(message) => {
@@ -766,16 +764,8 @@ fn control_output_settings(config: &ServerConfig) -> Result<OutputSettings, Cont
         max_bytes_per_run: bytes_setting(
             &config.output.max_bytes_per_run,
             "[output] max_bytes_per_run",
-        )?,
-    })
-}
-
-/// The bytes a `key` setting names, if it is set.
-fn bytes_setting(value: &Option<ByteCount>, key: &str) -> Result<Option<u64>, ControlError> {
-    Ok(match value {
-        Some(ByteCount::Number(bytes)) => Some(*bytes),
-        Some(ByteCount::Text(text)) => Some(byte_count(text, key)?),
-        None => None,
+        )
+        .map_err(ControlError::Invalid)?,
     })
 }
 
@@ -791,27 +781,6 @@ fn run_output_days(
         ("run_output_days", config.retention.run_output_days),
     )?
     .unwrap_or(run_logs.days()))
-}
-
-/// `20GB`, `500 MB` or `2GiB` as bytes; decimal units step by 1000 and binary ones by 1024.
-fn byte_count(text: &str, key: &str) -> Result<u64, ControlError> {
-    let invalid = || {
-        ControlError::Invalid(format!(
-            "{key} must be a number of bytes or text such as \"20GB\", not {text:?}"
-        ))
-    };
-    let trimmed: &str = text.trim();
-    let split: usize = trimmed
-        .find(|character: char| !character.is_ascii_digit())
-        .unwrap_or(trimmed.len());
-    let (digits, unit) = trimmed.split_at(split);
-    let count: u64 = digits.parse().map_err(|_| invalid())?;
-    let scale: u64 = BYTE_UNITS
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(unit.trim()))
-        .map(|(_, scale)| *scale)
-        .ok_or_else(invalid)?;
-    count.checked_mul(scale).ok_or_else(invalid)
 }
 
 /// `[server.anonymous_run_reads]` as the server applies it; enabled without `view.runs` is refused, as it would open nothing.

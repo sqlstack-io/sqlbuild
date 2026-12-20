@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 
 	// A key shown once in a dialog: the key, Copy, and the warning that it won't be shown again.
 	let { secret }: { secret: string } = $props();

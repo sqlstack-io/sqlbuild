@@ -4,11 +4,11 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import { to } from '$lib/paths';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { memberRunLabel, runStatusTone } from '$lib/status';
 	import { app } from '$lib/state/app.svelte';
 	import type { MemberCardData } from './member-graph';
-	import CompactFace from '$lib/components/graph/compact-face.svelte';
+	import CompactFace from '@sqlstack/dagnet-ui/compact-face.svelte';
 
 	// A job group's member job, drawn as a Lineage card; clicking it opens the member in place, as a
 	// folder opens on Lineage, and "Open job" goes to the job's own page.
