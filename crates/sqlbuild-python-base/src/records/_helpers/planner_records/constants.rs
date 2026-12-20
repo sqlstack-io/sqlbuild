@@ -734,6 +734,7 @@ const R_SINK_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("reason", FieldDefault::None),
         FieldSpec::new("full_refresh", FieldDefault::True),
         FieldSpec::new("reload", FieldDefault::False),
+        FieldSpec::new("explicit", FieldDefault::False),
     ],
 };
 const R_SOURCE_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {

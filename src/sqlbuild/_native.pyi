@@ -14570,6 +14570,7 @@ class SinkPlanEntry(NativeRecord):
     reason: str | None
     full_refresh: bool
     reload: bool
+    explicit: bool
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14580,6 +14581,7 @@ class SinkPlanEntry(NativeRecord):
         reason: str | None = ...,
         full_refresh: bool = ...,
         reload: bool = ...,
+        explicit: bool = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):

@@ -260,7 +260,14 @@ pub(crate) fn pipeline_result<'py>(
     let custom_materializations: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::LoadCustomMaterializations)?
             .call1((native_field(discovered, "materialization_files")?,))?;
-    let plan_output: Bound<'py, PyAny> = with_planned_sinks(discovered, project, &plan_output)?;
+    let plan_output: Bound<'py, PyAny> = with_planned_sinks(
+        discovered,
+        project,
+        (
+            &plan_output,
+            &native_field(options, "select")?.extract::<Vec<String>>()?,
+        ),
+    )?;
     let python_outputs: Bound<'py, PyAny> = build_python_run_plan_outputs(
         (discovered, &plan_output),
         (&run_selection, &selected_python_node_names),
