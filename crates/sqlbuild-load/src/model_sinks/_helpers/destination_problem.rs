@@ -79,8 +79,5 @@ pub(crate) fn destination_problem(
              machine; drop load_method from [connections.{name}]"
         ));
     }
-    Some(format!(
-        "{place} loads into connection '{name}', but sinks into MotherDuck connections aren't \
-         supported yet; deliver the model to another destination"
-    ))
+    None
 }

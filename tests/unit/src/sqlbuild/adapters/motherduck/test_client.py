@@ -103,6 +103,16 @@ def test_given_connection_config_when_connecting_then_uses_motherduck_database(
             expected_help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
         ),
         MotherDuckConnectErrorTestCase(
+            description="the extension's current wording of an unsupported version gets the help",
+            connect_error=(
+                'Initialization function "motherduck_duckdb_cpp_init" threw an exception: '
+                '"Your DuckDB version (v2.0.0) is not supported by MotherDuck. '
+                'Please upgrade your DuckDB to v2.0.1."'
+            ),
+            expected_error_type="AdapterUserError",
+            expected_help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
+        ),
+        MotherDuckConnectErrorTestCase(
             description="any other connection error is raised unchanged",
             connect_error="IO Error: unauthorized",
             expected_error_type="FakeDuckDbError",

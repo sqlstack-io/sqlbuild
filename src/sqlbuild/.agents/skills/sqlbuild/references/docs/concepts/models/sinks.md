@@ -12,7 +12,7 @@ Online: https://sqlbuild.com/docs/concepts/models/sinks/
 - Listing a model's sinks
 - Planning sinks
 - Building sinks
-- DuckDB sinks
+- DuckDB and MotherDuck sinks
 - Which targets need the sink
 - Dynamic models
 - What compile checks
@@ -144,9 +144,10 @@ When a build writes an integration results file for [Dagster](../../integrations
 or [Rivers](../../integrations/rivers.md), sink results aren't included, so those tools don't show
 whether a sink was delivered, skipped or refused. The build output and `sqb build --json` show it.
 
-## DuckDB sinks
+## DuckDB and MotherDuck sinks
 
-A sink can deliver into a DuckDB file. Define the connection with SQLLoad's keys for its kind:
+A sink can deliver into a DuckDB file or a MotherDuck database. Define the connection with
+SQLLoad's keys for its kind:
 
 ```toml
 [connections.archive]
@@ -176,7 +177,27 @@ limits:
 - A sink can't write a file the build's own connection attaches; the delivery fails and names the
   connection. Point the sink at the build's own database file or at another file.
 
-Sinks into MotherDuck connections aren't supported yet: compile refuses them by name.
+A MotherDuck sink works the same way, through a MotherDuck connection SQLBuild's DuckDB opens:
+
+```toml
+[connections.serving]
+kind = "motherduck"
+database = "md:serving"
+token = "${ENV:MOTHERDUCK_TOKEN}"
+
+[targets.prod.sinks.serving]
+connection = "serving"
+loader_schema = "orders"
+```
+
+- `database` names one MotherDuck database, as a bare name or with a lowercase `md:` prefix. A
+  connection with no database, or one written with another prefix such as `motherduck:serving`,
+  fails compile and names the `md:` form to use.
+- `load_method = external_stage` fails compile: the rows go from this machine through SQLBuild's
+  DuckDB.
+
+MotherDuck sinks aren't tested against a live MotherDuck account. SQLBuild's tests check that
+they compile and are refused when misconfigured, but no test delivers rows into MotherDuck.
 
 ## Which targets need the sink
 
@@ -209,7 +230,8 @@ its sinks.
 - Every target a sink delivers on configures it or sets `enabled = false`.
 - A sink's `connection` is defined and isn't one of SQLBuild's own connections.
 - A DuckDB sink's connection takes only SQLLoad's keys and names a file, and the sink doesn't set
-  `database`. A sink into a MotherDuck connection is refused; MotherDuck sinks aren't supported yet.
+  `database`. A MotherDuck sink's connection names one database, with a lowercase `md:` prefix or
+  none, and doesn't set `load_method = external_stage`.
 - SQLLoad accepts the sink's target keys and the model's table keys; its message names the setting,
   such as `[targets.prod.sinks.serving] needs a loader_schema`.
 - SQLLoad can read the model's warehouse. A sink reads its model through the build's warehouse

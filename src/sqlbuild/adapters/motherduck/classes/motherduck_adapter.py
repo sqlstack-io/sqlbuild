@@ -82,7 +82,7 @@ class MotherDuckAdapter(
             if MOTHERDUCK_UNSUPPORTED_DUCKDB_MARKER not in str(error):
                 raise
             raise AdapterUserError(
-                message=f"MotherDuck does not support DuckDB {duckdb.__version__} yet.",
+                message=f"MotherDuck does not support DuckDB {duckdb.__version__}.",
                 help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
             ) from error
         self._set_utc_time_zone(connection)
