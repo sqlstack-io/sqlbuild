@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.395.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.394.0...v0.395.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* build on SQLBabel 0.121.0 ([#2641](https://github.com/sqlstack-io/sqlbuild/issues/2641)) ([2ba22d9](https://github.com/sqlstack-io/sqlbuild/commit/2ba22d90ed0fee4342378a7e051f3e43650e1bb4))
+
+
+### Bug Fixes
+
+* keep named sinks and their excludes in replayed runs and location plans ([#2645](https://github.com/sqlstack-io/sqlbuild/issues/2645)) ([527888e](https://github.com/sqlstack-io/sqlbuild/commit/527888e2f5d1c887e05950bbe22f77c11ef910ba))
+
 ## [0.394.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.393.0...v0.394.0) (2026-12-20)
 
 
