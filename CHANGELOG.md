@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.393.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.392.0...v0.393.0) (2026-12-20)
+
+
+### Features
+
+* build on SQLBabel 0.119.0 ([#2614](https://github.com/sqlstack-io/sqlbuild/issues/2614)) ([5af3071](https://github.com/sqlstack-io/sqlbuild/commit/5af3071b02c6ae53f631b6736757854c7ad632a8))
+* warn when an enforced source's warehouse table has undeclared columns ([#2628](https://github.com/sqlstack-io/sqlbuild/issues/2628)) ([e1a1f46](https://github.com/sqlstack-io/sqlbuild/commit/e1a1f462de34344efdfae12ace0d2c2d535df74e))
+
+
+### Bug Fixes
+
+* check templated source connections again when their variables change ([#2631](https://github.com/sqlstack-io/sqlbuild/issues/2631)) ([f66d0e0](https://github.com/sqlstack-io/sqlbuild/commit/f66d0e075c9f3831f5424c037a302cc205bbbab5))
+* keep a provider findable while parallel steps first use it ([#2630](https://github.com/sqlstack-io/sqlbuild/issues/2630)) ([5456b25](https://github.com/sqlstack-io/sqlbuild/commit/5456b25ba5e65b750cc6ec665a09d0174998bc83))
+
 ## [0.392.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.391.0...v0.392.0) (2026-12-20)
 
 
