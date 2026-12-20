@@ -84,9 +84,12 @@ def test_given_a_postgres_sink_when_building_then_sqlload_delivers_or_reloads_it
         model_sql=_ORDERS.format(entry=test_case.sink_entry),
     )
 
-    runs: list[subprocess.CompletedProcess[str]] = [
-        run_sqb(command=("--no-color", *argv), project_dir=project_dir) for argv in test_case.builds
-    ]
+    table_oid: str = f"SELECT '{sink_schema}.orders'::regclass::oid"
+    runs: list[subprocess.CompletedProcess[str]] = []
+    oids: list[tuple[tuple[object, ...], ...]] = []
+    for argv in test_case.builds:
+        runs.append(run_sqb(command=("--no-color", *argv), project_dir=project_dir))
+        oids.append(fetch_postgres_rows(sql=table_oid, config=postgres_e2e_config))
     output: str = " ".join((runs[-1].stdout + runs[-1].stderr).split())
     rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
         sql=f"SELECT order_id FROM {sink_schema}.orders", config=postgres_e2e_config
@@ -95,3 +98,4 @@ def test_given_a_postgres_sink_when_building_then_sqlload_delivers_or_reloads_it
     assert tuple(run.returncode for run in runs) == test_case.expected_exit_codes, output
     assert test_case.expected_fragment in output, output
     assert rows == test_case.expected_rows, output
+    assert oids == [oids[0]] * len(oids), "every build keeps the table SQLLoad first created"
