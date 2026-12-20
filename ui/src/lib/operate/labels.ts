@@ -1,15 +1,12 @@
 // Labels and tones for the OPERATE area's vocabulary. Pure; no side effects.
 
 import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
-import { formatStamp } from '@sqlstack/ui-kit/time';
 import { plural } from '$lib/format/plural';
 
 import type {
 	NodeAction,
 	NodeCounts,
-	NodeWait,
 	PoolUse,
-	QueueWait,
 	RunEvent,
 	TriggerKind
 } from '$lib/api';
@@ -48,7 +45,7 @@ export const plannedActionLabel: Record<string, string> = {
 
 export { overlapHelp, overlapPlain, jobPolicyText, onFailureText } from '@sqlstack/dagnet-ui/jobs';
 
-export type WaitPart = { text: string; href?: string; code?: boolean };
+export { describeNodeWaits, describeWait, nodeWaitTechnical, waitTechnical, waitText, type WaitPart } from '@sqlstack/dagnet-ui/queue';
 
 /** What went wrong in a finished run, such as "3 failed, 12 skipped"; empty when nothing did. */
 export function outcomeCounts(c: NodeCounts): string {
@@ -89,91 +86,6 @@ export function poolText(use: PoolUse): { text: string; detail: string | null; c
 	const capped = use.serverLimit < use.limit;
 	// copy-allow: the Concurrency panel's wording, agreed with the product owner
 	return { text: `${use.pool}: takes ${use.amount} of ${use.serverLimit}`, detail: capped ? `capped on this server; the project allows ${use.limit}` : null, clamped: false, shared, more };
-}
-
-const runLink = (id: string): WaitPart => ({ text: `run ${shortRunId(id)}`, href: `/runs/${id}` });
-
-/**
- * A queue wait as short linkable facts, e.g. "Writing orders · run 7f3a"; `waitTechnical` gives the
- * scheduler's own wording for the tooltip.
- */
-export function describeWait(wait: QueueWait): WaitPart[] {
-	switch (wait.kind) {
-		case 'pool_full':
-			return [
-				{ text: `${wait.pool} pool full · ` },
-				...wait.holders.flatMap((id, i) => [...(i ? [{ text: ', ' }] : []), runLink(id)])
-			];
-		case 'earlier_run':
-			return [{ text: 'Behind ' }, wait.runId ? runLink(wait.runId) : { text: 'a run elsewhere' }, { text: ` · ${wait.pool} pool` }];
-		case 'database_file':
-			return [
-				{ text: `Waiting for ${wait.file} · ` },
-				...(wait.holders.length ? wait.holders.flatMap((id, i) => [...(i ? [{ text: ', ' }] : []), runLink(id)]) : [{ text: 'in use by another target' }])
-			];
-		case 'earlier_file_run':
-			return [{ text: 'Behind ' }, wait.runId ? runLink(wait.runId) : { text: 'a run in another target' }, { text: ` · ${wait.file}` }];
-		case 'job_running':
-			return [{ text: 'Job running · ' }, runLink(wait.runId)];
-		case 'upstream_job':
-			return [{ text: 'After ' }, { text: wait.jobKey || shortRunId(wait.runId), href: `/runs/${wait.runId}` }, ...(wait.attempt ? [{ text: ' · retrying' }] : [])];
-		case 'group_parent':
-			return [{ text: 'Job group run ' }, { text: shortRunId(wait.runId), href: `/runs/${wait.runId}` }, { text: ' not started' }];
-		case 'retry_delay':
-			return [{ text: `Retry ${wait.attempt} at ${formatStamp(wait.dueAt)}` }];
-		case 'not_before':
-			return [{ text: `Waiting until ${wait.time} ${wait.timezone}` }];
-	}
-}
-
-/** The nodes a started run waits to write as linkable facts, e.g. "Waiting for orders (run 7f3a, orders_refresh_job), customers (run 9c1e)". */
-export function describeNodeWaits(waits: NodeWait[]): WaitPart[] {
-	return [
-		{ text: 'Waiting for ' },
-		...waits.flatMap((w, i) => [
-			...(i ? [{ text: ', ' }] : []),
-			{ text: w.nodeKey, href: `/catalog/${w.nodeKey}` },
-			{ text: ' (' },
-			w.runId ? runLink(w.runId) : { text: 'a run elsewhere' },
-			{ text: w.runId && w.jobKey ? `, ${w.jobKey})` : ')' }
-		])
-	];
-}
-
-/** The scheduler's own account of each node wait, for tooltips and debugging. */
-export function nodeWaitTechnical(waits: NodeWait[]): string {
-	return waits.map((w) => `write claim on ${w.nodeKey} held by ${w.runId ?? 'another location or target'}${w.runId && w.jobKey ? ` (job ${w.jobKey})` : ''}`).join('\n');
-}
-
-/** The wait as one plain line without links, for status lines and summaries. */
-export function waitText(wait: QueueWait): string {
-	return describeWait(wait)
-		.map((p) => p.text)
-		.join('');
-}
-
-/** The scheduler's own name for a wait, for tooltips and debugging. */
-export function waitTechnical(wait: QueueWait): string {
-	switch (wait.kind) {
-		case 'pool_full':
-			return `pool ${wait.pool} full, slots held by ${wait.holders.join(', ')}`;
-		case 'earlier_run':
-			return `${wait.runId ?? 'a run elsewhere'} is ahead on pool ${wait.pool} (priority, then queue order)`;
-		case 'database_file':
-			return `database file ${wait.file} open in ${wait.holders.length ? wait.holders.join(', ') : 'another target'}; one process opens it at a time`;
-		case 'earlier_file_run':
-			return `${wait.runId ?? 'a run in another target'} is ahead on database file ${wait.file} (priority, then queue order)`;
-		case 'job_running':
-			return `job already running in ${wait.runId}`;
-		case 'upstream_job':
-			return `upstream job ${wait.jobKey} (${wait.runId}) still active${wait.attempt ? `, attempt ${wait.attempt}` : ''}`;
-		case 'group_parent':
-			return `group run ${wait.runId} not running yet`;
-		case 'retry_delay':
-			return `retry ${wait.attempt}, not before ${wait.dueAt}`;
-		case 'not_before':
-			return `not_before ${wait.time} ${wait.timezone}, for the run due at ${wait.dueAt}`;
-	}
 }
 
 export const triggerKindLabel: Record<TriggerKind, string> = {

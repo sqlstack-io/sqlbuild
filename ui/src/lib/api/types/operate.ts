@@ -4,6 +4,7 @@
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
 
+import type { NodeWait, QueueWait, QueueEntry as Entry } from '@sqlstack/dagnet-ui/queue';
 import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
@@ -765,37 +766,8 @@ export type GroupRootFailure = {
 
 // ---- queue ----
 
-/** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
-/**
- * A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null).
- * A run listing also names the holder's job (`jobKey`, null for a run of no job); the run's log doesn't.
- */
-export type NodeWait = { nodeKey: string; runId: string | null; jobKey?: string | null };
-
-export type QueueWait =
-	/** Running runs of the same location and target hold the slots of a pool this run takes. */
-	| { kind: 'pool_full'; pool: string; holders: string[] }
-	/** An earlier queued run takes the same pool, so it goes first. */
-	| { kind: 'earlier_run'; runId: string | null; pool: string }
-	/** Runs of the location hold the local database file this run opens, which one process opens at a time; a holder in another target is not named. */
-	| { kind: 'database_file'; file: string; holders: string[] }
-	/** An earlier queued run of the location opens the same database file, so it goes first. */
-	| { kind: 'earlier_file_run'; runId: string | null; file: string }
-	| { kind: 'job_running'; runId: string }
-	/** `attempt` is set while the group retries that job: its attempt number, from 2. */
-	| { kind: 'upstream_job'; runId: string; jobKey: string; attempt: number | null }
-	/** A child run waits for its group run to start. */
-	| { kind: 'group_parent'; runId: string }
-	/** A retry of a failed run waits out the job's `[retry]` delay. */
-	| { kind: 'retry_delay'; attempt: number; dueAt: Iso }
-	/** A group member waits for its `not_before` time of day after the run fell due at `dueAt`. */
-	| { kind: 'not_before'; time: string; timezone: string; dueAt: Iso };
-
-export type QueueEntry = {
-	run: Run;
-	position: number;
-	waits: QueueWait[];
-};
+export type { NodeWait, QueueWait };
+export type QueueEntry = Entry<Run>;
 
 // ---- timeline ----
 
