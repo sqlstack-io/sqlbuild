@@ -1,3 +1,4 @@
+pub mod configured_target_sinks;
 pub mod discovered_loads;
 pub mod planned_load_projects;
 pub mod planned_loader_projects;
@@ -6,6 +7,7 @@ pub mod reject_invalid_connection_configuration;
 pub mod reject_invalid_loaders;
 pub mod reject_invalid_loads;
 pub mod reject_invalid_project_configuration;
+pub mod reject_invalid_sinks;
 pub mod reject_unknown_job_warehouses;
 pub mod reject_unknown_targets;
 pub mod session_warehouse_support;

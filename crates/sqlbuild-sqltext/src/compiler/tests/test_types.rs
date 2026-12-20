@@ -136,3 +136,12 @@ pub(crate) struct HeaderStringTestCase {
     pub(crate) path: &'static [&'static str],
     pub(crate) expected_value: Result<&'static str, &'static str>,
 }
+
+pub(super) struct SinkHeaderTestCase {
+    pub(super) description: &'static str,
+    pub(super) header: &'static str,
+    /// The parsed header, when it parses.
+    pub(super) expected_value: Option<crate::compiler::models::AuthoredValue>,
+    /// The parser's error, when it refuses the header.
+    pub(super) expected_error: Option<&'static str>,
+}

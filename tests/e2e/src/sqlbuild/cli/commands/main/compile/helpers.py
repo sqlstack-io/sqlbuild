@@ -5919,6 +5919,12 @@ def loaded_source_files(
     }
 
 
+def model_sink_files(project: str, models: dict[str, str], local: str = "") -> dict[str, str]:
+    """The files of a project with `project`, `models` and `local` as its local file."""
+
+    return {"sqlbuild_project.toml": project, "sqlbuild_local.toml": local, **models}
+
+
 def semantic_layer_project(tmp_path: Path, model_file: str, replacement: tuple[str, str]) -> Path:
     """The semantic-layer fixture under `tmp_path`, with `replacement` applied to `model_file`."""
 

@@ -1675,6 +1675,21 @@ class MacroColumnsRefusalTestCase:
 
 
 @dataclass(frozen=True)
+class ModelSinkCompileTestCase:
+    description: str
+    repo_files: dict[str, str]
+    expected_exit_code: int
+    expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
+class ModelSinkSinceTestCase:
+    description: str
+    edited_model: str
+    expected_change_line: str
+
+
+@dataclass(frozen=True)
 class SemanticLayerTestCase:
     """One edit of the semantic-layer fixture, and what `sqb compile` reports."""
 

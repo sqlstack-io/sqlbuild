@@ -12153,6 +12153,7 @@ class TargetConfig(NativeRecord):
     connection_name: str | None
     vars: dict[str, object]
     connections: dict[str, dict[str, object]]
+    sinks: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12193,6 +12194,7 @@ class TargetConfig(NativeRecord):
         connection_name: str | None = ...,
         vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
+        sinks: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
@@ -12236,6 +12238,7 @@ class LocalTargetConfig(NativeRecord):
     connection_name: str | None
     vars: dict[str, object]
     connections: dict[str, dict[str, object]]
+    sinks: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12276,6 +12279,7 @@ class LocalTargetConfig(NativeRecord):
         connection_name: str | None = ...,
         vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
+        sinks: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
