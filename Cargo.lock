@@ -7397,9 +7397,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.109.0"
+version = "0.111.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3236ff072e25bc1f3ca30e5053392b165dffd54d922c8ef5fe03933dd969ceb"
+checksum = "c0f101dd611040ab3b3c02927215e40f00587e235cba139a0daecefdf2b29f71"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7471,9 +7471,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.109.0"
+version = "0.111.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb828ef38e824e1f5692086bd5256ff978039d526e4f9d7f541e737778fbad0c"
+checksum = "e58b60e42612e9fd514454de913ac042a438641b043746bfff563987e21610f8"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7501,9 +7501,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.109.0"
+version = "0.111.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "300e4a99cae4d1fea79d281521de032b7d7942e768ab0bbbd95b63c069270e21"
+checksum = "7b10c0de84091b956e4ce30fe8a4d2024e93ca22fb4d68539fb1fa2eb36da924"
 dependencies = [
  "arrow-array",
  "arrow-data",
