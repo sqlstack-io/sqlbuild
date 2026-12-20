@@ -3,7 +3,7 @@
 use utoipa::OpenApi;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 
-use crate::api::constants::{PASSWORD_COOKIE, PROXY_USER_HEADER};
+use crate::api::constants::{PASSWORD_COOKIE, PASSWORD_CSRF_HEADER, PROXY_USER_HEADER};
 use crate::api::models::{ControlApi, WarehouseApi};
 use dagnet_api::api::models::ControlContract;
 
@@ -11,7 +11,7 @@ use dagnet_api::api::models::ControlContract;
 pub fn openapi_document() -> utoipa::openapi::OpenApi {
     let mut document = ControlApi::openapi();
     document.merge(WarehouseApi::openapi());
-    document.merge(ControlContract::openapi());
+    document.merge(ControlContract::with_csrf_header(PASSWORD_CSRF_HEADER));
     document
         .components
         .get_or_insert_with(Default::default)

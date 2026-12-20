@@ -7,8 +7,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::models::{
-    ApiAuthentication, AuthenticationDenial, HumanLogin, TrustedProxyAuthentication,
-    UnknownProxyUsers,
+    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
 };
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::ProxyApiTestCase;
@@ -18,6 +17,7 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_api::api::models::AuthenticationDenial;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;

@@ -1,3 +1,4 @@
+mod _refusal;
 pub mod allowed;
 pub mod authorize_person;
 pub mod begin_authorized;
@@ -7,4 +8,3 @@ pub mod decide_person_grants;
 pub mod decode_grants;
 pub mod deny_authorization;
 pub mod person_role_rows;
-pub(crate) mod refusal;

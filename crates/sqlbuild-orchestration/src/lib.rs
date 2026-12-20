@@ -28,7 +28,6 @@ pub mod plan_reads;
 
 pub mod platform;
 
-pub mod preferences;
 pub mod releases;
 
 pub mod run_output;

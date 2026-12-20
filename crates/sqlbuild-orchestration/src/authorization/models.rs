@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::authorization::types::RoleGrant;
-use dagnet_auth::access::models::BuiltinRole;
 
 /// One location target the person can view, with the actions allowed on at least one of its nodes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -153,16 +152,4 @@ pub enum DefaultRole {
     AnonymousRunReader {
         evidence: bool,
     },
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ServiceAccountState {
-    pub disabled: bool,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ServiceAccountRole {
-    pub role: BuiltinRole,
 }

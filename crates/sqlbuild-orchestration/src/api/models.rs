@@ -12,27 +12,17 @@ use crate::api::_helpers::authentication::{cli_login, oidc};
 use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
-    person_node_sql, person_operations, person_plans, person_preferences, person_reads,
-    person_republish, person_run_follow, person_selection, run_reads, runs, server_health,
-    service_accounts, snapshots, trigger_reads, warehouse_metadata,
+    person_node_sql, person_operations, person_plans, person_reads, person_republish,
+    person_run_follow, person_selection, run_reads, runs, server_health, snapshots, trigger_reads,
+    warehouse_metadata,
 };
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
-    administrators::change,
-    administrators::assign,
-    administrators::people,
-    administrators::holdings,
     administrators::definitions,
     administrators::server,
     crate::api::_helpers::authentication::service_keys::keys_only_mode,
-    service_accounts::list,
-    service_accounts::create,
-    service_accounts::rotate,
-    service_accounts::revoke,
-    service_accounts::disable,
-    service_accounts::role,
     audit::read,
     person_operations::request_job,
     person_operations::request_adhoc,
@@ -99,7 +89,6 @@ use dagnet_auth::credentials::models::AuthenticatedPerson;
     person_maintenance::read,
     person_maintenance::lost_run_blocks,
     person_bootstrap::read,
-    person_preferences::set,
     person_maintenance::coverage,
     person_location_work::request,
     person_location_work::request_sync,
@@ -432,11 +421,6 @@ pub(crate) enum ReadResource {
     Trigger,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct MutationResponse {
-    pub applied: bool,
-}
-
 /// Each change of a trigger batch, in order: applied, or already made by an earlier request with the same event ID.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TriggerBatchResponse {
@@ -490,7 +474,7 @@ pub struct ControlBootstrap {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logout_url: Option<String>,
     /// The signed-in person's own UI preferences.
-    pub preferences: crate::preferences::models::PersonPreferences,
+    pub preferences: dagnet_control::preferences::models::PersonPreferences,
 }
 
 /// SSE invalidation topics; `all` means refetch the authorized REST resources.
@@ -826,12 +810,6 @@ impl std::fmt::Debug for PasswordSessionResponse {
             .field("identity", &self.identity)
             .finish_non_exhaustive()
     }
-}
-
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct AuthenticationDenial {
-    pub error: String,
-    pub request_id: uuid::Uuid,
 }
 
 #[derive(Clone, Debug)]

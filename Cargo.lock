@@ -1438,6 +1438,8 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "chrono",
+ "dagnet-auth",
+ "dagnet-control",
  "dagnet-store",
  "flate2",
  "reqwest 0.13.5",

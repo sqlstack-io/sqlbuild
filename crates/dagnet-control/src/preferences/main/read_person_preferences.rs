@@ -15,7 +15,7 @@ pub async fn read_person_preferences(
 ) -> Result<PersonPreferences, ControlError> {
     let rows: Vec<PreferenceRow> = read_records(
         store,
-        "SELECT preference_key,value FROM sqb_person_preferences WHERE principal_id=$1",
+        "SELECT preference_key,value FROM {prefix}person_preferences WHERE principal_id=$1",
         vec![Parameter::Id(principal)],
     )
     .await?;

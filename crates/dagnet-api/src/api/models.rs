@@ -2,10 +2,48 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The OpenAPI components every host's control API shares: the error body each refusal answers with.
+use crate::api::_helpers::{administrators, person_preferences, service_accounts};
+use crate::api::constants::CSRF_HEADER;
+use dagnet_auth::access::models::BuiltinRole;
+
+/// Shared administration operations and errors, without host-specific routes.
 #[derive(Debug, utoipa::OpenApi)]
-#[openapi(components(schemas(ApiErrorBody, ApiErrorCode, ErrorCause)))]
+#[openapi(
+    paths(
+        administrators::change,
+        administrators::assign,
+        administrators::people,
+        administrators::holdings,
+        service_accounts::list,
+        service_accounts::create,
+        service_accounts::rotate,
+        service_accounts::revoke,
+        service_accounts::disable,
+        service_accounts::role,
+        person_preferences::set,
+    ),
+    components(schemas(ApiErrorBody, ApiErrorCode, ErrorCause))
+)]
 pub struct ControlContract;
+
+impl ControlContract {
+    /// Name the session header checked by the host's authentication middleware.
+    pub fn with_csrf_header(header: &str) -> utoipa::openapi::OpenApi {
+        use utoipa::OpenApi;
+
+        let mut document = Self::openapi();
+        for path in document.paths.paths.values_mut() {
+            for operation in path.post.iter_mut().chain(&mut path.put) {
+                for parameter in operation.parameters.iter_mut().flatten() {
+                    if parameter.name == CSRF_HEADER {
+                        parameter.name = header.to_owned();
+                    }
+                }
+            }
+        }
+        document
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ApiErrorBody {
@@ -131,3 +169,29 @@ pub struct BoundedReader<R> {
     pub remaining: usize,
     pub exceeded: bool,
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct MutationResponse {
+    pub applied: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AuthenticationDenial {
+    pub error: String,
+    pub request_id: uuid::Uuid,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceAccountState {
+    pub disabled: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceAccountRole {
+    pub role: BuiltinRole,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ServiceKeyPrefix(pub(crate) &'static str);

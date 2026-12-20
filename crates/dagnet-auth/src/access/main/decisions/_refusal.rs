@@ -11,7 +11,7 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
 /// Why `scope` was refused, naming its granting built-in roles and, to people who may list the location, covering custom roles.
-pub(crate) async fn refusal<A: AccessAction>(
+pub(super) async fn refusal<A: AccessAction>(
     transaction: ControlTransaction,
     (rows, default_role): (&[Row], impl AmbientGrant<A>),
     scope: &PermissionScope<A>,

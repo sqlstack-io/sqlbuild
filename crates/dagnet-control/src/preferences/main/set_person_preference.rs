@@ -29,7 +29,7 @@ pub async fn set_person_preference(
     write(store, |transaction| async move {
         let (transaction, _) = query(
             transaction,
-            "INSERT INTO sqb_person_preferences (principal_id,preference_key,value) VALUES ($1,$2,$3) \
+            "INSERT INTO {prefix}person_preferences (principal_id,preference_key,value) VALUES ($1,$2,$3) \
              ON CONFLICT (principal_id,preference_key) DO UPDATE SET value=excluded.value",
             parameters,
         )

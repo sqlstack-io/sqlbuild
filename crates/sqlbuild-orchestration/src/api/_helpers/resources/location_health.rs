@@ -5,7 +5,6 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
-use crate::api::models::MutationResponse;
 use crate::health::models::ServerHealth;
 use crate::platform::main::health::location_health::location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -13,6 +12,7 @@ use crate::platform::models::{
     LocationHealthObservation, LocationHealthQuery, LocationHealthReport,
 };
 use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_store::store::models::ControlStore;
 

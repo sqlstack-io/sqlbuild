@@ -2,6 +2,9 @@
 
 pub const BODY_BYTES: usize = 64 * 1024 * 1024;
 
+/// The unbranded name in the shared route annotations, replaced by the host's header.
+pub(crate) const CSRF_HEADER: &str = "x-csrf";
+
 /// The most of a server's refusal reason a client keeps, so a proxy's long answer can't fill a run's record.
 pub const MAX_REFUSAL_REASON_CHARS: usize = 1000;
 
