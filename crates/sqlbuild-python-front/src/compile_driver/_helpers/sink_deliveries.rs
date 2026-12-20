@@ -6,13 +6,14 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyDict;
 use sqlbuild_load::model_sinks::constants::MODEL_SESSION;
+use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
 use sqlbuild_load::model_sinks::main::sink_project::sink_project;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::compile_driver::_helpers::load_projects::named_connection;
 use crate::compile_driver::_helpers::model_sinks::{
-    SINK_CONNECTION_KEY, header_sinks, model_warehouse, sink_declaration, sink_destination,
+    SINK_CONNECTION_KEY, header_sinks, model_warehouse, place_label, sink_declaration,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use crate::compile_driver::models::{ProjectConfiguration, TargetSink};
@@ -84,7 +85,7 @@ pub(crate) fn planned_declarations(
         .collect())
 }
 
-/// `sink` on `target` with its target `keys`, reading `relation`: its SQLLoad project, through its connection with the templates expanded, the session it reads through, and where it delivers.
+/// `sink` on `target` with its target `keys`, reading `relation`: its SQLLoad project, through its connection with the templates expanded, the session it reads through, and the table or folder SQLLoad resolves it to.
 pub(crate) fn sink_delivery(
     config: &ProjectConfiguration<'_, '_>,
     effective_vars: &Bound<'_, PyDict>,
@@ -106,5 +107,10 @@ pub(crate) fn sink_delivery(
     };
     let text: String = sink_project(&connections, &sink, &format!("SELECT * FROM {relation}"))
         .map_err(PyValueError::new_err)?;
-    Ok((text, MODEL_SESSION, sink_destination(keys, &sink.table)))
+    let places: Vec<String> = check_model_sink(&connections, &sink)
+        .map_err(PyValueError::new_err)?
+        .iter()
+        .map(|found| place_label(&found.place))
+        .collect();
+    Ok((text, MODEL_SESSION, places.join(", ")))
 }

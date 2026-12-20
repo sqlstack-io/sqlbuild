@@ -33,8 +33,6 @@ pub(crate) const SINK_TABLE_KEY: &str = "table";
 pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The key of a sink's target table naming the connection SQLLoad signs in to.
 pub(crate) const SINK_CONNECTION_KEY: &str = "connection";
-/// The loader schema key of a sink's target table, part of its destination's name.
-const LOADER_SCHEMA_KEY: &str = "loader_schema";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
@@ -315,16 +313,6 @@ pub(crate) fn place_label(place: &DestinationPlace) -> String {
         DestinationPlace::Warehouse { connection, .. } => format!("{connection}.{place}"),
         DestinationPlace::Files { .. } => place.to_string(),
     }
-}
-
-/// Where a sink with target `keys` delivers `table`: `connection.loader_schema.table`, leaving out keys it doesn't set.
-pub(crate) fn sink_destination(keys: &toml::Table, table: &str) -> String {
-    [SINK_CONNECTION_KEY, LOADER_SCHEMA_KEY]
-        .iter()
-        .filter_map(|key| keys.get(*key).and_then(toml::Value::as_str))
-        .chain([table])
-        .collect::<Vec<&str>>()
-        .join(".")
 }
 
 /// The warehouse the project's models are in, which their sinks read them through, or the error naming `model`, the first with a sink, at `path`, when SQLLoad can't read that warehouse.
