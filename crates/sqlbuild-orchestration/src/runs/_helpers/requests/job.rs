@@ -94,6 +94,11 @@ pub(crate) async fn frozen_group_children(
                 .chain_run_id
                 .map(|id| Uuid::new_v5(&id, name.as_bytes())),
             write_set: BTreeSet::new(),
+            named_sinks: request
+                .named_sinks
+                .intersection(&selection)
+                .cloned()
+                .collect(),
             selection,
             settings,
             pools: job.pools.clone(),

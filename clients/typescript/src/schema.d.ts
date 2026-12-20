@@ -6306,6 +6306,8 @@ export interface components {
             member_audits?: {
                 [key: string]: string[];
             };
+            /** @description The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its worker selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept. */
+            named_sinks?: string[];
             narrowing?: null | components["schemas"]["RunNarrowing"];
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */

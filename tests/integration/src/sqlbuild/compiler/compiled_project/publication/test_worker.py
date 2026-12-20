@@ -4098,6 +4098,49 @@ def test_given_a_worker_run_when_its_output_is_captured_then_it_holds_no_json_re
     assert "{" not in [line.strip() for line in printed.splitlines()], printed
 
 
+def test_given_a_build_naming_two_jobs_when_the_second_names_a_sink_whose_model_fails_then_its_member_refuses_the_sink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        "a failing scheduled build of a model with a sink",
+        "SELECT CAST(error('boom') AS INTEGER) AS amount",
+        "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
+        "failed",
+        [(0,)],
+        files={
+            **FAILING_SINK_PROJECT_FILES,
+            "sql/models/customers.sql": (
+                "MODEL (description 'Customers.', materialized table);\nSELECT 1 AS customer_id\n"
+            ),
+            "orchestration/jobs/customers_job.toml": (
+                'name = "customers_job"\ndescription = "Build customers."\nselect = "customers"\n'
+            ),
+            "orchestration/jobs/serving_job.toml": (
+                'name = "serving_job"\ndescription = "Serve orders."\n'
+                'select = "+sink:orders.serving"\n'
+            ),
+        },
+        expected_node_counts={"failed": 1, "skipped": 1},
+    )
+    with scheduled_worker(tmp_path, monkeypatch, execution) as worker:
+        _ = worker_result(worker, execution)
+        run: dict[str, Any] = launch_adhoc(
+            worker, ["build", "--select", "job:customers_job", "job:serving_job"]
+        )
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: list[tuple[str, str, str]] = control.execute(
+                "SELECT r.job_key, n.node_key, n.status FROM sqb_run_nodes n "
+                "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.parent_run_id=? AND n.kind='node' "
+                "ORDER BY r.job_key, n.node_key",
+                (run["run_id"],),
+            ).fetchall()
+    assert nodes == [
+        ("customers_job", "model:customers", "success"),
+        ("serving_job", "model:orders", "failed"),
+        ("serving_job", "sink:orders.serving", "failed"),
+    ], (nodes, worker.log.read_text())
+
+
 NODE_RESULT_FILES: dict[str, str] = {
     **node_module_files(
         "python/nodes/loaders/node_results.py",
