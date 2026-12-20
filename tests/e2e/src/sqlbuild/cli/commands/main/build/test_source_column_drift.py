@@ -171,6 +171,6 @@ def test_given_built_source_when_warehouse_columns_change_then_next_build_report
     if test_case.expected_exit_code == 0:
         assert plan.returncode == 0, plan.stdout + plan.stderr
         warnings: list[dict[str, str]] = json.loads(plan.stdout)["warnings"]
-        assert [
-            warning for warning in warnings if warning.get("code") == "S406"
-        ] == list(test_case.expected_plan_warnings), plan.stdout
+        assert [warning for warning in warnings if warning.get("code") == "S406"] == list(
+            test_case.expected_plan_warnings
+        ), plan.stdout
