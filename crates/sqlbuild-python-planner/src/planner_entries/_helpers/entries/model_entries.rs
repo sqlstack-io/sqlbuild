@@ -28,6 +28,7 @@ use crate::planner_resolution::main::cursor::with_cursor_safety_warnings::with_c
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::main::references::resolve_model_sql::resolve_model_sql;
 use crate::planner_resolution::main::references::source_contract_drift::source_contract_drift;
+use crate::planner_resolution::main::references::undeclared_source_columns::undeclared_source_columns;
 use crate::planner_resolution::models::CursorWindowInputs;
 use crate::planner_resolution::models::ModelSqlRequest as SqlRequest;
 use crate::planner_resolution::models::Resolution;
@@ -623,6 +624,28 @@ pub(crate) fn plan_entries<'py>(
     if let Some(warning) = check_microbatch_concurrency(&project, &dialect, &entries, concurrency)?
     {
         warnings.push(warning);
+    }
+    let lookups = (
+        relations_context.source_read_map.bind(py).clone(),
+        relations_context.source_warehouse_columns.bind(py).clone(),
+    );
+    for warning in
+        undeclared_source_columns(&project, (&lookups.0, &lookups.1), &dialect, &selected_keys)?
+    {
+        warnings.push(native(
+            py,
+            RecordId::PlanWarning,
+            &[
+                ("model_name", none(py)),
+                (
+                    "severity",
+                    enum_member(py, RecordId::WarningSeverity, "WARNING")?,
+                ),
+                ("code", string(py, warning.code)),
+                ("message", string(py, &warning.message)),
+                ("help", string(py, warning.help.unwrap_or_default())),
+            ],
+        )?);
     }
     count_stage(py, PLAN_MODEL_ENTRIES, entries.len() as u64)?;
     Ok(ModelEntryResults { entries, warnings })

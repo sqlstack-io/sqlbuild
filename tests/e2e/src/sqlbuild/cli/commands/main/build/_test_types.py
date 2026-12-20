@@ -2626,6 +2626,16 @@ class SourceColumnDriftE2ETestCase:
 
 
 @dataclass(frozen=True)
+class UndeclaredSourceColumnsE2ETestCase:
+    """Columns added to a built source's warehouse table, and the warnings plan and build give."""
+
+    description: str
+    alter_sql: str
+    select: tuple[str, ...]
+    expected_plan_warnings: tuple[dict[str, str], ...]
+
+
+@dataclass(frozen=True)
 class JobRetryBuildE2ETestCase:
     """A build whose model's pre-hook fails `failures` times before it succeeds."""
 

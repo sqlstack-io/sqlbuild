@@ -13,6 +13,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration, SourceConnection};
+use crate::model_config::main::config::record_reads::record_reads;
 use crate::model_config::main::model_nodes::unicode_environment::unicode_environment;
 use crate::model_config::models::{PythonHost, Stop, TemplateSources};
 
@@ -66,7 +67,7 @@ pub(crate) fn reject_invalid_source_connections(
     Ok(())
 }
 
-/// Connection `name`'s `settings` with each template compile can read expanded from the environment, as its load expands it when it runs, and each templated setting; one reading what compile doesn't know, such as an unset variable, stays as written and is checked when the load connects.
+/// Connection `name`'s `settings` with each template compile can read expanded from the environment, as its load expands it when it runs, and each templated setting; one reading what compile doesn't know, such as an unset variable, stays as written and is checked when the load connects. The variables read are recorded, so a reused compile is checked again when one changes.
 pub(crate) fn known_settings(
     py: Python<'_>,
     name: &str,
@@ -94,6 +95,12 @@ pub(crate) fn known_settings(
         }));
         known.insert(key, expanded.unwrap_or(value));
     }
+    record_reads(
+        py,
+        host.into_reads()
+            .iter()
+            .map(|(kind, name)| (*kind, name.as_str())),
+    )?;
     Ok((known, templated))
 }
 
