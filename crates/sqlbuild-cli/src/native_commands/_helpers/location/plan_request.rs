@@ -73,7 +73,7 @@ pub(crate) fn given_and_changes(
     (all, plans_changes(settings, jobs))
 }
 
-/// The node names of a frozen selection, each selected as `--select <name>` would, less each sink whose model it also holds, which the model's name selects back, then `job:<name>` for each pinned job.
+/// The node names of a frozen selection, each selected as `--select <name>` would, less each sink whose model it also holds, which the model's name selects back as a worker's `frozen_sinks` does, then `job:<name>` for each pinned job.
 pub(crate) fn selected_names(
     selection: &BTreeSet<String>,
     jobs: &BTreeMap<String, PinnedJob>,
