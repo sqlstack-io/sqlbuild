@@ -28,7 +28,10 @@ pub fn pinned_plan(py: Python<'_>, request: &Value) -> PyResult<PinnedBuild> {
         .flat_map(|job| &job.selection)
         .filter_map(|key| {
             let (kind, name) = key.split_once(':')?;
-            let (model, _) = name.split_once('.').filter(|_| kind == SINK_RESOURCE)?;
+            if kind != SINK_RESOURCE {
+                return None;
+            }
+            let (model, _) = name.split_once('.')?;
             Some((key.clone(), vec![format!("{MODEL_RESOURCE}:{model}")]))
         })
         .collect();

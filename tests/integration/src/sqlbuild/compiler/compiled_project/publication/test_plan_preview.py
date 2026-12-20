@@ -223,6 +223,22 @@ _CANT_RUN: list[dict[str, object]] = [
 ]
 
 
+_SINK_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n[connections.local]\ndatabase = "warehouse.db"\n'
+        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+        'user = "loader"\n[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n'
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table,\n"
+        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+        "SELECT 23 AS amount\n"
+    ),
+}
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -332,22 +348,6 @@ def test_given_a_synced_location_when_a_plan_is_requested_then_it_plans_from_the
         _ = live_models.pop(name)
     assert preview_models == live_models
     assert preview == live
-
-
-_SINK_PROJECT_FILES: dict[str, str] = {
-    "sqlbuild_project.toml": (
-        'name = "orders"\nadapter = "duckdb"\n[connections.local]\ndatabase = "warehouse.db"\n'
-        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
-        'user = "loader"\n[targets.development]\nschema = "main"\n'
-        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
-        'loader_schema = "default"\n'
-    ),
-    "sql/models/orders.sql": (
-        "MODEL (description 'Orders.', materialized table,\n"
-        "  sinks ((to serving, table orders, write_strategy replace)));\n"
-        "SELECT 23 AS amount\n"
-    ),
-}
 
 
 @pytest.mark.parametrize(
