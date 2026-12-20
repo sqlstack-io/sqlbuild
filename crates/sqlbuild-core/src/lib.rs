@@ -40,6 +40,7 @@ pub mod janitor_text;
 pub mod lifecycle_events;
 pub mod load_command;
 pub mod migration_values;
+pub mod missing_files;
 pub mod models;
 pub mod nested_progress;
 pub mod node_failures;
