@@ -132,6 +132,8 @@ pub(crate) const EXECUTION_TITLE: &str = "Execution";
 pub(crate) const LINEAGE_COMMAND: &str = "lineage";
 pub(crate) const QUERY_COMMAND: &str = "query";
 pub(crate) const LOCATION_COMMAND: &str = "location";
+/// `sqb metrics`, whose stdout is always a catalog, SQL or rows.
+pub(crate) const METRICS_COMMAND: &str = "metrics";
 pub(crate) const DBT_COMMAND: &str = "dbt";
 pub(crate) const DBT_JSON_OPTION: &str = "--json";
 pub(crate) const JSON_FORMAT: &str = "json";
