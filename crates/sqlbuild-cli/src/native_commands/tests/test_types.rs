@@ -606,7 +606,7 @@ pub(super) struct SlowServerTestCase {
 /// A delivery's failure: no answer before the request timed out, no connection, or this HTTP status.
 pub(super) struct SlowAnswerTestCase {
     pub(super) description: &'static str,
-    pub(super) failure: fn() -> sqlbuild_orchestration::api::errors::ClientError,
+    pub(super) failure: fn() -> dagnet_api::api::errors::ClientError,
     /// Whether it is a slow server, and how the reason the location logs begins.
     pub(super) expected_outcome: (bool, &'static str),
 }

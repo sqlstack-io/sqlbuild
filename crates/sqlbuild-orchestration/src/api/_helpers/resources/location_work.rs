@@ -7,8 +7,7 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
-use crate::api::errors::ApiError;
-use crate::api::models::{JsonBody, MutationResponse, RequestId};
+use crate::api::models::RequestId;
 use crate::platform::main::health::record_work_refusal::record_work_refusal;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
@@ -18,13 +17,16 @@ use crate::platform::models::{
     LocationWorkClaim, LocationWorkPoll, LocationWorkProgress, LocationWorkRecord,
     LocationWorkResult,
 };
+use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::models::JsonBody;
+use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/work/poll",
     params(("location_id" = Uuid, Path)), request_body = LocationWorkPoll,
-    responses((status = 200, body = Option<LocationWorkClaim>), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = Option<LocationWorkClaim>), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn poll(
@@ -50,7 +52,7 @@ pub(crate) async fn poll(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/work/{request_id}",
     params(("location_id" = Uuid, Path), ("request_id" = Uuid, Path)), request_body = LocationWorkResult,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = MutationResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Work claim expired or was replaced")), security(("bearer" = [])))]
 pub(crate) async fn complete(
@@ -83,7 +85,7 @@ pub(crate) async fn result(
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/work/{request_id}/progress",
     params(("location_id" = Uuid, Path), ("request_id" = Uuid, Path)), request_body = LocationWorkProgress,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = MutationResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Work claim expired, was replaced or stalled")), security(("bearer" = [])))]
 pub(crate) async fn progress(

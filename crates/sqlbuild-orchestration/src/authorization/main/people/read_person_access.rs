@@ -4,11 +4,12 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::person_grants::{allowed, person_role_rows};
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::models::{LocationAccess, PersonAccess};
 use crate::snapshots::main::reads::current_targets::current_targets;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
+use dagnet_auth::access::main::decisions::allowed::allowed;
+use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

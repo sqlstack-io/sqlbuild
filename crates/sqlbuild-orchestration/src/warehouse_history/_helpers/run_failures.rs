@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
-use crate::authorization::models::PermissionScope;
+use crate::authorization::types::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 

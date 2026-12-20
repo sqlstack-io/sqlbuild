@@ -16,7 +16,7 @@ async fn post(client: &Client, (url, bearer): (&str, &str), body: Value) {
         .post(url)
         .bearer_auth(bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .json(&body)
@@ -212,7 +212,7 @@ pub(crate) async fn preview_copy_scope(
         .post(format!("{metadata}/preview-copy"))
         .bearer_auth(bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .json(&json!({"session_id": preview_session, "generation": 1}))
@@ -461,7 +461,7 @@ pub(crate) async fn preview_copy_scope(
         .get(&health_url)
         .bearer_auth(bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .send()
@@ -509,7 +509,7 @@ pub(crate) async fn preview_copy_scope(
             .post(endpoint)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE,
             )
             .json(&json!({"session_id": session, "generation": generation}));

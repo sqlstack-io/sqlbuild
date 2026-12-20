@@ -1,4 +1,3 @@
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::models::DefaultRole;
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_remote_location_health::report_remote_location_health;
@@ -10,6 +9,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use chrono::{TimeDelta, Utc};
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::main::begin::begin;
@@ -28,7 +28,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::models::ServerPoolCaps;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::runs::tests::helpers::snapshot;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_scoped_location_observations_when_retried_or_read_then_history_and_authority_are_preserved()
@@ -100,7 +100,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .post(&url)
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&changed)
@@ -112,7 +112,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .post(&other_url)
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&heartbeat)
@@ -124,7 +124,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .get(&other_url)
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -139,7 +139,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .await
                 .expect("anonymous report");
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-            let response = client.post(&url).bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE).json(&json!({
+            let response = client.post(&url).bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE).json(&json!({
                 "event_id": Uuid::now_v7(), "session_id": heartbeat.session_id, "target": heartbeat.target,
                 "health": { "kind": "heartbeat", "unexpected": "must not disappear" },
             })).send().await.expect("strict health schema");
@@ -167,7 +167,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .post(&url)
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&connection)
@@ -189,7 +189,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .get(&url)
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()

@@ -5,7 +5,7 @@ use crate::control_store::tests::session_limits::test_types::{
     CutOffReport, CutOffTestCase, SessionLimitTestCase,
 };
 use crate::control_store::tests::store_helpers::run;
-use crate::health::models::ControlCauseCase;
+use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::models::TransactionMode;
 
 #[test]

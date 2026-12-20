@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
 use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
@@ -27,6 +27,7 @@ use crate::runs::models::{
     JobGroupContext, JobGroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin,
     RunRequest, RunStatus,
 };
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

@@ -28,7 +28,6 @@ pub mod plan_reads;
 
 pub mod platform;
 
-pub mod preferences;
 pub mod releases;
 
 pub mod run_output;
@@ -49,8 +48,6 @@ pub mod store_recall;
 pub mod warehouse_history;
 
 pub mod warehouse_metadata;
-
-pub mod tls;
 
 pub mod webhooks;
 

@@ -8,7 +8,7 @@ use crate::planner_entries::_helpers::entries::declared_keys::{
 use crate::planner_entries::_helpers::entries::values::{
     MICROBATCH_CONCURRENCY_MESSAGE, error_of, native, none, planner_type, replaced, string,
 };
-use crate::planner_entries::_helpers::entries::window_turns::window_turn;
+use crate::planner_entries::_helpers::entries::window_turns::{typed_bounds, window_turn};
 use crate::planner_entries::models::WindowTally;
 use crate::planner_entries::models::{
     ModelPlanContext, PlanEntriesRequest, PlanEntryBuildInputs, PlannerRelationsContext,
@@ -538,6 +538,7 @@ pub(crate) fn plan_entries<'py>(
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut warnings: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut tally = WindowTally::default();
+    let cursor_overrides = typed_bounds(&cursor_overrides)?;
     for key in &scope_data.order {
         let name = &key.1;
         if !scope_data.selected.contains(key) || !models.contains(name)? {
@@ -549,10 +550,7 @@ pub(crate) fn plan_entries<'py>(
         let resolved = models.get_item(name)?;
         let turn = window_turn(
             &model,
-            (
-                &cursor_overrides,
-                (start_override.clone(), end_override.clone()),
-            ),
+            (&cursor_overrides, (&start_override, &end_override)),
             |overrides| {
                 plan_model_from_change(&ModelPlanRequest {
                     model: model.clone(),

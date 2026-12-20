@@ -1,6 +1,6 @@
 //! Open a server's control database with the pool its installation sized.
 
-use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::main::open_store::open_store;
 use crate::control_store::models::ControlPool;
 use dagnet_store::store::errors::ControlError;

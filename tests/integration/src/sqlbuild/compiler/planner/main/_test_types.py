@@ -79,6 +79,13 @@ class SourceCursorInputPlanErrorTestCase:
 
 
 @dataclass(frozen=True)
+class TypedWindowTestCase:
+    description: str
+    end: str
+    expected_end: str
+
+
+@dataclass(frozen=True)
 class FutureCursorPlannerTestCase:
     """Planner call-flow case for future cursor policy."""
 

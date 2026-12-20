@@ -2,9 +2,10 @@
 
 use crate::health::models::{
     ComponentDetails, ComponentFailure, ComponentState, HealthComponent, HealthDetails,
-    ServerHealth, WriterSummary,
+    ServerHealth,
 };
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
+use dagnet_store::writer_summary::models::WriterSummary;
 
 /// The failing components' details, read from memory only, with the control database's long writer hold when this process has one, `(operation, held for)`, and this process's writer summary for the last minute; callers decide who may read them.
 #[must_use]

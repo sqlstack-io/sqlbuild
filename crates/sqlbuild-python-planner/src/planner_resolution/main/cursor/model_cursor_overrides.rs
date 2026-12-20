@@ -1,7 +1,5 @@
 //! Resolve typed cursor overrides to generic start/end for one model.
 
-use crate::planner_resolution::_helpers::cursor::cursor_ranges::INTEGER;
-use crate::planner_resolution::_helpers::cursor::cursor_ranges::TIMESTAMP;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::compile_input_error;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::config_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::order;
@@ -9,9 +7,10 @@ use crate::planner_resolution::_helpers::cursor::cursor_ranges::order_end;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::token;
 use crate::planner_resolution::main::cursor::config_str::config_str;
 use crate::planner_resolution::models::WindowFit;
-use crate::planner_resolution::types::CursorBounds;
+use crate::planner_resolution::types::{CursorBounds, FallbackBounds};
+use dagnet_cursor::planner::models::CursorOverrides;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use pyo3::types::PyString;
 use sqlbuild_python_front::cursor::models::CursorSession;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 use std::cmp::Ordering;
@@ -19,31 +18,24 @@ use std::cmp::Ordering;
 /// Resolve typed cursor overrides to generic start/end for one model, fitted to its `cursor_start` floor: a window that starts before the floor starts at it, and one that ends at or before it builds nothing.
 pub fn model_cursor_overrides<'py>(
     model: &Bound<'py, PyAny>,
-    cursor_overrides: &Bound<'py, PyAny>,
-    (start, end): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    cursor_overrides: &CursorOverrides<Bound<'py, PyAny>>,
+    fallback: FallbackBounds<'_, 'py>,
 ) -> PyResult<(CursorBounds<'py>, WindowFit)> {
     let py = model.py();
     let cursor_type = config_str(model, "cursor_type")?;
-    let (mut resolved_start, mut resolved_end) = (start, end);
-    let typed_fields = if cursor_overrides.is_none() {
-        None
-    } else if cursor_type.eq(TIMESTAMP)? {
-        Some(("start_ts", "end_ts"))
-    } else if cursor_type.eq(INTEGER)? {
-        Some(("start_int", "end_int"))
-    } else {
-        None
+    let (start, end) = cursor_overrides.resolve(
+        cursor_type.extract::<Option<String>>()?.as_deref(),
+        fallback,
+    );
+    let render = |value: &Bound<'py, PyAny>| {
+        if value.is_none() || value.is_instance_of::<PyString>() {
+            Ok(value.clone())
+        } else {
+            token(py, value)
+        }
     };
-    if let Some((start_field, end_field)) = typed_fields {
-        let typed_start = native_field(cursor_overrides, start_field)?;
-        if !typed_start.is_none() {
-            resolved_start = token(py, &typed_start)?;
-        }
-        let typed_end = native_field(cursor_overrides, end_field)?;
-        if !typed_end.is_none() {
-            resolved_end = token(py, &typed_end)?;
-        }
-    }
+    let mut resolved_start = render(start)?;
+    let resolved_end = render(end)?;
     let session = CursorSession::new(py)?;
     let name = name_object(model)?.str()?;
     let cursor_start = config_bound(model, "cursor_start")?;

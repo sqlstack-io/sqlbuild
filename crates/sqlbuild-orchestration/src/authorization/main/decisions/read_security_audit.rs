@@ -2,9 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::principal_names::principal_names;
-use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::administrators::principal_names::principal_names;
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::main::audit::read_audit_events::read_audit_events;
 use dagnet_auth::credentials::models::{AuditContext, SecurityAuditEvent};
 use dagnet_store::store::errors::ControlError;

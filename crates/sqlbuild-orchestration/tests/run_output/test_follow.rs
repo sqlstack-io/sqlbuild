@@ -7,7 +7,6 @@ use uuid::Uuid;
 use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use crate::api::tests::denials_helpers::person_send;
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
-use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest};
 use crate::authorization::tests::role_helpers::{assign, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -16,7 +15,9 @@ use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{batch, claimed_run_in, output_store, segment};
 use crate::run_output::tests::test_types::OutputFollowTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::models::IssuedSession;
 
 #[test]

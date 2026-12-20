@@ -15,7 +15,7 @@ use crate::workers::constants::IMAGE_ID_HEX_LENGTH;
 use crate::workers::models::{
     DockerLauncher, DockerWorker, LaunchFailure, Launcher, RunDefaults, WorkerExit,
 };
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 impl DockerWorker {
     pub(in crate::workers) fn prepare(
