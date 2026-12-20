@@ -10,13 +10,13 @@ use crate::job_settings::constants::{
     AUDIT_NODE_KIND, FUNCTION_NODE_KINDS, LOAD_NODE_KIND, SQL_TEST_NODE_KIND,
 };
 
-/// A Python node or load by its key, a SQL unit test by `test:`, an audit by `audit:` and its name, any other node by name, so a source also selects its loader.
-pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
+/// A Python node, load or `named` sink by its key, a SQL unit test by `test:`, an audit by `audit:` and its name, any other node by name, so a source also selects its loader.
+pub(crate) fn frozen_selector(key: &str, named: &BTreeSet<String>) -> PyResult<String> {
     let (kind, name) = key
         .split_once(':')
         .ok_or_else(|| PyValueError::new_err("frozen run contains an invalid node key"))?;
     Ok(
-        if PYTHON_NODE_KINDS.contains(&kind) || kind == LOAD_NODE_KIND {
+        if PYTHON_NODE_KINDS.contains(&kind) || kind == LOAD_NODE_KIND || named.contains(key) {
             key.to_owned()
         } else if kind == SQL_TEST_NODE_KIND {
             format!("test:{name}")
@@ -31,9 +31,12 @@ pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
     )
 }
 
-/// One selector per frozen key, in key order.
-pub(crate) fn frozen_key_selectors(keys: &BTreeSet<String>) -> PyResult<Vec<String>> {
-    keys.iter().map(|key| frozen_selector(key)).collect()
+/// One selector per frozen key, in key order; a sink the run `named` keeps its `sink:` key, so the replay names it too.
+pub(crate) fn frozen_key_selectors(
+    keys: &BTreeSet<String>,
+    named: &BTreeSet<String>,
+) -> PyResult<Vec<String>> {
+    keys.iter().map(|key| frozen_selector(key, named)).collect()
 }
 
 /// An exclude selector per function `selection`'s nodes call, directly or through other functions, that `selection` leaves out, given each snapshot node's direct upstream keys. A build of the frozen nodes then plans only the functions its run froze and leaves the others to the warehouse, as the job's exclude did; a selection that holds every function it calls excludes nothing.

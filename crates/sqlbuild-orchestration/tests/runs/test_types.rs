@@ -458,6 +458,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             jobs: Default::default(),
             job_settings: Default::default(),
             inherited_window: false,
+            named_sinks: Default::default(),
         };
         let mut excluded: std::collections::BTreeSet<String> = Default::default();
         let mut excluding = false;

@@ -20,7 +20,7 @@ pub fn frozen_selectors(
         _ => Vec::new(),
     };
     Ok(FrozenSelection {
-        selectors: frozen_key_selectors(&frozen.selection)?,
+        selectors: frozen_key_selectors(&frozen.selection, &frozen.named_sinks)?,
         exclude: excludes,
     })
 }

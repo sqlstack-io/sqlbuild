@@ -9,6 +9,7 @@ use dagnet_selector_syntax::selector::errors::SelectorError;
 use serde_json::{Value as Json, json};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
+use sqlbuild_analysis::graph::main::selection_named_sinks::selection_named_sinks;
 use sqlbuild_analysis::graph::main::selectors_need_jobs::selectors_need_jobs;
 use sqlbuild_analysis::planner_selection::main::split_unit_test_selectors::split_unit_test_selectors;
 use sqlbuild_analysis::planner_selection::models::SelectorGroups;
@@ -176,6 +177,12 @@ impl IndexedPublication {
             let python = runs_python(&verb, (&settings, &job_settings));
             pinned_jobs(self, (&select, &exclude), (&settings, python), &selection)?
         };
+        let named_sinks: BTreeSet<String> = if verb == BUILD_VERB {
+            let python = runs_python(&verb, (&settings, &job_settings));
+            named_sinks(self, (&select, python), &selection)
+        } else {
+            BTreeSet::new()
+        };
         Ok(CommandPlan {
             verb,
             selection,
@@ -183,8 +190,27 @@ impl IndexedPublication {
             jobs,
             job_settings,
             inherited_window: false,
+            named_sinks,
         })
     }
+}
+
+/// The sink keys of `selection` that `select` names itself, directly, through a job or as `failed:` retries them, rather than reaches through their models.
+fn named_sinks(
+    publication: &IndexedPublication,
+    (select, include_python): (&[String], bool),
+    selection: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let graph = with_audits_and_runs(
+        publication,
+        publication.graph_with_jobs(include_python),
+        (select, include_python),
+    );
+    selection_named_sinks(graph.as_ref(), select)
+        .into_iter()
+        .map(|(kind, name)| format!("{kind}:{name}"))
+        .filter(|key| selection.contains(key))
+        .collect()
 }
 
 /// Whether a command runs Python nodes: a build does unless its flags or named jobs turn them off.

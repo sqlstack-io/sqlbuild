@@ -102,6 +102,7 @@ pub(crate) async fn frozen_job_request(
         member_audits,
         load: false,
         inherited_window: false,
+        named_sinks: Default::default(),
     };
     link_group_rerun(transaction, source, frozen).await
 }
