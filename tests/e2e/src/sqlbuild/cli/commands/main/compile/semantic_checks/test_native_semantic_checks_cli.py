@@ -87,6 +87,29 @@ _METADATA_FILES: dict[str, str] = {
         "__expected__stg_orders AS (\n  SELECT 1 AS order_id, 2 AS discount\n)\nSELECT 1\n"
     ),
 }
+_OPEN_SOURCES: str = (
+    "sources:\n  - name: raw_carriers\n    description: Carriers.\n    schema: main\n"
+    "    table: raw_carriers\n  - name: raw_shipments\n    description: Shipments.\n"
+    "    schema: main\n    table: raw_shipments\n"
+)
+_OPEN_GROUP_SQL: str = (
+    'FROM __source("raw_carriers") AS c\n'
+    'JOIN __source("raw_shipments") AS s ON s.carrier_id = c.carrier_id\n'
+    "GROUP BY carrier_code\n"
+)
+
+
+def _open_group_files(select_list: str) -> dict[str, str]:
+    """A project grouping two sources that declare no columns by an unqualified key."""
+
+    return {
+        "sqlbuild_project.toml": _CONFIG,
+        "sql/sources/raw.yml": _OPEN_SOURCES,
+        "sql/models/carrier_shipments.sql": (
+            f'MODEL (description "Shipments per carrier code");\n\nSELECT {select_list}\n'
+            + _OPEN_GROUP_SQL
+        ),
+    }
 
 
 @pytest.mark.parametrize(
@@ -109,6 +132,14 @@ _METADATA_FILES: dict[str, str] = {
             expected_codes=("B301", "B102", "B300", "B300", "B301", "B300", "B302"),
             expected_notes=(),
         ),
+        NativeSemanticChecksCliTestCase(
+            description="an unqualified group key two sources without columns may both hold",
+            files=_open_group_files(
+                "s.carrier_code, c.carrier_code AS listed_code, COUNT(*) AS shipment_count"
+            ),
+            expected_codes=("B230",),
+            expected_notes=(),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -120,6 +151,17 @@ def test_given_failing_project_when_compiling_then_diagnostics_are_reported(
     assert run.returncode == 1
     assert diagnostic_codes(run.report) == test_case.expected_codes
     assert set(test_case.expected_notes) <= diagnostic_notes(run.report)
+
+
+def test_given_unqualified_group_key_of_sources_without_columns_when_compiling_then_it_passes(
+    tmp_path: Path,
+) -> None:
+    run: SemanticRun = semantic_run(
+        project_dir=tmp_path / "orders",
+        files=_open_group_files("s.carrier_code, COUNT(*) AS shipment_count"),
+    )
+
+    assert (run.returncode, diagnostic_codes(run.report)) == (0, ())
 
 
 if __name__ == "__main__":

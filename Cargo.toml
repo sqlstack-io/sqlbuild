@@ -101,7 +101,7 @@ version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
-rust-version = "1.88"
+rust-version = "1.95"
 
 [workspace.dependencies]
 # Reads the project env file with dotenv semantics; sqlx-postgres already depends on it.
