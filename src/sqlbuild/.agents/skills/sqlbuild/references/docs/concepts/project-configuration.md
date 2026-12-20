@@ -154,7 +154,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `database` | Model build database |
 | `connection` | Warehouse connection name from `[connections.<name>]` |
 | `loader_connection` | Warehouse connection every load and loader writes its destination through, including SQLLoad's own tables ([Loader and transformer roles](python-nodes/loaders.md#loader-and-transformer-roles)); defaults to `connection` |
-| `connections` | Per-target values for source connections ([Per-target connection values](loading-data.md#per-target-connection-values)) |
+| `connections`, `sinks` | Per-target values for source connections ([Per-target connection values](loading-data.md#per-target-connection-values)); where each [model sink](models/sinks.md) delivers on this target, or `enabled = false` |
 | `vars` | Target-specific project variables |
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
 | `defer_preview_to` | Target [`sqb preview`](../cli/preview.md#reading-unbuilt-upstreams) reads unbuilt upstream models from; builds and plans ignore it |

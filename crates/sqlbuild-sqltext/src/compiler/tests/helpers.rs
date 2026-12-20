@@ -359,3 +359,29 @@ pub(crate) fn parsed_string(header: &str, path: &[&str]) -> Result<String, Strin
         Err,
     )
 }
+
+/// A bare header word.
+pub(super) fn word(text: &str) -> crate::compiler::models::AuthoredValue {
+    crate::compiler::models::AuthoredValue::BareWord(text.to_owned())
+}
+
+/// A mapping of `keys`, as a sink entry parses.
+pub(super) fn entry(
+    keys: &[(&str, crate::compiler::models::AuthoredValue)],
+) -> crate::compiler::models::AuthoredValue {
+    crate::compiler::models::AuthoredValue::Map(
+        keys.iter()
+            .map(|(key, value)| ((*key).to_owned(), value.clone()))
+            .collect(),
+    )
+}
+
+/// A header holding only `sinks` with these entries.
+pub(super) fn sinks_header(
+    entries: Vec<crate::compiler::models::AuthoredValue>,
+) -> Option<crate::compiler::models::AuthoredValue> {
+    Some(crate::compiler::models::AuthoredValue::Map(vec![(
+        "sinks".to_owned(),
+        crate::compiler::models::AuthoredValue::List(entries),
+    )]))
+}
