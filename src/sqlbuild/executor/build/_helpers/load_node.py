@@ -130,7 +130,7 @@ def execute_build_sink_node(
     warehouse: tuple[BaseAdapter, dict[str, object], Any],
     build: tuple[BuildRuntimeParams, BuildCallbacks],
 ) -> LoadExecutionResult:
-    """Deliver `entry`'s model table through SQLLoad; a run SQLLoad refuses fails with its error."""
+    """Deliver `entry`'s model table through SQLLoad; a refused sink or a failed run fails."""
 
     adapter, connection_config, connection = warehouse
     runtime, callbacks = build
@@ -140,6 +140,15 @@ def execute_build_sink_node(
     session: str
     destination: str
     project, session, destination = runtime.sink_projects[entry.name]
+    if entry.privilege_refusal is not None:
+        return refused_load(
+            refusal=entry.privilege_refusal,
+            source_name=entry.name,
+            loader_name="",
+            target=destination,
+            resource_kind=ExecutionResourceKind.SINK,
+            result_metadata={"destination": destination, "reload": entry.reload},
+        )
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...]
     try:

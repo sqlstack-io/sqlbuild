@@ -2,18 +2,23 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::types::PyDict;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::{PyDict, PyTuple};
+use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_load::model_sinks::constants::MODEL_SESSION;
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
 use sqlbuild_load::model_sinks::main::sink_project::sink_project;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
+use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlload::loader::models::DestinationPlace;
 
 use crate::compile_driver::_helpers::load_projects::named_connection;
 use crate::compile_driver::_helpers::model_sinks::{
-    SINK_CONNECTION_KEY, header_sinks, model_warehouse, place_label, sink_declaration,
+    SINK_CONNECTION_KEY, SINK_WRITE_STRATEGY_KEY, header_sinks, model_warehouse, place_label,
+    sink_declaration,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use crate::compile_driver::models::{ProjectConfiguration, TargetSink};
@@ -113,4 +118,52 @@ pub(crate) fn sink_delivery(
         .map(|found| place_label(&found.place))
         .collect();
     Ok((text, MODEL_SESSION, places.join(", ")))
+}
+
+/// `sink` on `target` with its target `keys`, as its privilege check reads it: `(connection, kind, settings, tables, write_strategy)`, the connection it writes through, that connection's kind and its other settings with the templates expanded, each warehouse table SQLLoad resolves it to as `(database, schema, table)`, and the write strategy its model gives it; `None` when it names no connection.
+pub(crate) fn sink_writes<'py>(
+    config: &ProjectConfiguration<'_, '_>,
+    effective_vars: &Bound<'py, PyDict>,
+    (sink, keys, target): (ModelSinkDeclaration, &toml::Table, &str),
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let py: Python<'py> = effective_vars.py();
+    let Some(name) = keys.get(SINK_CONNECTION_KEY).and_then(toml::Value::as_str) else {
+        return Ok(None);
+    };
+    let connections: toml::Table =
+        named_connection(config, effective_vars, (Some(name), Some(target)))?;
+    let mut settings: toml::Table = match connections.get(name) {
+        Some(toml::Value::Table(settings)) => settings.clone(),
+        _ => return Ok(None),
+    };
+    let kind: Option<toml::Value> = settings.remove(CONNECTION_KIND_KEY);
+    let strategy: Option<String> = sink
+        .settings
+        .get(SINK_WRITE_STRATEGY_KEY)
+        .and_then(toml::Value::as_str)
+        .map(str::to_owned);
+    let sink = ModelSinkDeclaration {
+        target: target.to_owned(),
+        target_keys: keys.clone(),
+        ..sink
+    };
+    let mut tables: Vec<Bound<'py, PyAny>> = Vec::new();
+    for found in check_model_sink(&connections, &sink).map_err(PyValueError::new_err)? {
+        if let DestinationPlace::Warehouse { table, .. } = found.place {
+            tables.push((table.database, table.schema, table.table).into_bound_py_any(py)?);
+        }
+    }
+    let settings: serde_json::Value = serde_json::to_value(&settings)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    Some(
+        (
+            name,
+            kind.as_ref().and_then(toml::Value::as_str),
+            json_value_to_python(py, &settings)?,
+            PyTuple::new(py, tables)?,
+            strategy,
+        )
+            .into_bound_py_any(py),
+    )
+    .transpose()
 }

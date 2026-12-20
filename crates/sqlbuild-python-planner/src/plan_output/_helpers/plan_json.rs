@@ -885,13 +885,13 @@ pub(crate) fn audit_gates_json<'py>(
     Ok(gates.into_any())
 }
 
-/// The plan's warnings, then the refusal of each load its identity can't write.
+/// The plan's warnings, then the refusal of each load or sink its identity can't write.
 pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let findings: Bound<'py, PyList> = PyList::empty(plan.py());
     for warning in native_field(plan, "warnings")?.try_iter()? {
         findings.append(warning?)?;
     }
-    for entries in ["source_load_entries", "load_entries"] {
+    for entries in ["source_load_entries", "load_entries", "sink_entries"] {
         for entry in items(&native_field(plan, entries)?)? {
             let refusal: Bound<'py, PyAny> = native_field(&entry, "privilege_refusal")?;
             if !refusal.is_none() {

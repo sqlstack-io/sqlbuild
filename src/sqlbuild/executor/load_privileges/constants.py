@@ -1,4 +1,4 @@
-"""How a load node is refused when its identity can't write its destination."""
+"""How a load or sink node is refused when its identity can't write its destination."""
 
 from sqlbuild._native import SourceWriteStrategy
 from sqlbuild.adapter.contract.types import LoadPrivilege
@@ -16,4 +16,16 @@ WRITE_NEEDS: dict[SourceWriteStrategy | None, frozenset[LoadPrivilege]] = {
     SourceWriteStrategy.DELETE_INSERT: APPEND_NEEDS | {LoadPrivilege.DELETE},
     SourceWriteStrategy.MERGE: APPEND_NEEDS | {LoadPrivilege.UPDATE},
     SourceWriteStrategy.TABLE: frozenset({LoadPrivilege.OWNERSHIP}),
+}
+SINK_PRIVILEGE_REFUSED_HELP: str = (
+    "Sinks write through the connection their target's `[targets.<target>.sinks.<sink>]` "
+    "table names. Grant the missing privileges, or name a connection whose role can write "
+    "this table."
+)
+SINK_WRITE_NEEDS: dict[str | None, frozenset[LoadPrivilege]] = {
+    None: frozenset({LoadPrivilege.INSERT}),
+    "append": frozenset({LoadPrivilege.INSERT}),
+    "replace": frozenset({LoadPrivilege.INSERT, LoadPrivilege.DELETE}),
+    "merge": frozenset({LoadPrivilege.INSERT, LoadPrivilege.UPDATE}),
+    "delete_insert": WRITE_NEEDS[SourceWriteStrategy.DELETE_INSERT],
 }

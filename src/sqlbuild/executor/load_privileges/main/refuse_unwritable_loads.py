@@ -15,6 +15,7 @@ from sqlbuild.executor.load_privileges._helpers.plan_loads import (
     planned_destinations,
     refused,
 )
+from sqlbuild.executor.load_privileges.constants import LOAD_PRIVILEGE_REFUSED_HELP
 from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.load_sessions.main._load_identity import load_identity
@@ -73,6 +74,7 @@ def refuse_unwritable_loads(
         destinations=destinations,
         verdicts=verdicts,
         identity=load_identity(connection_config=config),
+        wording=("load", LOAD_PRIVILEGE_REFUSED_HELP),
     )
     return dataclasses.replace(
         plan,

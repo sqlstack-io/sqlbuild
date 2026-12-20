@@ -14571,6 +14571,7 @@ class SinkPlanEntry(NativeRecord):
     full_refresh: bool
     reload: bool
     explicit: bool
+    privilege_refusal: PlanWarning | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14582,6 +14583,7 @@ class SinkPlanEntry(NativeRecord):
         full_refresh: bool = ...,
         reload: bool = ...,
         explicit: bool = ...,
+        privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):

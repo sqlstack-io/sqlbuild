@@ -114,6 +114,16 @@ A full refresh reloads a Postgres sink in place: SQLLoad empties and refills the
 grants, indexes and dependent views stay, and the sink's connection needs `DELETE` on it. Set
 `full_refresh false` on the sink to keep its normal write instead.
 
+`sqb plan` and `sqb build` check, before any node runs, that the sink's connection can write its
+destination, as they [check loads](/docs/concepts/python-nodes/loaders#checked-before-the-run):
+create the table in its schema, and on an existing table `INSERT`, plus `DELETE` for `replace`, a
+reload or `delete_insert`, which also reads the table with `SELECT`, and `UPDATE` for `merge`. A
+sink its connection definitely can't write fails with `N011` before it starts, naming the
+connection's user, the table and the missing privilege, and leaves the destination untouched. Its
+model and the other nodes still build, and the build exits non-zero. `sqb plan` lists the refusal
+with its warnings, in text and `--json`. Postgres and Snowflake destinations are checked; other
+destinations, and a catalog that can't be read, leave the sink to SQLLoad's own error.
+
 A sink runs only when its model builds in the same run, or when you select the sink itself. When
 the model isn't built, the sink is skipped and says why, such as
 `skipped: orders wasn't built (upstream raw_orders failed)`. An end-of-build error audit that reads

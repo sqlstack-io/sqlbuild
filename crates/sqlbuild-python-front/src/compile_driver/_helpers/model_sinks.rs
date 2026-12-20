@@ -33,6 +33,8 @@ pub(crate) const SINK_TABLE_KEY: &str = "table";
 pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The key of a sink's target table naming the connection SQLLoad signs in to.
 pub(crate) const SINK_CONNECTION_KEY: &str = "connection";
+/// The key of an entry naming the write strategy SQLLoad writes the sink's table with.
+pub(crate) const SINK_WRITE_STRATEGY_KEY: &str = "write_strategy";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {

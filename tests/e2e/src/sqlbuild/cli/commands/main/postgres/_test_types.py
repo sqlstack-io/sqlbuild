@@ -439,3 +439,15 @@ class PostgresSinkE2ETestCase:
     expected_exit_codes: tuple[int, ...]
     expected_fragment: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresSinkPrivilegeE2ETestCase:
+    """A sink built once as the admin, then run through a role with only `grants` on its table."""
+
+    description: str
+    grants: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
