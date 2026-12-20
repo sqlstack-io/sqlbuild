@@ -31,6 +31,7 @@ _DEFERRED_RELATIONS: tuple[RelationInfo, ...] = (
     RelationInfo(database="analytics", schema="prod", name="orders", relation_type="table"),
     RelationInfo(database="archive", schema="prod", name="order_history", relation_type="table"),
     RelationInfo(database="archive", schema="audit", name="refunds", relation_type="table"),
+    RelationInfo(database="archive", schema="audit", name="order_history", relation_type="table"),
 )
 
 
@@ -178,13 +179,32 @@ def test_given_deferred_target_config_when_building_targets_then_resolves_expect
                 ("archive", "audit", "refunds"),
             ),
             expected_listings=[("analytics", ("prod",)), ("archive", ("audit", "prod"))],
-            expected_names=["order_history", "orders", "refunds"],
+            expected_names=[
+                "analytics.prod.orders",
+                "archive.audit.order_history",
+                "archive.audit.refunds",
+                "archive.prod.order_history",
+            ],
         ),
         DeferredListingTestCase(
             description="locations in one database are listed once",
             locations=(("archive", "prod", "order_history"), ("archive", "audit", "refunds")),
             expected_listings=[("archive", ("audit", "prod"))],
-            expected_names=["order_history", "refunds"],
+            expected_names=[
+                "archive.audit.order_history",
+                "archive.audit.refunds",
+                "archive.prod.order_history",
+            ],
+        ),
+        DeferredListingTestCase(
+            description="relations sharing a name in two schemas are both kept",
+            locations=(("archive", "prod", "order_history"), ("archive", "audit", "order_history")),
+            expected_listings=[("archive", ("audit", "prod"))],
+            expected_names=[
+                "archive.audit.order_history",
+                "archive.audit.refunds",
+                "archive.prod.order_history",
+            ],
         ),
     ],
     ids=lambda case: case.description,
@@ -198,7 +218,7 @@ def test_given_deferred_locations_when_gathering_relations_then_lists_every_data
         adapter=cast(BaseAdapter, adapter),
         connection=None,
         deferred_locations={
-            name: deferred_location(database=database, schema=schema, name=name)
+            f"{schema}_{name}": deferred_location(database=database, schema=schema, name=name)
             for database, schema, name in test_case.locations
         },
     )

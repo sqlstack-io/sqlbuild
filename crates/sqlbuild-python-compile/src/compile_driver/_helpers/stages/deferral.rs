@@ -165,7 +165,7 @@ pub(crate) fn deferred_target_config<'py>(
     targets.get_item(defer_to)
 }
 
-/// `gather_deferred_relations` with its arguments: one listing per database the locations live in.
+/// `gather_deferred_relations` with its arguments: one listing per database the locations live in, keyed by each relation's place.
 pub(crate) fn deferred_relations<'py>(
     adapter: &Bound<'py, PyAny>,
     connection: &Bound<'py, PyAny>,
@@ -191,7 +191,7 @@ pub(crate) fn deferred_relations<'py>(
             databases[index].1.push(schema);
         }
     }
-    let relations_by_name: Bound<'py, PyDict> = PyDict::new(py);
+    let relations_by_place: Bound<'py, PyDict> = PyDict::new(py);
     for (database, mut schemas) in databases {
         schemas.sort();
         let relations: Bound<'py, PyAny> = call_with(
@@ -204,8 +204,17 @@ pub(crate) fn deferred_relations<'py>(
         )?;
         for relation in relations.try_iter()? {
             let relation: Bound<'py, PyAny> = relation?;
-            relations_by_name.set_item(native_field(&relation, "name")?, relation)?;
+            relations_by_place.set_item(relation_place(&relation)?, relation)?;
         }
     }
-    Ok(relations_by_name)
+    Ok(relations_by_place)
+}
+
+/// A listed relation's `database.schema.name`, so same-named relations in two schemas both stay.
+fn relation_place(relation: &Bound<'_, PyAny>) -> PyResult<String> {
+    let parts: Vec<Option<String>> = ["database", "schema", "name"]
+        .into_iter()
+        .map(|part| native_field(relation, part)?.extract())
+        .collect::<PyResult<_>>()?;
+    Ok(parts.into_iter().flatten().collect::<Vec<String>>().join("."))
 }

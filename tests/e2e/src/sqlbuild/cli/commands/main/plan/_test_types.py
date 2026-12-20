@@ -161,3 +161,11 @@ class ModelSinkCommandE2ETestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     unexpected_fragments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DeferredAliasedUpstreamE2ETestCase:
+    description: str
+    prod_sql: str
+    expected_ids: tuple[int, ...] = ()
+    expected_output_fragments: tuple[str, ...] = ()
