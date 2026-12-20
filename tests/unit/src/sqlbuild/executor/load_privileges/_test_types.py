@@ -17,7 +17,7 @@ class PlannedDestinationsTestCase:
 class SinkNeedsTestCase:
     description: str
     kind: str
-    write_strategy: str
+    write_strategy: str | None
     reload: bool
     cursor: bool
     expected_needs: frozenset[LoadPrivilege] | None

@@ -81,7 +81,7 @@ default. Set `full_refresh false` to keep a sink's normal write when its model i
 scratch, for example to keep merging into a table other systems also write to:
 
 ```sql
-MODEL (sinks ((to crm, table orders, write_strategy merge, cursor updated_at, full_refresh false)));
+MODEL (sinks ((to crm, table orders, write_strategy merge, unique_key [order_id], cursor_column updated_at, full_refresh false)));
 ```
 
 ## Planning sinks

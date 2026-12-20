@@ -96,6 +96,22 @@ _ENTRY: SinkPlanEntry = SinkPlanEntry(
             expected_needs=_INSERT | _DELETE,
         ),
         SinkNeedsTestCase(
+            description="a Postgres sink without a write strategy is left unchecked",
+            kind="postgres",
+            write_strategy=None,
+            reload=False,
+            cursor=False,
+            expected_needs=None,
+        ),
+        SinkNeedsTestCase(
+            description="a Postgres reload without a write strategy empties and refills the table",
+            kind="postgres",
+            write_strategy=None,
+            reload=True,
+            cursor=False,
+            expected_needs=_INSERT | _DELETE,
+        ),
+        SinkNeedsTestCase(
             description="a Snowflake append only inserts",
             kind="snowflake",
             write_strategy="append",

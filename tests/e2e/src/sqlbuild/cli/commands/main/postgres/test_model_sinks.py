@@ -34,13 +34,19 @@ _WRITTEN: str = (
     "  sinks ((to serving, table orders{entry})),\n);\n\n"
     "{values}\n"
 )
-_FIRST_ROWS: str = "SELECT 1 AS order_id"
-_SECOND_ROWS: str = "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id"
+_FIRST_ROWS: str = "SELECT 1 AS order_id, CURRENT_DATE AS ordered_on"
+_SECOND_ROWS: str = (
+    "SELECT 1 AS order_id, CURRENT_DATE AS ordered_on "
+    "UNION ALL SELECT 2 AS order_id, CURRENT_DATE AS ordered_on"
+)
 _APPEND: str = ", write_strategy append"
 _REPLACE: str = ", write_strategy replace"
 _MERGE: str = ", write_strategy merge, unique_key [order_id]"
 _DELETE_INSERT: str = ", write_strategy delete_insert, replace_key [order_id]"
 _CURSOR: str = ", write_strategy append, cursor_column order_id"
+_ROLLING: str = (
+    ", write_strategy delete_insert, cursor_column ordered_on, lookback '1d', lookback_from now"
+)
 _REFUSED: str = (
     "[N011] user: {{role}} lacks {privilege} on table {{schema}}.orders to deliver 'orders.serving'"
 )
@@ -520,6 +526,16 @@ def test_given_a_sink_role_lacking_delete_when_planning_json_then_its_n011_is_a_
             expected_exit_code=1,
             expected_fragment=_REFUSED.format(privilege="SELECT"),
             expected_rows=((1,),),
+        ),
+        PostgresSinkGrantE2ETestCase(
+            description="a rolling-window delete_insert, which never reads the cursor's "
+            "maximum, delivers with exactly its grants",
+            sink_entry=_ROLLING,
+            grant_statement="GRANT DELETE, INSERT, SELECT ON {schema}.orders TO {role};",
+            command=_BUILD,
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (2,)),
         ),
         PostgresSinkGrantE2ETestCase(
             description="a reloaded cursor append sink with exactly its grants delivers",

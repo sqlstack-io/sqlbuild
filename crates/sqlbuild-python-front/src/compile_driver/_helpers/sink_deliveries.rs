@@ -17,8 +17,8 @@ use sqlload::loader::models::DestinationPlace;
 
 use crate::compile_driver::_helpers::load_projects::named_connection;
 use crate::compile_driver::_helpers::model_sinks::{
-    SINK_CONNECTION_KEY, SINK_CURSOR_COLUMN_KEY, SINK_WRITE_STRATEGY_KEY, header_sinks,
-    model_warehouse, place_label, sink_declaration,
+    SINK_CONNECTION_KEY, SINK_WRITE_STRATEGY_KEY, header_sinks, model_warehouse, place_label,
+    reads_destination_cursor, sink_declaration,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use crate::compile_driver::models::{ProjectConfiguration, TargetSink};
@@ -142,7 +142,7 @@ pub(crate) fn sink_writes<'py>(
         .get(SINK_WRITE_STRATEGY_KEY)
         .and_then(toml::Value::as_str)
         .map(str::to_owned);
-    let cursor: bool = sink.settings.contains_key(SINK_CURSOR_COLUMN_KEY);
+    let cursor: bool = reads_destination_cursor(&sink.settings);
     let sink = ModelSinkDeclaration {
         target: target.to_owned(),
         target_keys: keys.clone(),
