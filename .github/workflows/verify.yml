@@ -908,13 +908,19 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-windows
+          shared-key: verify-windows-dev
           save-if: false
       - name: Test the native discovery crates (walk, junctions, ordering, read errors)
         run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
+      # The dev profile the tests above use, so they share its dependency builds: these checks cover
+      # Windows behaviour, and a release build ran close to the timeout whenever the cache missed.
+      # The workspace crates build at opt-level 1 so the YAML reader's time limits still hold.
       - name: Install SQLBuild and pytest
+        env:
+          MATURIN_PEP517_ARGS: --profile dev
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
         run: |
           uv sync --locked --no-dev --python 3.12
           uv pip install "pytest>=8.4.2" "pytest-xdist>=3.8.0"
