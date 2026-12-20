@@ -271,7 +271,7 @@ def test_given_skipped_nodes_when_building_then_recall_names_each_upstream_and_r
                 "dbt_ref": "a dbt relation is built by dbt; a build never runs it",
                 "sql_scenario": "a scenario runs under `sqb test`, never in a build",
                 "python": "a build's key for a Python node; its results carry the node's kind",
-                "sink": "a build doesn't run sinks yet; every_kind declares none",
+                "sink": "every_kind declares none; test_model_sink_builds covers its skip",
             },
         ),
     ],

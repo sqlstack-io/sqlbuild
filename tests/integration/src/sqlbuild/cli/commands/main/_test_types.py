@@ -2043,6 +2043,39 @@ class RejectedDeclaredVariableCliTestCase:
 
 
 @dataclass(frozen=True)
+class SinkBuildTestCase:
+    """One build of a project with model sinks: what each sink's row says, and the exit code."""
+
+    description: str
+    models: dict[str, str]
+    setup_argv: tuple[tuple[str, ...], ...]
+    hidden_relations: tuple[str, ...]
+    argv: tuple[str, ...]
+    expected_exit_code: int
+    expected_patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SinkBuildJsonTestCase:
+    """One `build --json` of a project with model sinks and each sink asset's outcome."""
+
+    description: str
+    models: dict[str, str]
+    argv: tuple[str, ...]
+    expected_sinks: dict[str, tuple[object, ...]]
+
+
+@dataclass(frozen=True)
+class SinkIntegrationTestCase:
+    """One build of a project with a model sink that writes integration results."""
+
+    description: str
+    models: dict[str, str]
+    argv: tuple[str, ...]
+    expected_resource_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SharedProjectBuildsTestCase:
     """Builds with disjoint selections started together after one build left compiled files."""
 

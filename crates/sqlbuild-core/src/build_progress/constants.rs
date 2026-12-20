@@ -32,6 +32,8 @@ pub(crate) const CHECKS_LABEL: &str = "Checks";
 pub(crate) const SUCCESS: &str = "success";
 pub(crate) const FAILED: &str = "failed";
 pub(crate) const SKIPPED: &str = "skipped";
+/// A model sink's resource kind, the one load-shaped row whose error shows its code.
+pub(crate) const SINK_KIND: &str = "sink";
 pub(crate) const PASS: &str = "pass";
 pub(crate) const WARN: &str = "warn";
 pub(crate) const ERROR: &str = "error";

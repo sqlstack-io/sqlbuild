@@ -14,6 +14,8 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// A load node's resource kind and key prefix; other load results are a source's.
 const LOAD_KIND: &str = "load";
+/// A model sink's result kind, and the prefix of its projector identity.
+const SINK_KIND: &str = "sink";
 /// The key prefix of a source a loader fills.
 const SOURCE_KIND: &str = "source";
 
@@ -87,8 +89,8 @@ pub(crate) fn resource_identity(result: &Bound<'_, PyAny>) -> PyResult<Option<(S
         ResultKind::Load => {
             let name: String = text(result, "source_name")?;
             let kind: String = text(&native_field(result, "resource_kind")?, "value")?;
-            let resource: &str = if kind == LOAD_KIND {
-                LOAD_KIND
+            let resource: &str = if kind == LOAD_KIND || kind == SINK_KIND {
+                &kind
             } else {
                 SOURCE_KIND
             };
