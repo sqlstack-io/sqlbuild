@@ -13,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.semantic_checks.helpers im
     SemanticRun,
     diagnostic_codes,
     diagnostic_notes,
+    open_group_files,
     semantic_run,
 )
 
@@ -87,29 +88,6 @@ _METADATA_FILES: dict[str, str] = {
         "__expected__stg_orders AS (\n  SELECT 1 AS order_id, 2 AS discount\n)\nSELECT 1\n"
     ),
 }
-_OPEN_SOURCES: str = (
-    "sources:\n  - name: raw_carriers\n    description: Carriers.\n    schema: main\n"
-    "    table: raw_carriers\n  - name: raw_shipments\n    description: Shipments.\n"
-    "    schema: main\n    table: raw_shipments\n"
-)
-_OPEN_GROUP_SQL: str = (
-    'FROM __source("raw_carriers") AS c\n'
-    'JOIN __source("raw_shipments") AS s ON s.carrier_id = c.carrier_id\n'
-    "GROUP BY carrier_code\n"
-)
-
-
-def _open_group_files(select_list: str) -> dict[str, str]:
-    """A project grouping two sources that declare no columns by an unqualified key."""
-
-    return {
-        "sqlbuild_project.toml": _CONFIG,
-        "sql/sources/raw.yml": _OPEN_SOURCES,
-        "sql/models/carrier_shipments.sql": (
-            f'MODEL (description "Shipments per carrier code");\n\nSELECT {select_list}\n'
-            + _OPEN_GROUP_SQL
-        ),
-    }
 
 
 @pytest.mark.parametrize(
@@ -134,8 +112,9 @@ def _open_group_files(select_list: str) -> dict[str, str]:
         ),
         NativeSemanticChecksCliTestCase(
             description="an unqualified group key two sources without columns may both hold",
-            files=_open_group_files(
-                "s.carrier_code, c.carrier_code AS listed_code, COUNT(*) AS shipment_count"
+            files=open_group_files(
+                config=_CONFIG,
+                select_list="s.carrier_code, c.carrier_code AS listed_code, COUNT(*) AS shipment_count",
             ),
             expected_codes=("B230",),
             expected_notes=(),
@@ -153,15 +132,26 @@ def test_given_failing_project_when_compiling_then_diagnostics_are_reported(
     assert set(test_case.expected_notes) <= diagnostic_notes(run.report)
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NativeSemanticChecksCliTestCase(
+            description="an unqualified group key only one source without columns reads",
+            files=open_group_files(
+                config=_CONFIG, select_list="s.carrier_code, COUNT(*) AS shipment_count"
+            ),
+            expected_codes=(),
+            expected_notes=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_unqualified_group_key_of_sources_without_columns_when_compiling_then_it_passes(
-    tmp_path: Path,
+    test_case: NativeSemanticChecksCliTestCase, tmp_path: Path
 ) -> None:
-    run: SemanticRun = semantic_run(
-        project_dir=tmp_path / "orders",
-        files=_open_group_files("s.carrier_code, COUNT(*) AS shipment_count"),
-    )
+    run: SemanticRun = semantic_run(project_dir=tmp_path / "orders", files=test_case.files)
 
-    assert (run.returncode, diagnostic_codes(run.report)) == (0, ())
+    assert (run.returncode, diagnostic_codes(run.report)) == (0, test_case.expected_codes)
 
 
 if __name__ == "__main__":
