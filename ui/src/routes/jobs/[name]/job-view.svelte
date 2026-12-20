@@ -46,8 +46,8 @@
 	import { formatMs } from '$lib/build-area/labels';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PathTail from '$lib/components/names/path-tail.svelte';
-	import DiscoveredFacts from './discovered/discovered-facts.svelte';
-	import { discoveredBoxes, itemOf, setsInJob } from './discovered/utils';
+	import DiscoveredFacts from '@sqlstack/dagnet-ui/discovered-facts.svelte';
+	import { discoveredBoxes, itemOf, setsInJob } from '@sqlstack/dagnet-ui/discovered';
 
 	let { name }: { name: string } = $props();
 
@@ -349,7 +349,7 @@
 								{#each Object.entries(found.item.args).filter(([k]) => k !== 'step') as [k, v] (k)}<div><dt class="mono">{k}</dt><dd class="mono">{v}</dd></div>{/each}
 							</dl>
 							<p class="label sub">Discovered set</p>
-							<DiscoveredFacts set={found.set} />
+							<DiscoveredFacts now={app.now} set={found.set} />
 						{/if}
 					{:else if pickedNodes.length > 1}
 						<h2>{pickedNodes.length} nodes selected</h2>
@@ -357,7 +357,7 @@
 							{#each pickedNodes as n (n.key)}<li><a href={to(`/catalog/${n.key}`)} class="mono">{n.key}</a></li>{/each}
 						</ul>
 					{:else}
-						{#each jobSets as set (set.name)}<InspectorSection title="Discovered set"><DiscoveredFacts {set} /></InspectorSection>{/each}
+						{#each jobSets as set (set.name)}<InspectorSection title="Discovered set"><DiscoveredFacts now={app.now} {set} /></InspectorSection>{/each}
 						{#if def.description}<InspectorSection title="Description"><p class="about-text">{def.description}</p></InspectorSection>{/if}
 						<InspectorSection title="Recent runs">
 							{#snippet meta()}{#if runs.length}<Button variant="link" size="inline" class="text-[12px]" onclick={() => (tab = 'runs')}>All runs →</Button>{/if}{/snippet}

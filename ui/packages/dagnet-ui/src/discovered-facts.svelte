@@ -1,13 +1,10 @@
 <script lang="ts">
-	import type { DiscoveredSet } from '$lib/api';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import { discoveredStatusLabel, discoveredStatusTone } from '$lib/platform/labels';
-	import { app } from '$lib/state/app.svelte';
-	import { shortHash } from './utils';
+	import { discoveredStatusLabel, discoveredStatusTone, shortHash, type DiscoveredSet } from './discovered';
 
 	// A discovered set's facts, for the side panel.
-	let { set }: { set: DiscoveredSet } = $props();
+	let { set, now }: { set: DiscoveredSet; now: number } = $props();
 
 	/** Tags shown as their own facts; the rest are listed as tags. */
 	const NAMED = new Set(['release', 'plan_digest', 'max_parallel']);
@@ -22,9 +19,9 @@
 	{#if set.assets.length}<div><dt>Asset</dt><dd class="mono">{set.assets.join(', ')}</dd></div>{/if}
 	<div>
 		<dt>Status</dt>
-		<dd title={set.fetchedAt ? formatStamp(set.fetchedAt) : undefined}><i style:background={discoveredStatusTone[set.status]}></i>{discoveredStatusLabel[set.status]}{set.fetchedAt ? ` · ${formatAgo(set.fetchedAt, app.now)}` : ''}</dd>
+		<dd title={set.fetchedAt ? formatStamp(set.fetchedAt) : undefined}><i style:background={discoveredStatusTone[set.status]}></i>{discoveredStatusLabel[set.status]}{set.fetchedAt ? ` · ${formatAgo(set.fetchedAt, now)}` : ''}</dd>
 	</div>
-	{#if failed}<div><dt>Serving</dt><dd title={set.lastGoodAt ? formatStamp(set.lastGoodAt) : undefined}>{set.lastGoodAt ? `Last good · ${formatAgo(set.lastGoodAt, app.now)}` : 'No steps'}</dd></div>{/if}
+	{#if failed}<div><dt>Serving</dt><dd title={set.lastGoodAt ? formatStamp(set.lastGoodAt) : undefined}>{set.lastGoodAt ? `Last good · ${formatAgo(set.lastGoodAt, now)}` : 'No steps'}</dd></div>{/if}
 	{#if release}<div><dt>Release</dt><dd class="mono" title={set.tags.release}>{release}</dd></div>{/if}
 	{#if digest}<div><dt>Plan digest</dt><dd class="mono" title={set.tags.plan_digest ?? set.digest ?? undefined}>{digest}</dd></div>{/if}
 	<div><dt>Steps</dt><dd>{set.items}</dd></div>

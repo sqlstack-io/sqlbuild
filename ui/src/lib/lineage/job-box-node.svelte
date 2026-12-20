@@ -11,8 +11,7 @@
 
 	import type { FolderBoxData } from './folder-graph';
 	import { clickGuard } from './click-guard';
-	import type { DiscoveredBox } from './job-graph';
-	import { discoveredStatusLabel, discoveredStatusTone } from '$lib/platform/labels';
+	import { discoveredStatusLabel, discoveredStatusTone, type DiscoveredBox } from '@sqlstack/dagnet-ui/discovered';
 
 	type JobBoxData = { jobKey: string; nodeCount: number; drawnElsewhere: number; collapsed: boolean; ontoggle?: (jobKey: string) => void; lastRun?: RunRef | null; discovered?: DiscoveredBox };
 

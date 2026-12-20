@@ -12,7 +12,8 @@
 	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
 	import { folderGraph, folderTree, foldersInScope, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
-	import { jobGraph, type JobBox } from '$lib/lineage/job-graph';
+	import { jobGraph } from '$lib/lineage/job-graph';
+	import type { JobBox } from '@sqlstack/dagnet-ui/discovered';
 	import { MULTI_SELECT_KEY } from '$lib/selection/graph-pick';
 	import JobBoxNode from './job-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
