@@ -80,3 +80,5 @@ pub const SEMANTIC_JSON_VERSION: u64 = 1;
 pub const DEFAULT_GRANULARITY: &str = "day";
 /// The header key that binds a model to a SCHEMA declaration, whose columns discovery does not read.
 pub const MODEL_SCHEMA_KEY: &str = "model_schema";
+/// The type of the validity columns a snapshot writes beside its declared columns.
+pub const VALIDITY_COLUMN_TYPE: &str = "TIMESTAMP";

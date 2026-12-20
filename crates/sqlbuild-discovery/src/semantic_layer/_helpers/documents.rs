@@ -6,14 +6,25 @@ use sqlbuild_model_config::semantic_layer::models::{
 };
 
 use crate::semantic_layer::_helpers::dimensions::target_model;
-use crate::semantic_layer::constants::DEFAULT_GRANULARITY;
+use crate::semantic_layer::constants::{DEFAULT_GRANULARITY, VALIDITY_COLUMN_TYPE};
 use crate::semantic_layer::models::LayerModel;
 
-/// `key` set to `value` in `object` when there is one.
-fn put(object: &mut Map<String, Value>, key: &str, value: Option<Value>) {
-    if let Some(value) = value {
-        object.insert(key.to_owned(), value);
-    }
+/// The object of `entries` in order, leaving out each entry without a value.
+fn object(entries: Vec<(&str, Option<Value>)>) -> Map<String, Value> {
+    entries
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+        .collect()
+}
+
+/// `text` as a JSON string, when there is one.
+fn text(text: Option<&String>) -> Option<Value> {
+    text.map(|text| json!(text))
+}
+
+/// `map` as a JSON object, unless it is empty.
+fn non_empty(map: Map<String, Value>) -> Option<Value> {
+    (!map.is_empty()).then_some(Value::Object(map))
 }
 
 /// How a semantic file names `kind`.
@@ -27,45 +38,33 @@ fn kind_name(kind: EntityKind) -> &'static str {
 
 /// One entity as a semantic file writes it; `references` only when its name is not its target's.
 fn entity(entity: &SemanticEntity) -> Value {
-    let mut object: Map<String, Value> = Map::new();
-    object.insert("type".to_owned(), json!(kind_name(entity.kind)));
     let expr: Value = match entity.columns.as_slice() {
         [column] => json!(column),
         columns => json!(columns),
     };
-    object.insert("expr".to_owned(), expr);
     let target: Option<String> = target_model(entity).filter(|target| *target != entity.name);
-    put(&mut object, "references", target.map(Value::String));
-    Value::Object(object)
+    Value::Object(object(vec![
+        ("type", Some(json!(kind_name(entity.kind)))),
+        ("expr", Some(expr)),
+        ("references", target.map(Value::String)),
+    ]))
 }
 
 /// One metric as a semantic file writes it.
 fn metric(metric: &SemanticMetric) -> Value {
-    let mut object: Map<String, Value> = Map::new();
-    match &metric.kind {
+    let mut entries: Vec<(&str, Option<Value>)> = match &metric.kind {
         MetricKind::Aggregation { agg, expr } => {
-            object.insert("agg".to_owned(), json!(agg));
-            object.insert("expr".to_owned(), json!(expr));
+            vec![("agg", Some(json!(agg))), ("expr", Some(json!(expr)))]
         }
-        MetricKind::Derived { expr } => {
-            object.insert("expr".to_owned(), json!(expr));
-        }
-        MetricKind::Offset { metric, time_shift } => {
-            object.insert("metric".to_owned(), json!(metric));
-            object.insert("time_shift".to_owned(), json!(time_shift));
-        }
-    }
-    put(
-        &mut object,
-        "filter",
-        metric.filter.clone().map(Value::String),
-    );
-    put(
-        &mut object,
-        "description",
-        metric.description.clone().map(Value::String),
-    );
-    Value::Object(object)
+        MetricKind::Derived { expr } => vec![("expr", Some(json!(expr)))],
+        MetricKind::Offset { metric, time_shift } => vec![
+            ("metric", Some(json!(metric))),
+            ("time_shift", Some(json!(time_shift))),
+        ],
+    };
+    entries.push(("filter", text(metric.filter.as_ref())));
+    entries.push(("description", text(metric.description.as_ref())));
+    Value::Object(object(entries))
 }
 
 /// The dimensions of `semantics`, then each time column it reads that it does not list: its default time dimension and validity columns.
@@ -73,21 +72,17 @@ fn dimensions(
     semantics: &SemanticModel,
     validity: Option<&(String, String)>,
 ) -> Map<String, Value> {
-    let mut object: Map<String, Value> = Map::new();
-    for dimension in &semantics.dimensions {
-        let mut entry: Map<String, Value> = Map::new();
-        put(
-            &mut entry,
-            "expr",
-            dimension.expr.clone().map(Value::String),
-        );
-        put(
-            &mut entry,
-            "description",
-            dimension.description.clone().map(Value::String),
-        );
-        object.insert(dimension.name.clone(), Value::Object(entry));
-    }
+    let mut listed: Map<String, Value> = semantics
+        .dimensions
+        .iter()
+        .map(|dimension| {
+            let entry: Map<String, Value> = object(vec![
+                ("expr", text(dimension.expr.as_ref())),
+                ("description", text(dimension.description.as_ref())),
+            ]);
+            (dimension.name.clone(), Value::Object(entry))
+        })
+        .collect();
     let time = semantics.default_time_dimension.as_ref();
     let granularity: &str = time
         .and_then(|time| time.granularity.as_deref())
@@ -98,12 +93,29 @@ fn dimensions(
         .into_iter()
         .chain(validity_columns)
     {
-        if !object.contains_key(column) {
-            let entry: Value = json!({ "type": "time", "granularity": granularity });
-            object.insert(column.clone(), entry);
-        }
+        listed
+            .entry(column.clone())
+            .or_insert_with(|| json!({ "type": "time", "granularity": granularity }));
     }
-    object
+    listed
+}
+
+/// The header's declared column types, with a snapshot's validity columns when it declares any.
+fn columns(model: &LayerModel, validity: Option<&(String, String)>) -> Map<String, Value> {
+    let mut declared: Map<String, Value> = model
+        .semantics
+        .columns
+        .iter()
+        .filter_map(|(name, column_type)| Some((name.clone(), json!(column_type.as_ref()?))))
+        .collect();
+    let declares_columns: bool = !declared.is_empty();
+    let validity_columns = validity.into_iter().flat_map(|(start, end)| [start, end]);
+    for column in validity_columns.filter(|_| declares_columns) {
+        declared
+            .entry(column.clone())
+            .or_insert_with(|| json!(VALIDITY_COLUMN_TYPE));
+    }
+    declared
 }
 
 /// The document of a model whose header declares semantics, its relation being `relation`.
@@ -113,52 +125,37 @@ pub(crate) fn model_document(model: &LayerModel, relation: &str) -> Value {
         .entities
         .iter()
         .find_map(|entity| entity.validity.as_ref());
-    let mut object: Map<String, Value> = Map::new();
-    object.insert("relation".to_owned(), json!(relation));
-    put(
-        &mut object,
-        "description",
-        model.semantics.description.clone().map(Value::String),
-    );
-    let time: Option<Value> = semantics
-        .default_time_dimension
-        .as_ref()
-        .map(|time| json!(time.column));
-    put(&mut object, "default_time_dimension", time);
-    let validity_value = validity.map(|(start, end)| json!({ "start": start, "end": end }));
-    put(&mut object, "validity", validity_value);
-    let columns: Map<String, Value> = model
-        .semantics
-        .columns
-        .iter()
-        .filter_map(|(name, column_type)| Some((name.clone(), json!(column_type.as_ref()?))))
-        .collect();
-    put(
-        &mut object,
-        "columns",
-        (!columns.is_empty()).then_some(Value::Object(columns)),
-    );
     let entities: Map<String, Value> = semantics
         .entities
         .iter()
         .map(|declared| (declared.name.clone(), entity(declared)))
         .collect();
-    object.insert("entities".to_owned(), Value::Object(entities));
-    object.insert(
-        "dimensions".to_owned(),
-        Value::Object(dimensions(semantics, validity)),
-    );
     let metrics: Map<String, Value> = semantics
         .metrics
         .iter()
         .map(|declared| (declared.name.clone(), metric(declared)))
         .collect();
-    put(
-        &mut object,
-        "metrics",
-        (!metrics.is_empty()).then_some(Value::Object(metrics)),
-    );
-    json!({ "path": model.path, "semantic_model": { model.name.clone(): object } })
+    let time: Option<Value> = semantics
+        .default_time_dimension
+        .as_ref()
+        .map(|time| json!(time.column));
+    let entry: Map<String, Value> = object(vec![
+        ("relation", Some(json!(relation))),
+        ("description", text(model.semantics.description.as_ref())),
+        ("default_time_dimension", time),
+        (
+            "validity",
+            validity.map(|(start, end)| json!({ "start": start, "end": end })),
+        ),
+        ("columns", non_empty(columns(model, validity))),
+        ("entities", Some(Value::Object(entities))),
+        (
+            "dimensions",
+            Some(Value::Object(dimensions(semantics, validity))),
+        ),
+        ("metrics", non_empty(metrics)),
+    ]);
+    json!({ "path": model.path, "semantic_model": { model.name.clone(): entry } })
 }
 
 /// The document of the semantic file at `path`, its tables as written; `None` when its TOML does not parse, which discovery already refused.

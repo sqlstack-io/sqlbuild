@@ -1,5 +1,6 @@
 //! Where the base snapshot is cached, what its cache key covers, and how old entries are pruned.
 
+use sqlbuild_core::missing_files::main::unless_missing::unless_missing;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -98,13 +99,6 @@ pub(crate) fn work_directory_name(short: &str) -> String {
     format!("{WORK_PREFIX}{short}-{}-{nanos:x}", std::process::id())
 }
 
-fn removed(result: std::io::Result<()>) -> std::io::Result<()> {
-    match result {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
 /// Keep the newest snapshots and their notes; drop the rest and day-old staged files and work dirs.
 pub(crate) fn prune_snapshots(cache_dir: &Path) -> std::io::Result<()> {
     let now: SystemTime = SystemTime::now();
@@ -126,7 +120,7 @@ pub(crate) fn prune_snapshots(cache_dir: &Path) -> std::io::Result<()> {
             .unwrap_or_default();
         if path.is_dir() {
             if stale && name.starts_with(WORK_PREFIX) {
-                removed(std::fs::remove_dir_all(&path))?;
+                unless_missing(std::fs::remove_dir_all(&path))?;
             }
         } else if suffix == SNAPSHOT_SUFFIX {
             snapshots.push((modified, path));
@@ -140,7 +134,7 @@ pub(crate) fn prune_snapshots(cache_dir: &Path) -> std::io::Result<()> {
         leftovers.push(path);
     }
     for path in leftovers {
-        removed(std::fs::remove_file(&path))?;
+        unless_missing(std::fs::remove_file(&path))?;
     }
     Ok(())
 }

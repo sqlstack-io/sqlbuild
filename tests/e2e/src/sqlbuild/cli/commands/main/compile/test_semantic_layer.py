@@ -20,6 +20,14 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 _ORDERS: str = "sql/models/fct_orders.sql"
 _TRADES: str = "sql/models/fct_trades.sql"
 _USERS: str = "sql/models/dim_users.sql"
+_PLANS: str = "sql/models/dim_customer_plans.sql"
+_PLAN_COLUMNS: dict[str, str] = {
+    "customer_id": "INTEGER",
+    "plan_tier": "VARCHAR",
+    "updated_at": "TIMESTAMP",
+    "valid_from": "TIMESTAMP",
+    "valid_to": "TIMESTAMP",
+}
 _METRICS: str = "semantic/metrics.toml"
 _VIEW: str = "semantic/views/finance.toml"
 _PROJECT: str = "sqlbuild_project.toml"
@@ -30,6 +38,19 @@ _ORDER_SHAPE_TEXT: str = (
 _TRADE_ROLES: str = (
     "    entities (\n      buyer (column buyer_id),\n      seller (column seller_id),\n    ),\n"
 )
+_DOCUMENT_PATHS: list[str] = [
+    "sql/models/dim_customer_plans.sql",
+    "sql/models/dim_users.sql",
+    "sql/models/fct_orders.sql",
+    "sql/models/fct_trades.sql",
+    "semantic/metrics.toml",
+    "semantic/views/finance.toml",
+]
+_TRADE_ENTITIES: dict[str, dict[str, str]] = {
+    "fct_trades": {"type": "primary", "expr": "trade_id"},
+    "buyer": {"type": "foreign", "expr": "buyer_id", "references": "dim_users"},
+    "seller": {"type": "foreign", "expr": "seller_id", "references": "dim_users"},
+}
 
 
 @pytest.mark.parametrize(
@@ -315,21 +336,6 @@ def test_given_a_built_model_when_only_its_semantic_block_changes_then_the_plan_
     } == test_case.expected_reasons
 
 
-_DOCUMENT_PATHS: list[str] = [
-    "sql/models/dim_customer_plans.sql",
-    "sql/models/dim_users.sql",
-    "sql/models/fct_orders.sql",
-    "sql/models/fct_trades.sql",
-    "semantic/metrics.toml",
-    "semantic/views/finance.toml",
-]
-_TRADE_ENTITIES: dict[str, dict[str, str]] = {
-    "fct_trades": {"type": "primary", "expr": "trade_id"},
-    "buyer": {"type": "foreign", "expr": "buyer_id", "references": "dim_users"},
-    "seller": {"type": "foreign", "expr": "seller_id", "references": "dim_users"},
-}
-
-
 @pytest.mark.parametrize(
     "test_case",
     (
@@ -380,3 +386,4 @@ def test_given_a_semantic_layer_when_compiling_the_manifest_then_semantic_json_d
     assert document.get("time_spine") == test_case.expected_time_spine
     assert trades["entities"] == test_case.expected_trade_entities
     assert trades["relation"] == "main.fct_trades"
+    assert by_path[_PLANS]["semantic_model"]["dim_customer_plans"]["columns"] == _PLAN_COLUMNS
