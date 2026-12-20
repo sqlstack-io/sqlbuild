@@ -47,3 +47,13 @@ class ProviderSessionLeftOpenTestCase:
     closes: tuple[Callable[[ProviderSession], None], ...]
     within_seconds: float
     expected_events: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ProviderFirstUseTestCase:
+    description: str
+    provider_name: str
+    expected_keys: tuple[str, ...]
+    expected_constructions: int
+    expected_setup_calls: int
+    expected_teardown_calls: int
