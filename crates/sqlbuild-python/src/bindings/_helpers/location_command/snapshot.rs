@@ -37,7 +37,7 @@ use sqlbuild_python_project::project_snapshot::main::compile_declarations::compi
 use sqlbuild_python_project::project_snapshot::main::compile_project_roles::compile_project_roles;
 use sqlbuild_python_project::project_snapshot::main::model_nodes::model_nodes;
 use sqlbuild_python_project::project_snapshot::main::providers_document::providers_document;
-use sqlbuild_python_project::project_snapshot::main::published_upstream::node_upstream;
+use sqlbuild_python_project::project_snapshot::main::published_upstream::published_upstream;
 use sqlbuild_python_project::project_snapshot::main::python_declarations::python_declarations;
 use sqlbuild_python_project::project_snapshot::main::resource_nodes::resource_nodes;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
@@ -215,7 +215,7 @@ pub(crate) fn compiled_upstream(
     let project = field(compiled, "project")?;
     let view = project.cast::<NativeProjectView>()?.borrow();
     let (nodes, _, _) = snapshot_nodes(&view, discovered_inputs, BTreeMap::new())?;
-    Ok(node_upstream(&nodes))
+    Ok(published_upstream(&nodes))
 }
 
 /// Python nodes publish their `deps` and tags, and each intermediate loader publishes the source it writes, so the server orders, selects and grants them as the CLI does.

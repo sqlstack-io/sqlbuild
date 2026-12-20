@@ -50,6 +50,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     IntendedSkipGroupTestCase,
     MemberCancelTestCase,
     MemberRetryFunctionTestCase,
+    NamedJobsSinkTestCase,
     NodeResultsTestCase,
     NodeWarningsTestCase,
     ProviderSecretsHealthTestCase,
@@ -4098,8 +4099,23 @@ def test_given_a_worker_run_when_its_output_is_captured_then_it_holds_no_json_re
     assert "{" not in [line.strip() for line in printed.splitlines()], printed
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NamedJobsSinkTestCase(
+            description="the second of two named jobs names a sink whose model fails",
+            adhoc=["build", "--select", "job:customers_job", "job:serving_job"],
+            expected_nodes=[
+                ("customers_job", "model:customers", "success"),
+                ("serving_job", "model:orders", "failed"),
+                ("serving_job", "sink:orders.serving", "failed"),
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_build_naming_two_jobs_when_the_second_names_a_sink_whose_model_fails_then_its_member_refuses_the_sink(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    test_case: NamedJobsSinkTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
         "a failing scheduled build of a model with a sink",
@@ -4129,9 +4145,7 @@ def test_given_a_build_naming_two_jobs_when_the_second_names_a_sink_whose_model_
         server_arguments=("--password-origin", "https://control.example.com"),
     ) as worker:
         _ = worker_result(worker, execution)
-        run: dict[str, Any] = launch_adhoc(
-            worker, ["build", "--select", "job:customers_job", "job:serving_job"]
-        )
+        run: dict[str, Any] = launch_adhoc(worker, test_case.adhoc)
         with sqlite3.connect(worker.control_store) as control:
             nodes: list[tuple[str, str, str]] = control.execute(
                 "SELECT r.job_key, n.node_key, n.status FROM sqb_run_nodes n "
@@ -4139,11 +4153,7 @@ def test_given_a_build_naming_two_jobs_when_the_second_names_a_sink_whose_model_
                 "ORDER BY r.job_key, n.node_key",
                 (run["run_id"],),
             ).fetchall()
-    assert nodes == [
-        ("customers_job", "model:customers", "success"),
-        ("serving_job", "model:orders", "failed"),
-        ("serving_job", "sink:orders.serving", "failed"),
-    ], (nodes, worker.log.read_text())
+    assert nodes == test_case.expected_nodes, (nodes, worker.log.read_text())
 
 
 NODE_RESULT_FILES: dict[str, str] = {

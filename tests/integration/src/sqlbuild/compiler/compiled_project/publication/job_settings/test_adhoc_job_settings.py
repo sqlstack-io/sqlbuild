@@ -29,6 +29,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     OperatorRerunTestCase,
     PublishedJobRunTestCase,
     RefusedWordTestCase,
+    SinkGroupPreviewTestCase,
     TypedWarehouseTestCase,
     WarehouseFailureTestCase,
 )
@@ -679,25 +680,36 @@ SINK_GROUP_FILES: dict[str, str] = {
 """The group project whose orders model has two sinks, one of which its member job leaves out."""
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkGroupPreviewTestCase(
+            description="a member job excluding one of its model's two sinks plans only the other",
+            command=("build", "--select", "job_group:nightly_job_group"),
+            expected_sinks={
+                "reports_job": [],
+                "seeds_job": [],
+                "orders_job": ["orders.serving"],
+                "refunds_job": [],
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_group_member_leaving_out_one_of_its_models_sinks_when_previewed_then_it_plans_only_the_other(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    test_case: SinkGroupPreviewTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     location: JobSettingsLocation
     with job_settings_location(tmp_path, monkeypatch, SINK_GROUP_FILES, unbuilt={}) as location:
-        group: dict[str, Any] = preview(
-            location, ["build", "--select", "job_group:nightly_job_group"]
-        )
-    sinks: dict[str, list[str]] = {
-        member["job"]: [sink["name"] for sink in member["document"].get("sinks", [])]
-        for member in group["members"]
-    }
-    assert sinks == {
-        "reports_job": [],
-        "seeds_job": [],
-        "orders_job": ["orders.serving"],
-        "refunds_job": [],
-    }, group
-    assert [error_code(member["document"]) for member in group["members"]] == [None] * 4, group
+        group: dict[str, Any] = preview(location, list(test_case.command))
+    sinks: dict[str, list[str]] = {}
+    errors: list[str | None] = []
+    for member in group["members"]:
+        planned: list[dict[str, Any]] = member["document"].get("sinks", [])
+        sinks[member["job"]] = [sink["name"] for sink in planned]
+        errors.append(error_code(member["document"]))
+    assert sinks == test_case.expected_sinks, group
+    assert errors == [None] * len(test_case.expected_sinks), group
 
 
 TWO_GROUP_FILES: dict[str, str] = {
