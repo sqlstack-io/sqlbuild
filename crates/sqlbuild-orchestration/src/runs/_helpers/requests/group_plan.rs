@@ -128,6 +128,9 @@ fn left_to(
         return member;
     }
     member.selection = member.selection.intersection(selection).cloned().collect();
+    member
+        .named_sinks
+        .retain(|sink| member.selection.contains(sink));
     for pinned in member.jobs.values_mut() {
         pinned.selection = pinned.selection.intersection(selection).cloned().collect();
     }
@@ -144,6 +147,7 @@ fn joined(together: Option<FrozenAdhoc>, member: FrozenAdhoc) -> FrozenAdhoc {
     all.request.selection.extend(member.request.selection);
     all.request.write_set.extend(member.request.write_set);
     all.request.jobs.extend(member.request.jobs);
+    all.request.named_sinks.extend(member.request.named_sinks);
     all.fit = match (all.fit, member.fit) {
         (RerunFit::Beyond(how), _) | (_, RerunFit::Beyond(how)) => RerunFit::Beyond(how),
         (RerunFit::Within, RerunFit::Within) => RerunFit::Within,

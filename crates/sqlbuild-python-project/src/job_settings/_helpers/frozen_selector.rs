@@ -50,7 +50,7 @@ pub(crate) fn frozen_sinks(
             .is_some_and(|(kind, _)| kind == SINK_RESOURCE)
     }) {
         if models.iter().any(|model| selection.contains(model))
-            && !named.contains(sink)
+            && !(named.contains(sink) && selection.contains(sink))
             && !kept.remove(sink)
         {
             excludes.push(sink.clone());
