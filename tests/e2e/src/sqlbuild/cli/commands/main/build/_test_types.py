@@ -2623,3 +2623,15 @@ class SourceColumnDriftE2ETestCase:
     expected_exit_code: int
     expected_error_count: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class JobRetryBuildE2ETestCase:
+    """A build whose model's pre-hook fails `failures` times before it succeeds."""
+
+    description: str
+    command: tuple[str, ...]
+    failures: int
+    expected_exit_code: int
+    expected_attempts: int
+    expected_retry_lines: tuple[str, ...]

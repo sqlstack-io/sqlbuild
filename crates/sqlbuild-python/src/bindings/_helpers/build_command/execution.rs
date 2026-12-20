@@ -445,6 +445,13 @@ pub(crate) fn execute_build_plan<'py>(
                 ("providers", providers.clone()),
                 ("job_limits", planned("job_limits")?),
                 ("node_jobs", planned("node_jobs")?),
+                (
+                    "node_retries",
+                    match &context.worker {
+                        Some(_) => PyDict::new(py).into_any(),
+                        None => planned("node_retries")?,
+                    },
+                ),
                 ("node_warehouses", planned("node_warehouses")?),
                 ("node_query_tags", planned("node_query_tags")?),
                 (

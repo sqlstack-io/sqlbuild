@@ -34,6 +34,7 @@ from sqlbuild._native import (
     CompiledResourceType,
     CostContext,
     DiscoveredLoaderFunction,
+    FailureRecord,
     FunctionPlanEntry,
     IncrementalMode,
     IncrementalStrategy,
@@ -763,7 +764,41 @@ class BuildScheduler:
         return self._execute_concurrent_microbatch_node(key=key, connection=slot)
 
     def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> ScheduledResult:
-        """Run warehouse node `key` as one attempt, with its scopes and node boundary."""
+        """Run warehouse node `key`, rerunning a failed attempt as its job's `[retry]` allows."""
+
+        attempts, delay_seconds = self._runtime.node_retries.get(key, (1, 0))
+        attempt: int = 1
+        while True:
+            result: ScheduledResult = self._execute_attempt(
+                key=key, connection=connection, attempt=attempt
+            )
+            if attempt >= attempts or self._engine.stop or not _resource_result_failed(result):
+                return result
+            self._report_retry(
+                key=key, result=result, attempt=attempt, of=(attempts, delay_seconds)
+            )
+            time.sleep(delay_seconds)
+            attempt += 1
+
+    def _report_retry(
+        self, *, key: CompiledObjectKey, result: ScheduledResult, attempt: int, of: tuple[int, int]
+    ) -> None:
+        """Say that attempt `attempt` of `key`'s `(attempts, delay_seconds)` failed, and why."""
+
+        if self._callbacks.on_lifecycle_progress is None:
+            return
+        failure: FailureRecord | None = getattr(result, "failure", None)
+        code: str = "" if failure is None or failure.code is None else f"[{failure.code}] "
+        reason: str = "" if failure is None else f": {code}{failure.reason}"
+        self._callbacks.on_lifecycle_progress(
+            f"    Retry {key.name}  attempt {attempt} of {of[0]} failed, "
+            f"retrying in {of[1]}s{reason}"
+        )
+
+    def _execute_attempt(
+        self, *, key: CompiledObjectKey, connection: Any, attempt: int
+    ) -> ScheduledResult:
+        """Run warehouse node `key` as attempt `attempt`, with its scopes and node boundary."""
 
         resource_kind: str = self._canonical_resource_kind(key=key)
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
@@ -771,6 +806,7 @@ class BuildScheduler:
             resource_id=canonical_resource_id(indexes=self._indexes, key=key),
             resource_kind=resource_kind,
             resource_name=key.name,
+            attempt_number=attempt,
             run_id=self._run_id,
             plan_action=None if planned is None else str(planned.action),
             plan_reason_code=None if planned is None else str(planned.reason),
