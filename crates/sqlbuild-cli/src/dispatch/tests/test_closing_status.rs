@@ -1,5 +1,5 @@
-use crate::dispatch::main::closing_status::closing_status;
 use crate::dispatch::tests::test_types::ClosingStatusTestCase;
+use dagnet_cli::dispatch::main::closing_status::closing_status;
 
 #[test]
 fn given_command_outcome_when_closing_a_notice_then_the_outcome_is_the_last_line() {
@@ -38,7 +38,7 @@ fn given_command_outcome_when_closing_a_notice_then_the_outcome_is_the_last_line
     ];
     for test_case in test_cases {
         assert_eq!(
-            closing_status("audit", test_case.exit_code, test_case.affected),
+            closing_status("sqb", "audit", test_case.exit_code, test_case.affected),
             test_case.expected_status,
             "{}",
             test_case.description

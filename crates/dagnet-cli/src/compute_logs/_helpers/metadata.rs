@@ -1,4 +1,4 @@
-//! `metadata_to_json` of a capture the native `sqb` replay records.
+//! `metadata_to_json` of a capture the native replay records.
 
 use crate::compute_logs::_helpers::document::encode_document;
 use crate::compute_logs::_helpers::timestamps::{epoch_microseconds, utc_date, utc_timestamp};

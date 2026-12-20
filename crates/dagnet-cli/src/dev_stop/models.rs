@@ -1,4 +1,4 @@
-//! Why `sqb dev` stops, and the switch every stop request goes through.
+//! Why the development session stops, and the switch every stop request goes through.
 
 use std::fs::File;
 use std::io::Write;
@@ -14,13 +14,12 @@ use tokio::sync::watch;
 use crate::dev_stop::_helpers::processes::restore_termios;
 use crate::dev_stop::_helpers::processes::{kill_children, signal_group};
 use crate::dev_stop::constants::{
-    FORCED_LINE, HANGUP_STATUS, INTERRUPT_STATUS, QUIT_STATUS, STOP_DEADLINE, STOP_GRACE,
-    TERMINATE_STATUS,
+    HANGUP_STATUS, INTERRUPT_STATUS, QUIT_STATUS, STOP_DEADLINE, STOP_GRACE, TERMINATE_STATUS,
 };
 
-/// What asked `sqb dev` to stop.
+/// What asked the development session to stop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StopReason {
+pub enum StopReason {
     /// `q`.
     Quit,
     /// Ctrl+C or SIGINT.
@@ -33,7 +32,7 @@ pub(crate) enum StopReason {
 
 impl StopReason {
     /// The exit status a shell expects for this reason.
-    pub(crate) fn status(self) -> i32 {
+    pub fn status(self) -> i32 {
         match self {
             Self::Quit => QUIT_STATUS,
             Self::Interrupt => INTERRUPT_STATUS,
@@ -43,7 +42,7 @@ impl StopReason {
     }
 
     /// The result line's note, such as `(interrupted)`.
-    pub(crate) fn note(self) -> &'static str {
+    pub fn note(self) -> &'static str {
         match self {
             Self::Quit => "",
             Self::Interrupt => " (interrupted)",
@@ -55,14 +54,15 @@ impl StopReason {
 
 /// Shared by the signal task, the key thread and the roles: the first request stops cleanly under a deadline, a second Ctrl+C or signal forces it.
 #[derive(Debug)]
-pub(crate) struct StopSwitch {
+pub struct StopSwitch {
+    forced_line: &'static str,
     asked: watch::Sender<Option<StopReason>>,
     requests: AtomicUsize,
     /// Bumped by every `arm` and `disarm`; a deadline fires only while its own value is current.
     deadline: AtomicU64,
-    /// Process groups of children that must not outlive `sqb dev`.
+    /// Process groups of children that must not outlive the development session.
     groups: Mutex<Vec<i32>>,
-    /// The terminal's cooked mode, put back however `sqb dev` exits.
+    /// The terminal's cooked mode, put back however the development session exits.
     #[cfg(unix)]
     cooked: Mutex<Option<Termios>>,
     /// The terminal the screen writes to while it captures stderr.
@@ -72,8 +72,9 @@ pub(crate) struct StopSwitch {
 }
 
 impl StopSwitch {
-    pub(crate) fn new() -> Self {
+    pub fn new(forced_line: &'static str) -> Self {
         Self {
+            forced_line,
             asked: watch::channel(None).0,
             requests: AtomicUsize::new(0),
             deadline: AtomicU64::new(0),
@@ -87,7 +88,7 @@ impl StopSwitch {
     }
 
     /// Ask to stop: the first request starts a clean stop with a deadline that exits with its status; a later Ctrl+C, SIGINT or SIGTERM exits at once with its own, and a later `q` or hang-up changes nothing: a closed terminal reports itself twice, as SIGHUP and as the end of its input.
-    pub(crate) fn request(&'static self, reason: StopReason) {
+    pub fn request(&'static self, reason: StopReason) {
         let earlier: usize = self.requests.fetch_add(1, Ordering::SeqCst);
         if earlier == 0 {
             if let Ok(mut asked_at) = self.asked_at.lock() {
@@ -103,12 +104,12 @@ impl StopSwitch {
     }
 
     /// Kill everything and exit now with `reason`'s status, as Ctrl+\ or a second Ctrl+C asks.
-    pub(crate) fn force(&self, reason: StopReason) -> ! {
-        self.exit_now(reason.status(), FORCED_LINE)
+    pub fn force(&self, reason: StopReason) -> ! {
+        self.exit_now(reason.status(), self.forced_line)
     }
 
     /// Force the stop `after` from now, with the stop request's status, unless it is armed again or disarmed first; without a stop request, such as when a service failed, nothing is forced.
-    pub(crate) fn arm(&'static self, after: Duration) {
+    pub fn arm(&'static self, after: Duration) {
         let Some(reason) = self.reason() else {
             return;
         };
@@ -122,17 +123,17 @@ impl StopSwitch {
     }
 
     /// The stop finished cleanly; no deadline fires after this.
-    pub(crate) fn disarm(&self) {
+    pub fn disarm(&self) {
         self.deadline.fetch_add(1, Ordering::SeqCst);
     }
 
     /// The first stop reason, once something asked.
-    pub(crate) fn reason(&self) -> Option<StopReason> {
+    pub fn reason(&self) -> Option<StopReason> {
         *self.asked.borrow()
     }
 
     /// How long ago the stop was asked for.
-    pub(crate) fn stopping_for(&self) -> Option<Duration> {
+    pub fn stopping_for(&self) -> Option<Duration> {
         match self.asked_at.lock() {
             Ok(asked_at) => asked_at.map(|asked_at| asked_at.elapsed()),
             Err(_poisoned) => None,
@@ -140,7 +141,7 @@ impl StopSwitch {
     }
 
     /// Wait until something asks to stop.
-    pub(crate) async fn requested(&self) -> StopReason {
+    pub async fn requested(&self) -> StopReason {
         let mut asked = self.asked.subscribe();
         loop {
             if let Some(reason) = *asked.borrow_and_update() {
@@ -152,22 +153,22 @@ impl StopSwitch {
         }
     }
 
-    /// `pid` leads a process group that is killed with `sqb dev`.
-    pub(crate) fn register_group(&self, pid: u32) {
+    /// `pid` leads a process group that is killed with the development session.
+    pub fn register_group(&self, pid: u32) {
         if let (Ok(pid), Ok(mut groups)) = (i32::try_from(pid), self.groups.lock()) {
             groups.push(pid);
         }
     }
 
     /// `pid`'s group has exited.
-    pub(crate) fn forget_group(&self, pid: u32) {
+    pub fn forget_group(&self, pid: u32) {
         if let (Ok(pid), Ok(mut groups)) = (i32::try_from(pid), self.groups.lock()) {
             groups.retain(|group| *group != pid);
         }
     }
 
     /// The process groups registered now.
-    pub(crate) fn groups(&self) -> Vec<i32> {
+    pub fn groups(&self) -> Vec<i32> {
         match self.groups.lock() {
             Ok(groups) => groups.clone(),
             Err(_poisoned) => Vec::new(),
@@ -175,7 +176,7 @@ impl StopSwitch {
     }
 
     /// Kill every registered group, such as each local worker's, on every Unix, then on Linux any child left over.
-    pub(crate) fn kill_all(&self) {
+    pub fn kill_all(&self) {
         for group in self.groups() {
             signal_group(group, true);
         }
@@ -183,7 +184,7 @@ impl StopSwitch {
     }
 
     /// Ask every registered group to stop.
-    pub(crate) fn terminate_groups(&self) {
+    pub fn terminate_groups(&self) {
         for group in self.groups() {
             signal_group(group, false);
         }
@@ -191,14 +192,14 @@ impl StopSwitch {
 
     /// Remember the terminal's cooked mode, to put back on every exit.
     #[cfg(unix)]
-    pub(crate) fn save_cooked(&self, cooked: Termios) {
+    pub fn save_cooked(&self, cooked: Termios) {
         if let Ok(mut saved) = self.cooked.lock() {
             saved.get_or_insert(cooked);
         }
     }
 
     /// Put the terminal's cooked mode back.
-    pub(crate) fn restore_terminal(&self) {
+    pub fn restore_terminal(&self) {
         #[cfg(unix)]
         if let Ok(saved) = self.cooked.lock()
             && let Some(cooked) = saved.as_ref()
@@ -208,18 +209,18 @@ impl StopSwitch {
     }
 
     /// Where a forced stop writes while stderr is captured.
-    pub(crate) fn save_output(&self, terminal: Option<File>) {
+    pub fn save_output(&self, terminal: Option<File>) {
         if let Ok(mut output) = self.output.lock() {
             *output = terminal;
         }
     }
 
     /// The development services are up; a later failure is no longer a start-up failure.
-    pub(crate) fn mark_ready(&self) {
+    pub fn mark_ready(&self) {
         self.ready.store(true, Ordering::SeqCst);
     }
 
-    pub(crate) fn is_ready(&self) -> bool {
+    pub fn is_ready(&self) -> bool {
         self.ready.load(Ordering::SeqCst)
     }
 
@@ -243,9 +244,9 @@ impl StopSwitch {
     }
 }
 
-/// How a `sqb dev` session ended.
+/// How a the development session session ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum DevEnd {
+pub enum DevEnd {
     /// Something asked it to stop.
     Stopped(StopReason),
     /// It did not start: why, whether the screen already showed the problem, and what to try next.

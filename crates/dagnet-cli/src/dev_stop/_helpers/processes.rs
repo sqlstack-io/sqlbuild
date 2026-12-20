@@ -1,4 +1,4 @@
-//! Signals for the processes `sqb dev` started, and the terminal mode it changed.
+//! Signals for the processes the development session started, and the terminal mode it changed.
 
 #[cfg(target_os = "linux")]
 use rustix::process::kill_process;
