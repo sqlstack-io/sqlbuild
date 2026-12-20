@@ -15,8 +15,8 @@ use crate::project::_helpers::keys::Place;
 use crate::project::_helpers::sections::{
     load_changes, load_constants, load_control, load_cost, load_cursors, load_dbt, load_diff,
     load_dynamic, load_git, load_janitor, load_local_dbt, load_microbatches, load_migrations,
-    load_policy_flag, load_pools, load_review, load_scenario, load_settings, load_snapshots,
-    load_testing, setting_overrides,
+    load_policy_flag, load_pools, load_review, load_scenario, load_semantic, load_settings,
+    load_snapshots, load_testing, setting_overrides,
 };
 use crate::project::_helpers::sinks::load_sinks;
 use crate::project::_helpers::targets::{
@@ -328,6 +328,7 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
     load_dynamic(get(payload, "dynamic"), PROJECT_FILE)?;
     load_control(get(payload, "control"), PROJECT_FILE)?;
     load_changes(get(payload, "changes"), PROJECT_FILE)?;
+    load_semantic(get(payload, "semantic"), PROJECT_FILE)?;
     pool_limits(payload)?;
     let mut fields = identity(payload)?;
     fields.extend(sections(payload)?);
