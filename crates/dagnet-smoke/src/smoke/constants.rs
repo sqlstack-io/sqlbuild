@@ -4,6 +4,8 @@ use dagnet_store::store::models::{ResolvedChanges, StoreHost};
 
 pub(super) const ASSET: &str = "asset";
 
+pub(super) const OPENAPI_FLAG: &str = "--openapi";
+
 pub(super) const HOST: StoreHost = StoreHost {
     prefix: "dgn_",
     writer_lock: (i32::from_be_bytes(*b"dgn_"), 1),

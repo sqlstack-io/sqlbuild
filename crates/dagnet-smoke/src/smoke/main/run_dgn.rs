@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 
 use dagnet_api::api::models::ControlContract;
 
+use crate::smoke::constants::OPENAPI_FLAG;
 use crate::smoke::main::_dev::dev;
 use crate::smoke::main::_discover::discover;
 
@@ -13,7 +14,7 @@ pub fn run_dgn() -> Result<(), Box<dyn Error>> {
     let command = std::env::args()
         .nth(1)
         .ok_or("expected plan, build, dev or --openapi")?;
-    if command == "--openapi" {
+    if command == OPENAPI_FLAG {
         let contract = ControlContract::with_csrf_header("x-dgn-csrf");
         serde_json::to_writer(std::io::stdout().lock(), &contract)?;
         return Ok(());
