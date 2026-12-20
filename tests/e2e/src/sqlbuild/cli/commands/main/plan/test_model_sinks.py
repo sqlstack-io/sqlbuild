@@ -74,6 +74,16 @@ _DISABLED_ORDERS: tuple[tuple[str, str, str], ...] = (
             unexpected_patterns=(r"sinks? to deliver", _UNCHANGED_MODEL),
         ),
         ModelSinkPlanE2ETestCase(
+            description="sinks selected alone that are off on ci don't need their model's table",
+            setup_commands=(),
+            plan_args=("--target", "ci", "--select", "kind:sink"),
+            expected_patterns=(
+                r"orders\s+sink serving · disabled on ci",
+                r"orders\s+sink crm · not on this target \(only prod\)",
+            ),
+            unexpected_patterns=(r"sinks? to deliver", r"S301"),
+        ),
+        ModelSinkPlanE2ETestCase(
             description="the project's default target decides which sinks deliver",
             setup_commands=(),
             plan_args=("--select", "orders"),

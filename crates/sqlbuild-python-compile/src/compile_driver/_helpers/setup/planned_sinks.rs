@@ -11,9 +11,8 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::compile_driver::main::configured_target_sinks::configured_target_sinks;
-use sqlbuild_python_front::compile_driver::models::{ProjectConfiguration, TargetSinks};
-use sqlbuild_python_front::declared_targets::main::off_target::off_target;
-use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
+use sqlbuild_python_front::compile_driver::models::TargetSinks;
+use sqlbuild_python_front::declared_targets::main::sink_off_reason::sink_off_reason;
 use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
 
@@ -39,44 +38,21 @@ pub(crate) fn sink_entries<'py>(
             if !selected.contains(&name) {
                 continue;
             }
-            let (action, reason) = sink_action(
-                &entry,
-                (
-                    target.as_deref(),
-                    sink_enabled(&targets, target.as_deref(), &entry.sink),
-                ),
-                (&model, built.get(&model).cloned()),
-            );
+            let (action, reason) = match sink_off_reason(&entry, &targets, target.as_deref()) {
+                Some((action, reason)) => (action, Some(reason)),
+                None => sink_action(&entry, (&model, built.get(&model).cloned())),
+            };
             entries.push(sink_plan_entry(py, (&model, &entry), (action, reason))?);
         }
     }
     Ok(entries)
 }
 
-/// Whether `target` leaves `sink` on: a sink its `[targets.<target>.sinks.<sink>]` table doesn't switch off is on.
-fn sink_enabled(targets: &BTreeMap<String, TargetSinks>, target: Option<&str>, sink: &str) -> bool {
-    target
-        .and_then(|target| targets.get(target)?.sinks.get(sink))
-        .is_none_or(|sink| sink.enabled)
-}
-
-/// What `entry` will do: nothing when its `targets` leave out `target`, the target switches it off or the plan skips its `model`, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't select its model.
+/// What `entry`, on for the target, will do: nothing when the plan skips its `model`, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't select its model.
 fn sink_action(
     entry: &ModelSinkEntry,
-    (target, enabled): (Option<&str>, bool),
     (model, run): (&str, Option<Result<bool, String>>),
 ) -> (&'static str, Option<String>) {
-    if let Some(listed) = entry.targets.as_deref()
-        && off_target(listed, target)
-    {
-        return ("not_on_target", Some(off_target_reason(listed)));
-    }
-    if !enabled {
-        return (
-            "disabled",
-            Some(format!("disabled on {}", target.unwrap_or_default())),
-        );
-    }
     let action: &'static str = match run {
         None => "existing_table",
         Some(Err(reason)) => {
@@ -125,11 +101,10 @@ pub(crate) fn selected_sinks(plan: &Bound<'_, PyAny>) -> PyResult<HashSet<String
 
 /// Each declared target's sink settings from the project's and local config files.
 fn target_sinks(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, TargetSinks>> {
-    configured_target_sinks(&ProjectConfiguration {
-        project_dir: &native_field(discovered, "project_dir")?,
-        project_config: &native_field(discovered, "project_config")?,
-        local_config: &native_field(discovered, "local_config")?,
-    })
+    configured_target_sinks((
+        &native_field(discovered, "project_config")?,
+        &native_field(discovered, "local_config")?,
+    ))
 }
 
 /// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.
