@@ -32,6 +32,7 @@ from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.main._run_sink import run_sink
+from sqlbuild.executor.loads.main._sink_destination_sessions import sink_destination_sessions
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
 from sqlbuild.executor.loads.types import TableHeard
 from sqlbuild.executor.run.models import ModelExecutionResult
@@ -139,26 +140,31 @@ def execute_build_sink_node(
     project: str
     session: str
     destination: str
-    project, session, destination = runtime.sink_projects[entry.name]
+    opened: tuple[str, str, dict[str, object]] | None
+    project, session, destination, opened = runtime.sink_projects[entry.name]
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...]
     try:
-        tables = run_sink(
-            project=project,
-            sessions=load_sessions(
-                session=session,
-                adapter=adapter,
-                connection_config=connection_config,
-                base_connection=connection,
-                database=runtime.default_database,
-                loads=SOURCE_LOADS,
-                stages=False,
-            ),
-            reload=entry.reload,
-            on_rows=rows_reporter(
-                on_rows_written=callbacks.on_rows_written, label=f"sink:{entry.name}"
-            ),
-        )
+        with sink_destination_sessions(destination=opened, warehouse=warehouse) as written:
+            tables = run_sink(
+                project=project,
+                sessions={
+                    **load_sessions(
+                        session=session,
+                        adapter=adapter,
+                        connection_config=connection_config,
+                        base_connection=connection,
+                        database=runtime.default_database,
+                        loads=SOURCE_LOADS,
+                        stages=False,
+                    ),
+                    **written,
+                },
+                reload=entry.reload,
+                on_rows=rows_reporter(
+                    on_rows_written=callbacks.on_rows_written, label=f"sink:{entry.name}"
+                ),
+            )
     except RuntimeError as error:
         tables = (LoadedTable(entry.model, None, str(error), (), retryable=False),)
     errors: list[str] = [table.error for table in tables if table.error]

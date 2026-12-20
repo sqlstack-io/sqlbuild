@@ -377,6 +377,25 @@ fn connection_config<'py>(
     )
 }
 
+/// A sink's DuckDB or MotherDuck connection `settings` as the `adapter_name` adapter opens it, its local files anchored to `project_dir` as the project's own connection's are.
+pub(crate) fn sink_connection_config<'py>(
+    settings: &Bound<'py, PyAny>,
+    (project_dir, adapter_name): (&Bound<'py, PyAny>, &str),
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = settings.py();
+    let config: Bound<'py, PyDict> = settings.cast::<PyDict>()?.copy()?;
+    let none: Bound<'py, PyAny> = py.None().into_bound(py);
+    anchor_local_database_path(
+        &config,
+        (project_dir, &PyString::new(py, adapter_name).into_any()),
+        WarehouseInputs {
+            discovered_inputs: &none,
+            selected_target: &none,
+        },
+    )?;
+    Ok(config.into_any())
+}
+
 /// Reject warehouse commands whose connection would come from no configuration at all.
 fn require_configured_connection(
     discovered_inputs: &Bound<'_, PyAny>,

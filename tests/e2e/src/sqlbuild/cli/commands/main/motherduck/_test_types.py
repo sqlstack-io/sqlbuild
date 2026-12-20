@@ -19,3 +19,14 @@ class MotherDuckWarehouseCommentsE2ETestCase:
     edited_description: str
     expected_created: dict[str, object]
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class MotherDuckSinkE2ETestCase:
+    """Builds of a DuckDB model whose sink delivers into MotherDuck, and what the last leaves."""
+
+    description: str
+    sink_entry: str
+    builds: tuple[tuple[str, ...], ...]
+    expected_exit_codes: tuple[int, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
