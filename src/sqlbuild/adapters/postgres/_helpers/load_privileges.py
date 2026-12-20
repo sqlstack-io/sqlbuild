@@ -46,7 +46,7 @@ def render_load_privileges_query(*, destinations: tuple[LoadDestination, ...]) -
 def load_privilege_verdict(
     *, destination: LoadDestination, row: tuple[object, ...]
 ) -> LoadPrivilegeVerdict:
-    """What `row` says the role lacks; `replace` rewrites a kept table's rows, so needs grants."""
+    """What `row` says the role lacks; `replace` and a reload rewrite a kept table's rows."""
 
     database, schema_found, table_found, database_create, usage, schema_create = row[:6]
     granted: dict[LoadPrivilege, bool] = dict(zip(_TABLE_GRANTS, map(bool, row[6:]), strict=True))
@@ -61,6 +61,8 @@ def load_privilege_verdict(
         missing.extend([(LoadPrivilege.CREATE, f"schema {schema}")] * (not schema_create))
         return LoadPrivilegeVerdict(destination=destination, missing=tuple(missing))
     needs: frozenset[LoadPrivilege] = destination.needs
+    if destination.reload:
+        needs |= {LoadPrivilege.DELETE}
     if LoadPrivilege.OWNERSHIP in needs:
         needs = needs - {LoadPrivilege.OWNERSHIP} | _REPLACE_GRANTS
     missing.extend(

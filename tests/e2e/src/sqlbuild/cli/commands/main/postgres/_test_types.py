@@ -332,6 +332,7 @@ class PostgresLoaderConnectionE2ETestCase:
     expected_owner_roles: dict[tuple[int, str], int] = field(default_factory=dict)
     expected_rows: tuple[tuple[object, ...], ...] = ()
     expected_fragments: tuple[str, ...] = ()
+    build_args: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
