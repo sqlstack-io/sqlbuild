@@ -28,6 +28,7 @@ use crate::bindings::_helpers::check::check_core::load_results_by_loader_name;
 use crate::bindings::_helpers::check::check_core::record_python_run_state_results;
 use crate::bindings::_helpers::check::check_core::relevant_check_functions;
 use crate::bindings::_helpers::check::check_results::write_results;
+use crate::bindings::_helpers::command_runtime::connection::sink_connection_config;
 use crate::bindings::_helpers::command_runtime::warehouses::describe_connection_warehouse;
 use crate::bindings::_helpers::sql_test_command::test_command::timeout_record;
 use crate::bindings::_helpers::sql_test_command::timeouts::TimeoutKind;
@@ -419,9 +420,14 @@ pub(crate) fn execute_build_plan<'py>(
                         (&project, &plan, || {
                             Ok(build_model_locations(&compiled_models(&project)?)?.into_any())
                         }),
-                        &native_field(&project, "effective_target_name")?
-                            .extract::<Option<String>>()?
-                            .unwrap_or_default(),
+                        (
+                            &native_field(&project, "effective_target_name")?
+                                .extract::<Option<String>>()?
+                                .unwrap_or_default(),
+                            |kind: &str, settings: &Bound<'py, PyAny>| {
+                                sink_connection_config(settings, (&project_dir, kind))
+                            },
+                        ),
                     )?
                     .into_any(),
                 ),

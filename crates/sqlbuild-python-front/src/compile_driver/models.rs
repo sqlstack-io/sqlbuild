@@ -49,3 +49,13 @@ pub struct TargetSink {
     /// The last file to set `connection`, else the first to set the sink.
     pub connection_file: &'static str,
 }
+
+/// One sink a build delivers: its SQLLoad project text, the session it reads its model through, the table or folder SQLLoad resolves it to, and the DuckDB or MotherDuck connection it writes into.
+#[derive(Debug)]
+pub struct SinkDelivery {
+    pub project: String,
+    pub session: &'static str,
+    pub destination: String,
+    /// The connection's name, which SQLLoad writes it through as a session, its kind, and its settings SQLBuild's adapter opens it with (`database` and `token`), its templates expanded; `None` for a destination of another kind.
+    pub opened: Option<(String, String, toml::Table)>,
+}

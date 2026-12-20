@@ -123,7 +123,7 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
             ),
         ),
         ModelSinkCompileTestCase(
-            description="a sink into a DuckDB file names the kind this SQLBuild's SQLLoad can't write",
+            description="a sink into a DuckDB file compiles",
             repo_files=model_sink_files(
                 _PROJECT
                 + '\n[connections.archive]\nkind = "duckdb"\ndatabase = "archive.duckdb"\n'
@@ -131,11 +131,39 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
                 + _SERVING_OFF_ON_CI,
                 {_SUMMARY_FILE: _SUMMARY},
             ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink into an in-memory DuckDB database names the file it needs",
+            repo_files=model_sink_files(
+                _PROJECT
+                + '\n[connections.archive]\nkind = "duckdb"\ndatabase = ":memory:"\n'
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
             expected_exit_code=1,
             expected_stderr_fragment=(
                 "model orders_summary sink 'serving' on target prod (sqlbuild_project.toml): "
-                "[targets.prod.sinks.serving] loads into a duckdb connection, which this build of "
-                'SQLLoad can\'t write: it was built without DuckDB (cargo feature "duckdb")'
+                "[targets.prod.sinks.serving] loads into connection 'archive', an in-memory "
+                "DuckDB database, so its table would vanish when the build ends: point database "
+                'in [connections.archive] at a file, such as "archive.duckdb"'
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink into a MotherDuck database is refused until it is supported",
+            repo_files=model_sink_files(
+                _PROJECT
+                + '\n[connections.archive]\nkind = "motherduck"\ndatabase = "md:archive"\n'
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "[targets.prod.sinks.serving] loads into connection 'archive', but sinks into "
+                "MotherDuck connections aren't supported yet"
             ),
         ),
         ModelSinkCompileTestCase(

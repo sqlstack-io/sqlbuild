@@ -12,13 +12,14 @@ Online: https://sqlbuild.com/docs/concepts/models/sinks/
 - Listing a model's sinks
 - Planning sinks
 - Building sinks
+- DuckDB sinks
 - Which targets need the sink
 - Dynamic models
 - What compile checks
 
 A sink delivers a model's table to a destination SQLLoad writes to, such as a ClickHouse database
-that serves dashboards. You declare each sink per target in the project file and list the sinks a
-model uses in its `MODEL` header; `sqb compile` checks them.
+that serves dashboards, or a DuckDB file. You declare each sink per target in the project file and
+list the sinks a model uses in its `MODEL` header; `sqb compile` checks them.
 
 `sqb plan` shows the sinks a build will deliver, and `sqb build` delivers them through SQLLoad.
 
@@ -167,6 +168,40 @@ When a build writes an integration results file for [Dagster](../../integrations
 or [Rivers](../../integrations/rivers.md), sink results aren't included, so those tools don't show
 whether a sink was delivered, skipped or refused. The build output and `sqb build --json` show it.
 
+## DuckDB sinks
+
+A sink can deliver into a DuckDB file. Define the connection with SQLLoad's keys for its kind:
+
+```toml
+[connections.archive]
+kind = "duckdb"
+database = "archive.duckdb"
+
+[targets.prod.sinks.archive]
+connection = "archive"
+loader_schema = "orders"
+```
+
+SQLBuild opens the destination with its own DuckDB, the one that runs the build, and SQLLoad
+writes through that connection. A relative `database` path is resolved from the project
+directory, as the project's own DuckDB file is. A sink into the build's own DuckDB file writes
+through the build's connection. Another file gets a connection of its own, which closes once the
+sink is delivered.
+
+Each `write_strategy` works as it does for other destinations. These connections have some
+limits:
+
+- The connection takes only SQLLoad's keys for its kind. A key SQLLoad doesn't know, such as
+  `read_only` or `attach`, fails compile with SQLLoad's message.
+- The connection picks the file the sink writes. Set `database` on the connection, not on the
+  sink.
+- `database` names a file. A `:memory:` database fails compile, because the sink's table would
+  vanish when the build ends.
+- A sink can't write a file the build's own connection attaches; the delivery fails and names the
+  connection. Point the sink at the build's own database file or at another file.
+
+Sinks into MotherDuck connections aren't supported yet: compile refuses them by name.
+
 ## Which targets need the sink
 
 Every target in `sqlbuild_project.toml` or `sqlbuild_local.toml` must configure each sink a model
@@ -197,6 +232,8 @@ its sinks.
 
 - Every target a sink delivers on configures it or sets `enabled = false`.
 - A sink's `connection` is defined and isn't one of SQLBuild's own connections.
+- A DuckDB sink's connection takes only SQLLoad's keys and names a file, and the sink doesn't set
+  `database`. A sink into a MotherDuck connection is refused; MotherDuck sinks aren't supported yet.
 - SQLLoad accepts the sink's target keys and the model's table keys; its message names the setting,
   such as `[targets.prod.sinks.serving] needs a loader_schema`.
 - SQLLoad can read the model's warehouse. A sink reads its model through the build's warehouse

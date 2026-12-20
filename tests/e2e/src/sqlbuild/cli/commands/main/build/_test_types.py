@@ -2649,3 +2649,26 @@ class JobRetryBuildE2ETestCase:
     """Whether `flaky_orders` and `order_totals` exist after the build."""
     hooks: str = "pre_hooks"
     """The model's hook list the failing hook is in."""
+
+
+@dataclass(frozen=True)
+class DuckDbSinkE2ETestCase:
+    """Builds of a DuckDB model whose sink delivers into a DuckDB file, and what the last leaves."""
+
+    description: str
+    destination: str
+    sink_entry: str
+    builds: tuple[tuple[str, ...], ...]
+    expected_exit_codes: tuple[int, ...]
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DuckDbOwnFileSinkE2ETestCase:
+    """A build of a sunk model and an independent one, its sink into the build's own file."""
+
+    description: str
+    builds: int
+    expected_orders: tuple[tuple[object, ...], ...]
+    expected_customers: tuple[tuple[object, ...], ...]
