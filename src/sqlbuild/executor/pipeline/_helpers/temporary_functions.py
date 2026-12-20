@@ -7,11 +7,11 @@ from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any
 
-from dagnet.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
 from dagnet.runtime.execution_limits.exceptions import (
     ExecutionDurationLimitError,
     ItemTimeoutError,
 )
+
 from sqlbuild._native import (
     ChainStep,
     CompiledObjectKey,
@@ -22,6 +22,7 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import FunctionDefinition, TemporaryFunction
+from sqlbuild.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
 from sqlbuild.executor.pipeline.exceptions import TemporaryTestFunctionError
 from sqlbuild.executor.pipeline.models import TemporaryTestFunctions
 

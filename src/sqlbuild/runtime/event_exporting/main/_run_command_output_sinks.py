@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from queue import SimpleQueue
 
-from dagnet.runtime.output_capture.models import CommandOutputRecord
+from sqlbuild.runtime.output_capture.models import CommandOutputRecord
 
 
 def run_command_output_sinks(

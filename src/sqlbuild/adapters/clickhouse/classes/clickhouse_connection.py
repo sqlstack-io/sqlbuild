@@ -14,10 +14,11 @@ from dagnet.runtime.execution_limits.main.current_execution_deadline import (
     current_execution_deadline,
 )
 from dagnet.runtime.execution_limits.models import ExecutionDeadline
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+
 from sqlbuild.adapters.clickhouse._helpers.query_ids import query_id_owner
 from sqlbuild.adapters.clickhouse._helpers.type_text import quote_string
 from sqlbuild.adapters.clickhouse.classes.clickhouse_cursor import ClickHouseCursor
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.query_tags.main.statement_owner import statement_owner
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 

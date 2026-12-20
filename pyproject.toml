@@ -20,6 +20,7 @@ dependencies = [
   "PyYAML>=6.0.2",
   "sqlbuild-cli==0.396.0",  # x-release-please-version
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
+  "dagnet==0.1.0",
   "sqlload-api==0.111.1",
   "sqlbabel==0.121.0",
 ]
@@ -85,7 +86,6 @@ dev = [
 manifest-path = "crates/sqlbuild-python/Cargo.toml"
 module-name = "sqlbuild._native"
 python-source = "src"
-python-packages = ["dagnet"]
 features = ["extension-module"]
 include = [
   { path = "LICENSE", format = ["sdist", "wheel"] },

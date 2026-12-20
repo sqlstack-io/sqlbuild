@@ -64,7 +64,6 @@ SHARED_CODES: dict[str, SharedCode] = {
         names=frozenset(
             {
                 "ITEM_TIMEOUT_CODE",
-                "ItemTimeoutError.code",
                 "SnowflakeCancellationError.code",
                 "TIMEOUT_CODE",
             }

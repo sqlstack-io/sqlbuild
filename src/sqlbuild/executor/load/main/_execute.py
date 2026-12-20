@@ -8,8 +8,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
-from dagnet.provider.main.runtime import invoke_with_providers
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild._native import CostContext, DiscoveredLoaderFunction, SourceEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -37,7 +35,9 @@ from sqlbuild.executor.load_sessions.main._load_connection import load_connectio
 from sqlbuild.executor.load_sessions.main._privilege_failure import privilege_failure
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
+from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_source_load(

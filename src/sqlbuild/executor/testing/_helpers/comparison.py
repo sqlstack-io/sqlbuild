@@ -6,11 +6,11 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from dagnet.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
-from dagnet.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_sql
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.types import RelationReadStatus
+from sqlbuild.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
+from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.executor.testing._helpers.difference_samples import add_difference_samples
 from sqlbuild.executor.testing.classes.sql_test_actual_outputs import SqlTestActualOutputs
 from sqlbuild.executor.testing.models import StepResult

@@ -12,12 +12,9 @@ from itertools import chain
 from pathlib import Path
 from typing import Any, cast
 
-from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
-from dagnet.diagnostics.main.log_debug_event import log_debug_event
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
-from dagnet.provider.main.runtime import ProviderContainer
 from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
@@ -25,9 +22,7 @@ from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
 )
 from dagnet.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
 from dagnet.runtime.execution_limits.types import ItemKind
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
+
 from sqlbuild._native import (
     AuditPlanEntry,
     BuildVerdicts,
@@ -59,6 +54,8 @@ from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.cost.models import StatementExecutionTelemetry
+from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
+from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
@@ -178,7 +175,11 @@ from sqlbuild.microbatches.classes.direct_store import (
 )
 from sqlbuild.microbatches.models import MicrobatchScope
 from sqlbuild.microbatches.types import MicrobatchEventStore
+from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 
 _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")

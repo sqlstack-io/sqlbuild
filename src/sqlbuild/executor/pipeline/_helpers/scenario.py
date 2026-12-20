@@ -21,10 +21,7 @@ from dagnet.runtime.execution_limits.classes.connection_recovery import Connecti
 from dagnet.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
 from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
 from dagnet.runtime.execution_limits.types import ItemKind
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
+
 from sqlbuild._native import (
     CompiledSqlScenario,
     CompilePipelineResult,
@@ -84,6 +81,10 @@ from sqlbuild.executor.scheduling.classes.recovering_connection_pool import Reco
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.contracts.models import ConnectionHooks
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 
 _STOP_POLL_SECONDS: float = 0.05
 _WORKER_EXIT_JOIN_SECONDS: float = 5.0

@@ -10,8 +10,8 @@ tested and benchmarked with `cargo test` alone.
 | `sqlbuild-build-features` | No code. Enables, in the `sqb` build, the dependency features the extension build resolves, so Cargo compiles the crates both builds share (polyglot-sql, `sqlbuild-analysis`, `sqlbuild-rules` and the rest) once. `make check-build-features` (part of `make check-ci`) fails when the two builds resolve a shared crate differently and names the features to add. |
 | `sqlbuild-build-identity` | The content identity of the native build: a hash of every workspace crate's sources, manifest and lockfile, behind one accessor. It rebuilds after any source edit, so only the top-level crates (`sqlbuild-python` and `sqlbuild-cli`) depend on it; they install the identity into `sqlbuild-rules` at startup, so the crates in between keep their incremental builds. |
 | `sqlbuild-core` | Constants shared by several crates, the panic boundary that turns an unwinding native failure into a named compiler error, passive identity, diagnostic and SQL value types, text positions, and run-cost allocation with exact Python `decimal` default-context arithmetic and Snowflake query-history SQL. |
-| `dagnet-cli` | Command dispatch, selector files, launcher forwarding, console replay, compute logs, snapshot file copies, browser sign-in storage and development session shutdown. The host chooses its command table, cache checks, credential names and state directories. |
-| `dagnet-core` | Domain-agnostic foundations every other crate may use: Python-compatible text helpers, command output buffering and chunking, a JSON emitter whose output matches Python's `json.dumps` and `orjson` byte for byte, SHA-256 hex digests and POSIX path handling. Its only dependencies are `serde_json` and `sha2`. |
+| `dagnet-cli` | Command dispatch, selector files, launcher forwarding, console replay, snapshot file copies, browser sign-in storage and development session shutdown. The host chooses its command table, cache checks, credential names and state directories. |
+| `dagnet-core` | Domain-agnostic foundations every other crate may use: Python-compatible text helpers, compute logs, command output buffering and chunking, a JSON emitter whose output matches Python's `json.dumps` and `orjson` byte for byte, SHA-256 hex digests and POSIX path handling. Its only dependencies are `serde_json` and `sha2`. |
 | `dagnet-discovery` | The project walk discovery shares: Python's `rglob`, `iterdir` and sort semantics over one cached listing per directory, names that are not valid UTF-8 kept distinct and shown as Python shows them, listings interrupted part way, and authored files read as Python's `read_text` reads them, with its `OSError` and `UnicodeDecodeError` fields on every platform. Also the graph walks over what discovery finds, generic over node keys and fallible neighbour lookups: reachability, directed paths, shortest paths, topological orders and the first cycle; and the static read of Python orchestration modules with the ruff parser: the calendars and sensors a module declares, the jobs they name and the conditions they select, imported from the authoring module its host names; the shape of Python node modules (top-level statements, imports, `main` delegation and `depends_on` uses) and where decorated definitions sit. It also reads TOML and YAML 1.2 (core schema and merge keys) into Python's value domain; errors carry their kind and position, and YAML outside the supported subset is an `Unsupported` error. |
 | `dagnet-planner` | Stage 1 planning over a graph a host hands it by node index: the nodes a change invalidates downstream, through selected and unselected nodes alike, and the waves the selected nodes run in, each after the selected nodes upstream of it through unselected ones, or the nodes a cycle leaves over. Hosts call these pure helpers instead of walking the graph themselves. |
 | `dagnet-engine` | The execution graph a host's build runs over: its edges, test checks, gates and `any_of` joins, how each node ended, and the one decision of whether a node runs, skips because an upstream failed or was not run, or keeps its last result, with the root that held it back. |
@@ -107,15 +107,12 @@ empty: every import points down, and a new upward import fails the check.
 
 ## Dagnet core
 
-The `dagnet-*` crates will hold the domain-agnostic orchestration core: graph and planning,
-execution, the control-plane store, the API and the operational CLI. None exists yet; this section
-sets the rules they are built to, and the layering check already enforces the first one. SQLBuild is one host built on them; the
-core knows nothing about SQL models, warehouses or SQLBuild names. Dependencies point one way:
-`sqlbuild-*` crates may use `dagnet-*` crates, and `make check-native-layering` refuses the
-reverse, including through a feature flag.
-
-A host plugs into the core through one `Domain` value and the registries it fills. Everything
-product-specific crosses that seam; nothing in a `dagnet-*` crate tests which product it runs in.
+The workspace uses [Dagnet](https://github.com/sqlstack-io/dagnet) for graph planning,
+execution, the control store and shared API types. Pin the same Git revision in the workspace,
+the UI selector's WebAssembly manifest and the UI package dependencies. Pin its matching
+Python release in `pyproject.toml`. `dagnet-smoke` is the local test host: it plans and runs a
+Python project without SQLBuild. Run an upstream crate's tests from the repository root with
+`bash scripts/test_dagnet.sh -p dagnet-discovery`.
 
 | Host contribution | What the host supplies | SQLBuild's values |
 |---|---|---|
@@ -130,9 +127,9 @@ environment variables and CLI names stay exactly as they are.
 
 ### Python boundary
 
-`dagnet._native` exposes coarse stage entry points, such as discover, plan and run, plus the
-explicit runtime callbacks those stages make into Python (user functions, providers, hooks and
-streams). It does not export per-record reads or per-step helpers.
+Dagnet ships its own Python extension. SQLBuild imports the engine, provider base,
+declarations and execution limits from that distribution. Warehouse integration, signal
+handling and SQL diagnostics use `sqlbuild._native`.
 
 When a slice of SQLBuild moves behind a Dagnet stage entry point, the same pull request deletes
 the fine-grained `sqlbuild-python-*` bindings it replaces; no compatibility shim keeps an old

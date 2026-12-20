@@ -646,6 +646,21 @@ wheels = [
 ]
 
 [[package]]
+name = "dagnet"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic-settings" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2a/c8/d053c6d46f0b72d5ab0e12cd0898dd804896976d250bb8ccb83d50e3c501/dagnet-0.1.0.tar.gz", hash = "sha256:1d1ad54bd683fea04aaf93fa1f58d4299d0b8f99d7e73a128094e24906b51715", size = 219116, upload-time = "2026-12-20T22:21:47.348Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ed/93/486e389141cda1146b9c89e7bbc44cd3c7482876333b8a3fb5f8e5f9b29e/dagnet-0.1.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:1fb061d853c6054f42c94087c79a6c1bbe671fbb94d59f04354fd18aaa782c57", size = 1119834, upload-time = "2026-12-20T22:21:40.653Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/dc/41085eb12581157137e77f9e602fac840c867f7af4dc27714878644b1b13/dagnet-0.1.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:049024d18cb196f921ffb0a46476f12f4113fb7847d2fabd683ed987c3a77b9d", size = 1187303, upload-time = "2026-12-20T22:21:43.016Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/5f/7e6ff12da3ec87a4d5e42037b470f10077b84a32dffb63cbc773c6dcd60c/dagnet-0.1.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:6e369601d5566eb56ec113189410194e0a8002976ec6ce29832bf2674ed92d45", size = 1273734, upload-time = "2026-12-20T22:21:44.666Z" },
+    { url = "https://files.pythonhosted.org/packages/41/de/c9f91ef9bfd11346f38f563a14e99fa01f90084de3992c2d7e8fa5ed8ed0/dagnet-0.1.0-cp312-abi3-win_amd64.whl", hash = "sha256:a1eded4bfa2a58ad866571e1fdeb1d6721eb64113a747fdf680b774e79f12534", size = 1171032, upload-time = "2026-12-20T22:21:46.165Z" },
+]
+
+[[package]]
 name = "dagster"
 version = "1.13.4"
 source = { registry = "https://pypi.org/simple" }
@@ -3866,6 +3881,7 @@ name = "sqlbuild"
 version = "0.396.0"
 source = { editable = "." }
 dependencies = [
+    { name = "dagnet" },
     { name = "duckdb" },
     { name = "filelock" },
     { name = "orjson" },
@@ -3934,6 +3950,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=0.15" },
+    { name = "dagnet", specifier = "==0.1.0" },
     { name = "dagster", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "dagster-webserver", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "databricks-sdk", marker = "extra == 'databricks'", specifier = ">=0.47.0" },

@@ -9,6 +9,7 @@ from typing import Any
 from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
+
 from sqlbuild._native import REWRITE_DELTA_INFIX, REWRITE_STAGING_INFIX
 from sqlbuild.adapters.clickhouse._helpers.type_text import quote_string
 from sqlbuild.adapters.clickhouse.constants import MAX_IDENTIFIER_LENGTH

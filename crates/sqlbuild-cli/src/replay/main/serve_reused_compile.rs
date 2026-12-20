@@ -5,9 +5,9 @@ use std::time::{Instant, SystemTime};
 
 use crate::replay::_helpers::records::{read_record, reuse_rules};
 use crate::replay::_helpers::serving::{served, stored_output};
-use dagnet_cli::compute_logs::models::CaptureStart;
 use dagnet_cli::replay::main::output_file_identities::output_file_identities;
 use dagnet_cli::replay::main::replay_output::replay_output;
+use dagnet_core::compute_logs::models::CaptureStart;
 
 /// The exit code of a natively served reuse hit, or `None` to hand the invocation to Python.
 pub fn serve_reused_compile(

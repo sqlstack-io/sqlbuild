@@ -221,6 +221,7 @@ jobs:
       - uses: ./.github/actions/setup-node
         if: inputs.prebuilt-run-id == ''
         with:
+          node-version: "24.24.0"
           lockfiles: ui/package-lock.json
       - name: Build the web UI that sqb server embeds
         if: inputs.prebuilt-run-id == ''
@@ -426,6 +427,10 @@ jobs:
         if: matrix.platform.name == 'linux-x86_64'
         run: |
           wheel="$(ls dist/sqlbuild-[0-9]*.whl)"
+          if unzip -Z1 "${wheel}" | grep '^dagnet/'; then
+            echo "The SQLBuild wheel must not overwrite the installed Dagnet package"
+            exit 1
+          fi
           if unzip -l "${wheel}" | grep -E '(__pycache__/|\.pyc$|\.tmp$)'; then
             echo "Wheel contains generated or temporary script files"
             exit 1

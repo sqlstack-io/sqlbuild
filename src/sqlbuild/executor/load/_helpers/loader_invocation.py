@@ -7,9 +7,6 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from dagnet.provider.main.runtime import _empty_provider_container
-from dagnet.python_nodes.models import SqlResourceRef
-from dagnet.python_nodes.types import SqlResourceRefKind
 from sqlbuild._native import (
     DiscoveredLoaderFunction,
     HardCodedRelationOwnerKind,
@@ -38,6 +35,9 @@ from sqlbuild.executor.load.models import (
 from sqlbuild.executor.node_results.models import NodeResultEnvelope
 from sqlbuild.executor.python_nodes.classes.runtime_relation_guard import RuntimeRelationGuard
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.provider.main.runtime import _empty_provider_container
+from sqlbuild.python_nodes.models import SqlResourceRef
+from sqlbuild.python_nodes.types import SqlResourceRefKind
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 

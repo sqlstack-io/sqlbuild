@@ -3,10 +3,10 @@
 from collections.abc import Sized
 from typing import Any
 
-from dagnet.runtime.observability.main.current_execution_identity import (
+from sqlbuild.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
-from dagnet.runtime.observability.models import ExecutionIdentity
+from sqlbuild.runtime.observability.models import ExecutionIdentity
 
 
 def batch_size(*, args: tuple[Any, ...]) -> int | None:

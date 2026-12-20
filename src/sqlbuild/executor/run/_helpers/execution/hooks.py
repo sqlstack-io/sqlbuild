@@ -7,13 +7,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from dagnet.provider.main.runtime import (
-    _empty_provider_container,
-    invoke_with_providers,
-)
-from dagnet.python_nodes.models import SqlResourceRef
-from dagnet.python_nodes.types import SqlResourceRefKind
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild._native import (
     CompiledRelationLocation,
     CostContext,
@@ -58,6 +51,13 @@ from sqlbuild.executor.run.models import (
 from sqlbuild.executor.run.types import HookPhase
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.provider.main.runtime import (
+    _empty_provider_container,
+    invoke_with_providers,
+)
+from sqlbuild.python_nodes.models import SqlResourceRef
+from sqlbuild.python_nodes.types import SqlResourceRefKind
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_hooks(

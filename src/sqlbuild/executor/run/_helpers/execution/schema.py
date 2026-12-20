@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from dagnet.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
-from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
-)
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.relations.main.cached_relation_columns import cached_relation_columns
+from sqlbuild.runtime.observability.classes.operation_lifecycle import (
+    OperationAttributes,
+    OperationLifecycle,
+)
+from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
 
 
 def inspect_runtime_relation_schema(

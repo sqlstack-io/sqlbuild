@@ -11,7 +11,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar
 
-from dagnet.diagnostics.main.log_sql import log_sql
 from sqlbuild._native import (
     SWAP_STAGING_RELATION_SUFFIX,
     SeedCsvSettings,
@@ -175,6 +174,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     USER_TABLE_OBJECT_TYPE,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
+from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.query_tags.main.session_name import session_name
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 

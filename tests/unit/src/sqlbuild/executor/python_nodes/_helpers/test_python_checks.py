@@ -8,9 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from dagnet.provider.classes.container import ProviderContainer
-from dagnet.provider.classes.session import ProviderSession
-from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild._native import (
     BuildVerdicts,
     CostContext,
@@ -40,6 +37,9 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
+from sqlbuild.provider.classes.container import ProviderContainer
+from sqlbuild.provider.classes.session import ProviderSession
+from sqlbuild.python_nodes.types import PythonCheckSeverity
 from tests.unit.src.sqlbuild.executor.python_nodes._helpers._test_types import (
     BlockedPythonCheckLifecycleTestCase,
     MalformedPythonOperationTestCase,

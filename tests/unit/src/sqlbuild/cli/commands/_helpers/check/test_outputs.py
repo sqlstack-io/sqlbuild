@@ -8,9 +8,9 @@ from io import StringIO
 
 import pytest
 
-from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild._native import NativeProgressProjector, write_check_results
 from sqlbuild.executor.python_nodes.models import PythonCheckExecutionResult
+from sqlbuild.python_nodes.types import PythonCheckSeverity
 from tests.unit.src.sqlbuild.cli.commands._helpers.check._test_types import (
     CheckMetadataRowsCase,
     CheckOutputProjectionCase,

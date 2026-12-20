@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild._native import ModelPlanEntry
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import RelationComments
 from sqlbuild.adapter.contract.types import PromotionStrategy
 from sqlbuild.adapter.relations.main.cached_relation_columns import cached_relation_columns
+from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.executor.run.main._matched_column_comments import matched_column_comments
 from sqlbuild.executor.run.models import ModelMaterializationContext
 

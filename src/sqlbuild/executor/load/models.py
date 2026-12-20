@@ -9,9 +9,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from dagnet.provider.main.runtime import ProviderContainer, _empty_provider_container
-from dagnet.python_nodes.models import SqlResourceRef
-from dagnet.python_nodes.types import SqlResourceRefKind
 from sqlbuild._native import DiscoveredLoaderFunction, FailureRecord, SourceEntry, TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
@@ -26,6 +23,9 @@ from sqlbuild.executor.load.constants import LOADER_RELATION_QUALIFIER_SEPARATOR
 from sqlbuild.executor.node_results.classes.dependency_result_reader import DependencyResultReader
 from sqlbuild.executor.python_nodes.classes.runtime_relation_guard import RuntimeRelationGuard
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.provider.main.runtime import ProviderContainer, _empty_provider_container
+from sqlbuild.python_nodes.models import SqlResourceRef
+from sqlbuild.python_nodes.types import SqlResourceRefKind
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 

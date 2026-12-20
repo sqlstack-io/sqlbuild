@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild.executor.janitor.classes.janitor_workers import JanitorWorkers
 from sqlbuild.executor.janitor.main._run_janitor_phase import run_janitor_phase
 from sqlbuild.executor.janitor.models import (
@@ -14,6 +13,7 @@ from sqlbuild.executor.janitor.models import (
     JanitorProgressItem,
 )
 from sqlbuild.executor.janitor.types import JanitorAction, JanitorPhase, JanitorProgress
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def apply_janitor_deletions(

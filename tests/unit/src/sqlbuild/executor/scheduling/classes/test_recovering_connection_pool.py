@@ -8,9 +8,9 @@ import time
 from typing import Any
 
 import pytest
+from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 
 from dagnet.runtime.execution_limits import constants
-from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from sqlbuild.executor.scheduling.classes.recovering_connection_pool import (
     RecoveringConnectionPool,
 )
