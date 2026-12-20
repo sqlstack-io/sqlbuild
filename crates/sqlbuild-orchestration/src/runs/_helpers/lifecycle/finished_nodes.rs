@@ -3,16 +3,19 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::runs::_helpers::lifecycle::events::append_run_progresses;
 use crate::runs::_helpers::lifecycle::projection::project_run_state;
 use crate::runs::_helpers::lifecycle::publish_change::change_payload;
 use crate::runs::_helpers::lifecycle::retries::queue_retry;
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
-use crate::runs::models::{JobGroupRun, NodeAction, RunChange, RunChangeRequest, RunOutcome};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::runs::models::JobGroupRun;
+use crate::runs::models::RunOutcome;
+use crate::runs::models::{NodeAction, RunChange, RunChangeRequest};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The columns `publish_node_finishes` writes from each finish, with their PostgreSQL types.
 const FINISH_COLUMNS: [(&str, &str); 10] = [

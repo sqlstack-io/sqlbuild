@@ -8,9 +8,9 @@ use crate::sensors::_helpers::ticks::person_ticks::projected;
 use crate::sensors::_helpers::ticks::unreadable::with_requested_runs;
 use crate::sensors::constants::NEWEST_SENSOR_TICKS;
 use crate::sensors::models::{NewestRunRequest, NewestTickEvent, PersonSensorEvaluation};
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Each current sensor's newest tick without its evidence, in one statement; a second reads run requests only for an unreadable one.
 pub(crate) async fn newest_ticks_in(

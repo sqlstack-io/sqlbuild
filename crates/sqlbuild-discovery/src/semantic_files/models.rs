@@ -6,6 +6,7 @@ use dagnet_discovery::tree::models::{ReadFailure, StageFailure};
 use serde::Deserialize;
 
 use crate::models::DiscoveryFailure;
+use crate::orchestration_files::models::FilePosition;
 
 /// Every metric and semantic view below `semantic/`, each with the file that declares it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -33,11 +34,12 @@ impl From<StageFailure> for SemanticFailure {
     }
 }
 
-/// One named definition and the project-relative file it is in.
+/// One named definition, the project-relative file it is in and where its name is written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Declared<T> {
     pub path: String,
     pub name: String,
+    pub position: FilePosition,
     pub entry: T,
 }
 

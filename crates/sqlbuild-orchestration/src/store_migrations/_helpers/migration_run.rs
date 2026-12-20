@@ -2,19 +2,19 @@
 
 use uuid::Uuid;
 
-use crate::store::constants::{INDEXES, SCHEMA};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store_migrations::_helpers::migration::{
     migration_plan, migration_sql, recorded_schema, render, schema_digest, statements,
 };
 use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_recall_views};
 use crate::store_migrations::_helpers::source_links::allow_legacy_writes;
-use crate::store_migrations::constants::BASELINE_VERSION;
+use crate::store_migrations::constants::{BASELINE_VERSION, SCHEMA_COMPONENTS};
+use crate::store_migrations::constants::{INDEXES, SCHEMA};
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// `migrate_store` with the migrations `migrations` in place of this build's.
 pub(crate) async fn migrate_with(
@@ -32,11 +32,15 @@ pub(crate) async fn migrate_with(
     )?;
     let digest = schema_digest(store);
     let now = transaction.now;
+    let version = match plan {
+        StoreMigrationPlan::Current { version } | StoreMigrationPlan::Create { version } => version,
+        StoreMigrationPlan::Upgrade { to, .. } => to,
+    };
     match plan {
         StoreMigrationPlan::Current { .. } => {}
         StoreMigrationPlan::Create { version } => {
             (transaction, _) = query(transaction, &render(store,
-                "CREATE TABLE sqb_schema_version (singleton BIGINT PRIMARY KEY CHECK (singleton = 1), \
+                "CREATE TABLE {prefix}schema_version (singleton BIGINT PRIMARY KEY CHECK (singleton = 1), \
                  checksum TEXT NOT NULL, applied_at {time} NOT NULL, version BIGINT)"), vec![]).await?;
             for statement in recall_schema(store) {
                 (transaction, _) = query(transaction, &statement, vec![]).await?;
@@ -46,14 +50,14 @@ pub(crate) async fn migrate_with(
             }
             transaction = allow_legacy_writes(transaction).await?;
             (transaction, _) = query(transaction,
-                "INSERT INTO sqb_installation (singleton, installation_id, created_at) VALUES (1, $1, $2)",
+                "INSERT INTO {prefix}installation (singleton, installation_id, created_at) VALUES (1, $1, $2)",
                 vec![Parameter::Id(Uuid::now_v7()), Parameter::Time(now)]).await?;
             (transaction, _) = query(
                 transaction,
-                "INSERT INTO sqb_schema_version (singleton, checksum, applied_at, version) \
+                "INSERT INTO {prefix}schema_version (singleton, checksum, applied_at, version) \
                  VALUES (1, $1, $2, $3)",
                 vec![
-                    Parameter::Text(digest),
+                    Parameter::Text(digest.clone()),
                     Parameter::Time(now),
                     Parameter::Integer(version),
                 ],
@@ -67,7 +71,7 @@ pub(crate) async fn migrate_with(
             {
                 (transaction, _) = query(
                     transaction,
-                    "ALTER TABLE sqb_schema_version ADD COLUMN version BIGINT",
+                    "ALTER TABLE {prefix}schema_version ADD COLUMN version BIGINT",
                     vec![],
                 )
                 .await?;
@@ -102,9 +106,9 @@ pub(crate) async fn migrate_with(
             }
             (transaction, _) = query(
                 transaction,
-                "UPDATE sqb_schema_version SET checksum = $1, applied_at = $2, version = $3",
+                "UPDATE {prefix}schema_version SET checksum = $1, applied_at = $2, version = $3",
                 vec![
-                    Parameter::Text(digest),
+                    Parameter::Text(digest.clone()),
                     Parameter::Time(now),
                     Parameter::Integer(to),
                 ],
@@ -112,16 +116,43 @@ pub(crate) async fn migrate_with(
             .await?;
         }
     }
+    (transaction, _) = query(
+        transaction,
+        &render(
+            store,
+            "CREATE TABLE IF NOT EXISTS {prefix}schema_components (component TEXT PRIMARY KEY, \
+             version BIGINT NOT NULL, checksum TEXT NOT NULL, applied_at {time} NOT NULL)",
+        ),
+        vec![],
+    )
+    .await?;
+    for component in SCHEMA_COMPONENTS {
+        (transaction, _) = query(
+            transaction,
+            "INSERT INTO {prefix}schema_components (component, version, checksum, applied_at) \
+             VALUES ($1, $2, $3, $4) ON CONFLICT (component) DO UPDATE SET \
+             version = excluded.version, checksum = excluded.checksum, applied_at = excluded.applied_at \
+             WHERE {prefix}schema_components.version <> excluded.version \
+             OR {prefix}schema_components.checksum <> excluded.checksum",
+            vec![
+                Parameter::Text(component.to_owned()),
+                Parameter::Integer(version),
+                Parameter::Text(digest.clone()),
+                Parameter::Time(now),
+            ],
+        )
+        .await?;
+    }
     if transaction.is_postgres() {
         (transaction, _) = query(
             transaction,
-            "CREATE INDEX IF NOT EXISTS sqb_recall_storage ON recall_events(storage_id)",
+            "CREATE INDEX IF NOT EXISTS {prefix}recall_storage ON recall_events(storage_id)",
             vec![],
         )
         .await?;
     }
     for statement in statements(INDEXES) {
-        (transaction, _) = query(transaction, statement, vec![]).await?;
+        (transaction, _) = query(transaction, &render(store, statement), vec![]).await?;
     }
     commit(transaction).await
 }

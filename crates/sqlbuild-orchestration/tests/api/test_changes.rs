@@ -13,24 +13,25 @@ use crate::api::tests::changes_helpers::{
 };
 use crate::api::tests::helpers::{read_json, start_api, stop_api};
 use crate::api::tests::test_types::ChangesTestCase;
-use crate::credentials::main::tokens::{issue_token::issue_token, revoke_token::revoke_token};
-use crate::credentials::models::{AuditContext, CredentialScope};
-use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::{
-    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
+use crate::declarations::main::triggers::{
+    change_trigger::change_trigger, list_triggers::list_triggers,
 };
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
-use crate::scheduler::models::TickDecision;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::ControlStore;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_control::scheduler::models::TickDecision;
+use dagnet_store::store::models::ControlStore;
 
 #[test]
 fn given_independent_http_observers_when_committed_state_changes_then_scoped_sse_refetches_real_state_and_stops_on_revocation()
@@ -393,7 +394,9 @@ fn given_terminated_postgres_listeners_when_reconnecting_then_http_survives_and_
             let scope = (location_id, "development", token.bearer.as_str());
             let mut a = connect(&client, &first, scope).await;
             let mut b = connect(&client, &second, scope).await;
-            let ControlStore::Postgres(pool) = store else {
+            let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) =
+                store
+            else {
                 panic!("PostgreSQL fixture")
             };
             let terminated: Vec<bool> = sqlx_core::query_scalar::query_scalar(
@@ -441,7 +444,7 @@ fn given_terminated_postgres_listeners_when_reconnecting_then_http_survives_and_
             assert_eq!(next_topic(&mut a).await, None);
             assert_eq!(next_topic(&mut b).await, None);
             assert_eq!(next_topic(&mut reconnected).await, None);
-            crate::store::tests::store_helpers::close_store(proxy.store).await;
+            crate::control_store::tests::store_helpers::close_store(proxy.store).await;
             proxy.shutdown.send(()).expect("stop database proxy");
             proxy.task.await.expect("database proxy stopped");
             close_test_store(fixture).await;

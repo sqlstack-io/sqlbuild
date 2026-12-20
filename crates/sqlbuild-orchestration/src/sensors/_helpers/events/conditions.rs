@@ -11,8 +11,8 @@ use crate::sensors::constants::{BACKLOG_PAGES, RECENT_EVENT_PAGES};
 use crate::sensors::models::{
     Direction, EventScope, NextEvent, RunWatch, Scanned, SensorCondition, SensorCursor, SensorEvent,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The oldest event after `cursor` the sensor has not handled; a watched one that can't be read is passed over and recorded as a problem, so the tick writes.
 pub(crate) async fn next_event(

@@ -1,6 +1,6 @@
 //! Inputs make cursor, catch-up, and coalescing decisions observably different.
 
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(super) struct SensorFairnessTestCase {
     pub(super) description: &'static str,
@@ -38,24 +38,6 @@ pub(super) struct CronCatchUpTestCase {
     pub(super) expected_tick: &'static str,
     /// How many due times the tick covers, and the first and last before its own.
     pub(super) expected_missed: Option<(i64, &'static str, &'static str)>,
-}
-
-#[derive(Debug)]
-pub(super) struct CronTestCase {
-    pub(super) description: &'static str,
-    pub(super) expression: &'static str,
-    pub(super) timezone: &'static str,
-    pub(super) after: &'static str,
-    pub(super) expected_next: &'static str,
-}
-
-#[derive(Debug)]
-pub(super) struct PreviousCronTestCase {
-    pub(super) description: &'static str,
-    pub(super) expression: &'static str,
-    pub(super) timezone: &'static str,
-    pub(super) at: &'static str,
-    pub(super) expected_previous: &'static str,
 }
 
 #[derive(Debug)]

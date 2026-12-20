@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::scheduler::tests::contracts::ticks::helpers::{fault_run, tick_faults};
 use crate::scheduler::tests::contracts::ticks::test_types::{
     FaultAnomalies, SchedulerFaultTestCase,
 };
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_two_schedulers_under_random_faults_failovers_and_frozen_leaders_when_recovered_then_every_due_tick_happens_once()

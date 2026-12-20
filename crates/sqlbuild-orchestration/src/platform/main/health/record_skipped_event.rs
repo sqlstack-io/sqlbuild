@@ -5,8 +5,8 @@ use uuid::Uuid;
 use crate::platform::_helpers::health::event_history::{scoped, scopes_of};
 use crate::platform::main::health::record_trigger_problem::record_trigger_problem;
 use crate::platform::models::{PlatformEvent, UnreadableRow};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Record the skipped event with its location target, its own or its trigger's or run's; skipping it again, by any reader or release, adds nothing.
 pub(crate) async fn record_skipped_event(

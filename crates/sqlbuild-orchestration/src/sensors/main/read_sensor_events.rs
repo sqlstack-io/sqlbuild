@@ -4,9 +4,10 @@ use uuid::Uuid;
 
 use crate::sensors::_helpers::events::trial::sensor_events;
 use crate::sensors::models::{SensorEventChoice, SensorTrialEvents};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// The chosen events from a store the caller owns outright, such as the local `sqb dev` store.
 pub async fn read_sensor_events(

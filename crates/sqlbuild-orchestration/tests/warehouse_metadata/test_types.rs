@@ -26,7 +26,7 @@ pub(crate) struct PreviewStateTestCase {
 /// A fingerprint page delivered once, or retried in full after its first chunks were committed.
 pub(crate) struct RedeliveredPageTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The page's rows, and how many of them were committed before the retry.
     pub(crate) delivery: (usize, Option<usize>),
     /// The mirrored source ids, whether the last delivery applied anything, and whether the rows match a clean delivery's.
@@ -35,14 +35,14 @@ pub(crate) struct RedeliveredPageTestCase {
 
 /// Mirrors one page of a history kind, as that kind's ingestion does.
 pub(crate) type IngestPage = for<'a> fn(
-    &'a crate::store::models::ControlStore,
+    &'a dagnet_store::store::models::ControlStore,
     (uuid::Uuid, &'a str),
     &'a crate::warehouse_metadata::models::MetadataBatch,
 ) -> futures_util::future::BoxFuture<
     'a,
     Result<
         crate::warehouse_metadata::models::WarehouseSyncResponse,
-        crate::store::errors::ControlError,
+        dagnet_store::store::errors::ControlError,
     >,
 >;
 
@@ -70,7 +70,7 @@ pub(crate) type ReconcileOutcome = (
 /// A reconcile on one backend, and what it should see given the delivered records' hashes.
 pub(crate) struct ReconcileTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// From the hashes of the events a, b and c, in that order, what the reconcile sees.
     pub(crate) expected_outcome: fn(&[String; 3]) -> ReconcileOutcome,
 }
@@ -78,7 +78,7 @@ pub(crate) struct ReconcileTestCase {
 /// A reconcile on one backend of a row whose stored hash another release computed, and what it leaves given the delivered records' hashes.
 pub(crate) struct SkewedHashTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// From the hashes of the events a and b, the hashes held and the rows left.
     pub(crate) expected_outcome: fn(&[String; 2]) -> (Vec<String>, u64),
 }
@@ -86,7 +86,7 @@ pub(crate) struct SkewedHashTestCase {
 /// A fingerprint page whose delivery was cut off while it queued for the writer behind its own first commit, then sent again.
 pub(crate) struct InterruptedPageTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     pub(crate) records: usize,
     /// The rows the cut-off delivery left, whether the retry applied anything, and whether the rows match a clean delivery's.
     pub(crate) expected_outcome: (usize, bool, bool),

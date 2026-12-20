@@ -12,7 +12,7 @@ use crate::api::constants::{API_PATH, API_PREFIX};
 use crate::api::errors::ApiError;
 use crate::health::constants::CONNECTING;
 use crate::health::models::{ControlCause, ServerHealth};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Serve the standby on `listener` until `done` resolves.
 pub async fn serve_standby(

@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
 use crate::warehouse_history::_helpers::checks::latest_results;
 use crate::warehouse_metadata::models::CatalogNodeChecks;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn read_node_check_counts(
     transaction: ControlTransaction,

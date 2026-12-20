@@ -264,9 +264,9 @@ pub struct SnapshotRetention {
 }
 
 impl SnapshotRetention {
-    pub fn count(count: u16) -> Result<Self, crate::store::errors::ControlError> {
+    pub fn count(count: u16) -> Result<Self, dagnet_store::store::errors::ControlError> {
         if count == 0 {
-            return Err(crate::store::errors::ControlError::Invalid(
+            return Err(dagnet_store::store::errors::ControlError::Invalid(
                 "snapshot retention must keep at least one snapshot".into(),
             ));
         }

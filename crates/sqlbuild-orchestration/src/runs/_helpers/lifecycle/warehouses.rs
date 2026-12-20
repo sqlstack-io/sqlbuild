@@ -11,9 +11,9 @@ use crate::snapshots::constants::{
 use crate::snapshots::main::reads::named_warehouse::named_warehouse;
 use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
 use crate::snapshots::models::{ConnectionDetails, EffectiveWarehouse, WarehouseOrigin};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 fn setting(settings: &BTreeMap<String, serde_json::Value>) -> Option<&str> {
     settings.get(JOB_WAREHOUSE_SETTING)?.as_str()

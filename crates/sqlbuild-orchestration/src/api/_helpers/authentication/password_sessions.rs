@@ -17,18 +17,19 @@ use crate::api::models::{
     PasswordLoginRequest, PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
 };
 use crate::authorization::main::people::create_password_person::create_password_person;
-use crate::credentials::constants::LOGIN_WINDOW_SECONDS;
-use crate::credentials::main::{
-    audit::reserve_authentication_attempt::reserve_authentication_attempt,
-    sessions::login_password::login_password, sessions::revoke_session::revoke_session,
-    sessions::set_password::set_password, sessions::verify_password::verify_password,
-};
-use crate::credentials::models::{
+use dagnet_auth::credentials::constants::LOGIN_WINDOW_SECONDS;
+use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
+use dagnet_auth::credentials::main::sessions::login_password::login_password;
+use dagnet_auth::credentials::main::sessions::revoke_session::revoke_session;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::main::sessions::verify_password::verify_password;
+use dagnet_auth::credentials::models::{
     AuditContext, AuthenticationAttempt, PasswordAuthority, PasswordLogin, SessionIdentity,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Session-authenticated person routes, plus routes acting on the caller's own session.
 pub(crate) fn protected(store: &ControlStore) -> Router<ControlStore> {

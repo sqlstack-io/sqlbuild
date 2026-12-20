@@ -4,4 +4,7 @@ pub mod header_column_types;
 pub mod header_facts;
 pub mod model_file_options;
 pub mod model_file_stem;
+pub mod native_binds_schema;
+pub mod native_declared_columns;
+pub mod native_header_semantics;
 pub mod parse_model_text;

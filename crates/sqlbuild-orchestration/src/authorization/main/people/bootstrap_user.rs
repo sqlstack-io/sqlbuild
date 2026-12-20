@@ -4,12 +4,14 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::_helpers::administrators::grant_installation_admin;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::main::identities::insert_principal::insert_principal;
-use crate::credentials::models::AuditContext;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub async fn bootstrap_user(
     store: &ControlStore,

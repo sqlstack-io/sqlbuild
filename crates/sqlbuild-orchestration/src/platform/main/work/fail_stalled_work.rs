@@ -6,8 +6,8 @@ use crate::platform::_helpers::location::work_stall::{stalled_result, stalled_ro
 use crate::platform::_helpers::plans::plan_errors::finish_work_with_errors;
 use crate::platform::main::work::_cancel_unread_plans::cancel_unread_plans;
 use crate::platform::models::LocationWorkResult;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Finish one page of stalled work, of one location target or every one, with its stalled result, and cancel one page of plans no one is waiting for; the larger count, so a caller pages until both are done.
 pub(crate) async fn fail_stalled_work(

@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use crate::api::constants::ANY_ETAG;
 use crate::api::errors::ApiError;
 use crate::node_states::models::CachedJson;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// A held JSON body, or 304 when the request already names its ETag.
 pub(crate) fn cached_json(json: CachedJson, headers: &HeaderMap) -> Result<Response, ApiError> {

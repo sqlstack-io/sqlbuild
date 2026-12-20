@@ -8,7 +8,7 @@ use crate::declarations::main::groups::group_wait_reasons::group_wait_reasons;
 use crate::declarations::models::JobDefinition;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{DeclarationCheckTestCase, WaitReasonTestCase};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_group_members_when_publishing_then_each_wait_has_its_node_level_reasons() {

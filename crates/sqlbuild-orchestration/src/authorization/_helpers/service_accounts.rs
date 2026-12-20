@@ -9,16 +9,22 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::adder_scopes::{authorized, holds_all};
 use crate::authorization::_helpers::principal_names::principal_names;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::main::identities::insert_principal::insert_principal;
-use crate::credentials::models::{
-    Action, AuditContext, BuiltinRole, PermissionScope, PrincipalKind, ServiceAccountAuthority,
-    ServiceAccountSummary, ServiceKeyOrigin, ServiceKeySummary,
+use crate::authorization::models::{
+    Action, BuiltinRole, PermissionScope, ServiceAccountAuthority, ServiceAccountSummary,
+    ServiceKeySummary,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
-use crate::store::models::{Change, ControlStore, ControlTransaction, Parameter, TransactionMode};
-use crate::store::types::Row;
+use crate::changes::models::Change;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
+use dagnet_auth::credentials::models::PrincipalKind;
+use dagnet_auth::credentials::models::{AuditContext, ServiceKeyOrigin};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::types::Row;
 
 /// The longest service account name; names are also audit actors and CLI arguments.
 const MAX_NAME_CHARACTERS: usize = 63;

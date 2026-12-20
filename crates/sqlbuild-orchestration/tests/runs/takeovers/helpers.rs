@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::lost_runs::models::Takeover;
 use crate::runs::constants::{
     DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS, UNREPORTED_END_KEYS, WAREHOUSE_DEADLINE_KEY,
@@ -19,12 +19,14 @@ use crate::runs::tests::claim_helpers::{node_finished, report};
 use crate::runs::tests::helpers::{request, snapshot};
 use crate::runs::tests::monitor_helpers::start_run;
 use crate::runs::tests::test_types::LostRunEnding;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// A migrated store with a published snapshot, the scheduler lease, and the location and snapshot.
 pub(crate) async fn setup(store: &ControlStore) -> (SchedulerLease, (Uuid, Uuid)) {
@@ -297,9 +299,9 @@ pub(crate) async fn role_setup(
 ) -> (
     SchedulerLease,
     (Uuid, Uuid),
-    crate::credentials::tests::test_types::RoleFixture,
+    crate::authorization::tests::test_types::RoleFixture,
 ) {
-    use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, role_fixture};
+    use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, role_fixture};
 
     migrate_store(store).await.expect("migrate");
     let roles = role_fixture(store).await;
@@ -358,11 +360,11 @@ pub(crate) async fn confirmation(
 }
 
 /// The roles fixture's administrator.
-pub(crate) fn administrator(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
-    crate::credentials::tests::role_helpers::credentials(&roles.administrator)
+pub(crate) fn administrator(roles: &crate::authorization::tests::test_types::RoleFixture) -> Uuid {
+    crate::authorization::tests::role_helpers::credentials(&roles.administrator)
 }
 
 /// The roles fixture's person who may only view.
-pub(crate) fn viewer(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
+pub(crate) fn viewer(roles: &crate::authorization::tests::test_types::RoleFixture) -> Uuid {
     roles.member_id
 }

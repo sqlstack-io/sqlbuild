@@ -10,8 +10,8 @@ use uuid::Uuid;
 use crate::api::models::{ApiErrorBody, ApiErrorCode, ErrorReply};
 use crate::health::main::control_cause::control_cause;
 use crate::health::models::{ControlCause, ControlTarget};
-use crate::store::constants::STATEMENT_TIMEOUT;
-use crate::store::errors::ControlError;
+use dagnet_store::store::constants::STATEMENT_TIMEOUT;
+use dagnet_store::store::errors::ControlError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {

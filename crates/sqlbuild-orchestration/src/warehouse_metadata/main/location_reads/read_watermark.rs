@@ -3,14 +3,15 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{Parameter, TransactionMode};
 use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseWatermarkRead};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 pub async fn read_watermark(
-    store: &crate::store::models::ControlStore,
+    store: &dagnet_store::store::models::ControlStore,
     scope: (Uuid, &str),
     request: &WarehouseWatermarkRead,
 ) -> Result<Option<DateTime<Utc>>, ControlError> {

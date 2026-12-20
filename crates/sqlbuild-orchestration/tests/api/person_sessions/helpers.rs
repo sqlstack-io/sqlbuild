@@ -14,8 +14,10 @@ use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::oidc_helpers::{callback, login};
 use crate::api::tests::oidc_test_types::TestProvider;
 use crate::api::tests::person_sessions_test_types::BrowserSession;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub(crate) async fn browser_sessions(
     store: &ControlStore,

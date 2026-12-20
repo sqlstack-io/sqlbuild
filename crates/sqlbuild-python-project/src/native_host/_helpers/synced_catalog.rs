@@ -7,7 +7,7 @@ use std::time::Duration;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
-use sqlbuild_orchestration::store::main::open_store::open_store;
+use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::warehouse_metadata::main::location_reads::read_development_location::read_development_location;
 use sqlbuild_orchestration::warehouse_metadata::main::location_reads::read_synced_catalog::read_synced_catalog;
 use sqlbuild_orchestration::warehouse_metadata::models::SyncedCatalogRelation;

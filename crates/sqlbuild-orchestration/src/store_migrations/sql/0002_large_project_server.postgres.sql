@@ -1,27 +1,27 @@
 -- Skipped runs, ignored audit failures, connection documents, pooled concurrency slots,
 -- changed-build reports and plan diffs. Releases before this version never recorded an
 -- ignored audit failure, so the new columns' defaults are exact for existing rows.
-ALTER TABLE sqb_runs ADD COLUMN ignored_audit_failures BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE {prefix}runs ADD COLUMN ignored_audit_failures BIGINT NOT NULL DEFAULT 0;
 
-ALTER TABLE sqb_runs DROP CONSTRAINT sqb_runs_status_check;
+ALTER TABLE {prefix}runs DROP CONSTRAINT {prefix}runs_status_check;
 
-ALTER TABLE sqb_runs ADD CONSTRAINT sqb_runs_status_check CHECK (status IN ('queued', 'launched', 'running', 'unresponsive', 'success', 'warn', 'partial', 'failed', 'cancelled', 'skipped'));
+ALTER TABLE {prefix}runs ADD CONSTRAINT {prefix}runs_status_check CHECK (status IN ('queued', 'launched', 'running', 'unresponsive', 'success', 'warn', 'partial', 'failed', 'cancelled', 'skipped'));
 
-DROP INDEX sqb_runs_terminal_cursor;
+DROP INDEX {prefix}runs_terminal_cursor;
 
-CREATE INDEX sqb_runs_terminal_cursor ON sqb_runs(location_id, target, job_key, last_event_storage_id)
+CREATE INDEX {prefix}runs_terminal_cursor ON {prefix}runs(location_id, target, job_key, last_event_storage_id)
 WHERE status IN ('success', 'warn', 'partial', 'failed', 'cancelled', 'skipped');
 
-ALTER TABLE sqb_snapshot_documents DROP CONSTRAINT sqb_snapshot_documents_kind_check;
+ALTER TABLE {prefix}snapshot_documents DROP CONSTRAINT {prefix}snapshot_documents_kind_check;
 
-ALTER TABLE sqb_snapshot_documents ADD CONSTRAINT sqb_snapshot_documents_kind_check CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection'));
+ALTER TABLE {prefix}snapshot_documents ADD CONSTRAINT {prefix}snapshot_documents_kind_check CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection'));
 
-ALTER TABLE sqb_concurrency_slots DROP CONSTRAINT sqb_concurrency_slots_group_key_run_id_key;
+ALTER TABLE {prefix}concurrency_slots DROP CONSTRAINT {prefix}concurrency_slots_group_key_run_id_key;
 
-ALTER TABLE sqb_warehouse_audit_results ADD COLUMN ignored BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE {prefix}warehouse_audit_results ADD COLUMN ignored BOOLEAN NOT NULL DEFAULT FALSE;
 
-CREATE TABLE sqb_changed_builds (
-    location_id {uuid} NOT NULL REFERENCES sqb_locations(location_id),
+CREATE TABLE {prefix}changed_builds (
+    location_id {uuid} NOT NULL REFERENCES {prefix}locations(location_id),
     target TEXT NOT NULL,
     generation BIGINT NOT NULL,
     reported_at {time} NOT NULL,
@@ -29,8 +29,8 @@ CREATE TABLE sqb_changed_builds (
     PRIMARY KEY (location_id, target)
 );
 
-CREATE TABLE sqb_plan_diffs (
-    request_id {uuid} NOT NULL REFERENCES sqb_location_work(request_id),
+CREATE TABLE {prefix}plan_diffs (
+    request_id {uuid} NOT NULL REFERENCES {prefix}location_work(request_id),
     model TEXT NOT NULL,
     diff_json {json} NOT NULL,
     PRIMARY KEY (request_id, model)

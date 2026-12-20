@@ -9,10 +9,10 @@ use crate::sensors::constants::{CHECK_EVENT_ROWS, EVENT_PAGE_SIZE, NODE_EVENT_RO
 use crate::sensors::models::{
     CheckEventKind, Direction, EventScope, NodeEventKind, NodeSensorEvent, Scanned, SensorEvent,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// One page of finished rows in the scope that `rows` admits, in `direction`'s order.
 async fn finished_rows(

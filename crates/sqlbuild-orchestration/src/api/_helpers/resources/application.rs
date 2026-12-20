@@ -20,11 +20,12 @@ use crate::api::_helpers::resources::slow_requests::time_request;
 use crate::api::_helpers::resources::ui_assets::{UI_ASSETS, serve_ui};
 use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ChangeFeed, DevelopmentScope, ServerFacts};
+use crate::changes::models::ChangeMessage;
 use crate::health::models::{RequestRecording, ServerHealth};
 use crate::liveness::models::Liveness;
 use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
-use crate::store::models::{ChangeMessage, ControlStore};
+use dagnet_store::store::models::ControlStore;
 
 /// Every API route over `store`, with the change feed, node states, run handoff and server facts, each request timed against the server's slow-request limit and Recall threshold, and recorded through `recorded`.
 pub(crate) fn application_router(

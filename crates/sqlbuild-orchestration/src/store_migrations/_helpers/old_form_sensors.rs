@@ -3,9 +3,9 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
 use crate::store_migrations::_helpers::trigger_documents::rewrite_trigger_documents;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Rewrite each stored `triggers` document without its old-form sensors, which have neither a `function` nor a `schedule`; their `sqb_triggers` rows stay, hidden by the migration's SQL.
 pub(crate) fn drop_old_form_sensors(

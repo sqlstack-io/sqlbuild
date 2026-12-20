@@ -1,8 +1,8 @@
 //! Validate source observations before they are stored.
 
-use crate::store::errors::ControlError;
 use crate::warehouse_metadata::_helpers::ingestion::{outside_scan, validate_fields};
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseFreshnessRecord};
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) fn validate_batch(
     batch: &MetadataBatch,

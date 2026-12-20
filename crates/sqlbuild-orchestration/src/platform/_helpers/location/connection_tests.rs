@@ -2,10 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{Action, AuditContext};
+use crate::authorization::models::Action;
 use crate::platform::_helpers::location::location_actions::authorize_location_action;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// No credentials means a trusted direct-store owner, never an HTTP-supplied role.
 pub(crate) async fn authorize_connection_test(

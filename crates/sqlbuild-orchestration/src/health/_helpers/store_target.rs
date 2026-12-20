@@ -2,8 +2,8 @@
 
 use crate::health::main::control_target::control_target;
 use crate::health::models::ControlTarget;
-use crate::store::constants::POOL_CONNECTIONS;
-use crate::store::models::ControlStore;
+use dagnet_store::store::constants::POOL_CONNECTIONS;
+use dagnet_store::store::models::ControlStore;
 
 /// Where an opened `store` connects, with its pool's limits.
 #[must_use]

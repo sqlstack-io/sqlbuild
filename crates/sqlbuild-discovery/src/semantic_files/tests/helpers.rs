@@ -2,6 +2,7 @@ use dagnet_discovery::tree::models::ProjectTree;
 
 use crate::models::{DiscoveryFailure, FailureKind};
 
+use crate::orchestration_files::models::FilePosition;
 use crate::semantic_files::main::semantic_files::semantic_files;
 use crate::semantic_files::models::{Declared, SemanticFailure, SemanticFiles};
 
@@ -37,11 +38,16 @@ pub(super) fn declaration_failure(message: &str, help: Option<&str>) -> Semantic
     })
 }
 
-/// `entry` named `name` in the file at `path`.
-pub(super) fn declared<T>(path: &str, name: &str, entry: T) -> Declared<T> {
+/// `entry` named `name` at `(line, column)` of the file at `path`.
+pub(super) fn declared<T>(
+    path: &str,
+    (name, line, column): (&str, usize, usize),
+    entry: T,
+) -> Declared<T> {
     Declared {
         path: path.to_owned(),
         name: name.to_owned(),
+        position: FilePosition { line, column },
         entry,
     }
 }

@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
 use crate::warehouse_metadata::_helpers::fingerprint_reads;
 use crate::warehouse_metadata::models::{FingerprintObservation, FingerprintQuery};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// The newest mirrored build of each queried destination, with its definition texts.
 #[inline]

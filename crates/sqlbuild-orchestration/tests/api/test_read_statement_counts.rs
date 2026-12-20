@@ -5,10 +5,10 @@ use uuid::Uuid;
 use crate::api::tests::statement_counts_helpers::production_target;
 use crate::api::tests::test_types::StatementCountTestCase;
 use crate::api::tests::warehouse_history_helpers::seed_target;
-use crate::credentials::models::AuditContext;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::rows;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use dagnet_auth::credentials::models::AuditContext;
 
 /// Each read's store statements over this target; one query per run, acknowledgement, tick or cost row would add hundreds.
 // The runs listing and the timeline each read started group runs' live node counts in one statement.

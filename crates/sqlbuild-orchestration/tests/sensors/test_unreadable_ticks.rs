@@ -4,8 +4,10 @@ use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::DefaultRole;
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, execute_with};
@@ -17,10 +19,8 @@ use crate::sensors::tests::helpers::{
 };
 use crate::sensors::tests::test_types::UnreadableTickTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::models::Parameter;
 
 #[test]
 fn given_a_tick_an_earlier_release_stored_unreadable_when_people_read_the_sensor_then_the_page_loads_and_that_tick_says_so()

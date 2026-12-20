@@ -8,10 +8,11 @@ use proptest::test_runner::{Config, TestCaseError, TestCaseResult, TestRunner};
 use proptest::{prop_assert, prop_assert_eq};
 use uuid::Uuid;
 
-use crate::declarations::models::{Schedule, TriggerDefinition, TriggerStatus};
-use crate::scheduler::main::_plan_ticks::plan_ticks;
-use crate::scheduler::models::{TickAction, TickDecision, TickPlan, TickState};
+use crate::declarations::models::{TriggerDefinition, TriggerStatus};
 use crate::scheduler::tests::test_types::TickTestCase;
+use dagnet_control::scheduler::main::plan_ticks::plan_ticks;
+use dagnet_control::scheduler::models::Schedule;
+use dagnet_control::scheduler::models::{TickAction, TickDecision, TickPlan, TickState};
 
 pub(super) fn time(second: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(second, 0).expect("synthetic schedule time is representable")
@@ -83,7 +84,7 @@ fn exercise_history(due: Vec<i64>, history: Vec<(i64, bool)>) -> TestCaseResult 
     let mut committed: BTreeMap<i64, TickAction> = BTreeMap::new();
     let final_step = std::iter::once((1001, true));
     for (clock, commit_succeeds) in history.into_iter().chain(final_step) {
-        let plan = plan_ticks(&trigger, &state, time(clock))
+        let plan = plan_ticks(&trigger.schedule, &state, time(clock))
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
         let Some(plan) = commit_succeeds.then_some(plan) else {
             continue;
@@ -179,7 +180,7 @@ fn cron_ticks(
     let mut clock = start;
     for (jump, commit) in steps.chain(std::iter::once((end - start, true))) {
         clock = (clock + jump).clamp(start, end);
-        let plan = plan_ticks(trigger, &state, clock)
+        let plan = plan_ticks(&trigger.schedule, &state, clock)
             .map_err(|error| TestCaseError::fail(error.to_string()))?;
         for action in plan.actions.iter().filter(|_| commit) {
             prop_assert!(

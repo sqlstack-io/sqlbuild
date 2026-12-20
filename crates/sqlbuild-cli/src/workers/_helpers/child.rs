@@ -1,6 +1,6 @@
 //! Launchers share physical exit observation and termination, not durable lifecycle authority.
 
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 use dagnet_process::ownership::main::{stop_worker::stop_worker, worker_exited::worker_exited};
 

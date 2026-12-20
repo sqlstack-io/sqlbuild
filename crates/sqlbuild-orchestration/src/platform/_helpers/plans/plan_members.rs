@@ -9,7 +9,7 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use crate::platform::constants::{PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY};
 use crate::platform::models::PlanMember;
 use crate::runs::models::RunCommand;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The plan `member` names in a group plan, or the plan itself when it is not one; `None` for a member the group plan lacks.
 pub(crate) fn member_plan(

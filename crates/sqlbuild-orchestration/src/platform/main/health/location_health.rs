@@ -4,9 +4,10 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::health::recent_health::recent_health;
 use crate::platform::models::LocationHealthObservation;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Every target's observations, or only `target`'s.
 pub async fn location_health(

@@ -68,9 +68,9 @@ pub struct StaleClaimTimeout(chrono::Duration);
 
 impl StaleClaimTimeout {
     /// A duration in the project's format, such as `30m` or `1h`, of at least 15 minutes.
-    pub fn parse(text: &str) -> Result<Self, crate::store::errors::ControlError> {
+    pub fn parse(text: &str) -> Result<Self, dagnet_store::store::errors::ControlError> {
         use crate::runs::constants::MIN_STALE_CLAIM_TIMEOUT_SECONDS;
-        use crate::store::errors::ControlError;
+        use dagnet_store::store::errors::ControlError;
         let invalid = || {
             ControlError::Invalid(format!(
                 "stale_claim_timeout must be a duration of at least 15m, such as \"30m\" or \"2h\", not {text:?}"
