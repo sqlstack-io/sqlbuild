@@ -7,13 +7,9 @@ description: >-
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: ./.github/actions/setup-node
       with:
-        node-version: 22
-        cache: npm
-        cache-dependency-path: |
-          website/package-lock.json
-          ui/package-lock.json
+        lockfiles: website/package-lock.json ui/package-lock.json
 
     - name: Check docs style
       shell: bash

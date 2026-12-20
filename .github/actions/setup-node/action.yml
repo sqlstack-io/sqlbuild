@@ -1,0 +1,42 @@
+name: Set up Node.js
+description: >-
+  Install Node.js and the npm download cache keyed on the given lockfiles. A cache saved by a pull
+  request or merge queue run is visible only to that ref, yet counts against the repository's cache
+  budget, so only main saves it; the nightly Verify run and main's deploys keep it current.
+inputs:
+  node-version:
+    description: The Node.js version to install.
+    default: "22"
+  lockfiles:
+    description: The package-lock.json files the cache is keyed on, separated by spaces.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+    - id: key
+      name: Key the npm cache on the lockfiles
+      shell: bash
+      env:
+        LOCKFILES: ${{ inputs.lockfiles }}
+      run: |
+        # shellcheck disable=SC2086 # one lockfile per word
+        hash="$(node -e 'const hash = require("crypto").createHash("sha256");
+          for (const file of process.argv.slice(1)) hash.update(require("fs").readFileSync(file));
+          console.log(hash.digest("hex"));' ${LOCKFILES})"
+        {
+          echo "key=npm-${RUNNER_OS}-${RUNNER_ARCH}-${hash}"
+          echo "path=$(npm config get cache)"
+        } >> "${GITHUB_OUTPUT}"
+    - if: github.ref == 'refs/heads/main'
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+    - if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}

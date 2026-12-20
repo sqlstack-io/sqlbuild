@@ -108,14 +108,14 @@ jobs:
         id: lookup
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-windows
+          shared-key: verify-windows-dev
           lookup-only: true
           save-if: false
       - name: Restore the closest cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-windows
+          shared-key: verify-windows-dev
       - name: Build the native discovery tests as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
         run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery --no-run
@@ -124,6 +124,9 @@ jobs:
         run: uv python install 3.12
       - name: Build the extension as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
+        env:
+          MATURIN_PEP517_ARGS: --profile dev
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
         run: uv sync --locked --no-dev --python 3.12
 
   # Each uv cache Verify restores, pruned to the packages uv built from source. The key comes from
@@ -215,3 +218,38 @@ jobs:
         run: |
           cargo test --locked -p dagnet-process --no-run
           cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --lib --test launcher --no-run
+
+  # The repository's caches share a 10 GB budget, and GitHub evicts the least recently used once it
+  # is full. A new lockfile or toolchain saves every cache above under a new key while the old ones
+  # stay, so the budget overflowed and evicted the Windows caches the merge queue needs. Main keeps
+  # only the newest cache of each Rust key prefix (the key without its toolchain and lockfile
+  # hashes), and none for prefixes no workflow saves any more.
+  prune:
+    name: Delete superseded Rust caches
+    needs: [linux, checks, windows, recovery]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Delete every main Rust cache but the newest of each key prefix
+        # bash, not the default `bash -e`, so a failed jq fails the step through pipefail.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Prefixes of keys that nothing saves any more.
+          RETIRED: v0-rust-verify-windows-Windows_NT-x64-
+        run: |
+          caches="$(gh cache list --repo "${GITHUB_REPOSITORY}" --ref refs/heads/main --key v0-rust- \
+            --sort created_at --order desc --limit 1000 --json id,key)"
+          jq -r --arg retired "${RETIRED}" '
+            [.[] | . + {prefix: (.key | split("-") | .[:-2] | join("-"))}]
+            | group_by(.prefix) | map(
+                if (.[0].key | startswith($retired)) then .[] else .[1:][] end)
+            | .[] | "\(.id) \(.key)"' <<< "${caches}" \
+            | while read -r id key; do
+                echo "Deleting ${key}"
+                gh cache delete "${id}" --repo "${GITHUB_REPOSITORY}" \
+                  || echo "::warning::Could not delete ${key}"
+              done
