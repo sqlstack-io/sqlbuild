@@ -296,6 +296,7 @@ fn member_requests(
         let key: PlanKey = PlanKey {
             argv: input.argv.clone(),
             select: input.select.clone(),
+            selection: member.selection.clone(),
             consumption: held.consumption,
             jobs: member.jobs.clone(),
             given: input.given.clone(),
@@ -314,6 +315,7 @@ fn member_requests(
                 "job": member.job,
                 "argv": input.argv,
                 "select": input.select,
+                "selection": member.selection,
                 "jobs": member.jobs,
                 "given": input.given,
                 "upstream": member.upstream,

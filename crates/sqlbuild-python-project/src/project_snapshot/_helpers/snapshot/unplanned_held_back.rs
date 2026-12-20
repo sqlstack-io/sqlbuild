@@ -35,7 +35,7 @@ fn published_graph(
     snapshot: &NativeOrchestrationSnapshot,
     upstream: &[UpstreamOutcome],
 ) -> ExecutionGraph {
-    let published = published_upstream(snapshot);
+    let published = published_upstream(&snapshot.input.nodes);
     let mut edges: Vec<(String, String)> = Vec::new();
     for (key, deps) in &published {
         edges.extend(deps.iter().map(|dep| (dep.clone(), key.clone())));

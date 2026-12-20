@@ -155,6 +155,7 @@ pub(crate) fn request(
         member_audits: Default::default(),
         load: false,
         inherited_window: false,
+        named_sinks: Default::default(),
     }
 }
 

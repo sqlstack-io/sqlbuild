@@ -230,10 +230,13 @@ _SINK_PROJECT_FILES: dict[str, str] = {
         'user = "loader"\n[targets.development]\nschema = "main"\n'
         '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
         'loader_schema = "default"\n'
+        '[targets.development.sinks.archive]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n'
     ),
     "sql/models/orders.sql": (
         "MODEL (description 'Orders.', materialized table,\n"
-        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+        "  sinks ((to serving, table orders, write_strategy replace),\n"
+        "    (to archive, table orders_archive, write_strategy replace)));\n"
         "SELECT 23 AS amount\n"
     ),
 }
@@ -354,9 +357,19 @@ def test_given_a_synced_location_when_a_plan_is_requested_then_it_plans_from_the
     "test_case",
     [
         SinkPlanPreviewTestCase(
-            description="a model and its sink plan the sink's delivery from the model",
+            description="a model frozen with one of its sinks plans only that delivery, from the model",
             selection=["model:orders", "sink:orders.serving"],
             expected_sinks=[("orders.serving", "deliver")],
+        ),
+        SinkPlanPreviewTestCase(
+            description="a model frozen with both its sinks plans both deliveries",
+            selection=["model:orders", "sink:orders.archive", "sink:orders.serving"],
+            expected_sinks=[("orders.serving", "deliver"), ("orders.archive", "deliver")],
+        ),
+        SinkPlanPreviewTestCase(
+            description="a model frozen without its sinks plans none, as its worker builds none",
+            selection=["model:orders"],
+            expected_sinks=[],
         ),
         SinkPlanPreviewTestCase(
             description="a sink without its model plans its delivery from the existing table",

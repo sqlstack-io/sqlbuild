@@ -50,6 +50,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     IntendedSkipGroupTestCase,
     MemberCancelTestCase,
     MemberRetryFunctionTestCase,
+    NamedJobsSinkTestCase,
     NodeResultsTestCase,
     NodeWarningsTestCase,
     ProviderSecretsHealthTestCase,
@@ -3937,6 +3938,14 @@ def test_given_a_provider_missing_secrets_when_a_location_publishes_then_its_hea
         assert fragment not in log, log
 
 
+FAILING_SINK_PROJECT_FILES: dict[str, str] = {
+    **SINK_PROJECT_FILES,
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table,\n"
+        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+        "SELECT CAST(error('boom') AS INTEGER) AS amount\n"
+    ),
+}
 FRESHNESS_SOURCES: str = (
     "sources:\n  - name: raw_orders\n    description: Raw orders\n"
     "    schema: main\n    table: raw_orders\n    freshness:\n"
@@ -3995,6 +4004,23 @@ FRESHNESS_SOURCES: str = (
             ),
         ),
         WorkerReportTestCase(
+            "a person's run naming a sink whose model fails still refuses the sink",
+            WorkerExecutionTestCase(
+                "a failing scheduled build of a model with a sink",
+                "SELECT CAST(error('boom') AS INTEGER) AS amount",
+                "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
+                "failed",
+                [(0,)],
+                files=FAILING_SINK_PROJECT_FILES,
+                expected_node_counts={"failed": 1, "skipped": 1},
+            ),
+            ["build", "--select", "+sink:orders.serving"],
+            "failed",
+            [("model:orders", "failed"), ("sink:orders.serving", "failed")],
+            "[N014] sink orders.serving was selected, but orders wasn't built",
+            frozenset({"invocation_started", "invocation_failed", "run_started"}),
+        ),
+        WorkerReportTestCase(
             "a person's build of a model leaving out its sink doesn't run the sink",
             WorkerExecutionTestCase(
                 "a scheduled build of a model with a sink",
@@ -4019,14 +4045,7 @@ FRESHNESS_SOURCES: str = (
                 "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
                 "failed",
                 [(0,)],
-                files={
-                    **SINK_PROJECT_FILES,
-                    "sql/models/orders.sql": (
-                        "MODEL (description 'Orders.', materialized table,\n"
-                        "  sinks ((to serving, table orders, write_strategy replace)));\n"
-                        "SELECT CAST(error('boom') AS INTEGER) AS amount\n"
-                    ),
-                },
+                files=FAILING_SINK_PROJECT_FILES,
                 expected_node_counts={"failed": 1, "skipped": 1},
             ),
             ["build", "--select", "job:annual_orders_job"],
@@ -4078,6 +4097,63 @@ def test_given_a_worker_run_when_its_output_is_captured_then_it_holds_no_json_re
     assert test_case.expected_recall_events <= events, sorted(events)
     assert test_case.expected_results in printed, printed
     assert "{" not in [line.strip() for line in printed.splitlines()], printed
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NamedJobsSinkTestCase(
+            description="the second of two named jobs names a sink whose model fails",
+            adhoc=["build", "--select", "job:customers_job", "job:serving_job"],
+            expected_nodes=[
+                ("customers_job", "model:customers", "success"),
+                ("serving_job", "model:orders", "failed"),
+                ("serving_job", "sink:orders.serving", "failed"),
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_naming_two_jobs_when_the_second_names_a_sink_whose_model_fails_then_its_member_refuses_the_sink(
+    test_case: NamedJobsSinkTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        "a failing scheduled build of a model with a sink",
+        "SELECT CAST(error('boom') AS INTEGER) AS amount",
+        "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
+        "failed",
+        [(0,)],
+        files={
+            **FAILING_SINK_PROJECT_FILES,
+            "sql/models/customers.sql": (
+                "MODEL (description 'Customers.', materialized table);\nSELECT 1 AS customer_id\n"
+            ),
+            "orchestration/jobs/customers_job.toml": (
+                'name = "customers_job"\ndescription = "Build customers."\nselect = "customers"\n'
+            ),
+            "orchestration/jobs/serving_job.toml": (
+                'name = "serving_job"\ndescription = "Serve orders."\n'
+                'select = "+sink:orders.serving"\n'
+            ),
+        },
+        expected_node_counts={"failed": 1, "skipped": 1},
+    )
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        execution,
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as worker:
+        _ = worker_result(worker, execution)
+        run: dict[str, Any] = launch_adhoc(worker, test_case.adhoc)
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: list[tuple[str, str, str]] = control.execute(
+                "SELECT r.job_key, n.node_key, n.status FROM sqb_run_nodes n "
+                "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.parent_run_id=? AND n.kind='node' "
+                "ORDER BY r.job_key, n.node_key",
+                (run["run_id"],),
+            ).fetchall()
+    assert nodes == test_case.expected_nodes, (nodes, worker.log.read_text())
 
 
 NODE_RESULT_FILES: dict[str, str] = {

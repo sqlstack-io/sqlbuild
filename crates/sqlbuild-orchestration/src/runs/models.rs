@@ -271,6 +271,9 @@ pub struct RunRequest {
     /// Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inherited_window: bool,
+    /// The `sink:<model>.<sink>` keys a person's command named itself, rather than reached through their models; its worker selects them back as named, so a sink whose model fails is refused. Empty on runs recorded before these were kept.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub named_sinks: BTreeSet<String>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -1656,6 +1659,8 @@ pub struct CommandPlan {
     pub job_settings: BTreeMap<String, serde_json::Value>,
     /// Whether the cursor window in `settings` came from the past run the command selects from.
     pub inherited_window: bool,
+    /// The sink keys of `selection` the command names itself, rather than through their models.
+    pub named_sinks: BTreeSet<String>,
 }
 
 /// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
