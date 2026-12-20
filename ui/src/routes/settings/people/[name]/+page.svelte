@@ -11,7 +11,7 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import AssignmentList from '$lib/components/admin/assignment-list.svelte';
 	import AuditMini from '$lib/components/admin/audit-mini.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';

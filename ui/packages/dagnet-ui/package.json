@@ -17,6 +17,7 @@
 		"./run-status": "./src/run-status.ts",
 		"./node-status": "./src/node-status.ts",
 		"./jobs": "./src/jobs.ts",
+		"./providers": "./src/providers.ts",
 		"./queue": "./src/queue.ts",
 		"./discovered": "./src/discovered.ts",
 		"./*.svelte": "./src/*.svelte"

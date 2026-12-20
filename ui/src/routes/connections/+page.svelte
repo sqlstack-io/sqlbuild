@@ -9,7 +9,7 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import { to } from '$lib/paths';
 	import { plural } from '$lib/format/plural';
 	import { formatAgo } from '@sqlstack/ui-kit/time';

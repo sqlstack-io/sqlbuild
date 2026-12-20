@@ -4,7 +4,7 @@
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import type { MicrobatchCoverage, WarehouseObject } from '$lib/api';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';

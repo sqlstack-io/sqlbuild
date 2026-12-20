@@ -3,7 +3,7 @@
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import PermissionName from '$lib/components/admin/permission-name.svelte';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
 	import type { AuthMode } from '$lib/api';
 	import { PERMISSIONS_BY_RISK, RISK_LABEL } from '$lib/platform/permission-catalog';
