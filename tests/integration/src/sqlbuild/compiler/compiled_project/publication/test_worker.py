@@ -1731,9 +1731,9 @@ SINK_PROJECT_FILES: dict[str, str] = {
             WorkerExecutionTestCase(
                 "a job selecting only a sink runs the sink without building its model",
                 "SELECT 23 AS amount",
-                "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
+                "SELECT amount FROM orders",
                 "success",
-                [(0,)],
+                [(7,)],
                 files={
                     **SINK_PROJECT_FILES,
                     "orchestration/jobs/annual_orders_job.toml": (
@@ -1741,6 +1741,11 @@ SINK_PROJECT_FILES: dict[str, str] = {
                         'select = "sink:orders.serving"\n'
                     ),
                 },
+                warehouse_setup=lambda path: (
+                    duckdb.connect(str(path))
+                    .execute("CREATE TABLE orders AS SELECT CAST(7 AS INTEGER) AS amount")
+                    .close()
+                ),
             ),
             [("sink:orders.serving", "skipped")],
         ),
@@ -4000,6 +4005,30 @@ FRESHNESS_SOURCES: str = (
             [("model:orders", "success")],
             "PASS=1",
             frozenset({"invocation_started", "invocation_completed"}),
+        ),
+        WorkerReportTestCase(
+            "a person's build of a job whose model fails skips the sink the job didn't name",
+            WorkerExecutionTestCase(
+                "a scheduled build of a failing model with a sink",
+                "SELECT 23 AS amount",
+                "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
+                "failed",
+                [(0,)],
+                files={
+                    **SINK_PROJECT_FILES,
+                    "sql/models/orders.sql": (
+                        "MODEL (description 'Orders.', materialized table,\n"
+                        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+                        "SELECT CAST(error('boom') AS INTEGER) AS amount\n"
+                    ),
+                },
+                expected_node_counts={"failed": 1, "skipped": 1},
+            ),
+            ["build", "--select", "job:annual_orders_job"],
+            "failed",
+            [("model:orders", "failed"), ("sink:orders.serving", "skipped")],
+            "FAIL=1",
+            frozenset({"invocation_started", "invocation_failed"}),
         ),
         WorkerReportTestCase(
             "a freshness run prints its results and no JSON report",
