@@ -112,9 +112,6 @@ from sqlbuild._native import (
     invocation_context_from_environment as invocation_context_from_environment,
 )
 from sqlbuild._native import (
-    lifecycle_event_catalogued as lifecycle_event_catalogued,
-)
-from sqlbuild._native import (
     lifecycle_event_terminal as lifecycle_event_terminal,
 )
 from sqlbuild._native import (

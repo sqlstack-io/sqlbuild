@@ -8,6 +8,7 @@ use crate::command_output::models::{
 pub fn output_loss_summary<T>(
     mut buffer: OutputBuffer,
     queue: &OutputQueue<T>,
+    producer: &str,
 ) -> (OutputBuffer, RecordDraft) {
     let displaces_bulk = queue.items.len() >= queue.capacity
         && queue
@@ -20,7 +21,7 @@ pub fn output_loss_summary<T>(
     let draft = RecordDraft {
         sequence,
         stream: OutputStream::Stderr,
-        message: format!("SQLBuild output export dropped {dropped} record(s)").into_bytes(),
+        message: format!("{producer} output export dropped {dropped} record(s)").into_bytes(),
         chunk_index: 0,
         chunk_count: 1,
         priority: RecordPriority::Terminal,

@@ -13,7 +13,7 @@ use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_cli::dispatch::models::CommandFacts;
-use sqlbuild_core::command_output::constants::INVOCATION_CONTEXT_ENV;
+use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_recall::records::main::bounded_selection::bounded_selection;
 use sqlbuild_recall::records::main::command_mode::command_mode;

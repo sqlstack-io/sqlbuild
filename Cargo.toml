@@ -7,6 +7,7 @@ members = [
     "crates/dagnet-discovery",
     "crates/dagnet-planner",
     "crates/dagnet-engine",
+    "crates/dagnet-python",
     "crates/dagnet-history",
     "crates/dagnet-store",
     "crates/dagnet-auth",
@@ -90,6 +91,7 @@ order = [
     "sqlbuild-project",
     "sqlbuild-cli",
     "sqlbuild-load",
+    "dagnet-python",
     "sqlbuild-python-entry",
     "sqlbuild-python-base",
     "sqlbuild-python-front",
@@ -100,7 +102,7 @@ order = [
     "sqlbuild-python-load",
     "sqlbuild-python",
 ]
-python-boundary = ["sqlbuild-python-entry", "sqlbuild-python-base", "sqlbuild-python-front", "sqlbuild-python-project", "sqlbuild-python-planner", "sqlbuild-python-compile", "sqlbuild-python-output", "sqlbuild-python-load", "sqlbuild-python"]
+python-boundary = ["dagnet-python", "sqlbuild-python-entry", "sqlbuild-python-base", "sqlbuild-python-front", "sqlbuild-python-project", "sqlbuild-python-planner", "sqlbuild-python-compile", "sqlbuild-python-output", "sqlbuild-python-load", "sqlbuild-python"]
 polyglot-floor = "sqlbuild-analysis"
 core-prefix = "dagnet-"
 product-prefix = "sqlbuild-"
@@ -237,6 +239,7 @@ dagnet-core = { path = "crates/dagnet-core" }
 dagnet-discovery = { path = "crates/dagnet-discovery" }
 dagnet-planner = { path = "crates/dagnet-planner" }
 dagnet-engine = { path = "crates/dagnet-engine" }
+dagnet-python = { path = "crates/dagnet-python" }
 dagnet-history = { path = "crates/dagnet-history" }
 dagnet-store = { path = "crates/dagnet-store" }
 dagnet-auth = { path = "crates/dagnet-auth" }

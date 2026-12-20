@@ -1,5 +1,6 @@
 """Tests for lifecycle catalog validation and semantic helpers."""
 
+from contextlib import suppress
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -18,7 +19,6 @@ from dagnet.runtime.observability.models import LifecycleEvent
 from dagnet.runtime.observability.types import JSONValue
 from sqlbuild._native import (
     LIFECYCLE_EVENT_SCHEMA_VERSIONS,
-    lifecycle_event_catalogued,
     lifecycle_event_terminal,
 )
 from sqlbuild.observability import create_lifecycle_event, invocation_scope, run_scope
@@ -431,12 +431,12 @@ def test_given_catalog_when_looking_up_events_then_authority_is_version_dimensio
 def test_given_microbatch_events_when_inspecting_versioned_catalog_then_v1_remains_unchanged(
     test_case: CatalogEventPresenceCase,
 ) -> None:
-    assert (
-        lifecycle_event_catalogued(
+    terminal: bool | None = None
+    with suppress(KeyError):
+        terminal = lifecycle_event_terminal(
             schema_version=test_case.schema_version, event_type=test_case.event_type
         )
-        is test_case.expected_present
-    )
+    assert (terminal is not None) is test_case.expected_present
 
 
 @pytest.mark.parametrize(

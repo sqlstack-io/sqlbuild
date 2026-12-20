@@ -16,9 +16,6 @@ pub const SENSOR_CONTEXT_PARAMETER: &str = "ctx";
 
 pub const AUTHORING_MODULE: &str = "dagnet.orchestration_declarations.models.authoring";
 
-/// Frames of these modules construct declarations on the author's behalf.
-pub const CONSTRUCTING_MODULES: [&str; 2] = [AUTHORING_MODULE, "dataclasses"];
-
 /// The authoring classes publication imports calendar and sensor modules for.
 pub const CALENDAR_CLASS: &str = "Calendar";
 

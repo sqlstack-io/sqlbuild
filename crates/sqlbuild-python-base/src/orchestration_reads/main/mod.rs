@@ -10,7 +10,6 @@ pub mod orchestration_code_hash;
 pub mod provider_class_settings;
 pub mod provider_secret_values;
 pub mod provider_state;
-pub mod register_orchestration_declarations;
 pub mod run_controls;
 pub mod run_resources;
 pub mod secret_variables;
