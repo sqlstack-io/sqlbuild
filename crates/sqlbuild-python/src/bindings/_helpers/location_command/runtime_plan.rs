@@ -1,6 +1,6 @@
 //! A location's plan previews, run in its runtime from its last publication over its synced state.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,6 +24,7 @@ use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
 };
+use crate::bindings::_helpers::location_command::snapshot::compiled_upstream;
 use crate::bindings::_helpers::location_command::types::{HeldProject, PlannedProject};
 use crate::bindings::_helpers::plan_command::plan::PlanProject;
 use crate::bindings::_helpers::plan_command::plan::location_plan;
@@ -43,6 +44,7 @@ use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked
 use sqlbuild_python_planner::planner_phases::main::timing::plan_stop_requested::plan_stop_requested;
 use sqlbuild_python_planner::planner_phases::models::{PlanStepListener, PlanStopMarker};
 use sqlbuild_python_project::group_plan::main::within_group_plan::within_group_plan;
+use sqlbuild_python_project::job_settings::main::frozen_selectors::frozen_excludes;
 use sqlbuild_python_project::job_settings::main::pinned_plan::pinned_plan;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 
@@ -183,10 +185,10 @@ fn runtime_plan<'py>(
     })
 }
 
-/// The parsed arguments of a plan's command line, with its frozen node names selected.
+/// The parsed arguments of a plan's command line, with its frozen node names selected and `exclude` left out.
 fn parsed_args<'py>(
     py: Python<'py>,
-    (argv, select): (&[String], &[String]),
+    (argv, select, exclude): (&[String], &[String], &[String]),
 ) -> PyResult<Bound<'py, PyAny>> {
     let argv: Vec<Bound<'_, PyString>> = argv.iter().map(|part| PyString::new(py, part)).collect();
     let args = field(&parse_cli_invocation(py, argv, false)?, "args")?;
@@ -195,6 +197,9 @@ fn parsed_args<'py>(
     }
     if !select.is_empty() {
         args.setattr("select", PyList::new(py, select)?)?;
+    }
+    if !exclude.is_empty() {
+        args.setattr("exclude", PyList::new(py, exclude)?)?;
     }
     Ok(args)
 }
@@ -205,7 +210,7 @@ fn previewed(
     (argv, select): (&[String], &[String]),
     previews: RunCommand,
 ) -> PyResult<(i32, Option<String>)> {
-    let args = parsed_args(py, (argv, select))?;
+    let args = parsed_args(py, (argv, select, &[]))?;
     let Dispatch::Run(route, None) = command_dispatch(&command_facts(&args)?) else {
         return Err(PyException::new_err("the plan command line is invalid"));
     };
@@ -216,6 +221,40 @@ fn previewed(
         janitor_plan_document(py, &request)?
     };
     Ok((0, Some(document.to_string())))
+}
+
+/// Each node's direct upstream keys in the project a generation's plans use, computed once per generation and forgotten when the runtime publishes.
+static PLAN_UPSTREAM: Mutex<Option<(i64, Arc<BTreeMap<String, Vec<String>>>)>> = Mutex::new(None);
+
+/// Forget the upstream keys plans computed, as the project they came from is replaced.
+pub(super) fn forget_plan_upstream() {
+    *PLAN_UPSTREAM.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+/// The excludes a worker's build of the request's frozen `selection` takes, from its project's upstream keys; none without a project or a generation to plan.
+fn plan_excludes(held: Option<&HeldProject<'_>>, request: &Value) -> PyResult<Vec<String>> {
+    let (Some((discovered, compiled)), Some(generation)) = (held, request["generation"].as_i64())
+    else {
+        return Ok(Vec::new());
+    };
+    let selection: BTreeSet<String> = match request.get("selection") {
+        Some(selection) => serde_json::from_value(selection.clone())
+            .map_err(|error| PyValueError::new_err(error.to_string()))?,
+        None => return Ok(Vec::new()),
+    };
+    let mut cached = PLAN_UPSTREAM.lock().unwrap_or_else(PoisonError::into_inner);
+    let upstream = match cached
+        .as_ref()
+        .filter(|(planned, _)| *planned == generation)
+    {
+        Some((_, upstream)) => Arc::clone(upstream),
+        None => {
+            let upstream = Arc::new(compiled_upstream(compiled, discovered)?);
+            *cached = Some((generation, Arc::clone(&upstream)));
+            upstream
+        }
+    };
+    Ok(frozen_excludes(&selection, &BTreeSet::new(), &upstream))
 }
 
 /// `sqb plan` of a build from the request's synced state; a group member's plan counts the request's `upstream` nodes as built.
@@ -233,8 +272,9 @@ fn build_plan<'py>(
         None => BTreeSet::new(),
     };
     argv.extend(pinned.flags.clone());
+    let exclude: Vec<String> = plan_excludes(held, request)?;
     let planned = || -> PyResult<(i32, Option<String>)> {
-        let args = parsed_args(py, (&argv, select))?;
+        let args = parsed_args(py, (&argv, select, &exclude))?;
         let project = match held {
             Some((discovered, compiled)) => PlanProject::Held {
                 discovered,
@@ -257,6 +297,7 @@ fn runtime_group_plan<'py>(
     let shared = [
         "copy",
         "version",
+        "generation",
         "consumption",
         "project_dir",
         "target",

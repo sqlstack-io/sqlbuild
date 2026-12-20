@@ -21,7 +21,7 @@ use crate::bindings::_helpers::location_command::command::location_arguments;
 use crate::bindings::_helpers::location_command::command::publish_location;
 use crate::bindings::_helpers::location_command::constants::DUCKDB_LOCK_CONFLICT;
 use crate::bindings::_helpers::location_command::constants::PLAN_REQUEST;
-use crate::bindings::_helpers::location_command::runtime_plan::plan_reply;
+use crate::bindings::_helpers::location_command::runtime_plan::{forget_plan_upstream, plan_reply};
 use crate::bindings::_helpers::location_command::runtime_resume::runtime_resume;
 use crate::bindings::_helpers::location_command::types::{HeldProject, PlannedProject};
 use crate::bindings::_helpers::native_host::orchestration_sensors::{SensorCall, evaluate_sensor};
@@ -85,6 +85,7 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     options.set_item("generation", generation)?;
                     let arguments = location_arguments(py, Some(options.clone()))?;
                     held = None;
+                    forget_plan_upstream();
                     discover_for_publication(&arguments, publication)?;
                     let mut error_text: Option<String> = None;
                     let (published, rules) =
