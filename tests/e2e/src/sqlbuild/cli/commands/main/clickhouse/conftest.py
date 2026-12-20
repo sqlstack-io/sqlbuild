@@ -10,6 +10,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     CLICKHOUSE_IMAGE,
     build_unique_schema_name,
     cleanup_clickhouse_schema,
+    create_clickhouse_schema,
     execute_clickhouse_sql,
 )
 
@@ -67,3 +68,13 @@ def janitor_schema(clickhouse_e2e_config: dict[str, object]) -> Iterator[str]:
     schema: str = build_unique_schema_name(prefix="janitor_usage")
     yield schema
     cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)
+
+
+@pytest.fixture
+def sink_database(clickhouse_e2e_config: dict[str, object]) -> Iterator[str]:
+    """A ClickHouse database for the sink to load into, dropped afterwards."""
+
+    database: str = build_unique_schema_name(prefix="sink")
+    create_clickhouse_schema(config=clickhouse_e2e_config, schema_name=database)
+    yield database
+    cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=database)

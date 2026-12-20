@@ -8,6 +8,7 @@ use crate::planner_identity::constants::{
     MISSING_MESSAGE_ITEM_LIMIT, MODEL_RESOURCE, SEED_RESOURCE,
 };
 use crate::planner_identity::models::{GraphKey, MissingUpstream, MissingUpstreamFixes};
+use dagnet_selector_syntax::selector::constants::SINK_RESOURCE;
 
 /// Missing lineage upstreams with how to fix them and, when only an audit or hook read requires one, that read's origin.
 pub fn missing_upstream_message(
@@ -17,7 +18,15 @@ pub fn missing_upstream_message(
 ) -> String {
     let mut lineage_missing: Vec<(&str, &str)> = Vec::new();
     let mut read_names: Vec<&str> = Vec::new();
+    let mut sink_reads: Vec<&str> = Vec::new();
     for entry in missing {
+        if entry
+            .required_by
+            .iter()
+            .all(|key| key.kind == SINK_RESOURCE)
+        {
+            sink_reads.push(entry.key.name.as_str());
+        }
         let origins: Vec<&str> = entry
             .required_by
             .iter()
@@ -41,23 +50,27 @@ pub fn missing_upstream_message(
     if lineage_missing.is_empty() {
         return format!("cannot build selected scope: {}", reads.unwrap_or_default());
     }
-    let mut text: String = lineage_text(&lineage_missing, fixes);
+    let mut text: String = lineage_text(&lineage_missing, &sink_reads, fixes);
     if let Some(reads) = reads {
         text.push_str(&format!("\n\n  Also, {reads}"));
     }
     text
 }
 
-/// Missing lineage upstreams per target looked in (deferred for models and seeds when deferring), then the fixes.
-fn lineage_text(missing: &[(&str, &str)], fixes: &MissingUpstreamFixes) -> String {
+/// Missing lineage upstreams per target looked in (deferred for models and seeds when deferring, except those only `sink_reads` names, which sinks read on their own target), then the fixes.
+fn lineage_text(
+    missing: &[(&str, &str)],
+    sink_reads: &[&str],
+    fixes: &MissingUpstreamFixes,
+) -> String {
     let names: Vec<&str> = missing.iter().map(|(name, _)| *name).collect();
     let one: bool = names.len() == 1;
     let groups: Vec<Vec<String>> = match fixes.deferred_to.as_ref() {
         Some(deferred_to) => {
-            let (deferred, active): (Vec<_>, Vec<_>) = missing
-                .iter()
-                .copied()
-                .partition(|(_, kind)| [MODEL_RESOURCE, SEED_RESOURCE].contains(kind));
+            let (deferred, active): (Vec<_>, Vec<_>) =
+                missing.iter().copied().partition(|(name, kind)| {
+                    [MODEL_RESOURCE, SEED_RESOURCE].contains(kind) && !sink_reads.contains(name)
+                });
             [
                 (deferred, Some(deferred_to)),
                 (active, fixes.target.as_ref()),

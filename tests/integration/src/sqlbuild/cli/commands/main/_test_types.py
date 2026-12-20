@@ -2053,6 +2053,8 @@ class SinkBuildTestCase:
     argv: tuple[str, ...]
     expected_exit_code: int
     expected_patterns: tuple[str, ...]
+    # The project folder the sink delivers under; `blocked` is a file, which fails the delivery.
+    root: str = "delivered"
 
 
 @dataclass(frozen=True)
@@ -2073,6 +2075,27 @@ class SinkIntegrationTestCase:
     models: dict[str, str]
     argv: tuple[str, ...]
     expected_resource_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SinkReloadTestCase:
+    """One build of a model with a sink, and whether SQLLoad is asked to reload its destination."""
+
+    description: str
+    models: dict[str, str]
+    argv: tuple[str, ...]
+    expected_reloads: tuple[bool, ...]
+
+
+@dataclass(frozen=True)
+class SinkHistoryTestCase:
+    """One build delivering a sink: its node result row and the rows its destination holds."""
+
+    description: str
+    models: dict[str, str]
+    argv: tuple[str, ...]
+    expected_results: list[tuple[str, str, str]]
+    expected_rows: list[tuple[int]]
 
 
 @dataclass(frozen=True)

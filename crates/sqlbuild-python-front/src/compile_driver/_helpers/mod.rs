@@ -5,4 +5,5 @@ pub(crate) mod loaders;
 pub(crate) mod loads;
 pub(crate) mod local_tests;
 pub(crate) mod model_sinks;
+pub(crate) mod sink_deliveries;
 pub(crate) mod source_connections;

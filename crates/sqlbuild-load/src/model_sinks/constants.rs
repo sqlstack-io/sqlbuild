@@ -21,4 +21,4 @@ pub(crate) const SESSION_KIND: &str = "session";
 /// A source's connection.
 pub(crate) const CONNECTION: &str = "connection";
 /// The name the model's warehouse session is attached by, which the model's source reads through.
-pub(crate) const MODEL_SESSION: &str = "sqlbuild_model_warehouse";
+pub const MODEL_SESSION: &str = "sqlbuild_model_warehouse";

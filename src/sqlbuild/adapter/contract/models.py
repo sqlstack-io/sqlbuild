@@ -555,12 +555,13 @@ class RunStatementsCancellation:
 
 @dataclass(frozen=True)
 class LoadDestination:
-    """A table a load writes, and the privileges its write strategy needs on it."""
+    """A table a load writes, what its write strategy needs on it, and whether it is reloaded."""
 
     database: str | None
     schema: str
     table: str
     needs: frozenset[LoadPrivilege]
+    reload: bool = False
 
 
 @dataclass(frozen=True)

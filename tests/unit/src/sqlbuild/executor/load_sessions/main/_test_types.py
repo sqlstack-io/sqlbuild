@@ -61,6 +61,15 @@ class InPlaceLoadTestCase:
 
 
 @dataclass(frozen=True)
+class DatabricksSinkSessionTestCase:
+    description: str
+    # The Databricks connection's settings.
+    connection_config: dict[str, object]
+    # Text the plan of the sink, reading the model through the session, shows.
+    expected_plan: str
+
+
+@dataclass(frozen=True)
 class DatabricksVolumeTestCase:
     description: str
     # The Databricks connection's settings.

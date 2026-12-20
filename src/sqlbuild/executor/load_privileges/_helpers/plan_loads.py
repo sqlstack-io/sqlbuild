@@ -34,19 +34,23 @@ def planned_destinations(
     for loader in plan.source_load_entries:
         source: SourceEntry | None = plan.source_map.get(loader.name)
         if source is not None and source.write_strategy is not None:
-            destinations[loader.name] = _destinations(sources=(source,), database=None)
+            destinations[loader.name] = _destinations(
+                sources=(source,), database=None, reload=loader.is_reload
+            )
     for load in plan.load_entries:
         sources: tuple[SourceEntry, ...] = (
             tuple(source for source in plan.source_map.values() if source.load == load.name)
             if load.every_table
             else tuple(plan.source_map[name] for name in load.sources)
         )
-        destinations[load.name] = _destinations(sources=sources, database=database)
+        destinations[load.name] = _destinations(
+            sources=sources, database=database, reload=load.is_reload
+        )
     return destinations
 
 
 def _destinations(
-    *, sources: tuple[SourceEntry, ...], database: str | None
+    *, sources: tuple[SourceEntry, ...], database: str | None, reload: bool
 ) -> tuple[LoadDestination, ...]:
     return tuple(
         LoadDestination(
@@ -54,6 +58,7 @@ def _destinations(
             schema=source.schema,
             table=source.table or source.name,
             needs=WRITE_NEEDS[source.write_strategy],
+            reload=reload,
         )
         for source in sources
         if source.schema is not None

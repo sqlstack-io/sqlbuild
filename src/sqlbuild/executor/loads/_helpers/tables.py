@@ -1,11 +1,13 @@
-"""The tables a load is asked for, and the message when its plan leaves some out."""
+"""The tables a load is asked for, SQLLoad's report of each, and why a plan leaves some out."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 from sqlbuild._native import LoadPlanEntry, SourceEntry
 from sqlbuild.executor.loads.constants import PLAN_ERRORS_HEADING
+from sqlbuild.executor.loads.models import LoadedTable
 
 
 def missing_message(*, load: str, missing: list[str], planned: list[str]) -> str:
@@ -40,3 +42,18 @@ def selected_tables(*, entry: LoadPlanEntry, source_map: Mapping[str, SourceEntr
 
 def _source_tables(*, names: tuple[str, ...], source_map: Mapping[str, SourceEntry]) -> list[str]:
     return [source_map[name].table or name for name in names]
+
+
+def loaded_tables(*, report: dict[str, Any]) -> tuple[LoadedTable, ...]:
+    """Each table of SQLLoad's run `report`: its rows, or why it failed."""
+    return tuple(
+        LoadedTable(
+            table=table["table"],
+            rows=table["rows"],
+            error=table["error"],
+            changes=tuple(table["changes"]),
+            retryable=table["retryable"],
+            warnings=tuple(table["warnings"]),
+        )
+        for table in report["tables"]
+    )

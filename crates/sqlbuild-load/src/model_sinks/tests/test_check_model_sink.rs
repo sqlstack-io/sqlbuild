@@ -153,5 +153,15 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             "{}: {outcome:?}",
             test_case.description
         );
+        assert!(
+            outcome.as_ref().ok().is_none_or(|destinations| {
+                destinations
+                    .iter()
+                    .map(|destination| destination.place.to_string())
+                    .eq(["default.orders_summary".to_owned()])
+            }),
+            "{}: {outcome:?}",
+            test_case.description
+        );
     }
 }

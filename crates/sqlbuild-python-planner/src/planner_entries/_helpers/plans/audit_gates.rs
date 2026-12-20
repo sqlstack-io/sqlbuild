@@ -1,4 +1,4 @@
-//! The planned models an end-of-build audit holds back until it passes.
+//! The planned models and model sinks an end-of-build audit holds back until it passes.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
@@ -11,9 +11,11 @@ use sqlbuild_python_project::planner_scope::models::ScopeData;
 use sqlbuild_python_project::planner_strategy::constants::END_ATTACHMENT;
 
 const MODEL_RESOURCE: &str = "model";
+/// A model sink, held back by an audit that reads its model, since it delivers that table.
+const SINK_RESOURCE: &str = "sink";
 const ERROR_SEVERITY: &str = "error";
 
-/// Each error-severity end-of-build audit that runs and whose failure counts, by name, with the planned models built from every relation it reads, in execution order; one gating none is left out.
+/// Each error-severity end-of-build audit that runs and whose failure counts, by name, with the planned models built from every relation it reads and the sinks delivering one it reads, in execution order; one gating none is left out.
 pub(crate) fn audit_gates<'py>(
     audit_entries: &Bound<'py, PyAny>,
     (execution_order, scope): (&[Bound<'py, PyAny>], &ScopeData),
@@ -49,15 +51,29 @@ pub(crate) fn audit_gates<'py>(
     }
     let mut models: Vec<(String, &Bound<'py, PyAny>)> = Vec::new();
     for key in execution_order {
-        if native_field(key, "resource_type")?.str()?.to_str()? == MODEL_RESOURCE {
+        if [MODEL_RESOURCE, SINK_RESOURCE]
+            .contains(&native_field(key, "resource_type")?.str()?.to_str()?)
+        {
             models.push((graph_id(key)?, key));
         }
     }
     let mut built_from: HashMap<String, HashSet<String>> = HashMap::new();
     for (name, reads) in gating {
         let mut common: Option<HashSet<String>> = None;
+        let mut delivering: Vec<String> = Vec::new();
         for read in reads.try_iter()? {
             let read: String = graph_id(&read?)?;
+            delivering.extend(
+                readers
+                    .get(&read)
+                    .into_iter()
+                    .flatten()
+                    .filter(|id| {
+                        id.split_once(':')
+                            .is_some_and(|(kind, _)| kind == SINK_RESOURCE)
+                    })
+                    .cloned(),
+            );
             let built: &HashSet<String> = built_from
                 .entry(read.clone())
                 .or_insert_with(|| descendants(&readers, &read));
@@ -66,7 +82,8 @@ pub(crate) fn audit_gates<'py>(
                 Some(common) => common.intersection(built).cloned().collect(),
             });
         }
-        let common: HashSet<String> = common.unwrap_or_default();
+        let mut common: HashSet<String> = common.unwrap_or_default();
+        common.extend(delivering);
         let gated: Vec<&Bound<'py, PyAny>> = models
             .iter()
             .filter(|(id, _)| common.contains(id))

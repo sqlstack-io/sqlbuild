@@ -7,9 +7,7 @@ A sink delivers a model's table to a destination SQLLoad writes to, such as a Cl
 that serves dashboards. You declare each sink per target in the project file and list the sinks a
 model uses in its `MODEL` header; `sqb compile` checks them.
 
-`sqb plan` shows the sinks a build will deliver, and `sqb build` decides which ones run. Builds
-don't deliver them yet: a sink that would deliver is skipped with `delivery not available yet`.
-Delivery is coming in a later release.
+`sqb plan` shows the sinks a build will deliver, and `sqb build` delivers them through SQLLoad.
 
 ```toml
 # sqlbuild_project.toml
@@ -100,18 +98,33 @@ Sinks (2)
 
 ## Building sinks
 
-`sqb build` runs each selected sink after its model, and lists it with its outcome:
+`sqb build` delivers each selected sink after its model, and lists it with the rows it wrote and
+where it wrote them:
 
 ```text
   1/2  table     orders               OK     0.04s
-  2/2  sink      orders.serving       SKIP   0.00s  delivery not available yet
+  2/2  sink      orders.serving       OK     0.04s  rows=1  to clickhouse_prod.default.orders
 ```
+
+The sink reads the model's table through the build's warehouse connection and SQLLoad writes it
+to the destination with the entry's `write_strategy`. When the model has a full refresh, the sink
+reloads the destination from every row, unless its entry sets `full_refresh false`.
+
+A full refresh reloads a Postgres sink in place: SQLLoad empties and refills the table, so its
+grants, indexes and dependent views stay, and the sink's connection needs `DELETE` on it. Set
+`full_refresh false` on the sink to keep its normal write instead.
 
 A sink runs only when its model builds in the same run, or when you select the sink itself. When
 the model isn't built, the sink is skipped and says why, such as
-`skipped: orders wasn't built (upstream raw_orders failed)`. A sink you select as
-`sink:<model>.<sink>` or `kind:sink` whose model fails in the same run fails with `N014`, so the
-build exits non-zero. `sqb build --json` lists each sink under `assets` with `kind` `sink`.
+`skipped: orders wasn't built (upstream raw_orders failed)`. An end-of-build error audit that reads
+the model holds the sink back until it passes, and skips it when it fails. A sink you name, as
+`sink:<model>.<sink>`, `kind:sink`, through a job or with `failed:<id>`, fails with `N014` instead
+when its model or that audit fails in the same run, so a delivery you asked for never silently
+doesn't happen and the build exits non-zero.
+
+A delivery SQLLoad can't complete fails with `N001` and SQLLoad's error. `sqb build --json` lists
+each sink under `assets` with `kind` `sink`, its `target` and its `rows_loaded`, and run history
+records it as a `sink` node.
 
 When a build writes an integration results file for [Dagster](/docs/integrations/dagster)
 or [Rivers](/docs/integrations/rivers), sink results aren't included, so those tools don't show
@@ -141,7 +154,7 @@ A listed target must exist and must not switch the sink off.
 A [dynamic model](/docs/concepts/models/dynamic) can have a sink only with
 `refresh_on_build true`: the warehouse refreshes it on its own schedule otherwise, and there is no
 build to deliver after. With `refresh_on_build true`, a build refreshes the model and then delivers
-its sinks once delivery is available.
+its sinks.
 
 ## What compile checks
 
@@ -154,6 +167,8 @@ its sinks once delivery is available.
   a model in any other warehouse fails compile.
 - `enabled = false` comes alone.
 - A sink entry's `full_refresh` is `true` or `false`.
+- Two sinks never write one destination on a target. Compile names both models and sinks, the
+  target and the destination; give each sink its own table.
 - A sink entry's `table` is a table name, and the entry doesn't set `name` or `sql`: the sink
   delivers the model's rows to the table `table` names.
 - A dynamic model with a sink sets `refresh_on_build true`.
