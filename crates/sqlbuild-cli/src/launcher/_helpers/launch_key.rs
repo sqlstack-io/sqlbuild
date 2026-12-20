@@ -1,53 +1,14 @@
-//! The launch key: a digest of every process fact the Python CLI's reuse identity is built from.
-
 use std::ffi::OsString;
-use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
+use dagnet_cli::launcher::main::launch_digest::launch_digest;
+use dagnet_cli::launcher::models::LaunchContext;
 use sqlbuild_core::process_environment::main::environment_vars_os::environment_vars_os;
 
 use crate::launcher::constants::{
-    LAUNCH_KEY_DOMAIN, MISSING_FILE_STAMP, PROJECT_DIR_ABBREVIATION_PREFIXES, PROJECT_DIR_OPTIONS,
-    VOLATILE_ENVIRONMENT,
+    LAUNCH_KEY_DOMAIN, PROGRAM_VERSION, PROJECT_DIR_ABBREVIATION_PREFIXES, PROJECT_DIR_OPTIONS,
 };
 use dagnet_cli::replay::constants::{LAUNCH_RECORD_DIRECTORY, LAUNCH_RECORD_SUFFIX};
-
-#[cfg(unix)]
-fn os_bytes(value: &std::ffi::OsStr) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt;
-    value.as_bytes().to_vec()
-}
-
-#[cfg(not(unix))]
-fn os_bytes(value: &std::ffi::OsStr) -> Vec<u8> {
-    value.to_string_lossy().into_owned().into_bytes()
-}
-
-fn update(hasher: &mut blake3::Hasher, field: &[u8]) {
-    let _ = hasher.update(&(field.len() as u64).to_le_bytes());
-    let _ = hasher.update(field);
-}
-
-fn file_stamp(path: &Path) -> Vec<u8> {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return MISSING_FILE_STAMP.to_vec();
-    };
-    let modified: u128 = match metadata
-        .modified()
-        .map(|time| time.duration_since(UNIX_EPOCH))
-    {
-        Ok(Ok(elapsed)) => elapsed.as_nanos(),
-        _ => 0,
-    };
-    format!("{}:{modified}", metadata.len()).into_bytes()
-}
-
-fn is_volatile(name: &std::ffi::OsStr) -> bool {
-    VOLATILE_ENVIRONMENT
-        .iter()
-        .any(|volatile| name == *volatile)
-}
 
 /// The digest of the program, its Python handoff, arguments, directory, environment and terminals.
 pub(crate) fn launch_key(
@@ -56,37 +17,17 @@ pub(crate) fn launch_key(
     arguments: &[OsString],
     cwd: &Path,
 ) -> String {
-    let mut hasher = blake3::Hasher::new();
-    update(&mut hasher, LAUNCH_KEY_DOMAIN.as_bytes());
-    update(&mut hasher, env!("CARGO_PKG_VERSION").as_bytes());
-    for path in [program, python_cli] {
-        update(&mut hasher, &os_bytes(path.as_os_str()));
-        update(&mut hasher, &file_stamp(path));
-    }
-    if let Ok(script) = std::fs::read(python_cli) {
-        update(&mut hasher, &script);
-    }
-    update(&mut hasher, &(arguments.len() as u64).to_le_bytes());
-    for argument in arguments {
-        update(&mut hasher, &os_bytes(argument));
-    }
-    update(&mut hasher, &os_bytes(cwd.as_os_str()));
-    let mut environment: Vec<(OsString, OsString)> = environment_vars_os()
-        .into_iter()
-        .filter(|(name, _)| !is_volatile(name))
-        .collect();
-    environment.sort();
-    for (name, value) in &environment {
-        update(&mut hasher, &os_bytes(name));
-        update(&mut hasher, &os_bytes(value));
-    }
-    let terminals = [
-        std::io::stdin().is_terminal(),
-        std::io::stdout().is_terminal(),
-        std::io::stderr().is_terminal(),
-    ];
-    update(&mut hasher, &terminals.map(u8::from));
-    hasher.finalize().to_hex().to_string()
+    launch_digest(
+        &LaunchContext {
+            domain: LAUNCH_KEY_DOMAIN,
+            version: PROGRAM_VERSION,
+            program,
+            python_cli,
+        },
+        environment_vars_os(),
+        arguments,
+        cwd,
+    )
 }
 
 /// The project directory the arguments name, or `None` when argparse might read them otherwise.

@@ -52,7 +52,6 @@ uuid.workspace = true
 rustix.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-ctrlc.workspace = true
 same-file.workspace = true
 
 [dev-dependencies]

@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+blake3.workspace = true
 dagnet-core.workspace = true
 getrandom.workspace = true
 serde_json = { workspace = true, features = ["arbitrary_precision"] }
@@ -15,6 +16,9 @@ tokio.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ctrlc.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

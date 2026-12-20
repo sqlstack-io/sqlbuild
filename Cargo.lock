@@ -1436,6 +1436,8 @@ dependencies = [
 name = "dagnet-cli"
 version = "0.0.0"
 dependencies = [
+ "blake3",
+ "ctrlc",
  "dagnet-core",
  "getrandom 0.4.3",
  "rustix",
@@ -6743,7 +6745,6 @@ dependencies = [
  "axum",
  "blake3",
  "chrono",
- "ctrlc",
  "dagnet-cli",
  "dagnet-core",
  "dagnet-cursor",
