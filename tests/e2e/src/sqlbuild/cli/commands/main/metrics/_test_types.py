@@ -1,0 +1,26 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class MetricsSchemaTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_view_metrics: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MetricsRelationTestCase:
+    description: str
+    replacement: tuple[str, str]
+    expected_relation: str
+    expected_absent_relation: str
+
+
+@dataclass(frozen=True)
+class MetricsFailureTestCase:
+    description: str
+    model_file: str
+    replacement: tuple[str, str]
+    command: tuple[str, ...]
+    expected_returncode: int
+    expected_stderr_fragment: str

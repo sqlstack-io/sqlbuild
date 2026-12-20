@@ -27,7 +27,7 @@ pub(crate) const SETTING_SNIPPET_INDENT: &str = "            ";
 /// Two quotes around at least one character.
 pub(crate) const MIN_QUOTED_IDENTIFIER_LENGTH: usize = 3;
 /// The warehouse group each CLI command uses; a location's metadata syncs use the cheap `sync` group.
-pub const COMMAND_WAREHOUSE_GROUPS: [(&str, Option<&str>); 33] = [
+pub const COMMAND_WAREHOUSE_GROUPS: [(&str, Option<&str>); 34] = [
     ("audit", Some("build")),
     ("build", Some("build")),
     ("check", Some("build")),
@@ -55,6 +55,7 @@ pub const COMMAND_WAREHOUSE_GROUPS: [(&str, Option<&str>); 33] = [
     ("format", None),
     ("init", None),
     ("lineage", None),
+    ("metrics", None),
     ("mv", None),
     ("playground", None),
     ("rename", None),

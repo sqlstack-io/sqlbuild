@@ -7658,6 +7658,7 @@ class CliEntrypointHandlers(NativeRecord):
     run_rules: Callable[..., int]
     run_scope: ScopeCommandHandler
     run_preview: Callable[..., int] | None
+    run_metrics: Callable[..., int] | None
     run_contract: Callable[..., int] | None
     run_refactor: Callable[..., int] | None
     run_recall: Callable[..., int] | None
@@ -7695,6 +7696,7 @@ class CliEntrypointHandlers(NativeRecord):
         run_rules: Callable[..., int],
         run_scope: ScopeCommandHandler,
         run_preview: Callable[..., int] | None = None,
+        run_metrics: Callable[..., int] | None = None,
         run_contract: Callable[..., int] | None = None,
         run_refactor: Callable[..., int] | None = None,
         run_recall: Callable[..., int] | None = None,
@@ -8423,6 +8425,7 @@ class CliCommand(StrEnum):
     LINEAGE = "lineage"
     QUERY = "query"
     PREVIEW = "preview"
+    METRICS = "metrics"
     COST = "cost"
     CLEAN = "clean"
     JANITOR = "janitor"

@@ -27,6 +27,7 @@ use crate::bindings::_helpers::location_command::command::run_location;
 use crate::bindings::_helpers::plan_command::plan::run_plan_command;
 use crate::bindings::_helpers::plan_command::rules::run_rules_command;
 use crate::bindings::_helpers::query_command::dag::run_dag_command;
+use crate::bindings::_helpers::query_command::metrics::run_metrics_command;
 use crate::bindings::_helpers::query_command::preview::run_preview_command;
 use crate::bindings::_helpers::query_command::query::run_query_command;
 use crate::bindings::_helpers::recall::command::run_recall_command;
@@ -437,6 +438,7 @@ fn run_implementation<'py>(
         "run_playground_command" => run_playground_command(py, &request()?)?,
         "run_query_command" => run_query_command(py, options())?,
         "run_preview_command" => run_preview_command(py, options())?,
+        "run_metrics_command" => run_metrics_command(py, options())?,
         "run_recall_command" => run_recall_command(py, options())?,
         "run_refactor_command" => run_refactor_command(py, &request()?)?,
         "run_review_command" => run_review_command(py, &request()?)?,

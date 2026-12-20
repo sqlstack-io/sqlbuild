@@ -1,4 +1,7 @@
 pub(crate) mod dag;
+pub(crate) mod metrics;
+pub(crate) mod metrics_compile;
+pub(crate) mod metrics_project;
 pub(crate) mod preview;
 pub(crate) mod project;
 pub(crate) mod query;

@@ -2,6 +2,7 @@
 
 use crate::manifest::_helpers::builder::DATETIME_MODULE;
 use crate::manifest::_helpers::builder::python_error;
+use crate::manifest::_helpers::relations::semantic_relations;
 use crate::manifest::_helpers::rows::ProjectRows;
 use crate::manifest::_helpers::rows::plan_input;
 use crate::manifest::_helpers::rows::project_rows;
@@ -41,6 +42,8 @@ pub fn build_manifest<'py>(
         .call1((native_field(project, "hook_functions")?,))?;
     compiler_guard(|| {
         let python_hooks = python_hooks(project, &hook_identities)?;
+        let rows: ProjectRows = project_rows(project)?;
+        let relations: HashMap<String, String> = semantic_relations(&rows);
         let ProjectRows {
             run_id,
             sql_analysis_dialect,
@@ -50,26 +53,7 @@ pub fn build_manifest<'py>(
             macros,
             macro_declarations,
             sql_hooks,
-        } = project_rows(project)?;
-        let mut relations: HashMap<String, String> = HashMap::new();
-        let destinations = models
-            .iter()
-            .map(|model| (&model.name, &model.destination))
-            .chain(seeds.iter().map(|seed| (&seed.name, &seed.destination)));
-        for (name, destination) in destinations {
-            if let Some(relation) = &destination.qualified_name {
-                relations.insert(name.clone(), relation.clone());
-            }
-        }
-        for source in &sources {
-            let parts = [&source.database, &source.schema, &source.table];
-            let relation: Vec<&str> = parts.iter().filter_map(|part| part.as_deref()).collect();
-            if !relation.is_empty() {
-                relations
-                    .entry(source.entry_name.clone())
-                    .or_insert_with(|| relation.join("."));
-            }
-        }
+        } = rows;
         let semantic: Option<String> = semantic_document(discovered, &relations)?;
         let input: ManifestInput = ManifestInput {
             project_name,
