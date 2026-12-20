@@ -68,6 +68,9 @@ tower-http = { workspace = true, features = ["compression-gzip", "decompression-
 uuid = { workspace = true, features = ["default", "rng", "serde", "sha1", "std", "v4", "v5", "v7"] }
 zerocopy = { workspace = true, features = ["derive", "simd", "zerocopy-derive"] }
 zstd-sys = { workspace = true, features = ["default", "legacy", "std", "zdict_builder"] }
+# SQLMetric, in the extension only, parses DuckDB and reads Snowflake's diagnostics.
+sqlbabel-diagnostics = { workspace = true, features = ["snowflake"] }
+sqlbabel-parse = { workspace = true, features = ["duckdb"] }
 arrayvec.workspace = true
 bstr.workspace = true
 either.workspace = true

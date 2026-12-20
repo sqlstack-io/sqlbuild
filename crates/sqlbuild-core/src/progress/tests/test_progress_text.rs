@@ -356,6 +356,11 @@ fn given_parsed_options_when_choosing_output_mode_then_machine_output_is_detecte
             expected_machine_output: true,
         },
         OutputModeTestCase {
+            description: "metrics without --json",
+            facts: facts("metrics", &[]),
+            expected_machine_output: true,
+        },
+        OutputModeTestCase {
             description: "lineage text",
             facts: OutputModeFacts {
                 lineage_format: Some("text".to_owned()),

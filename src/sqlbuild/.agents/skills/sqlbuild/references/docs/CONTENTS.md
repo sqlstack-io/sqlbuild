@@ -187,6 +187,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [sqb janitor](cli/janitor.md) (`cli/janitor`) - Archive and then delete stale warehouse relations.
 - [sqb recall](cli/recall.md) (`cli/recall`) - Query the recorded history of past invocations.
 - [sqb query](cli/query.md) (`cli/query`) - Run ad hoc SQL queries against the project database.
+- [sqb metrics](cli/metrics.md) (`cli/metrics`) - List the project's metrics, compile metric queries to SQL and answer them with SQLMetric.
 - [sqb preview](cli/preview.md) (`cli/preview`) - Run one model's query read-only and show its first rows.
 - [sqb clean](cli/clean.md) (`cli/clean`) - Remove compiled artifacts from the target directory.
 - [sqb dag](cli/dag.md) (`cli/dag`) - Generate the static DAG artifact for Dagster and other integrations.

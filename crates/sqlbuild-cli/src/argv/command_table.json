@@ -6951,6 +6951,563 @@
      }
     },
     {
+     "name": "metrics",
+     "parser": {
+      "prog": "sqb metrics",
+      "groups": [
+       {
+        "title": "positional arguments"
+       },
+       {
+        "title": "options"
+       }
+      ],
+      "mutex_groups": [],
+      "actions": [
+       {
+        "kind": "help",
+        "options": [
+         "-h",
+         "--help"
+        ],
+        "dest": "help",
+        "nargs": 0,
+        "default": {
+         "suppress": true
+        },
+        "help": "show this help message and exit",
+        "group": 1
+       },
+       {
+        "kind": "parsers",
+        "dest": "metrics_command",
+        "nargs": "A...",
+        "required": true,
+        "group": 0,
+        "parsers": [
+         {
+          "name": "schema",
+          "parser": {
+           "prog": "sqb metrics schema",
+           "groups": [
+            {
+             "title": "positional arguments"
+            },
+            {
+             "title": "options"
+            }
+           ],
+           "mutex_groups": [],
+           "actions": [
+            {
+             "kind": "help",
+             "options": [
+              "-h",
+              "--help"
+             ],
+             "dest": "help",
+             "nargs": 0,
+             "default": {
+              "suppress": true
+             },
+             "help": "show this help message and exit",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "dest": "metrics_name",
+             "nargs": "?",
+             "metavar": "name",
+             "help": "a view, metric or semantic model to show in full",
+             "group": 0
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--json"
+             ],
+             "dest": "json",
+             "nargs": 0,
+             "const": true,
+             "default": false,
+             "help": "print JSON for programs",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--target"
+             ],
+             "dest": "target",
+             "help": "the target whose built relations the semantics read (default: the project's default target)",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--vars"
+             ],
+             "dest": "vars",
+             "default": {
+              "dict": {}
+             },
+             "type": "parse_cli_vars",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--project-dir",
+              "--sqb-project-dir"
+             ],
+             "dest": "project_dir",
+             "default": {
+              "suppress": true
+             },
+             "help": "SQLBuild project directory (default: the current directory)",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--no-color"
+             ],
+             "dest": "no_color",
+             "nargs": 0,
+             "const": true,
+             "default": {
+              "suppress": true
+             },
+             "help": "disable colored output",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--debug"
+             ],
+             "dest": "debug",
+             "nargs": 0,
+             "const": true,
+             "default": {
+              "suppress": true
+             },
+             "help": "enable verbose output and mirror internal diagnostics to stderr",
+             "group": 1
+            }
+           ]
+          }
+         },
+         {
+          "name": "compile",
+          "parser": {
+           "prog": "sqb metrics compile",
+           "groups": [
+            {
+             "title": "positional arguments"
+            },
+            {
+             "title": "options"
+            }
+           ],
+           "mutex_groups": [],
+           "actions": [
+            {
+             "kind": "help",
+             "options": [
+              "-h",
+              "--help"
+             ],
+             "dest": "help",
+             "nargs": 0,
+             "default": {
+              "suppress": true
+             },
+             "help": "show this help message and exit",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--sql"
+             ],
+             "dest": "metrics_sql",
+             "help": "semantic SQL over a view, such as \"SELECT order__channel, revenue FROM sales GROUP BY 1\", instead of the other query flags",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--view"
+             ],
+             "dest": "metrics_view",
+             "help": "the semantic view to ask; its default filters apply",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--metrics"
+             ],
+             "dest": "metrics_list",
+             "default": [],
+             "help": "the metrics, comma-separated, such as revenue,order_count",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--group-by"
+             ],
+             "dest": "metrics_group_by",
+             "default": [],
+             "help": "the dimensions to group by, comma-separated, such as metric_time__month",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--where"
+             ],
+             "dest": "metrics_where",
+             "default": [],
+             "help": "a filter every metric applies, such as \"customer__is_employee = false\"; repeat for more",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--start-time"
+             ],
+             "dest": "metrics_start_time",
+             "help": "the first moment of metric time to read, such as 2025-01-01",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--end-time"
+             ],
+             "dest": "metrics_end_time",
+             "help": "the last moment of metric time to read, inclusive",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--context"
+             ],
+             "dest": "metrics_context",
+             "default": [],
+             "metavar": "KEY=VALUE",
+             "help": "a caller context value that @@CTX:key reads in a view's rls rules and default filters; repeat for more",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--dialect"
+             ],
+             "dest": "metrics_dialect",
+             "default": "duckdb",
+             "choices": [
+              "duckdb",
+              "bigquery",
+              "databricks"
+             ],
+             "help": "the SQL dialect to write (default: duckdb)",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--export"
+             ],
+             "dest": "metrics_export",
+             "nargs": 0,
+             "const": true,
+             "default": false,
+             "help": "print the statements that materialize --view's export",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--json"
+             ],
+             "dest": "json",
+             "nargs": 0,
+             "const": true,
+             "default": false,
+             "help": "print JSON for programs",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--target"
+             ],
+             "dest": "target",
+             "help": "the target whose built relations the semantics read (default: the project's default target)",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--vars"
+             ],
+             "dest": "vars",
+             "default": {
+              "dict": {}
+             },
+             "type": "parse_cli_vars",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--project-dir",
+              "--sqb-project-dir"
+             ],
+             "dest": "project_dir",
+             "default": {
+              "suppress": true
+             },
+             "help": "SQLBuild project directory (default: the current directory)",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--no-color"
+             ],
+             "dest": "no_color",
+             "nargs": 0,
+             "const": true,
+             "default": {
+              "suppress": true
+             },
+             "help": "disable colored output",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--debug"
+             ],
+             "dest": "debug",
+             "nargs": 0,
+             "const": true,
+             "default": {
+              "suppress": true
+             },
+             "help": "enable verbose output and mirror internal diagnostics to stderr",
+             "group": 1
+            }
+           ]
+          }
+         },
+         {
+          "name": "query",
+          "parser": {
+           "prog": "sqb metrics query",
+           "groups": [
+            {
+             "title": "positional arguments"
+            },
+            {
+             "title": "options"
+            }
+           ],
+           "mutex_groups": [],
+           "actions": [
+            {
+             "kind": "help",
+             "options": [
+              "-h",
+              "--help"
+             ],
+             "dest": "help",
+             "nargs": 0,
+             "default": {
+              "suppress": true
+             },
+             "help": "show this help message and exit",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--sql"
+             ],
+             "dest": "metrics_sql",
+             "help": "semantic SQL over a view, such as \"SELECT order__channel, revenue FROM sales GROUP BY 1\", instead of the other query flags",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--view"
+             ],
+             "dest": "metrics_view",
+             "help": "the semantic view to ask; its default filters apply",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--metrics"
+             ],
+             "dest": "metrics_list",
+             "default": [],
+             "help": "the metrics, comma-separated, such as revenue,order_count",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--group-by"
+             ],
+             "dest": "metrics_group_by",
+             "default": [],
+             "help": "the dimensions to group by, comma-separated, such as metric_time__month",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--where"
+             ],
+             "dest": "metrics_where",
+             "default": [],
+             "help": "a filter every metric applies, such as \"customer__is_employee = false\"; repeat for more",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--start-time"
+             ],
+             "dest": "metrics_start_time",
+             "help": "the first moment of metric time to read, such as 2025-01-01",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--end-time"
+             ],
+             "dest": "metrics_end_time",
+             "help": "the last moment of metric time to read, inclusive",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--context"
+             ],
+             "dest": "metrics_context",
+             "default": [],
+             "metavar": "KEY=VALUE",
+             "help": "a caller context value that @@CTX:key reads in a view's rls rules and default filters; repeat for more",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--format"
+             ],
+             "dest": "metrics_format",
+             "default": "table",
+             "choices": [
+              "table",
+              "json",
+              "csv",
+              "parquet"
+             ],
+             "help": "how the result is printed; parquet writes --output (default: table)",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--output"
+             ],
+             "dest": "metrics_output",
+             "help": "a file to write the result to instead of stdout; --format parquet needs one",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--target"
+             ],
+             "dest": "target",
+             "help": "the target whose built relations the semantics read (default: the project's default target)",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--vars"
+             ],
+             "dest": "vars",
+             "default": {
+              "dict": {}
+             },
+             "type": "parse_cli_vars",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [
+              "--project-dir",
+              "--sqb-project-dir"
+             ],
+             "dest": "project_dir",
+             "default": {
+              "suppress": true
+             },
+             "help": "SQLBuild project directory (default: the current directory)",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--no-color"
+             ],
+             "dest": "no_color",
+             "nargs": 0,
+             "const": true,
+             "default": {
+              "suppress": true
+             },
+             "help": "disable colored output",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
+              "--debug"
+             ],
+             "dest": "debug",
+             "nargs": 0,
+             "const": true,
+             "default": {
+              "suppress": true
+             },
+             "help": "enable verbose output and mirror internal diagnostics to stderr",
+             "group": 1
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
      "name": "lineage",
      "parser": {
       "prog": "sqb lineage",
