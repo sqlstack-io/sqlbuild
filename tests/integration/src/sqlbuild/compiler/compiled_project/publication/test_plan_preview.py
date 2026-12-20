@@ -27,6 +27,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     PlanWakeTestCase,
     PythonFanOutPlanTestCase,
     RecordedMovePreviewTestCase,
+    SinkPlanPreviewTestCase,
     SyncedFreshnessTestCase,
     UnknownSourceAccessTestCase,
 )
@@ -222,6 +223,22 @@ _CANT_RUN: list[dict[str, object]] = [
 ]
 
 
+_SINK_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n[connections.local]\ndatabase = "warehouse.db"\n'
+        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+        'user = "loader"\n[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n'
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table,\n"
+        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+        "SELECT 23 AS amount\n"
+    ),
+}
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -331,6 +348,37 @@ def test_given_a_synced_location_when_a_plan_is_requested_then_it_plans_from_the
         _ = live_models.pop(name)
     assert preview_models == live_models
     assert preview == live
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkPlanPreviewTestCase(
+            description="a model and its sink plan the sink's delivery from the model",
+            selection=["model:orders", "sink:orders.serving"],
+            expected_sinks=[("orders.serving", "deliver")],
+        ),
+        SinkPlanPreviewTestCase(
+            description="a sink without its model plans its delivery from the existing table",
+            selection=["sink:orders.serving"],
+            expected_sinks=[("orders.serving", "existing_table")],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_selection_with_a_model_sink_when_a_location_plans_it_then_the_plan_holds_the_sink(
+    test_case: SinkPlanPreviewTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=_SINK_PROJECT_FILES)
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stdout + built.stderr
+
+    _, preview = plan_from_copy(tmp_path, project, test_case.selection, {})
+
+    assert [(sink["name"], sink["action"]) for sink in preview.get("sinks", [])] == (
+        test_case.expected_sinks
+    ), preview
 
 
 @pytest.mark.parametrize(

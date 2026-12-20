@@ -298,6 +298,10 @@ pub(crate) const CHANGED_SETTING: &str = "changed";
 pub(crate) const LOAD_KIND: &str = "load";
 /// An audit's node kind; a plan selects a frozen audit back with `audit:<name>`.
 pub(crate) const AUDIT_KIND: &str = "audit";
+/// A model sink's node kind, keyed `sink:<model>.<sink>`; a plan selects a sink without its model back by its key.
+pub(crate) const SINK_KIND: &str = "sink";
+/// A model's node kind; a model's name has no `.`, so a sink key's model is its name before the first one.
+pub(crate) const MODEL_KIND: &str = "model";
 
 /// What a second signal during worker shutdown prints before it kills the workers.
 pub(crate) const FORCED_WORKER_STOP: &str =

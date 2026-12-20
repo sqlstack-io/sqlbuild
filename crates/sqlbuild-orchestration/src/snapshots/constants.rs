@@ -128,8 +128,9 @@ pub(crate) const BODY_TABLES: [(&str, &str); 3] = [
 ];
 /// Node kinds a build writes when they are selected.
 pub(crate) const WRITER_NODE_KINDS: [&str; 4] = ["model", "seed", "udf", "table_fn"];
-/// Graph kinds in the order the CLI builds its project graph: models, sources, seeds, functions, then loads.
-pub(crate) const GRAPH_KINDS: [&str; 6] = ["model", "source", "seed", "udf", "table_fn", "load"];
+/// Graph kinds in the order the CLI builds its project graph: models, sources, seeds, functions, loads, then model sinks.
+pub(crate) const GRAPH_KINDS: [&str; 7] =
+    ["model", "source", "seed", "udf", "table_fn", "load", "sink"];
 /// Node kinds every build of a node that calls one plans, as the planner adds them to each selection it resolves.
 pub(crate) const FUNCTION_NODE_KINDS: [&str; 2] = ["udf", "table_fn"];
 pub(crate) const MODEL_NODE_KIND: &str = "model";
