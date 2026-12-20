@@ -27,7 +27,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
-	import Toast from '$lib/components/toast.svelte';
+	import Toast from '@sqlstack/ui-kit/toast.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';

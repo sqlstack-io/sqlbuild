@@ -2,21 +2,17 @@
 	import { setInUiExplanation } from '@sqlstack/dagnet-ui/triggers';
 	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
 	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
-	import Toast from '$lib/components/toast.svelte';
-	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import TriggerRail from '@sqlstack/dagnet-ui/trigger-rail.svelte';
+	import Toast from '@sqlstack/ui-kit/toast.svelte';
+	import TriggerDetail from '@sqlstack/dagnet-ui/trigger-detail.svelte';
 	import { to } from '$lib/paths';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { TriggerState } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 	import SensorPanel from './sensor-panel.svelte';
-	import TickLog from '@sqlstack/dagnet-ui/tick-log.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 
 	let { id }: { id: string } = $props();
@@ -117,36 +113,14 @@
 	{/if}
 
 	{#if t}
-		{#if full?.calendar?.low}
-			<div class="warning"><TriangleAlertIcon size={14} /> {full.calendar.storedUntil ? `The calendar only has dates until ${formatStamp(full.calendar.storedUntil)}` : 'The calendar has no dates left'}; the location works out more at its next refresh</div>
-		{/if}
-		<div class="split flex min-h-0 flex-1">
-			<PageBody padding="18px 24px">
-				{#if !full}
-					{#if !res.error}
-						<section>
-							<h3>{isSchedule ? 'Times due' : 'Recent ticks'}</h3>
-							<Loading />
-						</section>
-					{/if}
-				{:else if isSchedule}
-					<section>
-						<h3 title="Each time it was due (a tick) and what happened">Times due · {full.ticks.length}</h3>
-						<TickLog {to} ticks={full.ticks} />
-					</section>
-				{:else}
-					<SensorPanel trigger={full} onchange={res.refresh} />
-				{/if}
-				{#if full?.declaration}
-					<section>
-						<h3>Code</h3>
-						<CodePreview file="{full.declaration.sourceFile}:{full.declaration.line}" code={full.declaration.code} language="text" maxLines={20} />
-					</section>
-				{/if}
-			</PageBody>
-
-			<TriggerRail trigger={t} {full} now={app.now} {to} kindHelp={triggerKindHelp[t.kind]} kindLabel={triggerKindLabel[t.kind]} />
-		</div>
+		<TriggerDetail trigger={t} {full} loading={!full && !res.error} now={app.now} {to} kindHelp={triggerKindHelp[t.kind]} kindLabel={triggerKindLabel[t.kind]}>
+			{#snippet sensor(trigger)}
+				<SensorPanel {trigger} onchange={res.refresh} />
+			{/snippet}
+			{#snippet code(declaration)}
+				<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code} language="text" maxLines={20} />
+			{/snippet}
+		</TriggerDetail>
 	{:else if res.data === undefined && !res.error}
 		<div class="msg"><Loading /></div>
 	{/if}
@@ -186,31 +160,6 @@
 	.err {
 		color: var(--sb-error);
 	}
-	.warning {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 8px 24px;
-		border-bottom: 1px solid color-mix(in srgb, var(--sb-warning) 40%, transparent);
-		background: color-mix(in srgb, var(--sb-warning) 7%, transparent);
-		color: var(--sb-warning);
-		font-size: 12.5px;
-	}
-	section {
-		margin-bottom: 24px;
-	}
-	h3 {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		margin: 18px 0 8px;
-		color: var(--sb-text-faint);
-		font-size: 12px;
-		font-weight: 500;
-	}
-	section h3 {
-		margin-top: 0;
-	}
 	code {
 		font-family: var(--font-mono);
 		font-size: 11.5px;
@@ -218,8 +167,6 @@
 	a {
 		color: var(--primary);
 	}
-	/* Below 1024px the sidebar and the side panel leave the page too little room beside each other: the header
-	   wraps under the back link, and the side panel follows the page in one scroll. */
 	@media (max-width: 1023px) {
 		.head {
 			flex-wrap: wrap;
@@ -228,14 +175,6 @@
 		}
 		.back {
 			flex-basis: 100%;
-		}
-		.split {
-			flex-direction: column;
-			overflow-y: auto;
-		}
-		.split > :global(.page-body) {
-			flex: none;
-			overflow: visible;
 		}
 	}
 </style>
