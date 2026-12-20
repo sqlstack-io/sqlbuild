@@ -5,11 +5,14 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_load::loads::main::run_project_text::run_project_text;
 use sqlbuild_load::loads::models::LoadTarget;
-use sqlbuild_model_config::templates::models::TemplateOptions;
+use sqlbuild_load::source_connections::main::source_connections::source_connections;
+use sqlbuild_load::source_connections::models::TemplatedSetting;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 
-use crate::compile_driver::_helpers::source_connections::{target_connection_roles, toml_value};
+use crate::compile_driver::_helpers::source_connections::{
+    CONNECTION_TEMPLATES, target_connection_roles, template_texts, toml_value,
+};
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration};
 use crate::model_config::main::config::expanded_template_data::expanded_template_data;
 
@@ -19,8 +22,6 @@ pub(crate) const WAREHOUSE_SESSION: &str = "sqlbuild_warehouse";
 const CONNECTION_KEY: &str = "connection";
 /// The warehouse connection key that chooses how SQLLoad's session loads.
 const LOAD_METHOD_KEY: &str = "load_method";
-/// How a template error names the value it was expanding.
-const CONNECTION_LABEL: &str = "load connection";
 
 /// The project text that runs the load into its target, reading only the connection it names and the one its session's `load_method` names, if any.
 pub(crate) fn load_project_text(
@@ -82,7 +83,7 @@ pub(crate) fn stage_connection(
     }
 }
 
-/// The source connection `name` as `target` overrides it, its templates expanded with the project's vars, as SQLLoad's `[connections]`; empty without one.
+/// The source connection `name` as `target` overrides it, its templates expanded with the project's vars, as SQLLoad's `[connections]`; empty without one. A template that reads a missing value, or expands to one SQLLoad refuses, fails naming the setting and the template.
 pub(crate) fn named_connection(
     config: &ProjectConfiguration<'_, '_>,
     effective_vars: &Bound<'_, PyDict>,
@@ -97,22 +98,32 @@ pub(crate) fn named_connection(
     let Some(connection) = roles.sources.into_iter().find(|source| source.name == name) else {
         return Ok(connections);
     };
-    let authored: serde_json::Value = serde_json::to_value(connection.settings)
-        .map_err(|error| PyValueError::new_err(error.to_string()))?;
-    let expanded: Bound<'_, PyAny> = expanded_template_data(
-        &json_value_to_python(py, &authored)?,
-        (effective_vars, &PyDict::new(py)),
-        (
-            TemplateOptions {
-                allow_context: false,
-                preserve_context_tokens: false,
-                preserve_unknown_context: false,
-            },
-            CONNECTION_LABEL,
-        ),
-    )?;
-    if let Some(expanded) = toml_value(&expanded)? {
-        connections.insert(name.to_owned(), expanded);
+    let mut settings = toml::Table::new();
+    let mut templated: Vec<TemplatedSetting> = Vec::new();
+    for (key, value) in connection.settings {
+        let templates: Vec<String> = template_texts(&value);
+        if templates.is_empty() {
+            settings.insert(key, value);
+            continue;
+        }
+        let authored: serde_json::Value = serde_json::to_value(&value)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let expanded: Bound<'_, PyAny> = expanded_template_data(
+            &json_value_to_python(py, &authored)?,
+            (effective_vars, &PyDict::new(py)),
+            (CONNECTION_TEMPLATES, &format!("connections.{name}.{key}")),
+        )?;
+        templated.extend(templates.into_iter().map(|template| TemplatedSetting {
+            connection: name.to_owned(),
+            key: key.clone(),
+            template,
+            resolved: true,
+        }));
+        if let Some(expanded) = toml_value(&expanded)? {
+            settings.insert(key, expanded);
+        }
     }
+    connections.insert(name.to_owned(), toml::Value::Table(settings));
+    source_connections(connections.clone(), &templated).map_err(PyValueError::new_err)?;
     Ok(connections)
 }

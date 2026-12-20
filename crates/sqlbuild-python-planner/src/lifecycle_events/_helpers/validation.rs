@@ -13,6 +13,15 @@ use crate::lifecycle_events::_helpers::payloads::validation_error;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
+const IDENTITY_OPTIONAL_TEXT: [&str; 6] = [
+    "run_id",
+    "resource_id",
+    "resource_attempt_id",
+    "operation_id",
+    "statement_id",
+    "log_stream_id",
+];
+
 const CORRELATION_FIELDS: [&str; 5] = [
     "run_id",
     "resource_id",
@@ -45,8 +54,6 @@ pub(crate) fn frozen_json<'py>(
 }
 
 /// Validate one required non-empty string field.
-#[pyfunction(name = "validate_lifecycle_required_text")]
-#[pyo3(signature = (*, value, field_name))]
 pub(crate) fn required_text_check(value: &Bound<'_, PyAny>, field_name: &str) -> PyResult<()> {
     let valid: bool = value
         .cast::<PyString>()
@@ -61,13 +68,22 @@ pub(crate) fn required_text_check(value: &Bound<'_, PyAny>, field_name: &str) ->
 }
 
 /// Validate one optional non-empty string field.
-#[pyfunction(name = "validate_lifecycle_optional_text")]
-#[pyo3(signature = (*, value, field_name))]
 pub(crate) fn optional_text_check(value: &Bound<'_, PyAny>, field_name: &str) -> PyResult<()> {
     if value.is_none() {
         return Ok(());
     }
     required_text_check(value, field_name)
+}
+
+/// Validate the text fields of one execution identity.
+#[pyfunction(name = "validate_execution_identity")]
+#[pyo3(signature = (*, identity))]
+pub(crate) fn execution_identity_check(identity: &Bound<'_, PyAny>) -> PyResult<()> {
+    required_text_check(&native_field(identity, "invocation_id")?, "invocation_id")?;
+    for field in IDENTITY_OPTIONAL_TEXT {
+        optional_text_check(&native_field(identity, field)?, field)?;
+    }
+    Ok(())
 }
 
 /// Validate a timezone-aware UTC timestamp.

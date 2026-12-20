@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import threading
 from collections import deque
-from queue import Queue
 from typing import Any
 
 import pytest
 
+from dagnet.engine.models import NodeCompletion
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType
-from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
-from sqlbuild.executor.build.models import NodeCompletion
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.observability import (
@@ -21,7 +18,7 @@ from sqlbuild.observability import (
     run_scope,
 )
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import SchedulerIdentityTestCase
-from tests.unit.src.sqlbuild.executor.build.classes.helpers import verdicts_for
+from tests.unit.src.sqlbuild.executor.build.classes.helpers import bare_scheduler, verdicts_for
 
 
 @pytest.mark.parametrize(
@@ -40,31 +37,19 @@ def test_given_regular_primary_work_when_scheduler_submits_then_identity_is_prop
 ) -> None:
     key: CompiledObjectKey = CompiledObjectKey(CompiledResourceType.SOURCE, "orders")
     observed: list[ExecutionIdentity | None] = []
-    scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._ready = deque((key,))
-    scheduler._in_flight = set()
+    scheduler: Any = bare_scheduler()
+    scheduler._engine.ready = deque((key,))
     scheduler._verdicts = verdicts_for({})
-    scheduler._node_jobs = {}
-    scheduler._job_limits = {}
-    scheduler._job_running = {}
-    scheduler._job_lock = threading.Lock()
-    scheduler._write_claims = None
-    scheduler._max_concurrency = 1
-    scheduler._stop = False
-    scheduler._microbatch_coordinator_lock = threading.Lock()
-    scheduler._microbatch_coordinators = set()
-    scheduler._microbatch_subworkers = 0
-    scheduler._completion_queue = Queue()
-    scheduler._python_nodes = None
-    scheduler._is_concurrent_microbatch = lambda _key: False
-    scheduler._pre_dispatch = lambda _key: True
-    scheduler._mark_complete = lambda _key: None
-    scheduler._report_scheduler_state = lambda: None
-    scheduler._handle_completion = lambda **_kwargs: None
+    scheduler._engine.max_concurrency = 1
+    scheduler._engine.coordinating = lambda _key: False
+    scheduler.pre_dispatch = lambda _key: True
+    scheduler._engine.mark_complete = lambda _key: None
+    scheduler._engine.report_state = lambda: None
+    scheduler.complete = lambda **_kwargs: None
 
     def worker(worker_key: CompiledObjectKey) -> None:
         observed.append(current_execution_identity())
-        scheduler._completion_queue.put(
+        scheduler._engine.completion_queue.put(
             NodeCompletion(
                 key=worker_key,
                 result=ModelExecutionResult(
@@ -74,11 +59,11 @@ def test_given_regular_primary_work_when_scheduler_submits_then_identity_is_prop
             )
         )
 
-    scheduler._worker = worker
+    scheduler._engine.worker = worker
 
     with invocation_scope(test_case.expected_invocation_id):
         with run_scope(test_case.expected_run_id):
-            scheduler._run_concurrent()
+            scheduler._engine.run_concurrent()
 
     assert observed[0] is not None
     assert observed[0].invocation_id == test_case.expected_invocation_id
@@ -101,32 +86,19 @@ def test_given_microbatch_primary_work_when_scheduler_submits_then_identity_is_p
 ) -> None:
     key: CompiledObjectKey = CompiledObjectKey(CompiledResourceType.MODEL, "orders")
     observed: list[ExecutionIdentity | None] = []
-    scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._ready = deque((key,))
-    scheduler._in_flight = set()
+    scheduler: Any = bare_scheduler()
+    scheduler._engine.ready = deque((key,))
     scheduler._verdicts = verdicts_for({})
-    scheduler._node_jobs = {}
-    scheduler._job_limits = {}
-    scheduler._job_running = {}
-    scheduler._job_lock = threading.Lock()
-    scheduler._write_claims = None
-    scheduler._max_concurrency = 2
-    scheduler._stop = False
-    scheduler._microbatch_coordinator_lock = threading.Lock()
-    scheduler._microbatch_coordinators = set()
-    scheduler._microbatch_subworkers = 0
-    scheduler._completion_queue = Queue()
-    scheduler._python_nodes = None
-    scheduler._is_concurrent_microbatch = lambda _key: True
-    scheduler._pre_dispatch = lambda _key: True
-    scheduler._mark_complete = lambda _key: None
-    scheduler._report_scheduler_state = lambda: None
-    scheduler._handle_completion = lambda **_kwargs: None
+    scheduler._engine.max_concurrency = 2
+    scheduler._engine.coordinating = lambda _key: True
+    scheduler.pre_dispatch = lambda _key: True
+    scheduler._engine.mark_complete = lambda _key: None
+    scheduler._engine.report_state = lambda: None
+    scheduler.complete = lambda **_kwargs: None
 
-    def worker(*, key: CompiledObjectKey, pool: object) -> None:
-        del pool
+    def worker(key: CompiledObjectKey) -> None:
         observed.append(current_execution_identity())
-        scheduler._completion_queue.put(
+        scheduler._engine.completion_queue.put(
             NodeCompletion(
                 key=key,
                 result=ModelExecutionResult(
@@ -136,11 +108,11 @@ def test_given_microbatch_primary_work_when_scheduler_submits_then_identity_is_p
             )
         )
 
-    scheduler._concurrent_microbatch_worker = worker
+    scheduler._engine._coordinator_worker = worker
 
     with invocation_scope(test_case.expected_invocation_id):
         with run_scope(test_case.expected_run_id):
-            scheduler._run_concurrent()
+            scheduler._engine.run_concurrent()
 
     assert observed[0] is not None
     assert observed[0].invocation_id == test_case.expected_invocation_id

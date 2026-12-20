@@ -1,0 +1,157 @@
+"""CLI e2e coverage: semantic blocks and semantic files are read at compile; mistakes stop it."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
+    SemanticLayerPlanTestCase,
+    SemanticLayerTestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import semantic_layer_project
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
+
+_ORDERS: str = "sql/models/fct_orders.sql"
+_TRADES: str = "sql/models/fct_trades.sql"
+_METRICS: str = "semantic/metrics.toml"
+_VIEW: str = "semantic/views/finance.toml"
+_PROJECT: str = "sqlbuild_project.toml"
+_TRADE_ROLES: str = (
+    "    entities (\n      buyer (column buyer_id),\n      seller (column seller_id),\n    ),\n"
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SemanticLayerTestCase(
+            description="the fixture's dimensions, metrics, snapshot and named roles compile",
+            model_file=_ORDERS,
+            replacement=("", ""),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="two foreign keys to one model without entity names",
+            model_file=_TRADES,
+            replacement=(_TRADE_ROLES, ""),
+            expected_exit_code=1,
+            expected_error=(
+                "error[P001]: sql/models/fct_trades.sql model semantic has 2 foreign keys to "
+                "__ref(\"dim_users\") ('buyer_id', 'seller_id'), so each needs an entity name"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="an aggregation the block does not know",
+            model_file=_ORDERS,
+            replacement=("total_revenue (agg sum,", "total_revenue (agg median,"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[P001]: sql/models/fct_orders.sql model semantic metric 'total_revenue' "
+                "has agg 'median'"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a semantic model defined in a semantic file instead of its header",
+            model_file=_METRICS,
+            replacement=(
+                "[metric.revenue_per_user]",
+                '[semantic_model.fct_orders]\nrelation = "fct_orders"\n\n[metric.revenue_per_user]',
+            ),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/metrics.toml:1:2: [semantic_model.*] cannot be declared "
+                "in a semantic file"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a template in a view's row-level rule",
+            model_file=_VIEW,
+            replacement=("@@CTX:country", "'{{ var('country') }}'"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/views/finance.toml:6:8: semantic files cannot use {{ }} "
+                "or {% %} templates"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a time spine granularity semantic layers do not know",
+            model_file=_PROJECT,
+            replacement=('granularity = "day" }', 'granularity = "fortnight" }'),
+            expected_exit_code=1,
+            expected_error=(
+                "semantic.time_spine.granularity must be one of: second, minute, hour, day, "
+                "week, month, quarter, year"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a separate measures block",
+            model_file=_ORDERS,
+            replacement=("    metrics (\n", "    measures (\n"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[P001]: sql/models/fct_orders.sql model semantic block has unsupported "
+                "key 'measures'"
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_semantic_blocks_when_compiling_then_mistakes_stop_the_compile(
+    test_case: SemanticLayerTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = semantic_layer_project(
+        tmp_path, test_case.model_file, test_case.replacement
+    )
+
+    compiled: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"), project_dir=project_dir
+    )
+
+    output: str = compiled.stdout + compiled.stderr
+    assert compiled.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_error in output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SemanticLayerPlanTestCase(
+            description="dropping a metric's filter changes no model",
+            model_file=_ORDERS,
+            replacement=(
+                "order_count (agg count_distinct, expr order_id, filter \"status = 'paid'\")",
+                "order_count (agg count_distinct, expr order_id)",
+            ),
+            expected_reasons={"fct_orders": "no_change"},
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_built_model_when_only_its_semantic_block_changes_then_the_plan_keeps_it(
+    test_case: SemanticLayerPlanTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = semantic_layer_project(tmp_path, _ORDERS, ("", ""))
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    model: Path = project_dir / test_case.model_file
+    old, new = test_case.replacement
+    model.write_text(model.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+    planned: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan", "--json"), project_dir=project_dir
+    )
+
+    assert planned.returncode == 0, planned.stdout + planned.stderr
+    reasons: dict[str, str] = {
+        str(model["name"]): str(model["reason"]) for model in json.loads(planned.stdout)["models"]
+    }
+    assert {
+        name: reasons[name] for name in test_case.expected_reasons
+    } == test_case.expected_reasons

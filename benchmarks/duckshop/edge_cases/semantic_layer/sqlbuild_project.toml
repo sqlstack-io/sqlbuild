@@ -1,0 +1,14 @@
+name = "semantic_layer"
+adapter = "duckdb"
+extra_paths = ["storage"]
+default_target = "dev"
+
+[connections.local]
+database = "storage/semantic_layer.db"
+
+[targets.dev]
+connection = "local"
+schema = "main"
+
+[semantic]
+time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }

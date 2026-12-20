@@ -3863,7 +3863,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.388.0"
+version = "0.389.0"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
@@ -3952,7 +3952,7 @@ requires-dist = [
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
     { name = "sqlbabel", specifier = "==0.100.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
-    { name = "sqlload-api", specifier = "==0.108.0" },
+    { name = "sqlload-api", specifier = "==0.109.0" },
 ]
 provides-extras = ["dbt", "snowflake", "bigquery", "databricks", "dagster", "postgres", "sqlserver", "clickhouse", "rivers"]
 
@@ -3985,11 +3985,11 @@ source = { directory = "crates/sqlbuild-cli" }
 
 [[package]]
 name = "sqlload-api"
-version = "0.108.0"
+version = "0.109.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/31/d3/0986b5e6b3355ea8ff6790e443d5f06bc24df33d60e831199fce11256f0f/sqlload_api-0.108.0.tar.gz", hash = "sha256:d99e36fa7c00ae8e5e7369b12755dffe056504a80e95825f90ccf9c57bcea129", size = 32032, upload-time = "2026-12-19T05:36:55.85Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f7/aa/7e8f81927435d59fb0df3c31d84390c3dd32f4ed605942de86c899ecf26d/sqlload_api-0.109.0.tar.gz", hash = "sha256:53f00729875fdb83281195c8dbeac61eefc050690687e6c1e539718c03768276", size = 32033, upload-time = "2026-12-19T19:56:18.274Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/cb/8fa048e8e3c59a43db6c086599ce4875f340a2f551e6e00d1b731e08a609/sqlload_api-0.108.0-py3-none-any.whl", hash = "sha256:8a2d3e802c465d8671b94e36ee040b0cdc4869da4622aa1f0c12c5c087e66425", size = 38359, upload-time = "2026-12-19T05:36:54.618Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/fd/73c211d8dde9d7da44283a748192384f110db1f140aa6f1319ac30d3737e/sqlload_api-0.109.0-py3-none-any.whl", hash = "sha256:fc11dae23f28e525fc3e4314655f5f5dd463115ea6ff9f764410c5853b89307b", size = 38358, upload-time = "2026-12-19T19:56:16.98Z" },
 ]
 
 [[package]]

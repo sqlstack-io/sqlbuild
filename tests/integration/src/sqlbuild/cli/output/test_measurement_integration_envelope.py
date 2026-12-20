@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from dagnet.runtime.observability.models import LifecycleEvent
 from sqlbuild._native import (
     IntegrationCheckResult,
     IntegrationResultEnvelope,
@@ -21,16 +22,15 @@ from sqlbuild.compiler.auditing.types import (
 )
 from sqlbuild.compiler.compile.types import AttachedAuditTargetKind
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.integration.src.sqlbuild.cli.output._test_types import (
     AttachmentKindEnvelopeTestCase,
     MeasurementEnvelopeTestCase,
 )
+from tests.unit.src.dagnet.runtime.observability.helpers import lifecycle_event
 from tests.unit.src.sqlbuild.cli.output._helpers.helpers import (
     audit_terminal,
     written_integration_record,
 )
-from tests.unit.src.sqlbuild.runtime.observability.helpers import lifecycle_event
 
 
 @pytest.mark.parametrize(

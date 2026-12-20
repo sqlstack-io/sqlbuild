@@ -9,6 +9,8 @@ from typing import Any
 
 import sqlbabel
 
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from dagnet.runtime.observability.constants import LOCAL_RUN_ON
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import FunctionDefinition, TemporaryFunction
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
@@ -26,8 +28,6 @@ from sqlbuild.executor.local.constants import (
     SQLBABEL_PREFIX,
 )
 from sqlbuild.executor.local.models import ConvertedSql
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.constants import LOCAL_RUN_ON
 
 _INVALIDATED_MARKER: str = "database has been invalidated"
 _FATAL_ERRORS: frozenset[str] = frozenset({"FatalException", "InternalException"})

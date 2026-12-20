@@ -13,7 +13,6 @@ from scripts.compile_performance_ratio.models import CompileComparison
 def comparison_markdown(
     *,
     comparisons: tuple[CompileComparison, ...],
-    runs: int,
     max_ratio: float,
     per_side_projects: bool,
     failures: tuple[str, ...],
@@ -40,7 +39,7 @@ def comparison_markdown(
                 f"### {comparison.kind} {comparison.models} models, "
                 f"{MODE_TITLES[comparison.mode]}: head vs base (same runner)",
                 "",
-                f"Runner CPU: {cpu_model()}; {runs} alternating runs each; "
+                f"Runner CPU: {cpu_model()}; {comparison.runs} alternating runs each; "
                 f"limit {(mode_max_ratios or {}).get(comparison.mode, max_ratio):.2f}x.",
                 "",
                 generation,
