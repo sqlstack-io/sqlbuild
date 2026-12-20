@@ -103,6 +103,7 @@ from sqlbuild.executor.build.classes.node_progress import NodeProgress
 from sqlbuild.executor.build.classes.pass_through import PassThrough
 from sqlbuild.executor.build.classes.scheduler_connection import SchedulerConnection
 from sqlbuild.executor.build.constants import (
+    APPEND_RETRY_PHASES,
     BUILD_FUNCTION_EXCLUDED_CODE,
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
@@ -776,7 +777,7 @@ class BuildScheduler:
             result: ScheduledResult = self._execute_attempt(
                 key=key, connection=connection, attempt=attempt
             )
-            if attempt >= attempts or not self._retryable(result):
+            if attempt >= attempts or not self._retryable(key=key, result=result):
                 return result
             self._report_retry(
                 key=key, result=result, attempt=attempt, of=(attempts, delay_seconds)
@@ -800,16 +801,23 @@ class BuildScheduler:
             return (1, 0)
         return self._runtime.node_retries.get(key, (1, 0))
 
-    def _retryable(self, result: ScheduledResult) -> bool:
-        """Whether failed `result` left its target unchanged while the build keeps running.
+    def _retryable(self, *, key: CompiledObjectKey, result: ScheduledResult) -> bool:
+        """Whether failed `result` left `key`'s target unchanged while the build keeps running.
 
         A failure after the target changed, such as a final audit after an append, is not rerun,
-        as a rerun of the same plan would apply the change twice.
+        as a rerun of the same plan would apply the change twice. Nor is an append that failed
+        while writing, as the warehouse may still have committed its rows.
         """
 
+        planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         return (
             _resource_result_failed(result)
             and getattr(result, "promoted_relation", None) is None
+            and (
+                planned is None
+                or planned.action != PlanAction.INCREMENTAL_APPEND
+                or getattr(result, "failed_phase", None) in APPEND_RETRY_PHASES
+            )
             and not self._stopping()
         )
 

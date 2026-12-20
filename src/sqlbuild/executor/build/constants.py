@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlbuild._native import PlanAction
+from sqlbuild.executor.run.types import ExecutionPhase
 
 INCREMENTAL_ACTIONS: frozenset[PlanAction] = frozenset(
     {
@@ -33,5 +34,15 @@ BUILD_RESULT_UNRECORDED_CODE: str = "N012"
 BUILD_RETENTION_UNRECONCILED_CODE: str = "N013"
 CLAIM_POLL_SECONDS: float = 2.0
 SCHEDULER_FAILURE_REASON: str = "the build scheduler failed while {step}"
+# Failure phases of an append before it writes, after which a job's retry may rerun it.
+APPEND_RETRY_PHASES: frozenset[ExecutionPhase] = frozenset(
+    {
+        ExecutionPhase.PRE_HOOK,
+        ExecutionPhase.STAGING,
+        ExecutionPhase.TYPE_ENFORCEMENT,
+        ExecutionPhase.CONTRACT,
+        ExecutionPhase.AUDIT,
+    }
+)
 # Longest sleep between checks for a stop while a failed node waits for its retry.
 RETRY_WAIT_SLICE_SECONDS: float = 0.25
