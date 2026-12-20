@@ -87,6 +87,7 @@ pub(crate) fn compiled_index<'py>(
         external_sql_reference_resolver: py.None(),
         resolved_connection: PyDict::new(py).into_any().unbind(),
         no_cache: true,
+        rich_column_lineage: false,
     };
     let stage: Bound<'py, PyCFunction> = PyCFunction::new_closure(
         py,

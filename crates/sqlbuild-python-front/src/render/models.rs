@@ -981,6 +981,23 @@ pub struct DeclaredColumnCatalog {
     pub(crate) sources: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
     pub(crate) models: OnceCell<HashMap<String, Option<HeaderColumnTypes>>>,
     pub(crate) schemas: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
+    /// Which models' inferred columns reads may wait for, and those already inferred.
+    pub(crate) inference: std::sync::Mutex<ColumnInference>,
+}
+
+/// A model's inferred `(name, type)` columns, or why the compile could not infer them.
+pub type InferredColumns = Result<Vec<DeclaredColumn>, String>;
+
+/// Whether `ctx.columns(ref=...)` falls back to a model's inferred columns.
+#[derive(Debug, Default)]
+pub enum ColumnInference {
+    /// Only declarations answer: SQL analysis is off, or no compile infers columns.
+    #[default]
+    Off,
+    /// A read of a model not yet inferred stops its render until a later wave infers it.
+    Holding(HashMap<String, InferredColumns>),
+    /// The last wave: a model not inferred by now refuses.
+    Settled(HashMap<String, InferredColumns>),
 }
 
 /// Why `ctx.columns` returns no columns: its message and fix, and whether the name is unknown.
@@ -989,4 +1006,6 @@ pub(crate) struct ColumnsRefusal {
     pub(crate) message: String,
     pub(crate) help: String,
     pub(crate) unknown: bool,
+    /// The model declares no columns, so its inferred columns can answer instead.
+    pub(crate) inferable: bool,
 }

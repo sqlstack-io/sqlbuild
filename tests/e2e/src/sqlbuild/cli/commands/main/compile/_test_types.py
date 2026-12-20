@@ -1672,6 +1672,34 @@ class MacroColumnsRefusalTestCase:
     description: str
     call: str
     expected_lines: tuple[str, ...]
+    files: tuple[tuple[str, str], ...] = ()
+    """Project files written before the compile, as `(relative path, content)`."""
+    args: tuple[str, ...] = ()
+    """Extra `sqb compile` arguments."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsInferenceTestCase:
+    """A ctx.columns read of a model without full declarations, and the columns it returns."""
+
+    description: str
+    files: tuple[tuple[str, str], ...]
+    """Project files written before the compile, as `(relative path, content)`."""
+    call: str
+    expected_probe: str
+    """The compiled select of the model whose macro returns the call's result."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsInferredEditTestCase:
+    """An edit after a stored compile whose macro read a model's inferred columns."""
+
+    description: str
+    relative_path: str
+    replacement: tuple[str, str]
+    expected_stderr_line: str
+    expected_sql: str
+    """Text the reader's compiled SQL contains after the edit."""
 
 
 @dataclass(frozen=True)
