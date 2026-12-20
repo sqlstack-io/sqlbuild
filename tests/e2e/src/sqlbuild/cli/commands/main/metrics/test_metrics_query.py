@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import subprocess
 from pathlib import Path
 
@@ -12,10 +11,13 @@ from tests.e2e.src.sqlbuild.cli.commands.main.metrics._test_types import (
     MetricsParquetTestCase,
     MetricsQueryRefusalTestCase,
     MetricsQueryTestCase,
+    MetricsTargetTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.metrics.helpers import (
     DATABASE_FILE,
+    VARS_DATABASE,
     built_project,
+    database_digest,
     parquet_rows,
     run_metrics,
 )
@@ -69,11 +71,13 @@ def test_given_a_built_project_when_querying_metrics_then_stdout_holds_only_the_
     test_case: MetricsQueryTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = built_project(tmp_path)
+    before: str = database_digest(project_dir)
 
     answered: subprocess.CompletedProcess[str] = run_metrics(project_dir, test_case.command)
 
     assert answered.returncode == 0, answered.stdout + answered.stderr
     assert answered.stdout == test_case.expected_stdout
+    assert database_digest(project_dir) == before
 
 
 @pytest.mark.parametrize(
@@ -121,11 +125,64 @@ def test_given_a_built_project_when_the_output_is_refused_then_the_database_is_u
     test_case: MetricsQueryRefusalTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = built_project(tmp_path)
-    database: Path = project_dir / DATABASE_FILE
-    before: str = hashlib.sha256(database.read_bytes()).hexdigest()
+    before: str = database_digest(project_dir)
 
     refused: subprocess.CompletedProcess[str] = run_metrics(project_dir, test_case.command)
 
     assert refused.returncode == test_case.expected_returncode, refused.stdout + refused.stderr
     assert test_case.expected_stderr_fragment in refused.stderr
-    assert hashlib.sha256(database.read_bytes()).hexdigest() == before
+    assert database_digest(project_dir) == before
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        MetricsTargetTestCase(
+            description="--target reads the relations that target built",
+            build=("build", "--target", "qa"),
+            connection=("", ""),
+            command=(*_COUNTRY_USERS, "--format", "csv", "--target", "qa"),
+            expected_returncode=0,
+            expected_stdout="dim_users__country,user_count\nDE,1\nGB,2\n",
+            expected_stderr_fragment="",
+        ),
+        MetricsTargetTestCase(
+            description="the default target, unbuilt, cannot answer",
+            build=("build", "--target", "qa"),
+            connection=("", ""),
+            command=(*_COUNTRY_USERS, "--format", "csv"),
+            expected_returncode=5,
+            expected_stdout="",
+            expected_stderr_fragment="dim_users",
+        ),
+        MetricsTargetTestCase(
+            description="--vars names the database the query connects to",
+            build=("build", "--vars", '{"db": "other"}'),
+            connection=VARS_DATABASE,
+            command=(*_COUNTRY_USERS, "--format", "csv", "--vars", '{"db": "other"}'),
+            expected_returncode=0,
+            expected_stdout="dim_users__country,user_count\nDE,1\nGB,2\n",
+            expected_stderr_fragment="",
+        ),
+        MetricsTargetTestCase(
+            description="without the --vars it was built with, the query finds no database",
+            build=("build", "--vars", '{"db": "other"}'),
+            connection=VARS_DATABASE,
+            command=(*_COUNTRY_USERS, "--format", "csv"),
+            expected_returncode=5,
+            expected_stdout="",
+            expected_stderr_fragment="semantic_layer.db",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_one_built_target_when_querying_a_target_then_rows_come_from_that_target(
+    test_case: MetricsTargetTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = built_project(tmp_path, test_case.build, test_case.connection)
+
+    answered: subprocess.CompletedProcess[str] = run_metrics(project_dir, test_case.command)
+
+    assert answered.returncode == test_case.expected_returncode, answered.stdout + answered.stderr
+    assert answered.stdout == test_case.expected_stdout
+    assert test_case.expected_stderr_fragment in answered.stderr

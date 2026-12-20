@@ -197,11 +197,14 @@ pub(crate) fn run_metrics_command(
             Some("query") => query(
                 &project,
                 (&loaded, &flags),
-                &Destination {
-                    selected_target,
-                    format: text(&arguments, "format")?.as_deref().unwrap_or("table"),
-                    output: text(&arguments, "output")?.map(PathBuf::from),
-                },
+                (
+                    &Destination {
+                        selected_target,
+                        format: text(&arguments, "format")?.as_deref().unwrap_or("table"),
+                        output: text(&arguments, "output")?.map(PathBuf::from),
+                    },
+                    &arguments.value("cli_vars")?,
+                ),
             )?,
             _ => compile(&loaded, &flags, (arguments.flag("export")?, format)),
         },
