@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::api::models::ChangeNotice;
@@ -13,7 +13,7 @@ use crate::node_states::constants::MAX_PUSHED_NODE_STATES;
 use crate::node_states::models::{
     NodeState, NodeStateCache, NodeStatesWatch, NodeStatusUpdate, TargetCache, TargetView,
 };
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The target's cache entry, created empty on first use.
 pub(crate) fn target_cache(cache: &NodeStateCache, scope: (Uuid, &str)) -> Arc<TargetCache> {

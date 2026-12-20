@@ -21,9 +21,9 @@ use crate::api::models::{
 };
 use crate::authorization::main::people::resolve_proxy_person::resolve_proxy_person;
 use crate::authorization::models::ProxyPerson;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The trusted-proxy sign-in routes, and the proxy settings they check requests against.
 pub(crate) fn router(

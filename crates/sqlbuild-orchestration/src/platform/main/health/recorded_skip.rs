@@ -2,8 +2,8 @@
 
 use crate::platform::_helpers::health::skipped_events::{dismissed_skips, recorded_skips};
 use crate::platform::models::SkippedEvent;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// The skip recorded for stored event `storage_id`, if the scan still reads one, and whether someone dismissed it.
 pub(crate) async fn recorded_skip(

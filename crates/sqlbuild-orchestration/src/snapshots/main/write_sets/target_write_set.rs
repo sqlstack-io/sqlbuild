@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Every node the snapshot writes, so a janitor run waits for the target's builds and they wait for it.
 pub(crate) async fn target_write_set(

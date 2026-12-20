@@ -1477,8 +1477,9 @@ class BuildScheduler:
             built=(self._model_results, self._verdicts, self._engine.stop),
         )
         if result is not None:
-            root: str | None = self._node_skip_root(key)
-            stopped: bool = root is None and self._engine.failure_stopped
+            refused: bool = _resource_result_failed(result)
+            root: str | None = None if refused else self._node_skip_root(key)
+            stopped: bool = not refused and root is None and self._engine.failure_stopped
             self._record_skipped_result(
                 key=key,
                 result=dataclasses.replace(result, skipped_because_of=root, build_stopped=stopped),

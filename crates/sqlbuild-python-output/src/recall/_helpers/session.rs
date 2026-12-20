@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_cli::dispatch::models::CommandFacts;
@@ -18,7 +19,6 @@ use sqlbuild_recall::records::main::bounded_selection::bounded_selection;
 use sqlbuild_recall::records::main::command_mode::command_mode;
 use sqlbuild_recall::records::main::format_timestamp::format_timestamp;
 use sqlbuild_recall::records::main::invocation_origin::invocation_origin;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use sqlbuild_recall::records::models::{InvocationContext, RowEnvelope};
 use sqlbuild_recall::schema::main::create_database_statement::create_database_statement;
 use sqlbuild_recall::schema::main::ddl_script::ddl_script;

@@ -6,10 +6,12 @@ use uuid::Uuid;
 use crate::authorization::_helpers::service_accounts::{
     audit_change, begin_account_change, finish_change,
 };
-use crate::credentials::models::{AuditContext, ServiceAccountAuthority, ServiceAccountSummary};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{Change, ControlStore, Parameter};
+use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
+use crate::changes::models::Change;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Disables or enables `principal_id`; a person needs `user.manage` everywhere. Repeating it changes nothing.
 pub async fn set_service_account_disabled(

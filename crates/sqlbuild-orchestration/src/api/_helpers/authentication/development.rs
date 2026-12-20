@@ -7,7 +7,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 
 pub(crate) async fn authenticate(
     State(principal_id): State<Uuid>,

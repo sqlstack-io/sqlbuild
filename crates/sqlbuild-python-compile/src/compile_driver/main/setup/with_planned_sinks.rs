@@ -15,7 +15,7 @@ pub fn with_planned_sinks<'py>(
     (plan, select): (&Bound<'py, PyAny>, &[String]),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = plan.py();
-    let selected: HashMap<String, bool> = selected_sinks(plan, select)?;
+    let selected: HashMap<String, bool> = selected_sinks(project, plan, select)?;
     if selected.is_empty() {
         return Ok(plan.clone());
     }

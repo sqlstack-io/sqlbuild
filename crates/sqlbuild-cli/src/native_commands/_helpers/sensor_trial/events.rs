@@ -1,8 +1,8 @@
 //! The published sensor and its chosen events, from a server or the local `sqb dev` store.
 
+use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::sensors::main::read_sensor_events::read_sensor_events as read_store_events;
 use sqlbuild_orchestration::sensors::models::SensorTrialEvents;
-use sqlbuild_orchestration::store::main::open_store::open_store;
 use sqlbuild_orchestration::warehouse_metadata::main::location_reads::read_development_location::read_development_location;
 use uuid::Uuid;
 

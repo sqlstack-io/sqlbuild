@@ -7,7 +7,13 @@ use uuid::Uuid;
 use crate::ownership::main::prepare_worker::prepare_worker;
 use crate::ownership::main::start_worker::start_worker;
 use crate::ownership::main::worker_exited::worker_exited;
-use crate::ownership::models::Claim;
+use crate::ownership::models::{Claim, WorkerNames};
+
+const NAMES: WorkerNames = WorkerNames {
+    claim_env: "DEMO_WORKER_CLAIM",
+    job_prefix: "Local\\demo-worker-",
+    lock_directory: ".demo/workers",
+};
 
 pub(super) fn claims(project_dir: &Path) -> [Claim<'_>; 2] {
     let location_id = Uuid::now_v7();
@@ -15,6 +21,7 @@ pub(super) fn claims(project_dir: &Path) -> [Claim<'_>; 2] {
         project_dir,
         location_id,
         claim_id,
+        names: NAMES,
     })
 }
 
@@ -50,10 +57,7 @@ pub(super) fn spawn(
             (command, Some(pending))
         },
     );
-    command.env(
-        crate::ownership::constants::WORKER_CLAIM_ENV,
-        claims[marker].claim_id.to_string(),
-    );
+    command.env(NAMES.claim_env, claims[marker].claim_id.to_string());
     let child = command.spawn().expect("spawn worker");
     pending
         .map(|pending| start_worker(pending, child.id()))

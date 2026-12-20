@@ -1,15 +1,13 @@
 //! The plan entries of a build's selected model sinks: what each will do on the target, and why when it delivers nothing.
 
-use std::collections::{BTreeMap, HashMap};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use dagnet_core::text::main::glob_match::glob_match;
-use dagnet_selector_syntax::selector::constants::NODE_KIND_KIND;
-use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
-use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::IntoPyObjectExt;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyString, PyStringMethods};
+use sqlbuild_analysis::graph::main::selection_named_sinks::selection_named_sinks;
+use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_model_config::model_sinks::models::ModelSinkEntry;
 use sqlbuild_python_base::records::main::construct::new_error_with_fields::new_error_with_fields;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
@@ -22,6 +20,9 @@ use sqlbuild_python_front::compile_driver::models::{ProjectConfiguration, Target
 use sqlbuild_python_front::declared_targets::main::sink_off_reason::sink_off_reason;
 use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
+use sqlbuild_python_project::graph::models::NativeProjectGraph;
+use sqlbuild_python_project::job_settings::main::graph_with_jobs::graph_with_jobs;
+use sqlbuild_python_project::planner_selection::main::graph_with_audits_and_runs::graph_with_audits_and_runs;
 
 use crate::compile_driver::constants::{
     FULL_REFRESH_REASON, POSTGRES_KIND, POSTGRES_SINK_RELOAD_CODE, RELOAD_ACTION, SINK_RESOURCE,
@@ -137,38 +138,32 @@ fn built_models(plan: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Result<bool
     Ok(built)
 }
 
-/// The `<model>.<sink>` names of the sinks the plan selects, each with whether `select` names it as a sink rather than through its model.
+/// The `<model>.<sink>` names of the sinks the plan selects, each with whether `select` names it as a sink, also through a job or a past run, rather than through its model.
 pub(crate) fn selected_sinks(
+    project: &Bound<'_, PyAny>,
     plan: &Bound<'_, PyAny>,
     select: &[String],
 ) -> PyResult<HashMap<String, bool>> {
-    let named: Vec<ParsedSelector> = select
-        .iter()
-        .flat_map(|group| group.split_whitespace())
-        .flat_map(|token| token.split(','))
-        .map(|part| parse_selector(part).map_err(|error| PyValueError::new_err(error.message)))
-        .collect::<PyResult<_>>()?;
+    let native: Bound<'_, NativeProjectGraph> =
+        native_field(project, "lineage_graph")?.cast_into()?;
+    let graph: &ProjectGraph = native.get().graph();
+    let graph: Cow<'_, ProjectGraph> =
+        graph_with_audits_and_runs(project, graph, select)?.unwrap_or(Cow::Borrowed(graph));
+    let graph: Cow<'_, ProjectGraph> = graph_with_jobs(project.py(), &graph, select, &[])?;
+    let named: HashSet<String> = selection_named_sinks(&graph, select)
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
     let mut selected: HashMap<String, bool> = HashMap::new();
     for key in native_field(plan, "selected_keys")?.try_iter()? {
         let key: Bound<'_, PyAny> = key?;
         if native_field(&key, "resource_type")?.str()?.to_cow()? == SINK_RESOURCE {
             let name: String = native_field(&key, "name")?.extract()?;
-            let explicit: bool = named.iter().any(|parsed| names_sink(parsed, &name));
+            let explicit: bool = named.contains(&name);
             selected.insert(name, explicit);
         }
     }
     Ok(selected)
-}
-
-/// Whether `parsed` names sink `name` itself: `sink:<model>.<sink>`, a glob of it, or `kind:sink`.
-fn names_sink(parsed: &ParsedSelector, name: &str) -> bool {
-    match parsed {
-        ParsedSelector::Kind { kind, value, .. } => {
-            (kind == SINK_RESOURCE && glob_match(name, value))
-                || (kind == NODE_KIND_KIND && value == SINK_RESOURCE)
-        }
-        ParsedSelector::Path { .. } => false,
-    }
 }
 
 /// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.

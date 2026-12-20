@@ -15,7 +15,10 @@ use crate::api::tests::test_types::{
     ChangedBuildTestCase, HeldTargetTestCase, NodeStatesTestCase, OlderChangedBuildTestCase,
     PushedStatesTestCase,
 };
-use crate::credentials::tests::role_helpers::role_fixture;
+use crate::authorization::tests::role_helpers::role_fixture;
+use crate::changes::models::{ChangeMessage, ChangeTopic};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};
 use crate::node_states::main::report_changed_build::report_changed_build;
 use crate::node_states::main::start_node_states::start_node_states;
@@ -26,14 +29,11 @@ use crate::platform::models::{LocationHealth, LocationHealthReport, LocationStat
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::{ChangeMessage, ChangeTopic};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_held_node_states_when_people_revalidate_and_builds_land_then_only_changes_are_pushed_and_snapshots_reset()

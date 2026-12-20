@@ -2,7 +2,14 @@
 
 use std::time::Duration;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::schema::helpers::{execute, query_items};
+use crate::control_store::tests::store_helpers::{
+    close_test_store, in_own_process, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
@@ -13,13 +20,8 @@ use crate::snapshots::tests::test_types::{
     CollectedBodyTestCase, LargePublicationTestCase, PublicationTurns, PublicationTurnsTestCase,
     SourceLinksTestCase,
 };
-use crate::store::constants::WRITER_HOLD_BUDGET;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::schema::helpers::{execute, query_items};
-use crate::store::tests::store_helpers::{close_test_store, in_own_process, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::constants::WRITER_HOLD_BUDGET;
 
 #[test]
 fn given_shared_sources_when_legacy_writers_replace_links_then_every_node_reads_its_own_sql() {

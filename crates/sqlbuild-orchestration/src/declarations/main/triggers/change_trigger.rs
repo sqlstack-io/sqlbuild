@@ -1,11 +1,11 @@
 //! Commit an operator fact with its projection and security audit.
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::_helpers::operator_change::change_trigger_in;
 use crate::declarations::models::TriggerChangeRequest;
-use crate::store::errors::ControlError;
-use crate::store::main::write::write;
-use crate::store::models::ControlStore;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::ControlStore;
 
 /// Authorization belongs to the API boundary; `actor` is authenticated, not client input.
 pub async fn change_trigger(

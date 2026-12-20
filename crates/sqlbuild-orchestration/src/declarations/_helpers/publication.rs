@@ -14,10 +14,10 @@ use crate::platform::main::health::record_trigger_problems::record_trigger_probl
 use crate::platform::models::PlatformEvent;
 use crate::sensors::main::publish_sensors::publish_sensors;
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn publish_projections(
     mut transaction: ControlTransaction,

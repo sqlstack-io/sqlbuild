@@ -5,15 +5,18 @@ use std::time::{Duration, Instant};
 use chrono::TimeDelta;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::scheduler::constants::{
     TICK_RETENTION_BATCH, TICK_RETENTION_BATCHES_PER_PASS, TICK_RETENTION_DAYS,
     TICK_RETENTION_INTERVAL_SECONDS,
 };
-use crate::scheduler::main::check_lease::check_lease;
-use crate::scheduler::models::SchedulerLease;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Change, ControlStore, LeaseStep, Parameter, TransactionMode};
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// Run the leader's tick cleanup at most once per interval; a capped pass runs again next cycle.
 pub(crate) async fn prune_ticks_when_due(

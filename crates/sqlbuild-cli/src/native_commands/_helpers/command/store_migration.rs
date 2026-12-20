@@ -1,8 +1,8 @@
 //! `sqb server migrate`: plan and apply the control store's numbered migrations.
 
-use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::main::migrate_store::migrate_store;
-use sqlbuild_orchestration::store::main::open_store::open_store;
+use dagnet_store::store::errors::ControlError;
+use sqlbuild_orchestration::control_store::main::open_store::open_store;
+use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
 use sqlbuild_orchestration::store_migrations::main::plan_store_migration::plan_store_migration;
 use sqlbuild_orchestration::store_migrations::models::StoreMigrationPlan;
 

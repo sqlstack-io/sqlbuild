@@ -6,8 +6,8 @@ use uuid::Uuid;
 use crate::platform::_helpers::plans::plan_errors::finish_plans_with_error;
 use crate::platform::constants::PLAN_REPLACED_CODE;
 use crate::platform::models::StoredLocationWork;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Finish each plan with the replaced error naming the newer plan's `command` and `job`, so a location that has not taken it never does and a late result from one that has is refused.
 pub(crate) async fn replace_plans(

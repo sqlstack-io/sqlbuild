@@ -7,7 +7,7 @@ use crate::run_output::constants::{
     MARKED_LINES, MAX_BATCH_SEGMENTS, MAX_BATCH_TEXT_BYTES, RUN_OUTPUT_NODE,
 };
 use crate::run_output::models::{OutputBatch, PreparedChunk, PreparedSegment};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Refuse a batch past its limits, a segment that is empty or ends mid-line, and a node key that is not `<kind>:<name>`.
 pub(crate) fn checked(batch: &OutputBatch) -> Result<(), ControlError> {

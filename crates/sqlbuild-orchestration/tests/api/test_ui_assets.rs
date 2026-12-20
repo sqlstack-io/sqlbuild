@@ -7,7 +7,7 @@ use crate::api::_helpers::resources::ui_assets::serve_ui;
 use crate::api::models::UiAsset;
 use crate::api::tests::helpers::raw_get;
 use crate::api::tests::test_types::{UiAssetTestCase, UiPathTestCase};
-use crate::store::tests::store_helpers::run;
+use crate::control_store::tests::store_helpers::run;
 use crate::tls::main::client_builder::client_builder;
 
 #[test]

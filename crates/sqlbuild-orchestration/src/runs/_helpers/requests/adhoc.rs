@@ -10,8 +10,7 @@ use crate::adhoc_groups::main::named_jobs_run::named_jobs_run;
 use crate::adhoc_groups::models::FrozenGroup;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};
 use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
@@ -36,9 +35,11 @@ use crate::runs::types::{CommandPlanner, FrozenCommand, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::snapshots::models::CachedPublication;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
 #[derive(Debug)]

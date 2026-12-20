@@ -2,7 +2,6 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::platform::models::PlatformEvent;
@@ -15,20 +14,23 @@ use crate::runs::models::{
     JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunCommand, RunKind,
     RunOutcome, RunReasonCode, RunRequest,
 };
-use crate::scheduler::models::SchedulerLease;
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationFact, SensorEvaluationRequest, SensorFunctionOutcome,
     SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlEvent, ControlStore, Parameter, TransactionMode};
+use crate::store_recall::models::ControlEvent;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 use crate::runs::tests::helpers::snapshot as base_snapshot;
 use crate::runs::tests::helpers::{json_column, rows};
+use crate::store_recall::main::append_control_events::append_control_events;
 
 /// Ticks a drain runs: more than any test has events, so each is delivered and the cursor reaches the end.
 pub(crate) const DRAIN_TICKS: usize = 160;
@@ -110,8 +112,7 @@ pub(crate) async fn append_events(
             }
         })
         .collect();
-    let (transaction, _) = transaction
-        .append_control_events(("platform/test-health", events))
+    let (transaction, _) = append_control_events(transaction, ("platform/test-health", events))
         .await
         .expect("append platform observation");
     commit(transaction).await.expect("commit observations");
@@ -484,7 +485,7 @@ pub(crate) async fn complete_starting_job(
     store: &ControlStore,
     lease: &SchedulerLease,
     evaluation: &SensorEvaluationRequest,
-) -> Result<usize, crate::store::errors::ControlError> {
+) -> Result<usize, dagnet_store::store::errors::ControlError> {
     answer_sensor(store, evaluation, stand_in_outcome(evaluation)).await;
     complete_sensor(store, lease, evaluation).await
 }
@@ -568,7 +569,7 @@ pub(crate) async fn add_old_form_sensor(
     .await
     .expect("read triggers document");
     let mut document: serde_json::Value = serde_json::from_slice(
-        &crate::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
+        &dagnet_store::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
     )
     .expect("triggers document");
     document["health_orders"] = definition.clone();
@@ -714,7 +715,7 @@ pub(crate) async fn watch_kinds(
     .await
     .expect("read triggers document");
     let mut document: serde_json::Value = serde_json::from_slice(
-        &crate::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
+        &dagnet_store::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
     )
     .expect("triggers document");
     for (name, kinds) in watched {
@@ -798,7 +799,7 @@ pub(crate) async fn turn_on(
     store: &ControlStore,
     trigger_id: Uuid,
     resume: Option<SensorResume>,
-) -> Result<bool, crate::store::errors::ControlError> {
+) -> Result<bool, dagnet_store::store::errors::ControlError> {
     let event_id = Uuid::now_v7();
     let context = AuditContext {
         actor: "test-admin".into(),

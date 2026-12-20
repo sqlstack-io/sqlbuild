@@ -44,7 +44,7 @@ fn given_semantic_files_when_reading_then_returns_each_metric_and_view_with_its_
                 metrics: vec![
                     declared(
                         "semantic/finance.toml",
-                        "revenue_last_year",
+                        ("revenue_last_year", 5, 9),
                         MetricEntry {
                             metric: Some("revenue".to_owned()),
                             time_shift: Some("1 year".to_owned()),
@@ -56,7 +56,7 @@ fn given_semantic_files_when_reading_then_returns_each_metric_and_view_with_its_
                     ),
                     declared(
                         "semantic/finance.toml",
-                        "revenue_per_order",
+                        ("revenue_per_order", 1, 9),
                         MetricEntry {
                             expr: Some("revenue / order_count".to_owned()),
                             label: Some("Revenue per order".to_owned()),
@@ -65,7 +65,7 @@ fn given_semantic_files_when_reading_then_returns_each_metric_and_view_with_its_
                     ),
                     declared(
                         "semantic/finance.toml",
-                        "revenue_share",
+                        ("revenue_share", 10, 9),
                         MetricEntry {
                             metric: Some("revenue".to_owned()),
                             grain: Some(GrainEntry {
@@ -85,7 +85,7 @@ fn given_semantic_files_when_reading_then_returns_each_metric_and_view_with_its_
                 ],
                 views: vec![declared(
                     "semantic/views/sales.toml",
-                    "sales",
+                    ("sales", 1, 16),
                     ViewEntry {
                         metrics: strings(&["revenue", "revenue_per_order"]),
                         dimensions: strings(&["customer__region", "order__ordered_at"]),

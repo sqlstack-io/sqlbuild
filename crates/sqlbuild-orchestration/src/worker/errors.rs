@@ -20,7 +20,7 @@ pub enum WorkerError {
     #[error("worker heartbeat could not start: {0}")]
     Heartbeat(#[from] std::io::Error),
     #[error(transparent)]
-    Verification(#[from] crate::store::errors::ControlError),
+    Verification(#[from] dagnet_store::store::errors::ControlError),
     #[error("run cancellation was requested before execution")]
     Cancelled,
     /// Part of the execution this worker's release can't read, such as an unknown field or variant, named with where it is.

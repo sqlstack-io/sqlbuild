@@ -3,13 +3,15 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
 use crate::platform::_helpers::maintenance::watchdog::store_bytes;
 use crate::platform::models::{InstallationRecord, StorageKind, StoredInstallation};
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query_records::query_records};
-use crate::store::models::TransactionMode;
-use crate::store::models::{ControlStore, ControlTransaction};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
 /// Requires `user.manage` everywhere, as the people list does.
 pub async fn read_installation(

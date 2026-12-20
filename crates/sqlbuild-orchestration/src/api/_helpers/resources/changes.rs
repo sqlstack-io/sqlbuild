@@ -7,8 +7,8 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, header};
 use axum::response::sse::Event;
 use axum::response::{IntoResponse, Response, Sse};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use futures_util::stream;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
@@ -22,19 +22,21 @@ use crate::api::errors::ApiError;
 use crate::api::models::{ChangeFeed, ChangeNotice, ChangeStream, ChangeSubscriber};
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
-use crate::credentials::main::sessions::authenticate_session::authenticate_session;
-use crate::credentials::main::tokens::authenticate_token::authenticate_token;
-use crate::credentials::models::{
-    Action, AuditContext, AuthenticatedPerson, CredentialScope, DefaultRole, SessionAccess,
-    TokenIdentity,
-};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::changes::models::{ChangeMessage, ChangeTopic};
 use crate::health::main::control_outage::control_outage;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
-use crate::store::errors::ControlError;
-use crate::store::main::listen_changes::listen_changes;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ChangeMessage, ChangeTopic, ControlStore, TransactionMode};
+use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
+use dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token;
+use dagnet_auth::credentials::models::{
+    AuditContext, AuthenticatedPerson, CredentialScope, SessionAccess, TokenIdentity,
+};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::listen_changes::listen_changes;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/changes",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
@@ -294,7 +296,7 @@ pub(crate) async fn relay(
                     Duration::from_secs(1u64 << failures.min(5)).min(CHANGE_RELISTEN_LONGEST),
                 )
                 .await;
-                match listen_changes(&pool).await {
+                match listen_changes((&pool, pool.host.prefix)).await {
                     Ok(active) => {
                         let _ = sender.send(ChangeMessage::Resync);
                         active

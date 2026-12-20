@@ -7,9 +7,9 @@ use uuid::Uuid;
 use crate::snapshots::_helpers::published_listing::published_connections;
 use crate::snapshots::constants::CONNECTION_DOCUMENT;
 use crate::snapshots::models::CurrentTarget;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Ordered by location name, then target.
 pub(crate) async fn current_targets(

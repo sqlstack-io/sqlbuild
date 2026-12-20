@@ -11,7 +11,7 @@ use crate::declarations::models::{
 };
 use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 fn document<T: DeserializeOwned>(
     documents: &BTreeMap<String, Value>,
