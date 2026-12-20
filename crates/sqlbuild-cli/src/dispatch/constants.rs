@@ -459,9 +459,10 @@ pub(crate) const PREVIEW_ROUTE: Route = routed(
         implementation_keywords: true,
     },
 );
-const METRICS_ARGUMENTS: [Field; 16] = [
+const METRICS_ARGUMENTS: [Field; 19] = [
     PROJECT_DIR,
     CLI_VARS,
+    SELECTED_TARGET,
     attr("action", "metrics_command"),
     attr("name", "metrics_name"),
     attr("sql", "metrics_sql"),
@@ -474,6 +475,8 @@ const METRICS_ARGUMENTS: [Field; 16] = [
     field("context", Source::TupleOf("metrics_context")),
     attr("dialect", "metrics_dialect"),
     attr("export", "metrics_export"),
+    attr("format", "metrics_format"),
+    attr("output", "metrics_output"),
     JSON_OUTPUT,
     NO_COLOR,
 ];

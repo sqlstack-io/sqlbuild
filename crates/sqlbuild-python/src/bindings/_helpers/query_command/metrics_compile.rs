@@ -7,6 +7,7 @@ use sqlmetric::context::models::ContextValue;
 use sqlmetric::context::types::QueryContext;
 use sqlmetric::diagnostics::models::Diagnostic;
 use sqlmetric::diagnostics::types::Severity;
+use sqlmetric::ir::models::SemanticProject;
 use sqlmetric::planner::models::{DialectSql, MetricQuery, PlannedExport, PlannedQuery};
 use sqlmetric::planner::types::Dialect;
 use sqlmetric::project::models::LoadedProject;
@@ -157,7 +158,7 @@ pub(crate) fn compile_query(
     flags: &QueryFlags,
     format: OutputFormat,
 ) -> Outcome {
-    let (mut stderr, planned) = match planned(loaded, flags) {
+    let (mut stderr, planned) = match planned(loaded, flags, &loaded.project) {
         (stderr, Ok(planned)) => (stderr, planned),
         (stderr, Err(code)) => return Outcome::failed(stderr, code),
     };
@@ -181,6 +182,7 @@ pub(crate) fn compile_query(
 pub(crate) fn planned(
     loaded: &LoadedProject,
     flags: &QueryFlags,
+    project: &SemanticProject,
 ) -> (String, Result<PlannedQuery, i32>) {
     let shaped: bool = flags.view.is_some()
         || !flags.metrics.is_empty()
@@ -211,9 +213,9 @@ pub(crate) fn planned(
         }
     };
     let outcome = match &flags.sql {
-        Some(sql) => sqlmetric::plan_sql(&loaded.project, sql, &context),
+        Some(sql) => sqlmetric::plan_sql(project, sql, &context),
         None => match metric_query(flags, context) {
-            Ok(query) => sqlmetric::plan_query(&loaded.project, &query),
+            Ok(query) => sqlmetric::plan_query(project, &query),
             Err(message) => {
                 stderr.push_str(&message);
                 return (stderr, Err(QUERY_INVALID));

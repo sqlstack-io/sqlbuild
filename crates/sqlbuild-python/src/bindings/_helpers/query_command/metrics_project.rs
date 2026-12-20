@@ -14,30 +14,32 @@ use sqlmetric::project::errors::LoadError;
 use sqlmetric::project::models::LoadedProject;
 use std::path::Path;
 
-/// The semantics of the project at `project_dir`, compiled with `cli_vars` and read by SQLMetric; nothing is written to `target/`.
+/// The project at `project_dir` with its adapter, and its semantics compiled for `selected_target` with `cli_vars` and read by SQLMetric; nothing is written to `target/`.
 pub(crate) fn loaded_project<'py>(
     py: Python<'py>,
     project_dir: Bound<'py, PyAny>,
-    cli_vars: Bound<'py, PyAny>,
-) -> PyResult<Result<LoadedProject, LoadError>> {
-    let ProjectAdapter {
-        project_dir,
-        discovered,
-        adapter,
-    } = project_adapter(py, Some(project_dir), ProjectInputs::Discovered)?;
-    let resolver: Bound<'py, PyAny> =
-        resolve_external_sql_reference_resolver(project_dir, discovered.clone())?;
+    (cli_vars, selected_target): (Bound<'py, PyAny>, Option<String>),
+) -> PyResult<(ProjectAdapter<'py>, Result<LoadedProject, LoadError>)> {
+    let project: ProjectAdapter<'py> =
+        project_adapter(py, Some(project_dir), ProjectInputs::Discovered)?;
+    let resolver: Bound<'py, PyAny> = resolve_external_sql_reference_resolver(
+        project.project_dir.clone(),
+        project.discovered.clone(),
+    )?;
     let graph: Bound<'py, PyAny> = build_project_graph(
         py,
         CompiledProjectRequest {
+            selected_target,
             cli_vars: cli_vars.unbind(),
             external_sql_reference_resolver: resolver.unbind(),
-            ..CompiledProjectRequest::of(&discovered, &adapter)?
+            ..CompiledProjectRequest::of(&project.discovered, &project.adapter)?
         },
     )?;
-    let text: Option<String> = semantic_text(&native_field(&graph, "project")?, &discovered)?;
-    Ok(sqlmetric::read_sqlbuild(
+    let text: Option<String> =
+        semantic_text(&native_field(&graph, "project")?, &project.discovered)?;
+    let loaded = sqlmetric::read_sqlbuild(
         text.as_deref().unwrap_or(EMPTY_SEMANTICS),
         Path::new(SEMANTIC_PATH),
-    ))
+    );
+    Ok((project, loaded))
 }

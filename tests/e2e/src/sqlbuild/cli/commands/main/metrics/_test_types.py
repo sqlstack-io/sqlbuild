@@ -24,3 +24,25 @@ class MetricsFailureTestCase:
     command: tuple[str, ...]
     expected_returncode: int
     expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
+class MetricsQueryTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_stdout: str
+
+
+@dataclass(frozen=True)
+class MetricsParquetTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_rows: list[tuple[object, ...]]
+
+
+@dataclass(frozen=True)
+class MetricsQueryRefusalTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_returncode: int
+    expected_stderr_fragment: str
