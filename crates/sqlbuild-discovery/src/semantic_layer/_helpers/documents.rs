@@ -36,13 +36,14 @@ fn kind_name(kind: EntityKind) -> &'static str {
     }
 }
 
-/// One entity as a semantic file writes it; `references` only when its name is not its target's.
-fn entity(entity: &SemanticEntity) -> Value {
+/// One entity as a semantic file writes it; `references` only when its name is not its target's and the target is one of `semantic_models`.
+fn entity(entity: &SemanticEntity, semantic_models: &[&str]) -> Value {
     let expr: Value = match entity.columns.as_slice() {
         [column] => json!(column),
         columns => json!(columns),
     };
-    let target: Option<String> = target_model(entity).filter(|target| *target != entity.name);
+    let target: Option<String> = target_model(entity)
+        .filter(|target| *target != entity.name && semantic_models.contains(&target.as_str()));
     Value::Object(object(vec![
         ("type", Some(json!(kind_name(entity.kind)))),
         ("expr", Some(expr)),
@@ -67,7 +68,7 @@ fn metric(metric: &SemanticMetric) -> Value {
     Value::Object(object(entries))
 }
 
-/// The dimensions of `semantics`, then each time column it reads that it does not list: its default time dimension and validity columns.
+/// The dimensions of `semantics`, with each time column it reads, its default time dimension and validity columns, typed as time whether it lists them or not.
 fn dimensions(
     semantics: &SemanticModel,
     validity: Option<&(String, String)>,
@@ -93,21 +94,28 @@ fn dimensions(
         .into_iter()
         .chain(validity_columns)
     {
-        listed
+        let entry: &mut Value = listed
             .entry(column.clone())
-            .or_insert_with(|| json!({ "type": "time", "granularity": granularity }));
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Value::Object(fields) = entry {
+            fields.insert("type".to_owned(), json!("time"));
+            fields.insert("granularity".to_owned(), json!(granularity));
+        }
     }
     listed
 }
 
-/// The header's declared column types, with a snapshot's validity columns when it declares any.
+/// The header's declared column types, with a snapshot's validity columns; empty unless every declared column has a type, since readers take it as the whole list.
 fn columns(model: &LayerModel, validity: Option<&(String, String)>) -> Map<String, Value> {
-    let mut declared: Map<String, Value> = model
+    let typed: Option<Map<String, Value>> = model
         .semantics
         .columns
         .iter()
-        .filter_map(|(name, column_type)| Some((name.clone(), json!(column_type.as_ref()?))))
+        .map(|(name, column_type)| Some((name.clone(), json!(column_type.as_ref()?))))
         .collect();
+    let Some(mut declared) = typed else {
+        return Map::new();
+    };
     let declares_columns: bool = !declared.is_empty();
     let validity_columns = validity.into_iter().flat_map(|(start, end)| [start, end]);
     for column in validity_columns.filter(|_| declares_columns) {
@@ -118,8 +126,12 @@ fn columns(model: &LayerModel, validity: Option<&(String, String)>) -> Map<Strin
     declared
 }
 
-/// The document of a model whose header declares semantics, its relation being `relation`.
-pub(crate) fn model_document(model: &LayerModel, relation: &str) -> Value {
+/// The document of a model whose header declares semantics, its relation being `relation`, among the project's `semantic_models`.
+pub(crate) fn model_document(
+    model: &LayerModel,
+    relation: &str,
+    semantic_models: &[&str],
+) -> Value {
     let semantics: &SemanticModel = &model.semantics.model;
     let validity: Option<&(String, String)> = semantics
         .entities
@@ -128,7 +140,7 @@ pub(crate) fn model_document(model: &LayerModel, relation: &str) -> Value {
     let entities: Map<String, Value> = semantics
         .entities
         .iter()
-        .map(|declared| (declared.name.clone(), entity(declared)))
+        .map(|declared| (declared.name.clone(), entity(declared, semantic_models)))
         .collect();
     let metrics: Map<String, Value> = semantics
         .metrics
@@ -158,13 +170,12 @@ pub(crate) fn model_document(model: &LayerModel, relation: &str) -> Value {
     json!({ "path": model.path, "semantic_model": { model.name.clone(): entry } })
 }
 
-/// The document of the semantic file at `path`, its tables as written; `None` when its TOML does not parse, which discovery already refused.
-pub(crate) fn file_document(path: &str, text: &str) -> Option<Value> {
-    let Ok(Value::Object(tables)) = toml::from_str::<Value>(text) else {
-        return None;
-    };
+/// The document of the semantic file at `path`, its tables as written, or why its TOML does not read as JSON.
+pub(crate) fn file_document(path: &str, text: &str) -> Result<Value, String> {
+    let tables: Map<String, Value> =
+        toml::from_str(text).map_err(|error| format!("{path}: {error}"))?;
     let mut object: Map<String, Value> = Map::new();
     object.insert("path".to_owned(), json!(path));
     object.extend(tables);
-    Some(Value::Object(object))
+    Ok(Value::Object(object))
 }

@@ -22,6 +22,7 @@ pub fn semantic_files(
     for path in semantic_paths(tree)? {
         let (text, file, names) = read_file(tree, &path)?;
         collect((&mut files, &mut first_seen), (&path, &text), (file, names))?;
+        files.texts.push((path, text));
     }
     Ok(files)
 }

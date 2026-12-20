@@ -1662,6 +1662,7 @@ class SemanticJsonTestCase:
     expected_paths: list[str]
     expected_time_spine: dict[str, str] | None
     expected_trade_entities: dict[str, dict[str, str]]
+    expected_user_model: dict[str, object]
 
 
 @dataclass(frozen=True)

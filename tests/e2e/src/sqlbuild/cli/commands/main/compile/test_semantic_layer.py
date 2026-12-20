@@ -46,6 +46,11 @@ _DOCUMENT_PATHS: list[str] = [
     "semantic/metrics.toml",
     "semantic/views/finance.toml",
 ]
+_USER_MODEL: dict[str, object] = {
+    "columns": {"user_id": "INTEGER", "country": "VARCHAR", "signed_up_at": "TIMESTAMP"},
+    "dimensions": {"country": {}, "signed_up_at": {"type": "time", "granularity": "day"}},
+}
+_SPINE: dict[str, str] = {"relation": "main.dim_dates", "column": "date_day", "granularity": "day"}
 _TRADE_ENTITIES: dict[str, dict[str, str]] = {
     "fct_trades": {"type": "primary", "expr": "trade_id"},
     "buyer": {"type": "foreign", "expr": "buyer_id", "references": "dim_users"},
@@ -344,12 +349,60 @@ def test_given_a_built_model_when_only_its_semantic_block_changes_then_the_plan_
             model_file=_ORDERS,
             replacement=("", ""),
             expected_paths=_DOCUMENT_PATHS,
+            expected_time_spine=_SPINE,
+            expected_trade_entities=_TRADE_ENTITIES,
+            expected_user_model=_USER_MODEL,
+        ),
+        SemanticJsonTestCase(
+            description="a listed default time dimension is a time dimension; untyped columns omit columns",
+            model_file=_USERS,
+            replacement=(
+                "    country (type VARCHAR),\n    signed_up_at (type TIMESTAMP),\n  ),\n"
+                "  semantic (\n    default_time_dimension signed_up_at (granularity day),\n"
+                "    dimensions [country],",
+                '    country (description "Where the user lives."),\n'
+                "    signed_up_at (type TIMESTAMP),\n  ),\n"
+                "  semantic (\n    default_time_dimension signed_up_at (granularity day),\n"
+                "    dimensions [country, signed_up_at],",
+            ),
+            expected_paths=_DOCUMENT_PATHS,
+            expected_time_spine=_SPINE,
+            expected_trade_entities=_TRADE_ENTITIES,
+            expected_user_model={
+                "columns": None,
+                "dimensions": _USER_MODEL["dimensions"],
+            },
+        ),
+        SemanticJsonTestCase(
+            description="a role key to a model without semantics names no references",
+            model_file=_TRADES,
+            replacement=(
+                'seller_id (type INTEGER, references (to __ref("dim_users"), field "user_id"))',
+                'seller_id (type INTEGER, references (to __seed("raw_users"), field "user_id"))',
+            ),
+            expected_paths=_DOCUMENT_PATHS,
+            expected_time_spine=_SPINE,
+            expected_trade_entities={
+                **_TRADE_ENTITIES,
+                "seller": {"type": "foreign", "expr": "seller_id"},
+            },
+            expected_user_model=_USER_MODEL,
+        ),
+        SemanticJsonTestCase(
+            description="a seed time spine has its built relation",
+            model_file=_PROJECT,
+            replacement=(
+                'model = "dim_dates", column = "date_day"',
+                'model = "raw_users", column = "signed_up_at"',
+            ),
+            expected_paths=_DOCUMENT_PATHS,
             expected_time_spine={
-                "relation": "main.dim_dates",
-                "column": "date_day",
+                "relation": "main.raw_users",
+                "column": "signed_up_at",
                 "granularity": "day",
             },
             expected_trade_entities=_TRADE_ENTITIES,
+            expected_user_model=_USER_MODEL,
         ),
         SemanticJsonTestCase(
             description="a project without a time spine writes none",
@@ -362,6 +415,7 @@ def test_given_a_built_model_when_only_its_semantic_block_changes_then_the_plan_
             expected_paths=_DOCUMENT_PATHS,
             expected_time_spine=None,
             expected_trade_entities=_TRADE_ENTITIES,
+            expected_user_model=_USER_MODEL,
         ),
     ),
     ids=lambda case: case.description,
@@ -386,4 +440,8 @@ def test_given_a_semantic_layer_when_compiling_the_manifest_then_semantic_json_d
     assert document.get("time_spine") == test_case.expected_time_spine
     assert trades["entities"] == test_case.expected_trade_entities
     assert trades["relation"] == "main.fct_trades"
+    users: Any = by_path[_USERS]["semantic_model"]["dim_users"]
+    assert {key: users.get(key) for key in test_case.expected_user_model} == (
+        test_case.expected_user_model
+    )
     assert by_path[_PLANS]["semantic_model"]["dim_customer_plans"]["columns"] == _PLAN_COLUMNS

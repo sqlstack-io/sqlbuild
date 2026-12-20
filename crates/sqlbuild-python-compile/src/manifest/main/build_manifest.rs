@@ -51,15 +51,23 @@ pub fn build_manifest<'py>(
             macro_declarations,
             sql_hooks,
         } = project_rows(project)?;
-        let relations: HashMap<String, String> = models
+        let mut relations: HashMap<String, String> = HashMap::new();
+        let destinations = models
             .iter()
-            .filter_map(|model| {
-                Some((
-                    model.name.clone(),
-                    model.destination.qualified_name.clone()?,
-                ))
-            })
-            .collect();
+            .map(|model| (&model.name, &model.destination))
+            .chain(seeds.iter().map(|seed| (&seed.name, &seed.destination)));
+        for (name, destination) in destinations {
+            if let Some(relation) = &destination.qualified_name {
+                relations.insert(name.clone(), relation.clone());
+            }
+        }
+        for source in &sources {
+            let parts = [&source.database, &source.schema, &source.table];
+            let relation: Vec<&str> = parts.iter().filter_map(|part| part.as_deref()).collect();
+            relations
+                .entry(source.entry_name.clone())
+                .or_insert_with(|| relation.join("."));
+        }
         let semantic: Option<String> = semantic_document(discovered, &relations)?;
         let input: ManifestInput = ManifestInput {
             project_name,

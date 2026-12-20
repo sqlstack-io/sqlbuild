@@ -6,9 +6,13 @@ use crate::semantic_layer::_helpers::documents::{file_document, model_document};
 use crate::semantic_layer::constants::SEMANTIC_JSON_VERSION;
 use crate::semantic_layer::models::SemanticDocumentInput;
 
-/// The `target/semantic.json` text of `input`: model headers in path order, then semantic files.
-#[must_use]
-pub fn semantic_json(input: SemanticDocumentInput<'_>) -> String {
+/// The `target/semantic.json` text of `input`: model headers in path order, then semantic files; or why a semantic file does not read.
+pub fn semantic_json(input: SemanticDocumentInput<'_>) -> Result<String, String> {
+    let names: Vec<&str> = input
+        .models
+        .iter()
+        .map(|model| model.name.as_str())
+        .collect();
     let mut models: Vec<_> = input.models.iter().collect();
     models.sort_by(|left, right| left.path.cmp(&right.path));
     let mut documents: Vec<Value> = models
@@ -18,15 +22,12 @@ pub fn semantic_json(input: SemanticDocumentInput<'_>) -> String {
                 .relations
                 .get(&model.name)
                 .map_or(&model.name, String::as_str);
-            model_document(model, relation)
+            model_document(model, relation, &names)
         })
         .collect();
-    documents.extend(
-        input
-            .files
-            .iter()
-            .filter_map(|(path, text)| file_document(path, text)),
-    );
+    for (path, text) in input.files {
+        documents.push(file_document(path, text)?);
+    }
     let spine: Option<Value> = input.spine.map(|spine| {
         let relation: &str = input
             .relations
@@ -39,5 +40,7 @@ pub fn semantic_json(input: SemanticDocumentInput<'_>) -> String {
         document["time_spine"] = spine;
     }
     document["documents"] = Value::Array(documents);
-    serde_json::to_string_pretty(&document).unwrap_or_default() + "\n"
+    serde_json::to_string_pretty(&document)
+        .map(|text| text + "\n")
+        .map_err(|error| error.to_string())
 }
