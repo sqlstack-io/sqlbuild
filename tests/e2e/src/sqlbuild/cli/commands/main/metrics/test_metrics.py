@@ -143,7 +143,9 @@ def test_given_a_target_schema_when_compiling_a_query_then_the_sql_reads_the_bui
 def test_given_a_bad_request_when_running_metrics_then_it_exits_with_sqlmetrics_code(
     test_case: MetricsFailureTestCase, tmp_path: Path
 ) -> None:
-    project_dir: Path = semantic_layer_project(tmp_path, test_case.model_file, test_case.replacement)
+    project_dir: Path = semantic_layer_project(
+        tmp_path, test_case.model_file, test_case.replacement
+    )
 
     failed: subprocess.CompletedProcess[str] = run_metrics(project_dir, test_case.command)
 

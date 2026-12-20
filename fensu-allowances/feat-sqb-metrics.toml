@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 707
+reason = "The sqb metrics command: compiling the project's semantic layer, planning and running metric queries on the target read-only, and its dispatch."
