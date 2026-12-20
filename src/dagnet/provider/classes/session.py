@@ -48,7 +48,8 @@ class ProviderSession:
         return self._container
 
     def __contains__(self, name: object) -> bool:
-        return isinstance(name, str) and (name in self._providers or name in self._deferred)
+        with self._lifecycle_lock:
+            return isinstance(name, str) and (name in self._providers or name in self._deferred)
 
     def __enter__(self) -> ProviderSession:
         return self
@@ -63,7 +64,8 @@ class ProviderSession:
         return False
 
     def keys(self) -> tuple[str, ...]:
-        return (*self._providers, *self._deferred)
+        with self._lifecycle_lock:
+            return (*self._providers, *self._deferred)
 
     def get(self, name: str) -> Provider:
         with self._lifecycle_lock:
@@ -71,6 +73,7 @@ class ProviderSession:
                 raise ProviderLookupError(f"Provider session is closed; cannot access '{name}'")
             if name in self._deferred:
                 self._providers[name] = self._instantiate(name=name)
+                del self._deferred[name]
             provider: Provider | None = self._providers.get(name)
             if provider is None:
                 available: str = ", ".join(self.keys()) or "none"
@@ -144,7 +147,7 @@ class ProviderSession:
 
         from pydantic import ValidationError
 
-        provider_class: type[Provider] = self._deferred.pop(name)
+        provider_class: type[Provider] = self._deferred[name]
         try:
             return provider_class()
         except ValidationError as error:

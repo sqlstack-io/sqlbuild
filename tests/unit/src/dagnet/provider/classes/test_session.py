@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from functools import partial
 from threading import Barrier, Event, Thread
 from typing import ClassVar
@@ -15,10 +15,12 @@ from dagnet.provider.exceptions import (
     ProviderSetupError,
     ProviderTeardownError,
 )
+from dagnet.provider.main.runtime import invoke_with_providers
 from sqlbuild.providers import Provider
 from tests.unit.src.dagnet.provider.classes._test_types import (
     ProviderContainerLookupTestCase,
     ProviderContainerMissingTestCase,
+    ProviderFirstUseTestCase,
     ProviderSessionErrorTestCase,
     ProviderSessionLeftOpenTestCase,
     ProviderSessionLifecycleTestCase,
@@ -94,6 +96,43 @@ class HeldSetupProvider(Provider):
 
     def teardown(self) -> None:
         self.events.append(f"teardown:{self.label}")
+
+
+class GatedDeferredProvider(Provider):
+    provider_name: ClassVar[str] = "gated_deferred"
+    entered: ClassVar[Event] = Event()
+    release: ClassVar[Event] = Event()
+    constructions: ClassVar[int] = 0
+    setup_calls: ClassVar[int] = 0
+    teardown_calls: ClassVar[int] = 0
+
+    def __init__(self) -> None:
+        self.entered.set()
+        _ = self.release.wait(timeout=10)
+        super().__init__()
+        self.__class__.constructions += 1
+
+    def setup(self, ctx: object) -> None:
+        self.__class__.setup_calls += 1
+
+    def teardown(self) -> None:
+        self.__class__.teardown_calls += 1
+
+
+class GatedFailingDeferredProvider(Provider):
+    provider_name: ClassVar[str] = "gated_failing_deferred"
+    entered: ClassVar[Event] = Event()
+    release: ClassVar[Event] = Event()
+
+    def __init__(self) -> None:
+        self.entered.set()
+        _ = self.release.wait(timeout=10)
+        raise RuntimeError("constructor exploded")
+
+
+class UnsetSettingDeferredProvider(Provider):
+    provider_name: ClassVar[str] = "unset_setting_deferred"
+    sqlbuild_test_never_set_token: str
 
 
 @pytest.mark.parametrize(
@@ -620,3 +659,128 @@ def test_given_a_running_setup_when_left_open_and_closed_then_neither_waits_and_
     assert took < test_case.within_seconds
     assert tuple(HeldSetupProvider.events) == test_case.expected_events
     assert sorted(lookups) == ["archive:closed", "gateway:found"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProviderFirstUseTestCase(
+            description="a caller arriving while a deferred provider is built waits for it",
+            provider_name="demo",
+            expected_keys=("demo",),
+            expected_constructions=1,
+            expected_setup_calls=1,
+            expected_teardown_calls=1,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_deferred_provider_being_built_when_another_caller_injects_it_then_both_share_it(
+    test_case: ProviderFirstUseTestCase,
+) -> None:
+    GatedDeferredProvider.entered = Event()
+    GatedDeferredProvider.release = Event()
+    GatedDeferredProvider.constructions = 0
+    GatedDeferredProvider.setup_calls = 0
+    GatedDeferredProvider.teardown_calls = 0
+    session: ProviderSession = ProviderSession(
+        {}, setup_context="runtime", deferred={test_case.provider_name: GatedDeferredProvider}
+    )
+
+    def use(ctx: object, *, demo: GatedDeferredProvider) -> GatedDeferredProvider:
+        return demo
+
+    call = partial(
+        invoke_with_providers, function=use, context=object(), providers=session.providers
+    )
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        first: Future[object] = executor.submit(call)
+        assert GatedDeferredProvider.entered.wait(timeout=5)
+        second: Future[object] = executor.submit(call)
+        keys: Future[tuple[str, ...]] = executor.submit(session.keys)
+        _ = wait([second, keys], timeout=0.5)
+        GatedDeferredProvider.release.set()
+        provided: tuple[object, object] = (first.result(timeout=5), second.result(timeout=5))
+    session.close()
+
+    assert provided[0] is provided[1]
+    assert keys.result() == test_case.expected_keys
+    assert (
+        GatedDeferredProvider.constructions,
+        GatedDeferredProvider.setup_calls,
+        GatedDeferredProvider.teardown_calls,
+    ) == (
+        test_case.expected_constructions,
+        test_case.expected_setup_calls,
+        test_case.expected_teardown_calls,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProviderSessionErrorTestCase(
+            description="a caller waiting on a failing constructor gets the constructor's error",
+            provider_name="demo",
+            expected_error_fragment="constructor exploded",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_deferred_constructor_failing_when_another_caller_waits_then_both_see_its_error(
+    test_case: ProviderSessionErrorTestCase,
+) -> None:
+    GatedFailingDeferredProvider.entered = Event()
+    GatedFailingDeferredProvider.release = Event()
+    session: ProviderSession = ProviderSession(
+        {}, deferred={test_case.provider_name: GatedFailingDeferredProvider}
+    )
+
+    def use(ctx: object, *, demo: GatedFailingDeferredProvider) -> object:
+        return demo
+
+    call = partial(
+        invoke_with_providers, function=use, context=object(), providers=session.providers
+    )
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first: Future[object] = executor.submit(call)
+        assert GatedFailingDeferredProvider.entered.wait(timeout=5)
+        second: Future[object] = executor.submit(call)
+        _ = wait([second], timeout=0.5)
+        GatedFailingDeferredProvider.release.set()
+        errors: tuple[BaseException | None, ...] = (
+            first.exception(timeout=5),
+            second.exception(timeout=5),
+        )
+
+    assert [(type(error), str(error)) for error in errors] == [
+        (RuntimeError, test_case.expected_error_fragment)
+    ] * 2
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProviderSessionErrorTestCase(
+            description="a deferred provider with unset settings fails the same way every time",
+            provider_name="unset_setting_deferred",
+            expected_error_fragment=(
+                "Provider 'unset_setting_deferred' (UnsetSettingDeferredProvider) has missing "
+                "or invalid settings: sqlbuild_test_never_set_token: Field required"
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_deferred_provider_with_unset_settings_when_used_twice_then_both_report_them(
+    test_case: ProviderSessionErrorTestCase,
+) -> None:
+    session: ProviderSession = ProviderSession(
+        {}, deferred={test_case.provider_name: UnsetSettingDeferredProvider}
+    )
+
+    with pytest.raises(ProviderSetupError, match=re.escape(test_case.expected_error_fragment)):
+        session.providers[test_case.provider_name]
+    with pytest.raises(ProviderSetupError, match=re.escape(test_case.expected_error_fragment)):
+        session.providers[test_case.provider_name]
+    assert test_case.provider_name in session.providers
