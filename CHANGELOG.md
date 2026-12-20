@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.396.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.395.0...v0.396.0) (2026-12-20)
+
+
+### Features
+
+* **sinks:** deliver model sinks through SQLLoad ([#2646](https://github.com/sqlstack-io/sqlbuild/issues/2646)) ([28adb32](https://github.com/sqlstack-io/sqlbuild/commit/28adb32255f93af7aa4a8b7f69613dda3030170d))
+
+
+### Bug Fixes
+
+* put a thread-scoped value back when the scoped call panics ([#2587](https://github.com/sqlstack-io/sqlbuild/issues/2587)) ([e8ca53e](https://github.com/sqlstack-io/sqlbuild/commit/e8ca53e4ba302bf7d29eb83182bdaf21bf29838a))
+
 ## [0.395.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.394.0...v0.395.0) (2026-12-20)
 
 
