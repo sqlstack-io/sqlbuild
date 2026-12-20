@@ -777,7 +777,6 @@ class BuildScheduler:
     def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> ScheduledResult:
         """Run warehouse node `key` as one attempt, with its scopes and node boundary."""
 
-        resource_kind: str = canonical_resource_kind(indexes=self._indexes, plan=self._plan, key=key)
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         with ResourceAttemptLifecycle(
             resource_id=canonical_resource_id(indexes=self._indexes, key=key),

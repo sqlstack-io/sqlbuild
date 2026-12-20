@@ -62,11 +62,7 @@ from sqlbuild.executor.build.constants import (
     DYNAMIC_ACTIONS,
     INCREMENTAL_ACTIONS,
 )
-from sqlbuild.executor.build.models import (
-    BuildIndexes,
-    FunctionExecutionResult,
-    NodeCompletion,
-)
+from sqlbuild.executor.build.models import BuildIndexes, FunctionExecutionResult
 from sqlbuild.executor.build.types import ScheduledPythonNodes, ScheduledResult
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
