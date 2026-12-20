@@ -60,7 +60,7 @@ cpus = 2
 | `overlap` | No | `queue` (default) or `skip`; see [Overlap and retries](#overlap-and-retries) |
 | `pools` | No | Pool slots the job takes, such as `{ warehouse_heavy = 1 }`; see [Pools](../concurrency.md#jobs-sharing-something-else-pools) |
 | `schedule` | No | Cron or calendar schedule; see [Schedules and calendars](schedules-and-calendars.md) |
-| `[retry]` | No | `attempts` (`2`–`11`) and `delay_seconds` (`0`–`86400`) |
+| `[retry]` | No | `attempts` (`2`–`11`) and `delay_seconds` (`0`–`86400`); applies to the job's runs on a server; see [Overlap and retries](#overlap-and-retries) |
 | `[clone]` | No | Turns the job into a clone job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
 | `[janitor]` | No | Turns the job into a janitor job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
 | `[settings]` | No | Build jobs only. Build options (`concurrency`, `vars`, `full_refresh`, `changed`, `run_tests`, `build_functions`, `ignore_audit_failures`, `warehouse`, etc.); cannot set `select` or `exclude` |
@@ -144,7 +144,6 @@ job's nodes:
 | `warehouse` | Name of a warehouse of the build target, such as `"large"`, for the job's nodes; see [A job's own warehouse](../adapters/snowflake.md#a-jobs-own-warehouse) |
 | `query_tag` | Your own text in the tag of every statement the job's SQL nodes send; a model's own `query_tag` wins ([Adding your own text to a build's tags](../observability.md#adding-your-own-text-to-a-builds-tags)) |
 | `concurrency` | Concurrent node cap for that job; the build's overall limit is `max(configured, sum(job limits))` |
-| `[retry]` | Retry policy for the job's nodes |
 
 Every other setting (`vars`, `changed`, `fail_fast`, etc.) is **build-wide**: all named jobs must
 agree on it unless a CLI flag overrides it. For `vars`, they must agree on every variable `--vars`
@@ -212,11 +211,15 @@ A job's own `select` and `exclude` don't make its runs partial.
 | `source_new_data`, `source_stale` | Checked again on the next poll; starts once the job is idle if still true |
 | Polling sensor | Starts once idle if the sensor returns the same `run_key` again |
 
-With `[retry]`, a failed node and the nodes it skipped are retried after `delay_seconds` until they
-succeed or reach `attempts` total runs (counted per node). A retry can start while unrelated nodes
-of the same run are still building once its own upstreams are done; nodes failing while a retry is
-queued join it. Cancelling a run cancels its queued retries, and manually rerunning a node removes
-it from a queued retry.
+With `[retry]`, a failed node of one of the job's runs on a server, and the nodes it skipped, are
+retried after `delay_seconds` until they succeed or reach `attempts` total runs (counted per node).
+Every failure is retried, whatever its error. A retry can start while unrelated nodes of the same
+run are still building once its own upstreams are done; nodes failing while a retry is queued join
+it. Cancelling a run cancels its queued retries, and manually rerunning a node removes it from a
+queued retry.
+
+`sqb build` on the command line doesn't retry. It builds each node once, even when it selects the
+job by name (`--select job:nightly_orders_job`) or a job group holding it.
 
 ## Rename models in jobs
 
