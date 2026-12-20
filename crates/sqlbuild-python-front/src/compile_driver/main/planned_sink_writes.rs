@@ -11,7 +11,7 @@ use crate::compile_driver::_helpers::sink_deliveries::{
 };
 use crate::compile_driver::models::ProjectConfiguration;
 
-/// `{sink: (connection, kind, settings, tables, write_strategy)}` for each sink `plan` delivers on `target` through a connection, as `sink_writes` reads it.
+/// `{sink: (connection, kind, settings, tables, write_strategy, cursor)}` for each sink `plan` delivers on `target` through a connection, as `sink_writes` reads it.
 pub fn planned_sink_writes<'py>(
     discovered: &Bound<'py, PyAny>,
     (project, plan): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),

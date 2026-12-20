@@ -17,8 +17,8 @@ use sqlload::loader::models::DestinationPlace;
 
 use crate::compile_driver::_helpers::load_projects::named_connection;
 use crate::compile_driver::_helpers::model_sinks::{
-    SINK_CONNECTION_KEY, SINK_WRITE_STRATEGY_KEY, header_sinks, model_warehouse, place_label,
-    sink_declaration,
+    SINK_CONNECTION_KEY, SINK_CURSOR_COLUMN_KEY, SINK_WRITE_STRATEGY_KEY, header_sinks,
+    model_warehouse, place_label, sink_declaration,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use crate::compile_driver::models::{ProjectConfiguration, TargetSink};
@@ -120,7 +120,7 @@ pub(crate) fn sink_delivery(
     Ok((text, MODEL_SESSION, places.join(", ")))
 }
 
-/// `sink` on `target` with its target `keys`, as its privilege check reads it: `(connection, kind, settings, tables, write_strategy)`, the connection it writes through, that connection's kind and its other settings with the templates expanded, each warehouse table SQLLoad resolves it to as `(database, schema, table)`, and the write strategy its model gives it; `None` when it names no connection.
+/// `sink` on `target` with its target `keys`, as its privilege check reads it: `(connection, kind, settings, tables, write_strategy, cursor)`, the connection it writes through, that connection's kind and its other settings with the templates expanded, each warehouse table SQLLoad resolves it to as `(database, schema, table)`, the write strategy its model gives it, and whether it sets a `cursor_column`; `None` when it names no connection.
 pub(crate) fn sink_writes<'py>(
     config: &ProjectConfiguration<'_, '_>,
     effective_vars: &Bound<'py, PyDict>,
@@ -142,6 +142,7 @@ pub(crate) fn sink_writes<'py>(
         .get(SINK_WRITE_STRATEGY_KEY)
         .and_then(toml::Value::as_str)
         .map(str::to_owned);
+    let cursor: bool = sink.settings.contains_key(SINK_CURSOR_COLUMN_KEY);
     let sink = ModelSinkDeclaration {
         target: target.to_owned(),
         target_keys: keys.clone(),
@@ -162,6 +163,7 @@ pub(crate) fn sink_writes<'py>(
             json_value_to_python(py, &settings)?,
             PyTuple::new(py, tables)?,
             strategy,
+            cursor,
         )
             .into_bound_py_any(py),
     )

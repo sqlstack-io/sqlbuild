@@ -1,5 +1,5 @@
-"""A planned sink's connection, kind, settings, `(database, schema, table)`s and write strategy."""
+"""A planned sink's connection, kind, settings, tables, write strategy and cursor flag."""
 
 type SinkWrites = tuple[
-    str, str | None, dict[str, object], tuple[tuple[str | None, str, str], ...], str | None
+    str, str | None, dict[str, object], tuple[tuple[str | None, str, str], ...], str | None, bool
 ]

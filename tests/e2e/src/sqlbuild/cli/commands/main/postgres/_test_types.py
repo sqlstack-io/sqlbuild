@@ -451,3 +451,26 @@ class PostgresSinkPrivilegeE2ETestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresSinkGrantE2ETestCase:
+    """A sink built once as the admin, then rebuilt with new rows through a role with `grants`."""
+
+    description: str
+    sink_entry: str
+    grant_statement: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresSinkPlanJsonE2ETestCase:
+    """A sink built once as the admin, then planned as JSON through a role with `grants`."""
+
+    description: str
+    grants: str
+    command: tuple[str, ...]
+    expected_warning: tuple[str, str, str, str]

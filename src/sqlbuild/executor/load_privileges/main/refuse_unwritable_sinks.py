@@ -28,7 +28,7 @@ def refuse_unwritable_sinks(*, plan: PlanOutput, sinks: Mapping[str, SinkWrites]
 
     refusals: dict[str, PlanWarning] = {}
     for destinations in sink_destinations(plan=plan, sinks=sinks).values():
-        _, kind, config, _, _ = sinks[next(iter(destinations))]
+        _, kind, config, _, _, _ = sinks[next(iter(destinations))]
         adapter: BaseAdapter | None = checking_adapter(kind=kind)
         wanted: tuple[LoadDestination, ...] = tuple(
             dict.fromkeys(itertools.chain.from_iterable(destinations.values()))

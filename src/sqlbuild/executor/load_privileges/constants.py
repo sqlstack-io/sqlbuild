@@ -22,10 +22,20 @@ SINK_PRIVILEGE_REFUSED_HELP: str = (
     "table names. Grant the missing privileges, or name a connection whose role can write "
     "this table."
 )
-SINK_WRITE_NEEDS: dict[str | None, frozenset[LoadPrivilege]] = {
-    None: frozenset({LoadPrivilege.INSERT}),
-    "append": frozenset({LoadPrivilege.INSERT}),
-    "replace": frozenset({LoadPrivilege.INSERT, LoadPrivilege.DELETE}),
-    "merge": frozenset({LoadPrivilege.INSERT, LoadPrivilege.UPDATE}),
-    "delete_insert": WRITE_NEEDS[SourceWriteStrategy.DELETE_INSERT],
+POSTGRES_SINK_KIND: str = "postgres"
+SNOWFLAKE_SINK_KIND: str = "snowflake"
+SINK_RELOAD_NEEDS: dict[str, frozenset[LoadPrivilege]] = {
+    POSTGRES_SINK_KIND: frozenset({LoadPrivilege.INSERT, LoadPrivilege.DELETE}),
+    SNOWFLAKE_SINK_KIND: frozenset({LoadPrivilege.OWNERSHIP}),
 }
+SINK_WRITE_NEEDS: dict[tuple[str, str], frozenset[LoadPrivilege]] = {
+    (POSTGRES_SINK_KIND, "append"): frozenset({LoadPrivilege.INSERT}),
+    (POSTGRES_SINK_KIND, "replace"): frozenset({LoadPrivilege.INSERT, LoadPrivilege.DELETE}),
+    (POSTGRES_SINK_KIND, "merge"): frozenset(
+        {LoadPrivilege.SELECT, LoadPrivilege.INSERT, LoadPrivilege.UPDATE}
+    ),
+    (POSTGRES_SINK_KIND, "delete_insert"): WRITE_NEEDS[SourceWriteStrategy.DELETE_INSERT],
+    (SNOWFLAKE_SINK_KIND, "append"): frozenset({LoadPrivilege.INSERT}),
+    (SNOWFLAKE_SINK_KIND, "replace"): frozenset({LoadPrivilege.OWNERSHIP}),
+}
+CURSOR_NEEDS: frozenset[LoadPrivilege] = frozenset({LoadPrivilege.SELECT})
