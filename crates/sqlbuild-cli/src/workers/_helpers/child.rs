@@ -4,18 +4,10 @@ use dagnet_store::store::errors::ControlError;
 
 use dagnet_process::ownership::main::{stop_worker::stop_worker, worker_exited::worker_exited};
 
-use crate::workers::_helpers::supervisor::exit_code;
 use crate::workers::main::terminate_child::terminate_child;
-use crate::workers::models::{WorkerChild, WorkerExit};
-
-impl WorkerExit {
-    pub(in crate::workers) const fn code(self) -> Option<i64> {
-        match self {
-            Self::Code(code) => Some(code),
-            Self::Absent => None,
-        }
-    }
-}
+use crate::workers::models::WorkerChild;
+use dagnet_cli::workers::main::exit_code::exit_code;
+use dagnet_cli::workers::models::WorkerExit;
 
 impl WorkerChild {
     pub(in crate::workers) async fn try_wait(

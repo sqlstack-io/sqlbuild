@@ -1,6 +1,6 @@
 import { countStatus } from '$lib/build-area/node-status';
 import { topFolder } from '$lib/lineage/catalog-graph';
-import { recentDeploys } from '$lib/build-area/overview-panels';
+import { recentDeploys } from '@sqlstack/dagnet-ui/changes';
 import { clearedAcknowledgements, visibleEventKey, withConditions } from '$lib/build-area/attention-conditions';
 import { checkCountsOf } from './http-catalog';
 import type { components } from '$control/schema.d.ts';

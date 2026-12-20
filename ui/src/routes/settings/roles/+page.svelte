@@ -1,10 +1,11 @@
 <script lang="ts">
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import RolesTab from './roles-tab.svelte';
+	import RoleList from '@sqlstack/dagnet-ui/role-list.svelte';
+	import { openRow, to } from '$lib/paths';
 	import { createRolesState } from './state.svelte';
 
 	const rs = createRolesState();
@@ -18,7 +19,7 @@
 	<NoAccess what="roles" requires="role.assign" />
 {:else}
 	<PageBody padding="0">
-		<RolesTab {rs} />
+		<RoleList roles={rs.roles} {openRow} {to} />
 	</PageBody>
 {/if}
 

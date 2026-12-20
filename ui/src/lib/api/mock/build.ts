@@ -7,7 +7,7 @@ import { MISSING_OBJECT_ERROR, SEED_AUDIT_BINDING, SEED_AUDIT_CHECK } from './se
 import { ApiError } from '../client';
 import { groupStatusOf, problemRunsOf } from '../http-overview';
 import { clearedAcknowledgements, withConditions } from '$lib/build-area/attention-conditions';
-import { recentDeploys } from '$lib/build-area/overview-panels';
+import { recentDeploys } from '@sqlstack/dagnet-ui/changes';
 import type {
 	AttentionItem,
 	BuiltDefinition,

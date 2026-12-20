@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { plural } from '$lib/format/plural';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import type { MicrobatchCoverage, WarehouseObject } from '$lib/api';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
-	import Panel from '$lib/components/platform/panel.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatBytes, formatNumber, relationName } from '$lib/build-area/labels';
 
 	// The synced information-schema object, its sampled statistics and, for

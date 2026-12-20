@@ -1,5 +1,5 @@
 import type { Account, AssignmentSource } from '$lib/api';
-import { assignmentsAt } from '$lib/platform/access';
+import { assignmentsAt } from '@sqlstack/dagnet-ui/access';
 import { createAccessDirectory } from './access-directory.svelte';
 
 /** The People or Service accounts table: accounts with their roles, filtered. Must be created during component initialisation. */

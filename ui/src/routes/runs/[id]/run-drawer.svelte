@@ -1,7 +1,7 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 
 	// The run page's right-side panel: beside the page (pushing it aside, so nothing under it is clipped),
 	// resizable from its left edge, closed with ✕ or Esc. The node drawer and Details both use it.

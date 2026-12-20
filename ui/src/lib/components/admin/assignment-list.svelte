@@ -1,19 +1,19 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import GatedButton from '$lib/components/platform/gated-button.svelte';
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
 	import MenuSelect from '$lib/components/platform/menu-select.svelte';
-	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import type { Principal, RoleAssignment, RoleDefinition } from '$lib/api';
-	import { lockedHint, rankAssignments, roleHref, roleSummary, scopeWords } from '$lib/platform/access';
+	import { lockedHint, rankAssignments, roleHref, roleSummary, scopeWords } from '@sqlstack/dagnet-ui/access';
 	import { errorMessage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
-	import SourceChip from './source-chip.svelte';
+	import SourceChip from '@sqlstack/dagnet-ui/source-chip.svelte';
 
 	type Props = {
 		principal: Principal;

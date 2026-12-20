@@ -1,65 +1,9 @@
-// The Overview's lower panels: recent deploys with quiet runs merged, and folders by what needs attention. Pure.
+// Folders by what needs attention.
 
-import type { GroupStatus, SnapshotChange } from '$lib/api';
-import { formatAgo } from '$lib/format/time';
-import { plural } from '$lib/format/plural';
+import type { GroupStatus } from '$lib/api';
 
-/** Deploys that changed something the Recent changes panel shows. */
-export const RECENT_DEPLOYS = 4;
 /** Folders the Overview's Build status card shows at most; the catalog's folder view lists them all. */
 export const FOLDER_ROWS = 8;
-
-/** Whether a deploy changed any definition: a node, a role or the environment. */
-export function changedSomething(change: SnapshotChange): boolean {
-	return change.nodes.length > 0 || change.roles.length > 0 || change.environment !== null;
-}
-
-/**
- * The newest deploys, newest first, up to and including the `limit`th one that changed something, so
- * deploys without changes between them are kept to be merged and never crowd out a real change.
- */
-export function recentDeploys(changes: readonly SnapshotChange[], limit = RECENT_DEPLOYS): SnapshotChange[] {
-	const taken: SnapshotChange[] = [];
-	let changed = 0;
-	for (const change of changes) {
-		if (changed >= limit) break;
-		taken.push(change);
-		if (changedSomething(change)) changed += 1;
-	}
-	return taken;
-}
-
-export type RecentDeployRow =
-	| { kind: 'deploy'; key: string; change: SnapshotChange }
-	| { kind: 'quiet'; key: string; count: number; newestAt: string; oldestAt: string; changes: SnapshotChange[] };
-
-/** Deploys newest first, with each run of deploys that changed nothing merged into one row. */
-export function recentDeployRows(changes: readonly SnapshotChange[]): RecentDeployRow[] {
-	const rows: RecentDeployRow[] = [];
-	for (const change of changes) {
-		if (changedSomething(change)) {
-			rows.push({ kind: 'deploy', key: change.snapshotId, change });
-			continue;
-		}
-		const last = rows.at(-1);
-		if (last?.kind === 'quiet') {
-			last.count += 1;
-			last.oldestAt = change.publishedAt;
-			last.changes.push(change);
-		} else {
-			rows.push({ kind: 'quiet', key: `quiet-${change.snapshotId}`, count: 1, newestAt: change.publishedAt, oldestAt: change.publishedAt, changes: [change] });
-		}
-	}
-	return rows;
-}
-
-/** e.g. "3 deploys without changes · 7h–10h ago", or "1 deploy without changes · 2d ago". */
-export function quietDeployLine(row: Extract<RecentDeployRow, { kind: 'quiet' }>, now: number): string {
-	const newest = formatAgo(row.newestAt, now);
-	const oldest = formatAgo(row.oldestAt, now);
-	const when = newest === oldest ? newest : `${newest.replace(/ ago$/, '')}–${oldest}`;
-	return `${plural(row.count, 'deploy')} without changes · ${when}`;
-}
 
 /** Whether a folder has failed, changed or behind nodes. */
 export function needsAttention(g: GroupStatus): boolean {

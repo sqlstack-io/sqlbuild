@@ -10,9 +10,9 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import XIcon from '@lucide/svelte/icons/x';
 	import CircleHelpIcon from '@lucide/svelte/icons/circle-question-mark';
-	import * as Popover from '$lib/components/ui/popover';
-	import { cn } from '$lib/utils';
-	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
+	import * as Popover from '@sqlstack/ui-kit/popover';
+	import { cn } from '@sqlstack/ui-kit/utils';
+	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { DEMO, type SelectionVocabulary } from '$lib/api';
 	import { to } from '$lib/paths';

@@ -52,6 +52,7 @@ jobs:
       wheels: ${{ steps.scope.outputs.wheels }}
       recovery: ${{ steps.scope.outputs.recovery }}
       ui: ${{ steps.scope.outputs.ui }}
+      standalone_ui: ${{ steps.scope.outputs.standalone_ui }}
       podman: ${{ steps.scope.outputs.podman }}
       ui_real: ${{ steps.scope.outputs.ui_real }}
       ui_faults: ${{ steps.scope.outputs.ui_faults }}
@@ -122,7 +123,7 @@ jobs:
           # base, so changes that landed on main after a branch started are not counted as its own.
           changed_paths="${RUNNER_TEMP}/changed-paths"
           if [[ -z "${BASE_SHA}" || -z "${HEAD_SHA}" ]] || \
-             ! git diff --name-only -z "${BASE_SHA}...${HEAD_SHA}" > "${changed_paths}"; then
+             ! git diff --name-only --no-renames -z "${BASE_SHA}...${HEAD_SHA}" > "${changed_paths}"; then
             echo "Could not diff ${BASE_SHA:-<none>}...${HEAD_SHA:-<none>}; running every suite" >&2
             write_scope true true true true true true true true true true true true true true true
             exit 0
@@ -237,7 +238,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              crates/sqlbuild-orchestration/*|crates/dagnet-store/*|crates/dagnet-auth/*|crates/dagnet-control/*|crates/dagnet-api/*|crates/dagnet-worker/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
+              crates/sqlbuild-orchestration/*|crates/dagnet-store/*|crates/dagnet-auth/*|crates/dagnet-control/*|crates/dagnet-api/*|crates/dagnet-worker/*|crates/dagnet-process/*|crates/dagnet-cli/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
                 ui_faults=true
                 ;;
@@ -250,7 +251,7 @@ jobs:
               # CLI's ad-hoc planner and command parser, whose refusals the UI's recorded ones must
               # match; and the plan display, whose warning groups the UI's recorded ones must match.
               # Every crate path here also selects the wheels the job installs.
-              ui/*|.github/workflows/verify.yml|crates/sqlbuild-core/src/plan_display/*|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-cli/src/adhoc/*|crates/sqlbuild-cli/src/argv/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/dagnet-store/*|crates/sqlbuild-orchestration/src/control_store/*|crates/sqlbuild-orchestration/src/store_recall/*|crates/sqlbuild-orchestration/src/changes/constants.rs|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/dagnet-control/*|crates/sqlbuild-orchestration/src/sensors/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs)
+              ui/*|.github/workflows/verify.yml|crates/sqlbuild-core/src/plan_display/*|crates/sqlbuild-cli/src/workers/*|crates/dagnet-cli/src/workers/*|crates/sqlbuild-cli/src/adhoc/*|crates/sqlbuild-cli/src/argv/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/dagnet-store/*|crates/sqlbuild-orchestration/src/control_store/*|crates/sqlbuild-orchestration/src/store_recall/*|crates/sqlbuild-orchestration/src/changes/constants.rs|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/dagnet-control/*|crates/sqlbuild-orchestration/src/sensors/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs)
                 ui_real=true
                 ;;
             esac
@@ -261,7 +262,7 @@ jobs:
               # supervisor; and crashes the server recovers from: the worker supervisor, the worker's
               # reports, and the run lifecycle's write claims and projection. Slow, so they run nightly
               # and on the changes that can break them.
-              .github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/worker/*|crates/dagnet-worker/*|crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/*|ui/e2e/real/server.ts|ui/e2e/real/cluster.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/src/lib/platform/health.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/dagnet-store/src/causes/*|crates/dagnet-store/src/store/errors.rs|crates/dagnet-store/src/store/constants.rs|crates/sqlbuild-orchestration/src/control_store/*|crates/sqlbuild-orchestration/src/changes/constants.rs|crates/dagnet-api/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/dagnet-store/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
+              .github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/worker/*|crates/dagnet-worker/*|crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/*|ui/e2e/real/server.ts|ui/e2e/real/cluster.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/packages/dagnet-ui/src/health*|ui/packages/dagnet-ui/src/outage-panel.svelte|ui/packages/dagnet-ui/src/server-status.svelte|ui/packages/dagnet-ui/src/scheduler*.ts|ui/packages/dagnet-ui/src/sidebar.svelte|ui/packages/dagnet-ui/src/api-errors.ts|ui/packages/dagnet-ui/src/types.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/dagnet-store/src/causes/*|crates/dagnet-store/src/store/errors.rs|crates/dagnet-store/src/store/constants.rs|crates/sqlbuild-orchestration/src/control_store/*|crates/sqlbuild-orchestration/src/changes/constants.rs|crates/dagnet-api/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/dagnet-store/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
                 ui_faults=true
                 ;;
             esac
@@ -279,7 +280,7 @@ jobs:
               # The reference stack and the Docker launcher, which Podman serves through its
               # Docker-compatible API.
               # Every path here also selects the wheels the job installs.
-              deploy/Dockerfile|deploy/project/*|deploy/compose*|compose.yml|.dockerignore|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-cli/src/server_config/*|tests/integration/src/sqlbuild/compiler/compiled_project/publication/test_compose.py|tests/integration/src/sqlbuild/compiler/compiled_project/publication/docker/compose/*|.github/workflows/verify.yml)
+              deploy/Dockerfile|deploy/project/*|deploy/compose*|compose.yml|.dockerignore|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-cli/src/server_config/*|crates/dagnet-cli/src/workers/*|crates/dagnet-cli/src/server_config/*|tests/integration/src/sqlbuild/compiler/compiled_project/publication/test_compose.py|tests/integration/src/sqlbuild/compiler/compiled_project/publication/docker/compose/*|.github/workflows/verify.yml)
                 podman=true
                 ;;
             esac
@@ -361,6 +362,11 @@ jobs:
           checks=true
           if [[ "${docs_only}" == "true" || "${ui_only}" == "true" ]]; then
             checks=false
+            # Native checks normally exercise the standalone host. Cover shared UI changes
+            # without selecting the entire native and Python suites on UI-only branches.
+            if grep -zEq '^ui/(packages/|package(-lock)?\.json$)' "${changed_paths}"; then
+              echo 'standalone_ui=true' >> "${GITHUB_OUTPUT}"
+            fi
           fi
 
           if [[ "${broad}" == "true" ]]; then
@@ -725,6 +731,27 @@ jobs:
           save-if: false
       - name: Install Python
         run: uv python install 3.12
+      - name: Run the standalone Dagnet host before installing product dependencies
+        run: |
+          cargo tree --locked -p dagnet-smoke --prefix none > "$RUNNER_TEMP/dagnet-tree"
+          if grep '^sqlbuild-' "$RUNNER_TEMP/dagnet-tree"; then
+            echo 'The standalone host depends on a product crate' >&2
+            exit 1
+          fi
+          uv run --no-project --python 3.12 cargo test --locked -p dagnet-smoke
+      - uses: ./.github/actions/setup-node
+        with:
+          lockfiles: ui/package-lock.json clients/typescript/package-lock.json
+      - name: Render the standalone host's published job without the product app
+        working-directory: ui
+        run: |
+          npm ci --ignore-scripts
+          npx svelte-kit sync
+          export DGN_BIN="$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)/debug/dgn"
+          test -f packages/dagnet-ui/smoke.test.ts
+          npx vitest run --config packages/dagnet-ui/vitest.config.ts
+          npm --prefix ../clients/typescript ci --ignore-scripts
+          npm --prefix ../clients/typescript run generate -- --dagnet --check
       - name: Install native test dependencies without rebuilding the packages
         run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
       - name: Run native checks
@@ -1829,6 +1856,15 @@ jobs:
         with:
           toolchain: stable
           targets: wasm32-unknown-unknown
+      - name: Render the shared UI against the standalone host
+        if: needs.changes.outputs.standalone_ui == 'true'
+        run: |
+          cargo build --locked -p dagnet-smoke --bin dgn
+          export DGN_BIN="$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)/debug/dgn"
+          test -f packages/dagnet-ui/smoke.test.ts
+          npx vitest run --config packages/dagnet-ui/vitest.config.ts
+          npm --prefix ../clients/typescript ci --ignore-scripts
+          npm --prefix ../clients/typescript run generate -- --dagnet --check
       - name: The selector parser's WebAssembly shim builds (unit tests check the committed build against sqb's corpus)
         run: cargo build --release --locked --target wasm32-unknown-unknown --manifest-path wasm/selector-syntax/Cargo.toml --target-dir ../target/selector-wasm
       - name: Command table matches the CLI and the ad-hoc allowlist

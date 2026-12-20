@@ -17,12 +17,8 @@ pub const PROGRAM_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PROJECT_DIR_OPTIONS: [&str; 2] = ["--project-dir", "--sqb-project-dir"];
 /// Prefixes argparse could expand to a project directory option.
 pub const PROJECT_DIR_ABBREVIATION_PREFIXES: [&str; 2] = ["--p", "--sq"];
-/// Variables whose value changes between otherwise identical shell commands.
-pub const VOLATILE_ENVIRONMENT: [&str; 4] = ["OLDPWD", "PWD", "SHLVL", "_"];
 /// Domain separator of the launch key digest; bump when its inputs change.
 pub const LAUNCH_KEY_DOMAIN: &str = "sqlbuild-launch-key-1";
-/// The launch key's stamp of a file that does not exist.
-pub const MISSING_FILE_STAMP: &[u8] = b"missing";
 /// mimalloc's purge delay in milliseconds for the Python CLI, unless the user sets one.
 pub const ALLOCATOR_PURGE_DELAY: (&str, &str) = ("MIMALLOC_PURGE_DELAY", "100");
 /// Exit code when the Python CLI cannot be started.

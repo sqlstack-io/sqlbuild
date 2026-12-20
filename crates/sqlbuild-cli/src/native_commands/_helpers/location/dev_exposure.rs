@@ -7,7 +7,7 @@ use sqlbuild_orchestration::api::models::DevelopmentScope;
 
 use crate::argv::models::Namespace;
 use crate::native_commands::_helpers::command::decision::{control_address, text, texts};
-use crate::server_config::models::ServerSection;
+use dagnet_cli::server_config::models::ServerSection;
 
 /// The address `sqb dev` listens on: loopback, unless `--host` says otherwise.
 pub(crate) fn development_address(namespace: &Namespace) -> Result<SocketAddr, ControlError> {

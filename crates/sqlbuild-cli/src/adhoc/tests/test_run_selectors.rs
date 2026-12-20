@@ -12,7 +12,8 @@ use crate::adhoc::tests::test_types::{
 };
 use crate::run_selectors::main::inherited_argv::inherited_argv;
 use crate::run_selectors::main::inherited_command::inherited_command;
-use crate::run_selectors::models::{PastRunSettings, PastRunSource};
+use crate::run_selectors::models::PastRunSource;
+use dagnet_cli::run_selectors::models::PastRunSettings;
 
 #[test]
 fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_exact_keys() {

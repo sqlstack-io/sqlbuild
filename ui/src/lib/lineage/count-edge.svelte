@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/svelte';
-	import { trunkPath } from './trunk-path';
-	import { routedPath, sharedObstacles } from './edge-routes';
+	import { trunkPath } from '@sqlstack/ui-kit/graph/trunk-path';
+	import { routedPath, sharedObstacles } from '@sqlstack/ui-kit/graph/edge-routes';
 	import type { VisibleEdgeData } from './visible-edges';
-	import { BOX_PAD, CARD_HEIGHT } from './geometry';
+	import { BOX_PAD, CARD_HEIGHT } from '@sqlstack/ui-kit/graph/geometry';
 
 	// Every graph's edge: routed through the gaps between the cards in its way (edge-routes.ts), and
 	// merging into one trunk just before the card it enters (trunk-path.ts); a visible-level edge's

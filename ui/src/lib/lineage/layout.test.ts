@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import dagre from '@dagrejs/dagre';
 import type { Edge, Node } from '@xyflow/svelte';
-import { compoundPairs, layoutCompound, layoutGraph } from './layout';
+import { compoundPairs, layoutCompound, layoutGraph } from '@sqlstack/ui-kit/graph/layout';
 import { runLayout } from './layout-request';
 
 // A chain a → b → c → d, a source s read only by d, and a separate chain x → y. Plain dagre pulls s

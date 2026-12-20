@@ -1,22 +1,7 @@
 // Summaries of change-feed entries. Pure; no side effects.
 
-import type { ChangeOp, NodeChange, SnapshotChange } from '$lib/api';
-import { groupedCount, nodeNoun, plural } from '$lib/format/plural';
-
-
-/** e.g. "3 nodes · 1 role · environment". */
-export function summarizeChange(change: SnapshotChange): string {
-	const parts: string[] = [];
-	if (change.nodes.length) parts.push(plural(change.nodes.length, 'node'));
-	if (change.roles.length) parts.push(plural(change.roles.length, 'role'));
-	if (change.environment) parts.push('environment');
-	return parts.length ? parts.join(' · ') : 'No definition changes';
-}
-
-/** A deploy lists its node changes one by one up to this many; more are counted by kind. */
-export const NODE_LIST_LIMIT = 20;
-
-export type NodeChangeGroup = { op: ChangeOp; prefix: string; count: number; noun: string };
+import type { ChangeOp, NodeChange, NodeChangeGroup } from '@sqlstack/dagnet-ui/changes';
+import { groupedCount, nodeNoun } from '$lib/format/plural';
 
 /** A deploy's node changes counted by change and kind, largest first, e.g. 252 added models. */
 export function nodeChangeGroups(nodes: readonly NodeChange[]): NodeChangeGroup[] {

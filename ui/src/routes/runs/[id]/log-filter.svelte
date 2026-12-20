@@ -1,6 +1,6 @@
 <script lang="ts">
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import ClearInputButton from '$lib/components/clear-input-button.svelte';
+	import ClearInputButton from '@sqlstack/ui-kit/clear-input-button.svelte';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
 	import { rankMatches } from '$lib/selection/suggest';
 

@@ -1,20 +1,20 @@
 <script lang="ts">
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import HelpTip from '$lib/components/help-tip.svelte';
-	import PageBody from '$lib/components/page-body.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
-	import Panel from '$lib/components/platform/panel.svelte';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import AssignmentList from '$lib/components/admin/assignment-list.svelte';
 	import AuditMini from '$lib/components/admin/audit-mini.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { accountSourceLabel } from '$lib/platform/labels';
 	import { createAccessDirectory } from '$lib/state/access-directory.svelte';
 	import { app } from '$lib/state/app.svelte';

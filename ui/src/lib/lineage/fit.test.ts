@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANCHOR_MARGIN, CARD_TITLE_PX, COMPACT_ZOOM, FULL_ZOOM, LABEL_MIN_ZOOM, MIN_TITLE_PX, NAME_SCREEN_PX, NAME_ZOOM, PILL_ZOOM, READABLE_ZOOM, cardStage, compactLevel, absolutePosition, anchoredViewport, firstCard, fitViewport, largestBox, viewShowing } from './fit';
+import { ANCHOR_MARGIN, CARD_TITLE_PX, COMPACT_ZOOM, FULL_ZOOM, LABEL_MIN_ZOOM, MIN_TITLE_PX, NAME_SCREEN_PX, NAME_ZOOM, PILL_ZOOM, READABLE_ZOOM, cardStage, compactLevel, absolutePosition, anchoredViewport, firstCard, fitViewport, largestBox, viewShowing } from '@sqlstack/ui-kit/graph/fit';
 
 describe('fitting a graph to the view', () => {
 	it('centres a graph that fits, never closer than full size', () => {

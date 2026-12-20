@@ -3,25 +3,17 @@
 //
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
+import type { PlanTimings } from '@sqlstack/dagnet-ui/plan-timings';
 
+import type { LostRunBlock, NodeWait, QueueWait, QueueEntry as Entry } from '@sqlstack/dagnet-ui/queue';
+import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
+import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
+import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
 
 // ---- runs ----
 
-export const RUN_STATUSES = [
-	'queued',
-	'launched',
-	'running',
-	'unresponsive',
-	'success',
-	'warn',
-	'failed',
-	'cancelled',
-	'skipped',
-	/** A group member that ran, failed nothing of its own, and skipped nodes because another member's node didn't succeed. */
-	'blocked'
-] as const;
-export type RunStatus = (typeof RUN_STATUSES)[number];
+export { RUN_STATUSES, type RunStatus } from '@sqlstack/dagnet-ui/run-status';
 
 /** What runs: a job, a job group (parent of one child run per member) or an ad-hoc selection. */
 export const RUN_KINDS = ['job', 'job_group', 'adhoc'] as const;
@@ -58,11 +50,9 @@ export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 
 /** Why a run failed outside any node: where, its code, its redacted, bounded words, and `sqb`'s advice on fixing it (from servers that send it). */
 export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null; help?: string | null };
 
-export type Run = {
-	id: string;
+export type Run = RunRef & {
 	kind: RunKind;
 	origin: RunOrigin;
-	status: RunStatus;
 	statusReason: string | null;
 	/** When a person asked to cancel it, while it is still stopping; null otherwise. */
 	cancelRequestedAt: Iso | null;
@@ -115,8 +105,6 @@ export type Run = {
 	gitRevision: string | null;
 	queuedAt: Iso;
 	launchedAt: Iso | null;
-	startedAt: Iso | null;
-	endedAt: Iso | null;
 	/** When the server last heard from the run's worker, while one holds the run; null before a worker claims it and once it ends. */
 	lastHeartbeatAt: Iso | null;
 	nodeCounts: NodeCounts;
@@ -212,8 +200,7 @@ export type RunRow = {
 	rerunFromFailureCount: number;
 };
 
-/** Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or someone confirms its statements stopped. */
-export type LostRunBlock = { runId: string; nodeKeys: string[]; lostAt: Iso; clearsAt: Iso; warehouseUser: string | null };
+export type { LostRunBlock } from '@sqlstack/dagnet-ui/queue';
 
 /** What a run's page offers to confirm stopped: the lost runs still blocking nodes this run failed with R015, and the nodes this run, if lost, still blocks. */
 export type LostRunBlocks = { blockedBy: LostRunBlock[]; blocking: LostRunBlock | null };
@@ -265,16 +252,7 @@ export type NodeAction =
 	| 'recorded'
 	| 'pruned';
 
-export type RunNodeStatus =
-	| 'pending'
-	| 'running'
-	| 'success'
-	| 'warn'
-	| 'failed'
-	| 'skipped'
-	| 'cancelled'
-	/** The run ended (lost worker, never started) before this node ran. */
-	| 'not_run';
+export type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 
 /** Graph node kinds: SQL models by materialization, sources and seeds, Python nodes (asset, loader) and functions (udf, table_fn). */
 export type NodeKind = 'source' | 'loader' | 'seed' | 'view' | 'table' | 'incremental' | 'asset' | 'udf' | 'table_fn';
@@ -788,37 +766,8 @@ export type GroupRootFailure = {
 
 // ---- queue ----
 
-/** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
-/**
- * A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null).
- * A run listing also names the holder's job (`jobKey`, null for a run of no job); the run's log doesn't.
- */
-export type NodeWait = { nodeKey: string; runId: string | null; jobKey?: string | null };
-
-export type QueueWait =
-	/** Running runs of the same location and target hold the slots of a pool this run takes. */
-	| { kind: 'pool_full'; pool: string; holders: string[] }
-	/** An earlier queued run takes the same pool, so it goes first. */
-	| { kind: 'earlier_run'; runId: string | null; pool: string }
-	/** Runs of the location hold the local database file this run opens, which one process opens at a time; a holder in another target is not named. */
-	| { kind: 'database_file'; file: string; holders: string[] }
-	/** An earlier queued run of the location opens the same database file, so it goes first. */
-	| { kind: 'earlier_file_run'; runId: string | null; file: string }
-	| { kind: 'job_running'; runId: string }
-	/** `attempt` is set while the group retries that job: its attempt number, from 2. */
-	| { kind: 'upstream_job'; runId: string; jobKey: string; attempt: number | null }
-	/** A child run waits for its group run to start. */
-	| { kind: 'group_parent'; runId: string }
-	/** A retry of a failed run waits out the job's `[retry]` delay. */
-	| { kind: 'retry_delay'; attempt: number; dueAt: Iso }
-	/** A group member waits for its `not_before` time of day after the run fell due at `dueAt`. */
-	| { kind: 'not_before'; time: string; timezone: string; dueAt: Iso };
-
-export type QueueEntry = {
-	run: Run;
-	position: number;
-	waits: QueueWait[];
-};
+export type { NodeWait, QueueWait };
+export type QueueEntry = Entry<Run>;
 
 // ---- timeline ----
 
@@ -1231,15 +1180,7 @@ export type PlanChanged = {
 	unchanged: string[];
 };
 
-/** How long one plan took: steps in pipeline order with `Other` last, and what it read. */
-export type PlanTimings = {
-	total_seconds: number;
-	steps: { name: string; seconds: number }[];
-	/** `synced_state` for a location preview over the synced warehouse state; `live` when it read the warehouse. */
-	planned_from: string;
-	/** When the plan the location kept, and answered with again, was made; absent for a new plan. */
-	reused_from?: string | null;
-};
+export type { PlanTimings } from '@sqlstack/dagnet-ui/plan-timings';
 
 /** The server's synced copy of warehouse metadata a location's plan preview planned from. */
 export type PlanSyncedCopy = {
@@ -1308,26 +1249,13 @@ export type JobLaunchOptions = {
 
 // ---- jobs and job groups ----
 
-/** What a schedule tick or sensor request does while a run of the job is active; people's runs always queue. */
-export type OverlapPolicy = 'queue' | 'skip';
-/** A job's `[retry]`: a failed run reruns from failure up to `retries` times (`attempts` is one more, counting the first run), `retryDelaySeconds` (`delay_seconds`) after the last ended. */
-export type OnFailure = { retries: number; retryDelaySeconds: number };
-export type JobKind = 'job' | 'job_group';
+export type { JobKind, OnFailure, OverlapPolicy } from '@sqlstack/dagnet-ui/jobs';
 
-export type RunRef = Pick<Run, 'id' | 'status' | 'startedAt' | 'endedAt'>;
+export type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 
-export type Job = {
-	key: string;
-	kind: JobKind;
-	description: string;
-	/** Selector for jobs; null for groups. */
-	select: string | null;
-	nodeCount: number;
+export type Job = JobRow & {
 	/** The nodes the job selects, by catalog key; a group's are its members' together. */
 	nodes: string[];
-	/** Null where the server doesn't report it (also `onFailure`, `sourceFile`). */
-	overlap: OverlapPolicy | null;
-	onFailure: OnFailure | null;
 	/** Each pool the job takes: its slots, the pool's limit and the other jobs and groups taking it, as published. */
 	pools: PoolUse[];
 	/** The job's own `concurrency` setting, models building at once in a run; null uses the project's or target's. */
@@ -1336,10 +1264,6 @@ export type Job = {
 	resolvedConcurrency: ResolvedConcurrency | null;
 	/** The job's own `ignore_audit_failures` setting: failing audits don't stop its runs; null uses the target's, then the project's. */
 	ignoreAuditFailures: boolean | null;
-	owner: string | null;
-	sourceFile: string | null;
-	triggerIds: string[];
-	lastRun: RunRef | null;
 	/** What a run of the job does: build, clone from another target, or clean up; a group builds. */
 	work: RunWork;
 };
@@ -1406,193 +1330,6 @@ export type JobDetail = Job & {
 
 // ---- triggers and sensors ----
 
-export type TriggerState = 'running' | 'paused';
-export type TriggerType = 'schedule' | 'sensor';
-export type TriggerKind =
-	| 'cron_schedule'
-	| 'calendar_schedule'
-	/** Built-in: a job or group finished, with optional node conditions. */
-	| 'job_sensor'
-	/** Built-in: a node or source changed in any run (rebuilt, failed, new data, stale). */
-	| 'node_sensor'
-	/** A check, audit or SQL test failed or warned inside a run. */
-	| 'check_sensor'
-	/** A platform event, such as an overdue tick or a failed run. */
-	| 'platform_sensor'
-	/** No condition: the function is called every interval. */
-	| 'polling_sensor';
-
-export const TICK_OUTCOMES = ['requested', 'skipped', 'covered', 'failed'] as const;
-export type TickOutcome = (typeof TICK_OUTCOMES)[number];
-
-export type Tick = {
-	id: string;
-	scheduledFor: Iso;
-	evaluatedAt: Iso | null;
-	outcome: TickOutcome;
-	runId: string | null;
-	coveredByRunId: string | null;
-	/** The run a `skipped` tick yielded to, because the job's overlap is `skip`. */
-	activeRunId: string | null;
-	/** Evaluated after the grace period (scheduler down or behind). */
-	lateBySeconds: number;
-	/** Recorded during catch-up after downtime. */
-	catchUp: boolean;
-	/** The due times a catch-up tick folded into its one decision: how many it covers, its own included, and the first and last before its own. */
-	missed: { count: number; firstAt: Iso; lastAt: Iso } | null;
-};
-
-export type Trigger = {
-	/** Deterministic from (location, target, kind, name). */
-	id: string;
-	name: string;
-	type: TriggerType;
-	kind: TriggerKind;
-	description: string;
-	/** Job or group the trigger launches; null for sensors that only run code. */
-	jobKey: string | null;
-	/** Human-readable cadence or condition. */
-	cadence: string;
-	/** What a sensor's condition selects; `cadence` only counts them above three. Empty for schedules and conditions without a selection. */
-	selection: string[];
-	cron: string | null;
-	timezone: string | null;
-	/** State declared in code. */
-	defaultState: TriggerState;
-	/** Effective runtime state, after any override. */
-	state: TriggerState;
-	nextDueAt: Iso | null;
-	/** A schedule's newest tick. */
-	lastTick: Tick | null;
-	/** A sensor's newest tick: the call its own page lists first. */
-	lastSensorTick: SensorEvaluation | null;
-	lastRun: RunRef | null;
-	/** Its own newest runs, newest first, up to five, from the runs listed. */
-	recentRuns: RunRef[];
-	sourceFile: string | null;
-	/** Code changed since the last evaluation (sensors). */
-	definitionChanged: boolean;
-};
-
-export type TriggerStateEventKind = 'enabled' | 'paused' | 'reset_to_default' | 'cursor_set' | 'cursor_reset' | 'event_skipped';
-
-export type TriggerStateEvent = {
-	id: string;
-	at: Iso;
-	kind: TriggerStateEventKind;
-	actor: Principal;
-	reason: string | null;
-	value: string | null;
-};
-
-/** What one tick's function call did; `running` while it is in flight. */
-export type SensorEvaluationOutcome = 'running' | 'handled' | 'skipped' | 'started' | 'failed' | 'timed_out' | 'abandoned';
-
-/** Why a tick ended before its answer was committed; only `unanswered` counts toward a failing sensor. */
-export type AbandonReason = 'unanswered' | 'superseded' | 'republished' | 'paused' | 'cursor_reset' | 'leader_changed' | 'skipped';
-
-/** One tick: one call of the sensor's function, on one event unless the sensor polls. */
-export type SensorEvaluation = {
-	id: string;
-	outcome: SensorEvaluationOutcome;
-	requestedAt: Iso;
-	finishedAt: Iso | null;
-	cursorBefore: string | null;
-	cursorAfter: string | null;
-	/** The event the function was called with; null for a polling sensor. */
-	eventId: string | null;
-	eventSummary: string | null;
-	/** The runs the tick started. */
-	runIds: string[];
-	/** Redacted; null without view.evidence. */
-	skipReason: string | null;
-	/** Active runs that matching requests yielded to, because the job's overlap is `skip`. */
-	skippedFor: string[];
-	failureCode: string | null;
-	/** The redacted traceback of a failed tick; null without view.evidence. */
-	error: string | null;
-	/** Why an abandoned tick ended unfinished. */
-	abandonedBecause: AbandonReason | null;
-	/** The operator who skipped the tick's event, so the function wasn't called; `skipReason` is theirs. */
-	skippedBy: string | null;
-	/** Why the tick's details are missing, when an earlier release recorded them in a form this one can't read. */
-	unreadable: string | null;
-	definitionFingerprint: string;
-};
-
-/** A sensor whose latest ticks failed, and the event it is stuck on. */
-export type SensorFailing = {
-	/** Why the newest failing tick failed when the function gave no error, as for a location that didn't answer. */
-	reason: string | null;
-	since: Iso;
-	failedTicks: number;
-	/** Null for a polling sensor. */
-	eventId: string | null;
-	eventSummary: string | null;
-};
-
-/** What a sensor turned back on does with the events from while it was paused. */
-export type SensorResume = 'catch_up' | 'skip';
-
-/** A paused sensor, as someone deciding how to turn it back on sees it. */
-export type PausedSensor = {
-	/** Counted up to 1,000; `more` when counting stopped first. */
-	backlog: { events: number; more: boolean };
-	/** When someone paused it; null when its code has it paused. */
-	pausedAt: Iso | null;
-	/** The sensor's own choice, used unless the person picks the other. */
-	onResume: SensorResume | null;
-	/** Whether this person may skip the events, which also needs sensor.reset_cursor. */
-	canSkip: boolean;
-};
-
-export type SensorRunRequest = {
-	runKey: string;
-	runId: string;
-	evaluationId: string | null;
-	requestedAt: Iso;
-	runStatus: RunStatus;
-};
-
-export type CatchUpPolicy = { mode: 'latest' | 'all'; max: number | null };
-
-export type TriggerDetail = Trigger & {
-	/** Null where the server doesn't report it, as for `upcoming`, `evaluations`, `runRequests` and `stateHistory`. */
-	declaration: { sourceFile: string; line: number; code: string } | null;
-	targets: string[] | null;
-	catchUp: CatchUpPolicy | null;
-	/** Upcoming due times (schedules). */
-	upcoming: Iso[] | null;
-	/** Calendar schedules: times are computed ahead and stored up to `storedUntil`. */
-	calendar: {
-		/** The last stored time; null when none is stored. */
-		storedUntil: Iso | null;
-		/** When the location next works out the calendar; absent where the server doesn't report it. */
-		nextRefreshAt?: Iso | null;
-		lowHorizonWarningBelow: string | null;
-		low: boolean;
-	} | null;
-	sensor: {
-		/** The declared condition in words, or the polling interval. */
-		condition: string;
-		/** The function each tick calls, such as `orders_failed()`. */
-		action: string;
-		nodeConditions: string[];
-		minimumIntervalSeconds: number;
-		timeoutSeconds: number | null;
-		cursor: string | null;
-		cursorUpdatedAt: Iso | null;
-		/** False when the server doesn't report the cursor; resetting it still works. */
-		cursorKnown: boolean;
-		currentFingerprint: string | null;
-		lastEvaluatedFingerprint: string | null;
-		/** Present while the latest ticks fail. */
-		failing: SensorFailing | null;
-		/** Present while paused. */
-		paused: PausedSensor | null;
-	} | null;
-	ticks: Tick[];
-	evaluations: SensorEvaluation[] | null;
-	runRequests: SensorRunRequest[] | null;
-	stateHistory: TriggerStateEvent[] | null;
-};
+export { TICK_OUTCOMES, type Tick, type TickOutcome } from '@sqlstack/dagnet-ui/ticks';
+export type { AbandonReason, SensorEvaluation, SensorEvaluationOutcome, SensorRunRequest } from '@sqlstack/dagnet-ui/sensors';
+export type { TriggerState, TriggerType, TriggerKind, Trigger, TriggerStateEventKind, TriggerStateEvent, SensorFailing, SensorResume, PausedSensor, CatchUpPolicy, TriggerDetail } from '@sqlstack/dagnet-ui/triggers';

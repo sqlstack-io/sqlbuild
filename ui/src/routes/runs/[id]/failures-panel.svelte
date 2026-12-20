@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import type { RunNode } from '$lib/api';

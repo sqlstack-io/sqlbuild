@@ -7,6 +7,7 @@
 // joined to the scheduler's run nodes, so builds made outside the scheduler
 // (CLI, CI) show too.
 
+import type { CheckEvaluation, CheckRow } from '@sqlstack/dagnet-ui/checks';
 import type { Iso, PlatformEvent } from '../types';
 import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
 import type { MigrationEvent, OldNameView, RelationName } from './platform';
@@ -93,24 +94,7 @@ export type CatalogNode = {
 
 // ---- discovered sets ----
 
-/** One discovered set of the current snapshot, as `readDiscovered` reads it back, with the nodes its items became. */
-export type DiscoveredSet = {
-	name: string;
-	status: 'ok' | 'failed' | 'never';
-	items: number;
-	fetchedAt: Iso | null;
-	lastGoodAt: Iso | null;
-	digest: string | null;
-	/** Why the newest fetch failed, secrets masked. */
-	error: string | null;
-	checkEverySeconds: number | null;
-	/** The tags of the result the set serves, such as `release` and `plan_digest`. */
-	tags: Record<string, string>;
-	/** The `for_each` assets reading the set. */
-	assets: string[];
-	/** Each item's node, with the item's arguments. */
-	nodes: { key: string; asset: string; step: string; args: Record<string, string> }[];
-};
+export type { DiscoveredSet } from '@sqlstack/dagnet-ui/discovered';
 
 // ---- node states ----
 
@@ -274,10 +258,9 @@ export type ColumnLineage = {
 
 // ---- checks (`_sqlbuild_audit_results`) ----
 
-export type CheckOutcome = 'pass' | 'warn' | 'fail' | 'error' | 'insufficient' | 'skipped';
+export type { CheckOutcome, CheckEvaluation, EvaluationMode } from '@sqlstack/dagnet-ui/checks';
 export type CheckSeverity = 'warn' | 'error';
 export type RunScopePhase = 'delta_and_final' | 'final';
-export type EvaluationMode = 'violations' | 'measurement';
 /** What the check is attached to; `end` checks run at the end of a run. */
 export type CheckAttachment = 'model' | 'source' | 'seed' | 'end';
 
@@ -287,37 +270,15 @@ export type CheckThreshold = {
 	value: number | [number, number];
 };
 
-export type CheckEvaluation = {
-	/** Audit result event ID. */
-	id: string;
-	fingerprintRunId: string;
-	evaluatedAt: Iso;
-	outcome: CheckOutcome;
-	violationCount: number | null;
-	measuredValue: number | null;
-	evidenceCount: number | null;
-	evidenceTruncated: boolean;
-	/** An error-severity failure its build let through (`ignore_audit_failures`) instead of stopping. */
-	ignored: boolean;
-};
-
 /** One audit or check with its latest result. */
-export type Check = {
-	id: string;
-	name: string;
-	/** The audit definition, e.g. `not_null`; null for custom checks. */
-	definition: string | null;
+export type Check = CheckRow & {
 	attachment: CheckAttachment;
 	node: string | null;
 	column: string | null;
 	severity: CheckSeverity;
 	runScopePhase: RunScopePhase;
-	evaluationMode: EvaluationMode;
 	thresholds: CheckThreshold[];
 	description: string | null;
-	latest: CheckEvaluation | null;
-	/** Outcomes of recent evaluations, oldest first; null where the listing does not report them. */
-	recentOutcomes: CheckOutcome[] | null;
 };
 
 export type CheckDetail = Check & {
@@ -348,46 +309,10 @@ export type CheckEvidence = {
 
 // ---- change feed (snapshot diffs per deploy) ----
 
-export type ChangeOp = 'added' | 'removed' | 'changed' | 'renamed';
-
-export type NodeChange = {
-	key: string;
-	kind: NodeKind | null;
-	op: ChangeOp;
-	/** Renames: the previous key. */
-	formerKey: string | null;
-	/** Only the compiled SQL changed, e.g. through a macro or variable. */
-	compiledOnly: boolean;
-	detail: string;
-	columns: { name: string; op: ChangeOp; detail: string }[];
-};
-
-export type RoleChange = {
-	role: string;
-	op: ChangeOp;
-};
-
-/** The environment fingerprint (lock file, Python and `sqb` versions) changed. */
-export type EnvironmentChange = { before: string; after: string; detail: string };
-
-/** When a snapshot was published. */
-export type Publication = Pick<SnapshotChange, 'generation' | 'publishedAt'>;
-
-export type SnapshotChange = {
-	snapshotId: string;
-	generation: number;
-	previousGeneration: number | null;
-	/** Null when the project was published from outside a git checkout. */
-	gitRevision: string | null;
-	gitDirty: boolean;
-	gitAuthor: string | null;
-	publishedAt: Iso;
-	nodes: NodeChange[];
-	roles: RoleChange[];
-	environment: EnvironmentChange | null;
-	/** The first runs after the deploy, oldest first. */
-	followingRuns: Pick<Run, 'id' | 'jobKey' | 'kind' | 'status' | 'startedAt' | 'queuedAt'>[];
-};
+import type { NodeChange as SharedNodeChange, SnapshotChange as SharedSnapshotChange } from '@sqlstack/dagnet-ui/changes';
+export type { ChangeOp, RoleChange, EnvironmentChange, Publication } from '@sqlstack/dagnet-ui/changes';
+export type NodeChange = SharedNodeChange<NodeKind>;
+export type SnapshotChange = SharedSnapshotChange<NodeKind, Run['kind']>;
 
 // ---- overview ----
 

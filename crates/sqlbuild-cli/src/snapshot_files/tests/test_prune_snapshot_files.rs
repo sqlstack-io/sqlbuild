@@ -4,11 +4,12 @@ use sqlbuild_cache::project_snapshot::models::PathStamp;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::command::paths::location_watch;
-use crate::snapshot_files::main::prune_snapshot_files::prune_snapshot_files;
-use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
+use crate::snapshot_files::constants::SNAPSHOT_FILES_DIRECTORY;
 use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::snapshot_files::tests::helpers::{snapshot, write_files};
 use crate::snapshot_files::tests::test_types::PruneSnapshotFilesTestCase;
+use dagnet_cli::snapshot_files::main::prune_snapshot_files::prune_snapshot_files;
+use dagnet_cli::snapshot_files::main::snapshot_copy::snapshot_copy;
 
 #[test]
 fn given_copies_of_two_locations_when_pruning_one_then_only_its_unkept_copies_and_unlisted_contents_go()
@@ -49,14 +50,23 @@ fn given_copies_of_two_locations_when_pruning_one_then_only_its_unkept_copies_an
         }
         let kept: BTreeSet<Uuid> = test_case.kept.iter().copied().map(snapshot).collect();
 
-        prune_snapshot_files(project.path(), pruned, &kept).expect("prune");
+        prune_snapshot_files(
+            &project.path().join(SNAPSHOT_FILES_DIRECTORY),
+            pruned,
+            &kept,
+        )
+        .expect("prune");
 
         let left: Vec<usize> = test_case
             .copies
             .iter()
             .filter(|(in_pruned, index, _)| {
                 let location: Uuid = [other, pruned][usize::from(*in_pruned)];
-                snapshot_copy(project.path(), (location, snapshot(*index))).is_some()
+                snapshot_copy(
+                    &project.path().join(SNAPSHOT_FILES_DIRECTORY),
+                    (location, snapshot(*index)),
+                )
+                .is_some()
             })
             .map(|(_, index, _)| *index)
             .collect();

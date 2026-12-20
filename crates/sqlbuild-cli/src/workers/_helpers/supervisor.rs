@@ -1,10 +1,11 @@
 //! One privileged owner supervises both launchers; workers receive only claim-scoped HTTP.
 
+use dagnet_cli::workers::main::exited::exited;
 use sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{ExitStatus, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
@@ -35,14 +36,16 @@ use tokio::process::Command;
 use uuid::Uuid;
 
 use crate::dev_stop::main::stop_switch::stop_switch;
-use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
+use crate::snapshot_files::constants::SNAPSHOT_FILES_DIRECTORY;
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::SLOW_SCHEDULER_CYCLE;
 use crate::workers::constants::WORKER_NAMES;
 use crate::workers::models::{
     ClaimedWorker, DockerWorker, LaunchFailure, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
-    WorkerExit, Workers,
+    Workers,
 };
+use dagnet_cli::snapshot_files::main::snapshot_copy::snapshot_copy;
+use dagnet_cli::workers::models::WorkerExit;
 
 impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
     async fn poll(
@@ -504,7 +507,7 @@ async fn started_copy(
         return Ok(None);
     }
     Ok(snapshot_copy(
-        &location.project_dir,
+        &location.project_dir.join(SNAPSHOT_FILES_DIRECTORY),
         (request.location_id, request.snapshot_id),
     ))
 }
@@ -674,43 +677,9 @@ fn log_end(request: &RunChangeRequest) {
     }
 }
 
-/// How a worker's exit reads in the server log, after "Worker for run <id>".
-fn exited(exit: WorkerExit) -> String {
-    match exit {
-        WorkerExit::Code(code) => format!("exited with code {code}"),
-        WorkerExit::Absent => {
-            "is gone: its container or process no longer exists, or its container never started"
-                .into()
-        }
-    }
-}
-
-/// Why a worker's run ended when the worker stopped without reporting its result.
-pub(in crate::workers) fn unreported_exit(exit: Option<WorkerExit>) -> String {
-    match exit {
-        Some(WorkerExit::Code(code)) => {
-            format!("the worker exited with code {code} without reporting a result")
-        }
-        _ => "the worker stopped without reporting a result".into(),
-    }
-}
-
 pub(in crate::workers) fn terminal(status: RunStatus) -> bool {
     !matches!(
         status,
         RunStatus::Queued | RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive
     )
-}
-
-pub(in crate::workers) fn exit_code(exit: ExitStatus) -> i64 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        i64::from(
-            exit.code()
-                .unwrap_or_else(|| 128 + exit.signal().unwrap_or(0)),
-        )
-    }
-    #[cfg(not(unix))]
-    i64::from(exit.code().unwrap_or(1))
 }

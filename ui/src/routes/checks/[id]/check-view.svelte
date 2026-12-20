@@ -1,8 +1,8 @@
 <script lang="ts">
-	import PageBody from '$lib/components/page-body.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { goto } from '$app/navigation';
@@ -11,18 +11,18 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
-	import Panel from '$lib/components/platform/panel.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { attachmentLabel, evaluationModeHelp, evaluationModeLabel, runScopePhaseHelp, runScopePhaseLabel, shortRunId, thresholdLabel } from '$lib/build-area/labels';
 	import { errorMessage } from '$lib/platform/labels';
-	import { cellText, checkValue, kindLabel, outcomeOf } from '../utils';
+	import { cellText, checkValue, kindLabel, outcomeOf } from '@sqlstack/dagnet-ui/checks';
 
 	let { id }: { id: string } = $props();
 

@@ -192,7 +192,7 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 
 const MOCK_SOURCE = '/src/lib/api/mock/';
 /** The graph layout's own code and dagre's: a layout run on the page's thread calls into these. */
-const LAYOUT_SOURCES = ['/src/lib/lineage/layout.ts', '/@dagrejs/dagre/'];
+const LAYOUT_SOURCES = ['/packages/ui-kit/src/graph/layout.ts', '/@dagrejs/dagre/'];
 const sources = new Map<string, (offset: number) => string>();
 /** Whether the build has source maps: its route modules each have one. */
 let mapped: boolean | undefined;

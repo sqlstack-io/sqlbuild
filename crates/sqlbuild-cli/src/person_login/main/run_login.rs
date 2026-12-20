@@ -1,6 +1,7 @@
 //! Person login commands run before project discovery and never write credentials into a project.
 
 use crate::person_login::_helpers::{credentials, flow, transport};
+use crate::person_login::constants::CREDENTIALS;
 use crate::person_login::models::{LoginAction, LoginOptions};
 use dagnet_auth::credentials::models::SessionIdentity;
 use sqlbuild_orchestration::api::main::parse_origin::parse_origin;
@@ -13,7 +14,7 @@ pub(crate) fn run_login(
     let (logout_credential, cleanup) = if options.action == LoginAction::Logout {
         report("Signing out of SQLBuild CLI…\n");
         let credential = credentials::load(&origin);
-        let cleanup = credentials::remove(&origin);
+        let cleanup = CREDENTIALS.remove(&origin);
         match credential {
             Ok(Some(credential)) => (Some(credential), cleanup),
             Ok(None) => {
@@ -61,7 +62,7 @@ pub(crate) fn run_login(
         }
         if let Err(error) = transport::current(&client, &credential).await {
             let _ = transport::revoke(&client, &credential).await;
-            credentials::remove(&client.origin)?;
+            CREDENTIALS.remove(&client.origin)?;
             return Err(error);
         }
         report("SQLBuild CLI signed in successfully\n");

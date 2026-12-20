@@ -20,6 +20,7 @@ dagnet-engine.workspace = true
 dagnet-discovery.workspace = true
 dagnet-history.workspace = true
 dagnet-core.workspace = true
+dagnet-python.workspace = true
 dagnet-control.workspace = true
 dagnet-cli.workspace = true
 dagnet-api.workspace = true

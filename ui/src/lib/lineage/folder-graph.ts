@@ -5,11 +5,11 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
 import { GROUPED_ABOVE, catalogGraph, cardData, folderOf, groupCard, type GroupCard } from './catalog-graph';
 import { layoutLayer, loopsOf, type LayoutItem } from './job-graph';
-import { assertLayoutInput, layoutCompound } from './layout';
+import { assertLayoutInput, layoutCompound } from '@sqlstack/ui-kit/graph/layout';
 import { edgeStyle, twoWayEdges, visibleEdges, type NodeLink } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
 import { groupedCount } from '$lib/format/plural';
-import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
+import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from '@sqlstack/ui-kit/graph/geometry';
 
 /**
  * The most cards and boxes the browser lays out at once. Beyond it the page asks the person to open

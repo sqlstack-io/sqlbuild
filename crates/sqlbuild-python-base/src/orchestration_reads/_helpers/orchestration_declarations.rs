@@ -2,18 +2,13 @@
 
 use crate::native_host::constants::AUTHORING_MODULE;
 use crate::native_host::constants::CALENDAR_CLASS;
-use crate::native_host::constants::CONSTRUCTING_MODULES;
 use crate::native_host::constants::SENSOR_CLASS;
 use crate::native_host::main::host_entry::host_entry as entry;
 use crate::orchestration_reads::models::ImportedDeclarations;
 use crate::orchestration_reads::models::RunControls;
-use crate::records::main::registry::add_functions::add_functions;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::PyModule;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
-use pyo3::wrap_pyfunction;
 use serde_json::Value;
 use sqlbuild_discovery::orchestration_files::models::{self as files, RunFile};
 use sqlbuild_host::entries::models::UserCodeHost;
@@ -22,27 +17,6 @@ use sqlbuild_orchestration::declarations::models::{DeclaredAt, OnFailure, Overla
 use std::collections::BTreeSet;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Component, Path};
-
-/// The file and line of the author's code constructing a declaration; `None` for code without a source file.
-#[pyfunction]
-pub(crate) fn declaration_site(py: Python<'_>) -> PyResult<Option<(String, u32)>> {
-    let mut frame = py.import("sys")?.call_method1("_getframe", (0,))?;
-    while !frame.is_none() {
-        let module: Option<String> = frame
-            .getattr("f_globals")?
-            .cast::<PyDict>()?
-            .get_item("__name__")?
-            .map(|name| name.extract())
-            .transpose()?;
-        if !module.is_some_and(|module| CONSTRUCTING_MODULES.contains(&module.as_str())) {
-            let file: String = frame.getattr("f_code")?.getattr("co_filename")?.extract()?;
-            let line: u32 = frame.getattr("f_lineno")?.extract()?;
-            return Ok((!file.starts_with('<')).then_some((file, line)));
-        }
-        frame = frame.getattr("f_back")?;
-    }
-    Ok(None)
-}
 
 /// A declaration's file relative to the project; code outside the project keeps its location private.
 pub(crate) fn declared_at(
@@ -184,12 +158,6 @@ pub(crate) fn module_declarations<'py>(
         }
     }
     Ok(found)
-}
-
-/// Register `declaration_site` on the native module.
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions(module, [wrap_pyfunction!(declaration_site, module)?])?;
-    Ok(())
 }
 
 /// Each published member whose `[dependencies] on_failure`, its override or else the group's, is not `partial`.

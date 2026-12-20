@@ -2,9 +2,10 @@
 
 use std::io;
 
-use crate::compute_logs::_helpers::files::{is_symlink, publish_staged, uuid4_hex};
+use crate::compute_logs::_helpers::files::{is_symlink, publish_staged};
 use crate::compute_logs::_helpers::metadata::metadata_json;
 use crate::compute_logs::_helpers::timestamps::{epoch_microseconds, utc_date};
+use crate::compute_logs::main::uuid4_hex::uuid4_hex;
 use crate::compute_logs::models::{CaptureStart, OpenCapture};
 
 /// The published capture, or the failure that leaves the command running without one.

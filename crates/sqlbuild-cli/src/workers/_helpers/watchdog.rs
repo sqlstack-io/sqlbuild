@@ -10,8 +10,10 @@ use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode,
 use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
 use sqlbuild_orchestration::worker::models::RunObservation;
 
-use crate::workers::_helpers::supervisor::{publish_end, unreported_exit};
-use crate::workers::models::{ClaimedWorker, WorkerExit};
+use crate::workers::_helpers::supervisor::publish_end;
+use crate::workers::models::ClaimedWorker;
+use dagnet_cli::workers::main::unreported_exit::unreported_exit;
+use dagnet_cli::workers::models::WorkerExit;
 
 impl ClaimedWorker {
     pub(in crate::workers) async fn finish_unreported(

@@ -2,8 +2,8 @@
 // never shortens; when the parts don't fit, the lowest-priority ones shorten first: the drift chip to
 // its icon, then the status word to its dot. (The checks badge is already an icon and a count.)
 
-import { measureText, type Measure } from '$lib/components/graph/compact-title';
-import { STATUS_ROOM } from './geometry';
+import { measureText, type Measure } from '@sqlstack/dagnet-ui/compact-title';
+import { STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 const GAP = 6;
 const DOT = 7;

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import { to } from '$lib/paths';
 	import { alreadyShown } from '$lib/state/prefetch';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -13,7 +13,7 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import StaleBadges from '$lib/components/build-area/stale-badges.svelte';
 	import ScopedLineage from '$lib/lineage/scoped-lineage.svelte';
 	import ColumnLineage from '$lib/lineage/column-lineage.svelte';
@@ -23,7 +23,7 @@
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { untrack } from 'svelte';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { kindLine, kindTabLabel, kindTabOf, nodeIconKey, shortName, sqlVersions } from '$lib/build-area/labels';
 	import { nodeIcon } from '$lib/build-area/node-icons';
@@ -35,7 +35,7 @@
 	import WarehouseTab from './warehouse-tab.svelte';
 	import HistoryTab from './history-tab.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import { upstreamNote, type Tab } from './utils';
 
 	// `name` is this node's while the page is mounted: the page mounts afresh for another node, so reads take it

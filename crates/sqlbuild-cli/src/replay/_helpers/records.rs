@@ -6,8 +6,8 @@ use std::time::UNIX_EPOCH;
 use sqlbuild_cache::project_reuse::models::{HostIdentity, ReuseRules};
 use sqlbuild_cache::project_snapshot::models::SnapshotRules;
 
-use crate::replay::constants::LAUNCH_RECORD_FORMAT;
 use crate::replay::models::{LaunchRecord, LaunchRules};
+use dagnet_cli::replay::constants::LAUNCH_RECORD_FORMAT;
 
 /// The record at `path` for `key`, or `None` when absent, unreadable or of another shape.
 pub(crate) fn read_record(path: &Path, key: &str) -> Option<LaunchRecord> {

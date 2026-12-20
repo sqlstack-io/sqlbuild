@@ -3,7 +3,7 @@
 import type { AttentionItem, ChangedBuild, QueueWait } from '$lib/api';
 import { describeNodeWaits, describeWait, outcomeCounts } from '$lib/operate/labels';
 import { eventKindLabel, messageParts, problemHref, stopsRuns } from '$lib/platform/labels';
-import { formatAgo } from '$lib/format/time';
+import { formatAgo } from '@sqlstack/ui-kit/time';
 import { runStatusLabel } from '$lib/status';
 import { shortName } from '$lib/build-area/labels';
 import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref, selectorOf } from '$lib/run/command';

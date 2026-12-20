@@ -9,7 +9,6 @@ from typing import Any, cast
 
 from dagnet._native import (
     CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION,
-    lifecycle_event_catalogued,
     lifecycle_event_terminal,
     validate_lifecycle_schema_version,
 )
@@ -100,7 +99,13 @@ def lifecycle_event_from_json(raw_json: str) -> LifecycleEvent | OpaqueLifecycle
     schema_version_raw: Any = data.get("schema_version")
     validate_lifecycle_schema_version(value=schema_version_raw)
     schema_version: int = cast(int, schema_version_raw)
-    if not lifecycle_event_catalogued(schema_version=schema_version, event_type=event_type):
+    try:
+        terminal: bool | None = lifecycle_event_terminal(
+            schema_version=schema_version, event_type=event_type
+        )
+    except KeyError:
+        terminal = None
+    if terminal is None:
         return OpaqueLifecycleEvent(raw=data)
     _reject_unknown_fields(
         data=data,

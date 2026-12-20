@@ -80,6 +80,10 @@ class EngineHost[KeyT, ResultT](Protocol):
         """Give up the claims of `keys` and what they read, once nothing in the run needs them."""
         ...
 
+    def termination_requested(self) -> bool:
+        """Whether the host received a termination signal and must bound worker shutdown."""
+        ...
+
     def settle_after_cancel(
         self,
         *,

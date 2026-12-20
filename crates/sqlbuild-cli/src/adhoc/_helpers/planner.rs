@@ -47,9 +47,10 @@ use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::inherited_window::inherited_window;
-use crate::run_selectors::main::repeats_window::repeats_window;
-use crate::run_selectors::main::selected_past_run::selected_past_run;
-use crate::run_selectors::models::PastRunSettings;
+use dagnet_cli::run_selectors::main::repeats_window::repeats_window;
+use dagnet_cli::run_selectors::main::selected_past_run::selected_past_run;
+use dagnet_cli::run_selectors::models::PastRunSettings;
+use sqlbuild_orchestration::runs::constants::WINDOW_CURSOR_SETTINGS;
 
 /// The planner `sqb server` is built with; it keeps the publications it indexed.
 pub(crate) struct CliPlanner {
@@ -88,7 +89,15 @@ impl PreparedPublication for IndexedPublication {
         let inherits: bool = parse(command)?.value(INHERIT_DEST) == Value::Bool(true);
         let recorded: BTreeMap<String, PastRunSettings> = past
             .iter()
-            .map(|(id, run)| (id.clone(), PastRunSettings::from(run)))
+            .map(|(id, run)| {
+                (
+                    id.clone(),
+                    PastRunSettings {
+                        run_id: run.run_id.to_string(),
+                        settings: run.settings.clone(),
+                    },
+                )
+            })
             .collect();
         let run = if inherits {
             selected_past_run(&self.run_selector_ids(&select), &recorded)?
@@ -102,7 +111,9 @@ impl PreparedPublication for IndexedPublication {
         let plan: CommandPlan = with_past_runs(past, || self.planned(&inherited))?;
         Ok(CommandPlan {
             inherited_window: inherited_window(command, &inherited)
-                || run.is_some_and(|run| repeats_window(&typed, &run.settings)),
+                || run.is_some_and(|run| {
+                    repeats_window(&typed, &run.settings, &WINDOW_CURSOR_SETTINGS)
+                }),
             ..plan
         })
     }
