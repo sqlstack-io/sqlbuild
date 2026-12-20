@@ -374,7 +374,7 @@ def test_given_a_built_model_when_only_its_semantic_block_changes_then_the_plan_
             },
         ),
         SemanticJsonTestCase(
-            description="a role key to a model without semantics names no references",
+            description="a key to a model without semantics is left out, so it joins nothing",
             model_file=_TRADES,
             replacement=(
                 'seller_id (type INTEGER, references (to __ref("dim_users"), field "user_id"))',
@@ -383,8 +383,7 @@ def test_given_a_built_model_when_only_its_semantic_block_changes_then_the_plan_
             expected_paths=_DOCUMENT_PATHS,
             expected_time_spine=_SPINE,
             expected_trade_entities={
-                **_TRADE_ENTITIES,
-                "seller": {"type": "foreign", "expr": "seller_id"},
+                name: entry for name, entry in _TRADE_ENTITIES.items() if name != "seller"
             },
             expected_user_model=_USER_MODEL,
         ),

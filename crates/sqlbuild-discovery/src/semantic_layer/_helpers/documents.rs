@@ -36,14 +36,19 @@ fn kind_name(kind: EntityKind) -> &'static str {
     }
 }
 
-/// One entity as a semantic file writes it; `references` only when its name is not its target's and the target is one of `semantic_models`.
-fn entity(entity: &SemanticEntity, semantic_models: &[&str]) -> Value {
+/// Whether `entity` can be joined: its own, or a foreign key to one of `semantic_models`; a key to anything else would match another model by name.
+fn joinable(entity: &SemanticEntity, semantic_models: &[&str]) -> bool {
+    entity.kind != EntityKind::Foreign
+        || target_model(entity).is_some_and(|target| semantic_models.contains(&target.as_str()))
+}
+
+/// One entity as a semantic file writes it; `references` only when its name is not its target's.
+fn entity(entity: &SemanticEntity) -> Value {
     let expr: Value = match entity.columns.as_slice() {
         [column] => json!(column),
         columns => json!(columns),
     };
-    let target: Option<String> = target_model(entity)
-        .filter(|target| *target != entity.name && semantic_models.contains(&target.as_str()));
+    let target: Option<String> = target_model(entity).filter(|target| *target != entity.name);
     Value::Object(object(vec![
         ("type", Some(json!(kind_name(entity.kind)))),
         ("expr", Some(expr)),
@@ -140,7 +145,8 @@ pub(crate) fn model_document(
     let entities: Map<String, Value> = semantics
         .entities
         .iter()
-        .map(|declared| (declared.name.clone(), entity(declared, semantic_models)))
+        .filter(|declared| joinable(declared, semantic_models))
+        .map(|declared| (declared.name.clone(), entity(declared)))
         .collect();
     let metrics: Map<String, Value> = semantics
         .metrics
