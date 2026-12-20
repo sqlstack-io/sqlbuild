@@ -150,7 +150,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -161,7 +161,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&json!({"username": "ada", "password": PASSWORD}))
@@ -181,7 +181,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&ops.key.0)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&json!({"name": "report-export", "role": "viewer"}))
@@ -193,7 +193,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -891,7 +891,7 @@ fn given_a_service_account_when_its_key_manages_accounts_or_roles_then_its_role_
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&caller.key.0)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&body)

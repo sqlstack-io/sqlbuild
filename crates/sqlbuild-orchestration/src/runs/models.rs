@@ -400,6 +400,7 @@ pub struct RunRecord {
     /// The display name of the requesting principal; never set for system actors.
     pub requester_name: Option<String>,
     pub priority: i64,
+    #[serde(deserialize_with = "narrowing::frozen_rewrite_history")]
     pub rewrite_history: bool,
     pub status: RunStatus,
     pub status_reason: Option<String>,

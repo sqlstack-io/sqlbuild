@@ -63,7 +63,7 @@ pub(crate) async fn keyed_bootstrap(client: &Client, url: &str, key: &str) -> (S
         .header(header::HOST, NETWORK_HOST)
         .bearer_auth(key)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .send()
@@ -154,7 +154,7 @@ pub(crate) fn audited(audit: &Value, (name, action): (&str, &str)) -> bool {
 
 pub(crate) fn with_key(request: RequestBuilder, key: &str) -> RequestBuilder {
     request.bearer_auth(key).header(
-        crate::api::constants::VERSION_HEADER,
+        crate::releases::constants::VERSION_HEADER,
         crate::releases::constants::TEST_RELEASE,
     )
 }

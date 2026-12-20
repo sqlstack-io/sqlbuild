@@ -1433,6 +1433,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-api"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "dagnet-store",
+ "flate2",
+ "reqwest 0.13.5",
+ "rustls",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "thiserror 2.0.21",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-auth"
 version = "0.0.0"
 dependencies = [
@@ -1551,6 +1569,7 @@ name = "dagnet-store"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-core",
  "dagnet-process",
  "flate2",
  "futures-util",
@@ -1562,6 +1581,17 @@ dependencies = [
  "sqlx-postgres",
  "thiserror 2.0.21",
  "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "dagnet-worker"
+version = "0.0.0"
+dependencies = [
+ "dagnet-api",
+ "reqwest 0.13.5",
+ "thiserror 2.0.21",
  "uuid",
 ]
 
@@ -6798,6 +6828,7 @@ dependencies = [
  "blake3",
  "chrono",
  "ctrlc",
+ "dagnet-api",
  "dagnet-auth",
  "dagnet-cli",
  "dagnet-control",
@@ -6915,13 +6946,14 @@ dependencies = [
  "axum-server",
  "chrono",
  "chrono-tz",
+ "dagnet-api",
  "dagnet-auth",
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
  "dagnet-store",
- "flate2",
+ "dagnet-worker",
  "futures-util",
  "getrandom 0.4.3",
  "object_store",
@@ -6930,7 +6962,6 @@ dependencies = [
  "rcgen",
  "reqwest 0.13.5",
  "rusqlite",
- "rustls",
  "serde",
  "serde_ignored",
  "serde_json",
@@ -6983,6 +7014,7 @@ name = "sqlbuild-python"
 version = "0.390.0"
 dependencies = [
  "chrono",
+ "dagnet-api",
  "dagnet-cli",
  "dagnet-control",
  "dagnet-core",
@@ -7212,6 +7244,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-api",
  "dagnet-cli",
  "dagnet-control",
  "dagnet-core",

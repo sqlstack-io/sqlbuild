@@ -6,13 +6,13 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
 use crate::api::models::{CostSelectionQuery, CostSeriesQuery};
 use crate::authorization::models::DefaultRole;
 use crate::runs::types::CommandPlanner;
 use crate::warehouse_history::main::costs::read_person_cost_selection::read_person_cost_selection;
 use crate::warehouse_history::main::costs::read_person_cost_series::read_person_cost_series;
 use crate::warehouse_history::models::{CostSelectionRecord, CostSeriesBatch, CostSeriesGroup};
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -30,7 +30,7 @@ fn days(days: Option<u32>) -> u32 {
         ("select" = Option<String>, Query, description = "Space-separated selectors, as `sqb build -s` takes them; empty selects every node"),
         ("exclude" = Option<String>, Query, description = "Space-separated selectors, as `--exclude` takes them")),
     responses((status = 200, body = CostSelectionRecord, description = "The selection's cost job by node, against the period before, with daily series by job and top-level folder"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn cost_selection(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -63,8 +63,8 @@ pub(crate) async fn cost_selection(
         ("exclude" = Option<String>, Query, description = "As `readCostSelection`"),
         ("groups" = String, Query, description = "A JSON array of at most 200 `CostSeriesGroup`s")),
     responses((status = 200, body = CostSeriesBatch, description = "Each group's credits per day, in the groups' order"),
-        (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn cost_series(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),

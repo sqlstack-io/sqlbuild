@@ -8,8 +8,8 @@ use crate::api::constants::{
     API_PATH, API_PREFIX, AUTH_PREFIX, ROOT_PATH, UI_DOT_SEGMENTS, UI_DOUBLE_SLASH,
     UI_FRAME_POLICY, UI_IMMUTABLE_PREFIX, UI_INDEX_PATH, UI_REFUSED_ENCODINGS,
 };
-use crate::api::errors::ApiError;
 use crate::api::models::UiAsset;
+use dagnet_api::api::errors::ApiError;
 
 #[cfg(feature = "ui")]
 include!(concat!(env!("OUT_DIR"), "/ui_assets.rs"));

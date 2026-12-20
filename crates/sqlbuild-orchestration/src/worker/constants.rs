@@ -21,19 +21,6 @@ pub(crate) const MAX_CONTROL_GRACE: Duration =
     Duration::from_secs(WORKER_SILENCE_LIMIT.as_secs() - CONTROL_STOP_MARGIN.as_secs());
 /// How often a worker sends its heartbeat.
 pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
-/// The first wait before retrying a request the server didn't answer; each later wait doubles.
-pub(crate) const OUTAGE_FIRST_WAIT: Duration = Duration::from_millis(200);
-/// The longest wait between retries during an outage.
-pub(crate) const OUTAGE_LONGEST_WAIT: Duration = Duration::from_secs(5);
-/// The most changes a worker sends in one request.
-pub(crate) const OUTBOX_BATCH_CHANGES: usize = 200;
-/// How long the first queued change waits for others to share its request.
-pub(crate) const OUTBOX_BATCH_WINDOW: Duration = Duration::from_millis(250);
-/// The most changes queued before a reporting thread waits for the sender.
-pub(crate) const OUTBOX_QUEUED_CHANGES: usize = 10_000;
-
-/// How much of a conflicting change's content the outbox quotes in its anomaly.
-pub(crate) const CHANGE_OPENING_CHARS: usize = 400;
 /// How long a supervisor waits after SIGTERM before it kills a worker with no Python step reported stopping.
 pub const STOP_WAIT: Duration = Duration::from_secs(60);
 /// `[server] max_cancel_grace` when unset: the longest a supervisor waits for a worker's stopping Python steps, whatever grace they report.

@@ -30,8 +30,8 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_store::store::errors::ControlError;
 

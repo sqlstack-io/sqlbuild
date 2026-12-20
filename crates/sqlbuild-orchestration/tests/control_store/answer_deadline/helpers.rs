@@ -24,7 +24,7 @@ pub(crate) async fn silenceable_store() -> Option<(TestStore, ControlStore, Sile
     .await?;
     let silenceable = ControlStore::Postgres(dagnet_store::store::models::PostgresStore {
         pool: proxy.pool.clone(),
-        host: crate::changes::constants::SQLBUILD_STORE_HOST,
+        host: crate::control_store::constants::SQLBUILD_STORE_HOST,
     });
     Some((fixture, silenceable, proxy))
 }

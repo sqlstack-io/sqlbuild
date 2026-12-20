@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::health::models::ControlCauseCase;
+use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::models::TransactionMode;
 
 #[derive(Debug)]

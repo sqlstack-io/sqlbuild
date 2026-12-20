@@ -186,6 +186,29 @@ def test_given_layered_workspace_when_checking_then_returns_no_errors(
             sources={"dagnet-graph": 'pub fn host() {}\n#[cfg(feature = "sqlbuild")]\nmod sql;\n'},
             expected_errors=("dagnet-graph tests a sqlbuild feature at src/lib.rs:2.",),
         ),
+        NativeLayeringTestCase(
+            description="worker names and table prefixes belong to the host, not the core",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            sources={
+                "sqlbuild-core": 'const ENV: &str = "SQLBUILD_WORKER_CLAIM";',
+                "dagnet-graph": (
+                    '// Supplied by the host, for example "SQLBUILD_WORKER_CLAIM".\n'
+                    'const ENV: &str = "SQLBUILD_WORKER_CLAIM";\n'
+                    'const JOB: &str = r#"Local\\sqlbuild-worker-"#;\n'
+                    'const DIR: &str = ".sqlbuild/workers";\n'
+                    'const QUERY: &str = "SELECT id FROM _sqb_runs";\n'
+                    'const SQL: &str = "SELECT * FROM\\nsqb_runs";\n'
+                    'const RAW: &str = r"folder\\nsqb_runs";\n'
+                    'const OTHER: &str = "nosqlbuilder";\n'
+                ),
+            },
+            expected_errors=tuple(
+                f"dagnet-graph hardcodes a host name at src/lib.rs:{line}; pass it from the host."
+                for line in (2, 3, 4, 5, 6)
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )

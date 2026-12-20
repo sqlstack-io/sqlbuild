@@ -44,7 +44,6 @@ use crate::runs::tests::helpers::snapshot;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::main::location_reads::{
     read_preview_copy::read_preview_copy, read_statistics_due::read_statistics_due,
     read_sync_due::read_sync_due, read_watermark::read_watermark,
@@ -53,6 +52,7 @@ use crate::warehouse_metadata::models::{
     PreviewCopyRead, StatisticsDueRead, WarehouseHistoryKind, WarehouseStateLocation,
     WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

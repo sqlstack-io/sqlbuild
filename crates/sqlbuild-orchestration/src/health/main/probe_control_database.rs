@@ -4,10 +4,10 @@ use chrono::Utc;
 use tokio::sync::watch;
 
 use crate::health::constants::HEALTH_PROBE_INTERVAL;
-use crate::health::main::control_cause::control_cause;
-use crate::health::main::log_cause::log_cause;
 use crate::health::models::ServerHealth;
 use crate::liveness::models::Liveness;
+use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::causes::main::log_cause::log_cause;
 
 /// Probe `store` until `stopped` turns true, recording each result in `health`; a read the database doesn't answer in time counts as the database being unreachable.
 pub async fn probe_control_database(

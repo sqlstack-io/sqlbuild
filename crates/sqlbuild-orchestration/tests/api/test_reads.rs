@@ -49,7 +49,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::{request, snapshot};
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_store::store::testing::with_database_clock;
 
 #[test]
@@ -279,7 +279,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("Recall scope denial")
@@ -290,7 +290,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             assert_eq!(
                 client
                     .get(recall_path.replace("/recall/events?", "/recall/unknown?"))
-                    .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                    .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                     .send()
                     .await
                     .expect("unknown view")
@@ -699,7 +699,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(format!("{path}?limit=invalid"))
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("invalid limit")
@@ -720,7 +720,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&worker.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&worker.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("wrong credential scope")
@@ -730,7 +730,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path.replace(&location_id.to_string(), &other.to_string()))
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("cross-location read")
@@ -754,7 +754,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("nested ID cannot bypass scope")
@@ -854,7 +854,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 assert_eq!(
                     client
                         .get(path)
-                        .bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
+                        .bearer_auth(&token.bearer).header(crate::releases::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE)
                         .send()
                         .await
                         .expect("revoked read")

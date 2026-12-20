@@ -5,9 +5,9 @@ use std::time::Duration;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::health::main::control_outage::control_outage;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::watchdog::heartbeat;
+use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

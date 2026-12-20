@@ -3,7 +3,7 @@
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
-use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::control_store::tests::writer_queue::test_types::{
@@ -11,7 +11,6 @@ use crate::control_store::tests::writer_queue::test_types::{
     WriterSummaryTestCase, WriterWaitTestCase, WriterWaitingForLockTestCase,
 };
 use crate::health::_helpers::details::health_details;
-use crate::health::_helpers::writer_summary::{contended_lines, writer_summary};
 use crate::health::main::within_request::within_request;
 use crate::health::models::{RequestRecording, RequestTimings, ServerHealth, TimedRequest};
 use crate::health::tests::helpers::with_server_log;
@@ -19,6 +18,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::testing::contended_lines;
+use dagnet_store::writer_summary::main::writer_summary::writer_summary;
 
 #[test]
 fn given_writes_around_midnight_when_the_hour_passes_then_the_next_longest_remains_and_only_today_counts()
@@ -138,7 +139,7 @@ fn given_an_over_budget_writer_when_cut_off_then_only_elapsed_time_is_retryable(
             test_case.description
         );
         assert_eq!(
-            crate::health::main::control_outage::control_outage(&error),
+            dagnet_store::causes::main::control_outage::control_outage(&error),
             test_case.expected_retry,
             "{}",
             test_case.description
