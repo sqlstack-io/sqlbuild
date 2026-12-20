@@ -15,6 +15,8 @@ class SinkDestinationSessionsTestCase:
     build_attaches: tuple[str, ...]
     # The error the sink connection's adapter raises on connect, or None when it opens.
     connect_error: str | None
+    # The help the adapter's connect error carries, or None for a plain error.
+    connect_help: str | None
     # What runs inside the sessions' block, the sink's delivery.
     body: Callable[[], None]
     expected_sink_connects: int

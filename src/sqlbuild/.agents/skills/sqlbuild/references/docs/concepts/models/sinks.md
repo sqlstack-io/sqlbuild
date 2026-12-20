@@ -191,13 +191,16 @@ loader_schema = "orders"
 ```
 
 - `database` names one MotherDuck database, as a bare name or with a lowercase `md:` prefix. A
-  connection with no database, or one written with another prefix such as `motherduck:serving`,
-  fails compile and names the `md:` form to use.
+  connection with no database fails compile and asks you to name one. A database written with
+  another prefix, such as `motherduck:serving`, fails compile and names the `md:` form to use.
+- As for a DuckDB sink, the connection takes only SQLLoad's keys, and the sink doesn't set
+  `database`.
 - `load_method = external_stage` fails compile: the rows go from this machine through SQLBuild's
   DuckDB.
 
-MotherDuck sinks aren't tested against a live MotherDuck account. SQLBuild's tests check that
-they compile and are refused when misconfigured, but no test delivers rows into MotherDuck.
+MotherDuck sinks aren't tested against a live MotherDuck account. SQLBuild has an end-to-end test
+that delivers rows into MotherDuck, but it hasn't been run against a live account; CI checks only
+that MotherDuck sinks compile and are refused when misconfigured.
 
 ## Which targets need the sink
 
@@ -229,9 +232,9 @@ its sinks.
 
 - Every target a sink delivers on configures it or sets `enabled = false`.
 - A sink's `connection` is defined and isn't one of SQLBuild's own connections.
-- A DuckDB sink's connection takes only SQLLoad's keys and names a file, and the sink doesn't set
-  `database`. A MotherDuck sink's connection names one database, with a lowercase `md:` prefix or
-  none, and doesn't set `load_method = external_stage`.
+- A DuckDB or MotherDuck sink's connection takes only SQLLoad's keys, and the sink doesn't set
+  `database`. A DuckDB sink's connection names a file. A MotherDuck sink's connection names one
+  database, with a lowercase `md:` prefix or none, and doesn't set `load_method = external_stage`.
 - SQLLoad accepts the sink's target keys and the model's table keys; its message names the setting,
   such as `[targets.prod.sinks.serving] needs a loader_schema`.
 - SQLLoad can read the model's warehouse. A sink reads its model through the build's warehouse

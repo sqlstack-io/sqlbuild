@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, ClassVar
 from urllib.parse import urlencode
 
@@ -17,7 +18,7 @@ from sqlbuild.adapter.contract.types import BuiltinAdapter
 from sqlbuild.adapters.motherduck.constants import (
     EMPTY_CONNECTION_VALUE,
     MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
-    MOTHERDUCK_UNSUPPORTED_DUCKDB_MARKER,
+    MOTHERDUCK_UNSUPPORTED_DUCKDB_PATTERN,
     URI_ADDITIONAL_PARAMETER_SEPARATOR,
     URI_QUERY_SEPARATOR,
 )
@@ -79,10 +80,10 @@ class MotherDuckAdapter(
         try:
             connection: duckdb.DuckDBPyConnection = duckdb.connect(database=database)
         except duckdb.Error as error:
-            if MOTHERDUCK_UNSUPPORTED_DUCKDB_MARKER not in str(error):
+            if re.search(MOTHERDUCK_UNSUPPORTED_DUCKDB_PATTERN, str(error)) is None:
                 raise
             raise AdapterUserError(
-                message=f"MotherDuck does not support DuckDB {duckdb.__version__}.",
+                message=f"MotherDuck does not support DuckDB {duckdb.__version__}: {error}",
                 help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
             ) from error
         self._set_utc_time_zone(connection)

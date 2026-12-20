@@ -58,7 +58,9 @@ def sink_destination_sessions(
         sink_adapter = resolve_adapter(adapter_name=kind)
         opened = sink_adapter.connect(dict(config))
     except Exception as error:
-        reason: str = without_token(message=str(error), config=config)
+        help_text: object = getattr(error, "help", None)
+        detail: str = f"{error} ({help_text})" if help_text else str(error)
+        reason: str = without_token(message=detail, config=config)
         raise SinkDestinationError(
             f"connection '{session}' could not be opened: {reason}"
         ) from None

@@ -113,6 +113,12 @@ def test_given_connection_config_when_connecting_then_uses_motherduck_database(
             expected_help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
         ),
         MotherDuckConnectErrorTestCase(
+            description="another error that mentions MotherDuck support is raised unchanged",
+            connect_error="Catalog Error: ATTACH with this option is not supported by MotherDuck",
+            expected_error_type="FakeDuckDbError",
+            expected_help=None,
+        ),
+        MotherDuckConnectErrorTestCase(
             description="any other connection error is raised unchanged",
             connect_error="IO Error: unauthorized",
             expected_error_type="FakeDuckDbError",

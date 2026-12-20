@@ -7,6 +7,7 @@ from typing import cast
 import pytest
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.executor.loads.main import _sink_destination_sessions
 from sqlbuild.executor.loads.main._sink_destination_sessions import sink_destination_sessions
 from tests.unit.src.sqlbuild.executor.loads.main._test_types import (
@@ -31,13 +32,18 @@ class _RecordingConnection:
 class _RecordingAdapter:
     adapter_name: str = "duckdb"
 
-    def __init__(self, *, connect_error: str | None = None) -> None:
+    def __init__(
+        self, *, connect_error: str | None = None, connect_help: str | None = None
+    ) -> None:
         self.connect_error: str | None = connect_error
+        self.connect_help: str | None = connect_help
         self.connected: list[_RecordingConnection] = []
         self.closed: list[object] = []
 
     def connect(self, config: dict[str, object]) -> _RecordingConnection:
         del config
+        if self.connect_error is not None and self.connect_help is not None:
+            raise AdapterUserError(message=self.connect_error, help=self.connect_help)
         if self.connect_error is not None:
             raise ValueError(self.connect_error)
         connection: _RecordingConnection = _RecordingConnection()
@@ -57,6 +63,7 @@ class _RecordingAdapter:
             build_adapter="duckdb",
             build_attaches=(),
             connect_error=None,
+            connect_help=None,
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
@@ -71,6 +78,7 @@ class _RecordingAdapter:
             build_adapter="duckdb",
             build_attaches=(),
             connect_error=None,
+            connect_help=None,
             body=deliver,
             expected_sink_connects=1,
             expected_sink_closes=1,
@@ -85,6 +93,7 @@ class _RecordingAdapter:
             build_adapter="duckdb",
             build_attaches=(),
             connect_error=None,
+            connect_help=None,
             body=fail_delivery,
             expected_sink_connects=1,
             expected_sink_closes=1,
@@ -99,6 +108,7 @@ class _RecordingAdapter:
             build_adapter="duckdb",
             build_attaches=(),
             connect_error=f"IO Error: md:serving?motherduck_token={_TOKEN} refused ({_TOKEN})",
+            connect_help=None,
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
@@ -108,11 +118,29 @@ class _RecordingAdapter:
             expected_error_fragment="connection 'serving' could not be opened: IO Error",
         ),
         SinkDestinationSessionsTestCase(
+            description="a connection's own help on what to do stays in the sink's error",
+            sink_file="archive.duckdb",
+            build_adapter="duckdb",
+            build_attaches=(),
+            connect_error="MotherDuck does not support DuckDB 2.0.0",
+            connect_help="Reinstall SQLBuild",
+            body=deliver,
+            expected_sink_connects=0,
+            expected_sink_closes=0,
+            expected_build_cursors=0,
+            expected_sink_cursors=0,
+            expected_description=None,
+            expected_error_fragment=(
+                "could not be opened: MotherDuck does not support DuckDB 2.0.0 (Reinstall SQLBuild)"
+            ),
+        ),
+        SinkDestinationSessionsTestCase(
             description="a file the build attaches is refused, naming the connection",
             sink_file="archive.duckdb",
             build_adapter="duckdb",
             build_attaches=("archive.duckdb",),
             connect_error=None,
+            connect_help=None,
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
@@ -129,6 +157,7 @@ class _RecordingAdapter:
             build_adapter="motherduck",
             build_attaches=("archive.duckdb",),
             connect_error=None,
+            connect_help=None,
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
@@ -150,7 +179,9 @@ def test_given_a_duckdb_sink_destination_when_opening_its_session_then_the_right
     build_adapter: _RecordingAdapter = _RecordingAdapter()
     build_adapter.adapter_name = test_case.build_adapter
     build_connection: _RecordingConnection = _RecordingConnection()
-    sink_adapter: _RecordingAdapter = _RecordingAdapter(connect_error=test_case.connect_error)
+    sink_adapter: _RecordingAdapter = _RecordingAdapter(
+        connect_error=test_case.connect_error, connect_help=test_case.connect_help
+    )
     resolved: list[str] = []
 
     def resolve(*, adapter_name: str) -> _RecordingAdapter:

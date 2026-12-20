@@ -19,7 +19,7 @@ pub(crate) fn connection_problem(connections: &toml::Table, name: &str) -> Optio
         .map(|error| format!("[connections.{name}] {}", error.message()))
 }
 
-/// Why `sink` can't write into `name`, the DuckDB or MotherDuck connection in `connections` its target loads into (MotherDuck's when `motherduck`): the connection picks the file or database, so the target names none; a DuckDB one lives in a file, never only in memory; a MotherDuck one names its database as `md:` or bare and sends rows from this machine, and isn't supported yet.
+/// Why `sink` can't write into `name`, the DuckDB or MotherDuck connection in `connections` its target loads into (MotherDuck's when `motherduck`): the connection picks the file or database, so the target names none; a DuckDB one lives in a file, never only in memory; a MotherDuck one names its database as `md:` or bare and sends rows from this machine.
 pub(crate) fn destination_problem(
     connections: &toml::Table,
     sink: &ModelSinkDeclaration,
