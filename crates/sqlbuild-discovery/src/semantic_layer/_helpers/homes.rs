@@ -24,7 +24,12 @@ impl MetricNames<'_> {
         self.homes_within(reference, scope, 0)
     }
 
-    fn homes_within(&self, reference: &str, scope: Option<&str>, depth: usize) -> Option<Vec<String>> {
+    fn homes_within(
+        &self,
+        reference: &str,
+        scope: Option<&str>,
+        depth: usize,
+    ) -> Option<Vec<String>> {
         if depth > MAX_METRIC_DEPTH {
             return None;
         }
@@ -37,15 +42,31 @@ impl MetricNames<'_> {
         {
             return self.header_homes(model, reference, depth);
         }
-        if let Some(file) = self.files.metrics.iter().find(|metric| metric.name == reference) {
+        if let Some(file) = self
+            .files
+            .metrics
+            .iter()
+            .find(|metric| metric.name == reference)
+        {
             let entry = &file.entry;
             if entry.agg.is_some() {
                 return None;
             }
-            let names = entry.metric.iter().cloned().chain(entry.expr.iter().flat_map(|expr| read_names(expr)));
-            return union(names.map(|name| self.homes_within(&name, None, depth + 1)).collect::<Vec<_>>());
+            let names = entry
+                .metric
+                .iter()
+                .cloned()
+                .chain(entry.expr.iter().flat_map(|expr| read_names(expr)));
+            return union(
+                names
+                    .map(|name| self.homes_within(&name, None, depth + 1))
+                    .collect::<Vec<_>>(),
+            );
         }
-        let mut owners = self.models.iter().filter(|model| declared(model, reference).is_some());
+        let mut owners = self
+            .models
+            .iter()
+            .filter(|model| declared(model, reference).is_some());
         match (owners.next(), owners.next()) {
             (Some(model), None) => self.header_homes(model, reference, depth),
             _ => None,
@@ -70,5 +91,10 @@ impl MetricNames<'_> {
 
 /// `model`'s header metric called `name`.
 fn declared<'a>(model: &'a LayerModel, name: &str) -> Option<&'a SemanticMetric> {
-    model.semantics.model.metrics.iter().find(|metric| metric.name == name)
+    model
+        .semantics
+        .model
+        .metrics
+        .iter()
+        .find(|metric| metric.name == name)
 }

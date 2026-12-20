@@ -15,7 +15,11 @@ use crate::semantic_layer::models::{LayerModel, TimeSpineSetting};
 use crate::semantic_layer::types::Site;
 
 /// `D013` at `site` for `what`'s problem.
-pub(crate) fn failure((path, at): Site<'_>, what: &str, (message, help): Unresolved) -> DiscoveryFailure {
+pub(crate) fn failure(
+    (path, at): Site<'_>,
+    what: &str,
+    (message, help): Unresolved,
+) -> DiscoveryFailure {
     let error = FileError {
         message: format!("{what} {message}"),
         position: at,

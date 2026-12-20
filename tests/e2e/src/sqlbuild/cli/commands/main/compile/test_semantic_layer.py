@@ -64,6 +64,44 @@ _TRADE_ENTITIES: dict[str, dict[str, str]] = {
 }
 
 
+_COMPANIES_MODEL: str = """MODEL (
+  description 'One row per buying company.',
+  materialized table,
+  columns (
+    company_id (type INTEGER, key primary),
+    country (type VARCHAR),
+  ),
+  semantic (
+    dimensions [country],
+  ),
+);
+
+SELECT 1 AS company_id, 'NL' AS country
+"""
+_SHIPMENTS_MODEL: str = """MODEL (
+  description 'One row per shipment to a buying company.',
+  materialized table,
+  columns (
+    shipment_id (type INTEGER, key primary),
+    company_id (type INTEGER, references (to __ref("dim_companies"), field "company_id")),
+    shipped_at (type TIMESTAMP),
+    weight (type DECIMAL(18, 2)),
+  ),
+  semantic (
+    entities (
+      buyer (column company_id),
+    ),
+    default_time_dimension shipped_at (granularity day),
+    metrics (
+      total_weight (agg sum, expr weight),
+    ),
+  ),
+);
+
+SELECT 1 AS shipment_id, 1 AS company_id, TIMESTAMP '2026-01-01' AS shipped_at, 1.0 AS weight
+"""
+
+
 @pytest.mark.parametrize(
     "test_case",
     (
@@ -269,7 +307,7 @@ _TRADE_ENTITIES: dict[str, dict[str, str]] = {
                 _FINANCE_BODY,
                 'metrics = ["total_volume"]\n'
                 'dimensions = ["buyer__country", "seller__country", "metric_time__month"]\n'
-                "default_filters = [\"buyer__country <> seller__country\", "
+                'default_filters = ["buyer__country <> seller__country", '
                 "\"metric_time >= date '2026-01-01'\"]\n"
                 'rls = ["buyer__country = @@CTX:country"]\n',
             ),
@@ -350,51 +388,31 @@ def test_given_semantic_blocks_when_compiling_then_mistakes_stop_the_compile(
     assert test_case.expected_error in output
 
 
-_COMPANIES_MODEL: str = """MODEL (
-  description 'One row per buying company.',
-  materialized table,
-  columns (
-    company_id (type INTEGER, key primary),
-    country (type VARCHAR),
-  ),
-  semantic (
-    dimensions [country],
-  ),
-);
-
-SELECT 1 AS company_id, 'NL' AS country
-"""
-_SHIPMENTS_MODEL: str = """MODEL (
-  description 'One row per shipment to a buying company.',
-  materialized table,
-  columns (
-    shipment_id (type INTEGER, key primary),
-    company_id (type INTEGER, references (to __ref("dim_companies"), field "company_id")),
-    shipped_at (type TIMESTAMP),
-    weight (type DECIMAL(18, 2)),
-  ),
-  semantic (
-    entities (
-      buyer (column company_id),
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SemanticLayerTestCase(
+            description="one role name keyed to two models that both declare the dimension",
+            model_file=_VIEW,
+            replacement=(
+                _FINANCE_BODY,
+                'metrics = ["total_volume"]\ndimensions = ["buyer__country"]\n',
+            ),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/views/finance.toml:1:16: semantic_view 'finance' names "
+                "'buyer__country', but models 'dim_companies' and 'dim_users' are each keyed by "
+                "entity 'buyer' and declare it"
+            ),
+        ),
     ),
-    default_time_dimension shipped_at (granularity day),
-    metrics (
-      total_weight (agg sum, expr weight),
-    ),
-  ),
-);
-
-SELECT 1 AS shipment_id, 1 AS company_id, TIMESTAMP '2026-01-01' AS shipped_at, 1.0 AS weight
-"""
-
-
+    ids=lambda case: case.description,
+)
 def test_given_one_role_name_for_two_targets_when_a_view_reads_it_then_the_compile_refuses_it(
-    tmp_path: Path,
+    test_case: SemanticLayerTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = semantic_layer_project(
-        tmp_path,
-        _VIEW,
-        (_FINANCE_BODY, 'metrics = ["total_volume"]\ndimensions = ["buyer__country"]\n'),
+        tmp_path, test_case.model_file, test_case.replacement
     )
     (project_dir / "sql/models/dim_companies.sql").write_text(_COMPANIES_MODEL, encoding="utf-8")
     (project_dir / "sql/models/fct_shipments.sql").write_text(_SHIPMENTS_MODEL, encoding="utf-8")
@@ -404,12 +422,8 @@ def test_given_one_role_name_for_two_targets_when_a_view_reads_it_then_the_compi
     )
 
     output: str = compiled.stdout + compiled.stderr
-    assert compiled.returncode == 1, output
-    assert (
-        "error[D013]: semantic/views/finance.toml:1:16: semantic_view 'finance' names "
-        "'buyer__country', but models 'dim_companies' and 'dim_users' are each keyed by entity "
-        "'buyer' and declare it"
-    ) in output
+    assert compiled.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_error in output
 
 
 @pytest.mark.parametrize(

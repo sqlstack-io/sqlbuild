@@ -60,6 +60,8 @@ pub const CAST_OPERATOR: &str = "::";
 pub const EXTRACT_WORD: &str = "extract";
 /// The word after which an expression names a type, not a metric.
 pub const CAST_WORD: &str = "as";
+/// The fewest parts a dimension path has: an entity and a dimension.
+pub const MIN_PATH_PARTS: usize = 2;
 /// The fewest parts a dimension path has when a grain ends it: an entity, a dimension and the grain.
 pub const GRAINED_PATH_PARTS: usize = 3;
 /// The header key errors in a model's semantics are found after.
@@ -91,7 +93,24 @@ pub const REACH_HELP: &str = "join that model to it with a foreign key, through 
 pub const NUMERIC_AGGREGATIONS: [&str; 2] = ["sum", "avg"];
 /// The leading words of declared column types that hold no numbers.
 pub const NON_NUMERIC_TYPES: [&str; 20] = [
-    "varchar", "char", "character", "nchar", "nvarchar", "bpchar", "text", "string", "uuid",
-    "json", "jsonb", "date", "time", "timestamp", "timestamptz", "datetime", "blob", "bytea",
-    "binary", "varbinary",
+    "varchar",
+    "char",
+    "character",
+    "nchar",
+    "nvarchar",
+    "bpchar",
+    "text",
+    "string",
+    "uuid",
+    "json",
+    "jsonb",
+    "date",
+    "time",
+    "timestamp",
+    "timestamptz",
+    "datetime",
+    "blob",
+    "bytea",
+    "binary",
+    "varbinary",
 ];

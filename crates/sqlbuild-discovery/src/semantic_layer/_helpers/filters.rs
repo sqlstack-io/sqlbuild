@@ -1,6 +1,6 @@
 //! The names a filter condition reads, and the checks on a model header's metric filters and aggregated column types.
 
-use sqlbuild_model_config::semantic_layer::models::{MetricKind, SemanticModel};
+use sqlbuild_model_config::semantic_layer::models::{MetricKind, SemanticMetric};
 use sqlbuild_sqltext::sql_scan::main::quote_end::quote_end;
 use sqlbuild_sqltext::sql_scan::models::QuotePolicy;
 
@@ -69,7 +69,11 @@ fn without_values(condition: &str) -> String {
             kept.push('0');
         } else if byte.is_ascii_alphabetic() || byte == b'_' {
             let start: usize = index;
-            while index < bytes.len() && (bytes[index].is_ascii_alphanumeric() || bytes[index] == b'_' || bytes[index] == b'.') {
+            while index < bytes.len()
+                && (bytes[index].is_ascii_alphanumeric()
+                    || bytes[index] == b'_'
+                    || bytes[index] == b'.')
+            {
                 index += 1;
             }
             let quoted_next: bool = bytes[index..]
@@ -104,29 +108,51 @@ fn is_non_numeric(declared: &str) -> bool {
     NON_NUMERIC_TYPES.contains(&base)
 }
 
+/// The type `model`'s header declares for `column`, compared without case.
+fn declared_type<'a>(model: &'a LayerModel, column: &str) -> Option<&'a str> {
+    let (_, typed) = model
+        .semantics
+        .columns
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(column))?;
+    typed.as_deref()
+}
+
+/// Why `metric` sums or averages a column whose declared type holds no numbers, if it does.
+fn metric_type_problem(model: &LayerModel, metric: &SemanticMetric) -> Option<DiscoveryFailure> {
+    let MetricKind::Aggregation { agg, expr } = &metric.kind else {
+        return None;
+    };
+    if !NUMERIC_AGGREGATIONS.contains(&agg.as_str()) || !is_column(expr) {
+        return None;
+    }
+    let typed: &str = declared_type(model, expr)?;
+    if !is_non_numeric(typed) {
+        return None;
+    }
+    let problem: Unresolved = (
+        format!("takes {agg} of column '{expr}', whose type {typed} holds no numbers"),
+        Some("aggregate a numeric column, or count it with count or count_distinct".to_owned()),
+    );
+    let site = (
+        model.path.as_str(),
+        header_position(&model.contents, &metric.name, true),
+    );
+    Some(failure(
+        site,
+        &format!("semantic metric '{}'", metric.name),
+        problem,
+    ))
+}
+
 /// The first header metric that sums or averages a column whose declared type holds no numbers.
 pub(crate) fn header_type_problem(model: &LayerModel) -> Option<DiscoveryFailure> {
-    let declared: &[(String, Option<String>)] = &model.semantics.columns;
-    model.semantics.model.metrics.iter().find_map(|metric| {
-        let MetricKind::Aggregation { agg, expr } = &metric.kind else {
-            return None;
-        };
-        if !NUMERIC_AGGREGATIONS.contains(&agg.as_str()) || !is_column(expr) {
-            return None;
-        }
-        let typed: &str = declared
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(expr))
-            .and_then(|(_, typed)| typed.as_deref())?;
-        is_non_numeric(typed).then(|| {
-            let problem: Unresolved = (
-                format!("takes {agg} of column '{expr}', whose type {typed} holds no numbers"),
-                Some("aggregate a numeric column, or count it with count or count_distinct".to_owned()),
-            );
-            let site = (model.path.as_str(), header_position(&model.contents, &metric.name, true));
-            failure(site, &format!("semantic metric '{}'", metric.name), problem)
-        })
-    })
+    model
+        .semantics
+        .model
+        .metrics
+        .iter()
+        .find_map(|metric| metric_type_problem(model, metric))
 }
 
 /// Whether a header metric filter may read `name`: a column the header declares, or one of the model's dimensions.
@@ -141,25 +167,43 @@ fn readable(model: &LayerModel, name: &str) -> bool {
             .any(|(column, _)| column.eq_ignore_ascii_case(name))
 }
 
+/// The first name `filter` reads that `model` declares as no column or dimension.
+fn unknown_name(model: &LayerModel, filter: &str) -> Option<String> {
+    filter_names(filter)
+        .into_iter()
+        .find(|name| !readable(model, name))
+}
+
+/// Why `metric`'s filter names a column the header's `columns` don't declare, if it does.
+fn metric_filter_problem(model: &LayerModel, metric: &SemanticMetric) -> Option<DiscoveryFailure> {
+    let unknown: String = unknown_name(model, metric.filter.as_deref()?)?;
+    let problem: Unresolved = (
+        format!(
+            "filters on '{unknown}', which model '{}' does not declare as a column or dimension",
+            model.name
+        ),
+        Some("declare it in columns (...), or fix the name".to_owned()),
+    );
+    let site = (
+        model.path.as_str(),
+        header_position(&model.contents, &metric.name, true),
+    );
+    Some(failure(
+        site,
+        &format!("semantic metric '{}'", metric.name),
+        problem,
+    ))
+}
+
 /// The first header metric filter naming a column the header's `columns` don't declare.
 pub(crate) fn header_filter_problem(model: &LayerModel) -> Option<DiscoveryFailure> {
-    let semantics: &SemanticModel = &model.semantics.model;
     if model.semantics.columns.is_empty() || model.schema_bound {
         return None;
     }
-    semantics.metrics.iter().find_map(|metric| {
-        let filter: &str = metric.filter.as_deref()?;
-        let unknown: String = filter_names(filter)
-            .into_iter()
-            .find(|name| !readable(model, name))?;
-        let problem: Unresolved = (
-            format!(
-                "filters on '{unknown}', which model '{}' does not declare as a column or dimension",
-                model.name
-            ),
-            Some("declare it in columns (...), or fix the name".to_owned()),
-        );
-        let site = (model.path.as_str(), header_position(&model.contents, &metric.name, true));
-        Some(failure(site, &format!("semantic metric '{}'", metric.name), problem))
-    })
+    model
+        .semantics
+        .model
+        .metrics
+        .iter()
+        .find_map(|metric| metric_filter_problem(model, metric))
 }

@@ -47,7 +47,11 @@ pub(crate) fn view_reach_problem(
             .find_map(|reference| dimensions.reach_problem(reference, homes))
     });
     if let Some(problem) = dimension {
-        return Some(failure(site, &format!("semantic_view '{}'", declared.name), problem));
+        return Some(failure(
+            site,
+            &format!("semantic_view '{}'", declared.name),
+            problem,
+        ));
     }
     entry
         .default_filters
@@ -64,7 +68,9 @@ pub(crate) fn view_reach_problem(
 /// The conditions a file metric's filter adds on dimensions: its own when it reads another metric, and those a stage replaces or extends with.
 fn metric_conditions(entry: &MetricEntry) -> Vec<&String> {
     match &entry.filter {
-        Some(FilterEntry::Rows(OneOrMany::One(condition))) if entry.agg.is_none() => vec![condition],
+        Some(FilterEntry::Rows(OneOrMany::One(condition))) if entry.agg.is_none() => {
+            vec![condition]
+        }
         Some(FilterEntry::Rows(OneOrMany::Many(conditions))) if entry.agg.is_none() => {
             conditions.iter().collect()
         }
@@ -93,8 +99,14 @@ pub(crate) fn file_metric_reach_problem(
     if let Some(problem) = dimension {
         return Some(failure(site, &what, problem));
     }
-    metric_conditions(&declared.entry).into_iter().find_map(|condition| {
-        let problem: Unresolved = condition_problem(condition, dimensions, homes.as_deref())?;
-        Some(failure(site, &format!("{what} filter \"{condition}\""), problem))
-    })
+    metric_conditions(&declared.entry)
+        .into_iter()
+        .find_map(|condition| {
+            let problem: Unresolved = condition_problem(condition, dimensions, homes.as_deref())?;
+            Some(failure(
+                site,
+                &format!("{what} filter \"{condition}\""),
+                problem,
+            ))
+        })
 }

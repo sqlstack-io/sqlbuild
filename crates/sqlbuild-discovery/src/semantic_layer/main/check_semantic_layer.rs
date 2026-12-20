@@ -8,7 +8,9 @@ use crate::semantic_layer::_helpers::metrics::MetricNames;
 use crate::semantic_layer::_helpers::problems::{
     file_metric_problem, header_problem, spine_problem, view_problem,
 };
-use crate::semantic_layer::_helpers::reach_problems::{file_metric_reach_problem, view_reach_problem};
+use crate::semantic_layer::_helpers::reach_problems::{
+    file_metric_reach_problem, view_reach_problem,
+};
 use crate::semantic_layer::models::{LayerModel, TimeSpineSetting};
 
 /// Refuse the first semantic reference to a column, metric, dimension or model the project does not declare, then the first a metric's model can't join to or whose type can't be aggregated.

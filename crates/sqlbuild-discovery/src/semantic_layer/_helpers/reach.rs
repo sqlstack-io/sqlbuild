@@ -6,12 +6,17 @@ use crate::semantic_layer::_helpers::dimensions::{
     DimensionNames, declares_dimension, is_grain, owns_entity, target_model,
 };
 use crate::semantic_layer::_helpers::metrics::Unresolved;
-use crate::semantic_layer::constants::{GRAINED_PATH_PARTS, METRIC_TIME, PATH_SEPARATOR, REACH_HELP};
+use crate::semantic_layer::constants::{
+    GRAINED_PATH_PARTS, METRIC_TIME, MIN_PATH_PARTS, PATH_SEPARATOR, REACH_HELP,
+};
 use crate::semantic_layer::models::LayerModel;
 
 /// `models` as `'a'`, `'a' and 'b'`, or `'a', 'b' and 'c'`.
 fn listed(models: &[&LayerModel]) -> String {
-    let mut names: Vec<String> = models.iter().map(|model| format!("'{}'", model.name)).collect();
+    let mut names: Vec<String> = models
+        .iter()
+        .map(|model| format!("'{}'", model.name))
+        .collect();
     names.sort();
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
@@ -64,7 +69,7 @@ impl<'a> DimensionNames<'a> {
     /// The entities `reference` reads through, with the models keyed by its last entity that declare its dimension; a trailing grain is dropped when the whole path names none.
     fn read_through(&self, reference: &str) -> Option<(Vec<String>, Vec<&'a LayerModel>)> {
         let parts: Vec<&str> = reference.split(PATH_SEPARATOR).collect();
-        if parts.first() == Some(&METRIC_TIME) || parts.len() < 2 {
+        if parts.first() == Some(&METRIC_TIME) || parts.len() < MIN_PATH_PARTS {
             return None;
         }
         let read = |parts: &[&str]| -> Option<(Vec<String>, Vec<&'a LayerModel>)> {
@@ -74,7 +79,8 @@ impl<'a> DimensionNames<'a> {
                 .into_iter()
                 .filter(|model| declares_dimension(model, dimension))
                 .collect();
-            let entities: Vec<String> = entities.iter().map(|entity| (*entity).to_owned()).collect();
+            let entities: Vec<String> =
+                entities.iter().map(|entity| (*entity).to_owned()).collect();
             Some((entities, declaring))
         };
         let whole = read(&parts)?;
