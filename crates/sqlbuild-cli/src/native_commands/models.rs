@@ -5,9 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
+use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountSummary};
 use dagnet_auth::credentials::models::{CredentialScope, IssuedToken};
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
-use sqlbuild_orchestration::authorization::models::{NewServiceAccount, ServiceAccountSummary};
 use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::platform::models::{
     LocationWorkRecord, LocationWorkRequest, WarehouseReadFailure,
@@ -991,6 +991,8 @@ pub(crate) struct PlanKey {
     pub(crate) argv: Vec<String>,
     /// The node names the server froze from the request's selection.
     pub(crate) select: Vec<String>,
+    /// The frozen node keys behind `select`, which decide the plan's excludes.
+    pub(crate) selection: std::collections::BTreeSet<String>,
     /// Whether the plan read the copy's consumption.
     pub(crate) consumption: bool,
     /// The jobs the request pins, with the nodes and settings each gives.

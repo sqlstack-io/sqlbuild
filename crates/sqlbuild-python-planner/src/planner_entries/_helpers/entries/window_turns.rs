@@ -1,7 +1,9 @@
 //! An explicit cursor window fitted to each model's floor: planned, clamped with a warning, skipped, or a planning error; nothing to build at all is P001.
 
+use dagnet_cursor::planner::models::CursorOverrides;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
+use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::types::ErrorId;
 
 use crate::planner_entries::_helpers::entries::planning_error::{
@@ -11,12 +13,30 @@ use crate::planner_entries::models::{WindowTally, WindowTurn};
 use crate::planner_resolution::main::cursor::config_str::config_str;
 use crate::planner_resolution::main::cursor::model_cursor_overrides::model_cursor_overrides;
 use crate::planner_resolution::models::WindowFit;
+use crate::planner_resolution::types::FallbackBounds;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
+
+/// Read the request once. Render only bounds used by a selected model, inside its error boundary.
+pub(crate) fn typed_bounds<'py>(
+    request: &Bound<'py, PyAny>,
+) -> PyResult<CursorOverrides<Bound<'py, PyAny>>> {
+    let bound = |name: &str| -> PyResult<_> {
+        if request.is_none() {
+            return Ok(None);
+        }
+        let value = field(request, name)?;
+        Ok((!value.is_none()).then_some(value))
+    };
+    Ok(CursorOverrides {
+        timestamp: (bound("start_ts")?, bound("end_ts")?),
+        integer: (bound("start_int")?, bound("end_int")?),
+    })
+}
 
 /// Fit the explicit window to `model`'s floor, then plan it with `plan` unless the window ends before the floor.
 pub(crate) fn window_turn<'py>(
     model: &Bound<'py, PyAny>,
-    (cursor_overrides, overrides): (&Bound<'py, PyAny>, (Bound<'py, PyAny>, Bound<'py, PyAny>)),
+    (cursor_overrides, overrides): (&CursorOverrides<Bound<'py, PyAny>>, FallbackBounds<'_, 'py>),
     plan: impl FnOnce(
         (Bound<'py, PyAny>, Bound<'py, PyAny>),
     ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)>,

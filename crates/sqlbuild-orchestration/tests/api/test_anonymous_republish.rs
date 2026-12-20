@@ -17,10 +17,10 @@ use crate::api::tests::test_types::{
     AnonymousAddressTestCase, AnonymousProxyTestCase, AnonymousRepublishCredentialsTestCase,
     AnonymousRepublishTestCase, AnonymousRouteTestCase,
 };
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::authorization::models::BuiltinRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 
 #[test]

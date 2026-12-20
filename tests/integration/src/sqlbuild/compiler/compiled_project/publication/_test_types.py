@@ -820,6 +820,15 @@ class PublishedSinkTestCase:
 
 
 @dataclass(frozen=True)
+class NamedJobsSinkTestCase:
+    description: str
+    # The ad-hoc build an admin launches once the scheduled run ends; its children are checked.
+    adhoc: list[str]
+    # Each child's (job, node, status), by job and node.
+    expected_nodes: list[tuple[str, str, str]]
+
+
+@dataclass(frozen=True)
 class WorkerReportTestCase:
     description: str
     execution: WorkerExecutionTestCase

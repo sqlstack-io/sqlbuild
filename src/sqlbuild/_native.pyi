@@ -6004,13 +6004,6 @@ def compute_microbatch_range(
     replaces_relation: bool = False,
     cursor_input_relations: tuple[CursorInputRelation, ...] = (),
 ) -> CursorBounds | None: ...
-def resolve_cursor_overrides(
-    *,
-    model: CompiledModelView,
-    cursor_overrides: CursorOverrides | None,
-    start_cursor_override: str | None,
-    end_cursor_override: str | None,
-) -> tuple[str | None, str | None]: ...
 def build_planner_relations_context(
     *,
     project: CompiledProjectView,

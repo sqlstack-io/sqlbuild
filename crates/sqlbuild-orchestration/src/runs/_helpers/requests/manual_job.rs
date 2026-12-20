@@ -4,9 +4,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::{
     publish_request, record_authored, request_retry,
@@ -18,6 +18,7 @@ use crate::runs::models::{JobRunRequest, RunKind, RunRequest, RunWindow};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

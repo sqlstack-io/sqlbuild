@@ -10,7 +10,6 @@ use std::time::Duration;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::changes::main::subscribe_changes::subscribe_changes;
 use crate::changes::models::{Change, ChangeMessage, ChangeTopic};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -19,6 +18,7 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::insert_bodies::insert_bodies;
 use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::subscribe_changes::subscribe_changes;
 use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
@@ -64,7 +64,9 @@ fn given_sqlite_commit_cancellation_when_blocking_work_finishes_then_persisted_c
                     .expect("isolated SQLite");
                 let store = &fixture.store;
                 migrate_store(store).await.expect("migrate");
-                let (sender, _) = subscribe_changes(store).await.expect("change subscription");
+                let (sender, _) = subscribe_changes::<ChangeMessage>(store)
+                    .await
+                    .expect("change subscription");
                 let mut receiver = sender.subscribe();
                 let hash = sha256_hex(test_case.expected_body);
                 let mut transaction = insert_bodies(

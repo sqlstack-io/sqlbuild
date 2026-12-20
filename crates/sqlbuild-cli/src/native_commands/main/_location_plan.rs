@@ -112,6 +112,7 @@ async fn plan_one(
     let key: PlanKey = PlanKey {
         argv: argv.clone(),
         select: select.clone(),
+        selection: selection.clone(),
         consumption: planned.consumption,
         jobs: jobs.clone(),
         given: given.clone(),
@@ -131,6 +132,7 @@ async fn plan_one(
     let request = json!({"plan": {
         "argv": argv,
         "select": select,
+        "selection": selection,
         "copy": planned.path.to_string_lossy(),
         "version": planned.version,
         "consumption": planned.consumption,

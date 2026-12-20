@@ -1,8 +1,8 @@
 //! Register the native `sqb` argument parsing, command dispatch and command handlers.
 
+use dagnet_api::releases::main::set_release_version::set_release_version;
 use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::wrap_pyfunction;
-use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
 
 use crate::bindings::_helpers::cli::interruption;
 use crate::bindings::_helpers::cli::{argv, entry, namespace, observability, termination};

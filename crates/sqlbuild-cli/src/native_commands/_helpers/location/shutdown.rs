@@ -4,7 +4,7 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::health::main::writer_summaries::writer_summaries;
+use dagnet_store::writer_summary::main::writer_summaries::writer_summaries;
 use sqlbuild_orchestration::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
 use sqlbuild_orchestration::snapshots::models::SnapshotCacheLimit;
 

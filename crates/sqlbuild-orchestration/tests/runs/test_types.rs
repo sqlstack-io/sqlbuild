@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::authorization::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
     NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
     RunWindow,
 };
+use dagnet_auth::access::models::BuiltinRole;
 
 pub(crate) use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_test_types::Backend;
@@ -458,6 +458,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             jobs: Default::default(),
             job_settings: Default::default(),
             inherited_window: false,
+            named_sinks: Default::default(),
         };
         let mut excluded: std::collections::BTreeSet<String> = Default::default();
         let mut excluding = false;

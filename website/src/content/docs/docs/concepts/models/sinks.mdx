@@ -150,6 +150,11 @@ A delivery SQLLoad can't complete fails with `N001` and SQLLoad's error. `sqb bu
 each sink under `assets` with `kind` `sink`, its `target` and its `rows_loaded`, and run history
 records it as a `sink` node.
 
+A build you start from the server keeps the sinks it named, so the location's worker refuses them
+in the same way. Two cases still treat a named sink as reached through its model: runs recorded by
+an earlier SQLBuild server, whose worker skips the sink instead of refusing it, and the plan the
+server shows for a run, which lists the sink's delivery but not that the run would refuse it.
+
 When a build writes an integration results file for [Dagster](/docs/integrations/dagster)
 or [Rivers](/docs/integrations/rivers), sink results aren't included, so those tools don't show
 whether a sink was delivered, skipped or refused. The build output and `sqb build --json` show it.

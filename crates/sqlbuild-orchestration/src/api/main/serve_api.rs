@@ -4,11 +4,10 @@ use sqlbuild_recall::records::models::ServerRequestFacts;
 
 use crate::api::_helpers::authentication::configure::configure;
 use crate::api::_helpers::resources::application::{application_router, development_application};
-use crate::api::_helpers::resources::changes;
 use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
-use crate::changes::main::subscribe_changes::subscribe_changes;
+use crate::changes::models::ChangeMessage;
 use crate::health::main::drain_server_requests::drain_server_requests;
 use crate::health::main::probe_control_database::probe_control_database;
 use crate::health::main::record_server_requests::record_server_requests;
@@ -17,6 +16,8 @@ use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::relay_changes::relay_changes;
+use dagnet_store::store::main::subscribe_changes::subscribe_changes;
 use dagnet_store::store::models::ControlStore;
 
 pub async fn serve_api(
@@ -41,7 +42,7 @@ pub async fn serve_api(
     let health = facts.health.clone();
     let (recorded, (recording, stop_recording)) =
         prepare_store(&store, &group_roles, &health).await?;
-    let (sender, listener_changes) = subscribe_changes(&store).await?;
+    let (sender, listener_changes) = subscribe_changes::<ChangeMessage>(&store).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let (node_states, refresh_node_states) = start_node_states(&store, &sender);
     let (application, liveness) = application_router(
@@ -106,12 +107,12 @@ fn background_roles(
                     &reporting, &health,
                 )
                 .await
-                && let Some(cause) = crate::health::main::control_cause::control_cause(
+                && let Some(cause) = dagnet_store::causes::main::control_cause::control_cause(
                     &error,
                     (&Default::default(), false),
                 )
             {
-                crate::health::main::log_cause::log_cause(None, &health.locate(cause));
+                dagnet_store::causes::main::log_cause::log_cause(None, &health.locate(cause));
             }
             tokio::select! {
                 () = tokio::time::sleep(crate::health::constants::HEALTH_PROBE_INTERVAL) => {},
@@ -120,10 +121,13 @@ fn background_roles(
         }
         Ok(())
     });
-    roles.spawn(changes::relay(
+    roles.spawn(relay_changes(
         store,
         (listener_changes, sender),
-        (CHANGE_PROBE_INTERVAL, CHANGE_PROBE_DEADLINE),
+        (
+            (CHANGE_PROBE_INTERVAL, CHANGE_PROBE_DEADLINE),
+            ChangeMessage::Resync,
+        ),
     ));
     roles.spawn(async move {
         refresh_node_states.await;

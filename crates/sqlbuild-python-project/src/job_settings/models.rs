@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::job_settings::_helpers::frozen_selector::{frozen_function_excludes, frozen_sinks};
 use crate::job_settings::constants::AUDIT_SELECTOR;
 use crate::job_settings::types::PinnedJobs;
 
@@ -25,6 +26,19 @@ pub struct FrozenSelection {
 }
 
 impl FrozenSelection {
+    /// The exclude selectors a build of the frozen `selection` takes, as a worker's build and a location's plan of it both do: one per sink of a frozen model the run left out, and one per function those nodes call that the run did not freeze, given each snapshot node's direct upstream keys. Which sinks the run named doesn't change them, since a named sink is one the run selected.
+    #[must_use]
+    pub fn excludes(
+        selection: &BTreeSet<String>,
+        upstream: &BTreeMap<String, Vec<String>>,
+    ) -> Vec<String> {
+        frozen_sinks(selection, &BTreeSet::new(), upstream)
+            .1
+            .into_iter()
+            .chain(frozen_function_excludes(selection, upstream))
+            .collect()
+    }
+
     /// An ad-hoc run's `--select` per selector and pinned job token, then `--exclude` per function; a job's build selects only its frozen audits, which its `job:` selects but planning runs only when named.
     pub fn ad_hoc_flags(&self, ad_hoc: bool, pinned: Option<&PinnedBuild>) -> Vec<String> {
         if !ad_hoc {

@@ -9,8 +9,8 @@ use crate::api::_helpers::resources::{
     changed_builds, changes, location_health, location_work, run_reads, runs, snapshots,
     trigger_reads, warehouse_metadata,
 };
-use crate::api::constants::BODY_BYTES;
 use crate::api::models::ChangeFeed;
+use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlStore> {

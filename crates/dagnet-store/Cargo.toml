@@ -11,6 +11,7 @@ rust-version.workspace = true
 test-support = ["dep:rustix", "dep:dagnet-process"]
 
 [dependencies]
+dagnet-core.workspace = true
 chrono.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
@@ -21,6 +22,7 @@ sqlx-core.workspace = true
 sqlx-postgres.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+utoipa.workspace = true
 uuid.workspace = true
 
 [target.'cfg(unix)'.dependencies]

@@ -1,5 +1,12 @@
 use crate::algebra::models::{Grain, Scalar};
-use crate::planner::models::CursorEndClamp;
+use crate::planner::models::{CursorEndClamp, CursorOverrides};
+
+pub(super) struct CursorOverrideTestCase {
+    pub(super) description: &'static str,
+    pub(super) request: CursorOverrides<&'static str>,
+    pub(super) kind: Option<&'static str>,
+    pub(super) expected_bounds: (&'static str, &'static str),
+}
 
 pub(super) struct HorizonTestCase {
     pub(super) description: &'static str,

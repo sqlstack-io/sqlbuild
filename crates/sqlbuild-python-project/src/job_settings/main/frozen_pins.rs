@@ -27,7 +27,7 @@ pub fn frozen_pins(
         project_dir.py(),
         (command, directory),
         (&frozen.jobs, given),
-        upstream,
+        (upstream, &frozen.named_sinks),
     )
     .map(Some)
 }

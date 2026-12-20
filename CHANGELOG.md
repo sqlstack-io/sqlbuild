@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.394.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.393.0...v0.394.0) (2026-12-20)
+
+
+### Features
+
+* let ctx.columns read a model's inferred columns ([#2639](https://github.com/sqlstack-io/sqlbuild/issues/2639)) ([32477e2](https://github.com/sqlstack-io/sqlbuild/commit/32477e241bfa3c60c7df304925289141fa774156))
+
+
+### Bug Fixes
+
+* publish model sinks in location snapshots ([#2636](https://github.com/sqlstack-io/sqlbuild/issues/2636)) ([fe0482e](https://github.com/sqlstack-io/sqlbuild/commit/fe0482eec4b89403214972d56494e2dd7c9d6054))
+* resume an exclusive append cursor at the target's full precision ([#2632](https://github.com/sqlstack-io/sqlbuild/issues/2632)) ([de65ab8](https://github.com/sqlstack-io/sqlbuild/commit/de65ab86082735e603d6543aed141b2b9dba3773))
+* run loads on SQLLoad 0.111.1 ([#2634](https://github.com/sqlstack-io/sqlbuild/issues/2634)) ([6ca50ea](https://github.com/sqlstack-io/sqlbuild/commit/6ca50eaa7012e3c138bd6667d0cc0bfb5b95e542))
+
 ## [0.393.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.392.0...v0.393.0) (2026-12-20)
 
 

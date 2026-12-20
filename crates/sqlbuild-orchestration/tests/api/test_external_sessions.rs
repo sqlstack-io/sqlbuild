@@ -11,13 +11,13 @@ use crate::api::models::{
 };
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::ExternalSessionTestCase;
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::locations::create_location::create_location;
 use dagnet_auth::credentials::models::AuditContext;

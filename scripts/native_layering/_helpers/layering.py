@@ -9,12 +9,16 @@ from typing import Any
 
 from scripts.native_layering.constants import (
     DEPENDENCY_TABLES,
+    ESCAPED_SPACE_PATTERN,
     FEATURE_FLAG_PATTERN,
+    HOST_NAME_PATTERN,
     LAYERS_METADATA_KEY,
     POLYGLOT_PACKAGE,
     PYO3_PACKAGE,
+    TESTS_DIRECTORY,
 )
 from scripts.native_layering.models import NativeLayers
+from scripts.rust_source.main.rust_string_literals import rust_string_literals
 
 
 def get_native_layering_errors(root: Path) -> tuple[str, ...]:
@@ -56,7 +60,7 @@ def get_native_layering_errors(root: Path) -> tuple[str, ...]:
         if layers.core_prefix and name.startswith(layers.core_prefix):
             errors.extend(_core_errors(name=name, reachable=reachable, layers=layers))
             errors.extend(
-                _feature_errors(name=name, manifest=manifests[name], layers=layers, shared=shared)
+                _host_errors(name=name, manifest=manifests[name], layers=layers, shared=shared)
             )
     return tuple(errors)
 
@@ -71,10 +75,10 @@ def _core_errors(*, name: str, reachable: set[str], layers: NativeLayers) -> lis
     ]
 
 
-def _feature_errors(
+def _host_errors(
     *, name: str, manifest: Path, layers: NativeLayers, shared: dict[str, Any]
 ) -> list[str]:
-    """A core crate naming a product feature in its manifest, its dependencies or its code."""
+    """A core crate naming a product feature or embedding the host's runtime names."""
     product: str = layers.product_prefix.rstrip("-")
     document: dict[str, Any] = _read_toml(manifest)
     features: list[str] = []
@@ -95,12 +99,26 @@ def _feature_errors(
         if product in flag
     ]
     flag_pattern: re.Pattern[str] = re.compile(FEATURE_FLAG_PATTERN.format(product=product))
+    suffix: str = HOST_NAME_PATTERN.format(product=re.escape(product))
+    candidate: re.Pattern[str] = re.compile(suffix, re.IGNORECASE)
+    host: re.Pattern[str] = re.compile(r"(?:\b|_)" + suffix, re.IGNORECASE)
     for source in sorted(manifest.parent.rglob("*.rs")):
-        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        relative: Path = source.relative_to(manifest.parent)
+        text: str = source.read_text(encoding="utf-8")
+        lines: list[str] = text.splitlines()
+        for number, line in enumerate(lines, 1):
             if flag_pattern.search(line):
                 errors.append(
-                    f"{name} tests a {product} feature at "
-                    f"{source.relative_to(manifest.parent).as_posix()}:{number}."
+                    f"{name} tests a {product} feature at {relative.as_posix()}:{number}."
+                )
+        if TESTS_DIRECTORY in relative.parts or not candidate.search(text):
+            continue
+        for number, literal, raw in rust_string_literals(text):
+            value: str = literal if raw else re.sub(ESCAPED_SPACE_PATTERN, " ", literal)
+            if host.search(value) and not flag_pattern.search(lines[number - 1]):
+                errors.append(
+                    f"{name} hardcodes a host name at {relative.as_posix()}:{number}; "
+                    "pass it from the host."
                 )
     return errors
 

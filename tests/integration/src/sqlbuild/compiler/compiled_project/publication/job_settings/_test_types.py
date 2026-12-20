@@ -103,6 +103,14 @@ class GroupPreviewTestCase:
 
 
 @dataclass(frozen=True)
+class SinkGroupPreviewTestCase:
+    description: str
+    command: tuple[str, ...]
+    # Each member's planned sinks, by its job.
+    expected_sinks: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
 class GroupAloneTestCase:
     description: str
     command: tuple[str, ...]

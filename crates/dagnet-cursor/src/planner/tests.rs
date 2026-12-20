@@ -4,6 +4,8 @@
 mod helpers;
 #[path = "tests/test_cursor_end_clamp.rs"]
 mod test_cursor_end_clamp;
+#[path = "tests/test_cursor_overrides.rs"]
+mod test_cursor_overrides;
 #[path = "tests/test_rolling_window.rs"]
 mod test_rolling_window;
 #[path = "tests/test_safety_horizon.rs"]

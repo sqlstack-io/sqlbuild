@@ -3,9 +3,6 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::grant_admin::grant_admin,
-};
 use crate::authorization::tests::helpers::security_event_count;
 use crate::authorization::tests::test_types::AdministratorRecoveryTestCase;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
@@ -13,6 +10,8 @@ use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::sessions::authenticate_bound_person::authenticate_bound_person;
 use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;

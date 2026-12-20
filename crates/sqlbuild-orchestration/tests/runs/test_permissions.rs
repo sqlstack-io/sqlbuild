@@ -1,15 +1,10 @@
 //! Real session, role, immutable-job and database paths enforce sensitive-run permissions.
 
+use crate::authorization::models::Action;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
-    roles::change_administrator::change_administrator,
-};
-use crate::authorization::models::{
-    AdministratorChange, BuiltinRole, DefaultRole, RoleAssignmentRequest,
-};
+use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -29,6 +24,11 @@ use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::administrators::change_administrator::change_administrator;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{AdministratorChange, RoleAssignmentRequest};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
@@ -165,7 +165,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         revoke: false,
                     };
                     assert!(
-                        assign_builtin_role(
+                        assign_builtin_role::<Action>(
                             store,
                             (&context, sessions[0].identity.principal_id),
                             &assignment
@@ -368,7 +368,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                     );
                     let administrator_credentials = sessions[0].identity.principal_id;
                     assert!(
-                        change_administrator(
+                        change_administrator::<Action>(
                             store,
                             (&context, administrator_credentials),
                             (person, AdministratorChange::Disable),
@@ -377,7 +377,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         .expect("disable person")
                     );
                     assert!(
-                        assign_builtin_role(
+                        assign_builtin_role::<Action>(
                             store,
                             (&context, administrator_credentials),
                             &RoleAssignmentRequest {
@@ -389,7 +389,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         .expect("revoke a disabled person's grant before reenabling")
                     );
                     assert!(
-                        change_administrator(
+                        change_administrator::<Action>(
                             store,
                             (&context, administrator_credentials),
                             (person, AdministratorChange::Enable),
