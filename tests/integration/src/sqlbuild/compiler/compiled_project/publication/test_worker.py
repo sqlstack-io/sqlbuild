@@ -3849,6 +3849,22 @@ def test_given_a_provider_missing_secrets_when_a_location_publishes_then_its_hea
         assert fragment not in log, log
 
 
+SINK_WORKER_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+        'user = "loader"\n'
+        '[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n'
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table,\n"
+        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+        "SELECT CAST(error('boom') AS INTEGER) AS amount\n"
+    ),
+}
 FRESHNESS_SOURCES: str = (
     "sources:\n  - name: raw_orders\n    description: Raw orders\n"
     "    schema: main\n    table: raw_orders\n    freshness:\n"
@@ -3905,6 +3921,22 @@ FRESHNESS_SOURCES: str = (
                     "resource_attempt_failed",
                 }
             ),
+        ),
+        WorkerReportTestCase(
+            "a person's run naming a sink whose model fails still refuses the sink",
+            WorkerExecutionTestCase(
+                "a failing scheduled build of a model with a sink",
+                "SELECT CAST(error('boom') AS INTEGER) AS amount",
+                "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
+                "failed",
+                [(0,)],
+                files=SINK_WORKER_FILES,
+            ),
+            ["build", "--select", "+sink:orders.serving"],
+            "failed",
+            [("model:orders", "failed"), ("sink:orders.serving", "failed")],
+            "[N014] sink orders.serving was selected, but orders wasn't built",
+            frozenset({"invocation_started", "invocation_failed", "run_started"}),
         ),
         WorkerReportTestCase(
             "a freshness run prints its results and no JSON report",
