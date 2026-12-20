@@ -254,7 +254,7 @@ fn plan_excludes(held: Option<&HeldProject<'_>>, request: &Value) -> PyResult<Ve
             upstream
         }
     };
-    Ok(frozen_excludes(&selection, &BTreeSet::new(), &upstream))
+    Ok(frozen_excludes(&selection, &upstream))
 }
 
 /// `sqb plan` of a build from the request's synced state; a group member's plan counts the request's `upstream` nodes as built.

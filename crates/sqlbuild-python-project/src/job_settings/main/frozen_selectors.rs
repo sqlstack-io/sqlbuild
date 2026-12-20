@@ -17,7 +17,7 @@ pub fn frozen_selectors(
 ) -> PyResult<FrozenSelection> {
     let (selection, _) = frozen_sinks(&frozen.selection, &frozen.named_sinks, upstream);
     let exclude: Vec<String> = if frozen.command == RunCommand::Build {
-        frozen_excludes(&frozen.selection, &frozen.named_sinks, upstream)
+        frozen_excludes(&frozen.selection, upstream)
     } else {
         Vec::new()
     };
@@ -27,14 +27,13 @@ pub fn frozen_selectors(
     })
 }
 
-/// The exclude selectors a build of the frozen `selection` takes, as a worker's build and a location's plan of it both do: one per sink of a frozen model the run left out, and one per function those nodes call that the run did not freeze, given each snapshot node's direct upstream keys and the sinks the run `named`.
+/// The exclude selectors a build of the frozen `selection` takes, as a worker's build and a location's plan of it both do: one per sink of a frozen model the run left out, and one per function those nodes call that the run did not freeze, given each snapshot node's direct upstream keys. Which sinks the run named doesn't change them, since a named sink is one the run selected.
 #[must_use]
 pub fn frozen_excludes(
     selection: &BTreeSet<String>,
-    named: &BTreeSet<String>,
     upstream: &BTreeMap<String, Vec<String>>,
 ) -> Vec<String> {
-    frozen_sinks(selection, named, upstream)
+    frozen_sinks(selection, &BTreeSet::new(), upstream)
         .1
         .into_iter()
         .chain(frozen_function_excludes(selection, upstream))

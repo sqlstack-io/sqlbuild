@@ -653,6 +653,50 @@ def test_given_a_group_preview_when_its_members_share_work_then_each_plans_as_it
     assert in_group == alone
 
 
+SINK_GROUP_FILES: dict[str, str] = {
+    **GROUP_PROJECT_FILES,
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+        'user = "loader"\n[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n'
+        '[targets.development.sinks.archive]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n'
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table,\n"
+        "  sinks ((to serving, table orders, write_strategy replace),\n"
+        "    (to archive, table orders_archive, write_strategy replace)));\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __seed("raw_orders")\n'
+    ),
+    "orchestration/jobs/orders_job.toml": (
+        'name = "orders_job"\ndescription = "Orders, served but not archived."\n'
+        'select = "kind:function orders"\nexclude = "sink:orders.archive"\n'
+    ),
+}
+"""The group project whose orders model has two sinks, one of which its member job leaves out."""
+
+
+def test_given_a_group_member_leaving_out_one_of_its_models_sinks_when_previewed_then_it_plans_only_the_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, SINK_GROUP_FILES, unbuilt={}) as location:
+        group: dict[str, Any] = preview(location, ["build", "--select", "job_group:nightly_job_group"])
+    sinks: dict[str, list[str]] = {
+        member["job"]: [sink["name"] for sink in member["document"].get("sinks", [])]
+        for member in group["members"]
+    }
+    assert sinks == {
+        "reports_job": [],
+        "seeds_job": [],
+        "orders_job": ["orders.serving"],
+        "refunds_job": [],
+    }, group
+
+
 TWO_GROUP_FILES: dict[str, str] = {
     **GROUP_PROJECT_FILES,
     "orchestration/job_groups/nightly_refunds_job_group.toml": (
