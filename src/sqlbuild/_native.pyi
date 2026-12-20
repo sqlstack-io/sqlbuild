@@ -5818,9 +5818,6 @@ def build_direct_source_freshness_planning_result(
     state_table_exists_by_schema: Mapping[str, bool],
     filter_previous_to_sources: bool = False,
 ) -> DirectSourceFreshnessPlanningResult: ...
-def build_direct_source_freshness_propagation_result(
-    *, source_freshness: DirectSourceFreshnessPlanningResult, scope: PlannerScope
-) -> DirectSourceFreshnessPropagationResult: ...
 def redact_diagnostic_text(value: str) -> str: ...
 def redact_diagnostic_value(*, name: str, value: object) -> object: ...
 def sql_log_record(
@@ -15707,6 +15704,7 @@ class CompilePipelineResult(NativeRecord):
     python_plan_entries: tuple[PythonPlanEntry, ...]
     job_limits: dict[str, int]
     node_jobs: dict[CompiledObjectKey, tuple[str, ...]]
+    node_retries: dict[CompiledObjectKey, tuple[int, int]]
     node_warehouses: dict[CompiledObjectKey, str]
     node_query_tags: dict[CompiledObjectKey, str]
     python_node_warehouses: dict[str, str]
@@ -15721,6 +15719,7 @@ class CompilePipelineResult(NativeRecord):
         python_plan_entries: tuple[PythonPlanEntry, ...] = ...,
         job_limits: dict[str, int] = ...,
         node_jobs: dict[CompiledObjectKey, tuple[str, ...]] = ...,
+        node_retries: dict[CompiledObjectKey, tuple[int, int]] = ...,
         node_warehouses: dict[CompiledObjectKey, str] = ...,
         node_query_tags: dict[CompiledObjectKey, str] = ...,
         python_node_warehouses: dict[str, str] = ...,

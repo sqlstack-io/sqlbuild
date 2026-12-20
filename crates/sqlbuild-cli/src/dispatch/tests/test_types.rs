@@ -1,4 +1,5 @@
-use crate::dispatch::models::{CommandFacts, Dispatch, ExportSummary, InvocationPolicy};
+use crate::dispatch::models::{CommandFacts, ExportSummary, InvocationPolicy};
+use dagnet_cli::dispatch::models::Dispatch;
 
 pub(super) struct CommandDispatchTestCase {
     pub(super) description: &'static str,

@@ -3,13 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use dagnet_cli::dispatch::main::selector_file_selectors::selector_file_selectors;
 use pyo3::exceptions::{PyOSError, PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use serde_json::Value;
 use sqlbuild_cli::argv::main::accepted_settings_arguments::accepted_settings_arguments;
 use sqlbuild_cli::argv::main::given_setting_dests::given_setting_dests;
-use sqlbuild_cli::dispatch::main::selector_file_selectors::selector_file_selectors;
 use sqlbuild_discovery::constants::ORCHESTRATION_DIRECTORY;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::types::ErrorId;

@@ -1,5 +1,19 @@
 pub(super) type Rows = &'static [(&'static str, &'static [&'static str])];
 
+pub(super) struct MergeTestCase {
+    pub(super) description: &'static str,
+    pub(super) nodes: &'static [(&'static str, &'static str, &'static [&'static str])],
+    pub(super) expected_edges: Vec<(&'static str, Vec<&'static str>)>,
+}
+
+pub(super) struct IndexTestCase {
+    pub(super) description: &'static str,
+    pub(super) downstream: Vec<(&'static str, Vec<&'static str>)>,
+    pub(super) expected_keys: Vec<&'static str>,
+    pub(super) expected_upstream: Vec<Vec<usize>>,
+    pub(super) expected_downstream: Vec<Vec<usize>>,
+}
+
 pub(super) struct ReachTestCase {
     pub(super) description: &'static str,
     pub(super) edges: Rows,

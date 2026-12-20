@@ -65,11 +65,13 @@ pub fn job_plan_fields<'py>(
             .any(|name| setting_scope(name) == SettingScope::JobLimit),
     )?;
     let (nodes, python) = node_warehouses(&plan_output, Some(job_settings), models)?;
+    let retries = job_settings.node_retries(plan_output.py())?;
     Ok((
         plan_output,
         vec![
             ("job_limits", limits.into_any()),
             ("node_jobs", node_jobs.into_any()),
+            ("node_retries", retries.into_any()),
             ("node_warehouses", nodes.into_any()),
             ("python_node_warehouses", python.into_any()),
         ],

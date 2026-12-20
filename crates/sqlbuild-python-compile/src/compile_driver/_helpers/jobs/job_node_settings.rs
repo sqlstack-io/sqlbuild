@@ -343,6 +343,16 @@ impl PlannedJobSettings {
         Ok((limits, node_jobs))
     }
 
+    /// Each SQL node's `(attempts, delay_seconds)` from the named job's `[retry]` it is selected through.
+    pub(crate) fn node_retries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let retries: Bound<'py, PyDict> = PyDict::new(py);
+        let cache = KeyCache::new(py)?;
+        for (key, retry) in &self.settings.retries {
+            retries.set_item(cache.key(key)?, (retry.attempts, retry.delay_seconds))?;
+        }
+        Ok(retries)
+    }
+
     /// The `query_tag` a node's named jobs give it, when they give one.
     pub(crate) fn query_tag(&self, key: &ObjectKey) -> Option<&str> {
         self.value(key, node_setting(NodeConsumer::NodeQueryTags))?

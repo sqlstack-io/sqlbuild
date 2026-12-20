@@ -1,0 +1,8 @@
+# A job whose `[retry]` a command-line build naming it, or its group, must apply.
+name = "flaky_orders_job"
+description = "Orders whose first builds fail, and their totals."
+select = "flaky_orders order_totals"
+
+[retry]
+attempts = 3
+delay_seconds = 0
