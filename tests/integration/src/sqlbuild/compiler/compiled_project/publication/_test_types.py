@@ -812,6 +812,14 @@ class DevelopmentEnvFileTestCase:
 
 
 @dataclass(frozen=True)
+class PublishedSinkTestCase:
+    description: str
+    execution: WorkerExecutionTestCase
+    # Each run node of the job's run on the worker as (key, status).
+    expected_nodes: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
 class WorkerReportTestCase:
     description: str
     execution: WorkerExecutionTestCase

@@ -26,7 +26,8 @@ pub fn frozen_pins(
     pinned_build(
         project_dir.py(),
         (command, directory),
-        (&frozen.jobs, given, upstream),
+        (&frozen.jobs, given),
+        upstream,
     )
     .map(Some)
 }

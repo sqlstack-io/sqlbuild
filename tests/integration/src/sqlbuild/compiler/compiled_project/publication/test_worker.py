@@ -53,6 +53,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     NodeResultsTestCase,
     NodeWarningsTestCase,
     ProviderSecretsHealthTestCase,
+    PublishedSinkTestCase,
     RetainedBaselineTestCase,
     SelfSkippingRetryTestCase,
     SiblingAssetLoadTestCase,
@@ -1714,11 +1715,12 @@ SINK_PROJECT_FILES: dict[str, str] = {
 
 
 @pytest.mark.parametrize(
-    ("test_case", "expected_nodes"),
+    "test_case",
     [
-        (
+        PublishedSinkTestCase(
+            "a job selecting a model with a sink publishes and runs on a worker",
             WorkerExecutionTestCase(
-                "a job selecting a model with a sink publishes and runs on a worker",
+                "a scheduled build of a model with a sink",
                 "SELECT 23 AS amount",
                 "SELECT amount FROM orders",
                 "success",
@@ -1727,9 +1729,10 @@ SINK_PROJECT_FILES: dict[str, str] = {
             ),
             [("model:orders", "success"), ("sink:orders.serving", "skipped")],
         ),
-        (
+        PublishedSinkTestCase(
+            "a job selecting only a sink runs the sink without building its model",
             WorkerExecutionTestCase(
-                "a job selecting only a sink runs the sink without building its model",
+                "a scheduled delivery of a sink",
                 "SELECT 23 AS amount",
                 "SELECT amount FROM orders",
                 "success",
@@ -1750,15 +1753,14 @@ SINK_PROJECT_FILES: dict[str, str] = {
             [("sink:orders.serving", "skipped")],
         ),
     ],
-    ids=lambda case: case.description if isinstance(case, WorkerExecutionTestCase) else "",
+    ids=lambda case: case.description,
 )
 def test_given_a_model_sink_when_a_location_publishes_then_its_job_runs_on_a_worker(
-    test_case: WorkerExecutionTestCase,
-    expected_nodes: list[tuple[str, str]],
+    test_case: PublishedSinkTestCase,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+    with scheduled_worker(tmp_path, monkeypatch, test_case.execution) as worker:
         run: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, job_key="annual_orders_job"
         )
@@ -1772,10 +1774,13 @@ def test_given_a_model_sink_when_a_location_publishes_then_its_job_runs_on_a_wor
                 (run["run_id"],),
             ).fetchall()
         assert published == [("sink:orders.serving", "sink")]
-        assert run["status"] == test_case.expected_status, worker.log.read_text()
-        assert nodes == expected_nodes, worker.log.read_text()
+        assert run["status"] == test_case.execution.expected_status, worker.log.read_text()
+        assert nodes == test_case.expected_nodes, worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
-            assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+            assert (
+                warehouse.sql(test_case.execution.warehouse_query).fetchall()
+                == test_case.execution.expected_rows
+            )
 
 
 @pytest.mark.parametrize(

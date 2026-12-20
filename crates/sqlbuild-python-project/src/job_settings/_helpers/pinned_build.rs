@@ -18,11 +18,8 @@ use crate::job_settings::types::PinnedJobs;
 pub(crate) fn pinned_build(
     py: Python<'_>,
     (command, directory): (&str, (PathBuf, Option<String>)),
-    (jobs, given, upstream): (
-        &BTreeMap<String, PinnedJob>,
-        BTreeSet<String>,
-        &BTreeMap<String, Vec<String>>,
-    ),
+    (jobs, given): (&BTreeMap<String, PinnedJob>, BTreeSet<String>),
+    upstream: &BTreeMap<String, Vec<String>>,
 ) -> PyResult<PinnedBuild> {
     let pinned: PinnedJobs = jobs
         .iter()

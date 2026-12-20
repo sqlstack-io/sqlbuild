@@ -25,6 +25,7 @@ pub fn pinned_plan(py: Python<'_>, request: &Value) -> PyResult<PinnedBuild> {
     pinned_build(
         py,
         (PLAN_COMMAND, directory),
-        (&jobs, given, &BTreeMap::new()),
+        (&jobs, given),
+        &BTreeMap::new(),
     )
 }
