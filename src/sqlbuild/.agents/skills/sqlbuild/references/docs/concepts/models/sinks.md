@@ -137,9 +137,10 @@ Set `full_refresh false` on the sink to keep its normal write, or reload the des
 A sink runs only when its model builds in the same run, or when you select the sink itself. When
 the model isn't built, the sink is skipped and says why, such as
 `skipped: orders wasn't built (upstream raw_orders failed)`. An end-of-build error audit that reads
-the model holds the sink back until it passes, and skips it when it fails. A sink you select as
-`sink:<model>.<sink>` or `kind:sink` whose model fails in the same run fails with `N014`, so the
-build exits non-zero.
+the model holds the sink back until it passes, and skips it when it fails. A sink you name, as
+`sink:<model>.<sink>`, `kind:sink`, through a job or with `failed:<id>`, fails with `N014` instead
+when its model or that audit fails in the same run, so a delivery you asked for never silently
+doesn't happen and the build exits non-zero.
 
 A delivery SQLLoad can't complete fails with `N001` and SQLLoad's error. `sqb build --json` lists
 each sink under `assets` with `kind` `sink`, its `target` and its `rows_loaded`, and run history
