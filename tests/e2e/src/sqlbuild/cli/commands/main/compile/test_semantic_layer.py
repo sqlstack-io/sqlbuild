@@ -350,6 +350,50 @@ SELECT 1 AS shipment_id, 1 AS company_id, TIMESTAMP '2026-01-01' AS shipped_at, 
             expected_error="",
         ),
         SemanticLayerTestCase(
+            description="view filters using SQL beyond dimension paths compile",
+            model_file=_VIEW,
+            replacement=(
+                "default_filters = [\"fct_orders__status <> 'refunded'\"]\n",
+                "default_filters = [\"fct_orders__status = any(array['paid'])\", "
+                '"metric_time >= current_date - interval 3 days", '
+                '"dim_users__country <> current_user"]\n',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a header metric filter on a list literal compiles",
+            model_file=_ORDERS,
+            replacement=(
+                "expr net_amount, filter \"status = 'paid'\"",
+                "expr net_amount, filter \"status = any(array['paid'])\"",
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a snapshot metric filtered on its validity column compiles",
+            model_file=_PLANS,
+            replacement=(
+                "    dimensions [plan_tier],\n",
+                "    dimensions [plan_tier],\n    metrics (\n"
+                '      active_customers (agg count_distinct, expr customer_id, filter "valid_to is null"),\n'
+                "    ),\n",
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a view of a header metric that reads itself twice finishes the compile",
+            model_file=_ORDERS,
+            replacement=(
+                'avg_order_value (expr "total_revenue / order_count")',
+                'avg_order_value (expr "avg_order_value + avg_order_value")',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
             description="a sum over a text column",
             model_file=_ORDERS,
             replacement=("agg sum, expr net_amount,", "agg sum, expr status,"),

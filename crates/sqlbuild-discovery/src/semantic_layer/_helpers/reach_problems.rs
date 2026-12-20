@@ -6,15 +6,21 @@ use crate::semantic_layer::_helpers::dimensions::DimensionNames;
 use crate::semantic_layer::_helpers::filters::filter_names;
 use crate::semantic_layer::_helpers::metrics::{MetricNames, Unresolved};
 use crate::semantic_layer::_helpers::problems::{failure, metric_dimensions};
+use crate::semantic_layer::constants::PATH_SEPARATOR;
 use crate::semantic_layer::types::Site;
 
-/// Why a name `condition` reads names no dimension, or one `homes` can't join to.
+/// Why a dimension path such as `dim_users__country` that `condition` reads names no dimension, or one `homes` can't join to; other words may be SQL and are left to the warehouse.
 fn condition_problem(
     condition: &str,
     dimensions: &DimensionNames<'_>,
     homes: Option<&[String]>,
 ) -> Option<Unresolved> {
-    filter_names(condition).iter().find_map(|name| {
+    let paths = filter_names(condition).into_iter().filter_map(|name| {
+        let at: usize = name.find(PATH_SEPARATOR)?;
+        let field: Option<usize> = name[at..].find('.').map(|dot| at + dot);
+        Some(field.map_or(name.clone(), |dot| name[..dot].to_owned()))
+    });
+    paths.collect::<Vec<_>>().iter().find_map(|name| {
         dimensions
             .unresolved(name)
             .or_else(|| homes.and_then(|homes| dimensions.reach_problem(name, homes)))

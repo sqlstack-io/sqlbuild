@@ -54,6 +54,31 @@ pub const SQL_WORDS: [&str; 41] = [
     "last",
     "to",
 ];
+/// Words a filter condition may use that name no column or dimension, beyond `SQL_WORDS`.
+pub const FILTER_WORDS: [&str; 22] = [
+    "select",
+    "array",
+    "some",
+    "all",
+    "any",
+    "current_user",
+    "session_user",
+    "localtime",
+    "localtimestamp",
+    "unknown",
+    "millisecond",
+    "microsecond",
+    "milliseconds",
+    "microseconds",
+    "seconds",
+    "minutes",
+    "hours",
+    "days",
+    "weeks",
+    "months",
+    "quarters",
+    "years",
+];
 /// The operator after which an expression names a type, not a metric.
 pub const CAST_OPERATOR: &str = "::";
 /// The function whose first argument is a date field, not a metric.

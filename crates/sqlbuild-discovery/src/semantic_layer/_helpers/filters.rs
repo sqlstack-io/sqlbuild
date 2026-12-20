@@ -10,7 +10,9 @@ use crate::semantic_layer::_helpers::expressions::read_names;
 use crate::semantic_layer::_helpers::metrics::Unresolved;
 use crate::semantic_layer::_helpers::positions::header_position;
 use crate::semantic_layer::_helpers::problems::{failure, is_column};
-use crate::semantic_layer::constants::{NON_NUMERIC_TYPES, NUMERIC_AGGREGATIONS, PATH_SEPARATOR};
+use crate::semantic_layer::constants::{
+    FILTER_WORDS, NON_NUMERIC_TYPES, NUMERIC_AGGREGATIONS, PATH_SEPARATOR,
+};
 use crate::semantic_layer::models::LayerModel;
 
 /// Whether `byte` may be part of a binding's name, such as `CTX:region`.
@@ -41,7 +43,7 @@ fn arguments_end(bytes: &[u8], mut index: usize) -> usize {
     bytes.len()
 }
 
-/// `condition` with each value it binds, such as `@@CTX:region` or `@enum("tier").GOLD`, and each typed literal's type word, such as `date '2025-01-01'`, read as no name.
+/// `condition` with each value it binds, such as `@@CTX:region` or `@enum("tier").GOLD`, each typed literal's type word, such as `date '2025-01-01'`, each field after a `:`, such as `props:tier`, and each of `FILTER_WORDS` read as no name.
 fn without_values(condition: &str) -> String {
     let bytes: &[u8] = condition.as_bytes();
     let mut kept: String = String::with_capacity(condition.len());
@@ -80,7 +82,9 @@ fn without_values(condition: &str) -> String {
                 .iter()
                 .find(|byte| !byte.is_ascii_whitespace())
                 == Some(&b'\'');
-            if quoted_next {
+            let field: bool = start > 0 && bytes[start - 1] == b':';
+            let word: String = condition[start..index].to_ascii_lowercase();
+            if quoted_next || field || FILTER_WORDS.contains(&word.as_str()) {
                 kept.push(' ');
             } else {
                 kept.push_str(&condition[start..index]);
@@ -155,11 +159,23 @@ pub(crate) fn header_type_problem(model: &LayerModel) -> Option<DiscoveryFailure
         .find_map(|metric| metric_type_problem(model, metric))
 }
 
-/// Whether a header metric filter may read `name`: a column the header declares, or one of the model's dimensions.
+/// The start and end columns of a snapshot's validity, which it writes beside the columns its header declares.
+fn validity_columns(model: &LayerModel) -> impl Iterator<Item = &String> {
+    model
+        .semantics
+        .model
+        .entities
+        .iter()
+        .filter_map(|entity| entity.validity.as_ref())
+        .flat_map(|(start, end)| [start, end])
+}
+
+/// Whether a header metric filter may read `name`: a column the header declares, a snapshot's validity column, or one of the model's dimensions.
 fn readable(model: &LayerModel, name: &str) -> bool {
     name.contains(PATH_SEPARATOR)
         || name.contains('.')
         || declares_dimension(model, name)
+        || validity_columns(model).any(|column| column.eq_ignore_ascii_case(name))
         || model
             .semantics
             .columns
