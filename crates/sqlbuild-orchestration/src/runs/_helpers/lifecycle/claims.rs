@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use serde_json::json;
-use sqlbuild_recall::schema::models::ColumnType;
 use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
@@ -20,18 +19,19 @@ use crate::runs::constants::{
 use crate::runs::models::{
     LimitWaiter, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
 };
-use crate::scheduler::main::check_lease::check_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
-use crate::store::errors::ControlError;
-use crate::store::main::commit::commit;
-use crate::store::main::{
-    begin::begin, decode_row::decode_row, query::query, query_records::query_records,
-};
-use crate::store::models::{
-    ControlStore, ControlTransaction, LeaseStep, Parameter, TransactionMode,
-};
-use crate::store::types::Row;
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::models::{ControlTransaction, LeaseStep, NullKind, Parameter};
+use dagnet_store::store::types::Row;
 
 /// Queued candidates with their local database file and whether their parent still awaits admission, plus records that failed to decode.
 pub(crate) type QueuedPage = (
@@ -58,7 +58,7 @@ pub(crate) async fn queued_page(
              AND ($4 IS NULL OR (r.location_id=$4 AND r.target=$5)) \
              AND ($1 IS NULL OR r.priority<$1 OR (r.priority=$1 AND (r.queued_at>$2 OR (r.queued_at=$2 AND r.run_id>$3)))) \
              ORDER BY r.priority DESC, r.queued_at, r.run_id LIMIT 100{locking}"),
-            vec![after.map_or(Parameter::Null(ColumnType::Integer), |value| Parameter::Integer(value.request_json.priority)),
+            vec![after.map_or(Parameter::Null(NullKind::Integer), |value| Parameter::Integer(value.request_json.priority)),
                 Parameter::OptionalTime(after.map(|value| value.queued_at)),
                 Parameter::OptionalId(after.map(|value| value.request_json.run_id)),
                 Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),

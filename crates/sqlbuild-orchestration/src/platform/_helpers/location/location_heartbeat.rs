@@ -1,23 +1,26 @@
 //! Heartbeats refresh one instance and fence overdue progress before a later hold can excuse it.
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
+use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::changes::models::Change;
+use crate::changes::models::ChangeMessage;
+use crate::changes::models::ChangeTopic;
 use crate::platform::constants::{
     LOCATION_SILENCE_SECONDS, PLAN_PROGRESS_SILENCE_SECONDS, REPUBLISH_PROGRESS_SILENCE_SECONDS,
     WORK_PROGRESS_INTERVAL,
 };
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::LocationHealthReport;
-use crate::store::constants::WRITER_LOCK_KEYS;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{
-    Change, ChangeMessage, ChangeTopic, ControlStore, Parameter, TransactionMode,
-};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::Parameter;
+use dagnet_store::store::models::TransactionMode;
 
 pub(crate) async fn location_heartbeat(
     store: &ControlStore,
@@ -112,7 +115,7 @@ async fn refresh(
     report: &LocationHealthReport,
 ) -> Result<(i64, bool), ControlError> {
     #[cfg(test)]
-    let now = crate::store::tests::clock_helpers::database_clock();
+    let now = dagnet_store::store::testing::database_clock();
     #[cfg(not(test))]
     let now: Option<chrono::DateTime<chrono::Utc>> = None;
     let message = ChangeMessage::Changed {
@@ -144,6 +147,6 @@ async fn refresh(
          AND i.health_json->>'event_id' <> excluded.health_json->>'event_id' RETURNING instance_id) \
          SELECT COUNT(pg_notify('sqb_changes_' || md5(current_schema()), $6)), EXISTS (SELECT 1 FROM overdue) FROM refreshed",
     ).bind(report.session_id).bind(location_id).bind(&report.target).bind(now).bind(json!(report)).bind(json!(message).to_string())
-     .bind(LOCATION_SILENCE_SECONDS).bind(i64::from(WRITER_LOCK_KEYS.0)).bind(i64::from(WRITER_LOCK_KEYS.1)).bind(WORK_PROGRESS_INTERVAL.as_secs_f64())
+     .bind(LOCATION_SILENCE_SECONDS).bind(i64::from(SQLBUILD_STORE_HOST.writer_lock.0)).bind(i64::from(SQLBUILD_STORE_HOST.writer_lock.1)).bind(WORK_PROGRESS_INTERVAL.as_secs_f64())
      .bind(PLAN_PROGRESS_SILENCE_SECONDS).bind(REPUBLISH_PROGRESS_SILENCE_SECONDS).fetch_one(pool).await?)
 }

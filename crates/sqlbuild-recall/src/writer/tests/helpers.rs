@@ -803,7 +803,7 @@ pub(crate) fn recall_text(value: &str) -> RecallValue {
 /// The digest of `[{"order_id":<index>}]` without its prefix.
 fn evidence_digest(index: u8) -> RecallValue {
     let content: String = format!("[{{\"order_id\":{index}}}]");
-    recall_text(&crate::records::main::sha256_hex::sha256_hex(
+    recall_text(&dagnet_core::digest::main::sha256_hex::sha256_hex(
         content.as_bytes(),
     ))
 }

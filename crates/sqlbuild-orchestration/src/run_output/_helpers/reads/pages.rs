@@ -11,8 +11,8 @@ use crate::run_output::models::{
     OutputLine, OutputMatches, OutputPageQuery, OutputRow, OutputSearch, OutputStore, OutputView,
     PageRows, SearchDirection, SearchTally, SimilarRun, ViewReader,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Up to `limit` rows in the reader's direction, in line order; with `collapse`, runs of similar lines fold, and a run may be read past the last row to its end.
 pub(crate) async fn page_rows(

@@ -8,9 +8,14 @@ use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_process::ownership::main::{prepare_worker::prepare_worker, start_worker::start_worker};
-use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
-use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
 use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
@@ -21,12 +26,8 @@ use sqlbuild_orchestration::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunReasonCode,
     RunStatus,
 };
-use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
-use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
-use sqlbuild_orchestration::scheduler::models::{SchedulerCycle, SchedulerLease};
+use sqlbuild_orchestration::scheduler::models::SchedulerCycle;
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
-use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::worker::constants::STOP_WAIT;
 use sqlbuild_orchestration::worker::main::kill_due::kill_due;
 use sqlbuild_orchestration::worker::models::{RunObservation, WorkerSignal};
@@ -37,6 +38,7 @@ use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::SLOW_SCHEDULER_CYCLE;
+use crate::workers::constants::WORKER_NAMES;
 use crate::workers::models::{
     ClaimedWorker, DockerWorker, LaunchFailure, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
     WorkerExit, Workers,
@@ -516,6 +518,7 @@ impl LocalLauncher {
             project_dir: &self.project_dir,
             location_id: self.location_id,
             claim_id: claim.claim_id,
+            names: WORKER_NAMES,
         }
     }
 }
@@ -575,6 +578,7 @@ impl ClaimedWorker {
     }
 }
 
+/// Publish `change` for `claim` under `lease`. The run change is boxed so each of the launch path's many publish calls holds a pointer, not a run change's whole state, on a debug build's stack.
 pub(in crate::workers) async fn publish(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -587,7 +591,7 @@ pub(in crate::workers) async fn publish(
         claim_id: Some(claim.claim_id),
         change,
     };
-    change_run(store, RunAuthority::Scheduler(lease), &request).await?;
+    Box::pin(change_run(store, RunAuthority::Scheduler(lease), &request)).await?;
     log_end(&request);
     Ok(())
 }

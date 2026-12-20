@@ -7,8 +7,8 @@ use uuid::Uuid;
 use crate::snapshots::constants::{CONNECTION_DOCUMENT, FILE_DATABASE_KEYS};
 use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
 use crate::snapshots::models::ConnectionDetails;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Each snapshot's DuckDB or SQLite file, as its location published it; a snapshot without a connection document, or whose database is in memory or remote, has none.
 pub(crate) async fn snapshot_database_files(

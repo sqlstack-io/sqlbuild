@@ -7,9 +7,9 @@ use crate::platform::_helpers::location::work_stall::stalled_result;
 use crate::platform::constants::UNCLAIMED_STEP;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRecord, StoredLocationWork, WorkProgress};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(in crate::platform) async fn read_target_work(
     transaction: ControlTransaction,

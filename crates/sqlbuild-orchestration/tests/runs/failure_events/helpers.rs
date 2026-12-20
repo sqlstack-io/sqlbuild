@@ -13,7 +13,7 @@ use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::test_types::{ReportedNode, RunFailureSummary};
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) const ORIGIN: &str = "https://sqlbuild.example.com";
 pub(crate) const MISSING: &str = "002003 (42S02): SQL compilation error: Object 'SHOP.RECON.ORDER_PAYMENTS' does not exist or not authorized.";

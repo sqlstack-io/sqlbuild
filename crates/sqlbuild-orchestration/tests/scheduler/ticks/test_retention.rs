@@ -4,19 +4,16 @@ use chrono::{Datelike, DurationRound, TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::{
-    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
+use crate::declarations::main::triggers::{
+    change_trigger::change_trigger, list_triggers::list_triggers,
 };
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::_helpers::tick_retention::prune_ticks;
-use crate::scheduler::main::{
-    _acquire_lease::acquire_lease, _evaluate_trigger::evaluate_trigger, list_ticks::list_ticks,
-    renew_lease::renew_lease,
-};
-use crate::scheduler::models::TickOutcome;
+use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::scheduler::tests::contracts::helpers::hold_lease;
 use crate::scheduler::tests::contracts::ticks::helpers::{
     append_covered_ticks, calendar_time, shift_schedule, snapshot,
@@ -25,9 +22,12 @@ use crate::scheduler::tests::contracts::ticks::test_types::{
     LatestCatchUpTestCase, TickRetentionTestCase,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
+use dagnet_control::scheduler::main::list_ticks::list_ticks;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::TickOutcome;
 
 #[test]
 fn given_expired_covered_ticks_when_pruned_and_cursor_reset_then_run_linked_and_latest_ticks_survive_without_resurrection()

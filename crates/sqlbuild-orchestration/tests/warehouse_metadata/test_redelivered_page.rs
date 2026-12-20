@@ -1,7 +1,7 @@
 //! A fingerprint page retried after a busy server cut it off mirrors the same rows as one clean delivery, with none lost or doubled, and a page is never left half applied.
 
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::tests::helpers::{
     interrupted_fingerprints, redelivered_fingerprints,
 };

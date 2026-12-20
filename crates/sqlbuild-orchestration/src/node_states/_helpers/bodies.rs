@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::node_states::constants::CHECKS_TAG_DIGEST_CHARS;
 use crate::node_states::models::{CachedJson, NodeStatesRecord, TargetView};
-use crate::store::errors::ControlError;
 use crate::warehouse_history::models::CheckResult;
+use dagnet_store::store::errors::ControlError;
 
 /// The snapshot's node list without states; an empty list before the first publication.
 pub(crate) async fn nodes_json(view: &Arc<TargetView>) -> Result<CachedJson, ControlError> {
@@ -36,8 +36,8 @@ pub(crate) async fn states_json(view: &Arc<TargetView>) -> Result<CachedJson, Co
         .states_body
         .get_or_try_init(|| {
             #[cfg(test)]
-            crate::store::_helpers::copy_count::count_copy(
-                crate::store::_helpers::copy_count::STATES_BODY,
+            crate::snapshots::_helpers::whole_snapshot::count_copy(
+                crate::snapshots::_helpers::whole_snapshot::STATES_BODY,
             );
             serialized(move || serde_json::to_vec(&state_record(&held)))
         })

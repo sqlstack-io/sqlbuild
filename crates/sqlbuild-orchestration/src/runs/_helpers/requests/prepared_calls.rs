@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::runs::models::{CommandLocation, CommandPlan, SelectionProblem, SelectionVocabulary};
 use crate::runs::types::{PastRuns, PreparedPublication};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// `call` on the prepared publication, off the async workers.
 pub(in crate::runs) async fn off_worker<T: Send + 'static>(

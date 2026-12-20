@@ -4,14 +4,14 @@ use sqlbuild_core::plan_display::main::plan_section_page::plan_section_page;
 use sqlbuild_core::plan_display::models::{PlanPage, PlanPageSection};
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::plan_reads::models::{PlanRowSection, PlanRows, PlanRowsQuery};
 use crate::platform::_helpers::plans::plan_members::member_plan;
 use crate::platform::constants::PLAN_ROWS_LIMIT;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::models::LocationWorkOutcome;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The page `query` names of the requester's plan, found by name; `None` until the plan exists and is planned.
 pub async fn read_person_plan_rows(

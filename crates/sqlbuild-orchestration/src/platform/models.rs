@@ -1,7 +1,6 @@
 //! Platform health is a typed stream of observations, independent of user code.
 
 use crate::api::models::ControlClient;
-use crate::credentials::models::{AuditRetention, ReleaseRefusal};
 use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::group_outcomes::models::JobGroupRootFailure;
@@ -17,6 +16,7 @@ use crate::warehouse_metadata::models::{
     StateHistoryRetention, StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
 };
 use chrono::{DateTime, Utc};
+use dagnet_auth::credentials::models::AuditRetention;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -289,7 +289,7 @@ pub struct PersonLocationHealth {
     /// Newest first, with this server's pool-cap warning on the current snapshot.
     pub observations: Vec<LocationHealthObservation>,
     /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
-    pub release_refusal: Option<ReleaseRefusal>,
+    pub release_refusal: Option<crate::releases::models::ReleaseRefusal>,
     pub failed_deploy: Option<FailedDeploy>,
 }
 

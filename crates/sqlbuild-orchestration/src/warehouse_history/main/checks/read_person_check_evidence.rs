@@ -2,12 +2,13 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{Action, AuditContext};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::authorization::models::Action;
 use crate::warehouse_history::_helpers::checks::{check_result, evidence, sensitive_check_read};
 use crate::warehouse_history::models::CheckEvidence;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub async fn read_person_check_evidence(
     store: &ControlStore,

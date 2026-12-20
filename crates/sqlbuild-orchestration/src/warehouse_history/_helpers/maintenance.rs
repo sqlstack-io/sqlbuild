@@ -5,13 +5,13 @@ use serde::de::DeserializeOwned;
 use sqlbuild_state::events::main::decoded_grants::decoded_grants;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_history::models::{MaintenanceHistory, MaintenanceOldNameView};
 use crate::warehouse_metadata::models::{
     WarehouseJanitorRecord, WarehouseMigrationRecord, WarehouseOldNameRecord,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 #[derive(Deserialize)]
 struct Recorded<T> {

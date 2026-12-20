@@ -7,10 +7,10 @@ use uuid::Uuid;
 
 use crate::snapshots::constants::SNAPSHOTS_PER_STATEMENT;
 use crate::snapshots::main::reads::decode_documents::decode_documents;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 /// Each snapshot's documents, all kinds or only `kinds`, 100 snapshots per statement; an empty `kinds` reads none.
 pub(crate) async fn read_snapshots_documents(

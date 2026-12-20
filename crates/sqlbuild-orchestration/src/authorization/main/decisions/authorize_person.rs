@@ -7,10 +7,11 @@ use crate::authorization::_helpers::person_grants::{
     GrantDecision, decide_grant, person_role_rows, refusal,
 };
 use crate::authorization::main::decisions::deny_authorization::deny;
-use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
-use crate::credentials::models::{AuditContext, DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use crate::authorization::models::{DefaultRole, PermissionScope};
+use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn authorize_person(
     transaction: ControlTransaction,

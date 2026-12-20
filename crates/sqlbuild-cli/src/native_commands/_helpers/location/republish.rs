@@ -3,11 +3,11 @@
 use std::future::Future;
 use std::time::Duration;
 
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::platform::models::{
     LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkResult,
     WorkProgressPings,
 };
-use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;

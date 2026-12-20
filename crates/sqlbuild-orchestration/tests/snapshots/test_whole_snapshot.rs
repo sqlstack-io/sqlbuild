@@ -2,6 +2,8 @@
 
 use serde_json::json;
 
+use crate::control_store::tests::store_helpers::{in_own_process, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::snapshots::constants::DEFAULT_SNAPSHOT_CACHE_BYTES;
 use crate::snapshots::tests::helpers::{
     budgeted_read, cached_snapshot_reads, needed_functions_on_snapshot, warmed_reads,
@@ -11,10 +13,8 @@ use crate::snapshots::tests::test_types::{
     DecodeBudgetTestCase, NeededFunctionsTestCase, SnapshotCacheTestCase, StoredBodyTestCase,
     WarmedSnapshotTestCase, WholeSnapshotReadTestCase, WholeSnapshotReads,
 };
-use crate::store::main::compress::compress;
-use crate::store::main::decompress::decompress;
-use crate::store::tests::store_helpers::{in_own_process, run};
-use crate::store::tests::store_test_types::Backend;
+use dagnet_store::store::main::compress::compress;
+use dagnet_store::store::main::decompress::decompress;
 
 /// Every function in `function_snapshot`, so a selection may gain any of them.
 const EVERY_FUNCTION: &[&str] = &[

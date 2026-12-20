@@ -10,8 +10,6 @@ use sqlbuild_recall::store::models::OpenMode;
 use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
 use uuid::Uuid;
 
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::run_output::models::RecallDeliveryInvocation;
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
@@ -20,9 +18,11 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::start_worker::start_worker;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::recall_delivery_helpers::{
@@ -31,11 +31,11 @@ use crate::api::tests::recall_delivery_helpers::{
 };
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{RecallDeliveryTestCase, SchedulerDecisionDeliveryTestCase};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::{keys, node_finished, report, succeed};
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_target_store_holds_it_once()

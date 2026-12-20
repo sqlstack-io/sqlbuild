@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use crate::run_output::constants::{
     DEFAULT_OUTPUT_FOLDER, HOME_STATE_FOLDER, NO_STATE_HOME, STATE_HOME_VARIABLE, STATE_SUBFOLDER,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// `XDG_STATE_HOME`, then the user's home: `HOME` (`USERPROFILE` on Windows), else the account's own.
 pub(crate) fn user_folders() -> (Option<PathBuf>, Option<PathBuf>) {

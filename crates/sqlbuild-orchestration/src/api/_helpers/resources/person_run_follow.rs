@@ -7,14 +7,15 @@ use uuid::Uuid;
 use crate::api::_helpers::resources::person_reads::{event_types, not_found};
 use crate::api::errors::ApiError;
 use crate::api::models::{FollowedOutput, RunFollowQuery, RunFollowRecord, ServerFacts};
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
 use crate::run_output::models::OutputPageQuery;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow", operation_id = "followPersonRun",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunFollowQuery),

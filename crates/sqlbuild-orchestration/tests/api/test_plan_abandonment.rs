@@ -14,8 +14,10 @@ use crate::api::tests::test_types::{
     PlanAbandonTestCase, PlanCancelTestCase, StalledWatchdogTestCase,
 };
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::BuiltinRole;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::BuiltinRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
@@ -29,15 +31,13 @@ use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::clock_helpers::with_database_clock;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
+use dagnet_store::store::testing::with_database_clock;
 
 #[test]
 fn given_200_stalled_plans_and_100_abandoned_when_cleanup_retries_then_each_turn_makes_progress_under_50_statements()

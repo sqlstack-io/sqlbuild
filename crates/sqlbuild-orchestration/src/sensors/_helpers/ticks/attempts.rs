@@ -6,10 +6,10 @@ use uuid::Uuid;
 use crate::sensors::models::{DueSensor, SensorCursor, SensorEvaluationFact};
 use crate::sensors::types::LastAttempt;
 use crate::snapshots::main::reads::decode_published_row::decode_published_row;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 const SENSOR: &str = "SELECT t.trigger_id,t.name,t.location_id,t.target,t.snapshot_id,t.definition_json,s.status,s.cursor_json \
          FROM sqb_triggers t JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id \

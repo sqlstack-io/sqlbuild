@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::{
@@ -19,9 +19,11 @@ use crate::runs::models::{
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// The worker of `claim` reports `change`, boxed so a test awaiting many reports keeps a small debug stack frame.
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
@@ -122,7 +124,7 @@ pub(crate) async fn start_group_case(
 
     use serde_json::json;
 
-    use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, credentials, role_fixture};
+    use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, credentials, role_fixture};
     use crate::runs::main::execution::{
         advance_groups::advance_groups, claim_next_run::claim_next_run,
     };
@@ -220,7 +222,7 @@ pub(crate) fn member_retry(
 }
 
 /// How a member retry was refused, without a denial's decision ID; empty when it wasn't.
-pub(crate) fn refusal(result: Result<bool, crate::store::errors::ControlError>) -> String {
+pub(crate) fn refusal(result: Result<bool, dagnet_store::store::errors::ControlError>) -> String {
     result
         .err()
         .map(|error| error.to_string())
@@ -230,7 +232,7 @@ pub(crate) fn refusal(result: Result<bool, crate::store::errors::ControlError>) 
 
 /// The support person may only view orders.
 pub(crate) fn view_only() -> serde_json::Value {
-    serde_json::json!([crate::credentials::tests::role_helpers::orders_grant(
+    serde_json::json!([crate::authorization::tests::role_helpers::orders_grant(
         serde_json::json!(["view"]),
         &["orders"]
     )])
@@ -238,7 +240,7 @@ pub(crate) fn view_only() -> serde_json::Value {
 
 /// The support person may view and rerun only `nodes`.
 pub(crate) fn rerun_only(nodes: &[&str]) -> serde_json::Value {
-    serde_json::json!([crate::credentials::tests::role_helpers::orders_grant(
+    serde_json::json!([crate::authorization::tests::role_helpers::orders_grant(
         serde_json::json!(["view", "run.rerun"]),
         nodes
     )])

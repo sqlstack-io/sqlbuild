@@ -2,14 +2,15 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::runs::types::CommandPlanner;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::warehouse_history::_helpers::cost_selection::selection_costs_in_days;
 use crate::warehouse_history::_helpers::cost_summary::group_series;
 use crate::warehouse_history::constants::COST_SERIES_GROUPS;
 use crate::warehouse_history::models::{CostSeriesBatch, CostSeriesGroup};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Each group's credits per day of the last `days` whole UTC days, for the nodes `select` and `exclude` pick.
 pub async fn read_person_cost_series(

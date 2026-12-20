@@ -1,12 +1,12 @@
 //! With no setting output goes beside a SQLite store, or to the user's state folder with PostgreSQL whatever the working directory.
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::_helpers::store::folders::default_folder;
 use crate::run_output::main::open_output_store::open_output_store;
 use crate::run_output::models::OutputSettings;
 use crate::run_output::tests::helpers::platform_path;
 use crate::run_output::tests::test_types::{OutputDefaultTestCase, OutputLocationTestCase};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_users_folders_when_no_store_is_set_then_the_default_never_depends_on_the_working_directory()

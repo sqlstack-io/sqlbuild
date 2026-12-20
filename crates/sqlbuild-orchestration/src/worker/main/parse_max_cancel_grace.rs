@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use dagnet_cursor::algebra::main::parse_duration::parse_duration;
 
-use crate::store::errors::ControlError;
 use crate::worker::constants::STOP_WAIT;
+use dagnet_store::store::errors::ControlError;
 
 /// `[server] max_cancel_grace` as a duration such as `10m`, at least `STOP_WAIT`.
 pub fn parse_max_cancel_grace(text: &str) -> Result<Duration, ControlError> {

@@ -3,9 +3,9 @@
 use sqlbuild_recall::schema::main::control_table_statements::control_table_statements;
 use sqlbuild_recall::schema::main::control_view_statements::control_view_statements;
 
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, ControlTransaction};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
 pub(crate) fn recall_schema(store: &ControlStore) -> Vec<String> {
     let postgres = matches!(store, ControlStore::Postgres(_));

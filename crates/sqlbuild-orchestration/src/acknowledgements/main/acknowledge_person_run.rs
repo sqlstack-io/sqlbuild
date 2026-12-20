@@ -5,11 +5,15 @@ use uuid::Uuid;
 
 use crate::acknowledgements::models::AcknowledgementRequest;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Change, ControlStore, Parameter, TransactionMode};
+use crate::authorization::models::DefaultRole;
+use crate::changes::models::Change;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Returns whether the run's acknowledgement changed; each change signals the run, so open overviews reload.
 pub async fn acknowledge_person_run(

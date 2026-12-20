@@ -8,16 +8,16 @@ use crate::api::_helpers::resources::changes;
 use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
+use crate::changes::main::subscribe_changes::subscribe_changes;
 use crate::health::main::drain_server_requests::drain_server_requests;
 use crate::health::main::probe_control_database::probe_control_database;
 use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::ServerHealth;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::subscribe_changes::subscribe_changes;
-use crate::store::models::ControlStore;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub async fn serve_api(
     store: ControlStore,
@@ -84,7 +84,7 @@ fn background_roles(
     (store, listener_changes, sender): (
         ControlStore,
         Option<sqlx_postgres::PgListener>,
-        tokio::sync::broadcast::Sender<crate::store::models::ChangeMessage>,
+        tokio::sync::broadcast::Sender<crate::changes::models::ChangeMessage>,
     ),
     (refresh_node_states, (health, stopped, liveness)): (
         impl Future<Output = ()> + Send + 'static,

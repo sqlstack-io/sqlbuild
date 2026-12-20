@@ -1,7 +1,7 @@
 //! Each admin command's JSON result, which `--json` prints.
 
 use serde_json::{Value, json};
-use sqlbuild_orchestration::credentials::models::ServiceAccountSummary;
+use sqlbuild_orchestration::authorization::models::ServiceAccountSummary;
 
 use crate::native_commands::models::AdminDone;
 

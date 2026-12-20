@@ -6900,7 +6900,7 @@ export interface components {
             role?: null | components["schemas"]["BuiltinRole"];
         };
         /**
-         * @description How a service account key came to be: made by SQLBuild, or chosen with the CLI's `--key-from-env`.
+         * @description How a service account key came to be: issued by the server, or chosen by its owner and imported.
          * @enum {string}
          */
         ServiceKeyOrigin: "issued" | "imported";

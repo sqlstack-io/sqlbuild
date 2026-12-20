@@ -15,11 +15,11 @@ use sqlbuild_state::microbatches::models::{
 };
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_history::_helpers::maintenance::records;
 use crate::warehouse_history::models::{BatchState, CoverageBatch, MicrobatchCoverage};
 use crate::warehouse_metadata::models::WarehouseMicrobatchRecord;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 const ORDINARY_COMPLETION: &str = "partition_completion";
 const SYNTHETIC_COMPLETION: &str = "synthetic_completion";
