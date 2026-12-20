@@ -15704,6 +15704,7 @@ class CompilePipelineResult(NativeRecord):
     python_plan_entries: tuple[PythonPlanEntry, ...]
     job_limits: dict[str, int]
     node_jobs: dict[CompiledObjectKey, tuple[str, ...]]
+    node_retries: dict[CompiledObjectKey, tuple[int, int]]
     node_warehouses: dict[CompiledObjectKey, str]
     node_query_tags: dict[CompiledObjectKey, str]
     python_node_warehouses: dict[str, str]
@@ -15718,6 +15719,7 @@ class CompilePipelineResult(NativeRecord):
         python_plan_entries: tuple[PythonPlanEntry, ...] = ...,
         job_limits: dict[str, int] = ...,
         node_jobs: dict[CompiledObjectKey, tuple[str, ...]] = ...,
+        node_retries: dict[CompiledObjectKey, tuple[int, int]] = ...,
         node_warehouses: dict[CompiledObjectKey, str] = ...,
         node_query_tags: dict[CompiledObjectKey, str] = ...,
         python_node_warehouses: dict[str, str] = ...,
