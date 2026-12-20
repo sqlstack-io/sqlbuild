@@ -242,9 +242,14 @@ pub(crate) const MAX_POOL_LIMIT: i64 = 10_000;
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
 pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
-pub(crate) const TARGET_KEYS: [&str; 38] = [
+/// `[targets.<target>.sinks.<sink>]`: where a model's sink delivers on that target, as SQLLoad target keys.
+pub(crate) const MODEL_SINKS_KEY: &str = "sinks";
+/// The model sink key SQLBuild reads and SQLLoad does not: `false` switches the sink off on the target.
+pub(crate) const SINK_ENABLED_KEY: &str = "enabled";
+pub(crate) const TARGET_KEYS: [&str; 39] = [
     "connection",
     "connections",
+    MODEL_SINKS_KEY,
     "catalog_connection",
     "loader_connection",
     "vars",

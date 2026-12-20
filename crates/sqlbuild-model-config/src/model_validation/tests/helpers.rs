@@ -1,8 +1,12 @@
 use crate::errors::ConfigError;
 use crate::model_validation::main::validate_model_config::validate_model_config;
+use std::collections::BTreeMap;
+
+use crate::model_sinks::models::SinkTarget;
 use crate::model_validation::models::{
     ModelReference, ModelValidationFacts, ProjectValidationFacts, ValidationStop,
 };
+use crate::model_validation::tests::test_types::ConfiguredSinkTarget;
 use crate::tests::test_types::Value;
 
 /// The validator error `model 'orders_daily': <text>`.
@@ -88,7 +92,48 @@ pub(super) fn project() -> ProjectValidationFacts {
             ["large", "small"].into_iter().map(str::to_owned).collect(),
         )]
         .into(),
+        sink_targets: BTreeMap::new(),
     }
+}
+
+/// Validate `config` for `orders_daily` in a project whose targets configure `targets`' sinks: `(target, file, [(sink, enabled, file)])`.
+pub(super) fn sink_outcome(
+    config: Vec<(&'static str, Value)>,
+    targets: &[ConfiguredSinkTarget],
+) -> String {
+    let facts = ModelValidationFacts {
+        model_name: "orders_daily",
+        relative_path: "sql/models/marts/orders_daily.sql",
+        references: &[],
+        declared_columns: None,
+        query_sql: "select 1",
+        retention_unmanaged: true,
+        table_type_declared: false,
+        unnamed_warehouse_targets: false,
+    };
+    let mut project: ProjectValidationFacts = project();
+    project.sink_targets = targets
+        .iter()
+        .map(|(target, file, sinks)| {
+            let sinks = sinks
+                .iter()
+                .map(|(sink, enabled, file)| ((*sink).to_owned(), (*enabled, (*file).to_owned())))
+                .collect();
+            (
+                (*target).to_owned(),
+                SinkTarget {
+                    file: (*file).to_owned(),
+                    sinks,
+                },
+            )
+        })
+        .collect();
+    let entries: Vec<(Value, Value)> = config
+        .into_iter()
+        .map(|(key, value)| (Value::Str(key), value))
+        .collect();
+    validate_model_config(entries, &project, &facts)
+        .map_or_else(stop_text, |()| "accepted".to_owned())
 }
 
 /// An append incremental config with a daily timestamp cursor, plus `extra`.
@@ -154,4 +199,22 @@ pub(super) fn block(
     fields: Vec<(&'static str, Value)>,
 ) -> (&'static str, Value) {
     (name, map(fields))
+}
+
+/// A `sinks` value of entries, each a mapping.
+pub(super) fn sinks(entries: Vec<Vec<(&'static str, Value)>>) -> Value {
+    Value::List(entries.into_iter().map(map).collect())
+}
+
+/// A sink entry's `to <sink>`.
+pub(super) fn to(sink: &'static str) -> (&'static str, Value) {
+    ("to", Value::Str(sink))
+}
+
+/// A table model with `sinks_value` as its `sinks`.
+pub(super) fn table_with(sinks_value: Value) -> Vec<(&'static str, Value)> {
+    vec![
+        ("materialized", Value::Str("table")),
+        ("sinks", sinks_value),
+    ]
 }
