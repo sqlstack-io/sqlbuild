@@ -266,6 +266,30 @@ def test_given_workflows_when_checking_release_gate_then_reports_violations(
             "docs-only skips terminate successfully", "false", "skipped", "skipped", 0
         ),
         VerificationSuitesTestCase(
+            "minimum Rust failure cannot be masked by native success",
+            "true",
+            "success",
+            "success",
+            1,
+            (("MINIMUM_RUST_RESULT", "failure"),),
+        ),
+        VerificationSuitesTestCase(
+            "selected minimum Rust skip fails closed",
+            "true",
+            "success",
+            "success",
+            1,
+            (("MINIMUM_RUST_RESULT", "skipped"),),
+        ),
+        VerificationSuitesTestCase(
+            "docs-only skips the minimum Rust check",
+            "false",
+            "skipped",
+            "skipped",
+            0,
+            (("MINIMUM_RUST_RESULT", "skipped"),),
+        ),
+        VerificationSuitesTestCase(
             "full run whose selected suites passed",
             "true",
             "success",
@@ -346,6 +370,7 @@ def test_given_selected_suites_when_aggregating_then_failures_and_skips_resolve(
 ) -> None:
     job: dict[str, Any] = read_verify_job()
     assert "native_checks" in job["needs"]
+    assert "minimum_rust" in job["needs"]
     step: dict[str, Any] = job["steps"][0]
     environment: dict[str, str] = {name: "success" for name in step["env"]}
     environment.update(

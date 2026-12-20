@@ -89,6 +89,38 @@ jobs:
           cargo clippy --workspace --all-targets --all-features -- -D warnings
           cargo test --workspace --all-features --no-run
 
+  minimum_rust:
+    name: Minimum Rust version check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the workspace's minimum Rust version
+        run: |
+          msrv=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["rust-version"])')
+          if [[ "$msrv" != *.*.* ]]; then msrv="${msrv}.0"; fi
+          rustup toolchain install "$msrv" --profile minimal
+          rustup default "$msrv"
+          # Only this toolchain stays, so the cache key holds when the image's stable changes.
+          if rustup toolchain list | grep -q '^stable'; then rustup toolchain uninstall stable; fi
+          echo "RUSTUP_TOOLCHAIN=$msrv" >> "$GITHUB_ENV"
+          echo "PYO3_PYTHON=$(which python3)" >> "$GITHUB_ENV"
+      - name: Look up the cache
+        id: lookup
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-minimum-rust
+          lookup-only: true
+          save-if: false
+      - name: Restore the closest cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-minimum-rust
+      - name: Check the workspace as Verify does
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: cargo check --locked --workspace --all-targets --all-features
+
   windows:
     name: Windows extension
     runs-on: windows-2025
