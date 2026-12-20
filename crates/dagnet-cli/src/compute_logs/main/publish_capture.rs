@@ -4,9 +4,10 @@ use std::fs::File;
 use std::path::Path;
 
 use crate::compute_logs::_helpers::document::{encode_document, validate_document};
-use crate::compute_logs::_helpers::files::{publish_staged, uuid4_hex};
+use crate::compute_logs::_helpers::files::publish_staged;
 use crate::compute_logs::_helpers::paths::{ensure_contained, ensure_not_symlink, find_capture};
 use crate::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
+use crate::compute_logs::main::uuid4_hex::uuid4_hex;
 use crate::compute_logs::models::CaptureDocument;
 
 /// The open stdout, stderr and diagnostics files of the newly published capture.

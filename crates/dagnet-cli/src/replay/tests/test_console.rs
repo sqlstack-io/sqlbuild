@@ -1,4 +1,4 @@
-use crate::replay::_helpers::console::tenths_of_seconds;
+use crate::replay::main::tenths_of_seconds::tenths_of_seconds;
 use crate::replay::tests::test_types::TenthsTestCase;
 
 #[test]

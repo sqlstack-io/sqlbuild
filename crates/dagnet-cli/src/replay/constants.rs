@@ -1,4 +1,4 @@
-//! The launch record format shared with `sqlbuild.cli.entry.launch_records`.
+//! Launch record storage and replay defaults.
 
 /// Bumped whenever the launch record changes shape; older records are ignored.
 pub const LAUNCH_RECORD_FORMAT: i64 = 1;

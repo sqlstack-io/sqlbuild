@@ -11,7 +11,7 @@ use crate::launcher::constants::{
     LAUNCH_KEY_DOMAIN, MISSING_FILE_STAMP, PROJECT_DIR_ABBREVIATION_PREFIXES, PROJECT_DIR_OPTIONS,
     VOLATILE_ENVIRONMENT,
 };
-use crate::replay::constants::{LAUNCH_RECORD_DIRECTORY, LAUNCH_RECORD_SUFFIX};
+use dagnet_cli::replay::constants::{LAUNCH_RECORD_DIRECTORY, LAUNCH_RECORD_SUFFIX};
 
 #[cfg(unix)]
 fn os_bytes(value: &std::ffi::OsStr) -> Vec<u8> {

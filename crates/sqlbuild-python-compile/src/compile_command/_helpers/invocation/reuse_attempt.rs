@@ -14,16 +14,16 @@ use sqlbuild_core::full_compile::main::full_compile_text::full_compile_text;
 use sqlbuild_core::full_compile::models::FullCompile;
 use std::path::PathBuf;
 
+use dagnet_cli::replay::main::output_file_identities::output_file_identities;
+use dagnet_cli::replay::main::write_launch_record::write_launch_record as write_record_file;
 use pyo3::exceptions::PyOSError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyString};
 use pyo3::{IntoPyObject, IntoPyObjectExt, pyfunction};
 use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
-use sqlbuild_cli::replay::main::output_file_identities::output_file_identities;
-use sqlbuild_cli::replay::main::write_launch_record::write_launch_record as write_record_file;
 use sqlbuild_core::command_output::constants::INVOCATION_CONTEXT_ENV;
 
-use sqlbuild_cli::replay::constants::{LAUNCH_RECORD_DIRECTORY, LAUNCH_RECORD_FORMAT};
+use dagnet_cli::replay::constants::{LAUNCH_RECORD_DIRECTORY, LAUNCH_RECORD_FORMAT};
 use sqlbuild_host::entries::models::{ExecutorHost, FacadeHost};
 
 use crate::compile_command::_helpers::invocation::runtime_identity::invocation_identity;

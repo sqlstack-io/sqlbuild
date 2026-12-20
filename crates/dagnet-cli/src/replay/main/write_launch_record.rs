@@ -1,4 +1,4 @@
-//! Leave the launch record a later `sqb` reads to serve an unchanged compile natively.
+//! Save a launch record for the next invocation.
 
 use std::io;
 use std::path::Path;

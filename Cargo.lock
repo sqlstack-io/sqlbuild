@@ -7000,6 +7000,7 @@ dependencies = [
 name = "sqlbuild-python-compile"
 version = "0.0.0"
 dependencies = [
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-selector-syntax",
@@ -7011,7 +7012,6 @@ dependencies = [
  "sqlbuild-analysis",
  "sqlbuild-attachments",
  "sqlbuild-cache",
- "sqlbuild-cli",
  "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-discovery",
