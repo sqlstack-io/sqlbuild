@@ -645,7 +645,7 @@ class BuildScheduler:
             return key in self._indexes.load_entries_by_key
 
         if key.resource_type == CompiledResourceType.SINK:
-            self._record_skipped(key)
+            self.record_skipped(key)
             return False
 
         if key.resource_type == CompiledResourceType.MODEL:
@@ -1478,7 +1478,7 @@ class BuildScheduler:
             indexes=self._indexes,
             source_map=self._plan.source_map,
             reason=self._node_skip_reason(key),
-            built=(self._model_results, self._verdicts, self._stop),
+            built=(self._model_results, self._verdicts, self._engine.stop),
         )
         if result is not None:
             root: str | None = self._node_skip_root(key)
