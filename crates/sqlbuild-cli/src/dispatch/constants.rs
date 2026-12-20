@@ -459,6 +459,33 @@ pub(crate) const PREVIEW_ROUTE: Route = routed(
         implementation_keywords: true,
     },
 );
+const METRICS_ARGUMENTS: [Field; 16] = [
+    PROJECT_DIR,
+    CLI_VARS,
+    attr("action", "metrics_command"),
+    attr("name", "metrics_name"),
+    attr("sql", "metrics_sql"),
+    attr("view", "metrics_view"),
+    field("metrics", Source::TupleOf("metrics_list")),
+    field("group_by", Source::TupleOf("metrics_group_by")),
+    field("filters", Source::TupleOf("metrics_where")),
+    attr("start_time", "metrics_start_time"),
+    attr("end_time", "metrics_end_time"),
+    field("context", Source::TupleOf("metrics_context")),
+    attr("dialect", "metrics_dialect"),
+    attr("export", "metrics_export"),
+    JSON_OUTPUT,
+    NO_COLOR,
+];
+pub(crate) const METRICS_ROUTE: Route = routed(
+    "run_metrics",
+    "run_metrics_command",
+    &METRICS_ARGUMENTS,
+    CallShape {
+        slot_positional: 0,
+        implementation_keywords: true,
+    },
+);
 pub(crate) const QUERY_ROUTE: Route = routed(
     "run_query",
     "run_query_command",
@@ -841,6 +868,7 @@ pub(crate) const COMMAND_ROUTES: &[(&str, &Route)] = &[
     ("review", &REVIEW_ROUTE),
     ("query", &QUERY_ROUTE),
     ("preview", &PREVIEW_ROUTE),
+    ("metrics", &METRICS_ROUTE),
     (RECALL_COMMAND_NAME, &RECALL_ROUTE),
     ("cost", &COST_ROUTE),
     ("debug", &DEBUG_ROUTE),

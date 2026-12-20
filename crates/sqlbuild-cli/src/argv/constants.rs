@@ -77,7 +77,7 @@ pub(crate) const INT_CONVERTER: &str = "int";
 pub(crate) const PATH_CONVERTER: &str = "Path";
 
 /// Every `CliNamespace` attribute with a default, in declaration order.
-pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 191] = [
+pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 203] = [
     ("command", NamespaceDefault::None),
     ("project_dir", NamespaceDefault::None),
     ("dbt_project_dir", NamespaceDefault::None),
@@ -185,6 +185,18 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 191] = [
     ("query_no_limit", NamespaceDefault::Bool(false)),
     ("preview_model", NamespaceDefault::None),
     ("preview_limit", NamespaceDefault::Int(100)),
+    ("metrics_command", NamespaceDefault::None),
+    ("metrics_name", NamespaceDefault::None),
+    ("metrics_sql", NamespaceDefault::None),
+    ("metrics_view", NamespaceDefault::None),
+    ("metrics_list", NamespaceDefault::EmptyList),
+    ("metrics_group_by", NamespaceDefault::EmptyList),
+    ("metrics_where", NamespaceDefault::EmptyList),
+    ("metrics_start_time", NamespaceDefault::None),
+    ("metrics_end_time", NamespaceDefault::None),
+    ("metrics_context", NamespaceDefault::EmptyList),
+    ("metrics_dialect", NamespaceDefault::Text("duckdb")),
+    ("metrics_export", NamespaceDefault::Bool(false)),
     ("cost_selector", NamespaceDefault::Text("latest")),
     ("cost_limit", NamespaceDefault::None),
     ("cost_no_limit", NamespaceDefault::Bool(false)),
