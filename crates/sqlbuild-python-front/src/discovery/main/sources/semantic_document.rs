@@ -33,7 +33,7 @@ pub fn semantic_document(
     let model_files: Vec<Py<NativeModelFile>> =
         native_field(discovered, "model_files")?.extract()?;
     let sources: Vec<ModelSource> = model_sources(&model_files);
-    let Some(models) = layer_models(&sources) else {
+    let Ok(models) = layer_models(&sources) else {
         return Ok(None);
     };
     let root: PathBuf = project_dir.extract()?;

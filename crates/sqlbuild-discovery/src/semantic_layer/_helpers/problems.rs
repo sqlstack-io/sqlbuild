@@ -2,15 +2,15 @@
 
 use sqlbuild_model_config::semantic_layer::models::{MetricKind, SemanticModel};
 
-use crate::_helpers::file_positions::{position, positioned_failure};
+use crate::_helpers::file_positions::positioned_failure;
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::FilePosition;
 use crate::semantic_files::models::{Declared, FilterEntry, MetricEntry, ViewEntry};
 use crate::semantic_layer::_helpers::dimensions::DimensionNames;
 use crate::semantic_layer::_helpers::expressions::read_names;
 use crate::semantic_layer::_helpers::metrics::{MetricNames, Unresolved};
-use crate::semantic_layer::constants::SEMANTIC_KEY;
+use crate::semantic_layer::_helpers::positions::header_position;
+use crate::semantic_layer::constants::SQL_WORDS;
 use crate::semantic_layer::models::{LayerModel, TimeSpineSetting};
 use crate::semantic_layer::types::Site;
 
@@ -24,33 +24,11 @@ fn failure((path, at): Site<'_>, what: &str, (message, help): Unresolved) -> Dis
     positioned_failure(FailureKind::Declaration, path, error)
 }
 
-/// Where `word` is first written as a whole word after the header's `semantic` key, or line 1.
-fn header_position(model: &LayerModel, word: &str) -> FilePosition {
-    let text: &str = &model.contents;
-    let start: usize = text.find(SEMANTIC_KEY).unwrap_or(0);
-    let is_name = |character: char| character.is_ascii_alphanumeric() || character == '_';
-    let found: Option<usize> = text[start..]
-        .match_indices(word)
-        .map(|(offset, _)| start + offset)
-        .find(|&offset| {
-            let before: bool = text[..offset]
-                .chars()
-                .next_back()
-                .is_none_or(|c| !is_name(c));
-            let after: bool = text[offset + word.len()..]
-                .chars()
-                .next()
-                .is_none_or(|c| !is_name(c));
-            before && after
-        });
-    found.map_or(FilePosition { line: 1, column: 1 }, |offset| {
-        position(text, offset)
-    })
-}
-
 /// Whether `expr` is one bare column name.
 fn is_column(expr: &str) -> bool {
-    !expr.is_empty() && expr.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    let named: bool = expr.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && expr.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    named && !SQL_WORDS.contains(&expr.to_ascii_lowercase().as_str())
 }
 
 /// The columns `semantics` reads by name, each with what reads it.
@@ -84,13 +62,16 @@ pub(crate) fn header_problem(
 ) -> Option<DiscoveryFailure> {
     let semantics: &SemanticModel = &model.semantics.model;
     let declared: &[(String, Option<String>)] = &model.semantics.columns;
-    if !declared.is_empty() {
+    if !declared.is_empty() && !model.schema_bound {
         for (column, reader) in read_columns(semantics) {
             if !declared
                 .iter()
                 .any(|(name, _)| name.eq_ignore_ascii_case(&column))
             {
-                let site: Site<'_> = (&model.path, header_position(model, &column));
+                let site: Site<'_> = (
+                    &model.path,
+                    header_position(&model.contents, &column, false),
+                );
                 let problem: Unresolved = (
                     format!(
                         "names column '{column}', which model '{}' does not declare",
@@ -113,7 +94,10 @@ pub(crate) fn header_problem(
         };
         for name in read {
             if let Some(problem) = metrics.unresolved(&name, Some(&model.name)) {
-                let site: Site<'_> = (&model.path, header_position(model, &metric.name));
+                let site: Site<'_> = (
+                    &model.path,
+                    header_position(&model.contents, &metric.name, true),
+                );
                 return Some(failure(
                     site,
                     &format!("semantic metric '{}'", metric.name),

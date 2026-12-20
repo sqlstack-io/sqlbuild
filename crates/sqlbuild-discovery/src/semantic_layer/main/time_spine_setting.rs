@@ -4,10 +4,11 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 use crate::_helpers::file_positions::position;
+use crate::model_files::main::native_binds_schema::native_binds_schema;
 use crate::model_files::main::native_declared_columns::native_declared_columns;
 use crate::semantic_layer::constants::{
-    SEMANTIC_KEY, TIME_SPINE_COLUMN_KEY, TIME_SPINE_GRANULARITY_KEY, TIME_SPINE_KEY,
-    TIME_SPINE_MODEL_KEY,
+    MODEL_SCHEMA_KEY, SEMANTIC_KEY, TIME_SPINE_COLUMN_KEY, TIME_SPINE_GRANULARITY_KEY,
+    TIME_SPINE_KEY, TIME_SPINE_MODEL_KEY,
 };
 use crate::semantic_layer::models::{ModelSource, TimeSpineSetting};
 
@@ -39,7 +40,9 @@ pub fn time_spine_setting(
     let model: String = text_of(spine, TIME_SPINE_MODEL_KEY)?;
     let declared_columns: Vec<String> = sources
         .iter()
-        .find(|source| source.name == model)
+        .find(|source| {
+            source.name == model && !native_binds_schema(&source.values, MODEL_SCHEMA_KEY)
+        })
         .map(|source| native_declared_columns(&source.values, &source.path))
         .unwrap_or_default();
     Some(TimeSpineSetting {

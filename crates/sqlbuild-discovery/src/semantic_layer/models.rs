@@ -15,6 +15,8 @@ pub struct LayerModel {
     /// The whole authored file, which errors find their position in.
     pub contents: Arc<str>,
     pub semantics: HeaderSemantics,
+    /// Whether the header binds a SCHEMA, whose columns the checks cannot see.
+    pub schema_bound: bool,
 }
 
 /// `[semantic] time_spine`: the model of one row per period and its period column.
@@ -50,4 +52,12 @@ pub struct SemanticDocumentInput<'a> {
     /// Each semantic file's project-relative path and text, in path order.
     pub files: &'a [(String, String)],
     pub spine: Option<&'a TimeSpineSetting>,
+}
+
+/// A model whose semantic block discovery cannot read, so the cross-file checks are skipped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadModel {
+    pub name: String,
+    /// Whether it binds a SCHEMA, whose columns its keys may name and discovery does not read.
+    pub schema_bound: bool,
 }

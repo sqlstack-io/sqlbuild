@@ -17,9 +17,14 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _ORDERS: str = "sql/models/fct_orders.sql"
 _TRADES: str = "sql/models/fct_trades.sql"
+_USERS: str = "sql/models/dim_users.sql"
 _METRICS: str = "semantic/metrics.toml"
 _VIEW: str = "semantic/views/finance.toml"
 _PROJECT: str = "sqlbuild_project.toml"
+_ORDER_SHAPE: str = "sql/schemas/order_shape.sql"
+_ORDER_SHAPE_TEXT: str = (
+    "SCHEMA (\n  name order_shape,\n  columns (\n    customer_id (type INTEGER),\n  ),\n);\n"
+)
 _TRADE_ROLES: str = (
     "    entities (\n      buyer (column buyer_id),\n      seller (column seller_id),\n    ),\n"
 )
@@ -87,6 +92,47 @@ _TRADE_ROLES: str = (
                 "semantic.time_spine.granularity must be one of: second, minute, hour, day, "
                 "week, month, quarter, year"
             ),
+        ),
+        SemanticLayerTestCase(
+            description="casts to multi-word types and an extracted field in a derived metric compile",
+            model_file=_ORDERS,
+            replacement=(
+                'expr "total_revenue / order_count"',
+                'expr "cast(total_revenue as double precision) / nullif(order_count, 0) '
+                '* extract(epoch from current_timestamp::timestamp with time zone)"',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="counting a number compiles",
+            model_file=_USERS,
+            replacement=(
+                "user_count (agg count, expr user_id)",
+                'user_count (agg count, expr "1")',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a view grouping by an entity compiles",
+            model_file=_VIEW,
+            replacement=(
+                '"dim_users__country", "metric_time"',
+                '"dim_users", "metric_time__month"',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a seed as the time spine compiles",
+            model_file=_PROJECT,
+            replacement=(
+                'model = "dim_dates", column = "date_day"',
+                'model = "raw_users", column = "user_id"',
+            ),
+            expected_exit_code=0,
+            expected_error="",
         ),
         SemanticLayerTestCase(
             description="a derived metric naming a metric no model declares",
@@ -176,6 +222,47 @@ def test_given_semantic_blocks_when_compiling_then_mistakes_stop_the_compile(
     project_dir: Path = semantic_layer_project(
         tmp_path, test_case.model_file, test_case.replacement
     )
+
+    compiled: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"), project_dir=project_dir
+    )
+
+    output: str = compiled.stdout + compiled.stderr
+    assert compiled.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_error in output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SemanticLayerTestCase(
+            description="keys on a bound schema's columns skip the checks with a note",
+            model_file=_ORDERS,
+            replacement=(
+                "  columns (\n    order_id (type INTEGER, key primary),\n"
+                '    customer_id (type INTEGER, references (to __ref("dim_users"), field "user_id")),\n',
+                "  model_schema order_shape,\n"
+                '  keys (foreign [(columns [customer_id], to __ref("dim_users"), fields [user_id])]),\n'
+                "  columns (\n    order_id (type INTEGER, key primary),\n",
+            ),
+            expected_exit_code=0,
+            expected_error=(
+                "note: semantic references aren't checked: model 'fct_orders' binds a "
+                "model_schema whose columns its keys name, which compile checks later"
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_schema_bound_model_when_compiling_then_the_skipped_checks_are_noted(
+    test_case: SemanticLayerTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = semantic_layer_project(
+        tmp_path, test_case.model_file, test_case.replacement
+    )
+    schema: Path = project_dir / _ORDER_SHAPE
+    schema.parent.mkdir(parents=True, exist_ok=True)
+    schema.write_text(_ORDER_SHAPE_TEXT, encoding="utf-8")
 
     compiled: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "compile"), project_dir=project_dir
