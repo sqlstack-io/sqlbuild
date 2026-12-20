@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -81,8 +82,8 @@ def test_given_a_target_schema_when_compiling_a_query_then_the_sql_reads_the_bui
     compiled: subprocess.CompletedProcess[str] = run_metrics(project_dir, COMPILE_QUERY)
 
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
-    assert test_case.expected_relation in compiled.stdout
-    assert test_case.expected_absent_relation not in compiled.stdout
+    assert re.search(rf"\b{re.escape(test_case.expected_relation)}\b", compiled.stdout)
+    assert not re.search(rf"\b{re.escape(test_case.expected_absent_relation)}\b", compiled.stdout)
 
 
 @pytest.mark.parametrize(
@@ -111,6 +112,22 @@ def test_given_a_target_schema_when_compiling_a_query_then_the_sql_reads_the_bui
             command=("compile", "--metrics", "no_such_metric"),
             expected_returncode=4,
             expected_stderr_fragment="no_such_metric",
+        ),
+        MetricsFailureTestCase(
+            description="--sql says the whole query, so --metrics beside it is refused",
+            model_file=PROJECT_FILE,
+            replacement=("", ""),
+            command=("compile", "--sql", "SELECT total_revenue FROM finance", "--metrics", "x"),
+            expected_returncode=64,
+            expected_stderr_fragment="--sql takes no --view, --metrics",
+        ),
+        MetricsFailureTestCase(
+            description="an unknown --dialect is a usage error, not a load failure",
+            model_file=PROJECT_FILE,
+            replacement=("", ""),
+            command=("compile", "--metrics", "total_revenue", "--dialect", "snowflake"),
+            expected_returncode=64,
+            expected_stderr_fragment="--dialect",
         ),
         MetricsFailureTestCase(
             description="--export needs --view",

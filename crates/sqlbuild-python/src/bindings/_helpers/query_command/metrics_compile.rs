@@ -182,6 +182,17 @@ pub(crate) fn planned(
     loaded: &LoadedProject,
     flags: &QueryFlags,
 ) -> (String, Result<PlannedQuery, i32>) {
+    let shaped: bool = flags.view.is_some()
+        || !flags.metrics.is_empty()
+        || !flags.group_by.is_empty()
+        || !flags.filters.is_empty()
+        || flags.start_time.is_some()
+        || flags.end_time.is_some();
+    if flags.sql.is_some() && shaped {
+        let message: &str = "error: --sql takes no --view, --metrics, --group-by, --where, \
+             --start-time or --end-time; the semantic SQL says all of it\n";
+        return (message.to_owned(), Err(USAGE_ERROR));
+    }
     if flags.metrics.is_empty() && flags.view.is_none() && flags.sql.is_none() {
         let message: &str = "error: a metric query needs --metrics, --view or --sql; --group-by, \
              --where, --start-time and --end-time only shape one\n";
