@@ -31,7 +31,7 @@ use crate::render::types::{DeclaredColumn, InferredColumns};
 /// The macro context field holding the project's `DeclaredColumnCatalog`, or `None`.
 pub(crate) const COLUMN_CATALOG_FIELD: &str = "_column_catalog";
 
-/// `ctx.columns`: the target's columns or coded refusal; a waiting render's calls never replay.
+/// `ctx.columns`: the target's declared `(name, type)` pairs, or its coded refusal.
 pub(crate) fn read_declared_columns<'py>(
     expansion: &NativeMacroExpansion,
     py: Python<'py>,
@@ -47,23 +47,13 @@ pub(crate) fn read_declared_columns<'py>(
         ))
     } else {
         let catalog: Bound<'py, DeclaredColumnCatalog> = catalog.cast_into()?;
-        let found = match declared_columns(catalog.get(), py, (kind, name))? {
+        match declared_columns(expansion, catalog.get(), py, (kind, name))? {
             Err(refused) if refused.unknown => match injection() {
                 Some(delta) => Ok(stored_columns(&delta, kind, name)?),
                 None => Err(refused),
             },
             found => found,
-        };
-        if catalog
-            .get()
-            .pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_some()
-        {
-            expansion.block_memo();
         }
-        found
     };
     let read: Option<Vec<DeclaredColumn>> = match &found {
         Ok(columns) => Some(columns.clone()),
@@ -111,12 +101,13 @@ pub(crate) fn note_columns_read(expansion: &NativeMacroExpansion, kind: &str, na
 
 /// The target's declared columns in declaration order, or why there are none to return.
 fn declared_columns(
+    expansion: &NativeMacroExpansion,
     catalog: &DeclaredColumnCatalog,
     py: Python<'_>,
     (kind, name): (&str, &str),
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     if kind == MODEL_READ_KIND {
-        model_columns(catalog, py, name)
+        model_columns(expansion, catalog, py, name)
     } else {
         source_columns(catalog, py, name)
     }
@@ -139,8 +130,9 @@ fn source_columns(
     })
 }
 
-/// The model's declared columns, typed or replaced by inferred ones, which a delta cannot infer.
+/// The model's declared columns, typed or replaced by inferred ones; a later wave's never replay.
 fn model_columns(
+    expansion: &NativeMacroExpansion,
     catalog: &DeclaredColumnCatalog,
     py: Python<'_>,
     name: &str,
@@ -154,21 +146,24 @@ fn model_columns(
     if !wants_inference {
         return Ok(declared);
     }
-    if injection().is_some() {
-        return Err(delta_unsupported(FullCompile {
-            reason: COLUMNS_INFERRED_CHANGED,
-            detail: Some(name.to_owned()),
-        }));
-    }
     let inference = catalog
         .inference
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (inferred, settled): (Option<&InferredColumns>, bool) = match &*inference {
         ColumnInference::Off => return Ok(declared),
+        ColumnInference::Holding(_) if injection().is_some() => {
+            return Err(delta_unsupported(FullCompile {
+                reason: COLUMNS_INFERRED_CHANGED,
+                detail: Some(name.to_owned()),
+            }));
+        }
         ColumnInference::Holding(inferred) => (inferred.get(name), false),
         ColumnInference::Settled(inferred) => (inferred.get(name), true),
     };
+    if inferred.is_none() {
+        expansion.block_memo();
+    }
     Ok(match (declared, inferred) {
         (declared, None) if !settled => {
             catalog

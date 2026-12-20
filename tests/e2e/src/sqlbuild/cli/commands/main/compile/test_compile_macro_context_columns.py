@@ -77,6 +77,28 @@ _INFERRED_CAST_SQL: str = (
     "SELECT CAST(order_id AS INTEGER) AS order_id, CAST(amount AS DECIMAL(18, 2)) AS amount"
 )
 _ORDERS_COPY: tuple[str, str] = _INFERRED_READER_FILES[0]
+_PARTLY_TYPED: tuple[str, str] = (
+    "sql/models/partly_typed.sql",
+    "MODEL (\n"
+    '  description "Orders that describe their columns",\n'
+    '  columns (amount (description "The amount"), order_id (type INT)),\n'
+    ");\n\n"
+    'SELECT order_id, amount\nFROM __ref("stg_orders")\n',
+)
+_TYPES_MACRO: tuple[str, str] = (
+    "sql/macros/python/types.py",
+    'def column_types(ctx, name: str) -> str:\n    """Each column\'s type, as text."""\n'
+    "    return \"'\" + ','.join(str(kind) for _, kind in ctx.columns(ref=name)) + \"'\"\n",
+)
+_TYPES_FUNCTION: tuple[str, str] = (
+    "sql/functions/sql/with_types.sql",
+    "FUNCTION (\n"
+    '  description "x and the column types",\n'
+    "  arguments (x VARCHAR),\n"
+    "  returns VARCHAR,\n"
+    ");\n\n"
+    "x || @py.column_types('partly_typed')\n",
+)
 _GUARDED_READ: str = (
     'MODEL (description "The copied orders, guarded");\n\n'
     "SELECT @py.guarded_columns('orders_copy')\nFROM __ref(\"orders_copy\")\n"
@@ -515,6 +537,15 @@ def test_given_models_without_full_declarations_when_macros_read_them_then_infer
             ),
             expected_sql=_INFERRED_CAST_SQL,
         ),
+        MacroColumnsInferredEditTestCase(
+            description="edit_of_a_model_only_a_function_body_reads",
+            files=(_PARTLY_TYPED, _TYPES_MACRO, _TYPES_FUNCTION),
+            edits=(
+                ("sql/models/partly_typed.sql", "SELECT order_id", "SELECT -- typed\n  order_id"),
+            ),
+            expected_stderr_line="Compiled 1 changed file(s) against the previous compile",
+            expected_sql=_INFERRED_CAST_SQL,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -524,7 +555,7 @@ def test_given_a_stored_compile_when_models_deciding_inferred_reads_change_then_
     """Edits to a read model or its upstream models compile fully; a reader edit stays a delta."""
     project_dir: Path = tmp_path / "project"
     prepare_macro_columns_project(project_dir=project_dir)
-    for relative_path, content in _INFERRED_READER_FILES:
+    for relative_path, content in _INFERRED_READER_FILES + test_case.files:
         write_project_file(project_dir, relative_path, content)
     (tmp_path / "extlib").mkdir()
     stored: MacroCallStoreRun = macro_call_store_compile(
@@ -604,6 +635,22 @@ def test_given_a_stored_compile_when_models_deciding_inferred_reads_change_then_
                     "SELECT order_id, amount, currency_code, amount_usd\n",
                 )
                 for name in ("a", "b")
+            ),
+        ),
+        MacroColumnsReaderTestCase(
+            description="model_shares_a_call_with_a_function_body_while_it_waits",
+            files=(
+                _PARTLY_TYPED,
+                _TYPES_MACRO,
+                _TYPES_FUNCTION,
+                (
+                    "sql/models/typed_reader.sql",
+                    'MODEL (description "The partly typed columns\' types");\n\n'
+                    "SELECT @py.column_types('partly_typed') AS types\n",
+                ),
+            ),
+            expected_compiled=(
+                ("sql/models/typed_reader.sql", "SELECT 'DECIMAL(18, 2),INT' AS types"),
             ),
         ),
         MacroColumnsReaderTestCase(

@@ -1712,6 +1712,8 @@ class MacroColumnsInferredEditTestCase:
     expected_stderr_line: str
     expected_sql: str
     """Text the reader's compiled SQL contains after the edit."""
+    files: tuple[tuple[str, str], ...] = ()
+    """Files the project adds before its stored compile."""
 
 
 @dataclass(frozen=True)
