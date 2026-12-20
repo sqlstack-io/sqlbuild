@@ -14,7 +14,7 @@ fn is_grain(word: &str) -> bool {
 }
 
 /// The model a foreign entity's target call names, such as `dim_users` for `__ref("marts.dim_users")`.
-fn target_model(entity: &SemanticEntity) -> Option<String> {
+pub(crate) fn target_model(entity: &SemanticEntity) -> Option<String> {
     let (call, _) = entity.target.as_ref()?;
     let quoted: &str = call.rsplit('"').nth(1)?;
     Some(quoted.rsplit('.').next().unwrap_or(quoted).to_owned())

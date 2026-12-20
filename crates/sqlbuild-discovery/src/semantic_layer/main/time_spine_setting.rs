@@ -6,7 +6,8 @@ use toml::de::{DeTable, DeValue};
 use crate::_helpers::file_positions::position;
 use crate::model_files::main::native_declared_columns::native_declared_columns;
 use crate::semantic_layer::constants::{
-    SEMANTIC_KEY, TIME_SPINE_COLUMN_KEY, TIME_SPINE_KEY, TIME_SPINE_MODEL_KEY,
+    SEMANTIC_KEY, TIME_SPINE_COLUMN_KEY, TIME_SPINE_GRANULARITY_KEY, TIME_SPINE_KEY,
+    TIME_SPINE_MODEL_KEY,
 };
 use crate::semantic_layer::models::{ModelSource, TimeSpineSetting};
 
@@ -43,6 +44,7 @@ pub fn time_spine_setting(
         .unwrap_or_default();
     Some(TimeSpineSetting {
         column: text_of(spine, TIME_SPINE_COLUMN_KEY)?,
+        granularity: text_of(spine, TIME_SPINE_GRANULARITY_KEY)?,
         model,
         declared_columns,
         site: (

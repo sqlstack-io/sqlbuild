@@ -30,3 +30,8 @@ pub const DIMENSION_HELP: &str = "name a dimension as <entity>__<dimension>, thr
 pub const TIME_SPINE_KEY: &str = "time_spine";
 pub const TIME_SPINE_MODEL_KEY: &str = "model";
 pub const TIME_SPINE_COLUMN_KEY: &str = "column";
+pub const TIME_SPINE_GRANULARITY_KEY: &str = "granularity";
+/// The version of `target/semantic.json`'s format, which readers check first.
+pub const SEMANTIC_JSON_VERSION: u64 = 1;
+/// The granularity a time dimension is read at when its model names none.
+pub const DEFAULT_GRANULARITY: &str = "day";

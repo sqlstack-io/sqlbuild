@@ -22,6 +22,7 @@ pub struct LayerModel {
 pub struct TimeSpineSetting {
     pub model: String,
     pub column: String,
+    pub granularity: String,
     /// The spine model's declared columns, empty when its header declares none.
     pub declared_columns: Vec<String>,
     /// The project file that sets it and where.
@@ -37,4 +38,16 @@ pub struct ModelSource {
     pub contents: Arc<str>,
     /// The header's native authored values.
     pub values: Arc<[(String, AuthoredValue)]>,
+}
+
+/// What `target/semantic.json` is written from.
+#[derive(Clone, Copy, Debug)]
+pub struct SemanticDocumentInput<'a> {
+    /// Every model whose header declares semantics.
+    pub models: &'a [LayerModel],
+    /// Each model's warehouse relation, by model name.
+    pub relations: &'a std::collections::HashMap<String, String>,
+    /// Each semantic file's project-relative path and text, in path order.
+    pub files: &'a [(String, String)],
+    pub spine: Option<&'a TimeSpineSetting>,
 }
