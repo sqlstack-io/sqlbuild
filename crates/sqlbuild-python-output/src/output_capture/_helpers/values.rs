@@ -2,23 +2,18 @@
 
 use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::IntoPyObjectExt;
-use pyo3::exceptions::{PyUnicodeEncodeError, PyValueError};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{
-    PyBool, PyBytes, PyBytesMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString,
-    PyStringMethods, PyTuple, PyTypeMethods,
+    PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyStringMethods, PyTuple,
+    PyTypeMethods,
 };
-use sqlbuild_core::command_output::errors::UnencodableText;
-use sqlbuild_core::command_output::types::PassText;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_front::macro_bridge::main::text::text;
-
-const SURROGATE_PASS: &str = "surrogatepass";
-const UTF8: &str = "utf-8";
 
 /// The exception class `name` of the output capture exceptions module, raised with `message`.
 pub(crate) fn output_error(py: Python<'_>, name: ExecutorHost, message: &str) -> PyErr {
@@ -28,43 +23,6 @@ pub(crate) fn output_error(py: Python<'_>, name: ExecutorHost, message: &str) ->
 /// `CommandOutputValidationError(message)`.
 pub(crate) fn validation_error(py: Python<'_>, message: &str) -> PyErr {
     output_error(py, ExecutorHost::CommandOutputValidationError, message)
-}
-
-/// A Python `str` as `surrogatepass` UTF-8 bytes.
-pub(crate) fn pass_text(value: &Bound<'_, PyString>) -> PyResult<PassText> {
-    if let Ok(text) = value.to_str() {
-        return Ok(text.as_bytes().to_vec());
-    }
-    Ok(value
-        .call_method1("encode", (UTF8, SURROGATE_PASS))?
-        .cast_into::<PyBytes>()?
-        .as_bytes()
-        .to_vec())
-}
-
-/// `surrogatepass` UTF-8 bytes as a Python `str`.
-pub(crate) fn python_text<'py>(py: Python<'py>, value: &[u8]) -> PyResult<Bound<'py, PyAny>> {
-    match std::str::from_utf8(value) {
-        Ok(text) => Ok(PyString::new(py, text).into_any()),
-        Err(_) => PyBytes::new(py, value).call_method1("decode", (UTF8, SURROGATE_PASS)),
-    }
-}
-
-/// The `UnicodeEncodeError` Python raises encoding `text` with a lone surrogate.
-pub(crate) fn unencodable(py: Python<'_>, text: &[u8], error: &UnencodableText) -> PyErr {
-    let raised = python_text(py, text).and_then(|text| {
-        py.get_type::<PyUnicodeEncodeError>().call1((
-            UTF8,
-            text,
-            error.position,
-            error.position + 1,
-            "surrogates not allowed",
-        ))
-    });
-    match raised {
-        Ok(exception) => PyErr::from_value(exception),
-        Err(failure) => failure,
-    }
 }
 
 fn type_name(value: &Bound<'_, PyAny>) -> PyResult<String> {

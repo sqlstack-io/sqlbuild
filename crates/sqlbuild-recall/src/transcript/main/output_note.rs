@@ -1,6 +1,6 @@
 //! `output_note`: what a reader of an invocation's output should know about it beyond the bytes.
 
-use sqlbuild_core::command_output::main::short_invocation_id::short_invocation_id;
+use dagnet_core::command_output::main::short_invocation_id::short_invocation_id;
 
 use crate::records::constants::SCHEDULER_INVOCATION_PREFIX;
 use crate::store::models::OutputTranscript;

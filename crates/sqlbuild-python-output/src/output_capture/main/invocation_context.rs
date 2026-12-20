@@ -3,12 +3,11 @@
 use crate::output_capture::_helpers::records::input_error;
 use crate::output_capture::_helpers::records::validate_depth;
 use crate::output_capture::_helpers::values::freeze;
+use dagnet_core::command_output::constants::MAX_INVOCATION_CONTEXT_BYTES;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
-use sqlbuild_core::command_output::constants::{
-    INVOCATION_CONTEXT_ENV, MAX_INVOCATION_CONTEXT_BYTES,
-};
+use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 

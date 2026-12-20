@@ -22,5 +22,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_node_failures(module)?;
     register_live_reads(module)?;
     register_discover_runner(run_discover);
-    sqlbuild_python_base::orchestration_reads::main::register_orchestration_declarations::register_orchestration_declarations(module)
+    dagnet_python::runtime::main::register::register(module)
 }
