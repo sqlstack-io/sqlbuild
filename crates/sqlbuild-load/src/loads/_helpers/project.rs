@@ -3,33 +3,15 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use sqlload::adapters::session::errors::SessionError;
 use sqlload::adapters::session::models::SessionConnection;
-use sqlload::adapters::session::types::{CallerConnection, CallerSession};
 use sqlload::project::errors::ProjectError;
 use sqlload::project::main::parse_python_project::parse_python_project;
 use sqlload::python_sources::models::PythonSource;
 
 use crate::literal_settings::main::literal_settings::literal_settings;
 use crate::loads::constants::{CHECK_CONNECTION, CHECK_SCHEMA, CHECK_TARGET, CONNECTIONS, SOURCES};
-use crate::loads::models::LoadCheck;
+use crate::loads::models::{LoadCheck, UnopenedWarehouse};
 use crate::source_connections::main::templated_problems::templated_problems;
-
-/// The warehouse a compile check writes to, which it never opens.
-#[derive(Debug)]
-pub(crate) struct UnopenedWarehouse;
-
-impl CallerConnection for UnopenedWarehouse {
-    fn open(&self) -> Result<Arc<dyn CallerSession>, SessionError> {
-        Err(SessionError::new(
-            "a compile check never connects to the warehouse",
-        ))
-    }
-
-    fn describe(&self) -> String {
-        "the project's warehouse".to_owned()
-    }
-}
 
 /// The project text holding `source`, settings as the source of that name when given, and the session its target writes through.
 pub(crate) fn check_project(

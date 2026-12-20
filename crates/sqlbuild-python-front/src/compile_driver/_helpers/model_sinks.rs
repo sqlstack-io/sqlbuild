@@ -1,0 +1,205 @@
+//! What a model's sinks check reads: the header's sink entries, and whether a sink's connection is one SQLLoad signs in to.
+
+use std::collections::BTreeMap;
+
+use pyo3::prelude::{Bound, PyAny, PyErr, PyResult};
+use pyo3::types::{PyDict, PyDictMethods};
+use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
+use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
+use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
+use sqlbuild_python_base::records::main::construct::new_error::new_error;
+use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::types::ErrorId;
+use sqlload::project::constants::{FILES_CONNECTION_KINDS, WAREHOUSE_CONNECTION_KINDS};
+
+use crate::compile_driver::_helpers::source_connections::{target_connection_roles, toml_value};
+use crate::compile_driver::models::{
+    ConnectionRoles, ProjectConfiguration, TargetSink, TargetSinks,
+};
+
+/// The key a target's sink switches it off with, which SQLBuild reads and SQLLoad does not.
+pub(crate) const SINK_ENABLED_KEY: &str = "enabled";
+/// The MODEL header key listing a model's sinks, and the keys of an entry SQLBuild reads.
+pub(crate) const MODEL_SINKS_KEY: &str = "sinks";
+pub(crate) const SINK_TO_KEY: &str = "to";
+pub(crate) const SINK_TARGETS_KEY: &str = "targets";
+pub(crate) const SINK_TABLE_KEY: &str = "table";
+/// The key of an entry saying whether its model's full refresh reloads the destination, which SQLBuild reads and SQLLoad does not.
+pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
+/// The key of a sink's target table naming the connection SQLLoad signs in to.
+const SINK_CONNECTION_KEY: &str = "connection";
+
+/// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
+pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
+    let values: Bound<'_, PyAny> = native_field(model, "header_values")?;
+    let Ok(values) = values.cast::<PyDict>() else {
+        return Ok(Vec::new());
+    };
+    let Some(sinks) = values.get_item(MODEL_SINKS_KEY)? else {
+        return Ok(Vec::new());
+    };
+    let Some(toml::Value::Array(entries)) = toml_value(&sinks)? else {
+        return Ok(Vec::new());
+    };
+    Ok(entries
+        .into_iter()
+        .filter_map(|entry| match entry {
+            toml::Value::Table(entry) => Some(entry),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The target names a sink entry's `targets` lists, `None` without one; the model's validation reports a malformed list.
+pub(crate) fn listed_targets(value: Option<toml::Value>) -> Option<Vec<String>> {
+    let mut names: Vec<String> = Vec::new();
+    for name in value?.as_array()? {
+        names.extend(name.as_str().map(str::to_owned));
+    }
+    Some(names)
+}
+
+/// Why the sink's connection can't be used: one of SQLBuild's own, one of a kind SQLLoad doesn't load into, or one the project doesn't define.
+pub(crate) fn connection_problem(
+    roles: &ConnectionRoles,
+    settings: &toml::Table,
+    (target, sink): (&str, &str),
+) -> Option<String> {
+    let name: &str = settings.get(SINK_CONNECTION_KEY)?.as_str()?;
+    if let Some((_, sets_kind)) = roles.warehouses.iter().find(|(used, _)| used == name) {
+        let why: &str = match sets_kind {
+            true => {
+                "is one of SQLBuild's own connections (a target's, catalog's, loader's or Recall's)"
+            }
+            false => "sets no kind",
+        };
+        return Some(format!(
+            "connection '{name}' {why}; a sink delivers through a connection only SQLLoad signs \
+             in to, defined under [connections.<name>] with the kind of its destination"
+        ));
+    }
+    if let Some(source) = roles.sources.iter().find(|source| source.name == name) {
+        let kind: &str = source
+            .settings
+            .get(CONNECTION_KIND_KEY)
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        if WAREHOUSE_CONNECTION_KINDS.contains(&kind) || FILES_CONNECTION_KINDS.contains(&kind) {
+            return None;
+        }
+        return Some(format!(
+            "connection '{name}' is a {kind} connection; a sink delivers into {} or writes files \
+             to {}",
+            WAREHOUSE_CONNECTION_KINDS.join(", "),
+            FILES_CONNECTION_KINDS.join(", ")
+        ));
+    }
+    Some(format!(
+        "connection '{name}' is not defined; define [connections.{name}] with the kind of its \
+         destination, or name another in [targets.{target}.sinks.{sink}]"
+    ))
+}
+
+/// `existing` with `settings`, `[targets.<target>.sinks.<sink>]` as `file` sets it, overlaid: its `enabled` decides whether the sink is on, else setting SQLLoad keys switches it on, as a later file's target keys override an earlier one's.
+pub(crate) fn overlay_sink(
+    existing: Option<TargetSink>,
+    mut settings: toml::Table,
+    file: &'static str,
+) -> TargetSink {
+    let enabled: Option<bool> = settings
+        .remove(SINK_ENABLED_KEY)
+        .and_then(|value| value.as_bool());
+    let mut existing: TargetSink = existing.unwrap_or(TargetSink {
+        settings: toml::Table::new(),
+        enabled: true,
+        decided: file,
+        file: file.to_owned(),
+        connection_file: file,
+    });
+    if !settings.is_empty() {
+        existing.file = match existing.settings.is_empty() || existing.file == file {
+            true => file.to_owned(),
+            false => format!("{} and {file}", existing.file),
+        };
+        if enabled.is_none() {
+            existing.enabled = true;
+            existing.decided = file;
+        }
+    }
+    if settings.contains_key(SINK_CONNECTION_KEY) {
+        existing.connection_file = file;
+    }
+    existing.settings.extend(settings);
+    if let Some(enabled) = enabled {
+        existing.enabled = enabled;
+        existing.decided = file;
+    }
+    existing
+}
+
+/// The project's source connections with `roles`' settings, as SQLLoad's `[connections]` reads them.
+pub(crate) fn sink_connections(roles: &ConnectionRoles) -> toml::Table {
+    let mut connections = toml::Table::new();
+    for connection in &roles.sources {
+        connections.insert(
+            connection.name.clone(),
+            toml::Value::Table(connection.settings.clone()),
+        );
+    }
+    connections
+}
+
+/// Reject `sink`, a model's sink entry at `path`, on the first target in `targets` it delivers on, enabled there, whose connection or keys can't be used; `roles` caches each target's connections.
+pub(crate) fn check_on_target(
+    config: &ProjectConfiguration<'_, '_>,
+    (sink, path, listed): (&ModelSinkDeclaration, &str, Option<&[String]>),
+    (targets, roles): (
+        &BTreeMap<String, TargetSinks>,
+        &mut BTreeMap<String, ConnectionRoles>,
+    ),
+) -> PyResult<()> {
+    for (target, TargetSinks { sinks, .. }) in targets {
+        if listed.is_some_and(|names| !names.contains(target)) {
+            continue;
+        }
+        let Some(TargetSink {
+            settings,
+            enabled: true,
+            file,
+            connection_file,
+            ..
+        }) = sinks.get(&sink.sink)
+        else {
+            continue;
+        };
+        let fail = |file: &str, message: String| -> PyErr {
+            new_error(
+                config.project_dir.py(),
+                ErrorId::CompileInput,
+                &format!(
+                    "{path}: model {} sink '{}' on target {target} ({file}): {message}",
+                    sink.model, sink.sink
+                ),
+                (None, None),
+            )
+        };
+        if !roles.contains_key(target) {
+            roles.insert(
+                target.clone(),
+                target_connection_roles(config, Some(target))?,
+            );
+        }
+        let target_roles: &ConnectionRoles = &roles[target];
+        if let Some(problem) = connection_problem(target_roles, settings, (target, &sink.sink)) {
+            return Err(fail(connection_file, problem));
+        }
+        let declaration = ModelSinkDeclaration {
+            target: target.clone(),
+            target_keys: settings.clone(),
+            ..sink.clone()
+        };
+        check_model_sink(&sink_connections(target_roles), &declaration)
+            .map_err(|message| fail(file, message))?;
+    }
+    Ok(())
+}
