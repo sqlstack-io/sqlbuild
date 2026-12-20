@@ -188,16 +188,19 @@ pub(crate) fn orchestration_snapshot<'py>(
     Ok(NativeOrchestrationSnapshot { input })
 }
 
+/// A snapshot's published nodes, its models' columns and the project's selection.
+type SnapshotNodes = (
+    BTreeMap<String, SnapshotNode>,
+    serde_json::Map<String, Value>,
+    ProjectSelection,
+);
+
 /// The compiled project's model, resource and Python nodes, the passes that give every published node its `deps`, with the models' columns and the project's selection.
 fn snapshot_nodes(
     project: &PyRef<'_, NativeProjectView>,
     discovered_inputs: &Bound<'_, PyAny>,
     nodes: BTreeMap<String, SnapshotNode>,
-) -> PyResult<(
-    BTreeMap<String, SnapshotNode>,
-    serde_json::Map<String, Value>,
-    ProjectSelection,
-)> {
+) -> PyResult<SnapshotNodes> {
     let py = project.py();
     let owner = project.owner().bind(py).borrow();
     let (nodes, columns) = model_nodes(py, project, &owner, nodes)?;
