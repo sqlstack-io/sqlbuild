@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.389.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.1...v0.389.0) (2026-12-20)
+
+
+### Features
+
+* read MODEL semantic blocks and inherit entities from declared keys ([#2606](https://github.com/sqlstack-io/sqlbuild/issues/2606)) ([5a96f09](https://github.com/sqlstack-io/sqlbuild/commit/5a96f09cedbbfd3e80aaeabfec8953d547615c45))
+* run loads on SQLLoad 0.109.0 ([#2603](https://github.com/sqlstack-io/sqlbuild/issues/2603)) ([5d7689b](https://github.com/sqlstack-io/sqlbuild/commit/5d7689b249540094988481f21ca930fc504859f0))
+
+
+### Bug Fixes
+
+* name a source's missing declared columns when the warehouse drops them ([#2601](https://github.com/sqlstack-io/sqlbuild/issues/2601)) ([7edbfbb](https://github.com/sqlstack-io/sqlbuild/commit/7edbfbb1e11b36ac03e35cea9bf834706cb735fb))
+
 ## [0.388.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.0...v0.388.1) (2026-12-19)
 
 

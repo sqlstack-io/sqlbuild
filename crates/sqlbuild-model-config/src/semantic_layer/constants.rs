@@ -23,10 +23,6 @@ pub const METRIC_KEYS: [&str; 6] = [
 ];
 pub const ENTITY_KEYS: [&str; 2] = ["column", "columns"];
 pub const GRANULARITY_KEY: &str = "granularity";
-/// The time granularities, finest first.
-pub const GRANULARITIES: [&str; 8] = [
-    "second", "minute", "hour", "day", "week", "month", "quarter", "year",
-];
 /// The aggregations a metric's `agg` may name.
 pub const AGGREGATIONS: [&str; 6] = ["sum", "count", "count_distinct", "avg", "min", "max"];
 /// The materialization whose unique key becomes a point-in-time entity.

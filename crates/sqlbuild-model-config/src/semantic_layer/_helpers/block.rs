@@ -4,12 +4,13 @@ use crate::errors::ConfigError;
 use crate::semantic_layer::_helpers::text::{Site, non_blank_text};
 use crate::semantic_layer::constants::{
     AGGREGATIONS, DEFAULT_TIME_DIMENSION_KEY, DIMENSION_KEYS, DIMENSIONS_KEY, ENTITIES_KEY,
-    ENTITY_KEYS, GRANULARITIES, GRANULARITY_KEY, METRIC_KEYS, METRICS_KEY, SEMANTIC_KEYS,
+    ENTITY_KEYS, GRANULARITY_KEY, METRIC_KEYS, METRICS_KEY, SEMANTIC_KEYS,
 };
 use crate::semantic_layer::models::{
     MetricKind, SemanticDimension, SemanticMetric, SemanticModel, TimeDimension,
 };
 use crate::types::{AuthoredNode, NodeKind};
+use sqlbuild_core::constants::SEMANTIC_GRANULARITIES;
 
 /// A role name and the foreign key columns it names.
 pub(crate) type EntityName = (String, Vec<String>);
@@ -105,11 +106,11 @@ fn time_dimension<N: AuthoredNode>(node: &N, site: Site<'_>) -> Result<TimeDimen
         .map(|(_, grain)| text(grain, site, GRANULARITY_KEY))
         .transpose()?;
     match granularity.as_deref() {
-        Some(grain) if !GRANULARITIES.contains(&grain) => Err(site
+        Some(grain) if !SEMANTIC_GRANULARITIES.contains(&grain) => Err(site
             .error(&format!("{what} has granularity '{grain}'"))
             .with_help(format!(
                 "granularity is one of {}",
-                GRANULARITIES.join(", ")
+                SEMANTIC_GRANULARITIES.join(", ")
             ))),
         _ => Ok(TimeDimension {
             column: column.clone(),
