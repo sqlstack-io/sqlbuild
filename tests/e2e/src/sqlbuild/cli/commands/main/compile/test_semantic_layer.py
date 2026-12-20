@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
+    SemanticJsonTestCase,
     SemanticLayerPlanTestCase,
     SemanticLayerTestCase,
 )
@@ -311,3 +313,70 @@ def test_given_a_built_model_when_only_its_semantic_block_changes_then_the_plan_
     assert {
         name: reasons[name] for name in test_case.expected_reasons
     } == test_case.expected_reasons
+
+
+_DOCUMENT_PATHS: list[str] = [
+    "sql/models/dim_customer_plans.sql",
+    "sql/models/dim_users.sql",
+    "sql/models/fct_orders.sql",
+    "sql/models/fct_trades.sql",
+    "semantic/metrics.toml",
+    "semantic/views/finance.toml",
+]
+_TRADE_ENTITIES: dict[str, dict[str, str]] = {
+    "fct_trades": {"type": "primary", "expr": "trade_id"},
+    "buyer": {"type": "foreign", "expr": "buyer_id", "references": "dim_users"},
+    "seller": {"type": "foreign", "expr": "seller_id", "references": "dim_users"},
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SemanticJsonTestCase(
+            description="every model header and semantic file, with the spine's relation",
+            model_file=_ORDERS,
+            replacement=("", ""),
+            expected_paths=_DOCUMENT_PATHS,
+            expected_time_spine={
+                "relation": "main.dim_dates",
+                "column": "date_day",
+                "granularity": "day",
+            },
+            expected_trade_entities=_TRADE_ENTITIES,
+        ),
+        SemanticJsonTestCase(
+            description="a project without a time spine writes none",
+            model_file=_PROJECT,
+            replacement=(
+                '[semantic]\ntime_spine = { model = "dim_dates", column = "date_day", '
+                'granularity = "day" }\n',
+                "",
+            ),
+            expected_paths=_DOCUMENT_PATHS,
+            expected_time_spine=None,
+            expected_trade_entities=_TRADE_ENTITIES,
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_semantic_layer_when_compiling_the_manifest_then_semantic_json_describes_it(
+    test_case: SemanticJsonTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = semantic_layer_project(
+        tmp_path, test_case.model_file, test_case.replacement
+    )
+
+    compiled: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile", "--manifest"), project_dir=project_dir
+    )
+
+    assert compiled.returncode == 0, compiled.stdout + compiled.stderr
+    document: Any = json.loads((project_dir / "target/semantic.json").read_text(encoding="utf-8"))
+    by_path: dict[str, Any] = {entry["path"]: entry for entry in document["documents"]}
+    trades: Any = by_path[_TRADES]["semantic_model"]["fct_trades"]
+    assert document["semantic_version"] == 1
+    assert [entry["path"] for entry in document["documents"]] == test_case.expected_paths
+    assert document.get("time_spine") == test_case.expected_time_spine
+    assert trades["entities"] == test_case.expected_trade_entities
+    assert trades["relation"] == "main.fct_trades"
