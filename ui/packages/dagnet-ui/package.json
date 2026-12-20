@@ -15,6 +15,7 @@
 		"./sensors": "./src/sensors.ts",
 		"./run-id": "./src/run-id.ts",
 		"./run-status": "./src/run-status.ts",
+		"./node-status": "./src/node-status.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

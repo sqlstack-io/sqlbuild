@@ -13,31 +13,10 @@ import type {
 	PoolUse,
 	QueueWait,
 	RunEvent,
-	RunNodeStatus,
 	TriggerKind
 } from '$lib/api';
 
-export const nodeStatusTone: Record<RunNodeStatus, string> = {
-	pending: 'var(--sb-text-faint)',
-	running: 'var(--sb-running)',
-	success: 'var(--sb-success)',
-	warn: 'var(--sb-warning)',
-	failed: 'var(--sb-error)',
-	skipped: 'var(--sb-text-faint)',
-	cancelled: 'var(--sb-text-faint)',
-	not_run: 'var(--sb-text-faint)'
-};
-
-export const nodeStatusLabel: Record<RunNodeStatus, string> = {
-	pending: 'Pending',
-	running: 'Running',
-	success: 'Succeeded',
-	warn: 'Warned',
-	failed: 'Failed',
-	skipped: 'Skipped',
-	cancelled: 'Cancelled',
-	not_run: 'Not run'
-};
+export { nodeStatusLabel, nodeStatusTone, NODE_STATUS_ORDER } from '@sqlstack/dagnet-ui/node-status';
 
 /** What a clone or janitor run did to a node, in a few words; null where its status already says it. */
 export const nodeActionLabel: Record<NodeAction, string | null> = {
@@ -68,9 +47,6 @@ export const plannedActionLabel: Record<string, string> = {
 	recorded: 'record',
 	pruned: 'prune'
 };
-
-/** Rail order: problems and live work first. */
-export const NODE_STATUS_ORDER: RunNodeStatus[] = ['failed', 'running', 'warn', 'success', 'skipped', 'cancelled', 'not_run', 'pending'];
 
 export const overlapHelp: Record<OverlapPolicy, string> = {
 	queue: 'A schedule tick or sensor request while a run of this job is active queues another run after it',

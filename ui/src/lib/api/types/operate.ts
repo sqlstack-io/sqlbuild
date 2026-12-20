@@ -4,6 +4,7 @@
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
 
+import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
 
@@ -249,16 +250,7 @@ export type NodeAction =
 	| 'recorded'
 	| 'pruned';
 
-export type RunNodeStatus =
-	| 'pending'
-	| 'running'
-	| 'success'
-	| 'warn'
-	| 'failed'
-	| 'skipped'
-	| 'cancelled'
-	/** The run ended (lost worker, never started) before this node ran. */
-	| 'not_run';
+export type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 
 /** Graph node kinds: SQL models by materialization, sources and seeds, Python nodes (asset, loader) and functions (udf, table_fn). */
 export type NodeKind = 'source' | 'loader' | 'seed' | 'view' | 'table' | 'incremental' | 'asset' | 'udf' | 'table_fn';
