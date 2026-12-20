@@ -38,6 +38,13 @@ pub struct EntryFacts {
     pub blocks_reuse: bool,
 }
 
+/// One model header's declared columns as `(name, type)`, and the model schema it names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeaderColumnTypes {
+    pub columns: Vec<(String, Option<String>)>,
+    pub model_schema: Option<String>,
+}
+
 /// One model's header facts, read from its native authored values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeaderFacts {

@@ -7098,6 +7098,7 @@ dependencies = [
  "dagnet-history",
  "dagnet-selector-syntax",
  "dagnet-store",
+ "once_cell",
  "pyo3",
  "serde",
  "serde_json",

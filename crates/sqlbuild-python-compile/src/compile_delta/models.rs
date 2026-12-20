@@ -30,6 +30,7 @@ use sqlbuild_python_base::compile_context::models::ImageCapture;
 use sqlbuild_python_base::compile_context::models::ModelCoverage;
 use sqlbuild_python_base::compile_context::models::PendingRules;
 use sqlbuild_python_base::compile_context::models::RecordMerge;
+use sqlbuild_python_base::compile_context::types::ColumnReads;
 use sqlbuild_python_base::compile_context::types::ModelShape;
 use sqlbuild_rules::models::RetainedRows;
 use std::collections::BTreeMap;
@@ -90,6 +91,7 @@ pub struct ProjectImage {
     pub lint_file_keys: Option<Vec<(String, Option<String>)>>,
     pub header_keys: BTreeMap<String, HeaderKeys>,
     pub audit_references: BTreeMap<String, Vec<String>>,
+    pub column_reads: ColumnReads,
     pub rules: Option<ImageRules>,
 }
 
@@ -275,6 +277,7 @@ impl ProjectImage {
             lint_file_keys: capture.lint_file_keys,
             header_keys: capture.header_keys,
             audit_references: capture.audit_references,
+            column_reads: capture.column_reads,
             rules: capture
                 .rules
                 .map(|rules| ImageRules::Retained(rules.retained)),
@@ -316,6 +319,7 @@ impl ProjectImage {
             lint_model_keys: self.lint_model_keys,
             lint_file_keys: self.lint_file_keys,
             audit_references: self.audit_references,
+            column_reads: self.column_reads,
         };
         let rules: Option<RetainedRows> = self.rules.and_then(ImageRules::retained);
         let (gate, facts) = rayon::join(|| gate.encode(), || facts.encode());
@@ -393,6 +397,7 @@ impl ProjectImage {
             lint_file_keys: facts.lint_file_keys,
             header_keys: gate.header_keys,
             audit_references: facts.audit_references,
+            column_reads: facts.column_reads,
             rules,
         })
     }

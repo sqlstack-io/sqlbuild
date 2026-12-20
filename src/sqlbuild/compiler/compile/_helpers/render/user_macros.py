@@ -479,10 +479,10 @@ def macro_invocation_context(
     file_path: Path,
     macro_context: MacroContext,
 ) -> MacroContext:
-    """The context a macro is called with: visible constants and enums that record their reads."""
+    """The context a macro is called with: visible declarations that record their reads."""
 
     if declarations is None:
-        return macro_context
+        return replace(macro_context, _expansion=expansion)
     constant_values: Mapping[str, object] = _build_constant_context_values(declarations.constants)
     enum_values: Mapping[str, object] = _build_enum_context_values(
         declarations=declarations.enums, file_path=file_path, on_miss=expansion.block_memo
@@ -508,6 +508,7 @@ def macro_invocation_context(
         constants=constants,
         enums=cast(Mapping[str, Mapping[str, str | int]], enum_mapping),
         _constant_declarations=MappingProxyType(declarations.constants),
+        _expansion=expansion,
     )
 
 

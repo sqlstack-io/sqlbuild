@@ -28,6 +28,7 @@ use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::reso
 use sqlbuild_python_front::model_config::main::config::run_id::run_id;
 use sqlbuild_python_front::render::main::declarations::public_declaration_indexes::public_declaration_indexes;
 use sqlbuild_python_front::render::main::declarations::public_model_schema_index::public_model_schema_index;
+use sqlbuild_python_front::render::main::expansion::declared_column_catalog::declared_column_catalog;
 use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 use sqlbuild_python_project::compiled_views::main::project::compile_inputs_view::compile_inputs_view;
 
@@ -265,6 +266,12 @@ fn target_context<'py>(
             (
                 "_enforce_explicit_references",
                 native_field(&project_config, "references")?.getattr("enforce_explicit")?,
+            ),
+            (
+                "_column_catalog",
+                declared_column_catalog(discovered)?
+                    .into_bound(py)
+                    .into_any(),
             ),
         ],
     )?;

@@ -2207,6 +2207,9 @@ def rebind_declaration_scope(
     loaded_macros: dict[str, LoadedMacro],
 ) -> DeclarationScopeBuild | None: ...
 
+class DeclaredColumnCatalog:
+    """The source and model column declarations `ctx.columns` reads."""
+
 class NativeMacroExpansion:
     def __init__(
         self,
@@ -15855,6 +15858,8 @@ class MacroContext(NativeRecord):
     _constant_declarations: Mapping[str, ConstantDeclaration]
     _enforce_explicit_references: bool
     _lexical_syntax: SqlLexicalSyntax | None
+    _column_catalog: DeclaredColumnCatalog | None
+    _expansion: NativeMacroExpansion | None
     def __init__(
         self,
         adapter_name: str,
@@ -15868,9 +15873,15 @@ class MacroContext(NativeRecord):
         _constant_declarations: Mapping[str, ConstantDeclaration] = ...,
         _enforce_explicit_references: bool = ...,
         _lexical_syntax: SqlLexicalSyntax | None = ...,
+        _column_catalog: DeclaredColumnCatalog | None = ...,
+        _expansion: NativeMacroExpansion | None = ...,
     ) -> None: ...
     def render_constant(self, name: str) -> str: ...
     def render_enum_member(self, *, enum_name: str, member_name: str) -> str: ...
+    @overload
+    def columns(self, *, source: str) -> tuple[tuple[str, str | None], ...]: ...
+    @overload
+    def columns(self, *, ref: str) -> tuple[tuple[str, str | None], ...]: ...
 
 class DeclarationResolutionContext(NativeRecord):
     """Declarations visible during one authored SQL expansion."""
