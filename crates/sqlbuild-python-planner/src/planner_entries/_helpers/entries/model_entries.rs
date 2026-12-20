@@ -317,7 +317,7 @@ fn check_binding_diagnostics<'py>(
         }
         lines.push(line);
     }
-    for diagnostic in &errors {
+    for (index, diagnostic) in errors.iter().enumerate() {
         let position = |field: &str| -> PyResult<String> {
             let value = native_field(diagnostic, field)?;
             Ok(if value.is_truthy()? {
@@ -326,9 +326,13 @@ fn check_binding_diagnostics<'py>(
                 "1".to_owned()
             })
         };
+        let label = if violations.is_empty() && index == 0 {
+            String::new()
+        } else {
+            format!("error[{}]: ", native_field(diagnostic, "code")?.str()?)
+        };
         lines.push(format!(
-            "error[{}]: {}\n  --> {}:{}:{}",
-            native_field(diagnostic, "code")?.str()?,
+            "{label}{}\n  --> {}:{}:{}",
             native_field(diagnostic, "message")?.str()?,
             native_field(diagnostic, "path")?.str()?,
             position("line")?,

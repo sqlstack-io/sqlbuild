@@ -1,4 +1,4 @@
-"""CLI e2e coverage: MODEL semantic blocks are read at compile, and their mistakes stop it."""
+"""CLI e2e coverage: semantic blocks and semantic files are read at compile; mistakes stop it."""
 
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _ORDERS: str = "sql/models/fct_orders.sql"
 _TRADES: str = "sql/models/fct_trades.sql"
+_METRICS: str = "semantic/metrics.toml"
+_VIEW: str = "semantic/views/finance.toml"
+_PROJECT: str = "sqlbuild_project.toml"
 _TRADE_ROLES: str = (
     "    entities (\n      buyer (column buyer_id),\n      seller (column seller_id),\n    ),\n"
 )
@@ -50,6 +53,39 @@ _TRADE_ROLES: str = (
             expected_error=(
                 "error[P001]: sql/models/fct_orders.sql model semantic metric 'total_revenue' "
                 "has agg 'median'"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a semantic model defined in a semantic file instead of its header",
+            model_file=_METRICS,
+            replacement=(
+                "[metric.revenue_per_user]",
+                '[semantic_model.fct_orders]\nrelation = "fct_orders"\n\n[metric.revenue_per_user]',
+            ),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/metrics.toml:1:2: [semantic_model.*] cannot be declared "
+                "in a semantic file"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a template in a view's row-level rule",
+            model_file=_VIEW,
+            replacement=("@@CTX:country", "'{{ var('country') }}'"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/views/finance.toml:6:8: semantic files cannot use {{ }} "
+                "or {% %} templates"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a time spine granularity semantic layers do not know",
+            model_file=_PROJECT,
+            replacement=('granularity = "day" }', 'granularity = "fortnight" }'),
+            expected_exit_code=1,
+            expected_error=(
+                "semantic.time_spine.granularity must be one of: second, minute, hour, day, "
+                "week, month, quarter, year"
             ),
         ),
         SemanticLayerTestCase(

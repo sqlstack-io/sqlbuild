@@ -28,6 +28,12 @@ pub(crate) struct ChangesConfigTestCase {
     pub(crate) expected_config: ChangesConfig,
 }
 
+pub(crate) struct ProjectAcceptedTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) project: &'static str,
+    pub(crate) expected_failure: Option<&'static str>,
+}
+
 pub(crate) struct ControlConfigTestCase {
     pub(crate) description: &'static str,
     pub(crate) project: &'static str,

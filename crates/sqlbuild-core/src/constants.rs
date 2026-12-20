@@ -88,7 +88,18 @@ pub const UNIT_TESTS_PATH: &str = "tests/unit";
 /// Project folder of SQL scenarios.
 pub const SCENARIOS_PATH: &str = "tests/scenarios";
 /// The folders a project's top level may hold.
-pub const TOP_LEVEL_DIRECTORIES: [&str; 5] = ["sql", "python", "orchestration", "rules", "tests"];
+pub const TOP_LEVEL_DIRECTORIES: [&str; 6] = [
+    "sql",
+    "python",
+    "orchestration",
+    "rules",
+    "tests",
+    "semantic",
+];
+/// The time granularities a semantic layer names, finest first.
+pub const SEMANTIC_GRANULARITIES: [&str; 8] = [
+    "second", "minute", "hour", "day", "week", "month", "quarter", "year",
+];
 /// The files a project's top level may hold.
 pub const TOP_LEVEL_FILES: [&str; 4] = [
     "sqlbuild_project.toml",

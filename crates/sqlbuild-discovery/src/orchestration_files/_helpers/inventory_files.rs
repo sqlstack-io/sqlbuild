@@ -2,8 +2,9 @@
 
 use dagnet_discovery::orchestration_modules::models::PythonDeclarationKind;
 
+use crate::_helpers::file_positions::positioned_failure;
 use crate::constants::{ORCHESTRATION_DIRECTORY, PYTHON_FILE_SUFFIX};
-use crate::models::{DiscoveryFailure, FailureKind};
+use crate::models::FailureKind;
 use crate::orchestration_files::_helpers::python_modules::module_declaration;
 use crate::orchestration_files::constants::{
     BYTECODE_DIRECTORY, CALENDARS_DIRECTORY, GROUPS_DIRECTORY, HIDDEN_PREFIX, JOBS_DIRECTORY,
@@ -20,12 +21,7 @@ use dagnet_discovery::tree::models::{ProjectTree, TreeEntry};
 
 /// `D017` at a file and position, with optional help.
 pub(crate) fn failure(path: &str, error: FileError) -> OrchestrationFailure {
-    let FilePosition { line, column } = error.position;
-    OrchestrationFailure::Declaration(DiscoveryFailure {
-        kind: FailureKind::Orchestration,
-        message: format!("{path}:{line}:{column}: {}", error.message),
-        help: error.help,
-    })
+    OrchestrationFailure::Declaration(positioned_failure(FailureKind::Orchestration, path, error))
 }
 
 fn layout(path: &str, message: String, help: Option<String>) -> OrchestrationFailure {
