@@ -1288,6 +1288,84 @@ def measure_compiled_test_sql_bytes(project_dir: Path) -> int:
     return sum(path.stat().st_size for path in compiled_tests_dir.rglob("*.sql"))
 
 
+def write_inferred_columns_chain_project(
+    *, project_dir: Path, filler_count: int, depth: int, readers: bool
+) -> None:
+    """Write `filler_count` declared models and a `depth` model chain over an undeclared one."""
+    write_project_file(
+        project_dir,
+        "sqlbuild_project.toml",
+        'name = "inferred_chain"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        '[connection]\ndatabase = "chain.duckdb"\n\n[targets.dev]\nschema = "analytics"\n\n'
+        "[scopes]\nenforce_placement = false\n",
+    )
+    write_project_file(
+        project_dir,
+        "sql/sources/raw.yml",
+        "sources:\n  - name: raw_orders\n    description: One row per order\n    columns:\n"
+        "      - name: order_id\n        type: INTEGER\n"
+        "      - name: amount\n        type: DECIMAL(18, 2)\n",
+    )
+    write_project_file(
+        project_dir,
+        "sql/macros/python/cast_all.py",
+        "def cast_all(ctx, name: str) -> str:\n"
+        '    """Cast every column of a model to its type."""\n'
+        '    return ", ".join(f"CAST({column} AS {kind}) AS {column}"'
+        " for column, kind in ctx.columns(ref=name))\n",
+    )
+    for index in range(filler_count):
+        write_project_file(
+            project_dir,
+            f"sql/models/filler_{index}.sql",
+            'MODEL (\n  description "Declared orders",\n'
+            "  columns (order_id (type INTEGER), amount (type DECIMAL(18, 2))),\n);\n\n"
+            'SELECT order_id, amount\nFROM __source("raw_orders")\n',
+        )
+    write_project_file(
+        project_dir,
+        "sql/models/chain_0.sql",
+        'MODEL (description "Undeclared orders");\n\n'
+        'SELECT order_id, amount\nFROM __source("raw_orders")\n',
+    )
+    for level in range(1, depth + 1):
+        select: str = f"@py.cast_all('chain_{level - 1}')" if readers else "order_id, amount"
+        write_project_file(
+            project_dir,
+            f"sql/models/chain_{level}.sql",
+            f'MODEL (description "Level {level}");\n\n'
+            f'SELECT {select}\nFROM __ref("chain_{level - 1}")\n',
+        )
+
+
+def run_inferred_columns_chain_benchmark(
+    *, root: Path, filler_count: int, depth: int, expected_max_seconds: float
+) -> tuple[float, float]:
+    """The faster of two cold compiles each, without and with inferred-column readers."""
+    skip_actions: dict[bool, Callable[[], None]] = {
+        False: _continue_compile_benchmark,
+        True: _skip_compile_benchmark,
+    }
+    skip_actions[os.environ.get("SQLBUILD_SKIP_PERFORMANCE_TESTS") == "1"]()
+    timings: dict[bool, list[float]] = {False: [], True: []}
+    for attempt in range(2):
+        for readers in (False, True):
+            project_dir: Path = root / f"chain_{readers}_{attempt}"
+            write_inferred_columns_chain_project(
+                project_dir=project_dir, filler_count=filler_count, depth=depth, readers=readers
+            )
+            timings[readers].append(
+                _run_compile_benchmark(
+                    project_dir=project_dir, expected_max_seconds=expected_max_seconds
+                )
+            )
+    deepest: str = (
+        root / "chain_True_1" / "target" / "compiled" / "sql" / "models" / f"chain_{depth}.sql"
+    ).read_text(encoding="utf-8")
+    assert "CAST(order_id AS INTEGER) AS order_id" in deepest, deepest
+    return min(timings[False]), min(timings[True])
+
+
 def measure_declared_model_columns(project_dir: Path) -> int:
     return sum(
         path.read_text(encoding="utf-8").count("(type ")

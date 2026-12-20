@@ -69,6 +69,18 @@ class CompilePerformanceGuardTestCase:
 
 
 @dataclass(frozen=True)
+class InferredColumnsChainGuardTestCase:
+    """A chain of models whose macros read the previous model's inferred columns, with budgets."""
+
+    description: str
+    filler_count: int
+    depth: int
+    expected_max_ratio: float
+    """The longest the readers' compile may take, as a multiple of the same chain without them."""
+    expected_max_seconds: float
+
+
+@dataclass(frozen=True)
 class CompileScalingGuardTestCase:
     description: str
     model_count: int
