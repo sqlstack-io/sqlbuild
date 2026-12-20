@@ -226,7 +226,9 @@ Every failure is retried, whatever its error.
 `sqb build` on the command line applies a job's `[retry]` when it names the job
 (`--select job:nightly_orders_job`) or a job group holding it. A failed SQL node of the job is rerun
 after `delay_seconds` until it succeeds or reaches `attempts` runs, and the nodes that read it wait
-for it. Each failed attempt prints a `Retry` line with its error. Python nodes keep their own
+for it. Each failed attempt prints a `Retry` line with its error. A node that failed after writing
+its table, such as in a post-hook, isn't rerun, and neither are loads, microbatch models and the
+audits `sqb plan` lists under `Audit gates`. Python nodes keep their own
 [retry policy](../python-nodes/assets.md#retries), and `--no-job-settings` turns the job's
 `[retry]` off.
 

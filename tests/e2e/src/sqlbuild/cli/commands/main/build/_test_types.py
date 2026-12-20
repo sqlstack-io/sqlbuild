@@ -2635,3 +2635,6 @@ class JobRetryBuildE2ETestCase:
     expected_exit_code: int
     expected_attempts: int
     expected_retry_lines: tuple[str, ...]
+    expected_tables: tuple[str, ...]
+    hooks: str = "pre_hooks"
+    """The model's hook list the failing hook is in."""

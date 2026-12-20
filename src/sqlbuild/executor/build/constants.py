@@ -33,3 +33,5 @@ BUILD_RESULT_UNRECORDED_CODE: str = "N012"
 BUILD_RETENTION_UNRECONCILED_CODE: str = "N013"
 CLAIM_POLL_SECONDS: float = 2.0
 SCHEDULER_FAILURE_REASON: str = "the build scheduler failed while {step}"
+# Longest sleep between checks for a stop while a failed node waits for its retry.
+RETRY_WAIT_SLICE_SECONDS: float = 0.25

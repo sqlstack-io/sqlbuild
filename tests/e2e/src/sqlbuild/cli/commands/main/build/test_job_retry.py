@@ -17,6 +17,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duc
 
 _EDGE_CASES: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
 _RETRY_LINE: str = "Retry flaky_orders  attempt {} of 3 failed, retrying in 0s"
+_BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
 
 
 @pytest.mark.parametrize(
@@ -29,6 +30,7 @@ _RETRY_LINE: str = "Retry flaky_orders  attempt {} of 3 failed, retrying in 0s"
             expected_exit_code=0,
             expected_attempts=2,
             expected_retry_lines=(_RETRY_LINE.format(1),),
+            expected_tables=_BOTH_TABLES,
         ),
         JobRetryBuildE2ETestCase(
             description="a job group naming the job applies its retry",
@@ -37,6 +39,7 @@ _RETRY_LINE: str = "Retry flaky_orders  attempt {} of 3 failed, retrying in 0s"
             expected_exit_code=0,
             expected_attempts=2,
             expected_retry_lines=(_RETRY_LINE.format(1),),
+            expected_tables=_BOTH_TABLES,
         ),
         JobRetryBuildE2ETestCase(
             description="a node still failing on its last attempt fails the build",
@@ -45,6 +48,7 @@ _RETRY_LINE: str = "Retry flaky_orders  attempt {} of 3 failed, retrying in 0s"
             expected_exit_code=1,
             expected_attempts=3,
             expected_retry_lines=(_RETRY_LINE.format(1), _RETRY_LINE.format(2)),
+            expected_tables=(),
         ),
         JobRetryBuildE2ETestCase(
             description="selecting the job's nodes by name applies no retry",
@@ -53,6 +57,7 @@ _RETRY_LINE: str = "Retry flaky_orders  attempt {} of 3 failed, retrying in 0s"
             expected_exit_code=1,
             expected_attempts=1,
             expected_retry_lines=(),
+            expected_tables=(),
         ),
         JobRetryBuildE2ETestCase(
             description="--no-job-settings ignores the job's retry",
@@ -61,6 +66,17 @@ _RETRY_LINE: str = "Retry flaky_orders  attempt {} of 3 failed, retrying in 0s"
             expected_exit_code=1,
             expected_attempts=1,
             expected_retry_lines=(),
+            expected_tables=(),
+        ),
+        JobRetryBuildE2ETestCase(
+            description="a node failing after it wrote its table isn't retried",
+            command=("build", "--select", "job:flaky_orders_job"),
+            failures=1,
+            expected_exit_code=1,
+            expected_attempts=1,
+            expected_retry_lines=(),
+            expected_tables=("flaky_orders",),
+            hooks="post_hooks",
         ),
     ],
     ids=lambda test_case: test_case.description,
@@ -79,7 +95,7 @@ def test_build_applies_named_job_retry(test_case: JobRetryBuildE2ETestCase, tmp_
             ).read_text(),
             "sql/models/flaky_orders.sql": (
                 "MODEL (description 'Orders whose first builds fail.', materialized table,\n"
-                '  pre_hooks [python("fail_first_runs")]);\n'
+                f'  {test_case.hooks} [python("fail_first_runs")]);\n'
                 "SELECT 1 AS order_id\n"
             ),
             "sql/models/order_totals.sql": (
@@ -111,6 +127,7 @@ def test_build_applies_named_job_retry(test_case: JobRetryBuildE2ETestCase, tmp_
         assert actual.startswith(expected), output
         assert f"warehouse unavailable on run {run}" in actual, output
     database: Path = project_dir / "warehouse.duckdb"
-    built: bool = test_case.expected_exit_code == 0
-    assert table_exists(db_path=database, table_name="flaky_orders") is built
-    assert table_exists(db_path=database, table_name="order_totals") is built
+    assert (
+        tuple(table for table in _BOTH_TABLES if table_exists(db_path=database, table_name=table))
+        == test_case.expected_tables
+    ), output

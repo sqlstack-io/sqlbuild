@@ -19,6 +19,7 @@ from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
 from dagnet.provider.main.runtime import ProviderContainer
 from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -48,7 +49,9 @@ from sqlbuild._native import (
     SourceEntry,
     SqlTestPlanEntry,
     TableTypePlanEntry,
+    interrupt_observed,
     output_node_scope,
+    termination_requested,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -104,6 +107,7 @@ from sqlbuild.executor.build.constants import (
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
+    RETRY_WAIT_SLICE_SECONDS,
     SCHEDULER_FAILURE_REASON,
 )
 from sqlbuild.executor.build.exceptions import BuildSchedulerError
@@ -766,19 +770,77 @@ class BuildScheduler:
     def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> ScheduledResult:
         """Run warehouse node `key`, rerunning a failed attempt as its job's `[retry]` allows."""
 
-        attempts, delay_seconds = self._runtime.node_retries.get(key, (1, 0))
+        attempts, delay_seconds = self._retry_policy(key)
         attempt: int = 1
         while True:
             result: ScheduledResult = self._execute_attempt(
                 key=key, connection=connection, attempt=attempt
             )
-            if attempt >= attempts or self._engine.stop or not _resource_result_failed(result):
+            if attempt >= attempts or not self._retryable(result):
                 return result
             self._report_retry(
                 key=key, result=result, attempt=attempt, of=(attempts, delay_seconds)
             )
-            time.sleep(delay_seconds)
+            if not self._wait_before_retry(delay_seconds):
+                return result
+            connection = self._usable_for_retry(connection)
             attempt += 1
+
+    def _retry_policy(self, key: CompiledObjectKey) -> tuple[int, int]:
+        """`key`'s `(attempts, delay_seconds)`, one attempt for a load or a microbatch model.
+
+        Rerunning a load reloads tables whose readers already started, and rerunning a microbatch
+        model reuses the plan's windows after some may have been written.
+        """
+
+        planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
+        if key.resource_type == CompiledResourceType.LOAD or (
+            planned is not None and planned.incremental_mode == IncrementalMode.MICROBATCH
+        ):
+            return (1, 0)
+        return self._runtime.node_retries.get(key, (1, 0))
+
+    def _retryable(self, result: ScheduledResult) -> bool:
+        """Whether failed `result` left its target unchanged while the build keeps running.
+
+        A failure after the target changed, such as a final audit after an append, is not rerun,
+        as a rerun of the same plan would apply the change twice.
+        """
+
+        return (
+            _resource_result_failed(result)
+            and getattr(result, "promoted_relation", None) is None
+            and not self._stopping()
+        )
+
+    def _stopping(self) -> bool:
+        """Whether the build stops: fail-fast, SIGTERM or a Ctrl+C the command has seen."""
+
+        return self._engine.stop or termination_requested() or interrupt_observed()
+
+    def _wait_before_retry(self, delay_seconds: int) -> bool:
+        """Wait `delay_seconds` for a retry; False once the build stops or passes its deadline."""
+
+        until: float = time.monotonic() + delay_seconds
+        while not self._stopping():
+            try:
+                enforce_execution_deadline()
+            except ExecutionDurationLimitError:
+                return False
+            remaining: float = until - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(remaining, RETRY_WAIT_SLICE_SECONDS))
+        return False
+
+    def _usable_for_retry(self, connection: Any) -> Any:
+        """`connection`, or its replacement when the failed attempt left it unusable."""
+
+        usable: Any = self._connection_recovery.usable(connection)
+        if usable is not connection:
+            # The engine checks the original once the node ends, so the pool gets it replaced too.
+            self._connection_recovery.check_before_reuse(connection)
+        return usable
 
     def _report_retry(
         self, *, key: CompiledObjectKey, result: ScheduledResult, attempt: int, of: tuple[int, int]
