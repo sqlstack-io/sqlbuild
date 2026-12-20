@@ -135,23 +135,27 @@ fn query_sql<'py>(
     Ok(text)
 }
 
-/// Connect, run the SQL and close; warehouse failures become `QueryExecutionError`.
+/// Connect with `cli_vars` applied, opening the database read-only when `read_only` holds, run the SQL and close; warehouse failures become `QueryExecutionError`.
 pub(crate) fn run_sql<'py>(
     project: &ProjectAdapter<'py>,
     selected_target: Option<Bound<'py, PyAny>>,
-    sql: Bound<'py, PyAny>,
-    limit: Option<i64>,
+    (sql, limit): (Bound<'py, PyAny>, Option<i64>),
+    (cli_vars, read_only): (Option<&Bound<'py, PyAny>>, bool),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = sql.py();
+    let no_vars: Bound<'py, PyAny> = py.None().into_bound(py);
     let connection_config: Bound<'py, PyAny> = project_connection_config(
         &project.discovered,
         (
             &project.project_dir,
             &selected_target.unwrap_or_else(|| py.None().into_bound(py)),
         ),
-        (&py.None().into_bound(py), true),
+        (cli_vars.unwrap_or(&no_vars), true),
         ConnectionRole::Writer,
     )?;
+    if read_only {
+        connection_config.set_item("read_only", true)?;
+    }
     let adapter_name: String = native_field(&project.adapter, "adapter_name")?.extract()?;
     let connection: Bound<'py, PyAny> = delayed_status(
         py,
@@ -378,7 +382,12 @@ pub(crate) fn execute_query(
     }
     let project: ProjectAdapter<'_> =
         project_adapter(py, Some(project_dir.clone()), ProjectInputs::Configuration)?;
-    let result: Bound<'_, PyAny> = run_sql(&project, Some(selected_target.clone()), sql, limit)?;
+    let result: Bound<'_, PyAny> = run_sql(
+        &project,
+        Some(selected_target.clone()),
+        (sql, limit),
+        (None, false),
+    )?;
     let rendered: String = render(&result, output_format, limit)?;
     let stdout: Bound<'_, PyAny> = py.import("sys")?.getattr("stdout")?;
     stdout.call_method1("write", (PyString::new(py, &rendered),))?;

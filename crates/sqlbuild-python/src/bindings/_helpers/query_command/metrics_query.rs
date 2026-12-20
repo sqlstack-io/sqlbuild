@@ -19,6 +19,12 @@ use crate::bindings::_helpers::query_command::query::run_sql;
 
 /// The adapters whose SQL is the planner's own DuckDB SQL.
 const DUCKDB_ADAPTERS: [&str; 2] = ["duckdb", "motherduck"];
+/// The adapter whose connection opens its database file read-only on request; MotherDuck refuses the setting.
+const READ_ONLY_ADAPTER: &str = "duckdb";
+/// DuckDB's write-ahead log beside a database file.
+const WAL_SUFFIX: &str = ".wal";
+/// A statement every reachable target answers, run first so a failed connection exits before planning.
+const REACHABLE_SQL: &str = "SELECT 1";
 /// The bytes every DuckDB database file holds at offset 8.
 const DUCKDB_MAGIC: &[u8; 4] = b"DUCK";
 const PARQUET_FORMAT: &str = "parquet";
@@ -30,12 +36,22 @@ pub(crate) struct Destination<'a> {
     pub output: Option<PathBuf>,
 }
 
+/// How each statement reaches the target: the project, its `--vars`, and whether to open the database read-only.
+type Target<'t, 'py> = (&'t ProjectAdapter<'py>, &'t Bound<'py, PyAny>, bool);
+
 /// Whether `path` is an existing DuckDB database file, which `--output` must never overwrite.
 fn is_duckdb_file(path: &Path) -> bool {
     let mut head: [u8; 12] = [0; 12];
     std::fs::File::open(path)
         .and_then(|mut file| file.read_exact(&mut head))
         .is_ok_and(|()| &head[8..12] == DUCKDB_MAGIC)
+}
+
+/// Whether `path` is the write-ahead log of an existing DuckDB database file.
+fn is_duckdb_log(path: &Path) -> bool {
+    path.to_str()
+        .and_then(|text| text.strip_suffix(WAL_SUFFIX))
+        .is_some_and(|database| is_duckdb_file(Path::new(database)))
 }
 
 /// Why the flags do not fit together, if they do not.
@@ -50,7 +66,7 @@ fn usage_problem(adapter_name: &str, destination: &Destination<'_>) -> Option<St
         None if destination.format == PARQUET_FORMAT => {
             Some("error: --format parquet writes a file; name it with --output\n".to_owned())
         }
-        Some(output) if is_duckdb_file(output) => Some(format!(
+        Some(output) if is_duckdb_file(output) || is_duckdb_log(output) => Some(format!(
             "error: --output names the DuckDB database {}, which query only reads\n",
             output.display()
         )),
@@ -71,15 +87,38 @@ fn failure_text(py: Python<'_>, error: PyErr) -> PyResult<String> {
     Ok(message.str()?.to_string())
 }
 
-/// Run `sql` on the selected target, or the default one.
+/// The result of `sql` on the selected target, or why the warehouse could not answer it.
 fn run<'py>(
-    project: &ProjectAdapter<'py>,
+    (project, cli_vars, read_only): Target<'_, 'py>,
     selected: Option<&str>,
     sql: &str,
-) -> PyResult<Bound<'py, PyAny>> {
+) -> PyResult<Result<Bound<'py, PyAny>, String>> {
     let py: Python<'py> = project.adapter.py();
     let target: Option<Bound<'py, PyAny>> = selected.map(|name| PyString::new(py, name).into_any());
-    run_sql(project, target, PyString::new(py, sql).into_any(), None)
+    match run_sql(
+        project,
+        target,
+        (PyString::new(py, sql).into_any(), None),
+        (Some(cli_vars), read_only),
+    ) {
+        Ok(result) => Ok(Ok(result)),
+        Err(error) => Ok(Err(failure_text(py, error)?)),
+    }
+}
+
+/// The rows of `sql`, each value as text or NULL, or why the warehouse could not answer it.
+fn text_rows(
+    target: Target<'_, '_>,
+    selected: Option<&str>,
+    sql: &str,
+) -> PyResult<Result<Vec<Vec<Option<String>>>, String>> {
+    match run(target, selected, sql)? {
+        Ok(result) => Ok(Ok(native_field(&result, "rows")?
+            .try_iter()?
+            .map(text_row)
+            .collect::<PyResult<_>>()?)),
+        Err(message) => Ok(Err(message)),
+    }
 }
 
 /// One result row, each value as text or NULL.
@@ -89,24 +128,17 @@ fn text_row(row: PyResult<Bound<'_, PyAny>>) -> PyResult<Vec<Option<String>>> {
         .collect()
 }
 
-/// The rows of `sql` on the target, each value as text or NULL.
-fn text_rows(
-    project: &ProjectAdapter<'_>,
+/// Each column of `relation` and its type as the target describes them; empty when it cannot, as when the relation is missing.
+fn described(
+    target: Target<'_, '_>,
     selected: Option<&str>,
-    sql: &str,
-) -> PyResult<Vec<Vec<Option<String>>>> {
-    native_field(&run(project, selected, sql)?, "rows")?
-        .try_iter()?
-        .map(text_row)
-        .collect()
-}
-
-/// Each column of `relation` and its type as the target describes them; empty when it cannot.
-fn described(project: &ProjectAdapter<'_>, selected: Option<&str>, relation: &str) -> Vec<Column> {
-    let Ok(rows) = text_rows(project, selected, &format!("DESCRIBE {relation}")) else {
-        return Vec::new();
+    relation: &str,
+) -> PyResult<Vec<Column>> {
+    let Ok(rows) = text_rows(target, selected, &format!("DESCRIBE {relation}"))? else {
+        return Ok(Vec::new());
     };
-    rows.into_iter()
+    Ok(rows
+        .into_iter()
         .filter_map(|row| match row.as_slice() {
             [Some(name), Some(data_type), ..] => Some(Column {
                 name: name.clone(),
@@ -114,7 +146,7 @@ fn described(project: &ProjectAdapter<'_>, selected: Option<&str>, relation: &st
             }),
             _ => None,
         })
-        .collect()
+        .collect())
 }
 
 /// `column` with its type from `described` when it declares none.
@@ -132,17 +164,16 @@ fn typed_column(column: Column, described: &[Column]) -> Column {
 /// `model` with the column types it leaves out read from the target, or every column when it declares none.
 fn typed_model(
     mut model: SemanticModel,
-    project: &ProjectAdapter<'_>,
-    selected: Option<&str>,
-) -> SemanticModel {
+    (target, selected): (Target<'_, '_>, Option<&str>),
+) -> PyResult<SemanticModel> {
     let complete: bool = model
         .columns
         .as_ref()
         .is_some_and(|columns| columns.iter().all(|column| column.data_type.is_some()));
     if complete {
-        return model;
+        return Ok(model);
     }
-    let described: Vec<Column> = described(project, selected, &model.relation);
+    let described: Vec<Column> = described(target, selected, &model.relation)?;
     model.columns = match model.columns.take() {
         Some(declared) => Some(
             declared
@@ -152,53 +183,54 @@ fn typed_model(
         ),
         None => Some(described).filter(|columns| !columns.is_empty()),
     };
-    model
+    Ok(model)
 }
 
 /// The project with the column types it leaves out read from the target, for planning only.
 fn with_column_types(
     semantic: &SemanticProject,
-    project: &ProjectAdapter<'_>,
-    selected: Option<&str>,
-) -> SemanticProject {
-    SemanticProject {
+    reach: (Target<'_, '_>, Option<&str>),
+) -> PyResult<SemanticProject> {
+    Ok(SemanticProject {
         semantic_models: semantic
             .semantic_models
             .iter()
             .cloned()
-            .map(|model| typed_model(model, project, selected))
-            .collect(),
+            .map(|model| typed_model(model, reach))
+            .collect::<PyResult<_>>()?,
         ..semantic.clone()
-    }
+    })
 }
 
 /// The result as text for stdout, or empty once it is written to `--output`; or why the query failed.
 fn answered(
-    project: &ProjectAdapter<'_>,
+    target: Target<'_, '_>,
     planned: &PlannedQuery,
     destination: &Destination<'_>,
 ) -> PyResult<Result<String, String>> {
-    let py: Python<'_> = project.adapter.py();
     let selected: Option<&str> = destination.selected_target.as_deref();
     if let (PARQUET_FORMAT, Some(output)) = (destination.format, &destination.output) {
         let absolute: PathBuf = match std::path::absolute(output) {
             Ok(absolute) => absolute,
             Err(error) => return Ok(Err(format!("cannot resolve {}: {error}", output.display()))),
         };
+        let Some(path) = absolute.to_str() else {
+            return Ok(Err(format!(
+                "cannot write {}: the path is not UTF-8",
+                output.display()
+            )));
+        };
         let sql: String = format!(
             "COPY ({}) TO '{}' (FORMAT parquet)",
             sqlmetric::sorted_sql(planned, false),
-            absolute.to_string_lossy().replace('\'', "''")
+            path.replace('\'', "''")
         );
-        return match run(project, selected, &sql) {
-            Ok(_) => Ok(Ok(String::new())),
-            Err(error) => Ok(Err(failure_text(py, error)?)),
-        };
+        return Ok(run(target, selected, &sql)?.map(|_| String::new()));
     }
     let rows: Vec<Vec<Option<String>>> =
-        match text_rows(project, selected, &sqlmetric::sorted_sql(planned, true)) {
+        match text_rows(target, selected, &sqlmetric::sorted_sql(planned, true))? {
             Ok(rows) => rows,
-            Err(error) => return Ok(Err(failure_text(py, error)?)),
+            Err(message) => return Ok(Err(message)),
         };
     let format: RowFormat = match destination.format {
         "csv" => RowFormat::Csv,
@@ -214,26 +246,30 @@ fn answered(
     }
 }
 
-/// Plan the query over the project with the target's column types, run it on the target and print or write its rows.
+/// Check the target answers, plan the query with its column types, run it on the target and print or write its rows.
 pub(crate) fn query(
     project: &ProjectAdapter<'_>,
     (loaded, flags): (&LoadedProject, &QueryFlags),
-    destination: &Destination<'_>,
+    (destination, cli_vars): (&Destination<'_>, &Bound<'_, PyAny>),
 ) -> PyResult<Outcome> {
     let adapter_name: String = native_field(&project.adapter, "adapter_name")?.extract()?;
     if let Some(message) = usage_problem(&adapter_name, destination) {
         return Ok(Outcome::failed(message, USAGE_ERROR));
     }
-    let typed: SemanticProject = with_column_types(
-        &loaded.project,
-        project,
-        destination.selected_target.as_deref(),
-    );
+    let target: Target<'_, '_> = (project, cli_vars, adapter_name == READ_ONLY_ADAPTER);
+    let selected: Option<&str> = destination.selected_target.as_deref();
+    if let Err(message) = run(target, selected, REACHABLE_SQL)? {
+        return Ok(Outcome::failed(
+            format!("error: {message}\n"),
+            EXECUTION_FAILURE,
+        ));
+    }
+    let typed: SemanticProject = with_column_types(&loaded.project, (target, selected))?;
     let (mut stderr, planned) = match planned(loaded, flags, &typed) {
         (stderr, Ok(planned)) => (stderr, planned),
         (stderr, Err(code)) => return Ok(Outcome::failed(stderr, code)),
     };
-    match answered(project, &planned, destination)? {
+    match answered(target, &planned, destination)? {
         Ok(stdout) => Ok(Outcome {
             stdout,
             stderr,

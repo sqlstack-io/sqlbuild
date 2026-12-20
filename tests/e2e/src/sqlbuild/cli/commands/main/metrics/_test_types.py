@@ -46,3 +46,14 @@ class MetricsQueryRefusalTestCase:
     command: tuple[str, ...]
     expected_returncode: int
     expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
+class MetricsTargetTestCase:
+    description: str
+    build: tuple[str, ...]
+    connection: tuple[str, str]
+    command: tuple[str, ...]
+    expected_returncode: int
+    expected_stdout: str
+    expected_stderr_fragment: str
