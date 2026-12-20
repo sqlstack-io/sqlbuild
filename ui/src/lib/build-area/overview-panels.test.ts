@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupStatus, SnapshotChange } from '$lib/api';
-import { quietDeployLine, recentDeployRows, recentDeploys, sortFolders, cappedFolders } from './overview-panels';
+import { sortFolders, cappedFolders } from './overview-panels';
+import { quietDeployLine, recentDeployRows, recentDeploys } from '@sqlstack/dagnet-ui/changes';
 
 const HOUR = 60 * 60 * 1000;
 const now = Date.parse('2026-11-16T12:00:00Z');

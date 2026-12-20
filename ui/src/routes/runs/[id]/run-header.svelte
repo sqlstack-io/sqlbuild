@@ -1,9 +1,9 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
-	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatDuration, formatStamp } from '@sqlstack/ui-kit/time';
 	import { narrowingTag, narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
 	import { plural } from '$lib/format/plural';
 	import { app } from '$lib/state/app.svelte';

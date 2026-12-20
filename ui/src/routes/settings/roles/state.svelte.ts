@@ -14,5 +14,3 @@ export function createRolesState() {
 		}
 	};
 }
-
-export type RolesState = ReturnType<typeof createRolesState>;

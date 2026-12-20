@@ -1,0 +1,48 @@
+<script lang="ts" generics="P extends ProviderDeclaration">
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import type { Resource } from '@sqlstack/ui-kit/list/resource';
+	import type { ProviderDeclaration } from './providers';
+
+	let { providers, to, openRow, usedBySummary }: {
+		providers: Resource<P[]>;
+		to: (path: string) => string;
+		openRow: (event: MouseEvent, path: string) => void;
+		usedBySummary: (provider: P) => string;
+	} = $props();
+
+	let query = $state('');
+	const all = $derived(providers.data ?? []);
+	const q = $derived(query.trim().toLowerCase());
+	const shown = $derived(all.filter((p) => !q || `${p.name} ${p.className} ${p.description}`.toLowerCase().includes(q)));
+	const tableColumns: TableColumn[] = [
+		{ id: 'provider', label: 'Provider', minWidth: 220 },
+		{ id: 'class', label: 'Class', width: '24%' },
+		{ id: 'used', label: 'Used by', width: '22%' },
+		{ id: 'file', label: 'Defined in', width: '22%' }
+	];
+</script>
+
+<ListToolbar loading={providers.data === undefined} bind:query placeholder="Search providers" total="{shown.length} of {all.length} providers">
+</ListToolbar>
+
+<DataTable columns={tableColumns} rows={shown} key={(p) => p.name} resource={providers} empty={all.length ? 'No providers match the search.' : 'No providers.'}>
+	{#snippet row(p)}
+				<tr onclick={(e) => openRow(e, `/providers/${p.name}`)}>
+					<td>
+						<div class="cell-name">
+							<PuzzleIcon size={15} strokeWidth={1.75} />
+							<div class="min-w-0">
+								<a href={to(`/providers/${p.name}`)}>{p.name}</a>
+								<div class="cell-desc">{p.description}</div>
+							</div>
+						</div>
+					</td>
+					<td class="muted"><code>{p.className}</code></td>
+					<td class="muted">{usedBySummary(p)}</td>
+					<td class="muted"><code>{p.sourceFile}</code></td>
+				</tr>
+	{/snippet}
+</DataTable>

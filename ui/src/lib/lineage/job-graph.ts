@@ -2,11 +2,12 @@
 
 import dagre from '@dagrejs/dagre';
 import type { Edge, Node } from '@xyflow/svelte';
-import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
+import type { CatalogNode, JobGroupMember } from '$lib/api';
+import type { JobBox } from '@sqlstack/dagnet-ui/discovered';
 import { shortName } from '$lib/build-area/labels';
 import { cardData } from './catalog-graph';
-import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
-import { assertLayoutInput, layoutCompound, longestPaths, setRankedEdges } from './layout';
+import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from '@sqlstack/ui-kit/graph/geometry';
+import { assertLayoutInput, layoutCompound, longestPaths, setRankedEdges } from '@sqlstack/ui-kit/graph/layout';
 
 const EMPTY_HEIGHT = 44;
 /** A collapsed box shows only its header. */
@@ -19,10 +20,6 @@ const DISCOVERED_COLLAPSED_WIDTH = 560;
 const STACK_GAP = 20;
 /** Space dagre leaves between boxes and cards outside them. */
 const BOX_GAP = CARD_GAP + BOX_HEADER;
-
-/** A box framing a discovered set's steps, under their asset's name. */
-export type DiscoveredBox = { set: string; status: 'ok' | 'failed' | 'never'; release: string | null; releaseFull: string | null; error: string | null };
-export type JobBox = { jobKey: string; nodes: string[]; lastRun?: RunRef | null; discovered?: DiscoveredBox };
 
 const edgeStyle = 'stroke: var(--sb-edge); stroke-width: 1.5;';
 const waitStyle = 'stroke: var(--sb-edge); stroke-width: 1.5; stroke-dasharray: 5 4;';

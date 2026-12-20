@@ -4,9 +4,9 @@
 	import type { BuiltInRole, ServiceAccount, ServiceAccountKey } from '$lib/api';
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
 	import MenuSelect from '$lib/components/platform/menu-select.svelte';
-	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { formatIn, formatStamp } from '$lib/format/time';
+	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
+	import { formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { errorMessage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import RotateKeyDialog from './rotate-key-dialog.svelte';

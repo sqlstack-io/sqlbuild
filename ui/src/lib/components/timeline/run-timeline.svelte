@@ -1,10 +1,10 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import { plural } from '$lib/format/plural';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import UnreadableRuns from '$lib/components/operate/unreadable-runs.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { to } from '$lib/paths';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';

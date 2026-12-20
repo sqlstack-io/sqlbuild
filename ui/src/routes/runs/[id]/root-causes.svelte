@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
-	import { formatClock, formatStamp } from '$lib/format/time';
+	import { formatClock, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { causeLine, type RootCause } from './utils/job-outcomes';
 

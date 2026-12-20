@@ -1,5 +1,5 @@
 import type { ServiceAccount, ServiceAccountKey } from "$lib/api";
-import { formatAgo, formatIn } from "$lib/format/time";
+import { formatAgo, formatIn } from "@sqlstack/ui-kit/time";
 import type { OverlapChoice, PeopleTab, ServiceState } from "../types";
 
 /** How long the old key keeps working after a rotation; `now` stops it at once. */

@@ -2,8 +2,8 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import type { Account } from '$lib/api';
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
-	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import { app } from '$lib/state/app.svelte';
 	import { setAccountEnabled } from './api';
 	import { accountToggle } from './utils';

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpChangeFeed, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
-import { timingTitle } from '$lib/run/plan-timings';
+import { timingTitle } from '@sqlstack/dagnet-ui/plan-timings';
 import { LocalChangeBus, type ChangedSignal, type ConnectionState } from './signals';
 import type { ApiClient } from './client';
 

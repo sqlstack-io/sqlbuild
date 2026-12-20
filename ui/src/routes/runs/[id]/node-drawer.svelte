@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import XIcon from '@lucide/svelte/icons/x';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import CopyButton from '$lib/components/copy-button.svelte';
@@ -9,9 +9,9 @@
 	import LostRunBlocks from './lost-run-blocks.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { to } from '$lib/paths';
-	import { formatDuration } from '$lib/format/time';
+	import { formatDuration } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';

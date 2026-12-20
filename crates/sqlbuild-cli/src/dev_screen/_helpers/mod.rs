@@ -1,5 +1,4 @@
 pub(crate) mod apply_screen_message;
-pub(crate) mod capture;
 pub(crate) mod drawing;
 pub(crate) mod keys;
 pub(crate) mod labels;

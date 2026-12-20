@@ -1,6 +1,6 @@
 <script lang="ts">
 	import NetworkIcon from '@lucide/svelte/icons/network';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { DEMO } from '$lib/api';
 	import { to } from '$lib/paths';
 	import { SELECT_PARAM, EXCLUDE_PARAM } from '$lib/selection/command';

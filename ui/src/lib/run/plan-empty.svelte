@@ -1,7 +1,7 @@
 <script lang="ts">
 	// What the Plan page shows before a command is entered: what it asks for, and starting points that fill the command.
 	import { plural } from '$lib/format/plural';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
 	import CornerDownLeftIcon from '@lucide/svelte/icons/corner-down-left';
 	import FileDiffIcon from '@lucide/svelte/icons/file-diff';

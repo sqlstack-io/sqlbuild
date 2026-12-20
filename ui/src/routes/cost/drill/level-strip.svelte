@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { CostPrice } from '$lib/api';
-	import HelpTip from '$lib/components/help-tip.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import { CREDIT_PRICE_HINT, PRICE_SOURCE_LABEL, isEstimate } from '$lib/operate/cost';
 	import { change, changeTitle, costTitle, count, hours, money, priceHelp, shareOf } from '../utils/format';
 	import type { Totals } from '../utils/tree';

@@ -5,7 +5,6 @@ use std::fs::File;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
 
-use crate::dev_screen::_helpers::capture::capture_stderr;
 use crate::dev_screen::_helpers::drawing::draw_screen;
 use crate::dev_screen::_helpers::keys::KeyReader;
 use crate::dev_screen::_helpers::new_dev_screen::new_dev_screen;
@@ -13,6 +12,7 @@ use crate::dev_screen::models::{
     DevScreen, DevScreenHandle, ScreenAction, ScreenEnd, ScreenMessage, ScreenSetup,
 };
 use crate::dev_stop::main::stop_switch::stop_switch;
+use dagnet_cli::dev_screen::main::capture_stderr::capture_stderr;
 
 /// Draw `setup`'s screen from the messages sent to the handle; a live screen also reads keys.
 pub(crate) fn start_dev_screen(setup: ScreenSetup) -> DevScreenHandle {
@@ -26,7 +26,7 @@ pub(crate) fn start_dev_screen(setup: ScreenSetup) -> DevScreenHandle {
         None
     };
     let input = keys.as_ref().map(KeyReader::input);
-    let terminal: Option<File> = match capture_stderr(messages.clone()) {
+    let terminal: Option<File> = match capture_stderr(messages.clone(), ScreenMessage::Log) {
         Ok(terminal) => terminal,
         Err(error) => {
             drop(messages.send(ScreenMessage::Log(format!(

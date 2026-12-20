@@ -23,7 +23,7 @@ use crate::native_commands::constants::{
     OPENING_STORE, STORE_READY, STORE_RETRY_FIRST, STORE_RETRY_MAX,
 };
 use crate::native_commands::models::ApiStandby;
-use crate::server_config::models::ServerSection;
+use dagnet_cli::server_config::models::ServerSection;
 
 /// Bind `address` and serve the standby on it until the returned standby is ended.
 pub(crate) async fn start_standby(

@@ -1,7 +1,7 @@
 // The plain second line under a run's status: what is happening, in words.
 
 import type { RunRow } from '$lib/api';
-import { formatAgo, formatStamp } from '$lib/format/time';
+import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 import { outcomeCounts, waitTechnical, waitText } from '$lib/operate/labels';
 import type { StatusLine } from '../types';
 import { plural } from '$lib/format/plural';

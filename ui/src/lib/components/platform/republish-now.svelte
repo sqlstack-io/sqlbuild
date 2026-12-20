@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { RepublishResult, Scope } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { errorMessage, publishWords, type ActionWords } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import ActionStatus from './action-status.svelte';

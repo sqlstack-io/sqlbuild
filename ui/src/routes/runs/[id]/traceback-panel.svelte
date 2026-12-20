@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { app } from '$lib/state/app.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 
 	// A Python node's exception, in place: the exception and the last part of its traceback,

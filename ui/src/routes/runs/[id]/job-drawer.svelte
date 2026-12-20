@@ -1,7 +1,7 @@
 <script lang="ts">
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import type { RunNode } from '$lib/api';
-	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatDuration, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { nodeLabel, outcomeCounts, shortRunId, waitTechnical } from '$lib/operate/labels';
 	import { groupedCount } from '$lib/format/plural';
 	import { to } from '$lib/paths';
@@ -15,8 +15,8 @@
 	import { countsText, type TreeRow } from './utils/run-tree';
 	import { heldBy, rootFailed } from './utils/job-outcomes';
 	import { attemptFailure, failureLine, failureMessage, sentence, unrunFact } from '$lib/run/failure';
-	import Modal from '$lib/components/platform/modal.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Modal from '@sqlstack/ui-kit/modal.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { memberReach } from '$lib/lineage/member-graph';

@@ -9,9 +9,10 @@ use sqlbuild_cache::project_reuse::models::{ReuseCheck, ReuseOutcome, ReuseRules
 use sqlbuild_config::project::main::deprecated_setting_warnings::deprecated_setting_warnings;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 
-use crate::replay::_helpers::console::tenths_of_seconds;
 use crate::replay::_helpers::records::{hit_timings, host_identity};
-use crate::replay::models::{LaunchRecord, ServedInvocation};
+use crate::replay::models::LaunchRecord;
+use dagnet_cli::replay::main::tenths_of_seconds::tenths_of_seconds;
+use dagnet_cli::replay::models::ServedInvocation;
 
 fn elapsed_ms(started: Instant) -> i64 {
     i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX)

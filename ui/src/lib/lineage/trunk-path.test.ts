@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TRUNK, trunkPath } from './trunk-path';
+import { TRUNK, trunkPath } from '@sqlstack/ui-kit/graph/trunk-path';
 
 describe('trunk paths', () => {
 	it('bring every edge into a card through the same point, then straight in', () => {

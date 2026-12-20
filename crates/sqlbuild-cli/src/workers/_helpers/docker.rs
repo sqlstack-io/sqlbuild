@@ -12,10 +12,9 @@ use sqlbuild_orchestration::runs::models::{RunClaim, RunKind};
 
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::IMAGE_ID_HEX_LENGTH;
-use crate::workers::models::{
-    DockerLauncher, DockerWorker, LaunchFailure, Launcher, RunDefaults, WorkerExit,
-};
+use crate::workers::models::{DockerLauncher, DockerWorker, LaunchFailure, Launcher, RunDefaults};
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_cli::workers::models::WorkerExit;
 
 impl DockerWorker {
     pub(in crate::workers) fn prepare(

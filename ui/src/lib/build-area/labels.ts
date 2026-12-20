@@ -3,7 +3,6 @@
 import type {
 	BuiltDefinition,
 	CatalogNode,
-	ChangeOp,
 	CheckAttachment,
 	CheckThreshold,
 	EvaluationMode,
@@ -12,7 +11,7 @@ import type {
 	RunScopePhase
 } from '$lib/api';
 import type { SqlVersion } from '$lib/sql/versions';
-import { formatAgo, formatStamp } from '$lib/format/time';
+import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 import { groupedCount } from '$lib/format/plural';
 
 export const nodeKindLabel: Record<NodeKind, string> = {
@@ -117,20 +116,6 @@ export function thresholdLabel(t: CheckThreshold): string {
 	return `${t.level} ${t.operator} ${value}`;
 }
 
-export const changeOpLabel: Record<ChangeOp, string> = {
-	added: 'Added',
-	removed: 'Removed',
-	changed: 'Changed',
-	renamed: 'Renamed'
-};
-
-export const changeOpTone: Record<ChangeOp, string> = {
-	added: 'var(--sb-success)',
-	removed: 'var(--sb-error)',
-	changed: 'var(--sb-stale)',
-	renamed: 'var(--primary)'
-};
-
 /** A UUID's first block, or the random suffix of an `sqb` run id such as `20261107T061043Z_ea9122fb7f42`. */
 export function shortRunId(id: string): string {
 	const suffix = id.slice(id.lastIndexOf('_') + 1);
@@ -161,24 +146,9 @@ export function formatNumber(value: number | null | undefined): string {
 	return value == null ? '—' : groupedCount(value);
 }
 
-export function formatBytes(bytes: number | null | undefined): string {
-	if (bytes == null) return '—';
-	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-	let v = bytes;
-	let i = 0;
-	while (v >= 1024 && i < units.length - 1) {
-		v /= 1024;
-		i += 1;
-	}
-	return `${v < 10 && i ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
-}
+export { formatBytes } from '@sqlstack/ui-kit/counts';
 
-export function formatMs(ms: number | null | undefined): string {
-	if (ms == null) return '—';
-	if (ms < 1000) return `${ms}ms`;
-	if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
-	return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
-}
+export { formatMs } from '@sqlstack/ui-kit/time';
 
 /** Relation as `DATABASE.SCHEMA.NAME`. */
 export function relationName(relation: { database: string | null; schema: string; name: string } | null): string {
@@ -186,5 +156,4 @@ export function relationName(relation: { database: string | null; schema: string
 	return [relation.database, relation.schema, relation.name].filter(Boolean).join('.');
 }
 
-/** A node key without its kind, e.g. `customer_summary` for `model:customer_summary`. */
-export const shortName = (key: string) => key.slice(key.indexOf(':') + 1);
+export { shortName } from '@sqlstack/dagnet-ui/discovered-labels';

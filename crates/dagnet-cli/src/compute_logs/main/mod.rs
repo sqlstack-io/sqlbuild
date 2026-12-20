@@ -12,4 +12,5 @@ pub mod read_capture_document;
 pub mod read_stream_chunk;
 pub mod start_capture;
 pub mod stream_byte_counts;
+pub(crate) mod uuid4_hex;
 pub mod validate_capture_id;

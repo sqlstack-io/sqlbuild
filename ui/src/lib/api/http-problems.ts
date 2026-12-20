@@ -1,5 +1,5 @@
 import type { components } from '$control/schema.d.ts';
-import { formatClock, formatStamp } from '$lib/format/time';
+import { formatClock, formatStamp } from '@sqlstack/ui-kit/time';
 import { locationKey as keyOf } from './http-client';
 import type { PlatformEvent } from './types';
 import type { PlatformEventRecord, PlatformHealth } from './types/platform';

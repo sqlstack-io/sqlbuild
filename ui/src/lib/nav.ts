@@ -16,7 +16,7 @@ import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 import WrenchIcon from '@lucide/svelte/icons/wrench';
-import type { Component } from 'svelte';
+import type { NavigationItem } from '@sqlstack/dagnet-ui/sidebar.svelte';
 import { ADMIN_CAPABILITIES, DEMO, hasAnyCapability, type ApiClient, type Capability, type NavCounts } from '$lib/api';
 
 /** The Plan page's icon, which its empty page repeats; taken from here, it stays in the shell's own file. */
@@ -24,14 +24,12 @@ export const PLAN_ICON = SquareTerminalIcon;
 
 /** The sidebar's counts with the open problems the shell already holds, so they aren't read twice. */
 export type BadgeCounts = NavCounts & { openProblems: number };
-/** `problems` is red while an open problem stops a location's runs, amber otherwise, as the banner is. */
-export type NavBadge = { value: (counts: BadgeCounts) => number; tone: 'muted' | 'warning' | 'error' | 'live' | 'problems' };
 /**
  * `loads` is the client method the page cannot work without; the entry hides when the server lacks it.
  * `wholeTarget` pages list the selected target, which needs view on every node in it.
  */
 /** `reportsCost`: shown only for locations whose adapter reports query cost. `notInDemo`: left out of the demo. */
-export type NavItem = { label: string; href: string; icon: Component; loads: keyof ApiClient; badge?: NavBadge; requires?: readonly Capability[]; wholeTarget?: true; reportsCost?: true; notInDemo?: true };
+export type NavItem = NavigationItem<BadgeCounts> & { loads: keyof ApiClient; requires?: readonly Capability[]; wholeTarget?: true; reportsCost?: true; notInDemo?: true };
 /** `settings` groups are drawn only on Settings' pages, where the sidebar swaps to Settings' own nav. */
 export type NavGroup = { section: string | null; items: NavItem[]; requires?: readonly Capability[]; settings?: true };
 

@@ -6,8 +6,8 @@
 	},
 	"aliases": {
 		"components": "$lib/components",
-		"utils": "$lib/utils",
-		"ui": "$lib/components/ui",
+		"utils": "@sqlstack/ui-kit/utils",
+		"ui": "@sqlstack/ui-kit",
 		"hooks": "$lib/hooks",
 		"lib": "$lib"
 	},

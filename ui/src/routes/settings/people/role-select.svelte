@@ -3,7 +3,7 @@
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
 	import MenuSelect from '$lib/components/platform/menu-select.svelte';
 	import { to } from '$lib/paths';
-	import { personHref } from '$lib/platform/access';
+	import { personHref } from '@sqlstack/dagnet-ui/access';
 	import { errorMessage } from '$lib/platform/labels';
 	import { changeRole } from './api';
 	import type { BuiltinRole } from './types';

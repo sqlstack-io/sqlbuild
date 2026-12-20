@@ -8,8 +8,8 @@ use std::time::{Instant, SystemTime};
 use dagnet_api::releases::main::set_release_version::set_release_version;
 
 use crate::launcher::_helpers::dispatch::launch;
-use crate::launcher::_helpers::handoff::process_exit;
 use crate::launcher::main::install_native_build_identity::install_native_build_identity;
+use dagnet_cli::launcher::main::process_exit::process_exit;
 
 /// Run this process's invocation; an exit code beyond one byte ends the process directly.
 pub fn run_launcher() -> ExitCode {

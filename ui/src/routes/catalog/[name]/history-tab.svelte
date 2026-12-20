@@ -1,12 +1,12 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import type { CatalogNodeDetail, NodeHistory } from '$lib/api';
-	import Panel from '$lib/components/platform/panel.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatRelation } from '$lib/platform/labels';
 	import { shortRunId } from '$lib/build-area/labels';
 	import { decisionLabel, migrationKind, oldNameStatus, oldNameStatusLabel, oldNameStatusTone, oldNameStepLabel } from '$lib/platform/maintenance';

@@ -1,21 +1,21 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
-	import { openRow } from '$lib/paths';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import { openRow, to } from '$lib/paths';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
-	import RoleCell from '$lib/components/admin/role-cell.svelte';
-	import SourceChip from '$lib/components/admin/source-chip.svelte';
+	import RoleCell from '@sqlstack/dagnet-ui/role-cell.svelte';
+	import SourceChip from '@sqlstack/dagnet-ui/source-chip.svelte';
 	import type { Account, AssignmentSource, RoleAssignment } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
-	import { assignmentSourceLabel, personHref } from '$lib/platform/access';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
+	import { assignmentSourceLabel, personHref } from '@sqlstack/dagnet-ui/access';
 	import { accountSourceLabel } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { createAccountTable } from '$lib/state/account-table.svelte';
@@ -25,7 +25,7 @@
 	import RoleSelect from './role-select.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import ServiceAccountsTab from './service-accounts-tab.svelte';
 	import { createServiceAccountsState } from './service-accounts.svelte';
 	import type { PeopleTab } from './types';
@@ -139,7 +139,7 @@
 						</td>
 						<td>
 							{#if people.locationId}
-								<RoleCell assignments={d.assignmentsOf(a.name)} roles={d.allRoles} locationId={people.locationId} />
+								<RoleCell {locations} {to} assignments={d.assignmentsOf(a.name)} roles={d.allRoles} locationId={people.locationId} />
 							{:else}
 								<RoleSelect account={a} assignments={d.assignmentsOf(a.name)} {defaultRole} lastAdmin={isLastAdmin(a.name, d.assignments.data ?? [], people.accounts)} {canAssign} onchange={() => d.refresh()} />
 							{/if}

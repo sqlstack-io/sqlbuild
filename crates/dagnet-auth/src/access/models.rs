@@ -102,7 +102,7 @@ impl<A> crate::access::types::AmbientGrant<A> for NoAmbientGrant {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ServiceKeySummary {
     pub key_id: Uuid,
-    /// The non-secret start of the key, e.g. `sqbk_Q7m2xT`.
+    /// The non-secret start of the key.
     pub prefix: String,
     pub origin: ServiceKeyOrigin,
     pub created_at: DateTime<Utc>,
