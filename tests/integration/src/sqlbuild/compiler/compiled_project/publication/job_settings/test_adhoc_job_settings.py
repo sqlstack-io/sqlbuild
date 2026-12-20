@@ -684,7 +684,9 @@ def test_given_a_group_member_leaving_out_one_of_its_models_sinks_when_previewed
 ) -> None:
     location: JobSettingsLocation
     with job_settings_location(tmp_path, monkeypatch, SINK_GROUP_FILES, unbuilt={}) as location:
-        group: dict[str, Any] = preview(location, ["build", "--select", "job_group:nightly_job_group"])
+        group: dict[str, Any] = preview(
+            location, ["build", "--select", "job_group:nightly_job_group"]
+        )
     sinks: dict[str, list[str]] = {
         member["job"]: [sink["name"] for sink in member["document"].get("sinks", [])]
         for member in group["members"]
@@ -695,6 +697,7 @@ def test_given_a_group_member_leaving_out_one_of_its_models_sinks_when_previewed
         "orders_job": ["orders.serving"],
         "refunds_job": [],
     }, group
+    assert [error_code(member["document"]) for member in group["members"]] == [None] * 4, group
 
 
 TWO_GROUP_FILES: dict[str, str] = {
