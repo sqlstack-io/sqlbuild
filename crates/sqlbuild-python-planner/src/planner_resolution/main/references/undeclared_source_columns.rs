@@ -7,8 +7,7 @@ use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_python_base::native_host::models::Dialect;
 use std::collections::BTreeSet;
 
-/// The `S406` warning of each enforced source a selected model reads whose warehouse table has
-/// columns its declaration lacks.
+/// `S406` warnings for enforced sources a selected model reads that miss warehouse columns.
 pub fn undeclared_source_columns<'py>(
     project: &Bound<'py, PyAny>,
     lookups: (&Bound<'py, PyAny>, &Bound<'py, PyAny>),

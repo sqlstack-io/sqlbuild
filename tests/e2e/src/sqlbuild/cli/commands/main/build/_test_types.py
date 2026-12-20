@@ -2616,12 +2616,20 @@ class TypedDateConstantE2ETestCase:
 
 @dataclass(frozen=True)
 class SourceColumnDriftE2ETestCase:
-    """A warehouse change to a built source table, and how the next plan and build report it."""
+    """A warehouse change to a built source table, and how the next build reports it."""
 
     description: str
     alter_sql: str
     expected_exit_code: int
     expected_error_count: int
     expected_fragments: tuple[str, ...]
-    expected_plan_warnings: tuple[dict[str, str], ...] = ()
-    select: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class UndeclaredSourceColumnsE2ETestCase:
+    """Columns added to a built source's warehouse table, and the warnings plan and build give."""
+
+    description: str
+    alter_sql: str
+    select: tuple[str, ...]
+    expected_plan_warnings: tuple[dict[str, str], ...]

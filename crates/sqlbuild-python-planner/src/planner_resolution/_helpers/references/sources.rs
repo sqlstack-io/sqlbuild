@@ -148,8 +148,7 @@ fn contract_violation(
     column_violation(entry, columns, dialect, &label)
 }
 
-/// Each enforced source whose live warehouse columns include columns it does not declare, with
-/// its `S406` warning.
+/// Each enforced source with warehouse columns it does not declare, and its `S406` warning.
 pub(crate) fn enforced_undeclared_columns(
     (source_map, warehouse_columns): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     dialect: &Bound<'_, Dialect>,
