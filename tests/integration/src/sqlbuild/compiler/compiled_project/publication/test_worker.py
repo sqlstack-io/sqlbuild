@@ -1700,11 +1700,9 @@ SINK_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n'
         '[connections.local]\ndatabase = "warehouse.duckdb"\n'
-        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
-        'user = "loader"\n'
+        '[connections.delivered]\nkind = "filesystem"\nroot = "${ENV:SQB_TEST_SINK_ROOT}"\n'
         '[targets.development]\nschema = "main"\n'
-        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
-        'loader_schema = "default"\n'
+        '[targets.development.sinks.serving]\nconnection = "delivered"\n'
     ),
     "sql/models/orders.sql": (
         "MODEL (description 'Orders.', materialized table,\n"
@@ -1727,7 +1725,7 @@ SINK_PROJECT_FILES: dict[str, str] = {
                 [(23,)],
                 files=SINK_PROJECT_FILES,
             ),
-            [("model:orders", "success"), ("sink:orders.serving", "skipped")],
+            [("model:orders", "success"), ("sink:orders.serving", "success")],
         ),
         PublishedSinkTestCase(
             "a job selecting only a sink runs the sink without building its model",
@@ -1750,7 +1748,7 @@ SINK_PROJECT_FILES: dict[str, str] = {
                     .close()
                 ),
             ),
-            [("sink:orders.serving", "skipped")],
+            [("sink:orders.serving", "success")],
         ),
     ],
     ids=lambda case: case.description,
@@ -1760,6 +1758,7 @@ def test_given_a_model_sink_when_a_location_publishes_then_its_job_runs_on_a_wor
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("SQB_TEST_SINK_ROOT", str(tmp_path / "delivered"))
     with scheduled_worker(tmp_path, monkeypatch, test_case.execution) as worker:
         run: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, job_key="annual_orders_job"
@@ -4003,7 +4002,7 @@ FRESHNESS_SOURCES: str = (
                 "success",
                 [(23,)],
                 files=SINK_PROJECT_FILES,
-                expected_node_counts={"success": 1, "skipped": 1},
+                expected_node_counts={"success": 2},
             ),
             ["build", "--select", "orders", "--exclude", "sink:orders.serving"],
             "success",
@@ -4057,6 +4056,7 @@ FRESHNESS_SOURCES: str = (
 def test_given_a_worker_run_when_its_output_is_captured_then_it_holds_no_json_report(
     test_case: WorkerReportTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("SQB_TEST_SINK_ROOT", str(tmp_path / "delivered"))
     with scheduled_worker(
         tmp_path,
         monkeypatch,

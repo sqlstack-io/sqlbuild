@@ -484,7 +484,7 @@ def test_given_a_delivered_sink_when_building_then_run_history_and_destination_h
             "SELECT node_type, node_name, status FROM prod._sqlbuild_node_results "
             "WHERE node_type = 'sink'"
         ).fetchall()
-    rows: list[tuple[int]] = duckdb.sql(
+    rows: list[tuple[int]] = duckdb.execute(
         f"SELECT order_id FROM read_parquet('{tmp_path}/delivered/orders/orders/*.parquet')"
     ).fetchall()
 
