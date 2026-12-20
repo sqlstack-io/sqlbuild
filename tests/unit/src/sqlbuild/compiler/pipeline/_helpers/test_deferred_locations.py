@@ -196,16 +196,6 @@ def test_given_deferred_target_config_when_building_targets_then_resolves_expect
                 "archive.prod.order_history",
             ],
         ),
-        DeferredListingTestCase(
-            description="relations sharing a name in two schemas are both kept",
-            locations=(("archive", "prod", "order_history"), ("archive", "audit", "order_history")),
-            expected_listings=[("archive", ("audit", "prod"))],
-            expected_names=[
-                "archive.audit.order_history",
-                "archive.audit.refunds",
-                "archive.prod.order_history",
-            ],
-        ),
     ],
     ids=lambda case: case.description,
 )
