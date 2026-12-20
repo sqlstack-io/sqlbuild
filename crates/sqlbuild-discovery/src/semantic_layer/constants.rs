@@ -56,6 +56,8 @@ pub const SQL_WORDS: [&str; 41] = [
 ];
 /// The operator after which an expression names a type, not a metric.
 pub const CAST_OPERATOR: &str = "::";
+/// The function whose first argument is a date field, not a metric.
+pub const EXTRACT_WORD: &str = "extract";
 /// The word after which an expression names a type, not a metric.
 pub const CAST_WORD: &str = "as";
 /// The fewest parts a dimension path has when a grain ends it: an entity, a dimension and the grain.

@@ -14,7 +14,13 @@ use sqlbuild_discovery::semantic_layer::main::check_semantic_layer::check_semant
 use sqlbuild_discovery::semantic_layer::main::layer_models::layer_models;
 use sqlbuild_discovery::semantic_layer::main::time_spine_setting::time_spine_setting;
 use sqlbuild_discovery::semantic_layer::models::{LayerModel, ModelSource, TimeSpineSetting};
+use sqlbuild_python_base::native_host::main::write_console::write_console;
 use std::path::PathBuf;
+
+/// The note `sqb compile` prints when a schema-bound model stops the semantic reference checks.
+const SCHEMA_BOUND_NOTE_PREFIX: &str = "note: semantic references aren't checked: model ";
+const SCHEMA_BOUND_NOTE_SUFFIX: &str =
+    " binds a model_schema whose columns its keys name, which compile checks later";
 
 /// Every metric and semantic view below `semantic/`, unless `extra_paths` lists it, or the first problem with them.
 pub(crate) fn semantic_declarations(
@@ -72,8 +78,16 @@ pub(crate) fn reject_unknown_semantic_references(
     facts: &ProjectFacts,
 ) -> PyResult<()> {
     let sources: Vec<ModelSource> = model_sources(model_files);
-    let Some(models) = layer_models(&sources) else {
-        return Ok(());
+    let models: Vec<LayerModel> = match layer_models(&sources) {
+        Ok(models) => models,
+        Err(unread) if unread.schema_bound => {
+            let note: String = format!(
+                "{SCHEMA_BOUND_NOTE_PREFIX}'{}'{SCHEMA_BOUND_NOTE_SUFFIX}\n",
+                unread.name
+            );
+            return write_console(project_dir.py(), "stderr", &note);
+        }
+        Err(_) => return Ok(()),
     };
     let root: PathBuf = project_dir.extract()?;
     let text: String = match std::fs::read_to_string(root.join(PROJECT_CONFIG_FILENAME)) {

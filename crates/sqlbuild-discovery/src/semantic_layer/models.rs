@@ -40,3 +40,11 @@ pub struct ModelSource {
     /// The header's native authored values.
     pub values: Arc<[(String, AuthoredValue)]>,
 }
+
+/// A model whose semantic block discovery cannot read, so the cross-file checks are skipped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadModel {
+    pub name: String,
+    /// Whether it binds a SCHEMA, whose columns its keys may name and discovery does not read.
+    pub schema_bound: bool,
+}
