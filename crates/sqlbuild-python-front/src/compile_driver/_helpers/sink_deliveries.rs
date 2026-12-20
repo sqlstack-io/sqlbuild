@@ -43,14 +43,16 @@ pub(crate) fn target_sink_keys(
     config: &ProjectConfiguration<'_, '_>,
     target: &str,
 ) -> PyResult<BTreeMap<String, toml::Table>> {
-    Ok(configured_target_sinks(config)?
-        .remove(target)
-        .map(|sinks| sinks.sinks)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(_, sink)| sink.enabled)
-        .map(|(name, TargetSink { settings, .. })| (name, settings))
-        .collect())
+    Ok(
+        configured_target_sinks((config.project_config, config.local_config))?
+            .remove(target)
+            .map(|sinks| sinks.sinks)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(_, sink)| sink.enabled)
+            .map(|(name, TargetSink { settings, .. })| (name, settings))
+            .collect(),
+    )
 }
 
 /// Each sink `model`, a model file, lists that is in `planned`, as SQLLoad checks it, with its node name.
