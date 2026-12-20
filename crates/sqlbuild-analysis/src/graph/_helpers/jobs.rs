@@ -117,7 +117,7 @@ fn job_sinks(
     graph: &ProjectGraph,
     catalog: &BTreeMap<String, JobSelection>,
 ) -> BTreeMap<String, Result<Keys, SelectorError>> {
-    let mut sinks: BTreeMap<String, Result<Keys, SelectorError>> = BTreeMap::new();
+    let mut sinks: BTreeMap<String, Keys> = BTreeMap::new();
     for (name, selection) in catalog {
         let named: Keys = match selection {
             JobSelection::Job {
@@ -138,20 +138,23 @@ fn job_sinks(
                 .collect(),
             JobSelection::JobGroup { .. } | JobSelection::Unselectable { .. } => continue,
         };
-        sinks.insert(name.clone(), Ok(named));
+        sinks.insert(name.clone(), named);
     }
     for (name, selection) in catalog {
         if let JobSelection::JobGroup { members } = selection {
             let named: Keys = members
                 .iter()
-                .filter_map(|member| sinks.get(member)?.as_ref().ok())
+                .filter_map(|member| sinks.get(member))
                 .flatten()
                 .cloned()
                 .collect();
-            sinks.insert(name.clone(), Ok(named));
+            sinks.insert(name.clone(), named);
         }
     }
     sinks
+        .into_iter()
+        .map(|(name, named)| (name, Ok(named)))
+        .collect()
 }
 
 /// The functions `select` names, less those `exclude` reaches, without `+` or a path walking the graph to them; a function a selection only needs, or reaches upstream, is not among them.
