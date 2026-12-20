@@ -33,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     DatabaseFileSpellingTestCase,
     PlainHttpWarningTestCase,
+    SemanticPublicationTestCase,
     SnapshotPublicationTestCase,
     SqlTestListingTestCase,
 )
@@ -295,6 +296,7 @@ def test_given_a_code_location_when_publishing_from_cli_then_compilation_isolate
         initial: dict[str, Any] = current_snapshot(api, test_case.target)
         assert frozenset(initial["nodes"]) == test_case.expected_nodes
         assert initial["documents"]["jobs"]["daily_orders_job"]["selection"] == ["model:orders"]
+        assert "semantic" not in initial["documents"]
         assert not (project_dir / ".sqlbuild/control.sqlite3").exists()
         assert not (project_dir / "warehouse.duckdb").exists()
         with sqlite3.connect(tmp_path / "control/.sqlbuild/control.sqlite3") as connection:
@@ -526,3 +528,56 @@ def test_given_a_published_project_when_listing_its_nodes_then_every_sql_test_li
         min(map(len, read)) > 0,
         set[str]().union(*read) - dependencies.keys(),
     ) == test_case.expected_unlisted_reads_and_unknown
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SemanticPublicationTestCase(
+            description="model headers, semantic files and the time spine",
+            fixture="benchmarks/duckshop/edge_cases/semantic_layer",
+            target="dev",
+            expected_document_file="target/semantic.json",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_project_with_semantics_when_a_location_publishes_then_its_snapshot_holds_the_compiled_semantic_layer(
+    test_case: SemanticPublicationTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    _ = shutil.copytree(Path(__file__).resolve().parents[7] / test_case.fixture, project_dir)
+    (project_dir / "storage").mkdir(exist_ok=True)
+    assert run_cli(["--no-color", "--project-dir", str(project_dir), "compile", "--manifest"]) == 0
+    _ = capsys.readouterr()
+    compiled: dict[str, Any] = json.loads(
+        (project_dir / test_case.expected_document_file).read_text(encoding="utf-8")
+    )
+    monkeypatch.setenv("SQLBUILD_CONTROL_DATABASE_URL", "unsupported://must-not-open")
+    with snapshot_api(tmp_path / "control") as api:
+        monkeypatch.setenv("SQLBUILD_LOCATION_TOKEN", api.bearer)
+        published: int = run_cli(
+            [
+                "--no-color",
+                "--project-dir",
+                str(project_dir),
+                "location",
+                "publish",
+                "--server",
+                api.url,
+                "--location-id",
+                api.location_id,
+                "--target",
+                test_case.target,
+                "--image-id",
+                "sha256:synthetic-semantic-image",
+                "--generation",
+                "1",
+            ]
+        )
+        assert published == 0, f"{test_case.description}: {capsys.readouterr().err}"
+        documents: dict[str, Any] = current_snapshot(api, test_case.target)["documents"]
+    assert documents["semantic"] == compiled, test_case.description
