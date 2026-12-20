@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
+from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 from sqlbuild._native import SqlTestPlanEntry, sql_test_resource_id
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
-from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
 
 
 def report_unplaced_sql_tests(

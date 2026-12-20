@@ -106,7 +106,7 @@ pub(crate) fn current_code_identity(py: Python<'_>) -> PyResult<String> {
         .extract()
 }
 
-/// Installed distribution versions, the interpreter, and an editable install's source files.
+/// Installed distribution versions, the interpreter, and an editable install's source files: every package beside `sqlbuild`, so `dagnet` edits count too.
 fn installed_identity(py: Python<'_>) -> PyResult<String> {
     let search_paths: Vec<PathBuf> = py
         .import("sys")?
@@ -138,6 +138,7 @@ fn installed_identity(py: Python<'_>) -> PyResult<String> {
         Some(
             package_file
                 .parent()
+                .and_then(Path::parent)
                 .unwrap_or(&package_file)
                 .canonicalize()
                 .map_err(|error| PyOSError::new_err(error.to_string()))?,

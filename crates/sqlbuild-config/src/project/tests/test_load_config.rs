@@ -11,7 +11,8 @@ use crate::project::tests::helpers::{failure_at, first_failure, project_director
 use crate::project::tests::test_types::{
     ChangesConfigTestCase, ControlConfigTestCase, DynamicConfigErrorTestCase,
     DynamicConfigTestCase, EnvFileConfigErrorTestCase, GitBaseRefTestCase, PoolsErrorTestCase,
-    PoolsTestCase, ProjectFailureTestCase, ReviewConfigErrorTestCase, ReviewConfigTestCase,
+    PoolsTestCase, ProjectAcceptedTestCase, ProjectFailureTestCase, ReviewConfigErrorTestCase,
+    ReviewConfigTestCase,
 };
 
 const PROJECT: &str = "name = 'orders'\nadapter = 'duckdb'\n";
@@ -782,6 +783,82 @@ fn given_invalid_changes_section_when_loading_then_project_loading_rejects_it() 
                 test_case.description
             );
         }
+    }
+}
+
+#[test]
+fn given_valid_semantic_section_when_loading_then_project_loading_accepts_it() {
+    let test_cases = [
+        ProjectAcceptedTestCase {
+            description: "a daily spine, with spaces around the model name",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[semantic]\n\
+                      time_spine = { model = ' dim_dates ', column = 'date_day', granularity = 'day' }\n",
+            expected_failure: None,
+        },
+        ProjectAcceptedTestCase {
+            description: "a semantic section without a spine",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[semantic]\n",
+            expected_failure: None,
+        },
+    ];
+    for test_case in test_cases {
+        let (_directory, paths) = project_directory(test_case.project, "");
+
+        let failure: Option<String> = first_failure(&paths).map(|failure| format!("{failure:?}"));
+
+        assert_eq!(
+            failure.as_deref(),
+            test_case.expected_failure,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_invalid_semantic_section_when_loading_then_project_loading_rejects_it() {
+    let test_cases = [
+        ReviewConfigErrorTestCase {
+            description: "a granularity semantic layers do not know",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[semantic.time_spine]\n\
+                      model = 'dim_dates'\ncolumn = 'date_day'\ngranularity = 'fortnight'\n",
+            expected_fragment: "semantic.time_spine.granularity must be one of: second, minute, \
+                                hour, day, week, month, quarter, year",
+        },
+        ReviewConfigErrorTestCase {
+            description: "a spine without its column",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[semantic.time_spine]\n\
+                      model = 'dim_dates'\ngranularity = 'day'\n",
+            expected_fragment: "semantic.time_spine.column must be a non-empty string",
+        },
+        ReviewConfigErrorTestCase {
+            description: "a blank model name",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[semantic.time_spine]\n\
+                      model = ' '\ncolumn = 'date_day'\ngranularity = 'day'\n",
+            expected_fragment: "semantic.time_spine.model must be a non-empty string",
+        },
+        ReviewConfigErrorTestCase {
+            description: "the standalone tool's relation key",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[semantic.time_spine]\n\
+                      relation = 'main.dates'\ncolumn = 'date_day'\ngranularity = 'day'\n",
+            expected_fragment: "semantic.time_spine contains unknown key(s): relation",
+        },
+        ReviewConfigErrorTestCase {
+            description: "an unknown semantic setting",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[semantic]\nspine = 'dim_dates'\n",
+            expected_fragment: "semantic contains unknown key(s): spine",
+        },
+    ];
+    for test_case in test_cases {
+        let (_directory, paths) = project_directory(test_case.project, "");
+
+        let failure: String = format!("{:?}", first_failure(&paths).expect(test_case.description));
+
+        assert!(
+            failure.contains(test_case.expected_fragment),
+            "{}: {failure}",
+            test_case.description
+        );
     }
 }
 

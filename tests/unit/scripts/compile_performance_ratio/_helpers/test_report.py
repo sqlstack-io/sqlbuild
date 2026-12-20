@@ -46,7 +46,6 @@ def test_given_mode_comparisons_when_rendering_summary_then_reports_each_mode(
 ) -> None:
     markdown: str = comparison_markdown(
         comparisons=test_case.comparisons,
-        runs=3,
         max_ratio=1.10,
         per_side_projects=True,
         failures=test_case.failures,

@@ -19,8 +19,7 @@ use sqlbuild_python_base::records::types::{ErrorId, RecordId};
 use sqlbuild_python_front::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use sqlbuild_python_front::compile_driver::main::sink_connection_kinds::sink_connection_kinds;
 use sqlbuild_python_front::compile_driver::models::{ProjectConfiguration, TargetSinks};
-use sqlbuild_python_front::declared_targets::main::off_target::off_target;
-use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
+use sqlbuild_python_front::declared_targets::main::sink_off_reason::sink_off_reason;
 use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
 
@@ -48,7 +47,8 @@ pub(crate) fn sink_entries<'py>(
         project_config: &project_config,
         local_config: &local_config,
     };
-    let targets: BTreeMap<String, TargetSinks> = configured_target_sinks(&config)?;
+    let targets: BTreeMap<String, TargetSinks> =
+        configured_target_sinks((&project_config, &local_config))?;
     let kinds: BTreeMap<String, String> = match target
         .as_deref()
         .and_then(|target| Some((target, targets.get(target)?)))
@@ -64,14 +64,10 @@ pub(crate) fn sink_entries<'py>(
             let Some(explicit) = selected.get(&name).copied() else {
                 continue;
             };
-            let (action, reason) = sink_action(
-                &entry,
-                (
-                    target.as_deref(),
-                    sink_enabled(&targets, target.as_deref(), &entry.sink),
-                ),
-                (&model, built.get(&model).cloned()),
-            );
+            let (action, reason) = match sink_off_reason(&entry, &targets, target.as_deref()) {
+                Some((action, reason)) => (action, Some(reason)),
+                None => sink_action(&entry, (&model, built.get(&model).cloned())),
+            };
             if action == RELOAD_ACTION
                 && kinds.get(&entry.sink).map(String::as_str) == Some(POSTGRES_KIND)
             {
@@ -102,30 +98,11 @@ pub(crate) fn sink_entries<'py>(
     Ok(entries)
 }
 
-/// Whether `target` leaves `sink` on: a sink its `[targets.<target>.sinks.<sink>]` table doesn't switch off is on.
-fn sink_enabled(targets: &BTreeMap<String, TargetSinks>, target: Option<&str>, sink: &str) -> bool {
-    target
-        .and_then(|target| targets.get(target)?.sinks.get(sink))
-        .is_none_or(|sink| sink.enabled)
-}
-
-/// What `entry` will do: nothing when its `targets` leave out `target`, the target switches it off or the plan skips its `model`, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't select its model.
+/// What `entry`, on for the target, will do: nothing when the plan skips its `model`, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't select its model.
 fn sink_action(
     entry: &ModelSinkEntry,
-    (target, enabled): (Option<&str>, bool),
     (model, run): (&str, Option<Result<bool, String>>),
 ) -> (&'static str, Option<String>) {
-    if let Some(listed) = entry.targets.as_deref()
-        && off_target(listed, target)
-    {
-        return ("not_on_target", Some(off_target_reason(listed)));
-    }
-    if !enabled {
-        return (
-            "disabled",
-            Some(format!("disabled on {}", target.unwrap_or_default())),
-        );
-    }
     let action: &'static str = match run {
         None => "existing_table",
         Some(Err(reason)) => {

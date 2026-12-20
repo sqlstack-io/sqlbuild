@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild._native import (
     CloneSourcePlanEntry,
     FunctionPlanEntry,
@@ -20,7 +21,6 @@ from sqlbuild.executor.clone.models import (
     CloneItemResult,
 )
 from sqlbuild.executor.clone.types import CloneStatus
-from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def prepare_clone_destination(

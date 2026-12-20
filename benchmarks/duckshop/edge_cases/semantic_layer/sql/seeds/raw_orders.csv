@@ -1,0 +1,4 @@
+order_id,customer_id,ordered_at,status,net_amount
+10,1,2026-01-05 10:00:00,paid,42.50
+11,2,2026-01-10 11:00:00,refunded,19.99
+12,1,2026-02-12 12:00:00,paid,7.25

@@ -6,6 +6,9 @@ from collections.abc import Callable
 from io import StringIO
 from threading import Event, Lock, Thread, current_thread
 
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from dagnet.runtime.observability.classes.statement_monitor import StatementMonitor
+from dagnet.runtime.observability.models import LifecycleEvent
 from sqlbuild._native import NativeProgressProjector
 from sqlbuild.observability import (
     EventDispatcher,
@@ -16,9 +19,6 @@ from sqlbuild.observability import (
     invocation_scope,
     run_scope,
 )
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.classes.statement_monitor import StatementMonitor
-from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.unit.src.sqlbuild.cli.progress.classes._test_types import (
     StatementProgressCase,
     StepProgressCase,

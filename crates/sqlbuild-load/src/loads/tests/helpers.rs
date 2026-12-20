@@ -17,6 +17,7 @@ pub(super) fn project_check() -> LoadCheck {
              [landing]\nkind = \"filesystem\"\nroot = \"/landing\"\n",
         )
         .expect("connections"),
+        templated: Vec::new(),
         warehouse_connections: vec![("warehouse".to_owned(), false)],
         warehouse: Warehouse::DuckDb,
         motherduck: false,

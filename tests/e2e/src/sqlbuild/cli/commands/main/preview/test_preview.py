@@ -98,6 +98,12 @@ def test_given_targets_built_differently_when_previewing_then_upstreams_are_read
             command=("preview", "order_names", "--limit", "0"),
             expected_stderr_fragments=("C332", "at least 1"),
         ),
+        PreviewTextErrorTestCase(
+            description="a missing model is a usage error naming the argument",
+            command=("preview",),
+            expected_stderr_fragments=("C900", "the following arguments are required: model"),
+            expected_returncode=2,
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -111,7 +117,7 @@ def test_given_a_preview_that_cant_show_rows_when_run_as_text_then_the_error_say
         command=test_case.command, project_dir=project_dir
     )
 
-    assert result.returncode == 1
+    assert result.returncode == test_case.expected_returncode, result.stderr
     assert all(fragment in result.stderr for fragment in test_case.expected_stderr_fragments), (
         result.stderr
     )

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.389.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.1...v0.389.0) (2026-12-20)
+
+
+### Features
+
+* read MODEL semantic blocks and inherit entities from declared keys ([#2606](https://github.com/sqlstack-io/sqlbuild/issues/2606)) ([5a96f09](https://github.com/sqlstack-io/sqlbuild/commit/5a96f09cedbbfd3e80aaeabfec8953d547615c45))
+* run loads on SQLLoad 0.109.0 ([#2603](https://github.com/sqlstack-io/sqlbuild/issues/2603)) ([5d7689b](https://github.com/sqlstack-io/sqlbuild/commit/5d7689b249540094988481f21ca930fc504859f0))
+
+
+### Bug Fixes
+
+* name a source's missing declared columns when the warehouse drops them ([#2601](https://github.com/sqlstack-io/sqlbuild/issues/2601)) ([7edbfbb](https://github.com/sqlstack-io/sqlbuild/commit/7edbfbb1e11b36ac03e35cea9bf834706cb735fb))
+
+## [0.388.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.0...v0.388.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* alternate the compile ratio guard's run order and refuse sqb preview without a model ([#2592](https://github.com/sqlstack-io/sqlbuild/issues/2592)) ([b6b233e](https://github.com/sqlstack-io/sqlbuild/commit/b6b233e08c0756a3c54fd83bc026461f241bde7d))
+* check templated source connection settings where compile can read them ([#2600](https://github.com/sqlstack-io/sqlbuild/issues/2600)) ([b4a5f07](https://github.com/sqlstack-io/sqlbuild/commit/b4a5f07cf5f7b265027c2be7f9185e1888502c83))
+* recover stalled control work and preserve group outcomes across interruptions ([#2581](https://github.com/sqlstack-io/sqlbuild/issues/2581)) ([1573cf5](https://github.com/sqlstack-io/sqlbuild/commit/1573cf5863147ffdd282fed6dc13d98af84be412))
+* **ui:** keep a search hit in view when an earlier output page answers late ([#2593](https://github.com/sqlstack-io/sqlbuild/issues/2593)) ([ad3b1ee](https://github.com/sqlstack-io/sqlbuild/commit/ad3b1ee0a81724c16af4ebf7078b62269f427c04))
+
 ## [0.388.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.1...v0.388.0) (2026-12-19)
 
 

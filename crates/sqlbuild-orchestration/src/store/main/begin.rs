@@ -53,6 +53,10 @@ pub(crate) async fn begin(
     }
     let (connection, notifications) = opened?;
     let taken: Instant = Instant::now();
+    #[cfg(test)]
+    if writes {
+        crate::store::_helpers::statement_count::note_lock_taken();
+    }
     let transaction = ControlTransaction {
         connection: Some(connection),
         store: store.clone(),

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import queue
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from itertools import chain
 from typing import Any
@@ -22,12 +21,7 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
-from sqlbuild.executor.build.models import (
-    BuildCallbacks,
-    BuildIndexes,
-    BuildRuntimeParams,
-    NodeCompletion,
-)
+from sqlbuild.executor.build.models import BuildCallbacks, BuildIndexes, BuildRuntimeParams
 from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
@@ -200,9 +194,12 @@ def table_sources(
 
 
 def table_reporter(
-    *, load: str, source_map: Mapping[str, SourceEntry], completions: queue.Queue[NodeCompletion]
+    *,
+    load: str,
+    source_map: Mapping[str, SourceEntry],
+    report: Callable[[CompiledObjectKey], None],
 ) -> TableHeard:
-    """Queue the sources of each table `load` loads, from SQLLoad's thread; failed ones wait."""
+    """Report the sources of each table `load` loads, from SQLLoad's thread; failed ones wait."""
 
     sources: dict[str, tuple[CompiledObjectKey, ...]] = table_sources(
         load=load, source_map=source_map
@@ -213,21 +210,9 @@ def table_reporter(
         if error is not None:
             return
         for source in chain.from_iterable(sources.get(name, ()) for name in required):
-            completions.put(NodeCompletion(key=source, loaded_table=True))
+            report(source)
 
     return finished
-
-
-def finished_tables(completions: queue.Queue[NodeCompletion]) -> Iterator[CompiledObjectKey]:
-    """Each source whose table a load loaded in a serial build."""
-
-    while True:
-        try:
-            completion: NodeCompletion = completions.get_nowait()
-        except queue.Empty:
-            return
-        if completion.loaded_table:
-            yield completion.key
 
 
 def record_build_load_result(

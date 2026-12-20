@@ -66,7 +66,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     SetOperationModel,
     StaleStoreArrangement,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
+    prepare_inline_project,
+    run_sqb,
+)
 from tests.integration.src.sqlbuild.compiler.compile.helpers import (
     MACRO_BRIDGE_PROJECT_FILES,
     MACRO_CALL_LOG_ENV_VAR,
@@ -5758,3 +5762,15 @@ def snowflake_sink(sink: str, database: str, loader_schema: str) -> str:
         f'\n[targets.prod.sinks.{sink}]\nconnection = "snow_prod"\ndatabase = "{database}"\n'
         f'loader_schema = "{loader_schema}"\n'
     )
+
+
+def semantic_layer_project(tmp_path: Path, model_file: str, replacement: tuple[str, str]) -> Path:
+    """The semantic-layer fixture under `tmp_path`, with `replacement` applied to `model_file`."""
+
+    project_dir: Path = tmp_path / "semantic_layer"
+    shutil.copytree(REPO_ROOT / "benchmarks/duckshop/edge_cases/semantic_layer", project_dir)
+    (project_dir / "storage").mkdir(exist_ok=True)
+    model: Path = project_dir / model_file
+    old, new = replacement
+    model.write_text(model.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    return project_dir

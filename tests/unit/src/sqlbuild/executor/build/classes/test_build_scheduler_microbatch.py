@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
-from queue import Queue
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.run.models import (
     BatchWindow,
     MicrobatchLifecycleState,
@@ -20,6 +19,11 @@ from sqlbuild.executor.run.models import (
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
     MicrobatchBoundedFutureTestCase,
+)
+from tests.unit.src.sqlbuild.executor.build.classes.helpers import (
+    bare_engine,
+    model_key,
+    run_subwork,
 )
 
 
@@ -71,19 +75,16 @@ class _TrackingThreadPoolExecutor(ThreadPoolExecutor):
 def test_given_large_microbatch_phase_when_workers_are_blocked_then_future_submission_stays_bounded(
     test_case: MicrobatchBoundedFutureTestCase,
 ) -> None:
-    scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._max_concurrency = test_case.global_concurrency
-    scheduler._microbatch_coordinator_lock = threading.Lock()
-    scheduler._job_lock = threading.Lock()
-    scheduler._job_limits = {}
-    scheduler._job_running = {}
-    scheduler._microbatch_coordinators = {"orders"}
-    scheduler._microbatch_coordinator_demand = 1
-    scheduler._microbatch_subworkers = 0
-    scheduler._connection_pool = Queue()
-    scheduler._session_warehouses = None
+    engine: Any = bare_engine(
+        host=SimpleNamespace(),
+        job_limits={},
+        node_jobs={},
+        max_concurrency=test_case.global_concurrency,
+    )
+    engine.coordinators = {model_key("orders")}
+    engine.coordinator_demand = 1
     for index in range(test_case.expected_max_subworker_futures):
-        scheduler._connection_pool.put(f"worker-{index}")
+        engine.slots.put(f"worker-{index}")
 
     release_workers: threading.Event = threading.Event()
     state: MicrobatchLifecycleState = MicrobatchLifecycleState(
@@ -115,11 +116,9 @@ def test_given_large_microbatch_phase_when_workers_are_blocked_then_future_submi
         def run_phase() -> None:
             try:
                 results.append(
-                    BuildScheduler._run_microbatch_subwork(
-                        scheduler,
-                        jobs=(),
+                    run_subwork(
+                        engine,
                         pool=pool,
-                        coordinator_connection="coordinator",
                         batches=batches,
                         concurrency=test_case.model_concurrency,
                         execute=execute,
@@ -144,8 +143,8 @@ def test_given_large_microbatch_phase_when_workers_are_blocked_then_future_submi
     assert len(results) == 1
     assert len(results[0]) == test_case.batch_count
     assert pool.max_outstanding <= test_case.expected_max_subworker_futures
-    assert scheduler._microbatch_subworkers == 0
-    assert scheduler._connection_pool.qsize() == test_case.expected_max_subworker_futures
+    assert engine.subworkers == 0
+    assert engine.slots.qsize() == test_case.expected_max_subworker_futures
 
 
 @pytest.mark.parametrize(
@@ -164,19 +163,16 @@ def test_given_large_microbatch_phase_when_workers_are_blocked_then_future_submi
 def test_given_coordinator_failure_when_subworkers_are_running_then_pending_batches_are_not_submitted(
     test_case: MicrobatchBoundedFutureTestCase,
 ) -> None:
-    scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._max_concurrency = test_case.global_concurrency
-    scheduler._microbatch_coordinator_lock = threading.Lock()
-    scheduler._job_lock = threading.Lock()
-    scheduler._job_limits = {}
-    scheduler._job_running = {}
-    scheduler._microbatch_coordinators = {"orders"}
-    scheduler._microbatch_coordinator_demand = 1
-    scheduler._microbatch_subworkers = 0
-    scheduler._connection_pool = Queue()
-    scheduler._session_warehouses = None
+    engine: Any = bare_engine(
+        host=SimpleNamespace(),
+        job_limits={},
+        node_jobs={},
+        max_concurrency=test_case.global_concurrency,
+    )
+    engine.coordinators = {model_key("orders")}
+    engine.coordinator_demand = 1
     for index in range(test_case.expected_max_subworker_futures):
-        scheduler._connection_pool.put(f"worker-{index}")
+        engine.slots.put(f"worker-{index}")
 
     release_workers: threading.Event = threading.Event()
     state: MicrobatchLifecycleState = MicrobatchLifecycleState(
@@ -209,11 +205,9 @@ def test_given_coordinator_failure_when_subworkers_are_running_then_pending_batc
         for index in range(test_case.batch_count)
     )
     with _TrackingThreadPoolExecutor(max_workers=test_case.expected_max_subworker_futures) as pool:
-        outcomes: tuple[MicrobatchPhaseOutcome, ...] = BuildScheduler._run_microbatch_subwork(
-            scheduler,
-            jobs=(),
+        outcomes: tuple[MicrobatchPhaseOutcome, ...] = run_subwork(
+            engine,
             pool=pool,
-            coordinator_connection="coordinator",
             batches=batches,
             concurrency=test_case.model_concurrency,
             execute=execute,
@@ -223,8 +217,8 @@ def test_given_coordinator_failure_when_subworkers_are_running_then_pending_batc
     assert pool.max_outstanding <= test_case.expected_max_subworker_futures
     assert len(outcomes) <= test_case.expected_max_subworker_futures + 1
     assert any(outcome.failure is not None for outcome in outcomes)
-    assert scheduler._microbatch_subworkers == 0
-    assert scheduler._connection_pool.qsize() == test_case.expected_max_subworker_futures
+    assert engine.subworkers == 0
+    assert engine.slots.qsize() == test_case.expected_max_subworker_futures
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from sqlbuild.executor.python_nodes.constants import ABANDONABLE_THREAD_PREFIX
+from dagnet.engine.constants import ABANDONABLE_THREAD_PREFIX
 
 
 def abandoned_steps_running() -> bool:
