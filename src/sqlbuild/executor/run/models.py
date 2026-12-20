@@ -424,6 +424,7 @@ class RuntimeCursorSpec:
     microbatch_strategy: str | None = None
     incremental_strategy: str | None = None
     incremental_mode: str | None = None
+    append_cursor_inclusive: bool = True
     start_cursor_override: CursorScalar | None = None
     end_cursor_override: CursorScalar | None = None
     lookback: Duration | None = None
@@ -441,6 +442,7 @@ class RuntimeCursorSpec:
             "microbatch_strategy": None,
             "incremental_strategy": None,
             "incremental_mode": None,
+            "append_cursor_inclusive": True,
             "start_cursor_override": None,
             "end_cursor_override": None,
             "lookback": None,

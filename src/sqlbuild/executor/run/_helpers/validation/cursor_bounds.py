@@ -23,6 +23,8 @@ from sqlbuild._native import (
     DateValue,
     Duration,
     EmptyCursorInputDecision,
+    IncrementalMode,
+    IncrementalStrategy,
     IntegerValue,
     MaximumStartPolicyInputs,
     MicrobatchStrategy,
@@ -116,6 +118,7 @@ def build_runtime_cursor_spec(
         microbatch_strategy=entry.microbatch_strategy,
         incremental_strategy=entry.incremental_strategy,
         incremental_mode=entry.incremental_mode,
+        append_cursor_inclusive=entry.append_cursor_inclusive,
         start_cursor_override=entry.start_cursor_override,
         end_cursor_override=entry.end_cursor_override,
         lookback=entry.lookback,
@@ -288,7 +291,11 @@ def resolve_runtime_cursor_bounds(
         start_value: CursorScalar | None = target_max if target_max is not None else upstream_min
         if start_value is None:
             return None
-        start: CursorScalar = floor_to_grain(value=start_value, grain=effective_grain)
+        start: CursorScalar = (
+            start_value
+            if target_max is not None and _resumes_after_target_max(spec=spec)
+            else floor_to_grain(value=start_value, grain=effective_grain)
+        )
         end: CursorScalar = (
             floor_to_grain(value=upstream_max, grain=effective_grain)
             if watermark_timestamp and discovered_grain is not None
@@ -435,6 +442,16 @@ def _raise_for_empty_inputs(
             input_names=decision.input_names,
             waiting_on_empty_inputs=decision.waiting_on_empty_inputs,
         )
+
+
+def _resumes_after_target_max(*, spec: RuntimeCursorSpec) -> bool:
+    """Whether an exclusive append resumes just after the target's cursor, at full precision."""
+
+    return (
+        spec.incremental_strategy == IncrementalStrategy.APPEND
+        and spec.incremental_mode != IncrementalMode.MICROBATCH
+        and not spec.append_cursor_inclusive
+    )
 
 
 def _waits_for_every_input(*, spec: RuntimeCursorSpec) -> bool:

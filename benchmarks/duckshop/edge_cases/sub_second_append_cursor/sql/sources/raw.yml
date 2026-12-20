@@ -1,0 +1,5 @@
+sources:
+  - name: raw_orders
+    description: Orders stamped to the sub-second.
+    schema: main
+    table: raw_orders

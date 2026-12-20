@@ -555,6 +555,10 @@ fn config_fields<'py>(
     for key in ["cursor_start", "cursor_end"] {
         entry.set_item(key, or_none(py, config_cursor_bound(py, values, key)?))?;
     }
+    entry.set_item(
+        "append_cursor_inclusive",
+        config_flag(py, values, "append_cursor_inclusive")?.unwrap_or(true),
+    )?;
     let microbatch: bool = match config_text_object(py, values, "incremental_mode")? {
         Some(mode) => mode.eq(MICROBATCH_MODE)?,
         None => false,
