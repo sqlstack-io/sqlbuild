@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use sqlload::adapters::session::models::SessionConnection;
+use sqlload::column_types::models::Warehouse;
 
 use crate::literal_settings::main::literal_settings::literal_settings;
 use crate::loads::models::UnopenedWarehouse;
@@ -29,19 +30,23 @@ pub(crate) fn session_source(sink: &ModelSinkDeclaration, sql: &str) -> toml::Ta
     source
 }
 
-/// The model's warehouse as a session that is never opened, which the check attaches since it never runs the source's query.
-pub(crate) fn unopened_session(sink: &ModelSinkDeclaration) -> BTreeMap<String, SessionConnection> {
-    let (warehouse, motherduck) = sink.warehouse;
-    BTreeMap::from([(
-        MODEL_SESSION.to_owned(),
-        SessionConnection {
-            warehouse,
-            motherduck,
-            database: None,
-            caller: Arc::new(UnopenedWarehouse),
-            options: serde_json::Map::new(),
-        },
-    )])
+/// The model's warehouse as a session that is never opened, which the check attaches since it never runs the source's query, and `destination`, the DuckDB or MotherDuck connection the sink writes into (by name, and whether it is MotherDuck's), as one too, writing into its own database.
+pub(crate) fn unopened_sessions(
+    sink: &ModelSinkDeclaration,
+    destination: Option<(String, bool)>,
+) -> BTreeMap<String, SessionConnection> {
+    let unopened = |(warehouse, motherduck): (Warehouse, bool)| SessionConnection {
+        warehouse,
+        motherduck,
+        database: None,
+        caller: Arc::new(UnopenedWarehouse),
+        options: serde_json::Map::new(),
+    };
+    let mut sessions = BTreeMap::from([(MODEL_SESSION.to_owned(), unopened(sink.warehouse))]);
+    if let Some((name, motherduck)) = destination {
+        sessions.insert(name, unopened((Warehouse::DuckDb, motherduck)));
+    }
+    sessions
 }
 
 /// SQLLoad's message about the sink's target and the model's source, naming where SQLBuild declares them instead: the target's sink table, the MODEL header's sinks entry, and the model's warehouse for the session it reads through.

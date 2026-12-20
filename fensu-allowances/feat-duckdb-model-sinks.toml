@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 23
+reason = "Opening a DuckDB sink's connection with the project's own DuckDB: its config resolved as the project's connection is, and handed to the build's sink nodes."

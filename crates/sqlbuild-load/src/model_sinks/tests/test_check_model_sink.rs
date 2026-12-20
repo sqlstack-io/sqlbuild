@@ -7,6 +7,22 @@ use crate::model_sinks::tests::test_types::CheckModelSinkTestCase;
 const SNOWFLAKE: (Warehouse, bool) = (Warehouse::Snowflake, false);
 const CLICKHOUSE: &str = "[clickhouse_prod]\nkind = 'clickhouse'\nhost = 'serving.example.com'\n\
                           user = 'loader'\npassword = '${ENV:CLICKHOUSE_PASSWORD}'\n";
+const DUCKDB: &str = "[archive]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\n\n\
+                      [scratch]\nkind = 'duckdb'\ndatabase = ':memory:'\n\n\
+                      [md_serving]\nkind = 'motherduck'\ndatabase = 'md:serving'\n\n\
+                      [md_account]\nkind = 'motherduck'\n\n\
+                      [md_staged]\nkind = 'motherduck'\ndatabase = 'serving'\n\
+                      load_method = { type = 'external_stage', url = 's3://bucket/stage/' }\n\n\
+                      [md_long]\nkind = 'motherduck'\ndatabase = 'motherduck:serving'\n\n\
+                      [md_upper]\nkind = 'motherduck'\ndatabase = 'MD:serving?attach_mode=single'\n\n\
+                      [md_token]\nkind = 'motherduck'\n\
+                      database = 'MD:serving?motherduck_token=s3cr3t&attach_mode=single'\n\n\
+                      [md_bare]\nkind = 'motherduck'\ndatabase = 'serving'\n\n\
+                      [duck_md]\nkind = 'duckdb'\ndatabase = 'md:serving'\n\n\
+                      [duck_md_long]\nkind = 'duckdb'\ndatabase = 'MotherDuck:serving'\n";
+const READ_ONLY: &str =
+    "[read_only]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\nread_only = true\n";
+const NAMELESS: &str = "[nameless]\nkind = 'duckdb'\n";
 
 #[test]
 fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
@@ -114,6 +130,164 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             warehouse: (Warehouse::Postgres, false),
             expected_success: false,
             expected_fragment: "the model's warehouse: a postgres session can't be read as a source yet",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink into a DuckDB file passes, written through a session",
+            connections: DUCKDB,
+            target: "connection = 'archive'\nloader_schema = 'default'\n",
+            settings: "write_strategy = 'replace'\n",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: true,
+            expected_fragment: "",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB file sink merging on a key passes from a Snowflake model",
+            connections: DUCKDB,
+            target: "connection = 'archive'\nloader_schema = 'default'\n",
+            settings: "write_strategy = 'merge'\nunique_key = ['customer_id']\n",
+            warehouse: SNOWFLAKE,
+            expected_success: true,
+            expected_fragment: "",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink into a MotherDuck database is refused until it is supported",
+            connections: DUCKDB,
+            target: "connection = 'md_serving'\nloader_schema = 'default'\n",
+            settings: "write_strategy = 'append'\n",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] loads into connection 'md_serving', but \
+                 sinks into MotherDuck connections aren't supported yet",
+        },
+        CheckModelSinkTestCase {
+            description: "a bare MotherDuck database name gets the same refusal, not a prefix one",
+            connections: DUCKDB,
+            target: "connection = 'md_bare'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "sinks into MotherDuck connections aren't supported yet",
+        },
+        CheckModelSinkTestCase {
+            description: "a MotherDuck database written motherduck: is refused, naming md:",
+            connections: DUCKDB,
+            target: "connection = 'md_long'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[connections.md_long] database \"motherduck:serving\" has a prefix \
+                 SQLBuild's MotherDuck connection doesn't open: write it as \"md:serving\"",
+        },
+        CheckModelSinkTestCase {
+            description: "a MotherDuck database written MD: is refused, naming md: with its options",
+            connections: DUCKDB,
+            target: "connection = 'md_upper'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "write it as \"md:serving?attach_mode=single\"",
+        },
+        CheckModelSinkTestCase {
+            description: "a refused MotherDuck prefix hides the token its options carry",
+            connections: DUCKDB,
+            target: "connection = 'md_token'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "database \"MD:serving?motherduck_token=***&attach_mode=single\" \
+                 has a prefix SQLBuild's MotherDuck connection doesn't open: write it as \
+                 \"md:serving?motherduck_token=***&attach_mode=single\"",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB sink connection key SQLLoad doesn't know gets SQLLoad's message",
+            connections: READ_ONLY,
+            target: "connection = 'read_only'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[connections.read_only] unknown field `read_only`",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB sink connection without a database gets SQLLoad's message",
+            connections: NAMELESS,
+            target: "connection = 'nameless'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[connections.nameless] missing field `database`",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB sink naming a database fails: it writes the connection's own",
+            connections: DUCKDB,
+            target: "connection = 'archive'\nloader_schema = 'default'\ndatabase = 'other'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] sets database, but the connection picks \
+                 the file a sink writes: drop database here and set database in \
+                 [connections.archive]",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink into an in-memory DuckDB database fails",
+            connections: DUCKDB,
+            target: "connection = 'scratch'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] loads into connection 'scratch', an \
+                 in-memory DuckDB database, so its table would vanish when the build ends: point \
+                 database in [connections.scratch] at a file, such as \"scratch.duckdb\"",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB connection whose database is md: is refused as MotherDuck, not \
+                          written to a local file of that name",
+            connections: DUCKDB,
+            target: "connection = 'duck_md'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] loads into connection 'duck_md', but \
+                 sinks into MotherDuck connections aren't supported yet",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB connection whose database is MotherDuck: in another case is \
+                          refused the same way",
+            connections: DUCKDB,
+            target: "connection = 'duck_md_long'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] loads into connection 'duck_md_long', \
+                 but sinks into MotherDuck connections aren't supported yet",
+        },
+        CheckModelSinkTestCase {
+            description: "a MotherDuck sink whose connection names no database fails",
+            connections: DUCKDB,
+            target: "connection = 'md_account'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] loads into MotherDuck, which attaches every \
+                 database in the account: name the database in [connections.md_account]",
+        },
+        CheckModelSinkTestCase {
+            description: "a MotherDuck sink staging its rows externally fails",
+            connections: DUCKDB,
+            target: "connection = 'md_staged'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "loads into connection 'md_staged' with load_method external_stage, which \
+                 a sink can't take",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB sink's table key SQLLoad doesn't take gets SQLLoad's message",
+            connections: DUCKDB,
+            target: "connection = 'archive'\nloader_schema = 'default'\n",
+            settings: "write_strategy = 'merge'\n",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "unique_key",
         },
     ];
 

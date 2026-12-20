@@ -7,8 +7,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
-use sqlbuild_load::model_sinks::constants::MODEL_SESSION;
+use sqlbuild_load::model_sinks::constants::{DESTINATION_KEYS, MODEL_SESSION};
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
+use sqlbuild_load::model_sinks::main::duckdb_destination::duckdb_destination;
 use sqlbuild_load::model_sinks::main::sink_project::sink_project;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
@@ -21,7 +22,7 @@ use crate::compile_driver::_helpers::model_sinks::{
     reads_destination_cursor, sink_declaration,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
-use crate::compile_driver::models::{ProjectConfiguration, TargetSink};
+use crate::compile_driver::models::{ProjectConfiguration, SinkDelivery, TargetSink};
 use crate::discovery::models::{ModelFileTexts, NativeModelFile};
 
 /// Visit each sink `plan` delivers on `target` that the target configures, with the project's configuration, its effective vars, what `prepare` gives, and the sink's declaration, keys and node name; `prepare` runs once, only when a sink delivers.
@@ -127,13 +128,13 @@ fn planned_declarations(
         .collect())
 }
 
-/// `sink` on `target` with its target `keys`, reading `relation`: its SQLLoad project, through its connection with the templates expanded, the session it reads through, and the table or folder SQLLoad resolves it to.
+/// `sink` on `target` with its target `keys`, reading `relation`: its SQLLoad project, through its connection with the templates expanded, the session it reads through, the table or folder SQLLoad resolves it to, and the DuckDB or MotherDuck connection it writes into through a session of the connection's name.
 pub(crate) fn sink_delivery(
     config: &ProjectConfiguration<'_, '_>,
     effective_vars: &Bound<'_, PyDict>,
     (sink, keys, target): (ModelSinkDeclaration, &toml::Table, &str),
     relation: &str,
-) -> PyResult<(String, &'static str, String)> {
+) -> PyResult<SinkDelivery> {
     let connections: toml::Table = named_connection(
         config,
         effective_vars,
@@ -154,7 +155,51 @@ pub(crate) fn sink_delivery(
         .iter()
         .map(|found| place_label(&found.place))
         .collect();
-    Ok((text, MODEL_SESSION, places.join(", ")))
+    let opened: Option<(String, String, toml::Table)> = duckdb_destination(&connections, &sink)
+        .map(|(name, _)| {
+            let mut settings: toml::Table = connections
+                .get(&name)
+                .and_then(toml::Value::as_table)
+                .cloned()
+                .unwrap_or_default();
+            let kind: String = settings
+                .remove(CONNECTION_KIND_KEY)
+                .and_then(|kind| kind.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            settings.retain(|key, _| DESTINATION_KEYS.contains(&key));
+            (name, kind, settings)
+        });
+    Ok(SinkDelivery {
+        project: text,
+        session: MODEL_SESSION,
+        destination: places.join(", "),
+        opened,
+    })
+}
+
+/// `delivery` as the build reads it, `(project, session, destination, opened)`, with `opened` as `(session, kind, config)`, its config as `connection_config` resolves the connection's kind and settings, or `None`.
+pub(crate) fn delivery_record<'py>(
+    py: Python<'py>,
+    delivery: SinkDelivery,
+    connection_config: impl Fn(&str, &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let opened: Bound<'py, PyAny> = match delivery.opened {
+        Some((name, kind, settings)) => {
+            let settings: serde_json::Value = serde_json::to_value(&settings)
+                .map_err(|error| PyValueError::new_err(error.to_string()))?;
+            let settings: Bound<'py, PyAny> = json_value_to_python(py, &settings)?;
+            let config: Bound<'py, PyAny> = connection_config(&kind, &settings)?;
+            (name, kind, config).into_bound_py_any(py)?
+        }
+        None => py.None().into_bound(py),
+    };
+    (
+        delivery.project,
+        delivery.session,
+        delivery.destination,
+        opened,
+    )
+        .into_bound_py_any(py)
 }
 
 /// `sink` on `target` with its target `keys`, as its privilege check reads it: `(connection, kind, settings, tables, write_strategy, cursor)`, the connection it writes through, that connection's kind and its other settings with the templates expanded, each warehouse table SQLLoad resolves it to as `(database, schema, table)`, the write strategy its model gives it, and whether it sets a `cursor_column`; `None` when it names no connection.

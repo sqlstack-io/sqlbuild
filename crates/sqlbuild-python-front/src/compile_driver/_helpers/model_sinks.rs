@@ -1,11 +1,15 @@
 //! What a model's sinks check reads: the header's sink entries, and whether a sink's connection is one SQLLoad signs in to.
 
 use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
+use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
+use sqlbuild_load::model_sinks::main::duckdb_destination::duckdb_destination;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
 use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
@@ -40,6 +44,11 @@ pub(crate) const SINK_CURSOR_COLUMN_KEY: &str = "cursor_column";
 /// The key of an entry saying where a cursor's lookback counts back from, and the value counting from the time of the run.
 pub(crate) const SINK_LOOKBACK_FROM_KEY: &str = "lookback_from";
 pub(crate) const LOOKBACK_FROM_NOW: &str = "now";
+/// The key of a DuckDB connection naming its database file.
+pub(crate) const DUCKDB_DATABASE_KEY: &str = "database";
+/// The variable naming the home directory a DuckDB file under `~` is in, and the path prefix naming it.
+const HOME_VARIABLE: &str = "HOME";
+const HOME_PREFIX: &str = "~";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
@@ -247,18 +256,65 @@ pub(crate) fn check_on_target(
             target_keys: settings.clone(),
             ..sink.clone()
         };
-        let places = check_model_sink(&sink_connections(target_roles), &declaration)
-            .map_err(|message| fail(file, message))?;
-        delivered.extend(
-            places
-                .into_iter()
-                .map(|found| (target.clone(), found.place)),
-        );
+        let connections: toml::Table = sink_connections(target_roles);
+        let places =
+            check_model_sink(&connections, &declaration).map_err(|message| fail(file, message))?;
+        let project_dir: PathBuf = state_project_dir(&config.project_dir.extract::<PathBuf>()?);
+        let file_key: Option<String> = duckdb_file(&connections, &declaration, &project_dir);
+        delivered.extend(places.into_iter().map(|found| {
+            let place = match (found.place, &file_key) {
+                (
+                    DestinationPlace::Warehouse {
+                        warehouse, table, ..
+                    },
+                    Some(file),
+                ) => DestinationPlace::Warehouse {
+                    connection: file.clone(),
+                    warehouse,
+                    table,
+                },
+                (place, _) => place,
+            };
+            (target.clone(), place)
+        }));
     }
     Ok(delivered)
 }
 
-/// Whether `left` and `right`, places SQLLoad resolves two sinks to, are one destination: one folder of one files connection, or one table of one warehouse connection, its schema and name compared as the warehouse compares them.
+/// The DuckDB file `sink`'s connection in `connections` names, as two sinks claim it: two connections naming one file write one table there, so the file, not the connection, keys its places. A `database` under `~` is resolved from the home directory and a relative one from `project_dir`'s state directory, as the build resolves them, and `.` and `..` folded, so the key is the file's path inside the project, or its absolute path outside it; a templated `database` is compared as written.
+fn duckdb_file(
+    connections: &toml::Table,
+    sink: &ModelSinkDeclaration,
+    project_dir: &Path,
+) -> Option<String> {
+    let (name, false) = duckdb_destination(connections, sink)? else {
+        return None;
+    };
+    let database: &str = connections.get(&name)?.get(DUCKDB_DATABASE_KEY)?.as_str()?;
+    let named: PathBuf = match (
+        database.strip_prefix(HOME_PREFIX),
+        environment_var_os(HOME_VARIABLE),
+    ) {
+        (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => {
+            PathBuf::from(home).join(rest.trim_start_matches('/'))
+        }
+        _ => PathBuf::from(database),
+    };
+    let mut file: PathBuf = PathBuf::new();
+    for part in project_dir.join(named).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                file.pop();
+            }
+            other => file.push(other),
+        }
+    }
+    let file: &Path = file.strip_prefix(project_dir).unwrap_or(&file);
+    Some(file.to_string_lossy().into_owned())
+}
+
+/// Whether `left` and `right`, places SQLLoad resolves two sinks to, are one destination: one folder of one files connection, or one table of one warehouse connection (or DuckDB file) of one warehouse kind, its schema and name compared as the warehouse compares them.
 pub(crate) fn one_destination(left: &DestinationPlace, right: &DestinationPlace) -> bool {
     match (left, right) {
         (
@@ -276,8 +332,8 @@ pub(crate) fn one_destination(left: &DestinationPlace, right: &DestinationPlace)
             },
             DestinationPlace::Warehouse {
                 connection: other_connection,
+                warehouse: other_warehouse,
                 table: other,
-                ..
             },
         ) => {
             let adapter = sql_adapter(*warehouse);
@@ -288,6 +344,7 @@ pub(crate) fn one_destination(left: &DestinationPlace, right: &DestinationPlace)
                 (database, other_database) => database == other_database,
             };
             connection == other_connection
+                && warehouse == other_warehouse
                 && one_database
                 && adapter.names_one_table(&table.schema, &other.schema)
                 && adapter.names_one_table(&table.table, &other.table)

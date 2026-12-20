@@ -38,6 +38,12 @@ _SUMMARY_TO_SERVING_AND_MIRROR: str = _SUMMARY.replace(
     "write_strategy replace)",
     "write_strategy replace),\n    (to mirror, table orders_summary, write_strategy replace)",
 )
+_HOME: str = str(Path.home())
+"""The home directory `sqb` expands a DuckDB file under `~` from: this process's, which it inherits."""
+_TWO_DUCKDB_FILES: str = (
+    '\n[connections.archive]\nkind = "duckdb"\ndatabase = "archive.duckdb"\n'
+    '\n[connections.archive_copy]\nkind = "duckdb"\ndatabase = "{copy}"\n'
+)
 _SNOWFLAKE: str = (
     '\n[connections.snow_prod]\nkind = "snowflake"\naccount = "acme"\nuser = "loader"\n'
     'authenticator = "programmatic_access_token"\ntoken = "secret"\nwarehouse = "LOAD"\n'
@@ -123,7 +129,7 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
             ),
         ),
         ModelSinkCompileTestCase(
-            description="a sink into a DuckDB file names the kind this SQLBuild's SQLLoad can't write",
+            description="a sink into a DuckDB file compiles",
             repo_files=model_sink_files(
                 _PROJECT
                 + '\n[connections.archive]\nkind = "duckdb"\ndatabase = "archive.duckdb"\n'
@@ -131,11 +137,39 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
                 + _SERVING_OFF_ON_CI,
                 {_SUMMARY_FILE: _SUMMARY},
             ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink into an in-memory DuckDB database names the file it needs",
+            repo_files=model_sink_files(
+                _PROJECT
+                + '\n[connections.archive]\nkind = "duckdb"\ndatabase = ":memory:"\n'
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
             expected_exit_code=1,
             expected_stderr_fragment=(
                 "model orders_summary sink 'serving' on target prod (sqlbuild_project.toml): "
-                "[targets.prod.sinks.serving] loads into a duckdb connection, which this build of "
-                'SQLLoad can\'t write: it was built without DuckDB (cargo feature "duckdb")'
+                "[targets.prod.sinks.serving] loads into connection 'archive', an in-memory "
+                "DuckDB database, so its table would vanish when the build ends: point database "
+                'in [connections.archive] at a file, such as "archive.duckdb"'
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink into a MotherDuck database is refused until it is supported",
+            repo_files=model_sink_files(
+                _PROJECT
+                + '\n[connections.archive]\nkind = "motherduck"\ndatabase = "md:archive"\n'
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "[targets.prod.sinks.serving] loads into connection 'archive', but sinks into "
+                "MotherDuck connections aren't supported yet"
             ),
         ),
         ModelSinkCompileTestCase(
@@ -465,6 +499,81 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
                 "(sql/models/orders_summary.sql) does, and two sinks never write one destination; "
                 "give each sink its own table"
             ),
+        ),
+        ModelSinkCompileTestCase(
+            description="two DuckDB connections naming one file, written two ways, are one destination",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _TWO_DUCKDB_FILES.format(copy="./data/../archive.duckdb")
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_PROD.replace("serving", "mirror")
+                .replace("clickhouse_prod", "archive_copy")
+                .replace("default", "main")
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'mirror' on target prod delivers to "
+                "archive.duckdb.main.orders_summary, as model orders_summary sink 'serving' "
+                "(sql/models/orders_summary.sql) does, and two sinks never write one destination"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a DuckDB file under ~ and the same file by its full path are one destination",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _TWO_DUCKDB_FILES.replace('"archive.duckdb"', '"~/archive.duckdb"').format(
+                    copy=f"{_HOME}/archive.duckdb"
+                )
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_PROD.replace("serving", "mirror")
+                .replace("clickhouse_prod", "archive_copy")
+                .replace("default", "main")
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                f"model orders_summary sink 'mirror' on target prod delivers to "
+                f"{_HOME}/archive.duckdb.main.orders_summary, as model orders_summary sink "
+                "'serving' (sql/models/orders_summary.sql) does, and two sinks never write one "
+                "destination"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="two DuckDB connections naming different files compile",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _TWO_DUCKDB_FILES.format(copy="copy.duckdb")
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_PROD.replace("serving", "mirror")
+                .replace("clickhouse_prod", "archive_copy")
+                .replace("default", "main")
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a DuckDB file named like a ClickHouse connection isn't its destination",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _TWO_DUCKDB_FILES.format(copy="clickhouse_prod")
+                + _SERVING_PROD.replace("default", "main")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_PROD.replace("serving", "mirror")
+                .replace("clickhouse_prod", "archive_copy")
+                .replace("default", "main")
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
         ),
         ModelSinkCompileTestCase(
             description="a sink in a SQLite project is refused",
