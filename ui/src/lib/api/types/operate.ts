@@ -4,6 +4,7 @@
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
 
+import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
@@ -1284,26 +1285,13 @@ export type JobLaunchOptions = {
 
 // ---- jobs and job groups ----
 
-/** What a schedule tick or sensor request does while a run of the job is active; people's runs always queue. */
-export type OverlapPolicy = 'queue' | 'skip';
-/** A job's `[retry]`: a failed run reruns from failure up to `retries` times (`attempts` is one more, counting the first run), `retryDelaySeconds` (`delay_seconds`) after the last ended. */
-export type OnFailure = { retries: number; retryDelaySeconds: number };
-export type JobKind = 'job' | 'job_group';
+export type { JobKind, OnFailure, OverlapPolicy } from '@sqlstack/dagnet-ui/jobs';
 
 export type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 
-export type Job = {
-	key: string;
-	kind: JobKind;
-	description: string;
-	/** Selector for jobs; null for groups. */
-	select: string | null;
-	nodeCount: number;
+export type Job = JobRow & {
 	/** The nodes the job selects, by catalog key; a group's are its members' together. */
 	nodes: string[];
-	/** Null where the server doesn't report it (also `onFailure`, `sourceFile`). */
-	overlap: OverlapPolicy | null;
-	onFailure: OnFailure | null;
 	/** Each pool the job takes: its slots, the pool's limit and the other jobs and groups taking it, as published. */
 	pools: PoolUse[];
 	/** The job's own `concurrency` setting, models building at once in a run; null uses the project's or target's. */
@@ -1312,10 +1300,6 @@ export type Job = {
 	resolvedConcurrency: ResolvedConcurrency | null;
 	/** The job's own `ignore_audit_failures` setting: failing audits don't stop its runs; null uses the target's, then the project's. */
 	ignoreAuditFailures: boolean | null;
-	owner: string | null;
-	sourceFile: string | null;
-	triggerIds: string[];
-	lastRun: RunRef | null;
 	/** What a run of the job does: build, clone from another target, or clean up; a group builds. */
 	work: RunWork;
 };

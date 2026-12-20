@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ownerChip, selectionTokens } from './utils';
+import { ownerChip, selectionTokens } from './jobs';
 
 describe('selectionTokens', () => {
 	it('splits on whitespace and separates the method prefix', () => {

@@ -20,7 +20,8 @@
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { openRow, to } from '$lib/paths';
 	import { goto } from '$app/navigation';
-	import type { CatalogNode, RunNode, Trigger } from '$lib/api';
+	import type { CatalogNode, RunNode } from '$lib/api';
+	import { toggleTrigger } from '../toggle-trigger';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -153,12 +154,6 @@
 	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
-	function toggleTrigger(trigger: Trigger) {
-		const scope = app.scope;
-		if (!scope) return;
-		const state = trigger.state === 'running' ? 'paused' : 'running';
-		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume), shows: { ids: [trigger.id], state } });
-	}
 
 	const targetBlocked = $derived(!!def?.targets && !def.targets.includes(app.target?.name ?? ''));
 	const runColumns = $derived<TableColumn[]>([
@@ -217,7 +212,7 @@
 				<span class="chip" class:off={t.state === 'paused'}>
 					<a href={to(`/triggers/${t.id}`)} title={t.name}>{t.cadence}</a>
 					<span title={canToggle ? (t.state === 'running' ? 'Pause' : 'Turn on') : app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)")}>
-						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
+						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => toggleTrigger(changes, t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
 					</span>
 				</span>
 			{/each}

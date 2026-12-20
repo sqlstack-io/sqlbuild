@@ -1,3 +1,55 @@
+import type { RunRef } from './run-status';
+
+/** What a schedule tick or sensor request does while a run of the job is active; people's runs always queue. */
+export type OverlapPolicy = 'queue' | 'skip';
+/** A job's `[retry]`: a failed run reruns from failure up to `retries` times (`attempts` is one more, counting the first run), `retryDelaySeconds` (`delay_seconds`) after the last ended. */
+export type OnFailure = { retries: number; retryDelaySeconds: number };
+export type JobKind = 'job' | 'job_group';
+
+export type JobRow = {
+	key: string;
+	kind: JobKind;
+	description: string;
+	/** Selector for jobs; null for groups. */
+	select: string | null;
+	nodeCount: number;
+	/** Null where the server doesn't report it (also `onFailure`, `sourceFile`). */
+	overlap: OverlapPolicy | null;
+	onFailure: OnFailure | null;
+	owner: string | null;
+	sourceFile: string | null;
+	triggerIds: string[];
+	lastRun: RunRef | null;
+};
+
+export const overlapHelp: Record<OverlapPolicy, string> = {
+	queue: 'A schedule tick or sensor request while a run of this job is active queues another run after it',
+	skip: 'A schedule tick or sensor request while a run of this job is active is skipped and recorded on the tick or check'
+};
+
+/** Short plain wording of an overlap policy; the policy name goes in a tooltip. */
+export const overlapPlain: Record<OverlapPolicy, string> = {
+	queue: 'Queue',
+	skip: 'Skip'
+};
+
+/** A whole delay in its largest exact unit, e.g. 300 → `5 min`, 5400 → `90 min`, 7200 → `2 h`. */
+function delayText(seconds: number): string {
+	if (seconds && seconds % 3600 === 0) return `${seconds / 3600} h`;
+	if (seconds && seconds % 60 === 0) return `${seconds / 60} min`;
+	return `${seconds} s`;
+}
+
+/** A `[retry]` policy as a fact beside the "Retries" key, e.g. "2 × 5 min", "1 × 15 min" or "3 × immediate". */
+export function onFailureText(policy: OnFailure): string {
+	return `${policy.retries} × ${policy.retryDelaySeconds ? delayText(policy.retryDelaySeconds) : 'immediate'}`;
+}
+
+/** A job's overlap and retries for a list cell; empty when it uses the defaults. */
+export function jobPolicyText(job: { overlap: OverlapPolicy | null; onFailure: OnFailure | null }): string {
+	return [job.overlap === 'skip' ? 'Skip if running' : null, job.onFailure ? `Retry ${onFailureText(job.onFailure)}` : null].filter(Boolean).join(' · ');
+}
+
 // Pure helpers for the Jobs list.
 
 /** One selection token split for display: a dimmed `tag:`-style prefix and the name that stands out. */

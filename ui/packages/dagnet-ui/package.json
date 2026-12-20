@@ -16,6 +16,7 @@
 		"./run-id": "./src/run-id.ts",
 		"./run-status": "./src/run-status.ts",
 		"./node-status": "./src/node-status.ts",
+		"./jobs": "./src/jobs.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

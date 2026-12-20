@@ -8,8 +8,6 @@ import type {
 	NodeAction,
 	NodeCounts,
 	NodeWait,
-	OnFailure,
-	OverlapPolicy,
 	PoolUse,
 	QueueWait,
 	RunEvent,
@@ -48,33 +46,7 @@ export const plannedActionLabel: Record<string, string> = {
 	pruned: 'prune'
 };
 
-export const overlapHelp: Record<OverlapPolicy, string> = {
-	queue: 'A schedule tick or sensor request while a run of this job is active queues another run after it',
-	skip: 'A schedule tick or sensor request while a run of this job is active is skipped and recorded on the tick or check'
-};
-
-/** Short plain wording of an overlap policy; the policy name goes in a tooltip. */
-export const overlapPlain: Record<OverlapPolicy, string> = {
-	queue: 'Queue',
-	skip: 'Skip'
-};
-
-/** A whole delay in its largest exact unit, e.g. 300 → `5 min`, 5400 → `90 min`, 7200 → `2 h`. */
-function delayText(seconds: number): string {
-	if (seconds && seconds % 3600 === 0) return `${seconds / 3600} h`;
-	if (seconds && seconds % 60 === 0) return `${seconds / 60} min`;
-	return `${seconds} s`;
-}
-
-/** A `[retry]` policy as a fact beside the "Retries" key, e.g. "2 × 5 min", "1 × 15 min" or "3 × immediate". */
-export function onFailureText(policy: OnFailure): string {
-	return `${policy.retries} × ${policy.retryDelaySeconds ? delayText(policy.retryDelaySeconds) : 'immediate'}`;
-}
-
-/** A job's overlap and retries for a list cell; empty when it uses the defaults. */
-export function jobPolicyText(job: { overlap: OverlapPolicy | null; onFailure: OnFailure | null }): string {
-	return [job.overlap === 'skip' ? 'Skip if running' : null, job.onFailure ? `Retry ${onFailureText(job.onFailure)}` : null].filter(Boolean).join(' · ');
-}
+export { overlapHelp, overlapPlain, jobPolicyText, onFailureText } from '@sqlstack/dagnet-ui/jobs';
 
 export type WaitPart = { text: string; href?: string; code?: boolean };
 
