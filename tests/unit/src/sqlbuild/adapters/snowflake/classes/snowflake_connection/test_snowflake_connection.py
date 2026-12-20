@@ -8,6 +8,10 @@ from typing import Any
 
 import pytest
 
+from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
+from dagnet.runtime.execution_limits.main.execution_deadline_scope import (
+    execution_deadline_scope,
+)
 from sqlbuild._native import COST_TELEMETRY_HEALTH, CostContext
 from sqlbuild.adapters.snowflake.classes.snowflake_connection import _SnowflakeConnection
 from sqlbuild.adapters.snowflake.classes.snowflake_cursor import _SnowflakeCursor
@@ -17,10 +21,6 @@ from sqlbuild.observability import (
     LifecycleEvent,
     dispatcher_scope,
     invocation_scope,
-)
-from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
-from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import (
-    execution_deadline_scope,
 )
 from tests.unit.src.sqlbuild.adapters.snowflake.classes.snowflake_connection._test_types import (
     CursorAttributeTestCase,

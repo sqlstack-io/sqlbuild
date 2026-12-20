@@ -33,6 +33,8 @@ pub(crate) async fn record_long_hold(
     #[cfg(any(test, feature = "test-support"))]
     if let Some(held) = held {
         crate::store::testing::note_hold(held);
+        #[cfg(feature = "test-support")]
+        crate::store::testing::note_hold_cpu();
     }
     let long = held.is_some_and(|held| held > LONG_WRITER_HOLD);
     if !long {

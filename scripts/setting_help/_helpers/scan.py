@@ -17,7 +17,11 @@ from scripts.setting_help.constants import (
 
 def python_findings(repository_root: Path) -> list[str]:
     findings: list[str] = []
-    for path in sorted((repository_root / "src" / "sqlbuild").rglob("*.py")):
+    paths: list[Path] = [
+        *(repository_root / "src" / "sqlbuild").rglob("*.py"),
+        *(repository_root / "src" / "dagnet").rglob("*.py"),
+    ]
+    for path in sorted(paths):
         relative: str = path.relative_to(repository_root).as_posix()
         if relative in YAML_FILE_TEXT_MODULES:
             continue

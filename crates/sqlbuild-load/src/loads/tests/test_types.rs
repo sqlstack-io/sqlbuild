@@ -80,3 +80,12 @@ pub(super) struct TargetOptionsTestCase {
     pub(super) description: &'static str,
     pub(super) expected_unaccounted: &'static [&'static str],
 }
+
+pub(super) struct TemplatedLoadCheckTestCase {
+    pub(super) description: &'static str,
+    /// The text of the source connection's `volume` as compile checks it.
+    pub(super) volume: &'static str,
+    /// Whether compile knew the value the source connection's templated `volume` reads.
+    pub(super) resolved: bool,
+    pub(super) expected_result: Result<(), &'static str>,
+}

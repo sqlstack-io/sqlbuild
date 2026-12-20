@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from dagnet.runtime.execution_limits.models import RunItemTimeouts
 from sqlbuild._native import (
     ChainStep,
     CompiledObjectKey,
@@ -28,7 +29,6 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
-from sqlbuild.runtime.execution_limits.models import RunItemTimeouts
 from tests.unit.src.sqlbuild.executor.pipeline._helpers._test_types import (
     RefusedTemporaryCopyTestCase,
     SqlTestConcurrencyTestCase,

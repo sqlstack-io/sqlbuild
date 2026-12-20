@@ -16,6 +16,8 @@ tokio::task_local! {
     pub static TRANSACTIONS: RefCell<Vec<TransactionMode>>;
     /// The longest a writer of a task that records them held the writer lock before it committed.
     pub static LONGEST_HOLD: Cell<Duration>;
+    /// For a task that records them, this process's CPU time when its writer took the lock, and the most CPU time any of its writers used holding it, until it committed or was stopped at the writer budget; `None` when the platform reported none.
+    pub static HOLD_CPU: Cell<(Option<Duration>, Option<Duration>)>;
     /// For a task that records them, the statements and SQLite VM steps of the writer turn it runs now, and the most of each any of its writer turns took.
     pub static WRITER_TURN: Cell<WriterTurnCount>;
     /// The rows a task's statements returned so far, when it counts them.
@@ -226,4 +228,39 @@ pub fn holding(
     taken: std::time::Instant,
 ) -> crate::store::models::ControlTransaction {
     crate::store::_helpers::writer_hold::holding(transaction, taken)
+}
+
+#[cfg(feature = "test-support")]
+/// Note this process's CPU time as a writer takes the lock, when the current task records holds' CPU time.
+pub(crate) fn note_lock_taken() {
+    let _ = HOLD_CPU.try_with(|cpu| cpu.set((process_cpu(), cpu.get().1)));
+}
+
+#[cfg(feature = "test-support")]
+/// Record the CPU time this process used since the current task's writer took the lock, as it commits or is stopped.
+pub(crate) fn note_hold_cpu() {
+    let _ = HOLD_CPU.try_with(|cpu| {
+        let (taken, most) = cpu.get();
+        let used: Option<Duration> = taken.zip(process_cpu()).map(|(taken, now)| now - taken);
+        cpu.set((None, most.max(used)));
+    });
+}
+
+#[cfg(feature = "test-support")]
+/// The user and system CPU time every thread of this process has used, `None` when the platform doesn't report it.
+fn process_cpu() -> Option<Duration> {
+    #[cfg(unix)]
+    {
+        let now = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
+        Some(Duration::new(
+            u64::try_from(now.tv_sec).unwrap_or_default(),
+            u32::try_from(now.tv_nsec).unwrap_or_default(),
+        ))
+    }
+    #[cfg(windows)]
+    {
+        dagnet_process::cpu_time::main::process_cpu_time::process_cpu_time()
+    }
+    #[cfg(not(any(unix, windows)))]
+    None
 }

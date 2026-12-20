@@ -7,6 +7,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from dagnet.engine.models import SchedulerState
+from dagnet.provider.main.runtime import ProviderContainer
+from dagnet.python_nodes.models import SqlResourceRef
+from dagnet.runtime.execution_limits.models import RunItemTimeouts
 from sqlbuild._native import (
     AuditPlanEntry,
     BuildVerdicts,
@@ -32,7 +36,6 @@ from sqlbuild.executor.build.types import (
     BeforeNodeWriteCallback,
     BuildStatus,
     ScheduledPythonNodes,
-    ScheduledResult,
 )
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.dynamic_pauses.classes.dynamic_hold import DynamicHold
@@ -43,10 +46,7 @@ from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.microbatches.models import MicrobatchScope
 from sqlbuild.microbatches.types import MicrobatchEventStore
-from sqlbuild.provider.main.runtime import ProviderContainer
-from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.runtime.contracts.types import ConnectionElapsedCallback, NodeStartCallback
-from sqlbuild.runtime.execution_limits.models import RunItemTimeouts
 
 
 @dataclass(frozen=True)
@@ -56,17 +56,6 @@ class BuildExecutionTimings:
     connection_preparation_seconds: float | None = None
     schema_preparation_seconds: float | None = None
     execution_seconds: float | None = None
-
-
-@dataclass(frozen=True)
-class SchedulerState:
-    """Observable concurrent scheduler frontier state."""
-
-    running: int
-    ready: int
-    waiting: int
-    limit: int
-    aborted: int = 0
 
 
 @dataclass(frozen=True)
@@ -242,16 +231,6 @@ class BuildIndexes:
     seed_audits_by_seed: dict[str, tuple[AuditPlanEntry, ...]] = field(default_factory=dict)
     model_audits_by_model: dict[str, tuple[AuditPlanEntry, ...]] = field(default_factory=dict)
     end_audits: tuple[AuditPlanEntry, ...] = field(default_factory=tuple)
-
-
-@dataclass(frozen=True)
-class NodeCompletion:
-    """A node's result or escaped error from a worker, or with `loaded_table` a loaded source."""
-
-    key: CompiledObjectKey
-    result: ScheduledResult | None = None
-    error: BaseException | None = None
-    loaded_table: bool = False
 
 
 @dataclass(frozen=True)

@@ -220,6 +220,8 @@ impl WriterHolder {
         };
         let statements = self.statements.load(std::sync::atomic::Ordering::Relaxed);
         if Self::over_budget(locked.elapsed(), statements) && (self.stop_over_budget)(self) {
+            #[cfg(feature = "test-support")]
+            crate::store::testing::note_hold_cpu();
             if statements > crate::store::constants::WRITER_STATEMENT_BUDGET {
                 return Err(ControlError::WriterStatementBudgetExceeded(
                     self.operation_name().to_owned(),

@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import duckdb
 
+from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import (
     AuditPlanEntry,
     CompiledObjectKey,
@@ -54,7 +55,6 @@ from sqlbuild.executor.run.models import (
     RuntimeCursorSpec,
 )
 from sqlbuild.executor.run.types import HookPhase
-from sqlbuild.python_nodes.models import SqlResourceRef
 from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
     RuntimeStartGrainTestCase,
     UntypedSchemaChangeTestCase,

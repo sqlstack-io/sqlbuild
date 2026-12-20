@@ -12,6 +12,9 @@ from pathlib import Path
 from types import ModuleType, UnionType
 from typing import TYPE_CHECKING, Annotated, Literal, Union, get_args, get_origin, get_type_hints
 
+from dagnet.runtime.observability.models import LifecycleEvent
+from dagnet.runtime.user_code.main.register_user_code_root import register_user_code_root
+from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
 from sqlbuild._native import (
     PYTHON_INIT_MODULE_STEM,
     PYTHON_NODE_ROOT,
@@ -24,9 +27,6 @@ from sqlbuild._native import (
     project_relative_path,
 )
 from sqlbuild.runtime.event_exporting.constants import EVENT_EXPORTER_EVENT_PARAMETER_NAME
-from sqlbuild.runtime.observability.models import LifecycleEvent
-from sqlbuild.runtime.user_code.main.register_user_code_root import register_user_code_root
-from sqlbuild.runtime.user_code.main.user_code_spec import user_code_spec
 
 if TYPE_CHECKING:
     from pydantic.fields import FieldInfo
@@ -47,7 +47,7 @@ def module_functions(module: ModuleType) -> tuple[Callable[..., object], ...]:
 def module_provider_classes(module: ModuleType) -> tuple[type, ...]:
     """Concrete provider classes defined in one loaded module."""
 
-    from sqlbuild.provider.classes.provider import Provider
+    from dagnet.provider.classes.provider import Provider
 
     return tuple(
         value
@@ -438,7 +438,7 @@ def provider_usages(
         discovered_provider: DiscoveredProvider | None = provider_by_name.get(parameter.name)
         if discovered_provider is None:
             continue
-        from sqlbuild.provider.classes.provider import Provider
+        from dagnet.provider.classes.provider import Provider
 
         annotation: object = type_hints.get(parameter.name, parameter.annotation)
         annotation_class_name: str | None = None

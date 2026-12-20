@@ -7,14 +7,18 @@ from typing import Any
 
 import pytest
 
+from dagnet.engine.models import SchedulerState
 from sqlbuild._native import BuildVerdicts, CompiledObjectKey, CompiledResourceType, NodeOutcome
-from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
-from sqlbuild.executor.build.models import BuildCallbacks, BuildIndexes, SchedulerState
+from sqlbuild.executor.build.models import BuildIndexes
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
     FailFastStartTestCase,
     SchedulerDiagnosticsTestCase,
 )
-from tests.unit.src.sqlbuild.executor.build.classes.helpers import model_key, verdicts_for
+from tests.unit.src.sqlbuild.executor.build.classes.helpers import (
+    bare_scheduler,
+    model_key,
+    verdicts_for,
+)
 
 
 @pytest.mark.parametrize(
@@ -44,18 +48,17 @@ def test_given_unchanged_concurrent_state_when_reporting_then_emits_once(
         resource_type=CompiledResourceType.MODEL, name="waiting"
     )
     states: list[SchedulerState] = []
-    scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._callbacks = BuildCallbacks(on_scheduler_state=states.append)
-    scheduler._selected_execution_keys = frozenset({completed, running, waiting})
-    scheduler._completed_keys = {completed}
-    scheduler._in_flight = {running}
-    scheduler._ready = deque()
-    scheduler._max_concurrency = test_case.expected_limit
-    scheduler._last_scheduler_state = None
-    scheduler._stop = False
+    scheduler: Any = bare_scheduler()
+    scheduler._engine._on_state = states.append
+    scheduler._selected_execution_keys = scheduler._engine.selected = frozenset(
+        {completed, running, waiting}
+    )
+    scheduler._engine.completed = {completed}
+    scheduler._engine.in_flight = {running}
+    scheduler._engine.max_concurrency = test_case.expected_limit
 
-    scheduler._report_scheduler_state()
-    scheduler._report_scheduler_state()
+    scheduler._engine.report_state()
+    scheduler._engine.report_state()
 
     assert len(states) == test_case.expected_state_count
     assert states[0] == SchedulerState(
@@ -92,17 +95,14 @@ def test_given_initial_fail_fast_failure_when_reporting_then_state_is_terminal(
         resource_type=CompiledResourceType.MODEL, name="second"
     )
     states: list[SchedulerState] = []
-    scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._callbacks = BuildCallbacks(on_scheduler_state=states.append)
-    scheduler._selected_execution_keys = frozenset({first, second})
-    scheduler._completed_keys = set()
-    scheduler._in_flight = set()
-    scheduler._ready = deque((first,))
-    scheduler._max_concurrency = test_case.expected_limit
-    scheduler._last_scheduler_state = None
-    scheduler._stop = True
+    scheduler: Any = bare_scheduler()
+    scheduler._engine._on_state = states.append
+    scheduler._selected_execution_keys = scheduler._engine.selected = frozenset({first, second})
+    scheduler._engine.ready = deque((first,))
+    scheduler._engine.max_concurrency = test_case.expected_limit
+    scheduler._engine.stop = True
 
-    scheduler._report_scheduler_state()
+    scheduler._engine.report_state()
 
     assert states == [
         SchedulerState(
@@ -140,20 +140,17 @@ def test_given_concurrent_fail_fast_when_workers_drain_then_final_state_is_termi
         resource_type=CompiledResourceType.MODEL, name="aborted"
     )
     states: list[SchedulerState] = []
-    scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._callbacks = BuildCallbacks(on_scheduler_state=states.append)
-    scheduler._selected_execution_keys = frozenset({running, aborted})
-    scheduler._completed_keys = set()
-    scheduler._in_flight = {running}
-    scheduler._ready = deque()
-    scheduler._max_concurrency = test_case.expected_limit
-    scheduler._last_scheduler_state = None
-    scheduler._stop = True
+    scheduler: Any = bare_scheduler()
+    scheduler._engine._on_state = states.append
+    scheduler._selected_execution_keys = scheduler._engine.selected = frozenset({running, aborted})
+    scheduler._engine.in_flight = {running}
+    scheduler._engine.max_concurrency = test_case.expected_limit
+    scheduler._engine.stop = True
 
-    scheduler._report_scheduler_state()
-    scheduler._in_flight.clear()
-    scheduler._completed_keys.add(running)
-    scheduler._report_scheduler_state()
+    scheduler._engine.report_state()
+    scheduler._engine.in_flight.clear()
+    scheduler._engine.completed.add(running)
+    scheduler._engine.report_state()
 
     assert len(states) == test_case.expected_state_count
     assert states[-1] == SchedulerState(
@@ -192,16 +189,15 @@ def test_given_a_fail_fast_build_starting_with_a_held_node_when_it_starts_then_i
         }
     )
     verdicts.record(model_key("upstream"), test_case.upstream_outcome)
-    scheduler: Any = object.__new__(BuildScheduler)
+    scheduler: Any = bare_scheduler()
     scheduler._verdicts = verdicts
     scheduler._indexes = BuildIndexes()
     scheduler._unbuilt_keys = set(verdicts.unbuilt())
     scheduler._fail_fast = True
-    scheduler._stop = False
 
     scheduler._stop_at_start()
 
-    assert (scheduler._stop, scheduler._failure_stopped) == (
+    assert (scheduler._engine.stop, scheduler._engine.failure_stopped) == (
         True,
         test_case.expected_failure_stopped,
     )

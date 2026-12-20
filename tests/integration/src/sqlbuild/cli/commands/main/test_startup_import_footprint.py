@@ -40,7 +40,7 @@ COMPILE_ONLY_MODULES: tuple[str, ...] = (
     "sqlbuild.adapter.contract.classes.base_adapter",
     "sqlbuild.lint",
     "sqlbuild.rule_engine",
-    "sqlbuild.runtime.compute_logs",
+    "dagnet.runtime.compute_logs",
 )
 PRESENTATION_AND_PROVIDER_MODULES: tuple[str, ...] = (
     "pydantic_settings",

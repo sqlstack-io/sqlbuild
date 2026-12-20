@@ -8,3 +8,4 @@ pub mod register_orchestration;
 pub mod register_sources;
 pub mod resolve_function_sql;
 pub mod resolve_model_sql;
+pub mod source_contract_drift;

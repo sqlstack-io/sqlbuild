@@ -1,5 +1,142 @@
 """The staying-Python entry points native code calls, resolved lazily by name."""
 
+from dagnet.diagnostics._helpers.process_resources import (
+    read_process_resources as read_process_resources,
+)
+from dagnet.diagnostics.constants import SQL_PRIVATE_RECORD_MARKER as SQL_PRIVATE_RECORD_MARKER
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context as diagnostics_context
+from dagnet.diagnostics.main.log_debug_event import log_debug_event as log_debug_event
+from dagnet.diagnostics.main.log_sql import log_sql as log_sql
+from dagnet.diagnostics.main.process_resource_reporting import (
+    process_resource_reporting as process_resource_reporting,
+)
+from dagnet.diagnostics.models import ProcessResourceUsage as ProcessResourceUsage
+from dagnet.provider.exceptions import ProviderInputError as ProviderInputError
+from dagnet.provider.main.session import build_provider_session as build_provider_session
+from dagnet.python_nodes.main.read_asset_definition import (
+    read_asset_definition as read_asset_definition,
+)
+from dagnet.python_nodes.main.read_audit_factory_definition import (
+    read_audit_factory_definition as read_audit_factory_definition,
+)
+from dagnet.python_nodes.main.read_check_definition import (
+    read_check_definition as read_check_definition,
+)
+from dagnet.python_nodes.main.read_factory_definition import (
+    read_factory_definition as read_factory_definition,
+)
+from dagnet.python_nodes.main.read_hook_definition import (
+    read_hook_definition as read_hook_definition,
+)
+from dagnet.python_nodes.main.read_loader_definition import (
+    read_loader_definition as read_loader_definition,
+)
+from dagnet.python_nodes.models import RELATION_RENDERER as RELATION_RENDERER
+from dagnet.python_nodes.models import AuditCase as AuditCase
+from dagnet.python_nodes.models import SqlResourceRef as SqlResourceRef
+from dagnet.python_nodes.types import PythonCheckSeverity as PythonCheckSeverity
+from dagnet.python_nodes.types import SqlResourceRefKind as SqlResourceRefKind
+from dagnet.runtime.compute_logs.classes.text_tee import TextComputeLogTee as TextComputeLogTee
+from dagnet.runtime.compute_logs.exceptions import (
+    CaptureAlreadyExistsError as CaptureAlreadyExistsError,
+)
+from dagnet.runtime.compute_logs.exceptions import CaptureNotFoundError as CaptureNotFoundError
+from dagnet.runtime.compute_logs.exceptions import CaptureStateError as CaptureStateError
+from dagnet.runtime.compute_logs.exceptions import (
+    ComputeLogMetadataError as ComputeLogMetadataError,
+)
+from dagnet.runtime.compute_logs.exceptions import ComputeLogPathError as ComputeLogPathError
+from dagnet.runtime.compute_logs.exceptions import InvalidCaptureIdError as InvalidCaptureIdError
+from dagnet.runtime.compute_logs.exceptions import (
+    InvalidComputeLogCursorError as InvalidComputeLogCursorError,
+)
+from dagnet.runtime.compute_logs.exceptions import (
+    InvalidComputeLogLimitError as InvalidComputeLogLimitError,
+)
+from dagnet.runtime.compute_logs.models import CaptureByteCounts as CaptureByteCounts
+from dagnet.runtime.compute_logs.models import CaptureInventory as CaptureInventory
+from dagnet.runtime.compute_logs.models import CaptureInventoryItem as CaptureInventoryItem
+from dagnet.runtime.compute_logs.models import CaptureMetadata as CaptureMetadata
+from dagnet.runtime.compute_logs.models import ComputeLogReadChunk as ComputeLogReadChunk
+from dagnet.runtime.compute_logs.models import FinalCaptureMetadata as FinalCaptureMetadata
+from dagnet.runtime.compute_logs.models import PruneResult as PruneResult
+from dagnet.runtime.compute_logs.types import ComputeLogStream as ComputeLogStream
+from dagnet.runtime.execution_limits.exceptions import (
+    ExecutionDurationLimitError as ExecutionDurationLimitError,
+)
+from dagnet.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements as cancel_running_statements,
+)
+from dagnet.runtime.execution_limits.main.execution_deadline_scope import (
+    execution_deadline_scope as execution_deadline_scope,
+)
+from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
+    execution_deadlines_suspended as execution_deadlines_suspended,
+)
+from dagnet.runtime.execution_limits.main.statement_activity import (
+    statement_activity as statement_activity,
+)
+from dagnet.runtime.execution_limits.models import RunItemTimeouts as RunItemTimeouts
+from dagnet.runtime.observability.classes.event_dispatcher import (
+    EventDispatcher as EventDispatcher,
+)
+from dagnet.runtime.observability.classes.operation_lifecycle import (
+    OperationLifecycle as OperationLifecycle,
+)
+from dagnet.runtime.observability.classes.statement_lifecycle import (
+    StatementLifecycle as StatementLifecycle,
+)
+from dagnet.runtime.observability.exceptions import (
+    ObservabilityValidationError as ObservabilityValidationError,
+)
+from dagnet.runtime.observability.main.create_lifecycle_event import (
+    create_lifecycle_event as create_lifecycle_event,
+)
+from dagnet.runtime.observability.main.current_event_dispatcher import (
+    current_event_dispatcher as current_event_dispatcher,
+)
+from dagnet.runtime.observability.main.current_execution_identity import (
+    current_execution_identity as current_execution_identity,
+)
+from dagnet.runtime.observability.main.diagnostic_log_to_json import (
+    diagnostic_log_to_json as diagnostic_log_to_json,
+)
+from dagnet.runtime.observability.main.dispatcher_scope import (
+    dispatcher_scope as dispatcher_scope,
+)
+from dagnet.runtime.observability.main.invocation_external_context_scope import (
+    invocation_external_context_scope as invocation_external_context_scope,
+)
+from dagnet.runtime.observability.main.invocation_scope import (
+    invocation_scope as invocation_scope,
+)
+from dagnet.runtime.observability.main.lifecycle_event_from_json import (
+    lifecycle_event_from_json as lifecycle_event_from_json,
+)
+from dagnet.runtime.observability.main.lifecycle_event_to_json import (
+    lifecycle_event_to_json as lifecycle_event_to_json,
+)
+from dagnet.runtime.observability.main.run_scope import run_scope as run_scope
+from dagnet.runtime.observability.models import DiagnosticLog as DiagnosticLog
+from dagnet.runtime.observability.models import LifecycleEvent as LifecycleEvent
+from dagnet.runtime.observability.models import OperationAttributes as OperationAttributes
+from dagnet.runtime.output_capture.exceptions import (
+    CommandOutputValidationError as CommandOutputValidationError,
+)
+from dagnet.runtime.output_capture.exceptions import (
+    OutputCaptureInputError as OutputCaptureInputError,
+)
+from dagnet.runtime.output_capture.main.configured_output_capture_scope import (
+    configured_output_capture_scope as configured_output_capture_scope,
+)
+from dagnet.runtime.output_capture.models import BoundCommandOutputSink as BoundCommandOutputSink
+from dagnet.runtime.output_capture.models import (
+    CommandOutputCaptureSummary as CommandOutputCaptureSummary,
+)
+from dagnet.runtime.output_capture.models import CommandOutputRecord as CommandOutputRecord
+from dagnet.runtime.output_capture.models import OutputCaptureContext as OutputCaptureContext
+from dagnet.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
+from dagnet.runtime.output_capture.types import OutputRecordPriority as OutputRecordPriority
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter as BaseAdapter
 from sqlbuild.adapter.contract.classes.lost_run_statements import (
     LostRunStatements as LostRunStatements,
@@ -211,17 +348,6 @@ from sqlbuild.cost.types import CostCapability as CostCapability
 from sqlbuild.cost.types import CostStatus as CostStatus
 from sqlbuild.cursor_algebra.exceptions import CursorAlgebraError as CursorAlgebraError
 from sqlbuild.cursor_algebra.types import BoundSentinel as BoundSentinel
-from sqlbuild.diagnostics._helpers.process_resources import (
-    read_process_resources as read_process_resources,
-)
-from sqlbuild.diagnostics.constants import SQL_PRIVATE_RECORD_MARKER as SQL_PRIVATE_RECORD_MARKER
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context as diagnostics_context
-from sqlbuild.diagnostics.main.log_debug_event import log_debug_event as log_debug_event
-from sqlbuild.diagnostics.main.log_sql import log_sql as log_sql
-from sqlbuild.diagnostics.main.process_resource_reporting import (
-    process_resource_reporting as process_resource_reporting,
-)
-from sqlbuild.diagnostics.models import ProcessResourceUsage as ProcessResourceUsage
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError as ExecutorInputError
 from sqlbuild.errors.contracts.exceptions import SharedInputError as SharedInputError
 from sqlbuild.executor.auditing.main._audit_evidence_scope import (
@@ -436,62 +562,12 @@ from sqlbuild.microbatches.models import MicrobatchInterval as MicrobatchInterva
 from sqlbuild.microbatches.models import ProjectedMicrobatchInterval as ProjectedMicrobatchInterval
 from sqlbuild.microbatches.models import ReplayRequirementProjection as ReplayRequirementProjection
 from sqlbuild.microbatches.types import ReplayRequirementState as ReplayRequirementState
-from sqlbuild.provider.exceptions import ProviderInputError as ProviderInputError
-from sqlbuild.provider.main.session import build_provider_session as build_provider_session
-from sqlbuild.python_nodes.main.read_asset_definition import (
-    read_asset_definition as read_asset_definition,
-)
-from sqlbuild.python_nodes.main.read_audit_factory_definition import (
-    read_audit_factory_definition as read_audit_factory_definition,
-)
-from sqlbuild.python_nodes.main.read_check_definition import (
-    read_check_definition as read_check_definition,
-)
-from sqlbuild.python_nodes.main.read_factory_definition import (
-    read_factory_definition as read_factory_definition,
-)
-from sqlbuild.python_nodes.main.read_hook_definition import (
-    read_hook_definition as read_hook_definition,
-)
-from sqlbuild.python_nodes.main.read_loader_definition import (
-    read_loader_definition as read_loader_definition,
-)
-from sqlbuild.python_nodes.models import RELATION_RENDERER as RELATION_RENDERER
-from sqlbuild.python_nodes.models import AuditCase as AuditCase
-from sqlbuild.python_nodes.models import SqlResourceRef as SqlResourceRef
-from sqlbuild.python_nodes.types import PythonCheckSeverity as PythonCheckSeverity
-from sqlbuild.python_nodes.types import SqlResourceRefKind as SqlResourceRefKind
 from sqlbuild.rule_engine._helpers.engine._custom_catalogue import (
     load_custom_rules as load_custom_rules,
 )
 from sqlbuild.rule_engine._helpers.engine.custom_payloads import (
     custom_rule_payloads as custom_rule_payloads,
 )
-from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee as TextComputeLogTee
-from sqlbuild.runtime.compute_logs.exceptions import (
-    CaptureAlreadyExistsError as CaptureAlreadyExistsError,
-)
-from sqlbuild.runtime.compute_logs.exceptions import CaptureNotFoundError as CaptureNotFoundError
-from sqlbuild.runtime.compute_logs.exceptions import CaptureStateError as CaptureStateError
-from sqlbuild.runtime.compute_logs.exceptions import (
-    ComputeLogMetadataError as ComputeLogMetadataError,
-)
-from sqlbuild.runtime.compute_logs.exceptions import ComputeLogPathError as ComputeLogPathError
-from sqlbuild.runtime.compute_logs.exceptions import InvalidCaptureIdError as InvalidCaptureIdError
-from sqlbuild.runtime.compute_logs.exceptions import (
-    InvalidComputeLogCursorError as InvalidComputeLogCursorError,
-)
-from sqlbuild.runtime.compute_logs.exceptions import (
-    InvalidComputeLogLimitError as InvalidComputeLogLimitError,
-)
-from sqlbuild.runtime.compute_logs.models import CaptureByteCounts as CaptureByteCounts
-from sqlbuild.runtime.compute_logs.models import CaptureInventory as CaptureInventory
-from sqlbuild.runtime.compute_logs.models import CaptureInventoryItem as CaptureInventoryItem
-from sqlbuild.runtime.compute_logs.models import CaptureMetadata as CaptureMetadata
-from sqlbuild.runtime.compute_logs.models import ComputeLogReadChunk as ComputeLogReadChunk
-from sqlbuild.runtime.compute_logs.models import FinalCaptureMetadata as FinalCaptureMetadata
-from sqlbuild.runtime.compute_logs.models import PruneResult as PruneResult
-from sqlbuild.runtime.compute_logs.types import ComputeLogStream as ComputeLogStream
 from sqlbuild.runtime.contracts.models import ConnectionHooks as ConnectionHooks
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind as ExecutionResourceKind
 from sqlbuild.runtime.event_exporting.exceptions import (
@@ -533,82 +609,6 @@ from sqlbuild.runtime.execution_history.models import RunPage as RunPage
 from sqlbuild.runtime.execution_history.models import RunRecord as RunRecord
 from sqlbuild.runtime.execution_history.models import StoredEvent as StoredEvent
 from sqlbuild.runtime.execution_history.types import RunStatus as RunStatus
-from sqlbuild.runtime.execution_limits.exceptions import (
-    ExecutionDurationLimitError as ExecutionDurationLimitError,
-)
-from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
-    cancel_running_statements as cancel_running_statements,
-)
-from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import (
-    execution_deadline_scope as execution_deadline_scope,
-)
-from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
-    execution_deadlines_suspended as execution_deadlines_suspended,
-)
-from sqlbuild.runtime.execution_limits.main.statement_activity import (
-    statement_activity as statement_activity,
-)
-from sqlbuild.runtime.execution_limits.models import RunItemTimeouts as RunItemTimeouts
-from sqlbuild.runtime.observability.classes.event_dispatcher import (
-    EventDispatcher as EventDispatcher,
-)
-from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationLifecycle as OperationLifecycle,
-)
-from sqlbuild.runtime.observability.classes.statement_lifecycle import (
-    StatementLifecycle as StatementLifecycle,
-)
-from sqlbuild.runtime.observability.exceptions import (
-    ObservabilityValidationError as ObservabilityValidationError,
-)
-from sqlbuild.runtime.observability.main.create_lifecycle_event import (
-    create_lifecycle_event as create_lifecycle_event,
-)
-from sqlbuild.runtime.observability.main.current_event_dispatcher import (
-    current_event_dispatcher as current_event_dispatcher,
-)
-from sqlbuild.runtime.observability.main.current_execution_identity import (
-    current_execution_identity as current_execution_identity,
-)
-from sqlbuild.runtime.observability.main.diagnostic_log_to_json import (
-    diagnostic_log_to_json as diagnostic_log_to_json,
-)
-from sqlbuild.runtime.observability.main.dispatcher_scope import (
-    dispatcher_scope as dispatcher_scope,
-)
-from sqlbuild.runtime.observability.main.invocation_external_context_scope import (
-    invocation_external_context_scope as invocation_external_context_scope,
-)
-from sqlbuild.runtime.observability.main.invocation_scope import (
-    invocation_scope as invocation_scope,
-)
-from sqlbuild.runtime.observability.main.lifecycle_event_from_json import (
-    lifecycle_event_from_json as lifecycle_event_from_json,
-)
-from sqlbuild.runtime.observability.main.lifecycle_event_to_json import (
-    lifecycle_event_to_json as lifecycle_event_to_json,
-)
-from sqlbuild.runtime.observability.main.run_scope import run_scope as run_scope
-from sqlbuild.runtime.observability.models import DiagnosticLog as DiagnosticLog
-from sqlbuild.runtime.observability.models import LifecycleEvent as LifecycleEvent
-from sqlbuild.runtime.observability.models import OperationAttributes as OperationAttributes
-from sqlbuild.runtime.output_capture.exceptions import (
-    CommandOutputValidationError as CommandOutputValidationError,
-)
-from sqlbuild.runtime.output_capture.exceptions import (
-    OutputCaptureInputError as OutputCaptureInputError,
-)
-from sqlbuild.runtime.output_capture.main.configured_output_capture_scope import (
-    configured_output_capture_scope as configured_output_capture_scope,
-)
-from sqlbuild.runtime.output_capture.models import BoundCommandOutputSink as BoundCommandOutputSink
-from sqlbuild.runtime.output_capture.models import (
-    CommandOutputCaptureSummary as CommandOutputCaptureSummary,
-)
-from sqlbuild.runtime.output_capture.models import CommandOutputRecord as CommandOutputRecord
-from sqlbuild.runtime.output_capture.models import OutputCaptureContext as OutputCaptureContext
-from sqlbuild.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
-from sqlbuild.runtime.output_capture.types import OutputRecordPriority as OutputRecordPriority
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope as invocation_tags_scope,
 )

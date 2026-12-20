@@ -7,9 +7,9 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from dagnet.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
 from sqlbuild._native import Fingerprint, PythonNodeIdentity, write_fingerprint
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
 
 
 def try_write_python_node_identity_fingerprint(

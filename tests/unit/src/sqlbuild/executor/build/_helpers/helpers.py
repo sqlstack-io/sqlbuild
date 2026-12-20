@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -251,3 +252,16 @@ class RecordingPythonSteps:
 
     def abandon_scheduled(self, steps: tuple[tuple[str, str | None], ...]) -> None:
         self.cancelled.extend(steps)
+
+
+def key_error_from(module: str) -> KeyError:
+    """A `KeyError` whose innermost frame runs in `module`, at its line 2."""
+
+    namespace: dict[str, Any] = {"__name__": module}
+    exec(compile("def lookup():\n    return {}['orders']\n", module, "exec"), namespace)
+    try:
+        lookup: Callable[[], object] = namespace["lookup"]
+        lookup()
+    except KeyError as error:
+        return error
+    raise AssertionError("lookup did not raise")

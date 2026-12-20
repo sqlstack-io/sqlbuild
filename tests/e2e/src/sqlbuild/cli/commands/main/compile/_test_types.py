@@ -1570,6 +1570,14 @@ class LoaderOptionsCompileTestCase:
 
 
 @dataclass(frozen=True)
+class TemplatedConnectionCompileTestCase:
+    description: str
+    environment: dict[str, str]
+    expected_exit_code: int
+    expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
 class DeclaredTypeCompileTestCase:
     """A project whose loaded source declares a column type, and what `sqb compile` says of it."""
 
@@ -1631,3 +1639,24 @@ class ReservedAuditNameJsonTestCase:
     description: str
     audit_path: str
     expected_path: str
+
+
+@dataclass(frozen=True)
+class SemanticLayerTestCase:
+    """One edit of the semantic-layer fixture, and what `sqb compile` reports."""
+
+    description: str
+    model_file: str
+    replacement: tuple[str, str]
+    expected_exit_code: int
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SemanticLayerPlanTestCase:
+    """One edit of a built semantic-layer fixture, and the plan reason of each changed model."""
+
+    description: str
+    model_file: str
+    replacement: tuple[str, str]
+    expected_reasons: dict[str, str]

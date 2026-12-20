@@ -56,6 +56,10 @@ pub async fn begin(
     }
     let connection = opened?;
     let taken: Instant = Instant::now();
+    #[cfg(feature = "test-support")]
+    if writes {
+        crate::store::testing::note_lock_taken();
+    }
     let transaction = ControlTransaction {
         connection: Some(connection),
         store: store.clone(),
