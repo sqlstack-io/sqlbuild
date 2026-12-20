@@ -33,6 +33,13 @@ pub(crate) const SINK_TABLE_KEY: &str = "table";
 pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The key of a sink's target table naming the connection SQLLoad signs in to.
 pub(crate) const SINK_CONNECTION_KEY: &str = "connection";
+/// The key of an entry naming the write strategy SQLLoad writes the sink's table with.
+pub(crate) const SINK_WRITE_STRATEGY_KEY: &str = "write_strategy";
+/// The key of an entry naming the cursor column a sink's table reads its destination's maximum of.
+pub(crate) const SINK_CURSOR_COLUMN_KEY: &str = "cursor_column";
+/// The key of an entry saying where a cursor's lookback counts back from, and the value counting from the time of the run.
+pub(crate) const SINK_LOOKBACK_FROM_KEY: &str = "lookback_from";
+pub(crate) const LOOKBACK_FROM_NOW: &str = "now";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
@@ -89,6 +96,15 @@ pub(crate) fn listed_targets(value: Option<toml::Value>) -> Option<Vec<String>> 
         names.extend(name.as_str().map(str::to_owned));
     }
     Some(names)
+}
+
+/// Whether a sink entry's `settings` make SQLLoad read its destination's latest cursor value outside a reload: it sets `cursor_column`, unless its lookback counts back from now.
+pub(crate) fn reads_destination_cursor(settings: &toml::Table) -> bool {
+    settings.contains_key(SINK_CURSOR_COLUMN_KEY)
+        && settings
+            .get(SINK_LOOKBACK_FROM_KEY)
+            .and_then(toml::Value::as_str)
+            != Some(LOOKBACK_FROM_NOW)
 }
 
 /// Why the sink's connection can't be used: one of SQLBuild's own, one of a kind SQLLoad doesn't load into, or one the project doesn't define.

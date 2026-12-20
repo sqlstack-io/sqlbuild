@@ -68,7 +68,7 @@ default. Set `full_refresh false` to keep a sink's normal write when its model i
 scratch, for example to keep merging into a table other systems also write to:
 
 ```sql
-MODEL (sinks ((to crm, table orders, write_strategy merge, cursor updated_at, full_refresh false)));
+MODEL (sinks ((to crm, table orders, write_strategy merge, unique_key [order_id], cursor_column updated_at, full_refresh false)));
 ```
 
 ## Planning sinks
@@ -113,6 +113,30 @@ reloads the destination from every row, unless its entry sets `full_refresh fals
 A full refresh reloads a Postgres sink in place: SQLLoad empties and refills the table, so its
 grants, indexes and dependent views stay, and the sink's connection needs `DELETE` on it. Set
 `full_refresh false` on the sink to keep its normal write instead.
+
+`sqb plan` and `sqb build` check, before any node runs, that the sink's connection can write its
+destination, as they [check loads](/docs/concepts/python-nodes/loaders#checked-before-the-run).
+A new table needs `CREATE` on its schema. On an existing table, the sink needs what SQLLoad's
+writer runs on it:
+
+| Destination | Write | Needs |
+| --- | --- | --- |
+| PostgreSQL | `append` | `INSERT` |
+| PostgreSQL | `replace` | `INSERT`, `DELETE` |
+| PostgreSQL | `merge` | `INSERT`, `UPDATE`, `SELECT` |
+| PostgreSQL | `delete_insert` | `INSERT`, `DELETE`, `SELECT` |
+| PostgreSQL | a reload, whatever its `write_strategy` | `INSERT`, `DELETE` |
+| Snowflake | `append` | `INSERT` |
+| Snowflake | `replace`, or a reload | Ownership of the table |
+
+Outside a reload, a sink that sets `cursor_column` also needs `SELECT`, since it reads the
+destination's latest cursor value. A Snowflake `merge` or `delete_insert`, other destinations, and
+a catalog that can't be read are not checked; SQLLoad's own error names what is missing.
+
+A sink its connection definitely can't write fails with `N011` before it starts, naming the
+connection's user, the table and the missing privilege, and leaves the destination untouched. Its
+model and the other nodes still build, and the build exits non-zero. `sqb plan` lists the refusal
+with its warnings, in text and `--json`.
 
 A sink runs only when its model builds in the same run, or when you select the sink itself. When
 the model isn't built, the sink is skipped and says why, such as

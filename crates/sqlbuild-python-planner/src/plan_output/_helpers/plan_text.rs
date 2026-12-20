@@ -588,7 +588,7 @@ pub(crate) fn report(
             code: optional_text(&native_field(&warning, "code")?)?,
         });
     }
-    for entries in ["source_load_entries", "load_entries"] {
+    for entries in ["source_load_entries", "load_entries", "sink_entries"] {
         for entry in items(&native_field(plan, entries)?)? {
             let refusal: Bound<'_, PyAny> = native_field(&entry, "privilege_refusal")?;
             if !refusal.is_none() {
