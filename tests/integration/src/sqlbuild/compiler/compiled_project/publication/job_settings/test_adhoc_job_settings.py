@@ -663,6 +663,7 @@ SINK_GROUP_FILES: dict[str, str] = {
         '[targets.development]\nschema = "main"\n'
         '[targets.development.sinks.serving]\nconnection = "delivered"\n'
         '[targets.development.sinks.archive]\nconnection = "delivered"\n'
+        'path = "archive"\n'
     ),
     "sql/models/orders.sql": (
         "MODEL (description 'Orders.', materialized table,\n"

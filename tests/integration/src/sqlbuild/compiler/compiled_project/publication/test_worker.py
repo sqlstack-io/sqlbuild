@@ -4117,6 +4117,7 @@ def test_given_a_worker_run_when_its_output_is_captured_then_it_holds_no_json_re
 def test_given_a_build_naming_two_jobs_when_the_second_names_a_sink_whose_model_fails_then_its_member_refuses_the_sink(
     test_case: NamedJobsSinkTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("SQB_TEST_SINK_ROOT", str(tmp_path / "delivered"))
     execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
         "a failing scheduled build of a model with a sink",
         "SELECT CAST(error('boom') AS INTEGER) AS amount",
