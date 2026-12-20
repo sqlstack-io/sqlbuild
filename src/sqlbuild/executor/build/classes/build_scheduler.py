@@ -788,12 +788,7 @@ class BuildScheduler:
             attempt += 1
 
     def _retry_policy(self, key: CompiledObjectKey) -> tuple[int, int]:
-        """`key`'s `(attempts, delay_seconds)`, one attempt on a server or for a load or microbatch.
-
-        A server worker's build has write claims, and the server retries a job's runs itself.
-        Rerunning a load reloads tables whose readers already started, and rerunning a microbatch
-        model reuses the plan's windows after some may have been written.
-        """
+        """`key`'s `(attempts, delay_seconds)`; one for a server worker, a load or a microbatch."""
 
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         if (
@@ -805,12 +800,7 @@ class BuildScheduler:
         return self._runtime.node_retries.get(key, (1, 0))
 
     def _retryable(self, *, key: CompiledObjectKey, result: ScheduledResult) -> bool:
-        """Whether failed `result` left `key`'s target unchanged while the build keeps running.
-
-        A failure after the target changed, such as a final audit after an append, is not rerun,
-        as a rerun of the same plan would apply the change twice. Nor is an append that failed
-        while writing, as the warehouse may still have committed its rows.
-        """
+        """Whether failed `result` of `key` can rerun its plan without applying a write twice."""
 
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         return (
@@ -845,11 +835,10 @@ class BuildScheduler:
         return False
 
     def _usable_for_retry(self, connection: Any) -> Any:
-        """`connection`, or its replacement when the failed attempt left it unusable."""
+        """`connection` or its replacement, the original marked so the pool replaces it too."""
 
         usable: Any = self._connection_recovery.usable(connection)
         if usable is not connection:
-            # The engine checks the original once the node ends, so the pool gets it replaced too.
             self._connection_recovery.check_before_reuse(connection)
         return usable
 

@@ -2635,6 +2635,7 @@ class JobRetryBuildE2ETestCase:
     expected_exit_code: int
     expected_attempts: int
     expected_retry_lines: tuple[str, ...]
-    expected_tables: tuple[str, ...]
+    expected_built: tuple[bool, bool]
+    """Whether `flaky_orders` and `order_totals` exist after the build."""
     hooks: str = "pre_hooks"
     """The model's hook list the failing hook is in."""

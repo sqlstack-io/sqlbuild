@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -30,7 +31,7 @@ _BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
             expected_exit_code=0,
             expected_attempts=2,
             expected_retry_lines=(_RETRY_LINE.format(1),),
-            expected_tables=_BOTH_TABLES,
+            expected_built=(True, True),
         ),
         JobRetryBuildE2ETestCase(
             description="a job group naming the job applies its retry",
@@ -39,7 +40,7 @@ _BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
             expected_exit_code=0,
             expected_attempts=2,
             expected_retry_lines=(_RETRY_LINE.format(1),),
-            expected_tables=_BOTH_TABLES,
+            expected_built=(True, True),
         ),
         JobRetryBuildE2ETestCase(
             description="a node still failing on its last attempt fails the build",
@@ -48,7 +49,7 @@ _BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
             expected_exit_code=1,
             expected_attempts=3,
             expected_retry_lines=(_RETRY_LINE.format(1), _RETRY_LINE.format(2)),
-            expected_tables=(),
+            expected_built=(False, False),
         ),
         JobRetryBuildE2ETestCase(
             description="selecting the job's nodes by name applies no retry",
@@ -57,7 +58,7 @@ _BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
             expected_exit_code=1,
             expected_attempts=1,
             expected_retry_lines=(),
-            expected_tables=(),
+            expected_built=(False, False),
         ),
         JobRetryBuildE2ETestCase(
             description="--no-job-settings ignores the job's retry",
@@ -66,7 +67,7 @@ _BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
             expected_exit_code=1,
             expected_attempts=1,
             expected_retry_lines=(),
-            expected_tables=(),
+            expected_built=(False, False),
         ),
         JobRetryBuildE2ETestCase(
             description="a node failing after it wrote its table isn't retried",
@@ -75,13 +76,15 @@ _BOTH_TABLES: tuple[str, ...] = ("flaky_orders", "order_totals")
             expected_exit_code=1,
             expected_attempts=1,
             expected_retry_lines=(),
-            expected_tables=("flaky_orders",),
+            expected_built=(True, False),
             hooks="post_hooks",
         ),
     ],
-    ids=lambda test_case: test_case.description,
+    ids=lambda case: case.description,
 )
-def test_build_applies_named_job_retry(test_case: JobRetryBuildE2ETestCase, tmp_path: Path) -> None:
+def test_given_a_flaky_job_node_when_building_then_its_retry_policy_decides_the_reruns(
+    test_case: JobRetryBuildE2ETestCase, tmp_path: Path
+) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="flaky_orders",
@@ -116,7 +119,7 @@ def test_build_applies_named_job_retry(test_case: JobRetryBuildE2ETestCase, tmp_
     output: str = result.stdout + result.stderr
     assert result.returncode == test_case.expected_exit_code, output
     assert int((tmp_path / "runs").read_text()) == test_case.expected_attempts, output
-    retry_lines: list[str] = [line.strip() for line in output.splitlines() if "Retry " in line]
+    retry_lines: list[str] = re.findall(r"^\s*(Retry .*)$", output, flags=re.MULTILINE)
     assert len(retry_lines) == len(test_case.expected_retry_lines), output
     run: int
     expected: str
@@ -128,6 +131,6 @@ def test_build_applies_named_job_retry(test_case: JobRetryBuildE2ETestCase, tmp_
         assert f"warehouse unavailable on run {run}" in actual, output
     database: Path = project_dir / "warehouse.duckdb"
     assert (
-        tuple(table for table in _BOTH_TABLES if table_exists(db_path=database, table_name=table))
-        == test_case.expected_tables
+        tuple(table_exists(db_path=database, table_name=table) for table in _BOTH_TABLES)
+        == test_case.expected_built
     ), output
