@@ -216,5 +216,9 @@ fn relation_place(relation: &Bound<'_, PyAny>) -> PyResult<String> {
         .into_iter()
         .map(|part| native_field(relation, part)?.extract())
         .collect::<PyResult<_>>()?;
-    Ok(parts.into_iter().flatten().collect::<Vec<String>>().join("."))
+    Ok(parts
+        .into_iter()
+        .flatten()
+        .collect::<Vec<String>>()
+        .join("."))
 }
