@@ -28,7 +28,14 @@ pub(crate) const PARSER_ERROR_EXIT: i64 = 2;
 pub(crate) const REVIEW_PROG: &str = "sqb review";
 pub(crate) const JSON_OPTION: &str = "--json";
 /// Commands whose usage errors exit with their own status, where 2 means something else.
-pub(crate) const USAGE_ERROR_EXITS: [(&str, i64); 1] = [(REVIEW_PROG, 3)];
+pub(crate) const USAGE_ERROR_EXITS: [(&str, i64); 4] = [
+    (REVIEW_PROG, 3),
+    ("sqb metrics", METRICS_USAGE_EXIT),
+    ("sqb metrics schema", METRICS_USAGE_EXIT),
+    ("sqb metrics compile", METRICS_USAGE_EXIT),
+];
+/// `sqb metrics` exits as the standalone `sqlmetric` CLI does, where 2 means its semantics could not be read.
+pub(crate) const METRICS_USAGE_EXIT: i64 = 64;
 pub(crate) const HELP_EXIT: i64 = 0;
 pub(crate) const INDENT_INCREMENT: i64 = 2;
 pub(crate) const MAX_HELP_POSITION: i64 = 24;

@@ -92,7 +92,7 @@ fn text(arguments: &KeywordArguments<'_>, name: &str) -> PyResult<Option<String>
     arguments.value(name)?.extract()
 }
 
-/// Each value of the repeatable argument `name`, split at commas when `split` holds, blanks dropped.
+/// Each value of the repeatable argument `name`, split at every comma when `split` holds, as clap's `value_delimiter` splits it.
 fn listed(arguments: &KeywordArguments<'_>, name: &str, split: bool) -> PyResult<Vec<String>> {
     let given: Bound<'_, PyAny> = arguments.value(name)?;
     let values: Vec<String> = if given.is_none() {
@@ -106,8 +106,6 @@ fn listed(arguments: &KeywordArguments<'_>, name: &str, split: bool) -> PyResult
     Ok(values
         .iter()
         .flat_map(|value| value.split(','))
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .collect())
 }
