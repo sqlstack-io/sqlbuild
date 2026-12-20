@@ -126,6 +126,11 @@ the model isn't built, the sink is skipped and says why, such as
 `sink:<model>.<sink>` or `kind:sink` whose model fails in the same run fails with `N014`, so the
 build exits non-zero. `sqb build --json` lists each sink under `assets` with `kind` `sink`.
 
+A build you start from the server keeps the sinks it named, so the location's worker refuses them
+in the same way. Two cases still treat a named sink as reached through its model: runs recorded by
+an earlier SQLBuild server, whose worker skips the sink instead of refusing it, and the plan the
+server shows for a run, which lists the sink's delivery but not that the run would refuse it.
+
 When a build writes an integration results file for [Dagster](../../integrations/dagster.md)
 or [Rivers](../../integrations/rivers.md), sink results aren't included, so those tools don't show
 whether a sink was delivered, skipped or refused. The build output and `sqb build --json` show it.
