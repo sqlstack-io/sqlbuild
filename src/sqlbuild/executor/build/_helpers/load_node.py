@@ -154,7 +154,9 @@ def execute_build_sink_node(
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...]
     try:
-        with sink_destination_sessions(destination=opened, warehouse=warehouse) as written:
+        with sink_destination_sessions(
+            destination=opened, warehouse=(adapter, connection_config)
+        ) as written:
             tables = run_sink(
                 project=project,
                 sessions={

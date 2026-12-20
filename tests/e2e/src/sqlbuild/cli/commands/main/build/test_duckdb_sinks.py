@@ -80,15 +80,6 @@ _TWICE: tuple[tuple[object, ...], ...] = ((1,), (1,), (2,), (2,))
             expected_fragment=_DELIVERED,
             expected_rows=_ONCE,
         ),
-        DuckDbSinkE2ETestCase(
-            description="a sink into the build's own DuckDB file delivers through its connection",
-            destination=_BUILD_FILE,
-            sink_entry=", write_strategy append",
-            builds=(_BUILD, _BUILD),
-            expected_exit_codes=(0, 0),
-            expected_fragment=_DELIVERED,
-            expected_rows=_TWICE,
-        ),
     ],
     ids=lambda case: case.description,
 )
@@ -120,22 +111,27 @@ def test_given_a_duckdb_sink_when_building_then_sqlload_delivers_into_the_file(
     "test_case",
     [
         DuckDbOwnFileSinkE2ETestCase(
-            description="an independent model builds beside a sink into the build's own file",
-            builds=2,
-            expected_orders=_TWICE,
-            expected_customers=((10,), (20,)),
+            description="a sink into the build's own file is refused, and every model still builds",
+            write_strategy="replace",
+            expected_fragment=(
+                f"{_BUILD_FILE}, the DuckDB file the build writes, where a sink could replace the "
+                "build's own tables"
+            ),
+            expected_tables=(("prod", "customers"), ("prod", "orders")),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_sink_into_the_builds_own_file_when_another_model_builds_then_both_land(
+def test_given_a_sink_into_the_builds_own_file_when_building_then_it_is_refused_and_models_stay(
     tmp_path: Path, test_case: DuckDbOwnFileSinkE2ETestCase
 ) -> None:
     project_dir: Path = sink_delivery_project(
         tmp_path=tmp_path,
         destination={"kind": "duckdb", "database": _BUILD_FILE},
-        sink_keys='loader_schema = "serving"\n',
-        model_sql=_ORDERS.format(entry=", write_strategy append"),
+        sink_keys='loader_schema = "prod"\n',
+        model_sql=_ORDERS.format(entry=f", write_strategy {test_case.write_strategy}").replace(
+            "table orders", "table customers"
+        ),
     )
     (project_dir / "sql/models/customers.sql").write_text(
         "MODEL (description 'One row per customer', materialized table);\n\n"
@@ -143,21 +139,22 @@ def test_given_a_sink_into_the_builds_own_file_when_another_model_builds_then_bo
         encoding="utf-8",
     )
 
-    runs: list[subprocess.CompletedProcess[str]] = [
-        run_sqb(command=("--no-color", "build"), project_dir=project_dir)
-        for _ in range(test_case.builds)
-    ]
-    output: str = " ".join((runs[-1].stdout + runs[-1].stderr).split())
-    orders: list[tuple[Any, ...]] = query_duckdb(
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    tables: list[tuple[Any, ...]] = query_duckdb(
         db_path=project_dir / _BUILD_FILE,
-        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+        sql="SELECT table_schema, table_name FROM information_schema.tables "
+        "WHERE table_schema IN ('prod', 'serving') AND NOT starts_with(table_name, '_sqlbuild') "
+        "ORDER BY 1, 2",
     )
     customers: list[tuple[Any, ...]] = query_duckdb(
         db_path=project_dir / _BUILD_FILE,
         sql="SELECT customer_id FROM prod.customers ORDER BY customer_id",
     )
 
-    assert [run.returncode for run in runs] == [0] * test_case.builds, output
-    assert _DELIVERED in output and "customers" in output, output
-    assert tuple(orders) == test_case.expected_orders, output
-    assert tuple(customers) == test_case.expected_customers, output
+    assert run.returncode == 1, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(tables) == test_case.expected_tables, output
+    assert tuple(customers) == ((10,), (20,)), output

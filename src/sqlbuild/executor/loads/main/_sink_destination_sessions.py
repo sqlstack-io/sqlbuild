@@ -20,7 +20,7 @@ from sqlbuild.executor.loads.main._load_sessions import load_sessions
 def sink_destination_sessions(
     *,
     destination: tuple[str, str, dict[str, object]] | None,
-    warehouse: tuple[BaseAdapter, dict[str, object], Any],
+    warehouse: tuple[BaseAdapter, dict[str, object]],
 ) -> Iterator[dict[str, dict[str, object]]]:
     """The session SQLLoad writes `destination` (session, kind, config) through, else none."""
 
@@ -28,29 +28,22 @@ def sink_destination_sessions(
         yield {}
         return
     session, kind, config = destination
-    adapter, connection_config, connection = warehouse
+    adapter, connection_config = warehouse
+    file: object = config.get(DUCKDB_DATABASE_KEY)
     if _build_file(kind=kind, config=config, adapter=adapter, connection_config=connection_config):
-        yield _named(
-            session=session,
-            sessions=load_sessions(
-                session=session,
-                adapter=adapter,
-                connection_config=connection_config,
-                base_connection=connection,
-                database=None,
-                loads=SOURCE_LOADS,
-                stages=False,
-            ),
+        raise SinkDestinationError(
+            f"connection '{session}' names {file}, the DuckDB file the build writes, where a "
+            "sink could replace the build's own tables; point the sink's connection at a file "
+            "the build doesn't open"
         )
-        return
     if kind == BuiltinAdapter.DUCKDB.value and any(
-        one_file(left=config.get(DUCKDB_DATABASE_KEY), right=attached)
+        one_file(left=file, right=attached)
         for attached in attached_files(connection_config=connection_config)
     ):
         raise SinkDestinationError(
-            f"connection '{session}' names a DuckDB file the build's connection already "
+            f"connection '{session}' names {file}, a DuckDB file the build's connection already "
             "attaches, which a sink can't open a second time; point the sink's connection at "
-            "the build's own database file or at a file the build doesn't attach"
+            "a file the build doesn't open or attach"
         )
     sink_adapter: BaseAdapter
     opened: Any

@@ -2666,9 +2666,11 @@ class DuckDbSinkE2ETestCase:
 
 @dataclass(frozen=True)
 class DuckDbOwnFileSinkE2ETestCase:
-    """A build of a sunk model and an independent one, its sink into the build's own file."""
+    """A build of a sunk model and an independent one, its sink into the build's own file,
+    named after the independent model's table so a delivery would replace it."""
 
     description: str
-    builds: int
-    expected_orders: tuple[tuple[object, ...], ...]
-    expected_customers: tuple[tuple[object, ...], ...]
+    write_strategy: str
+    expected_fragment: str
+    # The build file's tables after the build, as (schema, table).
+    expected_tables: tuple[tuple[str, str], ...]

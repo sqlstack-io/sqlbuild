@@ -17,7 +17,9 @@ const DUCKDB: &str = "[archive]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\n\
                       [md_upper]\nkind = 'motherduck'\ndatabase = 'MD:serving?attach_mode=single'\n\n\
                       [md_token]\nkind = 'motherduck'\n\
                       database = 'MD:serving?motherduck_token=s3cr3t&attach_mode=single'\n\n\
-                      [md_bare]\nkind = 'motherduck'\ndatabase = 'serving'\n";
+                      [md_bare]\nkind = 'motherduck'\ndatabase = 'serving'\n\n\
+                      [duck_md]\nkind = 'duckdb'\ndatabase = 'md:serving'\n\n\
+                      [duck_md_long]\nkind = 'duckdb'\ndatabase = 'MotherDuck:serving'\n";
 const READ_ONLY: &str =
     "[read_only]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\nread_only = true\n";
 const NAMELESS: &str = "[nameless]\nkind = 'duckdb'\n";
@@ -235,6 +237,28 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             expected_fragment: "[targets.prod.sinks.serving] loads into connection 'scratch', an \
                  in-memory DuckDB database, so its table would vanish when the build ends: point \
                  database in [connections.scratch] at a file, such as \"scratch.duckdb\"",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB connection whose database is md: is refused as MotherDuck, not \
+                          written to a local file of that name",
+            connections: DUCKDB,
+            target: "connection = 'duck_md'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] loads into connection 'duck_md', but \
+                 sinks into MotherDuck connections aren't supported yet",
+        },
+        CheckModelSinkTestCase {
+            description: "a DuckDB connection whose database is MotherDuck: in another case is \
+                          refused the same way",
+            connections: DUCKDB,
+            target: "connection = 'duck_md_long'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "[targets.prod.sinks.serving] loads into connection 'duck_md_long', \
+                 but sinks into MotherDuck connections aren't supported yet",
         },
         CheckModelSinkTestCase {
             description: "a MotherDuck sink whose connection names no database fails",

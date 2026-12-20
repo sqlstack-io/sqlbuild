@@ -16,6 +16,8 @@ from tests.unit.src.sqlbuild.executor.loads.main.helpers import deliver, fail_de
 
 _BUILD_FILE: str = "shop.duckdb"
 _TOKEN: str = "secret-token-123"
+# A token only the error's URL carries, which only the URL parameter pattern can hide.
+_URL_TOKEN: str = "url-token-456"
 _NAMED: str = "connection 'serving'"
 
 
@@ -52,7 +54,7 @@ class _RecordingAdapter:
     "test_case",
     [
         SinkDestinationSessionsTestCase(
-            description="the build's own file is written through cursors of the build connection",
+            description="the build's own file is refused, so a sink can't replace its tables",
             sink_file=_BUILD_FILE,
             build_adapter="duckdb",
             build_attaches=(),
@@ -60,10 +62,12 @@ class _RecordingAdapter:
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
-            expected_build_cursors=1,
             expected_sink_cursors=0,
-            expected_description=_NAMED,
-            expected_error_fragment="",
+            expected_description=None,
+            expected_error_fragment=(
+                "the DuckDB file the build writes, where a sink could replace the build's own tables"
+            ),
+            expected_named_file=_BUILD_FILE,
         ),
         SinkDestinationSessionsTestCase(
             description="another file gets its own connection, closed after delivery",
@@ -74,7 +78,6 @@ class _RecordingAdapter:
             body=deliver,
             expected_sink_connects=1,
             expected_sink_closes=1,
-            expected_build_cursors=0,
             expected_sink_cursors=1,
             expected_description=_NAMED,
             expected_error_fragment="",
@@ -88,7 +91,6 @@ class _RecordingAdapter:
             body=fail_delivery,
             expected_sink_connects=1,
             expected_sink_closes=1,
-            expected_build_cursors=0,
             expected_sink_cursors=1,
             expected_description=_NAMED,
             expected_error_fragment="delivery failed",
@@ -98,11 +100,10 @@ class _RecordingAdapter:
             sink_file="archive.duckdb",
             build_adapter="duckdb",
             build_attaches=(),
-            connect_error=f"IO Error: md:serving?motherduck_token={_TOKEN} refused ({_TOKEN})",
+            connect_error=f"IO Error: md:serving?motherduck_token={_URL_TOKEN} refused ({_TOKEN})",
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
-            expected_build_cursors=0,
             expected_sink_cursors=0,
             expected_description=None,
             expected_error_fragment="connection 'serving' could not be opened: IO Error",
@@ -116,12 +117,10 @@ class _RecordingAdapter:
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
-            expected_build_cursors=0,
             expected_sink_cursors=0,
             expected_description=None,
-            expected_error_fragment=(
-                "connection 'serving' names a DuckDB file the build's connection already attaches"
-            ),
+            expected_error_fragment="a DuckDB file the build's connection already attaches",
+            expected_named_file="archive.duckdb",
         ),
         SinkDestinationSessionsTestCase(
             description="a file a MotherDuck build attaches is refused too",
@@ -132,12 +131,10 @@ class _RecordingAdapter:
             body=deliver,
             expected_sink_connects=0,
             expected_sink_closes=0,
-            expected_build_cursors=0,
             expected_sink_cursors=0,
             expected_description=None,
-            expected_error_fragment=(
-                "connection 'serving' names a DuckDB file the build's connection already attaches"
-            ),
+            expected_error_fragment="a DuckDB file the build's connection already attaches",
+            expected_named_file="archive.duckdb",
         ),
     ],
     ids=lambda case: case.description,
@@ -149,7 +146,6 @@ def test_given_a_duckdb_sink_destination_when_opening_its_session_then_the_right
 ) -> None:
     build_adapter: _RecordingAdapter = _RecordingAdapter()
     build_adapter.adapter_name = test_case.build_adapter
-    build_connection: _RecordingConnection = _RecordingConnection()
     sink_adapter: _RecordingAdapter = _RecordingAdapter(connect_error=test_case.connect_error)
     resolved: list[str] = []
 
@@ -173,7 +169,7 @@ def test_given_a_duckdb_sink_destination_when_opening_its_session_then_the_right
     try:
         with sink_destination_sessions(
             destination=destination,
-            warehouse=(cast(BaseAdapter, build_adapter), build_config, build_connection),
+            warehouse=(cast(BaseAdapter, build_adapter), build_config),
         ) as sessions:
             description = sessions["serving"]["description"]
             opener: Callable[[], object] = cast(Callable[[], object], sessions["serving"]["opener"])
@@ -187,7 +183,6 @@ def test_given_a_duckdb_sink_destination_when_opening_its_session_then_the_right
     assert len(sink_adapter.closed) == test_case.expected_sink_closes
     assert sink_adapter.closed == sink_connections[: test_case.expected_sink_closes]
     assert build_adapter.connected == [] and build_adapter.closed == []
-    assert build_connection.cursors == test_case.expected_build_cursors
     assert sum(c.cursors for c in sink_connections) == test_case.expected_sink_cursors
     assert (resolved == []) == (
         test_case.sink_file == _BUILD_FILE or bool(test_case.build_attaches)
@@ -195,4 +190,7 @@ def test_given_a_duckdb_sink_destination_when_opening_its_session_then_the_right
     assert description == test_case.expected_description
     assert (error is None) == (test_case.expected_error_fragment == ""), error
     assert test_case.expected_error_fragment in str(error or ""), error
-    assert _TOKEN not in str(error)
+    assert _TOKEN not in str(error) and _URL_TOKEN not in str(error)
+    if test_case.expected_named_file is not None:
+        named: str = str(tmp_path / "." / test_case.expected_named_file)
+        assert f"connection 'serving' names {named}, " in str(error), error

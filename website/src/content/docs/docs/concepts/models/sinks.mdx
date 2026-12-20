@@ -170,9 +170,8 @@ loader_schema = "orders"
 
 SQLBuild opens the destination with its own DuckDB, the one that runs the build, and SQLLoad
 writes through that connection. A relative `database` path is resolved from the project
-directory, as the project's own DuckDB file is. A sink into the build's own DuckDB file writes
-through the build's connection. Another file gets a connection of its own, which closes once the
-sink is delivered.
+directory, as the project's own DuckDB file is. The file gets a connection of its own, which
+closes once the sink is delivered.
 
 Each `write_strategy` works as it does for other destinations. These connections have some
 limits:
@@ -182,9 +181,11 @@ limits:
 - The connection picks the file the sink writes. Set `database` on the connection, not on the
   sink.
 - `database` names a file. A `:memory:` database fails compile, because the sink's table would
-  vanish when the build ends.
-- A sink can't write a file the build's own connection attaches; the delivery fails and names the
-  connection. Point the sink at the build's own database file or at another file.
+  vanish when the build ends, and so does an `md:` database, which is MotherDuck's.
+- A sink can't write the build's own DuckDB file, through any connection, where it could replace
+  the models' tables, or a file the build's connection attaches. The delivery fails, naming the
+  connection and the file; point the sink at another file.
+- Two sinks never write one table, even through two connections naming the same file.
 
 Sinks into MotherDuck connections aren't supported yet: compile refuses them by name.
 

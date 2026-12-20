@@ -6,6 +6,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
+use sqlbuild_load::model_sinks::main::duckdb_destination::duckdb_destination;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
 use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
@@ -40,6 +41,8 @@ pub(crate) const SINK_CURSOR_COLUMN_KEY: &str = "cursor_column";
 /// The key of an entry saying where a cursor's lookback counts back from, and the value counting from the time of the run.
 pub(crate) const SINK_LOOKBACK_FROM_KEY: &str = "lookback_from";
 pub(crate) const LOOKBACK_FROM_NOW: &str = "now";
+/// The key of a DuckDB connection naming its database file.
+pub(crate) const DUCKDB_DATABASE_KEY: &str = "database";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
@@ -247,15 +250,41 @@ pub(crate) fn check_on_target(
             target_keys: settings.clone(),
             ..sink.clone()
         };
-        let places = check_model_sink(&sink_connections(target_roles), &declaration)
-            .map_err(|message| fail(file, message))?;
-        delivered.extend(
-            places
-                .into_iter()
-                .map(|found| (target.clone(), found.place)),
-        );
+        let connections: toml::Table = sink_connections(target_roles);
+        let places =
+            check_model_sink(&connections, &declaration).map_err(|message| fail(file, message))?;
+        let file_key: Option<String> = duckdb_file(&connections, &declaration);
+        delivered.extend(places.into_iter().map(|found| {
+            let place = match (found.place, &file_key) {
+                (
+                    DestinationPlace::Warehouse {
+                        warehouse, table, ..
+                    },
+                    Some(file),
+                ) => DestinationPlace::Warehouse {
+                    connection: file.clone(),
+                    warehouse,
+                    table,
+                },
+                (place, _) => place,
+            };
+            (target.clone(), place)
+        }));
     }
     Ok(delivered)
+}
+
+/// The DuckDB file `sink`'s connection in `connections` names, as two sinks claim it: two connections naming one file write one table there, so the file, not the connection, keys its places.
+fn duckdb_file(connections: &toml::Table, sink: &ModelSinkDeclaration) -> Option<String> {
+    let (name, false) = duckdb_destination(connections, sink)? else {
+        return None;
+    };
+    let database: &str = connections.get(&name)?.get(DUCKDB_DATABASE_KEY)?.as_str()?;
+    let file: std::path::PathBuf = std::path::Path::new(database)
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
+    Some(file.to_string_lossy().into_owned())
 }
 
 /// Whether `left` and `right`, places SQLLoad resolves two sinks to, are one destination: one folder of one files connection, or one table of one warehouse connection, its schema and name compared as the warehouse compares them.

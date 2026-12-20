@@ -19,10 +19,11 @@ class SinkDestinationSessionsTestCase:
     body: Callable[[], None]
     expected_sink_connects: int
     expected_sink_closes: int
-    # How many cursors the build's connection and the sink's own connection give the opener.
-    expected_build_cursors: int
+    # How many cursors the sink's own connection gives the opener.
     expected_sink_cursors: int
     # What the sessions' description says, or None when the block never runs.
     expected_description: str | None
     # A fragment of the error the block ends with; empty when it ends without one.
     expected_error_fragment: str
+    # The file a refusal names, relative to the project, or None when the block isn't refused.
+    expected_named_file: str | None = None

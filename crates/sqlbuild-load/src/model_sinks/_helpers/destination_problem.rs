@@ -35,6 +35,9 @@ pub(crate) fn destination_problem(
         ));
     }
     if !motherduck {
+        if database.is_some_and(|database| motherduck_path(database).prefixed) {
+            return Some(unsupported_motherduck(&place, name));
+        }
         return database
             .filter(|database| database.starts_with(DUCKDB_MEMORY_DATABASE))
             .map(|_| {
@@ -79,8 +82,13 @@ pub(crate) fn destination_problem(
              machine; drop load_method from [connections.{name}]"
         ));
     }
-    Some(format!(
+    Some(unsupported_motherduck(&place, name))
+}
+
+/// The refusal of a sink at `place` into `name`, a connection that reaches MotherDuck.
+fn unsupported_motherduck(place: &str, name: &str) -> String {
+    format!(
         "{place} loads into connection '{name}', but sinks into MotherDuck connections aren't \
          supported yet; deliver the model to another destination"
-    ))
+    )
 }
