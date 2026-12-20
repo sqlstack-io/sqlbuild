@@ -112,6 +112,8 @@ class BuildRuntimeParams:
     dynamic_hold: DynamicHold | None = None
     job_limits: Mapping[str, int] = field(default_factory=dict)
     node_jobs: Mapping[CompiledObjectKey, tuple[str, ...]] = field(default_factory=dict)
+    node_retries: Mapping[CompiledObjectKey, tuple[int, int]] = field(default_factory=dict)
+    """Each node's `(attempts, delay_seconds)` from its job's `[retry]`, unused on a server."""
     node_warehouses: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     node_query_tags: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     write_claims: WriteClaims | None = None

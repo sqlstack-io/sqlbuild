@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlbuild._native import PlanAction
+from sqlbuild.executor.run.types import ExecutionPhase
 
 INCREMENTAL_ACTIONS: frozenset[PlanAction] = frozenset(
     {
@@ -35,3 +36,13 @@ BUILD_SINK_MODEL_FAILED_CODE: str = "N014"
 SINK_NOT_DELIVERED: str = "delivery not available yet"
 CLAIM_POLL_SECONDS: float = 2.0
 SCHEDULER_FAILURE_REASON: str = "the build scheduler failed while {step}"
+APPEND_RETRY_PHASES: frozenset[ExecutionPhase] = frozenset(
+    {
+        ExecutionPhase.PRE_HOOK,
+        ExecutionPhase.STAGING,
+        ExecutionPhase.TYPE_ENFORCEMENT,
+        ExecutionPhase.CONTRACT,
+        ExecutionPhase.AUDIT,
+    }
+)
+RETRY_WAIT_SLICE_SECONDS: float = 0.25

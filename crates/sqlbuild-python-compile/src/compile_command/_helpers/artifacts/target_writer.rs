@@ -5,6 +5,7 @@ use sqlbuild_core::full_compile::constants::STORED_SQL_UNREADABLE;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use crate::manifest::models::NativeManifest;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
@@ -14,6 +15,7 @@ use sqlbuild_cache::artifacts::main::new_sql_test_record::new_sql_test_record;
 use sqlbuild_cache::artifacts::main::reusable_sql_test_record::reusable_sql_test_record;
 use sqlbuild_cache::artifacts::models::{SqlTestArtifactRecord, SqlTestRecordMiss};
 use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
+use sqlbuild_core::missing_files::main::unless_missing::unless_missing;
 use sqlbuild_host::compile_context::main::record_compile_timing::record_compile_timing;
 use sqlbuild_host::entries::models::ExecutorHost;
 
@@ -68,6 +70,8 @@ const GENERIC_DIR: &str = "generic";
 const SINGULAR_DIR: &str = "singular";
 const TESTS_DIR: &str = "tests";
 const MANIFEST_FILE: &str = "manifest.json";
+/// The semantic layer file written beside the manifest when the project declares semantics.
+const SEMANTIC_FILE: &str = "semantic.json";
 /// The compile cache file stamping the compiled tree the last stale-file walk left.
 const COMPILED_TREE_STAMP_FILE: &str = "compiled-tree.bin";
 
@@ -227,6 +231,13 @@ fn write_manifest(
         &joined(target_dir, &[MANIFEST_FILE])?,
         manifest.call_method0("contents")?.extract()?,
     )?;
+    if let Ok(native) = manifest.cast::<NativeManifest>() {
+        let semantic_file: Bound<'_, PyAny> = joined(target_dir, &[SEMANTIC_FILE])?;
+        match &native.get().semantic {
+            Some(text) => batch.queue(&semantic_file, text.as_bytes().to_vec())?,
+            None => unless_missing(std::fs::remove_file(semantic_file.extract::<PathBuf>()?))?,
+        }
+    }
     batch.flush(target_dir.py())
 }
 
@@ -841,9 +852,8 @@ pub(crate) fn write_rule_failed_models<'py>(
     let errors: HashMap<String, Vec<String>> = rule_error_lines(diagnostics, project_dir)?;
     let _ = prepared_target(target_dir)?;
     let target: PathBuf = target_dir.extract()?;
-    match std::fs::remove_file(target.join(MANIFEST_FILE)) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
-        _ => {}
+    for file in [MANIFEST_FILE, SEMANTIC_FILE] {
+        unless_missing(std::fs::remove_file(target.join(file)))?;
     }
     let failed_dir: PathBuf = target.join(FAILED_COMPILED_DIRECTORY_NAME);
     let mut models: Vec<(String, String)> = Vec::new();

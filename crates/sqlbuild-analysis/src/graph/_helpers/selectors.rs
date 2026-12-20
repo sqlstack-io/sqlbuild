@@ -108,13 +108,9 @@ pub(crate) fn build_resources(
         expanded.extend(reached.into_iter().cloned());
     }
     if include.upstream_seeds {
-        let mut reached: HashSet<&ObjectKey> = HashSet::new();
-        let Ok(()) = breadth_first_reach(selected, None, &mut reached, |current| {
-            Ok::<_, Infallible>(graph.edges(current, Direction::Upstream))
-        });
+        let reached = graph.closure(selected, Direction::Upstream);
         expanded.extend(
             reached
-                .into_iter()
                 .filter(|upstream| upstream.0 == SEED_RESOURCE)
                 .cloned(),
         );
@@ -189,15 +185,14 @@ fn single(graph: &ProjectGraph, raw: &str) -> Resolved {
             downstream,
         } => {
             let keys: Keys = matched(graph, &kind, &value)?;
-            let mut result: Keys = keys.clone();
-            for key in &keys {
-                if upstream {
-                    result.extend(graph.closure(key, Direction::Upstream));
-                }
-                if downstream {
-                    result.extend(graph.closure(key, Direction::Downstream));
-                }
+            let mut result = Keys::new();
+            if upstream {
+                result.extend(graph.closure(&keys, Direction::Upstream).cloned());
             }
+            if downstream {
+                result.extend(graph.closure(&keys, Direction::Downstream).cloned());
+            }
+            result.extend(keys);
             Ok(result)
         }
     }
@@ -216,10 +211,10 @@ fn path(graph: &ProjectGraph, names: (&str, &str), expand: (bool, bool)) -> Reso
         ));
     };
     if expand.0 {
-        result.extend(graph.closure(&start, Direction::Upstream));
+        result.extend(graph.closure([&start], Direction::Upstream).cloned());
     }
     if expand.1 {
-        result.extend(graph.closure(&end, Direction::Downstream));
+        result.extend(graph.closure([&end], Direction::Downstream).cloned());
     }
     Ok(result)
 }

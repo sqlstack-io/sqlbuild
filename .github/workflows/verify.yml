@@ -707,7 +707,7 @@ jobs:
     needs: [changes, lockfile]
     if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/docker-hub-mirror
@@ -1675,7 +1675,8 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [faults, recovery, memory]
-    timeout-minutes: ${{ matrix.scenario == 'memory' && github.event_name == 'schedule' && 130 || 20 }}
+    # The nightly run repeats each recovery spec three times, about seven minutes a pass.
+    timeout-minutes: ${{ github.event_name == 'schedule' && (matrix.scenario == 'memory' && 130 || matrix.scenario == 'recovery' && 35) || 20 }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv

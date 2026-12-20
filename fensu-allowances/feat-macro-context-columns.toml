@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 46
+reason = "The macro context's ctx.columns binding and the checks on how it is called."

@@ -6,7 +6,7 @@ use crate::macro_calls::models::{MacroCallEntry, MacroCallEvent, MacroCallMemo};
 use crate::macro_calls::tests::test_types::ExpectedNames;
 
 /// A memo holding one recorded `@py.cents(amount)` call in class 1, and that call's entry.
-pub(crate) fn recorded_memo() -> (MacroCallMemo, MacroCallEntry) {
+pub(crate) fn recorded_memo(persist: bool) -> (MacroCallMemo, MacroCallEntry) {
     let mut memo = MacroCallMemo::default();
     let entry = MacroCallEntry {
         sql: "amount * 100".to_owned(),
@@ -21,12 +21,16 @@ pub(crate) fn recorded_memo() -> (MacroCallMemo, MacroCallEntry) {
             },
         ],
     };
-    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone());
+    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone(), persist);
     (memo, entry)
 }
 
 /// Record `entry` for `@py.cents(amount)` into a fresh store at `path`, persistent per `class_texts`.
-pub(crate) fn saved_memo_store(path: &Path, class_texts: &[&str], entry: &MacroCallEntry) {
+pub(crate) fn saved_memo_store(
+    path: &Path,
+    (class_texts, persist): (&[&str], bool),
+    entry: &MacroCallEntry,
+) {
     let mut memo = MacroCallMemo::default();
     memo.attach_store(
         open_native_store(path, STORE_KIND, STORE_ENVIRONMENT).expect("opened store"),
@@ -34,7 +38,7 @@ pub(crate) fn saved_memo_store(path: &Path, class_texts: &[&str], entry: &MacroC
     for class_text in class_texts {
         memo.set_persistent_class(1, class_text);
     }
-    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone());
+    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone(), persist);
     let _ = memo
         .store_mut()
         .expect("attached store")
@@ -65,6 +69,10 @@ pub(crate) fn every_event_entry() -> MacroCallEntry {
             MacroCallEvent::ArgumentReference {
                 kind: "source".to_owned(),
                 name: "raw.orders".to_owned(),
+            },
+            MacroCallEvent::ColumnsRead {
+                kind: "model".to_owned(),
+                name: "stg_orders".to_owned(),
             },
         ],
     }

@@ -7,6 +7,7 @@ use crate::discovery::models::NativeModelFile;
 use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
+use sqlbuild_core::missing_files::main::unless_missing::unless_missing;
 use sqlbuild_discovery::project_validation::models::ProjectFacts;
 use sqlbuild_discovery::semantic_files::main::semantic_files::semantic_files;
 use sqlbuild_discovery::semantic_files::models::{SemanticFailure, SemanticFiles};
@@ -42,6 +43,13 @@ pub(crate) fn semantic_declarations(
         })
 }
 
+/// The text of `sqlbuild_project.toml` under `root`, empty when there is none.
+pub(crate) fn project_text(root: &std::path::Path) -> PyResult<String> {
+    Ok(unless_missing(std::fs::read_to_string(
+        root.join(PROJECT_CONFIG_FILENAME),
+    ))?)
+}
+
 /// The name of every model, seed, source and Python node, any of which can be the time spine.
 fn resource_names(facts: &ProjectFacts) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
@@ -55,7 +63,7 @@ fn resource_names(facts: &ProjectFacts) -> Vec<String> {
 }
 
 /// Each model file Rust discovered, as the semantic layer reads it.
-fn model_sources(model_files: &[pyo3::Py<NativeModelFile>]) -> Vec<ModelSource> {
+pub(crate) fn model_sources(model_files: &[pyo3::Py<NativeModelFile>]) -> Vec<ModelSource> {
     model_files
         .iter()
         .filter_map(|file| {
@@ -90,11 +98,7 @@ pub(crate) fn reject_unknown_semantic_references(
         Err(_) => return Ok(()),
     };
     let root: PathBuf = project_dir.extract()?;
-    let text: String = match std::fs::read_to_string(root.join(PROJECT_CONFIG_FILENAME)) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error.into()),
-    };
+    let text: String = project_text(&root)?;
     let setting: Option<TimeSpineSetting> =
         time_spine_setting((PROJECT_CONFIG_FILENAME, &text), &sources);
     if models.is_empty() && files.metrics.is_empty() && files.views.is_empty() && setting.is_none()

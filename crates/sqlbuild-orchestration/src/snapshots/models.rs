@@ -223,13 +223,6 @@ pub struct CurrentSnapshot {
     pub changes: Vec<SnapshotChange>,
 }
 
-/// Canonical identity is shared by publication and worker verification; only publication compresses.
-#[derive(Debug)]
-pub(crate) struct NodeContent<'a> {
-    pub(crate) definition: Vec<u8>,
-    pub(crate) sources: BTreeMap<&'static str, (String, &'a str)>,
-}
-
 /// What a published node contributes to a write set, without the rest of its definition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct WriterNode {
@@ -240,21 +233,6 @@ pub(crate) struct WriterNode {
     pub(crate) loads: Vec<String>,
     /// A source with a non-null loader, which a loading build writes.
     pub(crate) managed: bool,
-}
-
-#[derive(Debug)]
-pub(crate) struct PreparedNode {
-    pub(crate) kind: String,
-    pub(crate) hash: String,
-    pub(crate) definition: Vec<u8>,
-    pub(crate) sources: BTreeMap<&'static str, (String, Vec<u8>)>,
-}
-
-#[derive(Debug)]
-pub(crate) struct PreparedSnapshot {
-    pub(crate) nodes: BTreeMap<String, PreparedNode>,
-    pub(crate) documents: BTreeMap<String, (String, Vec<u8>)>,
-    pub(crate) manifest_digest: String,
 }
 
 /// Installation configuration: how many recent publications to keep per location and target.

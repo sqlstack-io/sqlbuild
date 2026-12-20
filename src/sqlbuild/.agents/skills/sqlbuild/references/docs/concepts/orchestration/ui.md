@@ -128,9 +128,10 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
 
 ## Permissions for flags and job settings
 
-A `build` naming a job freezes and applies that job's `[settings]` (requiring `job.run`, plus
-`run.rewrite_history` or `run.load` if the job's settings rewrite history or load sources; ad-hoc
-runs never auto-retry).
+A `build` naming a job freezes and applies that job's `[settings]`, requiring `job.run`, plus
+`run.rewrite_history` or `run.load` if the job's settings rewrite history or load sources. A build
+that [runs as the job's own run or a group of job runs](jobs.md#a-server-build-that-names-jobs)
+also retries with the jobs' `[retry]`; other ad-hoc runs never retry.
 
 | Flags | Verbs | Permission required |
 | --- | --- | --- |

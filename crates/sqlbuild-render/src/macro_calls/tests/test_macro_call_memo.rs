@@ -13,24 +13,34 @@ fn given_recorded_call_when_looking_up_then_only_same_class_and_text_hit() {
             description: "same class and call text",
             class_id: 1,
             call_text: "@py.cents(amount)",
+            recorded_persist: true,
+            expected_hit: true,
+        },
+        MacroCallMemoTestCase {
+            description: "same class and call text, recorded only for this compile",
+            class_id: 1,
+            call_text: "@py.cents(amount)",
+            recorded_persist: false,
             expected_hit: true,
         },
         MacroCallMemoTestCase {
             description: "another call class",
             class_id: 2,
             call_text: "@py.cents(amount)",
+            recorded_persist: true,
             expected_hit: false,
         },
         MacroCallMemoTestCase {
             description: "another call text",
             class_id: 1,
             call_text: "@py.cents(total)",
+            recorded_persist: true,
             expected_hit: false,
         },
     ];
 
     for test_case in test_cases {
-        let (mut memo, entry) = recorded_memo();
+        let (mut memo, entry) = recorded_memo(test_case.recorded_persist);
         let found = memo.lookup(test_case.class_id, test_case.call_text);
         assert_eq!(
             found.as_deref() == Some(&entry),
@@ -59,6 +69,7 @@ fn given_stored_call_when_a_new_memo_looks_it_up_then_only_the_same_persistent_c
             recorded_class_texts: &["cents@macros/cents.py"],
             looked_up_class_texts: &["cents@macros/cents.py"],
             call_text: "@py.cents(amount)",
+            recorded_persist: true,
             expected_store_hit: true,
         },
         MacroCallStoreTestCase {
@@ -66,6 +77,7 @@ fn given_stored_call_when_a_new_memo_looks_it_up_then_only_the_same_persistent_c
             recorded_class_texts: &["cents@macros/cents.py"],
             looked_up_class_texts: &["cents@models/marts/_sqlbuild/_macros/cents.py"],
             call_text: "@py.cents(amount)",
+            recorded_persist: true,
             expected_store_hit: false,
         },
         MacroCallStoreTestCase {
@@ -73,6 +85,7 @@ fn given_stored_call_when_a_new_memo_looks_it_up_then_only_the_same_persistent_c
             recorded_class_texts: &["cents@macros/cents.py"],
             looked_up_class_texts: &["cents@macros/cents.py"],
             call_text: "@py.cents(total)",
+            recorded_persist: true,
             expected_store_hit: false,
         },
         MacroCallStoreTestCase {
@@ -80,6 +93,15 @@ fn given_stored_call_when_a_new_memo_looks_it_up_then_only_the_same_persistent_c
             recorded_class_texts: &[],
             looked_up_class_texts: &["cents@macros/cents.py"],
             call_text: "@py.cents(amount)",
+            recorded_persist: true,
+            expected_store_hit: false,
+        },
+        MacroCallStoreTestCase {
+            description: "recorded only for its own compile",
+            recorded_class_texts: &["cents@macros/cents.py"],
+            looked_up_class_texts: &["cents@macros/cents.py"],
+            call_text: "@py.cents(amount)",
+            recorded_persist: false,
             expected_store_hit: false,
         },
         MacroCallStoreTestCase {
@@ -87,6 +109,7 @@ fn given_stored_call_when_a_new_memo_looks_it_up_then_only_the_same_persistent_c
             recorded_class_texts: &["cents@macros/cents.py"],
             looked_up_class_texts: &[],
             call_text: "@py.cents(amount)",
+            recorded_persist: true,
             expected_store_hit: false,
         },
     ];
@@ -95,7 +118,11 @@ fn given_stored_call_when_a_new_memo_looks_it_up_then_only_the_same_persistent_c
         let folder = tempfile::tempdir().expect("store folder");
         let path = folder.path().join("macro-calls.bin");
         let entry = every_event_entry();
-        saved_memo_store(&path, test_case.recorded_class_texts, &entry);
+        saved_memo_store(
+            &path,
+            (test_case.recorded_class_texts, test_case.recorded_persist),
+            &entry,
+        );
         let mut memo = MacroCallMemo::default();
         memo.attach_store(
             open_native_store(&path, STORE_KIND, STORE_ENVIRONMENT).expect("opened store"),

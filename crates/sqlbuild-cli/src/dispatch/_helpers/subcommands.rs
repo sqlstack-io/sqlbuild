@@ -4,7 +4,8 @@ use crate::dispatch::constants::{
     DBT_BUILD_ROUTE, DBT_DEBUG_ROUTE, DBT_INIT_ROUTE, DBT_PLAN_ROUTE, DBT_RUN_ROUTE,
     SCENARIO_TEST_ROUTE,
 };
-use crate::dispatch::models::{CommandFacts, Dispatch, DispatchFailure, Route};
+use crate::dispatch::models::CommandFacts;
+use dagnet_cli::dispatch::models::{Dispatch, DispatchFailure, Route};
 
 pub(crate) fn failure(
     message: &str,

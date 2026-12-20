@@ -1,5 +1,5 @@
-use crate::plan::models::Graph;
 use crate::plan::tests::test_types::Upstream;
+use dagnet_discovery::graph::models::Graph;
 
 /// The graph of `upstream` rows.
 pub(crate) fn graph(upstream: Upstream) -> Graph {

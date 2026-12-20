@@ -1,5 +1,6 @@
 //! The `--since` base snapshot: resolved from git, compiled in a child interpreter, cached per commit.
 
+use sqlbuild_core::missing_files::main::unless_missing::unless_missing;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -222,11 +223,10 @@ fn compiled_base_snapshot(
 
 /// The notes stored beside snapshot `path`, empty when there are none.
 fn read_notes(py: Python<'_>, base: &GitBase, path: &Path) -> PyResult<String> {
-    match std::fs::read_to_string(path.with_extension(NOTES_EXTENSION)) {
-        Ok(notes) => Ok(notes),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(error) => Err(io_failed(py, base, &error)),
-    }
+    unless_missing(std::fs::read_to_string(
+        path.with_extension(NOTES_EXTENSION),
+    ))
+    .map_err(|error| io_failed(py, base, &error))
 }
 
 /// The notes cached beside snapshot `path`; unreadable notes are skipped with a warning.

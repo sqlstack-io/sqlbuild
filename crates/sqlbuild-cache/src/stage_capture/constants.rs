@@ -317,8 +317,12 @@ pub const PROJECTED_ATTRIBUTES: [(&str, &[&str]); 15] = [
     ),
 ];
 /// Attributes left out of the capture, by type.
-pub const OMITTED_ATTRIBUTES: [(&str, &[&str]); 6] = [
+pub const OMITTED_ATTRIBUTES: [(&str, &[&str]); 7] = [
     ("sqlbuild.compiler.scopes.models:ScopeLookup", &["native"]),
+    (
+        "sqlbuild.compiler.compile.models:MacroContext",
+        &["_column_catalog"],
+    ),
     (
         "sqlbuild.compiler.discovery.models:DiscoveredProjectInputs",
         &["native_session"],
