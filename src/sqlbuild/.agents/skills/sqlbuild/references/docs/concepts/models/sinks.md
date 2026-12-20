@@ -198,9 +198,8 @@ loader_schema = "orders"
 - `load_method = external_stage` fails compile: the rows go from this machine through SQLBuild's
   DuckDB.
 
-MotherDuck sinks aren't tested against a live MotherDuck account. SQLBuild has an end-to-end test
-that delivers rows into MotherDuck, but it hasn't been run against a live account; CI checks only
-that MotherDuck sinks compile and are refused when misconfigured.
+SQLBuild has an end-to-end test that delivers rows into MotherDuck, but it hasn't been run against
+a live account; CI checks only that MotherDuck sinks compile and are refused when misconfigured.
 
 ## Which targets need the sink
 

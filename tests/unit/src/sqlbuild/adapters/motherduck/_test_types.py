@@ -39,3 +39,4 @@ class MotherDuckConnectErrorTestCase:
     connect_error: str
     expected_error_type: str
     expected_help: str | None
+    expected_message_fragment: str

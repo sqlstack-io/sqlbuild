@@ -101,6 +101,7 @@ def test_given_connection_config_when_connecting_then_uses_motherduck_database(
             ),
             expected_error_type="AdapterUserError",
             expected_help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
+            expected_message_fragment="Your DuckDB version (v2.0.0) is not yet supported by MotherDuck.",
         ),
         MotherDuckConnectErrorTestCase(
             description="the extension's current wording of an unsupported version gets the help",
@@ -111,18 +112,21 @@ def test_given_connection_config_when_connecting_then_uses_motherduck_database(
             ),
             expected_error_type="AdapterUserError",
             expected_help=MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP,
+            expected_message_fragment="Please upgrade your DuckDB to v2.0.1.",
         ),
         MotherDuckConnectErrorTestCase(
             description="another error that mentions MotherDuck support is raised unchanged",
             connect_error="Catalog Error: ATTACH with this option is not supported by MotherDuck",
             expected_error_type="FakeDuckDbError",
             expected_help=None,
+            expected_message_fragment="ATTACH with this option is not supported by MotherDuck",
         ),
         MotherDuckConnectErrorTestCase(
             description="any other connection error is raised unchanged",
             connect_error="IO Error: unauthorized",
             expected_error_type="FakeDuckDbError",
             expected_help=None,
+            expected_message_fragment="IO Error: unauthorized",
         ),
     ],
     ids=lambda case: case.description,
@@ -139,6 +143,7 @@ def test_given_failing_motherduck_connect_when_connecting_then_unsupported_versi
 
     assert type(raised.value).__name__ == test_case.expected_error_type
     assert getattr(raised.value, "help", None) == test_case.expected_help
+    assert test_case.expected_message_fragment in str(raised.value)
 
 
 @pytest.mark.parametrize(
