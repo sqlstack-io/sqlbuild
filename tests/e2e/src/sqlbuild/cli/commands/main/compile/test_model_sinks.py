@@ -38,6 +38,8 @@ _SUMMARY_TO_SERVING_AND_MIRROR: str = _SUMMARY.replace(
     "write_strategy replace)",
     "write_strategy replace),\n    (to mirror, table orders_summary, write_strategy replace)",
 )
+_HOME: str = str(Path.home())
+"""The home directory `sqb` expands a DuckDB file under `~` from: this process's, which it inherits."""
 _TWO_DUCKDB_FILES: str = (
     '\n[connections.archive]\nkind = "duckdb"\ndatabase = "archive.duckdb"\n'
     '\n[connections.archive_copy]\nkind = "duckdb"\ndatabase = "{copy}"\n'
@@ -516,6 +518,29 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
                 "model orders_summary sink 'mirror' on target prod delivers to "
                 "archive.duckdb.main.orders_summary, as model orders_summary sink 'serving' "
                 "(sql/models/orders_summary.sql) does, and two sinks never write one destination"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a DuckDB file under ~ and the same file by its full path are one destination",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _TWO_DUCKDB_FILES.replace('"archive.duckdb"', '"~/archive.duckdb"').format(
+                    copy=f"{_HOME}/archive.duckdb"
+                )
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_PROD.replace("serving", "mirror")
+                .replace("clickhouse_prod", "archive_copy")
+                .replace("default", "main")
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                f"model orders_summary sink 'mirror' on target prod delivers to "
+                f"{_HOME}/archive.duckdb.main.orders_summary, as model orders_summary sink "
+                "'serving' (sql/models/orders_summary.sql) does, and two sinks never write one "
+                "destination"
             ),
         ),
         ModelSinkCompileTestCase(
