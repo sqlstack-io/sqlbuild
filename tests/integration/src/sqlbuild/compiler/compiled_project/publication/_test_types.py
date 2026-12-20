@@ -812,6 +812,14 @@ class DevelopmentEnvFileTestCase:
 
 
 @dataclass(frozen=True)
+class PublishedSinkTestCase:
+    description: str
+    execution: WorkerExecutionTestCase
+    # Each run node of the job's run on the worker as (key, status).
+    expected_nodes: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
 class WorkerReportTestCase:
     description: str
     execution: WorkerExecutionTestCase
@@ -1085,6 +1093,15 @@ class PlanPreviewTestCase:
     expected_window_models: tuple[str, ...]
     expected_unplanned_cursor_models: tuple[str, ...]
     expected_added_unknowns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SinkPlanPreviewTestCase:
+    description: str
+    # The node keys the location plans, as the server freezes them.
+    selection: list[str]
+    # Each planned sink as (name, action).
+    expected_sinks: list[tuple[str, str]]
 
 
 @dataclass(frozen=True)

@@ -8,21 +8,18 @@ use pyo3::prelude::{PyResult, Python};
 use sqlbuild_cli::argv::main::accepted_settings_arguments::accepted_settings_arguments;
 use sqlbuild_orchestration::runs::models::PinnedJob;
 
-use crate::job_settings::_helpers::frozen_selector::frozen_key_selectors;
+use crate::job_settings::_helpers::frozen_selector::{frozen_key_selectors, frozen_sinks};
 use crate::job_settings::_helpers::job_catalog::with_frozen_jobs;
 use crate::job_settings::_helpers::named_job_build_settings::scoped_job_build_settings;
 use crate::job_settings::models::PinnedBuild;
 use crate::job_settings::types::PinnedJobs;
 
-/// The pinned jobs, each selecting back the sinks the run `named` as named, their `job:` tokens and `command`'s flags for their build-wide settings, less those `given`.
+/// The pinned jobs, each selecting a frozen model's sinks back through the model, given each snapshot node's direct upstream keys, and the sinks the run `named` by their keys, their `job:` tokens and `command`'s flags for their build-wide settings, less those `given`.
 pub(crate) fn pinned_build(
     py: Python<'_>,
     (command, directory): (&str, (PathBuf, Option<String>)),
-    (jobs, given, named): (
-        &BTreeMap<String, PinnedJob>,
-        BTreeSet<String>,
-        &BTreeSet<String>,
-    ),
+    (jobs, given): (&BTreeMap<String, PinnedJob>, BTreeSet<String>),
+    (upstream, named): (&BTreeMap<String, Vec<String>>, &BTreeSet<String>),
 ) -> PyResult<PinnedBuild> {
     let pinned: PinnedJobs = jobs
         .iter()
@@ -30,7 +27,7 @@ pub(crate) fn pinned_build(
             Ok((
                 name.clone(),
                 (
-                    frozen_key_selectors(&job.selection, named)?,
+                    frozen_key_selectors(&frozen_sinks(&job.selection, named, upstream).0)?,
                     job.settings.clone(),
                 ),
             ))

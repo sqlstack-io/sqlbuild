@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.391.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.390.0...v0.391.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* plan model sinks and select them with sink: and kind:sink ([#2617](https://github.com/sqlstack-io/sqlbuild/issues/2617)) ([2967b5e](https://github.com/sqlstack-io/sqlbuild/commit/2967b5eaeb88c7b814944da431158319e092ff64))
+* refuse semantic references the project doesn't declare at compile ([#2616](https://github.com/sqlstack-io/sqlbuild/issues/2616)) ([0486a63](https://github.com/sqlstack-io/sqlbuild/commit/0486a631b90ed209a0c752d95d9bfb9749ad7fa3))
+
 ## [0.390.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.389.0...v0.390.0) (2026-12-20)
 
 
