@@ -5,8 +5,8 @@ use crate::graph::_helpers::selectors::{Keys, job, job_folder, model_sinks, toke
 use crate::graph::models::ProjectGraph;
 use dagnet_core::text::main::glob_match::glob_match;
 use dagnet_selector_syntax::selector::constants::{
-    INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NODE_KIND_KIND,
-    RUN_SELECTOR_KINDS, SINK_RESOURCE,
+    FAILED_KIND, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NODE_KIND_KIND,
+    SINK_RESOURCE,
 };
 use dagnet_selector_syntax::selector::main::parse_selector::parse_selector as parse;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
@@ -39,7 +39,7 @@ pub(crate) fn named_sinks(graph: &ProjectGraph, select: &[String], exclude: &[St
     named.difference(&excluded).cloned().collect()
 }
 
-/// The sinks `select` names itself: as [`named_sinks`] does, through the whole jobs and job groups it selects, whose own selectors name them ([`ProjectGraph::job_sinks`]), or as a past run `run:`, `failed:` or `skipped:` names selected them.
+/// The sinks `select` names itself: as [`named_sinks`] does, through the whole jobs and job groups it selects, whose own selectors name them ([`ProjectGraph::job_sinks`]), or as `failed:` names a past run's failed sinks; `run:` and `skipped:` reach a run's sinks through their models, since a run doesn't record which sinks it named.
 pub(crate) fn selection_named_sinks(graph: &ProjectGraph, select: &[String]) -> Keys {
     let mut named: Keys = named_sinks(graph, select, &[]);
     let jobs = graph.job_sinks.as_ref();
@@ -63,7 +63,7 @@ pub(crate) fn selection_named_sinks(graph: &ProjectGraph, select: &[String]) -> 
     }
     for part in parts(select) {
         if let Ok(ParsedSelector::Kind { kind, value, .. }) = parse(part)
-            && RUN_SELECTOR_KINDS.contains(&kind.as_str())
+            && kind == FAILED_KIND
         {
             let selected: Keys = run_results(graph, (&kind, &value)).unwrap_or_default();
             named.extend(selected.into_iter().filter(|key| key.0 == SINK_RESOURCE));
