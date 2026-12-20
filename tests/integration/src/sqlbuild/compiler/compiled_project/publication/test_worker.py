@@ -1695,6 +1695,61 @@ def test_given_a_failing_unit_test_when_a_worker_builds_then_its_model_fails_and
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
 
 
+SINK_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+        'user = "loader"\n'
+        '[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n'
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table,\n"
+        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+        "SELECT 23 AS amount\n"
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "a job selecting a model with a sink publishes and runs on a worker",
+            "SELECT 23 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(23,)],
+            files=SINK_PROJECT_FILES,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_sink_when_a_location_publishes_then_its_job_runs_on_a_worker(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        with sqlite3.connect(worker.control_store) as control:
+            published: list[tuple[str, str]] = control.execute(
+                "SELECT node_key, node_kind FROM sqb_snapshot_nodes WHERE node_kind = 'sink'"
+            ).fetchall()
+            nodes: list[tuple[str, str]] = control.execute(
+                "SELECT node_key, status FROM sqb_run_nodes "
+                "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                (run["run_id"],),
+            ).fetchall()
+        assert published == [("sink:orders.serving", "sink")]
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        assert nodes == [("model:orders", "success"), ("sink:orders.serving", "skipped")], nodes
+        with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+            assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -3905,6 +3960,23 @@ FRESHNESS_SOURCES: str = (
                     "resource_attempt_failed",
                 }
             ),
+        ),
+        WorkerReportTestCase(
+            "a person's build of a model leaving out its sink doesn't run the sink",
+            WorkerExecutionTestCase(
+                "a scheduled build of a model with a sink",
+                "SELECT 23 AS amount",
+                "SELECT amount FROM orders",
+                "success",
+                [(23,)],
+                files=SINK_PROJECT_FILES,
+                expected_node_counts={"success": 1, "skipped": 1},
+            ),
+            ["build", "--select", "orders", "--exclude", "sink:orders.serving"],
+            "success",
+            [("model:orders", "success")],
+            "PASS=1",
+            frozenset({"invocation_started", "invocation_completed"}),
         ),
         WorkerReportTestCase(
             "a freshness run prints its results and no JSON report",
