@@ -5,6 +5,7 @@ use crate::bindings::_helpers::query_command::metrics_compile::{
     compile_export, compile_query, validate,
 };
 use crate::bindings::_helpers::query_command::metrics_project::loaded_project;
+use crate::bindings::_helpers::query_command::metrics_query::{Destination, query};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
@@ -13,6 +14,7 @@ use sqlmetric::catalog::models::Detail;
 use sqlmetric::planner::types::Dialect;
 use sqlmetric::project::models::LoadedProject;
 use sqlmetric::render::types::OutputFormat;
+use std::path::PathBuf;
 
 /// The project's semantics have errors.
 pub(crate) const PROJECT_INVALID: i32 = 1;
@@ -26,6 +28,9 @@ pub(crate) const NOT_FOUND: i32 = 3;
 /// The metric query cannot be planned.
 pub(crate) const QUERY_INVALID: i32 = 4;
 
+/// The warehouse could not answer the planned query.
+pub(crate) const EXECUTION_FAILURE: i32 = 5;
+
 /// The flags do not fit together.
 pub(crate) const USAGE_ERROR: i32 = 64;
 
@@ -36,8 +41,9 @@ pub(crate) const SEMANTIC_PATH: &str = "target/semantic.json";
 pub(crate) const EMPTY_SEMANTICS: &str = r#"{"semantic_version":1,"documents":[]}"#;
 
 /// The keyword arguments `sqb metrics` passes.
-const OPTIONAL: [&str; 15] = [
+const OPTIONAL: [&str; 18] = [
     "cli_vars",
+    "selected_target",
     "action",
     "name",
     "sql",
@@ -50,6 +56,8 @@ const OPTIONAL: [&str; 15] = [
     "context",
     "dialect",
     "export",
+    "format",
+    "output",
     "json_output",
     "no_color",
 ];
@@ -176,14 +184,25 @@ pub(crate) fn run_metrics_command(
     let format: OutputFormat = output_format(arguments.flag("json_output")?);
     let action: Option<String> = text(&arguments, "action")?;
     let flags: QueryFlags = query_flags(&arguments)?;
-    let outcome: Outcome = match loaded_project(
+    let selected_target: Option<String> = text(&arguments, "selected_target")?;
+    let (project, loaded) = loaded_project(
         py,
         arguments.value("project_dir")?,
-        arguments.value("cli_vars")?,
-    )? {
+        (arguments.value("cli_vars")?, selected_target.clone()),
+    )?;
+    let outcome: Outcome = match loaded {
         Err(error) => Outcome::failed(format!("error: {error}\n"), LOAD_FAILURE),
         Ok(loaded) => match action.as_deref() {
             Some("schema") => schema(&loaded, text(&arguments, "name")?.as_deref(), format),
+            Some("query") => query(
+                &project,
+                (&loaded, &flags),
+                &Destination {
+                    selected_target,
+                    format: text(&arguments, "format")?.as_deref().unwrap_or("table"),
+                    output: text(&arguments, "output")?.map(PathBuf::from),
+                },
+            )?,
             _ => compile(&loaded, &flags, (arguments.flag("export")?, format)),
         },
     };
