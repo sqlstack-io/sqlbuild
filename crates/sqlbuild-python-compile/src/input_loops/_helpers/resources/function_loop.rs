@@ -663,14 +663,14 @@ pub(crate) fn whole_partition_functions<'a>(
 pub(crate) fn checked_table_function_arities(
     context: &LoopContext<'_, '_>,
     models: &[(String, Vec<ReferenceRow>)],
-    functions: &[AttachedFunction],
+    functions: &[&AttachedFunction],
 ) -> PyResult<()> {
     let counts: HashMap<String, usize> = functions
         .iter()
         .filter(|function| !function.return_columns.is_empty())
         .map(|function| (function.name.clone(), function.arguments.len()))
         .collect();
-    let whole_partition: HashSet<String> = whole_partition_functions(functions.iter());
+    let whole_partition: HashSet<String> = whole_partition_functions(functions.iter().copied());
     let mut owners: Vec<(String, &[ReferenceRow])> = Vec::new();
     for (path, references) in models {
         owners.push((format!("Model file {path}"), references));

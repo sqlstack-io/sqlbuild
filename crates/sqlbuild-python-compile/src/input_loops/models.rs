@@ -109,6 +109,7 @@ use sqlbuild_python_front::model_config::models::ContractClasses;
 use sqlbuild_python_front::model_config::models::NativeModelValidator;
 use sqlbuild_python_front::render::main::calls::span_row::span_row;
 use sqlbuild_python_front::render::main::declarations::expand_declarations::expand_declarations;
+use sqlbuild_python_front::render::main::expansion::take_pending_columns::take_pending_columns;
 use sqlbuild_python_front::render::models::ConstantRendering;
 use sqlbuild_python_front::render::models::DeclarationExpansion;
 use sqlbuild_python_front::render::models::DeclarationExpansionClasses;
@@ -182,6 +183,15 @@ impl<'py> pyo3::FromPyObject<'_, 'py> for LoopSwitches {
     }
 }
 
+/// The models a wave held because their render waits for inferred columns.
+#[derive(Debug, Default)]
+pub(crate) struct HeldModels {
+    pub(crate) files: Vec<Py<NativeModelFile>>,
+    /// Each held model's name and the model its render waits for, in the order they were held.
+    pub(crate) targets: Vec<(String, String)>,
+    pub(crate) cache_dir: Option<PathBuf>,
+}
+
 /// The ordered model loop of one compile-input stage.
 #[pyclass(module = "sqlbuild._native", frozen)]
 pub struct NativeModelLoop {
@@ -196,6 +206,8 @@ pub struct NativeModelLoop {
     pub dialect: Option<String>,
     pub(crate) contract_classes: Py<PyDict>,
     pub(crate) loop_classes: Py<PyDict>,
+    /// Models whose render waits for a relation's inferred columns.
+    pub(crate) held: std::sync::Mutex<HeldModels>,
 }
 
 impl std::fmt::Debug for NativeModelLoop {
@@ -242,11 +254,42 @@ impl NativeModelLoop {
             dialect,
             contract_classes,
             loop_classes,
+            held: std::sync::Mutex::new(HeldModels::default()),
         })
     }
 }
 
 impl NativeModelLoop {
+    /// Keep `row`'s model for a later wave, once the relation its render waits for is inferred.
+    fn hold(
+        &self,
+        py: Python<'_>,
+        (row, target): (&ModelLoopRow, String),
+        cache_dir: Option<&PathBuf>,
+    ) {
+        let mut held = self.held_models();
+        held.files.push(row.model_file.clone_ref(py));
+        held.targets.push((row.paths.name.to_string(), target));
+        held.cache_dir = cache_dir.cloned();
+    }
+
+    fn held_models(&self) -> std::sync::MutexGuard<'_, HeldModels> {
+        self.held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Each held model with the model it waits for, in the order they were held.
+    pub(crate) fn held_targets(&self) -> Vec<(String, String)> {
+        self.held_models().targets.clone()
+    }
+
+    /// Take the held models and their parse cache directory, leaving none held.
+    pub(crate) fn take_held(&self) -> (Vec<Py<NativeModelFile>>, Option<PathBuf>) {
+        let held: HeldModels = std::mem::take(&mut *self.held_models());
+        (held.files, held.cache_dir)
+    }
+
     pub(crate) fn run_models<'py>(
         &self,
         py: Python<'py>,
@@ -269,7 +312,7 @@ impl NativeModelLoop {
         let configs: ModelConfigs<'py> = ModelConfigs::default();
         let visibility: ModelVisibility<'py> = ModelVisibility::default();
         let signatures: HookSignatures = HookSignatures::default();
-        let parsed: Option<NativeParseStore> = match (self.route, cache_dir) {
+        let parsed: Option<NativeParseStore> = match (self.route, cache_dir.clone()) {
             (AnalysisRoute::Native(_), Some(cache_dir)) => {
                 NativeParseStore::open_in(py, &cache_dir)?
             }
@@ -308,7 +351,16 @@ impl NativeModelLoop {
                     visibility: &visibility,
                 };
                 gaps.expect_record(project.borrow().inputs().len());
-                let finished: FinishedModel<'py> = self.finish(py, &context, model, &mut gaps)?;
+                take_pending_columns(classes.macros.macro_context())?;
+                let queued: usize = gaps.queued_count();
+                let finished: PyResult<FinishedModel<'py>> =
+                    self.finish(py, &context, model, &mut gaps);
+                if let Some(target) = take_pending_columns(classes.macros.macro_context())? {
+                    gaps.discard_from(queued);
+                    self.hold(py, (&row, target), cache_dir.as_ref());
+                    continue;
+                }
+                let finished: FinishedModel<'py> = finished?;
                 let record_inputs: RecordInputs<'_, 'py> = RecordInputs {
                     classes: &classes.record,
                     visible: &visible.declarations,
@@ -484,7 +536,7 @@ impl NativeModelLoop {
             syntax: &self.syntax,
         };
         let attached: Vec<AttachedFunction> = attached_functions(self, &context, rows, settings)?;
-        checked_table_function_arities(&context, models, &attached)?;
+        checked_table_function_arities(&context, models, &attached.iter().collect::<Vec<_>>())?;
         Ok(attached)
     }
 

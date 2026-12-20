@@ -6,7 +6,7 @@ use once_cell::sync::OnceCell;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDictMethods, PyTuple};
 use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
-use sqlbuild_core::full_compile::constants::COLUMNS_OUTSIDE_DELTA;
+use sqlbuild_core::full_compile::constants::{COLUMNS_INFERRED_CHANGED, COLUMNS_OUTSIDE_DELTA};
 use sqlbuild_core::full_compile::models::FullCompile;
 use sqlbuild_discovery::model_files::main::header_column_types::header_column_types;
 use sqlbuild_discovery::model_files::models::HeaderColumnTypes;
@@ -23,8 +23,10 @@ use sqlbuild_render::macro_calls::models::MacroCallEvent;
 
 use crate::discovery::models::NativeModelFile;
 use crate::render::main::declarations::public_model_schema_index::public_model_schema_index;
-use crate::render::models::{ColumnsRefusal, DeclaredColumnCatalog, NativeMacroExpansion};
-use crate::render::types::DeclaredColumn;
+use crate::render::models::{
+    ColumnInference, ColumnsRefusal, DeclaredColumnCatalog, NativeMacroExpansion,
+};
+use crate::render::types::{DeclaredColumn, InferredColumns};
 
 /// The macro context field holding the project's `DeclaredColumnCatalog`, or `None`.
 pub(crate) const COLUMN_CATALOG_FIELD: &str = "_column_catalog";
@@ -45,7 +47,7 @@ pub(crate) fn read_declared_columns<'py>(
         ))
     } else {
         let catalog: Bound<'py, DeclaredColumnCatalog> = catalog.cast_into()?;
-        match declared_columns(catalog.get(), py, (kind, name))? {
+        match declared_columns(expansion, catalog.get(), py, (kind, name))? {
             Err(refused) if refused.unknown => match injection() {
                 Some(delta) => Ok(stored_columns(&delta, kind, name)?),
                 None => Err(refused),
@@ -99,12 +101,13 @@ pub(crate) fn note_columns_read(expansion: &NativeMacroExpansion, kind: &str, na
 
 /// The target's declared columns in declaration order, or why there are none to return.
 fn declared_columns(
+    expansion: &NativeMacroExpansion,
     catalog: &DeclaredColumnCatalog,
     py: Python<'_>,
     (kind, name): (&str, &str),
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     if kind == MODEL_READ_KIND {
-        model_columns(catalog, py, name)
+        model_columns(expansion, catalog, py, name)
     } else {
         source_columns(catalog, py, name)
     }
@@ -127,7 +130,87 @@ fn source_columns(
     })
 }
 
+/// The model's declared columns, typed or replaced by inferred ones; a later wave's never replay.
 fn model_columns(
+    expansion: &NativeMacroExpansion,
+    catalog: &DeclaredColumnCatalog,
+    py: Python<'_>,
+    name: &str,
+) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
+    let declared: Result<Vec<DeclaredColumn>, ColumnsRefusal> =
+        declared_model_columns(catalog, py, name)?;
+    let wants_inference: bool = match &declared {
+        Ok(columns) => columns.iter().any(|(_, column_type)| column_type.is_none()),
+        Err(refused) => refused.inferable,
+    };
+    if !wants_inference {
+        return Ok(declared);
+    }
+    let inference = catalog
+        .inference
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (inferred, settled): (Option<&InferredColumns>, bool) = match &*inference {
+        ColumnInference::Off => return Ok(declared),
+        ColumnInference::Holding(_) if injection().is_some() => {
+            return Err(delta_unsupported(FullCompile {
+                reason: COLUMNS_INFERRED_CHANGED,
+                detail: Some(name.to_owned()),
+            }));
+        }
+        ColumnInference::Holding(inferred) => (inferred.get(name), false),
+        ColumnInference::Settled(inferred) => (inferred.get(name), true),
+    };
+    if inferred.is_none() {
+        expansion.block_memo();
+    }
+    Ok(match (declared, inferred) {
+        (declared, None) if !settled => {
+            catalog
+                .pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get_or_insert_with(|| name.to_owned());
+            declared.and_then(|_| {
+                Err(refusal(
+                    format!("model '{name}' has no inferred columns yet"),
+                    "declare the model's columns in its MODEL header",
+                ))
+            })
+        }
+        (Ok(columns), Some(Ok(inferred))) => Ok(typed_from(columns, inferred)),
+        (Err(refused), Some(Ok(inferred))) if refused.inferable => Ok(inferred.clone()),
+        (Err(refused), Some(Err(reason))) if refused.inferable => Err(refusal(
+            format!(
+                "model '{name}' declares no columns, and its columns cannot be inferred: {reason}"
+            ),
+            "declare the model's columns as a literal `columns (...)` list in its MODEL header",
+        )),
+        (declared, _) => declared,
+    })
+}
+
+/// `declared` with each untyped column taking the type `inferred` gives the same name.
+fn typed_from(declared: Vec<DeclaredColumn>, inferred: &[DeclaredColumn]) -> Vec<DeclaredColumn> {
+    let types: HashMap<String, &Option<String>> = inferred
+        .iter()
+        .map(|(column, column_type)| (column.to_lowercase(), column_type))
+        .collect();
+    declared
+        .into_iter()
+        .map(|(column, column_type)| {
+            let column_type: Option<String> = column_type.or_else(|| {
+                types
+                    .get(&column.to_lowercase())
+                    .and_then(|found| (*found).clone())
+            });
+            (column, column_type)
+        })
+        .collect()
+}
+
+/// The model's declared columns: its public model schema's, then the MODEL header's.
+fn declared_model_columns(
     catalog: &DeclaredColumnCatalog,
     py: Python<'_>,
     name: &str,
@@ -249,6 +332,7 @@ fn refusal(message: String, help: &str) -> ColumnsRefusal {
         message,
         help: help.to_owned(),
         unknown: false,
+        inferable: false,
     }
 }
 
@@ -257,16 +341,20 @@ fn unknown(kind: &str, name: &str) -> ColumnsRefusal {
         message: format!("unknown {kind} '{name}'"),
         help: format!("pass the name of a {kind} the project declares"),
         unknown: true,
+        inferable: false,
     }
 }
 
 fn undeclared(kind: &str, name: &str, selector: &str) -> ColumnsRefusal {
-    refusal(
-        format!("{kind} '{name}' declares no columns"),
-        &format!(
-            "run `sqb contract generate --from <target> --select {selector} --write` to add them"
-        ),
-    )
+    ColumnsRefusal {
+        inferable: kind == MODEL_READ_KIND,
+        ..refusal(
+            format!("{kind} '{name}' declares no columns"),
+            &format!(
+                "run `sqb contract generate --from <target> --select {selector} --write` to add them"
+            ),
+        )
+    }
 }
 
 /// A catalog over `discovered`, the project's discovered inputs.
@@ -276,6 +364,8 @@ pub(crate) fn catalog(discovered: Py<NativeRecord>) -> DeclaredColumnCatalog {
         sources: OnceCell::new(),
         models: OnceCell::new(),
         schemas: OnceCell::new(),
+        inference: std::sync::Mutex::new(ColumnInference::Off),
+        pending: std::sync::Mutex::new(None),
     }
 }
 

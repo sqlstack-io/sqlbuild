@@ -92,6 +92,7 @@ pub struct ProjectImage {
     pub header_keys: BTreeMap<String, HeaderKeys>,
     pub audit_references: BTreeMap<String, Vec<String>>,
     pub column_reads: ColumnReads,
+    pub inferred_inputs: BTreeSet<String>,
     pub rules: Option<ImageRules>,
 }
 
@@ -278,6 +279,7 @@ impl ProjectImage {
             header_keys: capture.header_keys,
             audit_references: capture.audit_references,
             column_reads: capture.column_reads,
+            inferred_inputs: capture.inferred_inputs,
             rules: capture
                 .rules
                 .map(|rules| ImageRules::Retained(rules.retained)),
@@ -320,6 +322,7 @@ impl ProjectImage {
             lint_file_keys: self.lint_file_keys,
             audit_references: self.audit_references,
             column_reads: self.column_reads,
+            inferred_inputs: self.inferred_inputs,
         };
         let rules: Option<RetainedRows> = self.rules.and_then(ImageRules::retained);
         let (gate, facts) = rayon::join(|| gate.encode(), || facts.encode());
@@ -398,6 +401,7 @@ impl ProjectImage {
             header_keys: gate.header_keys,
             audit_references: facts.audit_references,
             column_reads: facts.column_reads,
+            inferred_inputs: facts.inferred_inputs,
             rules,
         })
     }

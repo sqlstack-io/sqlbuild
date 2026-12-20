@@ -11,6 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     CompilePerformanceGuardTestCase,
     CompileScalingGuardTestCase,
     DbtShapedCompilePerformanceGuardTestCase,
+    InferredColumnsChainGuardTestCase,
     LayeredProductionCompilePerformanceGuardTestCase,
     SemanticCompilePerformanceGuardTestCase,
     SqlTestHeavyCompilePerformanceGuardTestCase,
@@ -28,6 +29,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     measure_union_fixture_compile,
     run_advanced_compile_benchmark,
     run_dbt_shaped_compile_benchmark,
+    run_inferred_columns_chain_benchmark,
     run_layered_production_compile_benchmark,
     run_semantic_compile_benchmark,
     run_test_heavy_compile_benchmark,
@@ -462,3 +464,44 @@ def test_given_semantically_dense_project_when_compiling_then_reports_phased_bud
     assert compiled_test_bytes <= test_case.expected_max_compiled_test_bytes
     assert result.cold.elapsed_seconds < test_case.expected_cold_max_seconds
     assert result.warm.elapsed_seconds < test_case.expected_warm_max_seconds
+
+
+@pytest.mark.performance
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InferredColumnsChainGuardTestCase(
+            description="one wave of inferred-column reads in 3000 models",
+            filler_count=3000,
+            depth=1,
+            expected_max_ratio=1.3,
+            expected_max_seconds=6.0,
+        ),
+        InferredColumnsChainGuardTestCase(
+            description="ten waves of inferred-column reads in 3000 models",
+            filler_count=3000,
+            depth=10,
+            expected_max_ratio=2.0,
+            expected_max_seconds=8.0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_macros_reading_inferred_columns_in_waves_when_compiling_then_waves_stay_cheap(
+    tmp_path: Path,
+    test_case: InferredColumnsChainGuardTestCase,
+) -> None:
+    """Each wave of held renders adds a bounded share of a compile of the same project without them."""
+    plain_seconds, reader_seconds = run_inferred_columns_chain_benchmark(
+        root=tmp_path,
+        filler_count=test_case.filler_count,
+        depth=test_case.depth,
+        expected_max_seconds=test_case.expected_max_seconds,
+    )
+    _LOGGER.info(
+        f"inferred columns depth={test_case.depth} plain={plain_seconds:.3f}s "
+        f"readers={reader_seconds:.3f}s ratio={reader_seconds / plain_seconds:.2f}"
+    )
+
+    assert reader_seconds < test_case.expected_max_seconds
+    assert reader_seconds / plain_seconds < test_case.expected_max_ratio

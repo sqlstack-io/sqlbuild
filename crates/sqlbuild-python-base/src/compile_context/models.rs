@@ -148,6 +148,8 @@ pub struct ImageCapture {
     pub audit_references: BTreeMap<String, Vec<String>>,
     /// What each `ctx.columns` read in a project macro returned.
     pub column_reads: ColumnReads,
+    /// The models whose output decides an inferred `ctx.columns` read: each target and its upstream models.
+    pub inferred_inputs: BTreeSet<String>,
     /// Each model file's SQL lint cache key, in project model order.
     pub lint_model_keys: Option<Vec<(String, String)>>,
     /// Each other SQL file's lint cache key, in walk order.

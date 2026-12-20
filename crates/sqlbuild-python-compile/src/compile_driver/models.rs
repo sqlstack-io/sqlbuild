@@ -60,6 +60,8 @@ pub struct InputsRequest {
     pub external_sql_reference_resolver: Py<PyAny>,
     pub resolved_connection: Py<PyAny>,
     pub no_cache: bool,
+    /// Whether the compile's column lineage is rich, which held column reads infer with.
+    pub rich_column_lineage: bool,
 }
 
 impl InputsRequest {
@@ -80,6 +82,7 @@ impl InputsRequest {
                 .unbind(),
             resolved_connection: arguments.value("resolved_connection")?.unbind(),
             no_cache: arguments.value_or_false("no_cache")?.is_truthy()?,
+            rich_column_lineage: false,
         })
     }
 }

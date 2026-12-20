@@ -155,6 +155,10 @@ pub const COLUMNS_READ_CHANGED: FullCompileReason = FullCompileReason::expected(
     "columns_read_changed",
     "model {} changed the columns it declares, which a macro reads",
 );
+pub const COLUMNS_INFERRED_CHANGED: FullCompileReason = FullCompileReason::expected(
+    "columns_inferred_changed",
+    "model {} decides the inferred columns a macro reads",
+);
 pub const COLUMNS_OUTSIDE_DELTA: FullCompileReason = FullCompileReason::expected(
     "columns_outside_delta",
     "a macro read the declared columns of {}, which the edit does not recompile",
@@ -301,6 +305,7 @@ pub const FULL_COMPILE_REASONS: &[FullCompileReason] = &[
     CROSS_MODEL_RULE,
     COLUMN_FAMILIES_CHANGED,
     COLUMNS_READ_CHANGED,
+    COLUMNS_INFERRED_CHANGED,
     COLUMNS_OUTSIDE_DELTA,
     LOAD_READS_PROJECT,
     NO_FILE_CHANGED,

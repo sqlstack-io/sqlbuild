@@ -6,16 +6,16 @@ use crate::compile_delta::models::DeltaOutcome;
 use crate::compile_delta::models::ElsewhereDiagnostics;
 use crate::compile_delta::models::Finished;
 use sqlbuild_core::full_compile::constants::{
-    ANALYSIS_ORDER_CHANGED, COLUMNS_READ_CHANGED, CUSTOM_RULE_MATERIALIZATION,
-    CUSTOM_RULE_READS_HEADER, DAG_REQUESTED, DECLARATIONS_CHANGED, DEFERRAL, EDIT_COMPILE_FAILED,
-    EDIT_DOES_NOT_PARSE, EDIT_REPORTS_ERRORS, EDIT_UNREADABLE, EXCLUSION, FILES_ADDED_OR_REMOVED,
-    IMAGE_FACT_UNRECORDED, IMAGE_UNREADABLE, INJECTION_IN_USE, MANIFEST_REQUESTED, NO_FILE_CHANGED,
-    NO_MODELS_ANALYSED, NO_PROJECT_IMAGE, NO_REPORT, NO_RULES_REQUEST, NOTHING_CAPTURED,
-    OUTPUT_FORMAT_CHANGED, PREVIOUS_COMPILE_ERRORS, PREVIOUS_RULES_FAILED, PROFILING_FLAG,
-    PROJECT_FILE_CHANGED, REFERENCES_CHANGED, REPORTS_DIFFER, REUSE_CHECK_SKIPPED, RICH_LINEAGE,
-    SELECTION, SHAPES_REACH_TOO_FAR, SQL_VALIDATION_OFF, STORED_PROBLEMS_ELSEWHERE,
-    STORED_REPORT_CHANGED, TEST_CHAIN_CHANGED, TEST_MODEL_MISSING, TOO_MANY_MODELS,
-    UNCOMPILED_MODEL, UNDISCOVERED_SOURCE,
+    ANALYSIS_ORDER_CHANGED, COLUMNS_INFERRED_CHANGED, COLUMNS_READ_CHANGED,
+    CUSTOM_RULE_MATERIALIZATION, CUSTOM_RULE_READS_HEADER, DAG_REQUESTED, DECLARATIONS_CHANGED,
+    DEFERRAL, EDIT_COMPILE_FAILED, EDIT_DOES_NOT_PARSE, EDIT_REPORTS_ERRORS, EDIT_UNREADABLE,
+    EXCLUSION, FILES_ADDED_OR_REMOVED, IMAGE_FACT_UNRECORDED, IMAGE_UNREADABLE, INJECTION_IN_USE,
+    MANIFEST_REQUESTED, NO_FILE_CHANGED, NO_MODELS_ANALYSED, NO_PROJECT_IMAGE, NO_REPORT,
+    NO_RULES_REQUEST, NOTHING_CAPTURED, OUTPUT_FORMAT_CHANGED, PREVIOUS_COMPILE_ERRORS,
+    PREVIOUS_RULES_FAILED, PROFILING_FLAG, PROJECT_FILE_CHANGED, REFERENCES_CHANGED,
+    REPORTS_DIFFER, REUSE_CHECK_SKIPPED, RICH_LINEAGE, SELECTION, SHAPES_REACH_TOO_FAR,
+    SQL_VALIDATION_OFF, STORED_PROBLEMS_ELSEWHERE, STORED_REPORT_CHANGED, TEST_CHAIN_CHANGED,
+    TEST_MODEL_MISSING, TOO_MANY_MODELS, UNCOMPILED_MODEL, UNDISCOVERED_SOURCE,
 };
 use sqlbuild_core::full_compile::models::{FullCompile, FullCompileReason};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -602,6 +602,16 @@ pub(crate) fn prepared(
         return Ok(Err(FullCompile {
             reason: COLUMNS_READ_CHANGED,
             detail: Some(read.clone()),
+        }));
+    }
+    if let Some(input) = rerun
+        .models
+        .iter()
+        .find(|model| image.inferred_inputs.contains(*model))
+    {
+        return Ok(Err(FullCompile {
+            reason: COLUMNS_INFERRED_CHANGED,
+            detail: Some(input.clone()),
         }));
     }
     Ok(Ok(Prepared {
@@ -1231,6 +1241,7 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
     pinned.extend(capture.pinned_sources);
     image.pinned_sources = pinned.into_iter().collect();
     image.column_reads.extend(capture.column_reads);
+    image.inferred_inputs.extend(capture.inferred_inputs);
     for (path, names) in capture.test_sources {
         image.test_sources.insert(path, names.into_iter().collect());
     }
