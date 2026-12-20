@@ -6,9 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dagnet.runtime.execution_limits.models import ItemTimeoutReport
 from sqlbuild._native import FailureRecord, SqlTestParameterDeclaration, SqlValue
 from sqlbuild.executor.testing.types import SqlTestOutcome
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutReport
 
 
 @dataclass(frozen=True)

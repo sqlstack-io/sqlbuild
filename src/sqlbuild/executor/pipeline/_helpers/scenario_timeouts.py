@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
 from sqlbuild._native import CompiledSqlScenario, execution_limit_seconds
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
 
 _TIMEOUT_KEY: str = "timeout"
 

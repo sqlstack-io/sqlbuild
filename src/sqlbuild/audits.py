@@ -1,5 +1,6 @@
 """Public authoring API for generated SQL audit attachments."""
 
+from dagnet.python_nodes.models import AuditCase as AuditCase
 from sqlbuild._native import MeasurementThresholdBound as MeasurementThresholdBound
 from sqlbuild._native import MeasurementThresholds as MeasurementThresholds
 from sqlbuild.compiler.auditing.main.above import above as above
@@ -15,7 +16,6 @@ from sqlbuild.compiler.auditing.types import (
 from sqlbuild.compiler.auditing.types import (
     ThresholdOperator as ThresholdOperator,
 )
-from sqlbuild.python_nodes.models import AuditCase as AuditCase
 
 __all__ = (
     "AuditCase",

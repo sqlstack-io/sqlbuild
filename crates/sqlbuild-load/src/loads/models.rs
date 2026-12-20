@@ -21,6 +21,8 @@ impl CallerConnection for UnopenedWarehouse {
     }
 }
 
+use crate::source_connections::models::TemplatedSetting;
+
 /// One sources file's load: its settings, and the sources it fills.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadDeclaration {
@@ -78,6 +80,8 @@ pub struct TypeMismatch {
 #[derive(Clone, Debug)]
 pub struct LoadCheck {
     pub connections: toml::Table,
+    /// The settings of `connections` written as templates; a problem with one whose value compile didn't know waits for the load to connect.
+    pub templated: Vec<TemplatedSetting>,
     /// The project's SQLBuild connections, which no load can read: each name, and whether it sets `kind`.
     pub warehouse_connections: Vec<(String, bool)>,
     pub warehouse: sqlload::column_types::models::Warehouse,

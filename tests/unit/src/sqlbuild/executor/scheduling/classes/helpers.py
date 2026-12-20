@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild.runtime.execution_limits._helpers.interrupted import interrupted_connections
+from dagnet.runtime.execution_limits._helpers.interrupted import interrupted_connections
 
 
 class LostConnectionAdapter:
