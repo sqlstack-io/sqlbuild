@@ -4506,8 +4506,8 @@ dependencies = [
 
 [[package]]
 name = "polyglot-sql"
-version = "0.13.9"
-source = "git+https://github.com/sqlstack-io/polyglot.git?rev=8767d688c5b504ad609645e27ab77a260d91c5a1#8767d688c5b504ad609645e27ab77a260d91c5a1"
+version = "0.13.10"
+source = "git+https://github.com/sqlstack-io/polyglot.git?rev=b69c6c41f64018d938c79cce14859571c853fcaf#b69c6c41f64018d938c79cce14859571c853fcaf"
 dependencies = [
  "polyglot-sql-ast-derive",
  "polyglot-sql-function-catalogs",
@@ -4521,8 +4521,8 @@ dependencies = [
 
 [[package]]
 name = "polyglot-sql-ast-derive"
-version = "0.13.9"
-source = "git+https://github.com/sqlstack-io/polyglot.git?rev=8767d688c5b504ad609645e27ab77a260d91c5a1#8767d688c5b504ad609645e27ab77a260d91c5a1"
+version = "0.13.10"
+source = "git+https://github.com/sqlstack-io/polyglot.git?rev=b69c6c41f64018d938c79cce14859571c853fcaf#b69c6c41f64018d938c79cce14859571c853fcaf"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4531,8 +4531,8 @@ dependencies = [
 
 [[package]]
 name = "polyglot-sql-function-catalogs"
-version = "0.13.9"
-source = "git+https://github.com/sqlstack-io/polyglot.git?rev=8767d688c5b504ad609645e27ab77a260d91c5a1#8767d688c5b504ad609645e27ab77a260d91c5a1"
+version = "0.13.10"
+source = "git+https://github.com/sqlstack-io/polyglot.git?rev=b69c6c41f64018d938c79cce14859571c853fcaf#b69c6c41f64018d938c79cce14859571c853fcaf"
 
 [[package]]
 name = "polyval"
