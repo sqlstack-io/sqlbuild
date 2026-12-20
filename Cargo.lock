@@ -1531,6 +1531,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-python"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "pyo3",
+]
+
+[[package]]
 name = "dagnet-selector-syntax"
 version = "0.0.0"
 
@@ -6975,6 +6983,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-python",
  "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
@@ -7096,6 +7105,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-history",
+ "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-store",
  "once_cell",
@@ -7148,6 +7158,7 @@ dependencies = [
  "chrono",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-python",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",

@@ -1,7 +1,7 @@
 //! The report sections the Markdown and terminal renderers share.
 
 use crate::review_command::constants::{CLONE_START, NO_COMPARISON_MODE};
-use sqlbuild_core::command_output::main::short_invocation_id::short_invocation_id;
+use dagnet_core::command_output::main::short_invocation_id::short_invocation_id;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::review_command::_helpers::outcome::outcome;

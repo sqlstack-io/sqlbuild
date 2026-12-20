@@ -1,5 +1,8 @@
 //! Native constants that stay-Python callers read from `sqlbuild._native`, each defined once in Rust.
 
+use dagnet_core::command_output::constants::{
+    COMMAND_OUTPUT_LOSS_RECORD_TYPE, COMMAND_OUTPUT_RECORD_TYPE, CURRENT_SCHEMA_VERSION,
+};
 use dagnet_history::execution_history::constants::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SCHEMA_VERSION,
 };
@@ -23,10 +26,6 @@ use sqlbuild_cli::compute_logs::constants::{
     COMPUTE_LOG_FORMAT_VERSION, DEFAULT_RETENTION_COUNT, MAX_READ_BYTES,
 };
 use sqlbuild_cli::launcher::constants::LAUNCH_RECORD_OPTION;
-use sqlbuild_core::command_output::constants::{
-    COMMAND_OUTPUT_LOSS_RECORD_TYPE, COMMAND_OUTPUT_RECORD_TYPE, CURRENT_SCHEMA_VERSION,
-    INVOCATION_CONTEXT_ENV,
-};
 use sqlbuild_core::constants::{
     ADAPTERS_PATH, AUDIT_RESULTS_TABLE_NAME, COLUMN_MIGRATION_TABLE_NAME, CONSUMPTION_TABLE_NAME,
     DYNAMIC_PAUSES_TABLE_NAME, DYNAMIC_RESUME_SECONDS, EVENT_SINKS_PATH, FINGERPRINT_TABLE_NAME,
@@ -42,6 +41,7 @@ use sqlbuild_core::diagnostic_routing::constants::{
 use sqlbuild_core::fingerprint_identity::constants::{
     AUDIT_GATE_METADATA_KEY, MIGRATION_FINGERPRINT_METADATA_KEY,
 };
+use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 use sqlbuild_host::entries::constants::CUSTOM_HOST_LAUNCH_MODULE;
 use sqlbuild_rules::constants::MIN_CUSTOM_RULE_TEST_CASES_KEY;
 use sqlbuild_rules::custom_host_pool::constants::CUSTOM_RULE_PROJECT_SUBJECT;

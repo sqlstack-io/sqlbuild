@@ -4,30 +4,30 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
+use dagnet_core::command_output::constants::{
+    COMMAND_OUTPUT_LOSS_RECORD_TYPE, MIN_OUTPUT_RECORD_BYTES, MIN_SHUTDOWN_TIMEOUT_SECONDS,
+};
+use dagnet_core::command_output::main::append_output::append_output;
+use dagnet_core::command_output::main::close_output::close_output;
+use dagnet_core::command_output::main::flush_idle_output::flush_idle_output;
+use dagnet_core::command_output::main::output_loss_summary::output_loss_summary;
+use dagnet_core::command_output::main::queue_output_record::queue_output_record;
+use dagnet_core::command_output::models::{
+    BufferOutcome, IdleStep, OutputBuffer, OutputQueue, OutputStream, RecordDraft, RecordPriority,
+};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python, pyclass, pyfunction, pymethods,
 };
 use pyo3::types::{PyDict, PyString, PyTuple};
-use sqlbuild_core::command_output::constants::{
-    COMMAND_OUTPUT_LOSS_RECORD_TYPE, MIN_OUTPUT_RECORD_BYTES, MIN_SHUTDOWN_TIMEOUT_SECONDS,
-};
-use sqlbuild_core::command_output::main::append_output::append_output;
-use sqlbuild_core::command_output::main::close_output::close_output;
-use sqlbuild_core::command_output::main::flush_idle_output::flush_idle_output;
-use sqlbuild_core::command_output::main::output_loss_summary::output_loss_summary;
-use sqlbuild_core::command_output::main::queue_output_record::queue_output_record;
-use sqlbuild_core::command_output::models::{
-    BufferOutcome, IdleStep, OutputBuffer, OutputQueue, OutputStream, RecordDraft, RecordPriority,
-};
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::output_capture::_helpers::values::freeze;
 use crate::output_capture::_helpers::values::object;
 use crate::output_capture::_helpers::values::output_error;
-use crate::output_capture::_helpers::values::pass_text;
-use crate::output_capture::_helpers::values::python_text;
-use crate::output_capture::_helpers::values::unencodable;
+use dagnet_python::runtime::main::pass_text::pass_text;
+use dagnet_python::runtime::main::python_text::python_text;
+use dagnet_python::runtime::main::unencodable::unencodable;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -503,7 +503,8 @@ impl OutputCaptureDispatcher {
                             let limit = state.buffer.max_record_bytes;
                             let buffer =
                                 std::mem::replace(&mut state.buffer, OutputBuffer::new(limit));
-                            let (buffer, draft) = output_loss_summary(buffer, &state.queue);
+                            let (buffer, draft) =
+                                output_loss_summary(buffer, &state.queue, "SQLBuild");
                             state.buffer = buffer;
                             Some(draft)
                         }
