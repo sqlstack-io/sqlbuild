@@ -4,6 +4,10 @@
 pub(crate) mod helpers;
 #[path = "locations/helpers.rs"]
 pub(crate) mod location_helpers;
+#[path = "matrix/extended/helpers.rs"]
+pub(crate) mod matrix_extended;
+#[path = "matrix/helpers.rs"]
+pub(crate) mod matrix_helpers;
 #[path = "roles/helpers.rs"]
 pub(crate) mod role_helpers;
 #[path = "test_administrators.rs"]
@@ -16,6 +20,8 @@ mod test_audit_retention;
 mod test_contract;
 #[path = "test_custom_roles.rs"]
 mod test_custom_roles;
+#[path = "test_decision_matrix.rs"]
+mod test_decision_matrix;
 #[path = "passwords/test_contract.rs"]
 mod test_passwords;
 #[path = "test_project_roles.rs"]

@@ -11,6 +11,8 @@ members = [
     "crates/dagnet-store",
     "crates/dagnet-auth",
     "crates/dagnet-control",
+    "crates/dagnet-api",
+    "crates/dagnet-worker",
     "crates/sqlbuild-core",
     "crates/dagnet-selector-syntax",
     "crates/dagnet-cursor",
@@ -60,6 +62,8 @@ order = [
     "dagnet-store",
     "dagnet-auth",
     "dagnet-control",
+    "dagnet-api",
+    "dagnet-worker",
     "dagnet-discovery",
     "dagnet-engine",
     "dagnet-planner",
@@ -237,6 +241,8 @@ dagnet-history = { path = "crates/dagnet-history" }
 dagnet-store = { path = "crates/dagnet-store" }
 dagnet-auth = { path = "crates/dagnet-auth" }
 dagnet-control = { path = "crates/dagnet-control" }
+dagnet-api = { path = "crates/dagnet-api" }
+dagnet-worker = { path = "crates/dagnet-worker" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
 dagnet-cursor = { path = "crates/dagnet-cursor" }

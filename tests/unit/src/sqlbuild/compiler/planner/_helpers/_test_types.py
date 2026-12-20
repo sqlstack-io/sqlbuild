@@ -572,20 +572,6 @@ class ApplyDeferredTargetsTestCase:
 
 
 @dataclass(frozen=True)
-class CursorOverrideResolutionTestCase:
-    description: str
-    cursor_type: str | None
-    start_ts: str | None
-    end_ts: str | None
-    start_int: str | None
-    end_int: str | None
-    generic_start: str | None
-    generic_end: str | None
-    expected_start: str | None
-    expected_end: str | None
-
-
-@dataclass(frozen=True)
 class MicrobatchLookbackTestCase:
     description: str
     incremental_strategy: str

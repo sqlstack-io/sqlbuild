@@ -10,6 +10,7 @@ import pytest
 from sqlbuild._native import (
     BackfillAction,
     CursorBounds,
+    CursorOverrides,
     CursorsConfig,
     FutureCursorAction,
     FutureCursorsConfig,
@@ -27,6 +28,7 @@ from sqlbuild._native import (
     TargetConfig,
     WarningSeverity,
     compiled_model_record,
+    cursor_sentinel_to_token,
     format_plan,
     planner_identity_work_info,
     project_with,
@@ -43,6 +45,7 @@ from tests.integration.src.sqlbuild.compiler.planner.main._test_types import (
     PlannerChangeDetectionWorkTestCase,
     SourceCursorInputPlanErrorTestCase,
     TableTypePlanAssemblyTestCase,
+    TypedWindowTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.planner.main.helpers import (
     build_execution_plan_from_kwargs,
@@ -925,6 +928,47 @@ def test_given_real_plan_when_formatting_then_contains_expected_fragments(
         assert fragment in result, f"Expected '{fragment}' in output:\n{result}"
     for fragment in test_case.unexpected_format_fragments:
         assert fragment not in result, f"Did not expect '{fragment}' in output:\n{result}"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TypedWindowTestCase(
+            description="a date includes its final day",
+            end="2024-02-01",
+            expected_end="2024-02-02",
+        ),
+        TypedWindowTestCase(
+            description="a timestamp is already exclusive",
+            end="2024-02-01T12:30:00",
+            expected_end="2024-02-01T12:30:00",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_mixed_overrides_when_planning_timestamp_model_then_fits_only_temporal_window(
+    test_case: TypedWindowTestCase,
+    adapter: DuckDbAdapter,
+    connection: Any,
+) -> None:
+    connection.execute("CREATE SCHEMA IF NOT EXISTS raw")
+    connection.execute("CREATE SCHEMA IF NOT EXISTS staging")
+    connection.execute("CREATE TABLE raw.events (occurred_at TIMESTAMP)")
+    connection.execute("INSERT INTO raw.events VALUES ('2024-01-10'), ('2024-03-01')")
+
+    plan: PlanOutput = build_execution_plan_from_kwargs(
+        project=build_future_cursor_project({"cursor_start": "2024-01-15"}),
+        adapter=adapter,
+        connection=connection,
+        cursor_overrides=CursorOverrides(
+            start_ts="2024-01-01", end_ts=test_case.end, start_int="1000", end_int="2000"
+        ),
+    )
+
+    bounds: CursorBounds | None = plan.model_entries[0].cursor_bounds
+    assert bounds is not None
+    assert cursor_sentinel_to_token(sentinel=bounds.start) == "2024-01-15"
+    assert cursor_sentinel_to_token(sentinel=bounds.end) == test_case.expected_end
 
 
 @pytest.mark.parametrize(

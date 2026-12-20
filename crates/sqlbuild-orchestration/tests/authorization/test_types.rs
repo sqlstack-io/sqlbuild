@@ -100,3 +100,16 @@ pub(crate) struct TokenOverlapTestCase {
     /// How long after the rotation the old token stops: the overlap, or the token's remaining life if shorter.
     pub(crate) expected_old_token_lasts: chrono::Duration,
 }
+
+pub(crate) struct DecisionMatrixTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_matrix: &'static str,
+}
+
+/// One person or anonymous caller of the decision matrix, with the ambient role the server gives the request.
+pub(crate) struct MatrixSubject {
+    pub(crate) label: String,
+    pub(crate) principal: uuid::Uuid,
+    pub(crate) default_role: crate::authorization::models::DefaultRole,
+}

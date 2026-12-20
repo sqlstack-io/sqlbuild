@@ -1,21 +1,22 @@
 //! The discovered sets of a location's current snapshot on the server, read with its credential.
 
+use crate::releases::main::client_release::client_release;
 use reqwest::StatusCode;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::api::errors::ClientError;
-use crate::api::main::client_response::client_response;
-use crate::api::main::connect_client::connect_client;
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
+use dagnet_api::api::errors::ClientError;
+use dagnet_api::api::main::client_response::client_response;
+use dagnet_api::api::main::connect_client::connect_client;
 
 /// The sets the current snapshot of `target` saved; empty when there is none or it saved none.
 pub async fn remote_discovered_sets(
     (server_url, bearer): (&str, &str),
     (location_id, target): (Uuid, &str),
 ) -> Result<DiscoveredSets, ClientError> {
-    let connection = connect_client(server_url, bearer)?;
+    let connection = connect_client(server_url, bearer, client_release())?;
     let url = connection.endpoint(&[
         "api",
         "locations",

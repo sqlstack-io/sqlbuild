@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use chrono::{DateTime, SubsecRound, Utc};
 
-use crate::api::errors::ClientError;
 use crate::run_output::constants::{
     BATCH_TEXT_BYTES, BATCH_WINDOW, MAX_BATCH_SEGMENTS, MAX_PARTIAL_LINE_BYTES, MAX_QUEUED_BATCHES,
     UTF8_CONTINUATION, UTF8_PREFIX_MASK,
@@ -14,8 +13,11 @@ use crate::run_output::constants::{
 use crate::run_output::models::{
     OutputBatch, OutputSegment, OutputStream, RunOutputUploader, UploadShared, UploadState,
 };
-use crate::worker::main::retry_through_outage::retry_through_outage;
-use crate::worker::models::{Unsent, WorkerClient};
+use crate::worker::constants::CONTROL_GRACE_VARIABLE;
+use crate::worker::models::WorkerClient;
+use dagnet_api::api::errors::ClientError;
+use dagnet_worker::worker::main::retry_through_outage::retry_through_outage;
+use dagnet_worker::worker::models::{Grace, Unsent};
 
 /// The run output of this process's run; a worker process runs one run.
 pub(crate) static ATTACHED: Mutex<Option<Arc<RunOutputUploader>>> = Mutex::new(None);
@@ -271,7 +273,11 @@ fn send(
     runtime: &tokio::runtime::Runtime,
     (batch, shared): (&OutputBatch, &UploadShared),
 ) -> Result<(), String> {
-    match retry_through_outage((shared.grace, &shared.lost), || {
+    let grace = Grace {
+        period: shared.grace,
+        variable: CONTROL_GRACE_VARIABLE,
+    };
+    match retry_through_outage((grace, &shared.lost), || {
         runtime.block_on(client.publish_output_batch(batch))
     }) {
         Ok(_) => Ok(()),

@@ -1,10 +1,11 @@
 //! Run lists, run details and run logs read as an API key, the saved `sqb login` session, or no one where the server opens run reads; the server decides what each may see.
 
+use sqlbuild_orchestration::releases::main::client_release::client_release;
 use std::io::{Error, ErrorKind};
 use std::path::Path;
 
+use dagnet_api::api::main::connect_key_client::connect_key_client;
 use reqwest::{Method, StatusCode};
-use sqlbuild_orchestration::api::main::connect_key_client::connect_key_client;
 use sqlbuild_orchestration::runs::models::{RunNodeFailure, RunNodeRecord};
 use uuid::Uuid;
 
@@ -35,7 +36,7 @@ pub(crate) fn with_run_reader<T>(
     }
     let origin = transport::plain_origin(server)?;
     let person = PersonClient {
-        client: connect_key_client(&origin, key).map_err(Error::other)?,
+        client: connect_key_client(&origin, key, client_release()).map_err(Error::other)?,
         origin,
     };
     tokio::runtime::Builder::new_multi_thread()

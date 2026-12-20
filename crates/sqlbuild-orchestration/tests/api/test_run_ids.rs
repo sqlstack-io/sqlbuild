@@ -15,7 +15,7 @@ use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_a_name_based_run_id_when_a_person_requests_a_run_rerun_or_adhoc_run_then_it_is_refused() {

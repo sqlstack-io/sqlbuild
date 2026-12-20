@@ -1,12 +1,9 @@
 //! Commit-scoped invalidations; authoritative records remain in their existing stores.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::collections::{BTreeMap, BTreeSet};
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::{Value, json};
-use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::changes::models::{Change, ChangeMessage, ChangeTopic, ChangedScope};
@@ -14,26 +11,6 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ChangeKey, ControlTransaction, Parameter};
-
-/// Weak entries do not keep deleted test databases or idle subscribers alive.
-pub(crate) fn sqlite_changes(
-    path: &Path,
-) -> Result<broadcast::Sender<ChangeMessage>, ControlError> {
-    static CHANNELS: OnceLock<Mutex<HashMap<PathBuf, broadcast::WeakSender<ChangeMessage>>>> =
-        OnceLock::new();
-    let path = path.canonicalize()?;
-    let mut channels = CHANNELS
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    channels.retain(|_, sender| sender.strong_count() > 0);
-    if let Some(sender) = channels.get(&path).and_then(broadcast::WeakSender::upgrade) {
-        return Ok(sender);
-    }
-    let (sender, _) = broadcast::channel(256);
-    channels.insert(path, sender.downgrade());
-    Ok(sender)
-}
 
 /// The messages `keys`, the changes `transaction` made, send to subscribers.
 pub(crate) async fn change_messages(

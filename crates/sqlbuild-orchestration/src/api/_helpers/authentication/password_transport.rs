@@ -16,8 +16,9 @@ use crate::api::constants::{
     EVENT_STREAM_MEDIA_TYPE, PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE, PASSWORD_CSRF_HEADER,
     STREAM_BUFFERING_HEADER, STREAM_CACHE_CONTROL,
 };
-use crate::api::errors::ApiError;
-use crate::api::models::{AuthenticationDenial, BrowserOrigin, ExternalIdentityResponse};
+use crate::api::models::{BrowserOrigin, ExternalIdentityResponse};
+use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::models::AuthenticationDenial;
 use dagnet_auth::credentials::constants::PASSWORD_SESSION_SECONDS;
 use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
 use dagnet_auth::credentials::models::{

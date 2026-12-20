@@ -176,6 +176,12 @@ fn given_a_host_rewriting_http_proxy_when_people_sign_in_then_newcomers_become_v
             let principal: uuid::Uuid =
                 serde_json::from_value(first["access"]["principal_id"].clone()).expect("person");
             assert_eq!(
+                principal.to_string(),
+                "3cff96b2-49bc-586d-8fed-a3266fc8d655",
+                "{}: the existing proxy identity for orders-viewer",
+                test_case.description
+            );
+            assert_eq!(
                 rows(store, "SELECT role_key, location_id, target FROM sqb_role_assignments WHERE principal_id=$1", vec![Parameter::Id(principal)]).await,
                 serde_json::from_str::<Value>(test_case.expected_roles).expect("expected roles"),
                 "{}: exactly the installation-wide viewer role",

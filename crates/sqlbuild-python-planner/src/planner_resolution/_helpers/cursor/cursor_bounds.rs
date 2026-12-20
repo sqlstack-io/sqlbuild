@@ -174,19 +174,30 @@ pub(crate) fn apply_typed_cursor_replay_policy<'py>(
     let start = session.scalar(start)?;
     let end = session.scalar(end)?;
     let cursor_type: Option<String> = replay.0.extract()?;
-    let policy = read_policy(
+    replay_bound(
         &session,
+        (&start, &end),
         (floor, replay, cursor_type.as_deref()),
         has_start_override,
-    )?;
+    )
+}
+
+fn replay_bound<'py>(
+    session: &CursorSession<'py>,
+    bounds: (&Scalar, &Scalar),
+    inputs: (&Bound<'py, PyAny>, ReplayValues<'_, 'py>, Option<&str>),
+    has_start_override: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    let cursor_type = inputs.2;
+    let policy = read_policy(session, inputs, has_start_override)?;
     let result = session.checked(replay_start(
-        (&start, &end),
+        bounds,
         &policy,
         &CursorKind {
-            cursor_type: cursor_type.as_deref(),
+            cursor_type,
             grain: None,
         },
-        &session,
+        session,
     ))?;
     session.python_scalar(&result)
 }
@@ -261,18 +272,17 @@ pub(crate) fn compute_cursor_bounds<'py>(
         let value = required_scalar(&session, &end_cursor_override, &parse_type)?;
         end = session.checked(exclusive_end_override(&value))?;
     }
-    let replayed = apply_typed_cursor_replay_policy(
-        (
-            &session.python_scalar(&start)?,
-            &session.python_scalar(&end)?,
-        ),
-        (cursor_start, replay),
+    let exclusive_end = session.python_scalar(&end)?;
+    let replayed = replay_bound(
+        &session,
+        (&start, &end),
+        (cursor_start, replay, type_name),
         !start_cursor_override.is_none(),
     )?;
     let bounds = new_record_with(
         py,
         RecordId::CursorBounds,
-        &[("start", replayed), ("end", session.python_scalar(&end)?)],
+        &[("start", replayed), ("end", exclusive_end)],
     )?;
     let policy = if maximum_start_policy.is_truthy()? {
         maximum_start_policy

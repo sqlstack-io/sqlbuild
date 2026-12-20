@@ -1,6 +1,6 @@
 //! A refusal's reason, with why its permission is needed.
 
-use crate::authorization::_helpers::custom_roles::GRANTED_BY;
+use dagnet_auth::access::constants::GRANTED_BY;
 
 /// A refusal with `detail` saying why its permission is needed, ahead of the roles that grant it.
 pub(crate) fn with_denial_detail(reason: &str, detail: &str) -> String {

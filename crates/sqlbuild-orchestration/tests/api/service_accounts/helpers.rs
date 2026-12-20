@@ -1,14 +1,15 @@
 //! Service accounts made by the control-store owner, and keyed requests from any address.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use reqwest::header::COOKIE;
 use reqwest::{Client, RequestBuilder, StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::authorization::models::{
-    BuiltinRole, IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority,
-};
+use dagnet_auth::access::main::service_accounts::create_service_account::create_service_account;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -39,10 +40,11 @@ pub(crate) async fn service_account(
         description: None,
         role,
     };
-    create_service_account(
+    create_service_account::<Action>(
         store,
         (&owner(), ServiceAccountAuthority::Owner),
         (&request, None),
+        SERVICE_KEY_PREFIX,
     )
     .await
     .expect("service account")
@@ -63,7 +65,7 @@ pub(crate) async fn keyed_bootstrap(client: &Client, url: &str, key: &str) -> (S
         .header(header::HOST, NETWORK_HOST)
         .bearer_auth(key)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .send()
@@ -154,7 +156,7 @@ pub(crate) fn audited(audit: &Value, (name, action): (&str, &str)) -> bool {
 
 pub(crate) fn with_key(request: RequestBuilder, key: &str) -> RequestBuilder {
     request.bearer_auth(key).header(
-        crate::api::constants::VERSION_HEADER,
+        crate::releases::constants::VERSION_HEADER,
         crate::releases::constants::TEST_RELEASE,
     )
 }

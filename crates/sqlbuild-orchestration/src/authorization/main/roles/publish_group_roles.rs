@@ -1,7 +1,7 @@
 //! Server startup replaces the stored group mapping, so a removed mapping narrows access at once.
 
 use crate::api::models::GroupRole;
-use crate::changes::models::Change;
+use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;
@@ -28,7 +28,7 @@ pub(crate) async fn publish_group_roles(
             )
             .await?;
         }
-        transaction.changes.insert(Change::Credentials);
+        transaction.changes.insert(CredentialChange::Credentials);
         Ok((transaction, ()))
     })
     .await
