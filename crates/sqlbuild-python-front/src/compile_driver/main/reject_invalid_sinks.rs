@@ -42,7 +42,10 @@ pub fn reject_invalid_sinks(
             .path_texts(model.py())?;
         let targets: &BTreeMap<String, TargetSinks> = match &mut targets {
             Some(targets) => targets,
-            empty => empty.insert(configured_target_sinks(config)?),
+            empty => empty.insert(configured_target_sinks((
+                config.project_config,
+                config.local_config,
+            ))?),
         };
         let warehouse: (Warehouse, bool) = match warehouse {
             Some(found) => found,

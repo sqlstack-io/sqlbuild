@@ -1,5 +1,5 @@
 use crate::cli_text::models::{
-    DiagnosticText, DisplayLimit, LocationText, ModelPlanText, PlanTextReport,
+    DiagnosticText, DisplayLimit, LocationText, ModelPlanText, PlanTextReport, SinkPlanText,
 };
 
 /// A location in `sql/models/a.sql`, whose text has a CRLF line, a non-ASCII name and a vertical tab.
@@ -48,6 +48,7 @@ pub(super) fn plan_report(models: Vec<ModelPlanText>) -> PlanTextReport {
         functions: Vec::new(),
         seeds: Vec::new(),
         source_loads: Vec::new(),
+        sinks: Vec::new(),
         loads: Vec::new(),
         python_entries: Vec::new(),
         provider_usages: Vec::new(),
@@ -78,5 +79,15 @@ pub(super) fn table_model(name: &str, reason: &str) -> ModelPlanText {
         materialization_label: "table".to_owned(),
         backfill_action: "full".to_owned(),
         ..ModelPlanText::default()
+    }
+}
+
+/// A planned sink of `model` with what it will do and, when it delivers nothing, why.
+pub(super) fn sink(model: &str, name: &str, action: &str, reason: Option<&str>) -> SinkPlanText {
+    SinkPlanText {
+        model: model.to_owned(),
+        sink: name.to_owned(),
+        action: action.to_owned(),
+        reason: reason.map(str::to_owned),
     }
 }

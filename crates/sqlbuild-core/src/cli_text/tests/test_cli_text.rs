@@ -9,7 +9,7 @@ use crate::cli_text::models::{
     CliStyle, CompileTextReport, DbtInteropPlanText, DbtLsNodeText, DiagnosticText, DisplayLimit,
     LineageNote, ModelLine, ModelPlanText, PlanTextReport, PlanWarningText, RelatedText,
 };
-use crate::cli_text::tests::helpers::{diagnostic, location, plan_report, table_model};
+use crate::cli_text::tests::helpers::{diagnostic, location, plan_report, sink, table_model};
 use crate::cli_text::tests::test_types::{
     CodedErrorTestCase, CompileTextTestCase, DbtPlanTextTestCase, DiagnosticsTextTestCase,
     NoticeTestCase, PlanTextTestCase,
@@ -344,6 +344,30 @@ fn given_plan_report_when_rendering_then_groups_models_by_reason() {
             ]),
             expected_text: "Plan ready  full refresh, 3 selected\n\nFull refresh (3)\n    2 table\n    1 view",
             expected_completion: "\u{2713} Plan complete  full refresh, 3 selected",
+        },
+        PlanTextTestCase {
+            description: "a model's sinks list under it, and one its target switches off delivers nothing",
+            report: PlanTextReport {
+                sinks: vec![
+                    sink("orders", "serving", "deliver", None),
+                    sink("orders", "crm", "disabled", Some("disabled on ci")),
+                ],
+                ..plan_report(vec![table_model("orders", "no_change")])
+            },
+            expected_text: "Plan ready  1 selected, 1 sink to deliver\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nSinks (2)\n\u{251c}\u{2500}\u{2500} orders               sink serving\n\u{2514}\u{2500}\u{2500} orders               sink crm \u{b7} disabled on ci",
+            expected_completion: "\u{2713} Plan complete  1 selected, 1 sink to deliver",
+        },
+        PlanTextTestCase {
+            description: "a full refresh reloads a sink unless it opts out",
+            report: PlanTextReport {
+                sinks: vec![
+                    sink("orders", "serving", "reload", None),
+                    sink("orders", "crm", "no_reload", None),
+                ],
+                ..plan_report(vec![table_model("orders", "full_refresh")])
+            },
+            expected_text: "Plan ready  full refresh, 1 selected, 2 sinks to deliver\n\nFull refresh (1)\n    1 table\n\nSinks (2)\n  orders               sink serving \u{b7} reload (full refresh)\n  orders               sink crm \u{b7} not reloaded (full_refresh false)",
+            expected_completion: "\u{2713} Plan complete  full refresh, 1 selected, 2 sinks to deliver",
         },
     ];
 

@@ -5,7 +5,7 @@ use crate::attachments::main::config_argument_value::config_argument_value;
 use crate::authored_values::main::project_var_text::project_var_text;
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use crate::compile_driver::main::session_warehouse_support::session_warehouse_support;
-use crate::compile_driver::models::{ProjectConfiguration, TargetSinks};
+use crate::compile_driver::models::TargetSinks;
 use crate::contracts::main::configured_target_names::configured_target_names;
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use crate::contracts::main::target_warehouse_names::target_warehouse_names;
@@ -1396,12 +1396,7 @@ impl NativeModelValidator {
             adapter,
         )?;
         validator.project.warehouse_names = warehouse_names;
-        let configuration = ProjectConfiguration {
-            project_dir: &native_field(&inputs, "project_dir")?,
-            project_config: configs.0,
-            local_config: configs.1,
-        };
-        for (target, TargetSinks { file, sinks }) in configured_target_sinks(&configuration)? {
+        for (target, TargetSinks { file, sinks }) in configured_target_sinks(configs)? {
             let mut decided: BTreeMap<String, (bool, String)> = BTreeMap::new();
             for (sink, found) in sinks {
                 decided.insert(sink, (found.enabled, found.decided.to_owned()));

@@ -7,6 +7,8 @@ use crate::compiled_views::main::project::sources::sources;
 use crate::compiled_views::main::project::sql_tests::sql_tests;
 use crate::graph::main::nodes::native_key::native_key;
 use crate::graph::main::project::load_rows::load_rows;
+use crate::graph::main::project::sink_rows::sink_rows;
+use crate::graph::models::ResourceRow;
 use crate::planner_identity::_helpers::graph::TABLE_FN_TEST_MODE;
 use crate::references::types::ExecutionGates;
 use crate::resource_views::main::resource_reads::graph_row::graph_row;
@@ -34,7 +36,7 @@ pub fn execution_deps_with(
             resources.push((row.key, row.deps));
         }
     }
-    for row in load_rows(&native_field(project, "loads")?)? {
+    for row in load_and_sink_rows(project)? {
         resources.push((row.key, row.deps));
     }
     let mut tests: Vec<ExecutionTest> = Vec::new();
@@ -60,4 +62,11 @@ pub fn execution_deps_with(
         )
         .collect();
     Ok(execution_upstream(resources, &tests, &injected))
+}
+
+/// The graph rows of the project's loads, then of its models' sinks.
+fn load_and_sink_rows(project: &Bound<'_, PyAny>) -> PyResult<Vec<ResourceRow>> {
+    let mut rows: Vec<ResourceRow> = load_rows(&native_field(project, "loads")?)?;
+    rows.extend(sink_rows(&compiled_models(project)?)?);
+    Ok(rows)
 }

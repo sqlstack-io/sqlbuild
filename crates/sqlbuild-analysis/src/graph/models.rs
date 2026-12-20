@@ -91,14 +91,24 @@ pub struct BuildResources {
     pub upstream_functions: bool,
     pub upstream_seeds: bool,
     pub downstream_functions: bool,
+    /// The sinks of every selected model, which deliver when their model builds.
+    pub model_sinks: bool,
 }
 
 impl BuildResources {
-    /// What `--select`/`--exclude` resolution adds: upstream functions only.
+    /// What `--select`/`--exclude` resolution adds: upstream functions, and the selected models' sinks.
     pub const SELECTION: Self = Self {
         upstream_functions: true,
         upstream_seeds: false,
         downstream_functions: false,
+        model_sinks: true,
+    };
+    /// What an `--exclude` takes with it: the excluded models' sinks.
+    pub const EXCLUSION: Self = Self {
+        upstream_functions: false,
+        upstream_seeds: false,
+        downstream_functions: false,
+        model_sinks: true,
     };
 }
 
