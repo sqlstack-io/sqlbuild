@@ -15,6 +15,7 @@ pub mod name_patterns;
 pub mod path_defaults;
 pub mod query_tags;
 pub mod resource_identities;
+pub mod semantic_layer;
 pub mod sql_tests;
 pub mod sql_values;
 pub mod templates;

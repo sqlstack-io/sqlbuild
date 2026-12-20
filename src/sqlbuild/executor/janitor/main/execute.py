@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.executor.janitor._helpers.archive_execution import (
@@ -42,7 +43,6 @@ from sqlbuild.executor.pipeline.main._close_worker_connection_pool import (
 )
 from sqlbuild.executor.review.classes.review_schema_lifecycle import ReviewSchemaLifecycle
 from sqlbuild.executor.review.models import LeftoverReviewSchema
-from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_janitor_plan(

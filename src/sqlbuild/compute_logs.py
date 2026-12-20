@@ -2,13 +2,7 @@
 
 from pathlib import Path
 
-from sqlbuild._native import (
-    COMPUTE_LOG_FORMAT_VERSION,
-    DEFAULT_RETENTION_COUNT,
-    MAX_READ_BYTES,
-    LocalFilesystemComputeLogStorage,
-)
-from sqlbuild.runtime.compute_logs.exceptions import (
+from dagnet.runtime.compute_logs.exceptions import (
     CaptureAlreadyExistsError,
     CaptureNotFoundError,
     CaptureStateError,
@@ -19,7 +13,7 @@ from sqlbuild.runtime.compute_logs.exceptions import (
     InvalidComputeLogCursorError,
     InvalidComputeLogLimitError,
 )
-from sqlbuild.runtime.compute_logs.models import (
+from dagnet.runtime.compute_logs.models import (
     CaptureByteCounts,
     CaptureInventory,
     CaptureInventoryItem,
@@ -29,7 +23,13 @@ from sqlbuild.runtime.compute_logs.models import (
     PruneResult,
     StreamByteCount,
 )
-from sqlbuild.runtime.compute_logs.types import ByteCursor, ComputeLogStorage, ComputeLogStream
+from dagnet.runtime.compute_logs.types import ByteCursor, ComputeLogStorage, ComputeLogStream
+from sqlbuild._native import (
+    COMPUTE_LOG_FORMAT_VERSION,
+    DEFAULT_RETENTION_COUNT,
+    MAX_READ_BYTES,
+    LocalFilesystemComputeLogStorage,
+)
 
 __all__ = (
     "COMPUTE_LOG_FORMAT_VERSION",

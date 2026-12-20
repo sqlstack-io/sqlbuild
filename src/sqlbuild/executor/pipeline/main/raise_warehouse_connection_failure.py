@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import NoReturn
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.executor.pipeline.constants import SQLBUILD_PACKAGE
+from sqlbuild.executor.pipeline.constants import OWN_PACKAGES
 from sqlbuild.executor.pipeline.exceptions import WarehouseConnectionError
 
 
@@ -22,4 +22,4 @@ def raise_warehouse_connection_failure(*, adapter: BaseAdapter, error: BaseExcep
 
 def _is_sqlbuild_coded(error: Exception) -> bool:
     package: str = type(error).__module__.partition(".")[0]
-    return package == SQLBUILD_PACKAGE and isinstance(getattr(error, "code", None), str)
+    return package in OWN_PACKAGES and isinstance(getattr(error, "code", None), str)

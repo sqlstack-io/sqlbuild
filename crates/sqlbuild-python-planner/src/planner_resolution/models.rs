@@ -22,6 +22,22 @@ use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_key
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::attachments::main::assert_no_unresolved_sql_markers::assert_no_unresolved_sql_markers;
 
+/// A selected model and the sources and models it references.
+#[derive(Debug)]
+pub struct SourceReader {
+    pub model: String,
+    pub sources: std::collections::BTreeSet<String>,
+    pub models: std::collections::BTreeSet<String>,
+}
+
+/// How a source's live warehouse columns break its declared columns, as its planning error.
+#[derive(Debug)]
+pub struct ContractViolation {
+    pub message: String,
+    pub code: &'static str,
+    pub help: Option<&'static str>,
+}
+
 /// The planner inputs that decide one model's plan-time cursor window.
 #[derive(Debug)]
 pub struct CursorWindowInputs<'py> {

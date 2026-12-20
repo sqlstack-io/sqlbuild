@@ -180,7 +180,10 @@ POLICY_IMPLEMENTATION_PATH_PREFIX: str = "scripts/fensu_policy/"
 PROVIDER_MODULE_PARTS: tuple[str, ...] = ("src", "sqlbuild", "providers.py")
 PUBLIC_EXPORT_ASSIGNMENT_TARGETS: tuple[str, ...] = ("__all__",)
 ROOT_SCOPE_NAME: str = "root"
-RUNTIME_ROOT_PARTS: tuple[str, ...] = ("src", "sqlbuild")
+RUNTIME_ROOT_PARTS: frozenset[tuple[str, ...]] = frozenset({("src", "sqlbuild"), ("src", "dagnet")})
+DAGNET_ROOT_PARTS: tuple[str, ...] = ("src", "dagnet")
+DAGNET_NATIVE_LOADER_PARTS: tuple[str, ...] = ("src", "dagnet", "_native.py")
+SQLBUILD_PACKAGE_NAME: str = "sqlbuild"
 SELECTOR_MARKER: str = "+"
 STRING_LITERAL_KIND: str = "string"
 SQL_REFERENCE_KIND_CLASS_NAME: str = "SqlReferenceKind"
@@ -214,8 +217,8 @@ RAW_STATEMENT_METHOD_NAMES: frozenset[str] = frozenset({"execute", "executemany"
 
 LIFECYCLE_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset(
     {
-        "src/sqlbuild/runtime/observability/_helpers/factory.py",
-        "src/sqlbuild/runtime/observability/_helpers/observability.py",
+        "src/dagnet/runtime/observability/_helpers/factory.py",
+        "src/dagnet/runtime/observability/_helpers/observability.py",
     }
 )
 LIFECYCLE_FACTORY_OWNER_PATHS: frozenset[str] = frozenset(
@@ -223,19 +226,19 @@ LIFECYCLE_FACTORY_OWNER_PATHS: frozenset[str] = frozenset(
         "src/sqlbuild/cli/commands/main/entrypoint/_dispatch_with_observability.py",
         "src/sqlbuild/executor/pipeline/main/run.py",
         "src/sqlbuild/observability.py",
-        "src/sqlbuild/runtime/observability/classes/microbatch_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/operation_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/resource_attempt_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/run_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/statement_lifecycle.py",
-        "src/sqlbuild/runtime/observability/main/create_lifecycle_event.py",
+        "src/dagnet/runtime/observability/classes/microbatch_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/operation_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/resource_attempt_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/run_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/statement_lifecycle.py",
+        "src/dagnet/runtime/observability/main/create_lifecycle_event.py",
     }
 )
-LIFECYCLE_CATALOG_OWNER_PATH: str = "src/sqlbuild/runtime/observability/constants.py"
+LIFECYCLE_CATALOG_OWNER_PATH: str = "src/dagnet/runtime/observability/constants.py"
 DIAGNOSTIC_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset(
     {
-        "src/sqlbuild/runtime/compute_logs/classes/diagnostic_log_handler.py",
-        "src/sqlbuild/runtime/observability/_helpers/observability.py",
+        "src/dagnet/runtime/compute_logs/classes/diagnostic_log_handler.py",
+        "src/dagnet/runtime/observability/_helpers/observability.py",
     }
 )
 
@@ -259,7 +262,7 @@ EVENT_EXPORTER_INTEGRATION_PATHS: frozenset[str] = frozenset(
         "src/sqlbuild/compiler/discovery/_helpers/yml/project.py",
         "src/sqlbuild/compiler/discovery/main/runtime_extensions.py",
         "src/sqlbuild/compiler/discovery/models.py",
-        "src/sqlbuild/provider/_helpers/session.py",
+        "src/dagnet/provider/_helpers/session.py",
     }
 )
 LIFECYCLE_DEFINITION_CLASS_NAME: str = "LifecycleEventDefinition"
@@ -273,15 +276,15 @@ EVENT_EXPORTER_DECORATOR_NAMES: frozenset[str] = frozenset(
 )
 OBSERVABILITY_LIFECYCLE_EVENT_MODULES: tuple[tuple[str, ...], ...] = (
     ("sqlbuild", "observability"),
-    ("sqlbuild", "runtime", "observability", "models"),
+    ("dagnet", "runtime", "observability", "models"),
 )
 OBSERVABILITY_FACTORY_MODULES: tuple[tuple[str, ...], ...] = (
     ("sqlbuild", "observability"),
-    ("sqlbuild", "runtime", "observability", "_helpers", "factory"),
-    ("sqlbuild", "runtime", "observability", "main", "create_lifecycle_event"),
+    ("dagnet", "runtime", "observability", "_helpers", "factory"),
+    ("dagnet", "runtime", "observability", "main", "create_lifecycle_event"),
 )
 OBSERVABILITY_DEFINITION_MODULES: tuple[tuple[str, ...], ...] = (
-    ("sqlbuild", "runtime", "observability", "models"),
+    ("dagnet", "runtime", "observability", "models"),
 )
 PUBLIC_EVENT_EXPORTER_MODULE_PARTS: tuple[str, ...] = ("sqlbuild", "event_sinks")
 NATIVE_BINDINGS_ROOTS: tuple[str, ...] = (

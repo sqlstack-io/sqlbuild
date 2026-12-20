@@ -22,6 +22,8 @@ use crate::native_commands::models::LocationServe;
 use crate::native_commands::models::LocationWorkTurn;
 use crate::native_commands::models::PlanReuse;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
+#[cfg(unix)]
+use crate::native_commands::tests::helpers::through_scripted_runtime;
 use crate::native_commands::tests::helpers::{
     concurrent_copy_reads, copies_read_by_slots, pinned_when_unchanged,
 };
@@ -30,7 +32,7 @@ use crate::native_commands::tests::helpers::{
 };
 use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
-    reuse_key, through_scripted_runtime,
+    reuse_key,
 };
 use crate::native_commands::tests::helpers::{idle_slot_polls, slot_outcome_after_waiting};
 use crate::native_commands::tests::test_types::{

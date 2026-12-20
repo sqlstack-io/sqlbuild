@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from dagnet.runtime.execution_limits import constants as execution_limits_constants
 from sqlbuild._native import CompiledRelationLocation, PlanOutput
 from sqlbuild.adapter.contract.types import (
     DynamicListing,
@@ -33,7 +34,6 @@ from sqlbuild.executor.dynamic_pauses.main.hold_dynamic_models import hold_dynam
 from sqlbuild.executor.dynamic_pauses.main.resume_expired_holds import resume_expired_holds
 from sqlbuild.executor.dynamic_pauses.models import DynamicPauseEvent
 from sqlbuild.executor.dynamic_pauses.types import DynamicPauseEventType, StateLocation
-from sqlbuild.runtime.execution_limits import constants as execution_limits_constants
 from tests.integration.src.sqlbuild.compiler.planner.main._test_types import (
     BuildExecutionPlanTestCase,
 )

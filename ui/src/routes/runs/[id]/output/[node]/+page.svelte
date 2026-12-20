@@ -93,13 +93,18 @@
 		index = await app.client.getNodeOutputIndex(app.scope, runId, nodeKey);
 		return index;
 	}
+	/** The latest page asked for; an earlier page that answers after it is dropped, so it can't replace a jump or search hit. */
+	let latestLoad = 0;
 	async function load(from: number, direction: 'forward' | 'backward' = 'forward', point: number | null = null) {
 		if (!app.scope || !app.client.getNodeOutputPage) return;
+		const request = ++latestLoad;
 		loading = true;
 		failed = null;
 		try {
 			// A jump's target opens the folded block it lands in.
-			view = await app.client.getNodeOutputPage(app.scope, runId, nodeKey, { from, rows: ROWS, direction, collapse, stream, around: point ?? undefined });
+			const next = await app.client.getNodeOutputPage(app.scope, runId, nodeKey, { from, rows: ROWS, direction, collapse, stream, around: point ?? undefined });
+			if (request !== latestLoad) return;
+			view = next;
 			target = point;
 			await tick();
 			// The tail sits at the bottom; a jump puts its line in the middle of the view.
@@ -107,9 +112,9 @@
 			if (marked) marked.scrollIntoView({ block: 'center' });
 			else if (scroller) scroller.scrollTop = direction === 'backward' ? scroller.scrollHeight : 0;
 		} catch (e) {
-			failed = e instanceof Error ? e.message : String(e);
+			if (request === latestLoad) failed = e instanceof Error ? e.message : String(e);
 		} finally {
-			loading = false;
+			if (request === latestLoad) loading = false;
 		}
 	}
 	// Opens on the tail, the newest lines, unless the link names a place: `?at=error` opens at the error

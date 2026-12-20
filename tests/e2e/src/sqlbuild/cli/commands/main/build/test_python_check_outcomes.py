@@ -11,7 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     PythonCheckBuildE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
 
 @pytest.mark.parametrize(

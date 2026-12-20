@@ -3,12 +3,12 @@
 import threading
 from typing import Any
 
-from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
-from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
-from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
+from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from dagnet.runtime.execution_limits.main.current_execution_deadline import (
     current_execution_deadline,
 )
-from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
+from dagnet.runtime.execution_limits.models import ExecutionDeadline
+from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
 
 
 class _SqlServerConnection:

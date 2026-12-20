@@ -112,6 +112,7 @@
 			"docs/concepts/models/type-enforcement",
 			"docs/concepts/models/schemas",
 			"docs/concepts/models/keys",
+			"docs/concepts/semantic-layer",
 			{
 				"label": "Rules",
 				"collapsed": true,

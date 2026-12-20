@@ -106,10 +106,11 @@ def test_given_two_builds_when_comparing_compile_performance_then_enforces_ratio
             base_generator=MARKER_GENERATOR,
             expected_return_code=0,
             expected_fragments=("Projects generated per side",),
-            # Cold warm-up and run, then cache priming and a run for warm and for edit per
-            # side; head also compiles uncached after warm and edit to check equality.
-            expected_base_projects=("base",) * 6,
-            expected_head_projects=("head",) * 8,
+            # Per side, one run rounds up to two: a cold warm-up and two runs, cache priming and
+            # ten warm runs, then priming and two edits; head also compiles uncached after warm
+            # and edit to check equality.
+            expected_base_projects=("base",) * 17,
+            expected_head_projects=("head",) * 19,
         ),
         PerSideCompilePerformanceRatioTestCase(
             description="a failing base generator stops before any compile",

@@ -2,9 +2,9 @@
 
 from collections.abc import Callable
 
-from sqlbuild.python_nodes.main.read_attached_definition import read_attached_definition
+from dagnet.python_nodes.main.read_attached_definition import read_attached_definition
+from dagnet.runtime.output_capture.models import CommandOutputEventSinkDefinition
 from sqlbuild.runtime.event_exporting.constants import COMMAND_OUTPUT_SINK_ATTRIBUTE
-from sqlbuild.runtime.output_capture.models import CommandOutputEventSinkDefinition
 
 
 def get_command_output_event_sink_definition(
