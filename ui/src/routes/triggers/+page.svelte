@@ -24,7 +24,7 @@
 	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
-	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import SetInUiPin from '@sqlstack/dagnet-ui/set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from '@sqlstack/dagnet-ui/triggers';

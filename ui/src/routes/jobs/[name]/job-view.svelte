@@ -26,7 +26,7 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '@sqlstack/ui-kit/time';

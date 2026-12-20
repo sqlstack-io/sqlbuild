@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { setInUiExplanation } from '@sqlstack/dagnet-ui/triggers';
 	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
-	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import TriggerRail from '@sqlstack/dagnet-ui/trigger-rail.svelte';

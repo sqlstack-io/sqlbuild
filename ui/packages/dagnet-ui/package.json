@@ -9,6 +9,8 @@
 		"./scheduler": "./src/scheduler.ts",
 		"./ticks": "./src/ticks.ts",
 		"./triggers": "./src/triggers.ts",
+		"./trigger-changes.svelte": "./src/trigger-changes.svelte.ts",
+		"./api-errors": "./src/api-errors.ts",
 		"./principal": "./src/principal.ts",
 		"./sensors": "./src/sensors.ts",
 		"./run-id": "./src/run-id.ts",

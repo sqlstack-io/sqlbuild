@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, SensorChoiceNeeded, type SensorResume } from '$lib/api';
-import { backlogText } from '@sqlstack/dagnet-ui/triggers';
+import { ApiError, SensorChoiceNeeded } from './api-errors';
+import { backlogText, type SensorResume } from './triggers';
 import { TriggerChanges, needsResumeChoice, shownState } from './trigger-changes.svelte';
 
 const sensor = (id: string) => ({ id, name: `${id}_sensor`, backlog: { events: 2, more: false } });

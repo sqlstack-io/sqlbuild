@@ -16,7 +16,7 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { isActiveRun, isProblemRun, runStatusLabel, runStatusTone } from '$lib/status';

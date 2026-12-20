@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { SensorChoiceNeeded, type SensorResume, type TriggerState } from '$lib/api';
+import { SensorChoiceNeeded } from './api-errors';
+import type { SensorResume, TriggerState } from './triggers';
 
 /**
  * The on/off states people chose on this page load, by trigger id, shown in place of what the pages last read, so a
