@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from functools import partial
 from threading import Barrier, Event, Thread
@@ -690,21 +691,32 @@ def test_given_deferred_provider_being_built_when_another_caller_injects_it_then
     def use(ctx: object, *, demo: GatedDeferredProvider) -> GatedDeferredProvider:
         return demo
 
-    call = partial(
+    def use_nothing(ctx: object) -> str:
+        return "ran"
+
+    call: Callable[[], object] = partial(
         invoke_with_providers, function=use, context=object(), providers=session.providers
     )
-    with ThreadPoolExecutor(max_workers=3) as executor:
+    with ThreadPoolExecutor(max_workers=4) as executor:
         first: Future[object] = executor.submit(call)
         assert GatedDeferredProvider.entered.wait(timeout=5)
         second: Future[object] = executor.submit(call)
         keys: Future[tuple[str, ...]] = executor.submit(session.keys)
-        _ = wait([second, keys], timeout=0.5)
+        unrelated: Future[object] = executor.submit(
+            invoke_with_providers,
+            function=use_nothing,
+            context=object(),
+            providers=session.providers,
+        )
+        _ = wait([second, keys, unrelated], timeout=0.5)
+        unrelated_finished_during_construction: bool = unrelated.done()
         GatedDeferredProvider.release.set()
         provided: tuple[object, object] = (first.result(timeout=5), second.result(timeout=5))
     session.close()
 
     assert provided[0] is provided[1]
     assert keys.result() == test_case.expected_keys
+    assert (unrelated_finished_during_construction, unrelated.result()) == (True, "ran")
     assert (
         GatedDeferredProvider.constructions,
         GatedDeferredProvider.setup_calls,
@@ -739,7 +751,7 @@ def test_given_deferred_constructor_failing_when_another_caller_waits_then_both_
     def use(ctx: object, *, demo: GatedFailingDeferredProvider) -> object:
         return demo
 
-    call = partial(
+    call: Callable[[], object] = partial(
         invoke_with_providers, function=use, context=object(), providers=session.providers
     )
     with ThreadPoolExecutor(max_workers=2) as executor:

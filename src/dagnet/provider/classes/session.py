@@ -48,8 +48,9 @@ class ProviderSession:
         return self._container
 
     def __contains__(self, name: object) -> bool:
-        with self._lifecycle_lock:
-            return isinstance(name, str) and (name in self._providers or name in self._deferred)
+        """Lock-free; `_deferred` first, as `get` stores the instance before dropping the class."""
+
+        return isinstance(name, str) and (name in self._deferred or name in self._providers)
 
     def __enter__(self) -> ProviderSession:
         return self
