@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./audit": "./src/audit.ts",
 		"./health": "./src/health.ts",
 		"./health.svelte": "./src/health.svelte.ts",
 		"./scheduler": "./src/scheduler.ts",

@@ -2,6 +2,7 @@
 // Providers, Maintenance) and Admin (users, roles, audit,
 // settings) areas.
 
+import type { AssignmentScope } from '@sqlstack/dagnet-ui/audit';
 import type { ProviderDeclaration } from '@sqlstack/dagnet-ui/providers';
 import type {
 	BuiltInRole,
@@ -412,7 +413,7 @@ export type RoleDetail = RoleDefinition & {
 };
 
 /** `locationId: null` applies everywhere. */
-export type AssignmentScope = { locationId: string | null };
+export type { AssignmentScope } from '@sqlstack/dagnet-ui/audit';
 
 /**
  * `manual`: given in this UI. `sso`: from an SSO group mapping in the server
@@ -436,34 +437,7 @@ export type RoleAssignmentRequest = { principal: string; role: string; scope: As
 
 // ---- audit ----
 
-export type AuditOutcome = 'allowed' | 'denied';
-export type AuditEntry = {
-	id: string;
-	at: Iso;
-	actor: Principal;
-	/** A capability, or a recorded event such as `token.issued`; a denial carries the refused capability. */
-	action: string;
-	outcome: AuditOutcome;
-	scope: AssignmentScope & { subject: string | null };
-	/** Role that granted the action, or for denials null. */
-	grantingRole: string | null;
-	/** Denials: the decision ID returned in the permission error, for the access checker. */
-	decisionId: string | null;
-	evidenceRead: boolean;
-	summary: string;
-	before: string | null;
-	after: string | null;
-	ip: string;
-	requestId: string;
-};
-
-export type AuditQuery = {
-	actor?: string;
-	action?: string;
-	outcome?: AuditOutcome;
-	evidenceOnly?: boolean;
-	limit?: number;
-};
+export type { AuditEntry, AuditOutcome, AuditQuery } from '@sqlstack/dagnet-ui/audit';
 
 // ---- access (the mock's authorizer) ----
 
