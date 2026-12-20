@@ -82,3 +82,16 @@ pub const DEFAULT_GRANULARITY: &str = "day";
 pub const MODEL_SCHEMA_KEY: &str = "model_schema";
 /// The type of the validity columns a snapshot writes beside its declared columns.
 pub const VALIDITY_COLUMN_TYPE: &str = "TIMESTAMP";
+/// How deep metrics may read other metrics before the models they read are left unknown.
+pub const MAX_METRIC_DEPTH: usize = 32;
+/// Help for a dimension the models of some metrics can't join to.
+pub const REACH_HELP: &str = "join that model to it with a foreign key, through entities named in \
+     order, or read the dimension only with metrics whose models reach it";
+/// The aggregations that read a column's values as numbers.
+pub const NUMERIC_AGGREGATIONS: [&str; 2] = ["sum", "avg"];
+/// The leading words of declared column types that hold no numbers.
+pub const NON_NUMERIC_TYPES: [&str; 20] = [
+    "varchar", "char", "character", "nchar", "nvarchar", "bpchar", "text", "string", "uuid",
+    "json", "jsonb", "date", "time", "timestamp", "timestamptz", "datetime", "blob", "bytea",
+    "binary", "varbinary",
+];

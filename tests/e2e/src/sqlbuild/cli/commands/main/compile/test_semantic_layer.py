@@ -35,6 +35,12 @@ _ORDER_SHAPE: str = "sql/schemas/order_shape.sql"
 _ORDER_SHAPE_TEXT: str = (
     "SCHEMA (\n  name order_shape,\n  columns (\n    customer_id (type INTEGER),\n  ),\n);\n"
 )
+_FINANCE_BODY: str = (
+    'metrics = ["total_revenue", "order_count", "avg_order_value", "country_revenue_share"]\n'
+    'dimensions = ["fct_orders__status", "dim_users__country", "metric_time"]\n'
+    "default_filters = [\"fct_orders__status <> 'refunded'\"]\n"
+    'rls = ["dim_users__country = @@CTX:country"]\n'
+)
 _TRADE_ROLES: str = (
     "    entities (\n      buyer (column buyer_id),\n      seller (column seller_id),\n    ),\n"
 )
@@ -232,6 +238,90 @@ _TRADE_ENTITIES: dict[str, dict[str, str]] = {
             ),
         ),
         SemanticLayerTestCase(
+            description="a view whose metric's model has no foreign key its dimensions need",
+            model_file=_VIEW,
+            replacement=('"country_revenue_share"]', '"country_revenue_share", "total_volume"]'),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/views/finance.toml:1:16: semantic_view 'finance' names "
+                "'fct_orders__status', which metrics of model 'fct_trades' can't read: "
+                "'fct_trades' has no foreign key 'fct_orders'"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a dimension path joining on its model's own entity",
+            model_file=_VIEW,
+            replacement=(
+                '"dim_users__country", "metric_time"',
+                '"fct_orders__dim_users__country", "metric_time"',
+            ),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/views/finance.toml:1:16: semantic_view 'finance' names "
+                "'fct_orders__dim_users__country', which metrics of model 'fct_orders' can't "
+                "read: 'fct_orders' has no foreign key 'fct_orders'"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a view of named roles, filtered on both and on a date, compiles",
+            model_file=_VIEW,
+            replacement=(
+                _FINANCE_BODY,
+                'metrics = ["total_volume"]\n'
+                'dimensions = ["buyer__country", "seller__country", "metric_time__month"]\n'
+                "default_filters = [\"buyer__country <> seller__country\", "
+                "\"metric_time >= date '2026-01-01'\"]\n"
+                'rls = ["buyer__country = @@CTX:country"]\n',
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a view default filter naming a dimension no model declares",
+            model_file=_VIEW,
+            replacement=("fct_orders__status <> 'refunded'", "fct_orders__state <> 'refunded'"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/views/finance.toml:1:16: semantic_view 'finance' "
+                "default_filters \"fct_orders__state <> 'refunded'\" names 'fct_orders__state', "
+                "but the model entity 'fct_orders' reaches declares no dimension 'state'"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a header metric filter naming a column the header does not declare",
+            model_file=_ORDERS,
+            replacement=(
+                "expr net_amount, filter \"status = 'paid'\"",
+                "expr net_amount, filter \"state = 'paid'\"",
+            ),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: sql/models/fct_orders.sql:18:7: semantic metric 'total_revenue' "
+                "filters on 'state', which model 'fct_orders' does not declare as a column or "
+                "dimension"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a header metric filter on a dimension expression and a date compiles",
+            model_file=_ORDERS,
+            replacement=(
+                "expr net_amount, filter \"status = 'paid'\"",
+                "expr net_amount, filter \"order_month >= date '2026-01-01' and status in ('paid')\"",
+            ),
+            expected_exit_code=0,
+            expected_error="",
+        ),
+        SemanticLayerTestCase(
+            description="a sum over a text column",
+            model_file=_ORDERS,
+            replacement=("agg sum, expr net_amount,", "agg sum, expr status,"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: sql/models/fct_orders.sql:18:7: semantic metric 'total_revenue' "
+                "takes sum of column 'status', whose type VARCHAR holds no numbers"
+            ),
+        ),
+        SemanticLayerTestCase(
             description="a separate measures block",
             model_file=_ORDERS,
             replacement=("    metrics (\n", "    measures (\n"),
@@ -258,6 +348,68 @@ def test_given_semantic_blocks_when_compiling_then_mistakes_stop_the_compile(
     output: str = compiled.stdout + compiled.stderr
     assert compiled.returncode == test_case.expected_exit_code, output
     assert test_case.expected_error in output
+
+
+_COMPANIES_MODEL: str = """MODEL (
+  description 'One row per buying company.',
+  materialized table,
+  columns (
+    company_id (type INTEGER, key primary),
+    country (type VARCHAR),
+  ),
+  semantic (
+    dimensions [country],
+  ),
+);
+
+SELECT 1 AS company_id, 'NL' AS country
+"""
+_SHIPMENTS_MODEL: str = """MODEL (
+  description 'One row per shipment to a buying company.',
+  materialized table,
+  columns (
+    shipment_id (type INTEGER, key primary),
+    company_id (type INTEGER, references (to __ref("dim_companies"), field "company_id")),
+    shipped_at (type TIMESTAMP),
+    weight (type DECIMAL(18, 2)),
+  ),
+  semantic (
+    entities (
+      buyer (column company_id),
+    ),
+    default_time_dimension shipped_at (granularity day),
+    metrics (
+      total_weight (agg sum, expr weight),
+    ),
+  ),
+);
+
+SELECT 1 AS shipment_id, 1 AS company_id, TIMESTAMP '2026-01-01' AS shipped_at, 1.0 AS weight
+"""
+
+
+def test_given_one_role_name_for_two_targets_when_a_view_reads_it_then_the_compile_refuses_it(
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = semantic_layer_project(
+        tmp_path,
+        _VIEW,
+        (_FINANCE_BODY, 'metrics = ["total_volume"]\ndimensions = ["buyer__country"]\n'),
+    )
+    (project_dir / "sql/models/dim_companies.sql").write_text(_COMPANIES_MODEL, encoding="utf-8")
+    (project_dir / "sql/models/fct_shipments.sql").write_text(_SHIPMENTS_MODEL, encoding="utf-8")
+
+    compiled: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"), project_dir=project_dir
+    )
+
+    output: str = compiled.stdout + compiled.stderr
+    assert compiled.returncode == 1, output
+    assert (
+        "error[D013]: semantic/views/finance.toml:1:16: semantic_view 'finance' names "
+        "'buyer__country', but models 'dim_companies' and 'dim_users' are each keyed by entity "
+        "'buyer' and declare it"
+    ) in output
 
 
 @pytest.mark.parametrize(

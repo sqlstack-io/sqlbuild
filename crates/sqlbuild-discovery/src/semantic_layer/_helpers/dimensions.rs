@@ -9,7 +9,7 @@ use crate::semantic_layer::constants::{
 use crate::semantic_layer::models::LayerModel;
 
 /// Whether `word` names a grain a time dimension is read at.
-fn is_grain(word: &str) -> bool {
+pub(crate) fn is_grain(word: &str) -> bool {
     GRAINS.contains(&word) || word == YEAR_GRAIN
 }
 
@@ -26,7 +26,7 @@ pub(crate) struct DimensionNames<'a> {
 }
 
 /// Whether `model` declares an entity called `name` of its own.
-fn owns_entity(model: &LayerModel, name: &str) -> bool {
+pub(crate) fn owns_entity(model: &LayerModel, name: &str) -> bool {
     let own = |entity: &SemanticEntity| entity.name == name && entity.kind != EntityKind::Foreign;
     model.semantics.model.entities.iter().any(own)
 }
@@ -38,7 +38,7 @@ fn declares_entity(model: &LayerModel, name: &str) -> bool {
 }
 
 /// Whether `model` declares `dimension`, or reads its default time dimension from that column.
-fn declares_dimension(model: &LayerModel, dimension: &str) -> bool {
+pub(crate) fn declares_dimension(model: &LayerModel, dimension: &str) -> bool {
     let semantics = &model.semantics.model;
     let time: bool = semantics
         .default_time_dimension
@@ -53,7 +53,7 @@ fn declares_dimension(model: &LayerModel, dimension: &str) -> bool {
 
 impl<'a> DimensionNames<'a> {
     /// The model named `name`.
-    fn model(&self, name: &str) -> Option<&'a LayerModel> {
+    pub(crate) fn model(&self, name: &str) -> Option<&'a LayerModel> {
         self.models.iter().find(|model| model.name == name)
     }
 

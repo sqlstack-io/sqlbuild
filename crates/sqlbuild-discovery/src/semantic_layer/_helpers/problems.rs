@@ -15,7 +15,7 @@ use crate::semantic_layer::models::{LayerModel, TimeSpineSetting};
 use crate::semantic_layer::types::Site;
 
 /// `D013` at `site` for `what`'s problem.
-fn failure((path, at): Site<'_>, what: &str, (message, help): Unresolved) -> DiscoveryFailure {
+pub(crate) fn failure((path, at): Site<'_>, what: &str, (message, help): Unresolved) -> DiscoveryFailure {
     let error = FileError {
         message: format!("{what} {message}"),
         position: at,
@@ -25,7 +25,7 @@ fn failure((path, at): Site<'_>, what: &str, (message, help): Unresolved) -> Dis
 }
 
 /// Whether `expr` is one bare column name.
-fn is_column(expr: &str) -> bool {
+pub(crate) fn is_column(expr: &str) -> bool {
     let named: bool = expr.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && expr.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     named && !SQL_WORDS.contains(&expr.to_ascii_lowercase().as_str())
@@ -110,7 +110,7 @@ pub(crate) fn header_problem(
 }
 
 /// The dimensions a semantic file's metric reads by name: its grain and the filters a stage drops.
-fn metric_dimensions(entry: &MetricEntry) -> Vec<String> {
+pub(crate) fn metric_dimensions(entry: &MetricEntry) -> Vec<String> {
     let mut read: Vec<String> = Vec::new();
     if let Some(grain) = &entry.grain {
         for list in [&grain.keep_only, &grain.exclude, &grain.include] {
