@@ -47,7 +47,7 @@ def module_functions(module: ModuleType) -> tuple[Callable[..., object], ...]:
 def module_provider_classes(module: ModuleType) -> tuple[type, ...]:
     """Concrete provider classes defined in one loaded module."""
 
-    from sqlbuild.provider.classes.provider import Provider
+    from dagnet.provider.classes.provider import Provider
 
     return tuple(
         value
@@ -438,7 +438,7 @@ def provider_usages(
         discovered_provider: DiscoveredProvider | None = provider_by_name.get(parameter.name)
         if discovered_provider is None:
             continue
-        from sqlbuild.provider.classes.provider import Provider
+        from dagnet.provider.classes.provider import Provider
 
         annotation: object = type_hints.get(parameter.name, parameter.annotation)
         annotation_class_name: str | None = None

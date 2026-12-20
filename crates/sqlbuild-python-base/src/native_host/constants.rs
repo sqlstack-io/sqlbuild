@@ -14,7 +14,7 @@ pub const SOURCE_STALE_CONDITION: &str = "source_stale";
 /// The sensor context is supplied by the host, not a provider.
 pub const SENSOR_CONTEXT_PARAMETER: &str = "ctx";
 
-pub const AUTHORING_MODULE: &str = "sqlbuild.orchestration_declarations.models.authoring";
+pub const AUTHORING_MODULE: &str = "dagnet.orchestration_declarations.models.authoring";
 
 /// Frames of these modules construct declarations on the author's behalf.
 pub const CONSTRUCTING_MODULES: [&str; 2] = [AUTHORING_MODULE, "dataclasses"];

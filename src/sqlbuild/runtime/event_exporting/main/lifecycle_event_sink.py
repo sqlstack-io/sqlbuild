@@ -6,8 +6,8 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any, cast
 
+from dagnet.python_nodes.main.attach_definition import attach_definition
 from sqlbuild._native import EventExportSeverity
-from sqlbuild.python_nodes.main.attach_definition import attach_definition
 from sqlbuild.runtime.event_exporting.constants import (
     EVENT_EXPORT_KINDS,
     EVENT_EXPORT_SEVERITIES,

@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from dagnet.provider.classes.container import ProviderContainer
+from dagnet.provider.classes.session import ProviderSession
+from dagnet.python_nodes.models import RetryPolicy
 from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild._native import CostContext, DiscoveredAssetFunction
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -28,9 +31,6 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
-from sqlbuild.provider.classes.container import ProviderContainer
-from sqlbuild.provider.classes.session import ProviderSession
-from sqlbuild.python_nodes.models import RetryPolicy
 from tests.unit.src.sqlbuild.executor.python_nodes._helpers._test_types import (
     PythonNodeExecutorTestCase,
     PythonNodeLiveLogTestCase,

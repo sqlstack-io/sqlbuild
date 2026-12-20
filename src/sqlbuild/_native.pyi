@@ -15,6 +15,16 @@ from types import TracebackType
 from typing import Any, ClassVar, Literal, Protocol, Self, TextIO, TypedDict, overload
 
 from dagnet.diagnostics.models import ProcessResourceUsage
+from dagnet.provider.classes.container import ProviderContainer
+from dagnet.provider.classes.provider import Provider
+from dagnet.provider.classes.session import ProviderSession
+from dagnet.python_nodes.models import (
+    AuditCase,
+    ColumnLineageRef,
+    RetryPolicy,
+    SqlResourceRef,
+)
+from dagnet.python_nodes.types import PythonCheckSeverity
 from dagnet.runtime.compute_logs.models import (
     CaptureByteCounts,
     CaptureInventory,
@@ -131,16 +141,6 @@ from sqlbuild.microbatches.models import (
     ReplayRequirementProjection,
 )
 from sqlbuild.microbatches.types import MicrobatchRecordType
-from sqlbuild.provider.classes.container import ProviderContainer
-from sqlbuild.provider.classes.provider import Provider
-from sqlbuild.provider.classes.session import ProviderSession
-from sqlbuild.python_nodes.models import (
-    AuditCase,
-    ColumnLineageRef,
-    RetryPolicy,
-    SqlResourceRef,
-)
-from sqlbuild.python_nodes.types import PythonCheckSeverity
 from sqlbuild.rule_engine.types import RuleCheck, RuleOptionValue
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind

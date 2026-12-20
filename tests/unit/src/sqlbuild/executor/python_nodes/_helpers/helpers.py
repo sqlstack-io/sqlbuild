@@ -13,6 +13,7 @@ from typing import Any, ClassVar, cast
 
 import pytest
 
+from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild._native import (
     BuildVerdicts,
     CostContext,
@@ -52,7 +53,6 @@ from sqlbuild.executor.scheduling.classes.session_warehouses import SessionWareh
 from sqlbuild.executor.scheduling.models import LifecycleExecutionNode
 from sqlbuild.observability import LifecycleEvent
 from sqlbuild.providers import Provider
-from sqlbuild.python_nodes.types import PythonCheckSeverity
 from sqlbuild.refs import model
 from tests.unit.src.sqlbuild.compiler.python_nodes._helpers.helpers import (
     build_intermediate_loader_asset_dependency_python_node_graph,

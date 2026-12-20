@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
+from dagnet.provider.main.session import build_provider_session
 from sqlbuild._native import (
     CompilePipelineOptions,
     CompilePipelineResult,
@@ -26,7 +27,6 @@ from sqlbuild.executor.build.models import (
     SeedExecutionResult,
 )
 from sqlbuild.executor.run.models import ModelExecutionResult
-from sqlbuild.provider.main.session import build_provider_session
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from tests.integration.src.sqlbuild.executor.build.concurrent._test_types import (
     ConcurrentBuildTestCase,

@@ -5,12 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from dagnet.python_nodes.models import DiscoveredItemRef
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.node_results.constants import RESULT_DEPENDENCY_ATTRIBUTES
 from sqlbuild.executor.node_results.models import NodeResultEnvelope
 from sqlbuild.executor.python_nodes.constants import MISSING_DEFAULT
-from sqlbuild.python_nodes.models import DiscoveredItemRef
 
 
 class DependencyResultReader:
