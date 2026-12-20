@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::roles::grant_admin::grant_admin;
+use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

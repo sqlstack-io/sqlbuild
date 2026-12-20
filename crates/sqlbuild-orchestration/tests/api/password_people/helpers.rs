@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::models::PasswordSessionResponse;
-use crate::authorization::main::roles::grant_admin::grant_admin;
+use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};

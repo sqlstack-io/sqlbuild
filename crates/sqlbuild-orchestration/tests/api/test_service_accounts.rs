@@ -1,5 +1,7 @@
 //! Service accounts call with a key on any address; only its hash is kept, and it acts under its own name.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
 use reqwest::StatusCode;
@@ -22,19 +24,17 @@ use crate::api::tests::test_types::{
     LoginModeTestCase, PersonImportTestCase, ProxyBindingTestCase, ProxyKeyTestCase,
     ServiceAccountLifecycleTestCase, ServiceAccountPermissionTestCase, ServiceAccountRoleTestCase,
 };
-use crate::authorization::_helpers::administrator_roles::assign_role_in;
-use crate::authorization::main::roles::grant_admin::grant_admin;
-use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::authorization::models::{
-    BuiltinRole, NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
-};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
+use dagnet_auth::access::main::service_accounts::create_service_account::create_service_account;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
+use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use dagnet_store::store::main::begin::begin;
-use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_working_keys_authenticate()
@@ -339,7 +339,10 @@ fn given_people_with_built_in_roles_when_they_manage_service_accounts_then_only_
             };
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            password_administrator(store, "ada").await;
+            let ada = password_person(store, "ada").await;
+            grant_admin(store, &owner(), ada)
+                .await
+                .expect("administrator");
             let person = password_person(store, "sam").await;
             let role = RoleAssignmentRequest {
                 principal_id: person,
@@ -348,13 +351,9 @@ fn given_people_with_built_in_roles_when_they_manage_service_accounts_then_only_
                 target: None,
                 revoke: false,
             };
-            assign_role_in(
-                begin(store, TransactionMode::Write).await.expect("write"),
-                &owner(),
-                &role,
-            )
-            .await
-            .expect("role");
+            assign_builtin_role::<Action>(store, (&owner(), ada), &role)
+                .await
+                .expect("role");
             let api = start_api_with_authentication(
                 store,
                 ApiAuthentication {
@@ -417,10 +416,11 @@ fn given_a_chosen_key_that_breaks_the_import_rules_when_the_owner_imports_it_the
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let refused = create_service_account(
+            let refused = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Owner),
                 (&request, Some(test_case.key)),
+                SERVICE_KEY_PREFIX,
             )
             .await
             .map(|issued| issued.account.name);
@@ -462,10 +462,11 @@ fn given_a_chosen_key_of_at_least_32_characters_when_the_owner_imports_it_then_i
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let issued = create_service_account(
+            let issued = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Owner),
                 (&request, Some(test_case.key)),
+                SERVICE_KEY_PREFIX,
             )
             .await
             .expect("imported");
@@ -511,10 +512,11 @@ fn given_a_person_when_they_offer_a_chosen_key_then_only_the_cli_may_import_one(
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let refused = create_service_account(
+            let refused = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Person(person)),
                 (&request, Some("sqbk_0123456789abcdefghijABCDEFGHIJKLMNOP")),
+                SERVICE_KEY_PREFIX,
             )
             .await;
             assert!(

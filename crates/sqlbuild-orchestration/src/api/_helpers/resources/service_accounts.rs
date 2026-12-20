@@ -1,20 +1,25 @@
 //! Service account administration; each change authorizes inside its own write.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::authorization::main::service_accounts::{
-    create_service_account::create_service_account, list_service_accounts::list_service_accounts,
-    revoke_service_key::revoke_service_key, rotate_service_key::rotate_service_key,
-    set_service_account_disabled::set_service_account_disabled,
-    set_service_account_role::set_service_account_role,
-};
-use crate::authorization::models::{
-    IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority, ServiceAccountRole,
-    ServiceAccountState, ServiceAccountSummary, ServiceKeyRotation,
-};
+use crate::authorization::models::{ServiceAccountRole, ServiceAccountState};
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::{
+    service_accounts::create_service_account::create_service_account,
+    service_accounts::list_service_accounts::list_service_accounts,
+    service_accounts::revoke_service_key::revoke_service_key,
+    service_accounts::rotate_service_key::rotate_service_key,
+    service_accounts::set_service_account_disabled::set_service_account_disabled,
+    service_accounts::set_service_account_role::set_service_account_role,
+};
+use dagnet_auth::access::models::{
+    IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority, ServiceAccountSummary,
+    ServiceKeyRotation,
+};
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 
@@ -37,7 +42,7 @@ pub(crate) async fn list(
 ) -> Result<Json<Vec<ServiceAccountSummary>>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        list_service_accounts(&store, (&context, authority)).await?,
+        list_service_accounts::<Action>(&store, (&context, authority)).await?,
     ))
 }
 
@@ -54,7 +59,13 @@ pub(crate) async fn create(
 ) -> Result<Json<IssuedServiceKey>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        create_service_account(&store, (&context, authority), (&request, None)).await?,
+        create_service_account::<Action>(
+            &store,
+            (&context, authority),
+            (&request, None),
+            SERVICE_KEY_PREFIX,
+        )
+        .await?,
     ))
 }
 
@@ -73,7 +84,13 @@ pub(crate) async fn rotate(
 ) -> Result<Json<IssuedServiceKey>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        rotate_service_key(&store, (&context, authority), (principal_id, rotation)).await?,
+        rotate_service_key::<Action>(
+            &store,
+            (&context, authority),
+            (principal_id, rotation),
+            SERVICE_KEY_PREFIX,
+        )
+        .await?,
     ))
 }
 
@@ -90,7 +107,7 @@ pub(crate) async fn revoke(
 ) -> Result<Json<ServiceAccountSummary>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        revoke_service_key(&store, (&context, authority), (principal_id, key_id)).await?,
+        revoke_service_key::<Action>(&store, (&context, authority), (principal_id, key_id)).await?,
     ))
 }
 
@@ -109,7 +126,7 @@ pub(crate) async fn disable(
 ) -> Result<Json<ServiceAccountSummary>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        set_service_account_disabled(
+        set_service_account_disabled::<Action>(
             &store,
             (&context, authority),
             (principal_id, state.disabled),
@@ -133,7 +150,11 @@ pub(crate) async fn role(
 ) -> Result<Json<ServiceAccountSummary>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        set_service_account_role(&store, (&context, authority), (principal_id, request.role))
-            .await?,
+        set_service_account_role::<Action>(
+            &store,
+            (&context, authority),
+            (principal_id, request.role),
+        )
+        .await?,
     ))
 }

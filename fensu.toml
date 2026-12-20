@@ -1472,8 +1472,16 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_per
 reason = "Each person run read hands its own lookup (a check result's kept rows, a statement's SQL) to sensitive_run_read with the permission and audit action it needs (view.evidence and evidence.read, view.sql and sql.read); only the delegating call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/assign_builtin_role.rs", "crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/health/main/read_health_details.rs"]
+paths = ["crates/dagnet-auth/src/access/main/administrators/assign_builtin_role.rs", "crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/health/main/read_health_details.rs"]
 reason = "Each authorizes its own action through begin_authorized in the transaction mode its work needs, then does different work: assign a role, list role definitions, report health details. Only the authorize call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/dagnet-auth/src/access/main/administrators/assign_builtin_role.rs", "crates/dagnet-auth/src/access/main/administrators/change_administrator.rs"]
+reason = "Both start a write with begin_authorized. Role assignments always need role.assign. Administrator changes choose role.assign or user.manage and enforce final-administrator protection."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/api/_helpers/resources/administrators.rs", "crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs"]
+reason = "The role holdings and health details routes share Axum extractors and a JSON response wrapper. Each calls its own authorized read and exposes a separate OpenAPI operation."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/scheduler/main/active_job_run.rs"]

@@ -6,7 +6,6 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -24,6 +23,7 @@ use crate::store_recall::main::append_control_event::append_control_event;
 use crate::store_recall::models::ControlEvent;
 use crate::webhooks::main::connect_webhook::connect_webhook;
 use crate::webhooks::models::WebhookSource;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -1,7 +1,6 @@
 //! Real HTTP reads keep both location and target scope, including guessed nested resource IDs.
 
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
+use crate::authorization::models::Action;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
@@ -9,6 +8,8 @@ use crate::warehouse_history::main::runs::read_person_run_events::read_person_ru
 use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -18,7 +19,7 @@ use dagnet_store::store::models::{Parameter, TransactionMode};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::models::DefaultRole;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
@@ -32,6 +33,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::publish_recall;
 use crate::worker::main::connect_worker::connect_worker;
 use chrono::Utc;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
@@ -424,7 +427,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let viewer = create_principal(store, &audit, "orders-viewer")
                 .await
                 .expect("viewer");
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&audit, administrator),
                 &RoleAssignmentRequest {

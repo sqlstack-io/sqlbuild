@@ -1,5 +1,6 @@
 //! Password endpoints return an HttpOnly cookie, never a browser-readable session bearer.
 
+use crate::authorization::models::Action;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -15,8 +16,8 @@ use crate::api::models::{
     AuthenticationDenial, BrowserLoginMethod, BrowserOrigin, PasswordChangeRequest,
     PasswordLoginRequest, PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
 };
-use crate::authorization::main::people::create_password_person::create_password_person;
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::people::create_password_person::create_password_person;
 use dagnet_auth::credentials::constants::LOGIN_WINDOW_SECONDS;
 use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
@@ -613,7 +614,7 @@ pub(crate) async fn create_person(
     Extension(identity): Extension<SessionIdentity>,
     Json(request): Json<PasswordPersonRequest>,
 ) -> Result<Json<PersonCreated>, ApiError> {
-    let principal_id = create_password_person(
+    let principal_id = create_password_person::<Action>(
         &store,
         (&context, identity.principal_id),
         (&request.name, &request.password, request.role),

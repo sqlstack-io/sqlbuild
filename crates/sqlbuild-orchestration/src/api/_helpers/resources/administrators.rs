@@ -1,5 +1,6 @@
 //! Reauthenticate membership changes inside the serialized mutation, not only in middleware.
 
+use crate::authorization::models::Action;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
@@ -7,20 +8,20 @@ use uuid::Uuid;
 use crate::api::models::{
     LoginMode, MutationResponse, ServerFacts, ServerRetention, ServerSettings,
 };
-use crate::authorization::main::people::list_people::list_people;
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::authorization::main::roles::change_administrator::change_administrator;
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
-use crate::authorization::main::roles::list_role_holdings::list_role_holdings;
-use crate::authorization::models::{
-    AdministratorChange, PersonSummary, RoleAssignmentRequest, RoleHoldings, RoleOverview,
-};
+use crate::authorization::models::RoleOverview;
 use crate::platform::constants::{
     HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS,
     SENSOR_EVALUATION_RETENTION_DAYS,
 };
 use crate::platform::main::installation::read_installation::read_installation;
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::administrators::change_administrator::change_administrator;
+use dagnet_auth::access::main::administrators::list_role_holdings::list_role_holdings;
+use dagnet_auth::access::main::people::list_people::list_people;
+use dagnet_auth::access::models::{AdministratorChange, RoleAssignmentRequest};
+use dagnet_auth::access::models::{PersonSummary, RoleHoldings};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
@@ -37,8 +38,12 @@ pub(crate) async fn change(
     Json(change): Json<AdministratorChange>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: change_administrator(&store, (&context, principal), (principal_id, change))
-            .await?,
+        applied: change_administrator::<Action>(
+            &store,
+            (&context, principal),
+            (principal_id, change),
+        )
+        .await?,
     }))
 }
 
@@ -52,7 +57,7 @@ pub(crate) async fn assign(
     Json(request): Json<RoleAssignmentRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: assign_builtin_role(&store, (&context, principal), &request).await?,
+        applied: assign_builtin_role::<Action>(&store, (&context, principal), &request).await?,
     }))
 }
 
@@ -64,7 +69,7 @@ pub(crate) async fn people(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<PersonSummary>>, ApiError> {
     Ok(Json(
-        list_people(&store, (&context, principal), chrono::Utc::now()).await?,
+        list_people::<Action>(&store, (&context, principal), chrono::Utc::now()).await?,
     ))
 }
 
@@ -76,7 +81,7 @@ pub(crate) async fn holdings(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<RoleHoldings>, ApiError> {
     Ok(Json(
-        list_role_holdings(&store, (&context, principal)).await?,
+        list_role_holdings::<Action>(&store, (&context, principal)).await?,
     ))
 }
 

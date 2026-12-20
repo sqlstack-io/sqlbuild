@@ -658,7 +658,7 @@ impl openidconnect::AdditionalClaims for OidcExtraClaims {}
 #[serde(deny_unknown_fields)]
 pub struct GroupRole {
     pub group: String,
-    pub role: crate::authorization::models::RoleKey,
+    pub role: dagnet_auth::access::models::RoleKey,
     pub location_id: Option<uuid::Uuid>,
     pub target: Option<String>,
 }
@@ -734,7 +734,7 @@ pub(crate) struct PasswordPersonRequest {
     pub(crate) name: String,
     pub(crate) password: String,
     #[serde(default)]
-    pub(crate) role: Option<crate::authorization::models::BuiltinRole>,
+    pub(crate) role: Option<dagnet_auth::access::models::BuiltinRole>,
 }
 
 impl std::fmt::Debug for PasswordPersonRequest {

@@ -1,0 +1,68 @@
+//! Proxy-provisioned people: ids derived from usernames, and the viewer each newcomer gets.
+
+use uuid::Uuid;
+
+use crate::access::_helpers::role_assignments::assign_role_in;
+use crate::access::models::BuiltinRole;
+use crate::access::models::{RoleAssignmentRequest, RoleKey};
+use crate::credentials::main::identities::insert_principal::insert_principal;
+use crate::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+
+/// The principal a proxy username provisions, derived so no table maps usernames to people.
+pub(crate) fn proxy_principal_id(prefix: &[u8], username: &str) -> Uuid {
+    Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        &[prefix, username.as_bytes()].concat(),
+    )
+}
+
+/// Whether `principal_id` exists, and if so whether it is an enabled person; a service account never signs in.
+pub(crate) async fn principal_enabled(
+    store: &ControlStore,
+    principal_id: Uuid,
+) -> Result<Option<bool>, ControlError> {
+    let (transaction, people) = query(
+        begin(store, TransactionMode::Read).await?,
+        "SELECT p.disabled_at, s.principal_id AS service FROM {prefix}principals p \
+         LEFT JOIN {prefix}service_accounts s ON s.principal_id=p.principal_id WHERE p.principal_id=$1",
+        vec![Parameter::Id(principal_id)],
+    )
+    .await?;
+    commit(transaction).await?;
+    Ok(people
+        .first()
+        .map(|person| person["disabled_at"].is_null() && person["service"].is_null()))
+}
+
+/// Creates the person with the viewer role, or false when a principal's name matches in any case.
+pub(crate) async fn provision_viewer(
+    store: &ControlStore,
+    context: &AuditContext,
+    (principal_id, username): (Uuid, &str),
+) -> Result<bool, ControlError> {
+    let (transaction, taken) = query(
+        begin(store, TransactionMode::Write).await?,
+        "SELECT principal_id FROM {prefix}principals WHERE lower(name)=$1",
+        vec![Parameter::Text(username.into())],
+    )
+    .await?;
+    if !taken.is_empty() {
+        commit(transaction).await?;
+        return Ok(false);
+    }
+    let (transaction, _) = insert_principal(transaction, context, (principal_id, username)).await?;
+    let viewer = RoleAssignmentRequest {
+        principal_id,
+        role: RoleKey::Builtin(BuiltinRole::Viewer),
+        location_id: None,
+        target: None,
+        revoke: false,
+    };
+    assign_role_in(transaction, context, &viewer).await?;
+    Ok(true)
+}
