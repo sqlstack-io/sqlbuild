@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.398.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.397.0...v0.398.0) (2026-12-21)
+
+
+### Features
+
+* publish a project's compiled semantic layer in its snapshot ([#2654](https://github.com/sqlstack-io/sqlbuild/issues/2654)) ([4946f1d](https://github.com/sqlstack-io/sqlbuild/commit/4946f1dc4f6e255a6a4e91d02da07999634e41e1))
+
+
+### Bug Fixes
+
+* run loads on SQLLoad 0.112.1 ([#2655](https://github.com/sqlstack-io/sqlbuild/issues/2655)) ([e9e708b](https://github.com/sqlstack-io/sqlbuild/commit/e9e708b889eed77b8dfaf2e3bbc895eb61802cf3))
+
 ## [0.397.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.396.0...v0.397.0) (2026-12-21)
 
 
