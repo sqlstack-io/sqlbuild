@@ -156,12 +156,12 @@ pub(crate) fn ignored_audit_failures(group: &JobGroupContext) -> Option<u32> {
     let ignored: i64 = group
         .children
         .iter()
-        .map(|child| child.state.ignored_audit_failures)
+        .map(|child| child.ignored_audit_failures)
         .chain(
             group
                 .unreadable
                 .iter()
-                .map(|member| member.state.ignored_audit_failures),
+                .map(|member| member.ignored_audit_failures),
         )
         .sum();
     (ignored > 0).then(|| u32::try_from(ignored).unwrap_or(u32::MAX))

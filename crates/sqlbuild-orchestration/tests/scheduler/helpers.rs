@@ -295,7 +295,8 @@ pub(crate) async fn report_changes(
     changes: Vec<crate::runs::models::RunChange>,
 ) -> Vec<String> {
     use crate::runs::main::execution::change_run::change_run;
-    use crate::runs::models::{RunAuthority, RunChangeRequest};
+    use crate::runs::models::RunChangeRequest;
+    use dagnet_server::runs::models::RunAuthority;
 
     let mut outcomes = Vec::new();
     for change in changes {

@@ -13,7 +13,7 @@ use crate::runs::constants::{
 };
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::models::{
-    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
+    NodeOutcome, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
 };
 use crate::runs::tests::claim_helpers::{node_finished, report};
 use crate::runs::tests::helpers::{request, snapshot};
@@ -23,6 +23,7 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

@@ -88,3 +88,42 @@ impl LimitWaiter {
         limits.iter().find(|limit| self.limits.contains(*limit))
     }
 }
+
+/// Constructed after authentication; this authority is never deserialized from a request body.
+#[derive(Clone, Copy, Debug)]
+pub enum RunAuthority<'a> {
+    Scheduler(&'a dagnet_control::scheduler::models::SchedulerLease),
+    Worker { run_id: Uuid, claim_id: Uuid },
+    Operator(&'a dagnet_auth::credentials::models::AuditContext),
+}
+
+use crate::groups::models::RunStatus;
+#[derive(Clone, Debug, Deserialize)]
+pub struct ChangingRun {
+    pub status: RunStatus,
+    pub worker_instance: Option<Uuid>,
+    pub cancel_requested_at: Option<DateTime<Utc>>,
+    pub node_counts_json: BTreeMap<String, i64>,
+}
+
+/// The admission rule of a host event, separate from the host's serialized payload.
+#[derive(Debug, Clone, Copy)]
+pub enum Transition<'a> {
+    LaunchFailed,
+    Invalid,
+    Claimed,
+    Starting,
+    Progress,
+    WorkerLost(Uuid),
+    Unresponsive,
+    Recovered,
+    Cancel { forced: bool, reason: &'a str },
+    Finish { requires_worker: bool },
+}
+#[derive(Debug)]
+pub struct RunEvent<'a> {
+    pub run_id: Uuid,
+    pub event_id: Uuid,
+    pub claim_id: Option<Uuid>,
+    pub transition: Transition<'a>,
+}

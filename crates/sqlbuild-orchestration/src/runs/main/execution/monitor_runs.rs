@@ -3,8 +3,9 @@
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
-use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest};
+use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::models::ChangingRun;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};

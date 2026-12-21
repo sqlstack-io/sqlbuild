@@ -16,8 +16,7 @@ use crate::runs::main::{
     requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
-    RunReasonCode,
+    JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::skipped_because;
@@ -31,6 +30,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunAuthority;
 
 #[test]
 fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_outcome_fires_once_while_the_group_runs()
@@ -360,7 +360,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
-            let worker = crate::runs::models::RunAuthority::Worker {
+            let worker = dagnet_server::runs::models::RunAuthority::Worker {
                 run_id: first.request.run_id,
                 claim_id: first.claim_id,
             };
@@ -413,7 +413,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 .expect("claim retry")
                 .expect("retry ready");
             assert_eq!(second.request.selection, ["customers".to_owned()].into());
-            let worker = crate::runs::models::RunAuthority::Worker {
+            let worker = dagnet_server::runs::models::RunAuthority::Worker {
                 run_id: second.request.run_id,
                 claim_id: second.claim_id,
             };

@@ -14,7 +14,7 @@ use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::run_output::models::RecallDeliveryInvocation;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunOutcome};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -24,6 +24,7 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
+use dagnet_server::runs::models::RunAuthority;
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::recall_delivery_helpers::{

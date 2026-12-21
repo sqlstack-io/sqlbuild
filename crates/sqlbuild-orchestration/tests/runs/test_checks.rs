@@ -12,7 +12,7 @@ use crate::runs::main::{
     execution::change_run::change_run, execution::claim_next_run::claim_next_run,
     listings::list_run_nodes::list_run_nodes, listings::list_runs::list_runs,
 };
-use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunOutcome};
 use crate::runs::tests::helpers::selected_nodes;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::test_types::RunLifecycleTestCase;
@@ -22,6 +22,7 @@ use crate::snapshots::models::SnapshotNode;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunAuthority;
 
 #[test]
 fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membership_and_execution_history_are_preserved()

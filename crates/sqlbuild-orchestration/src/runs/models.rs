@@ -1374,14 +1374,6 @@ pub struct RunChangeRequest {
     pub change: RunChange,
 }
 
-/// Constructed after authentication; this authority is never deserialized from a request body.
-#[derive(Clone, Copy, Debug)]
-pub enum RunAuthority<'a> {
-    Scheduler(&'a dagnet_control::scheduler::models::SchedulerLease),
-    Worker { run_id: Uuid, claim_id: Uuid },
-    Operator(&'a dagnet_auth::credentials::models::AuditContext),
-}
-
 /// A node a claimed run waits for, and the run holding it when that run shares its location and target.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct WaitingNode {
@@ -1427,21 +1419,14 @@ impl<'a> From<(Uuid, &'a str)> for RunDispatch<'a> {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct ChangingRun {
-    pub(crate) status: RunStatus,
-    pub(crate) worker_instance: Option<Uuid>,
-    pub(crate) cancel_requested_at: Option<DateTime<Utc>>,
-    pub(crate) node_counts_json: BTreeMap<String, i64>,
-    #[serde(default)]
-    pub(crate) ignored_audit_failures: i64,
-}
-
+use dagnet_server::runs::models::ChangingRun;
 /// Virtual parents and physical children use the same lifecycle evidence during group progress.
 #[derive(Debug, Deserialize)]
 pub(crate) struct JobGroupRun {
     pub(crate) request_json: RunRequest,
     pub(crate) queued_at: DateTime<Utc>,
+    #[serde(default)]
+    pub(crate) ignored_audit_failures: i64,
     #[serde(flatten)]
     pub(crate) state: ChangingRun,
 }
@@ -1451,6 +1436,8 @@ pub(crate) struct JobGroupRun {
 pub(crate) struct UnreadableMember {
     pub(crate) run_id: Uuid,
     pub(crate) job_key: String,
+    #[serde(default)]
+    pub(crate) ignored_audit_failures: i64,
     #[serde(flatten)]
     pub(crate) state: ChangingRun,
 }
