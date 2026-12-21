@@ -33,4 +33,5 @@ pub(crate) const LOGIN_PAGE: dagnet_server::api::models::LoginPage =
         command: "sqb",
         browser: BROWSER_NAMES,
         return_cookie: "__Host-sqb-cli-return",
+        flow_cookie: OIDC_FLOW_COOKIE,
     };

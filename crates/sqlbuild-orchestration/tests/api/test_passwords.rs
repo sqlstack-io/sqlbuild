@@ -5,7 +5,7 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin, PasswordSessionResponse};
+use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::PasswordApiTestCase;
 use crate::control_store::tests::replica_helpers::second_store;
@@ -19,6 +19,7 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::api::models::PasswordSessionResponse;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

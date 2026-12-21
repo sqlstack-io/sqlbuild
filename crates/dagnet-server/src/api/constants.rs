@@ -57,3 +57,5 @@ pub const STREAM_BUFFERING_HEADER: &str = "x-accel-buffering";
 pub(crate) const EVENT_STREAM_MEDIA_TYPE: &str = "text/event-stream";
 /// Two 1024-byte passwords can each expand sixfold through JSON escaping.
 pub const PASSWORD_BODY_BYTES: usize = 16 * 1024;
+/// Placeholder used until a host supplies its CSRF header in the login contract.
+pub(crate) const CSRF_HEADER: &str = "x-csrf";

@@ -1,9 +1,13 @@
+pub(in crate::api) mod _browser_cookie;
+pub(in crate::api) mod _protected;
+pub(in crate::api) mod _session_cookies;
+pub(in crate::api) mod _set_cookie;
 pub mod authenticate_browser;
-pub mod browser_cookie;
 pub mod cli_approval_routes;
 pub mod cli_login_routes;
 pub mod guard;
-pub mod session_cookies;
+pub mod oidc_routes;
+pub mod password_routes;
 pub mod session_credentials;
 pub mod session_header;
-pub mod set_cookie;
+pub mod session_routes;

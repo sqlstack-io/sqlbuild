@@ -1,5 +1,5 @@
 use axum::http::{HeaderMap, header};
-pub fn browser_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(in crate::api) fn browser_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     let mut session = None;
     for header in headers.get_all(header::COOKIE) {
         let Ok(value) = header.to_str() else {

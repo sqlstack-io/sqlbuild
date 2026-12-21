@@ -1,5 +1,5 @@
 //! A service account's key authenticates person routes from any peer, whatever the sign-in mode.
-use crate::api::_helpers::presented_key::presented_key;
+use crate::api::_helpers::transport::presented_key::presented_key;
 
 use std::time::{Duration, Instant};
 

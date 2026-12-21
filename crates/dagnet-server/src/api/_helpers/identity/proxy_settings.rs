@@ -9,7 +9,7 @@ use axum::http::uri::Authority;
 use axum::http::{HeaderMap, HeaderName};
 use uuid::Uuid;
 
-use crate::api::_helpers::proxy_warnings::{
+use crate::api::_helpers::identity::proxy_warnings::{
     warn_refused_host, warn_taken_username, warn_untrusted_overflow, warn_untrusted_source,
 };
 use crate::api::constants::HTTPS_SCHEME;

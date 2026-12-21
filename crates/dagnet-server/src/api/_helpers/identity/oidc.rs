@@ -1,25 +1,21 @@
-//! Browser-bound authorization-code/PKCE transport authenticates explicitly bound people only.
-use crate::api::constants::BROWSER_NAMES;
-use crate::api::constants::LOGIN_PAGE;
-use dagnet_server::api::models::BrowserOrigin;
-use dagnet_server::api::{
-    main::browser::cli_login_routes::cli_login_routes, models::BrowserLoginMethod,
+use crate::api::{
+    main::{
+        browser::{
+            _browser_cookie::browser_cookie, _session_cookies::session_cookies,
+            _set_cookie::set_cookie,
+        },
+        identity::{_oidc_client::oidc_client, _verify_oidc_code::verify_oidc_code},
+        transport::deny::deny,
+    },
+    models::{ExternalIdentityResponse, LoginPage, OidcCallback, OidcRuntime},
 };
-
+use axum::{Extension, Json};
+use dagnet_auth::credentials::models::IssuedSession;
 use std::sync::Arc;
 
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::get;
-use axum::{Extension, Router, middleware};
-use openidconnect::core::CoreAuthenticationFlow;
-use openidconnect::{CsrfToken, Nonce, PkceCodeChallenge};
-
-use crate::api::_helpers::authentication::password_sessions;
-use crate::api::_helpers::authentication::password_transport::external_session;
-use crate::api::constants::OIDC_FLOW_COOKIE;
-use crate::api::models::{ExternalIdentityResponse, OidcCallback};
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::AuthenticationDenial;
 use dagnet_auth::credentials::constants::OIDC_FLOW_SECONDS;
@@ -28,43 +24,16 @@ use dagnet_auth::credentials::main::sessions::authenticate_bound_person::authent
 use dagnet_auth::credentials::main::sessions::claim_oidc_flow::claim_oidc_flow;
 use dagnet_auth::credentials::main::sessions::create_oidc_flow::create_oidc_flow;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticationAttempt, OidcFlowStart};
-use dagnet_server::api::main::transport::deny::deny;
-use dagnet_server::api::main::{
-    browser::browser_cookie::browser_cookie, browser::guard::guard, browser::set_cookie::set_cookie,
-};
-use dagnet_server::api::models::OidcAuthentication;
-use dagnet_server::api::{
-    main::{
-        identity::configure_oidc::configure_oidc, identity::oidc_client::oidc_client,
-        identity::verify_oidc_code::verify_oidc_code,
-    },
-    models::OidcRuntime,
-};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-
-pub(crate) async fn router(
-    store: &ControlStore,
-    settings: OidcAuthentication,
-) -> Result<Router<ControlStore>, ControlError> {
-    let runtime = configure_oidc(settings)?;
-    oidc_client(&runtime).await?;
-    Ok(Router::new()
-        .route("/api/auth/oidc/login", get(login))
-        .route("/api/auth/oidc/callback", get(callback))
-        .merge(password_sessions::protected(store))
-        .merge(cli_login_routes(BrowserLoginMethod::Oidc, LOGIN_PAGE))
-        .layer(middleware::from_fn_with_state(BROWSER_NAMES, guard))
-        .layer(Extension(BrowserOrigin(runtime.settings.origin.clone())))
-        .layer(Extension(Arc::new(runtime))))
-}
-
+use openidconnect::core::CoreAuthenticationFlow;
+use openidconnect::{CsrfToken, Nonce, PkceCodeChallenge};
 #[utoipa::path(get, path = "/api/auth/oidc/login", operation_id = "loginOidc",
     description = "Begins a browser-bound code flow with S256 PKCE; no account provisioning or grants.",
     responses((status = 303), (status = 401, body = AuthenticationDenial), (status = 429, body = AuthenticationDenial)))]
 pub(crate) async fn login(
     State(store): State<ControlStore>,
-    Extension(runtime): Extension<Arc<OidcRuntime>>,
+    (Extension(runtime), Extension(page)): (Extension<Arc<OidcRuntime>>, Extension<LoginPage>),
     Extension(context): Extension<AuditContext>,
 ) -> Result<Response, ApiError> {
     let (_, allowed) =
@@ -98,7 +67,7 @@ pub(crate) async fn login(
     let mut response = Redirect::to(url.as_str()).into_response();
     set_cookie(
         &mut response,
-        (OIDC_FLOW_COOKIE, flow.browser.secret()),
+        (page.flow_cookie, flow.browser.secret()),
         OIDC_FLOW_SECONDS,
         (true, "Lax"),
     )?;
@@ -110,7 +79,7 @@ pub(crate) async fn login(
     responses((status = 200, body = ExternalIdentityResponse), (status = 401, body = AuthenticationDenial)))]
 pub(crate) async fn callback(
     State(store): State<ControlStore>,
-    Extension(runtime): Extension<Arc<OidcRuntime>>,
+    (Extension(runtime), Extension(page)): (Extension<Arc<OidcRuntime>>, Extension<LoginPage>),
     Extension(context): Extension<AuditContext>,
     (headers, Query(request)): (HeaderMap, Query<OidcCallback>),
 ) -> Result<Response, ApiError> {
@@ -123,7 +92,7 @@ pub(crate) async fn callback(
         &runtime.configuration_id,
         (
             state.secret(),
-            browser_cookie(&headers, OIDC_FLOW_COOKIE).unwrap_or_default(),
+            browser_cookie(&headers, page.flow_cookie).unwrap_or_default(),
         ),
     )
     .await?
@@ -142,7 +111,7 @@ pub(crate) async fn callback(
                 if let Some(session) =
                     authenticate_bound_person(&store, &context, (principal, &groups)).await?
                 {
-                    external_session(session)?
+                    external_session(session, page)?
                 } else {
                     deny(&context)?
                 }
@@ -151,13 +120,8 @@ pub(crate) async fn callback(
         },
         Err(_) => deny(&context)?,
     };
-    if browser_cookie(&headers, LOGIN_PAGE.return_cookie) == Some("1") {
-        set_cookie(
-            &mut response,
-            (LOGIN_PAGE.return_cookie, ""),
-            0,
-            (false, "Lax"),
-        )?;
+    if browser_cookie(&headers, page.return_cookie) == Some("1") {
+        set_cookie(&mut response, (page.return_cookie, ""), 0, (false, "Lax"))?;
         if response.status().is_success() {
             *response.status_mut() = StatusCode::SEE_OTHER;
             response.headers_mut().insert(
@@ -167,6 +131,16 @@ pub(crate) async fn callback(
             *response.body_mut() = axum::body::Body::empty();
         }
     }
-    set_cookie(&mut response, (OIDC_FLOW_COOKIE, ""), 0, (true, "Lax"))?;
+    set_cookie(&mut response, (page.flow_cookie, ""), 0, (true, "Lax"))?;
     Ok(response)
+}
+fn external_session(session: IssuedSession, page: LoginPage) -> Result<Response, ApiError> {
+    let response = Json(ExternalIdentityResponse {
+        principal_id: session.identity.principal_id,
+        session_id: session.identity.session_id,
+        expires_at: session.identity.expires_at,
+        csrf_token: session.csrf.clone(),
+    })
+    .into_response();
+    session_cookies(response, &session, page.browser)
 }

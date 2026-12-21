@@ -1,5 +1,5 @@
 use crate::api::{
-    _helpers::cli_login::{claim, page, script, start},
+    _helpers::browser::cli_login::{claim, page, script, start},
     constants::PASSWORD_BODY_BYTES,
     models::{BrowserLoginMethod, LoginPage},
 };

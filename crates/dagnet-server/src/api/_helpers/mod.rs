@@ -1,9 +1,3 @@
-pub(crate) mod browser_guard;
-pub(crate) mod browser_identity;
-pub(crate) mod cli_login;
-pub(crate) mod oidc_provider;
-pub(crate) mod presented_key;
-pub(crate) mod proxy_settings;
-pub(crate) mod proxy_warnings;
-pub(crate) mod service_keys;
-pub(crate) mod ui_assets;
+pub(crate) mod browser;
+pub(crate) mod identity;
+pub(crate) mod transport;

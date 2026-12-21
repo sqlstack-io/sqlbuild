@@ -1,4 +1,4 @@
-use crate::api::_helpers::ui_assets::{canonical, content_type};
+use crate::api::_helpers::transport::ui_assets::{canonical, content_type};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 

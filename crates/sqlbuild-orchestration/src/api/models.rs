@@ -3,8 +3,6 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::oidc;
-use crate::api::_helpers::authentication::password_sessions;
 use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
@@ -107,13 +105,6 @@ use dagnet_server::api::models::{OidcAuthentication, TrustedProxyAuthentication}
     person_selection::variables,
     person_selection::past_runs,
     person_node_sql::read,
-    password_sessions::login,
-    password_sessions::current,
-    password_sessions::logout,
-    password_sessions::change_password,
-    password_sessions::create_person,
-    oidc::login,
-    oidc::callback,
     changes::subscribe,
     changes::subscribe_person,
     location_health::report,
@@ -545,103 +536,6 @@ pub struct DockerImageSource {
 /// The proxy's sign-out URL, shown to people signed in through it.
 #[derive(Clone, Debug)]
 pub(crate) struct ProxyLogoutUrl(pub(crate) String);
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct OidcCallback {
-    pub(crate) state: Option<openidconnect::CsrfToken>,
-    pub(crate) code: Option<openidconnect::AuthorizationCode>,
-}
-
-#[derive(Clone, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ExternalIdentityResponse {
-    pub principal_id: uuid::Uuid,
-    pub session_id: uuid::Uuid,
-    pub expires_at: chrono::DateTime<chrono::Utc>,
-    pub csrf_token: String,
-}
-
-impl std::fmt::Debug for ExternalIdentityResponse {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("ExternalIdentityResponse")
-            .field("principal_id", &self.principal_id)
-            .field("session_id", &self.session_id)
-            .field("expires_at", &self.expires_at)
-            .finish_non_exhaustive()
-    }
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PasswordLoginRequest {
-    pub(crate) username: String,
-    pub(crate) password: String,
-}
-
-impl std::fmt::Debug for PasswordLoginRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("PasswordLoginRequest")
-            .field("username", &self.username)
-            .finish_non_exhaustive()
-    }
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PasswordChangeRequest {
-    pub(crate) current_password: String,
-    pub(crate) new_password: String,
-}
-
-impl std::fmt::Debug for PasswordChangeRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("PasswordChangeRequest")
-            .finish_non_exhaustive()
-    }
-}
-
-/// A person to add who signs in with a password: their sign-in name, first password and built-in role everywhere, if any.
-#[derive(Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PasswordPersonRequest {
-    pub(crate) name: String,
-    pub(crate) password: String,
-    #[serde(default)]
-    pub(crate) role: Option<dagnet_auth::access::models::BuiltinRole>,
-}
-
-impl std::fmt::Debug for PasswordPersonRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("PasswordPersonRequest")
-            .field("name", &self.name)
-            .field("role", &self.role)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The person just added.
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonCreated {
-    pub principal_id: uuid::Uuid,
-}
-
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PasswordSessionResponse {
-    pub identity: dagnet_auth::credentials::models::SessionIdentity,
-    pub csrf_token: String,
-}
-
-impl std::fmt::Debug for PasswordSessionResponse {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("PasswordSessionResponse")
-            .field("identity", &self.identity)
-            .finish_non_exhaustive()
-    }
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct ChangeFeed {

@@ -4,7 +4,7 @@ use axum::{
 };
 use dagnet_api::api::errors::ApiError;
 use dagnet_store::store::errors::ControlError;
-pub fn set_cookie(
+pub(in crate::api) fn set_cookie(
     response: &mut Response,
     (name, value): (&str, &str),
     max_age: i64,

@@ -1,4 +1,4 @@
-use crate::api::_helpers::oidc_provider::{
+use crate::api::_helpers::identity::oidc_provider::{
     https_url, invalid_provider, provider_transport, validate_group_roles,
 };
 use crate::api::main::transport::parse_origin_with::parse_origin_with;

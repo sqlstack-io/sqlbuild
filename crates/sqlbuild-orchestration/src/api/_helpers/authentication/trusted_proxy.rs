@@ -14,7 +14,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use axum::{Extension, Router, middleware};
 
-use crate::api::_helpers::authentication::password_sessions;
+use crate::api::_helpers::authentication::person_routes::person_routes;
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_origin;
 use crate::api::constants::{PASSWORD_CSRF_HEADER, PROXY_USER_HEADER};
 use crate::api::models::ProxyLogoutUrl;
@@ -54,12 +54,14 @@ pub(crate) fn router(
     let mut routes = Router::new()
         .merge(service_key_routes(
             store,
-            password_sessions::person_routes()
+            person_routes()
                 .route_layer(middleware::from_fn_with_state(store.clone(), authenticate)),
             SERVICE_KEY_PREFIX,
             false,
         ))
-        .merge(password_sessions::session_routes(store))
+        .merge(
+            dagnet_server::api::main::browser::session_routes::session_routes(store, BROWSER_NAMES),
+        )
         .merge(cli_login_routes(BrowserLoginMethod::Proxy, LOGIN_PAGE))
         .layer(middleware::from_fn_with_state(BROWSER_NAMES, guard))
         .layer(middleware::from_fn(note_untrusted_sources));

@@ -1,5 +1,5 @@
 use crate::api::{
-    _helpers::browser_guard::check_request,
+    _helpers::browser::browser_guard::check_request,
     main::{transport::deny::deny, transport::private_cache_control::private_cache_control},
     models::{BrowserNames, BrowserOrigin},
 };

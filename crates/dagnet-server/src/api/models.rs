@@ -65,7 +65,7 @@ pub struct OidcRuntime {
 pub struct TrustedProxyAuthentication {
     pub origin: String,
     /// The proxy's addresses; both loopback addresses when unset, for a proxy on the same host.
-    #[serde(default = "crate::api::_helpers::proxy_settings::default_trusted_peers")]
+    #[serde(default = "crate::api::_helpers::identity::proxy_settings::default_trusted_peers")]
     pub trusted_peers: std::collections::BTreeSet<std::net::IpAddr>,
     /// Host names a Host-preserving proxy sends, beyond loopback names and the origin's host.
     #[serde(default)]
@@ -219,12 +219,133 @@ pub struct LoginPage {
     pub command: &'static str,
     pub browser: BrowserNames,
     pub return_cookie: &'static str,
+    pub flow_cookie: &'static str,
 }
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
-    crate::api::_helpers::cli_login::start,
-    crate::api::_helpers::cli_login::approve,
-    crate::api::_helpers::cli_login::claim
+    crate::api::_helpers::browser::password_sessions::login,
+    crate::api::_helpers::browser::password_sessions::current,
+    crate::api::_helpers::browser::password_sessions::logout,
+    crate::api::_helpers::browser::password_sessions::change_password,
+    crate::api::_helpers::browser::password_sessions::create_person,
+    crate::api::_helpers::identity::oidc::login,
+    crate::api::_helpers::identity::oidc::callback,
+    crate::api::_helpers::browser::cli_login::start,
+    crate::api::_helpers::browser::cli_login::approve,
+    crate::api::_helpers::browser::cli_login::claim
 ))]
 pub struct LoginContract;
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PasswordLoginRequest {
+    pub(crate) username: String,
+    pub(crate) password: String,
+}
+
+impl std::fmt::Debug for PasswordLoginRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PasswordLoginRequest")
+            .field("username", &self.username)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PasswordChangeRequest {
+    pub(crate) current_password: String,
+    pub(crate) new_password: String,
+}
+
+impl std::fmt::Debug for PasswordChangeRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PasswordChangeRequest")
+            .finish_non_exhaustive()
+    }
+}
+
+/// A person to add who signs in with a password: their sign-in name, first password and built-in role everywhere, if any.
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PasswordPersonRequest {
+    pub(crate) name: String,
+    pub(crate) password: String,
+    #[serde(default)]
+    pub(crate) role: Option<dagnet_auth::access::models::BuiltinRole>,
+}
+
+impl std::fmt::Debug for PasswordPersonRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PasswordPersonRequest")
+            .field("name", &self.name)
+            .field("role", &self.role)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The person just added.
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PersonCreated {
+    pub principal_id: uuid::Uuid,
+}
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PasswordSessionResponse {
+    pub identity: dagnet_auth::credentials::models::SessionIdentity,
+    pub csrf_token: String,
+}
+
+impl std::fmt::Debug for PasswordSessionResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PasswordSessionResponse")
+            .field("identity", &self.identity)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug, Deserialize)]
+pub(crate) struct OidcCallback {
+    pub(crate) state: Option<openidconnect::CsrfToken>,
+    pub(crate) code: Option<openidconnect::AuthorizationCode>,
+}
+
+#[derive(Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ExternalIdentityResponse {
+    pub principal_id: uuid::Uuid,
+    pub session_id: uuid::Uuid,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub csrf_token: String,
+}
+
+impl std::fmt::Debug for ExternalIdentityResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ExternalIdentityResponse")
+            .field("principal_id", &self.principal_id)
+            .field("session_id", &self.session_id)
+            .field("expires_at", &self.expires_at)
+            .finish_non_exhaustive()
+    }
+}
+impl LoginContract {
+    pub fn with_csrf_header(header: &str) -> utoipa::openapi::OpenApi {
+        use utoipa::OpenApi;
+        let mut login = Self::openapi();
+        for path in login.paths.paths.values_mut() {
+            for parameter in path
+                .post
+                .iter_mut()
+                .flat_map(|operation| operation.parameters.iter_mut().flatten())
+            {
+                if parameter.name == crate::api::constants::CSRF_HEADER {
+                    parameter.name = header.to_owned();
+                }
+            }
+        }
+        login
+    }
+}

@@ -1,4 +1,8 @@
 //! Build the configured sign-in routes and group mapping before migrations or HTTP startup.
+use crate::api::_helpers::authentication::person_routes::person_routes;
+use crate::api::constants::LOGIN_PAGE;
+use crate::authorization::models::Action;
+use dagnet_server::api::main::browser::password_routes::password_routes;
 
 use crate::authorization::constants::SERVICE_KEY_PREFIX;
 use dagnet_server::api::main::identity::service_key_routes::service_key_routes;
@@ -9,7 +13,7 @@ use axum::{Extension, Router, middleware};
 
 use crate::api::_helpers::authentication::anonymous_access::{AnonymousSettings, admit};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_keys;
-use crate::api::_helpers::authentication::{oidc, password_sessions, service_keys, trusted_proxy};
+use crate::api::_helpers::authentication::{service_keys, trusted_proxy};
 use crate::api::models::AnonymousRunReads;
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, LoginMode};
 use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
@@ -64,13 +68,8 @@ pub(crate) async fn configure(
     let (development, routes, proxy) = match login {
         HumanLogin::None => (
             None,
-            service_key_routes(
-                store,
-                password_sessions::person_routes(),
-                SERVICE_KEY_PREFIX,
-                true,
-            )
-            .route("/api/auth/login-mode", get(service_keys::keys_only_mode)),
+            service_key_routes(store, person_routes(), SERVICE_KEY_PREFIX, true)
+                .route("/api/auth/login-mode", get(service_keys::keys_only_mode)),
             None,
         ),
         HumanLogin::Development(scope) => {
@@ -82,19 +81,33 @@ pub(crate) async fn configure(
             let person = scope.principal_id;
             (
                 Some(scope),
-                password_sessions::person_routes().route_layer(middleware::from_fn_with_state(
+                person_routes().route_layer(middleware::from_fn_with_state(
                     person,
                     dagnet_server::api::main::identity::authenticate_development::authenticate_development,
                 )),
                 None,
             )
         }
-        HumanLogin::Password(origin) => (None, password_sessions::router(store, origin)?, None),
+        HumanLogin::Password(origin) => (
+            None,
+            password_routes::<Action>(person_routes(), LOGIN_PAGE, store, origin)?,
+            None,
+        ),
         HumanLogin::TrustedProxy(settings) => {
             let (routes, proxy) = trusted_proxy::router(store, settings)?;
             (None, routes, Some(proxy))
         }
-        HumanLogin::Oidc(settings) => (None, oidc::router(store, settings).await?, None),
+        HumanLogin::Oidc(settings) => (
+            None,
+            dagnet_server::api::main::browser::oidc_routes::oidc_routes(
+                person_routes(),
+                LOGIN_PAGE,
+                store,
+                dagnet_server::api::main::identity::configure_oidc::configure_oidc(settings)?,
+            )
+            .await?,
+            None,
+        ),
     };
     let browser_origin: Option<String> = configured_origin
         .as_deref()

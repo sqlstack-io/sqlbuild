@@ -1,8 +1,8 @@
-use crate::api::{main::browser::set_cookie::set_cookie, models::BrowserNames};
+use crate::api::{main::browser::_set_cookie::set_cookie, models::BrowserNames};
 use axum::response::Response;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::{constants::PASSWORD_SESSION_SECONDS, models::IssuedSession};
-pub fn session_cookies(
+pub(in crate::api) fn session_cookies(
     mut response: Response,
     session: &IssuedSession,
     names: BrowserNames,

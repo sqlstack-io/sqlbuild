@@ -2166,15 +2166,9 @@ reason = "CompactAnalysisJob holds a prepared analysis closure, which cannot imp
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
-path = "crates/sqlbuild-orchestration/src/api/models.rs"
-symbols = ["PasswordLoginRequest", "PasswordChangeRequest", "PasswordPersonRequest", "PasswordSessionResponse", "ExternalIdentityResponse"]
-reason = "Browser transport models implement Debug manually to redact passwords and CSRF secrets; other models derive Debug."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSS201"
 path = "crates/dagnet-server/src/api/models.rs"
-symbols = ["CliLoginApprovalRequest", "CliLoginClaimRequest", "CliLoginSessionResponse"]
-reason = "CLI handoff models redact the approval code, exchange secret and session bearer in their Debug implementations."
+symbols = ["ExternalIdentityResponse", "PasswordLoginRequest", "PasswordChangeRequest", "PasswordPersonRequest", "PasswordSessionResponse", "CliLoginApprovalRequest", "CliLoginClaimRequest", "CliLoginSessionResponse"]
+reason = "Sign-in models redact passwords, approval codes, exchange secrets and session bearers in their Debug implementations."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
@@ -2256,7 +2250,7 @@ reason = "Operators need startup warnings on stderr when a server accepts keys o
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/dagnet-server/src/api/_helpers/proxy_warnings.rs"
+path = "crates/dagnet-server/src/api/_helpers/identity/proxy_warnings.rs"
 symbols = ["warn_untrusted_source", "warn_untrusted_overflow", "warn_taken_username", "warn_refused_host"]
 reason = "The server's operator reads sign-in misconfiguration on stderr: once each the untrusted peers that send the username header, the usernames refused because another principal holds the name, and the escaped Host values a trusted peer was refused under, so they can be added to allowed_hosts. Untrusted peers' header values are never printed."
 

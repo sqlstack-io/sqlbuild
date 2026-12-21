@@ -1,5 +1,5 @@
 use crate::api::{
-    _helpers::browser_identity::browser_credentials, main::transport::deny::deny,
+    _helpers::browser::browser_identity::browser_credentials, main::transport::deny::deny,
     models::BrowserNames,
 };
 use axum::{
