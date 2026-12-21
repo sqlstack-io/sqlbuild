@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.400.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.399.0...v0.400.0) (2026-12-21)
+
+
+### Features
+
+* pin SQLLoad 0.113.1 and report session read counts ([#2661](https://github.com/sqlstack-io/sqlbuild/issues/2661)) ([092a353](https://github.com/sqlstack-io/sqlbuild/commit/092a353e8b967c71a7287c6e59a4fbadcdcfeb06))
+
 ## [0.399.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.2...v0.399.0) (2026-12-21)
 
 
