@@ -130,7 +130,9 @@ fn duplicate_relation(
 }
 
 /// Each model and seed of `project` once, by kind and name, with its compiled destination.
-pub(crate) fn written_resources<'py>(project: &Bound<'py, PyAny>) -> PyResult<Vec<WrittenResource<'py>>> {
+pub(crate) fn written_resources<'py>(
+    project: &Bound<'py, PyAny>,
+) -> PyResult<Vec<WrittenResource<'py>>> {
     let mut written: Vec<WrittenResource<'py>> = Vec::new();
     let mut positions: HashMap<String, usize> = HashMap::new();
     for (kind, attribute, can_disable) in WRITTEN_RESOURCES {

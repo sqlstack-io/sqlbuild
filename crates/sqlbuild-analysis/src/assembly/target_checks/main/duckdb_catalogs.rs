@@ -64,7 +64,9 @@ fn file_stem(path: &str) -> &str {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(path);
-    name.split('.').find(|part| !part.is_empty()).unwrap_or_default()
+    name.split('.')
+        .find(|part| !part.is_empty())
+        .unwrap_or_default()
 }
 
 /// A catalog called `name`, unless `name` is empty.

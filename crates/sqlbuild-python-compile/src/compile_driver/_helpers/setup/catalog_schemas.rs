@@ -64,8 +64,7 @@ pub(crate) fn catalog_schemas(
     let mut written: Vec<WrittenSchema> = Vec::new();
     for (resource, destination) in written_resources(project)? {
         if let Some(schema) = optional_text(&native_field(&destination, "schema")?)? {
-            let database: Option<String> =
-                optional_text(&native_field(&destination, "database")?)?;
+            let database: Option<String> = optional_text(&native_field(&destination, "database")?)?;
             written.push((resource, database, schema));
         }
     }

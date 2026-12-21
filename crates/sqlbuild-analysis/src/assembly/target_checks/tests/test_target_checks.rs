@@ -414,7 +414,10 @@ fn given_duckdb_connection_when_naming_catalogs_then_matches_duckdb_names() {
         let catalogs: Vec<Catalog> =
             duckdb_catalogs(test_case.motherduck, test_case.database, &attached);
 
-        let names: Vec<&str> = catalogs.iter().map(|catalog| catalog.name.as_str()).collect();
+        let names: Vec<&str> = catalogs
+            .iter()
+            .map(|catalog| catalog.name.as_str())
+            .collect();
         assert_eq!(names, test_case.expected_names, "{}", test_case.description);
     }
 }
@@ -460,6 +463,10 @@ fn given_schema_when_finding_clashing_catalog_then_ignores_case() {
         let catalog: Option<(&str, CatalogOrigin)> = clashing_catalog(test_case.schema, &catalogs)
             .map(|catalog| (catalog.name.as_str(), catalog.origin));
 
-        assert_eq!(catalog, test_case.expected_catalog, "{}", test_case.description);
+        assert_eq!(
+            catalog, test_case.expected_catalog,
+            "{}",
+            test_case.description
+        );
     }
 }

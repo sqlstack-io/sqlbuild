@@ -168,7 +168,9 @@ _FILE_FIX: str = (
             connection_toml='database = "shop.duckdb"\n',
             database_file="shop.duckdb",
             fixture_files=(_DAILY_ORDERS, _SHOP_SOURCE),
-            replacements={_SHOP_SOURCE: ("    schema: shop\n", "    database: shop\n    schema: shop\n")},
+            replacements={
+                _SHOP_SOURCE: ("    schema: shop\n", "    database: shop\n    schema: shop\n")
+            },
             expected_exit_code=0,
             expected_error="",
             expected_rows={"SELECT order_id FROM orders.daily_orders": [(2,)]},

@@ -111,8 +111,8 @@ dot. Every connection also has the databases `system` and `temp`.
 A model or seed schema cannot have the name of one of those databases, in any case: DuckDB cannot
 tell whether `my_project.orders` means the schema `my_project` or the database `my_project`, so the
 build would fail partway through. A source that sets no `database` cannot read such a schema
-either when a model or seed writes it. `sqb compile` and `sqb build` stop with `S107` before they
-connect. To fix it, do one of these:
+either when a model or seed writes it into the connection's own database. `sqb compile` and
+`sqb build` stop with `S107` before they connect. To fix it, do one of these:
 
 - Rename the schema.
 - Rename the database file, or set a different `alias` on the attached database.
