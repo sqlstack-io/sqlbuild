@@ -19,7 +19,9 @@ use crate::compiler::tests::helpers::{
     unreadable_chain_step_expected_columns_are_a_plan_error,
     unresolved_reference_fast_rejection_preserves_warning, upstream_fallback_resolves,
 };
-use crate::compiler::tests::planning_helpers::projected_udf_call_sql;
+use crate::compiler::tests::planning_helpers::{
+    projected_udf_call_sql, unreadable_direct_test_expected_columns_are_a_plan_error,
+};
 use crate::compiler::tests::test_types::{
     GlueErrorProjectionTestCase, GluePlanParityTestCase, GluePlannerErrorTestCase,
     ProjectedUdfTestCase, SqlTestPlanningTestCase, VariantColumnsPlanningTestCase,
@@ -173,6 +175,11 @@ fn given_sql_test_planning_cases_when_exercising_native_planner_then_expected_be
         SqlTestPlanningTestCase {
             description: "chain steps compare listed columns, or every column of an empty fixture",
             run: unreadable_chain_step_expected_columns_are_a_plan_error,
+            expected_success: true,
+        },
+        SqlTestPlanningTestCase {
+            description: "direct tests compare named columns by position, or every column of an empty fixture",
+            run: unreadable_direct_test_expected_columns_are_a_plan_error,
             expected_success: true,
         },
     ];

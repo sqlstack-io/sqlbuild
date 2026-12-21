@@ -3,9 +3,8 @@
 use std::collections::HashSet;
 
 use crate::compiler::_helpers::sql_tests::markers::{ProtectedRanges, marker_names_in};
-use crate::compiler::_helpers::sql_tests::planning::{
-    DBT_REF_FUNCTION, REF_FUNCTION, SEED_FUNCTION, SOURCE_FUNCTION, SqlTestPatterns,
-};
+use crate::compiler::_helpers::sql_tests::planning::SqlTestPatterns;
+use crate::compiler::constants::{DBT_REF_FUNCTION, REF_FUNCTION, SEED_FUNCTION, SOURCE_FUNCTION};
 use crate::compiler::models::SqlTestPlanWarning;
 
 pub(crate) struct UnresolvedReferenceRequest<'a> {

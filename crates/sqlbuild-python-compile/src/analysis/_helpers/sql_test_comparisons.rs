@@ -237,31 +237,36 @@ pub(crate) fn describe_missing_expected_columns(
     ))
 }
 
-/// SQL comparing a scenario's actual output with its expected SQL on the compared columns, whose
-/// names are `compared_names`, or the compared columns themselves when they are plain names.
+/// SQL comparing a scenario's actual output with its expected SQL on the compared columns, named `compared_names` or as written.
 #[pyfunction]
-#[pyo3(signature = (
-    *,
-    actual_sql,
-    expected_sql,
-    set_difference_operator,
-    compared_columns = None,
-    compared_names = None,
-    sql_analysis_dialect = None,
-))]
+#[pyo3(signature = (**options))]
 pub(crate) fn build_scenario_expected_comparison_sql(
-    actual_sql: &str,
-    expected_sql: &str,
-    set_difference_operator: &str,
-    compared_columns: Option<Vec<String>>,
-    compared_names: Option<Vec<String>>,
-    sql_analysis_dialect: Option<String>,
-) -> String {
-    scenario_expected_comparison_sql(
-        (actual_sql, expected_sql),
-        compared_columns.as_deref(),
-        compared_names.as_deref(),
-        set_difference_operator,
-        sql_analysis_dialect.as_deref(),
-    )
+    options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<String> {
+    let request = Request::new("build_scenario_expected_comparison_sql", options)?;
+    let columns: Option<Vec<String>> = optional_argument(&request, "compared_columns")?
+        .map(|value| value.extract())
+        .transpose()?;
+    let names: Option<Vec<String>> = optional_argument(&request, "compared_names")?
+        .map(|value| value.extract())
+        .transpose()?;
+    let dialect: Option<String> = optional_argument(&request, "sql_analysis_dialect")?
+        .map(|value| value.extract())
+        .transpose()?;
+    Ok(scenario_expected_comparison_sql(
+        &request.get("actual_sql")?.extract::<String>()?,
+        &request.get("expected_sql")?.extract::<String>()?,
+        (columns.as_deref(), names.as_deref(), dialect.as_deref()),
+        &request
+            .get("set_difference_operator")?
+            .extract::<String>()?,
+    ))
+}
+
+/// The keyword argument `name`, or `None` when it is left out or `None`.
+fn optional_argument<'py>(
+    request: &Request<'_, 'py>,
+    name: &str,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    Ok(request.optional(name)?.filter(|value| !value.is_none()))
 }

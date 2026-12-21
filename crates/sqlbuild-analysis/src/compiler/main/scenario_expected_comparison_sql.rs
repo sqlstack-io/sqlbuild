@@ -4,15 +4,17 @@ use crate::compiler::_helpers::sql_tests::rendering::{
     ComparedRows, comparison_counts_sql, positional_rows,
 };
 
-/// Row counts of one scenario expectation: a multiset over the compared columns, named
-/// `compared_names` and read through `compared_columns`, else over all columns by position.
+/// Row counts of one scenario expectation, counting rows of the compared columns read under their names, else of all columns by position.
 #[must_use]
 pub fn scenario_expected_comparison_sql(
-    (actual_sql, expected_sql): (&str, &str),
-    compared_columns: Option<&[String]>,
-    compared_names: Option<&[String]>,
+    actual_sql: &str,
+    expected_sql: &str,
+    (compared_columns, compared_names, dialect): (
+        Option<&[String]>,
+        Option<&[String]>,
+        Option<&str>,
+    ),
     set_difference_operator: &str,
-    dialect: Option<&str>,
 ) -> String {
     let compared = match compared_columns {
         Some(columns) => ComparedRows::of(compared_names.unwrap_or(columns), columns),

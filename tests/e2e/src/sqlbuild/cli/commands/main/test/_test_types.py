@@ -25,7 +25,7 @@ class DuplicateRowCountsE2ETestCase:
     description: str
     files: dict[str, str]
     expected_exit_code: int
-    expected_stdout_fragments: tuple[str, ...]
+    expected_output_fragments: tuple[str, ...]
 
 
 @dataclass(frozen=True)

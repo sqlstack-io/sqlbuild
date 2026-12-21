@@ -19,7 +19,7 @@ use crate::compiler::_helpers::sql_tests::extraction::{
     empty_fixture_marker_matches, generic_syntax,
 };
 use crate::compiler::_helpers::sql_tests::helper_names::HELPER_PREFIX;
-use crate::compiler::_helpers::sql_tests::planning::REF_PREFIX;
+use crate::compiler::constants::REF_PREFIX;
 use crate::compiler::models::{SqlTestAssertionStep, SqlTestChainStep};
 use crate::compiler::types::PlacedComparisonSql;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
@@ -730,7 +730,11 @@ fn render_difference_sample_sql(request: &DifferenceSampleRequest) -> Result<Str
         Some(relation) => relation_select(relation),
         None => cte_state.actual_step_sql(step, &suffix, enabled)?,
     };
-    let compared = compared_rows(step, expected_input, request.sql_analysis_dialect.as_deref());
+    let compared = compared_rows(
+        step,
+        expected_input,
+        request.sql_analysis_dialect.as_deref(),
+    );
     let expected_sql = cte_state.expected_step_sql(step, expected_input, enabled)?;
     let mut cte_parts = cte_state.definitions();
     cte_parts.push(cte_definition_sql("__actual", &actual_sql));
@@ -838,7 +842,11 @@ impl ComparedRows {
 }
 
 /// How an expected-output step compares rows: its listed columns, VARIANT, OBJECT and ARRAY ones as JSON text.
-fn compared_rows(step: &SqlTestChainStep, expected_sql: &str, dialect: Option<&str>) -> ComparedRows {
+fn compared_rows(
+    step: &SqlTestChainStep,
+    expected_sql: &str,
+    dialect: Option<&str>,
+) -> ComparedRows {
     let Some(columns) = step.expected_columns.as_deref() else {
         return positional_rows(expected_sql, dialect);
     };
@@ -858,8 +866,7 @@ fn compared_rows(step: &SqlTestChainStep, expected_sql: &str, dialect: Option<&s
     ComparedRows::of(columns, &compared)
 }
 
-/// Rows without a column list, matched by position as a multiset grouped by the names the expected
-/// side gives its columns; as a set when it is an empty fixture or its columns can't be read.
+/// Rows without a column list, counted by position under the expected side's column names; as a set for an empty fixture or unreadable columns.
 pub(crate) fn positional_rows(expected_sql: &str, dialect: Option<&str>) -> ComparedRows {
     let Some(parser) = sql_test_parser(dialect) else {
         return ComparedRows::Positional;
@@ -880,8 +887,7 @@ pub(crate) fn positional_rows(expected_sql: &str, dialect: Option<&str>) -> Comp
     }
 }
 
-/// Each distinct row of the compared columns with its count in `actual` minus its count in
-/// `expected`; the expected side comes first, so its projection names the columns.
+/// Each distinct row of the compared columns with its `actual` count minus its `expected` count; the expected side comes first to name the columns.
 fn row_delta_sql((actual, expected): (&str, &str), rows: &NamedRows) -> String {
     format!(
         "SELECT {names}, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM \
@@ -978,7 +984,11 @@ fn render_comparison(
         let Some(expected_input) = step.expected_cte_sql.as_deref() else {
             continue;
         };
-        let compared = compared_rows(step, expected_input, request.sql_analysis_dialect.as_deref());
+        let compared = compared_rows(
+            step,
+            expected_input,
+            request.sql_analysis_dialect.as_deref(),
+        );
         let expected_sql = cte_state.expected_step_sql(step, expected_input, enabled)?;
         comparison_ctes.push((expected_cte.clone(), expected_sql));
         comparison_origins.push(format!("the expected rows of model '{}'", step.model_name));

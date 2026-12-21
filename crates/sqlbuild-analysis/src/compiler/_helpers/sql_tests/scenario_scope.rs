@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use crate::compiler::_helpers::sql_tests::cte_slices::SliceDialect;
 use crate::compiler::_helpers::sql_tests::helper_scope::{ScopeGraph, ScopeRequest};
-use crate::compiler::_helpers::sql_tests::planning::{
+use crate::compiler::_helpers::sql_tests::planning::{SqlTestPatterns, TestFixtures};
+use crate::compiler::constants::{
     ASSERT_PREFIX, DBT_REF_PREFIX, EXPECTED_PREFIX, REF_PREFIX, SEED_PREFIX, SOURCE_PREFIX,
-    SqlTestPatterns, TestFixtures,
 };
 use crate::compiler::models::{ScenarioHelperScope, ScenarioScopeInput, SqlTestCte};
 

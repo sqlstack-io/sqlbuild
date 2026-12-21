@@ -819,9 +819,9 @@ pub(crate) fn difference_sample_lifts_generated_ctes_and_bounds_rows() -> bool {
         )
     );
     assert!(
-        top["sql"]
-            .as_str()
-            .is_some_and(|sql| sql.contains("SELECT TOP 3 order_id FROM (") && !sql.contains("LIMIT"))
+        top["sql"].as_str().is_some_and(
+            |sql| sql.contains("SELECT TOP 3 order_id FROM (") && !sql.contains("LIMIT")
+        )
     );
     true
 }
@@ -1031,7 +1031,7 @@ pub(crate) fn sqlserver_difference_sample_projects_bracketed_columns() -> bool {
     .expect("test assumption must hold");
     let sql = response["sql"].as_str().expect("test assumption must hold");
     assert!(sql.contains(
-        "SELECT TOP 3 * FROM (SELECT [Order Id], amount FROM __actual EXCEPT SELECT [Order Id], amount FROM __expected) AS __sqlbuild_difference"
+        "SELECT TOP 3 [Order Id], amount FROM (SELECT [Order Id], amount, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT [Order Id], amount, -1 AS __sqlbuild_side FROM __expected UNION ALL SELECT [Order Id], amount, 1 AS __sqlbuild_side FROM __actual) AS __sqlbuild_sides GROUP BY [Order Id], amount) AS __sqlbuild_difference WHERE __sqlbuild_delta > 0"
     ), "{sql}");
     true
 }
@@ -1077,7 +1077,7 @@ pub(crate) fn snowflake_plan_keeps_quoted_expected_columns() -> bool {
     );
     let sql = artifact["sql"].as_str().expect("test assumption must hold");
     assert!(sql.contains(
-        "SELECT status, \"Order Id\" FROM __actual__orders EXCEPT SELECT status, \"Order Id\" FROM __expected__orders"
+        "SELECT status, \"Order Id\", -1 AS __sqlbuild_side FROM __expected__orders UNION ALL SELECT status, \"Order Id\", 1 AS __sqlbuild_side FROM __actual__orders"
     ), "{sql}");
     true
 }
@@ -1271,8 +1271,10 @@ pub(crate) fn difference_sample_lifts_expected_helper_ctes() -> bool {
             "WITH expected_rows AS (SELECT 2 AS order_id),\n\
              __actual AS (SELECT 1 AS order_id),\n\
              __expected AS (SELECT order_id FROM expected_rows)\n\
-             SELECT * FROM (SELECT order_id FROM __expected EXCEPT SELECT order_id FROM __actual) \
-             AS __sqlbuild_difference LIMIT 3"
+             SELECT order_id FROM (SELECT order_id, SUM(__sqlbuild_side) AS __sqlbuild_delta \
+             FROM (SELECT order_id, -1 AS __sqlbuild_side FROM __expected UNION ALL \
+             SELECT order_id, 1 AS __sqlbuild_side FROM __actual) AS __sqlbuild_sides \
+             GROUP BY order_id) AS __sqlbuild_difference WHERE __sqlbuild_delta < 0 LIMIT 3"
         )
     );
     true
@@ -1927,7 +1929,7 @@ pub(crate) fn unreadable_chain_step_expected_columns_are_a_plan_error() -> bool 
     let subset: String = plan("SELECT 1 AS order_id").expect("a listed subset plans");
     assert!(
         subset.contains(
-            "SELECT order_id FROM __actual__stg_orders EXCEPT SELECT order_id FROM __expected__stg_orders"
+            "SELECT order_id, -1 AS __sqlbuild_side FROM __expected__stg_orders UNION ALL SELECT order_id, 1 AS __sqlbuild_side FROM __actual__stg_orders"
         ),
         "{subset}"
     );
