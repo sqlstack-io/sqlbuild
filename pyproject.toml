@@ -127,6 +127,9 @@ extend-exclude = ["website"]
 [tool.ruff.lint]
 select = ["B", "E", "F", "I", "PLR0913", "PLR0915", "UP"]
 
+[tool.ruff.lint.isort]
+known-third-party = ["dagnet"]
+
 [tool.ruff.lint.pylint]
 max-args = 10
 max-statements = 70
