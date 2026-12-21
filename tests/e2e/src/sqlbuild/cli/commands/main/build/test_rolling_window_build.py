@@ -125,3 +125,33 @@ def test_given_a_rolling_window_model_when_building_twice_then_the_current_perio
 
     assert first_rows == test_case.expected_first_build
     assert second_rows == test_case.expected_second_build
+
+
+def test_given_a_rolling_window_model_without_a_grain_when_building_then_the_plan_fails(
+    tmp_path: Path,
+) -> None:
+    today: date = datetime.now(UTC).date()
+    model: str = _MODEL.replace("      cursor_grain day,\n", "").format(
+        cursor_start=f'\n      cursor_start "{today - timedelta(days=2)}",', lookback="0d"
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="rolling_events",
+        repo_files={
+            "sqlbuild_project.toml": 'name = "rolling_events"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "events.duckdb"\n',
+            "sql/seeds/seeds.yml": (
+                "seeds:\n- name: events\n  description: Daily events.\n  columns:\n"
+                "  - name: event_date\n    type: DATE\n  - name: value\n    type: INTEGER\n"
+            ),
+            "sql/seeds/events.csv": rolling_window_seed(today, 1),
+            "sql/models/daily_events.sql": model + "\n",
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "cannot resolve the rolling_window range" in result.stdout + result.stderr

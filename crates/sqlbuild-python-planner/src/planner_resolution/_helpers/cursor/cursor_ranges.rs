@@ -6,6 +6,7 @@ use crate::planner_resolution::main::cursor::plan_cursor_bounds::plan_cursor_bou
 use crate::planner_resolution::main::cursor::resolve_effective_timestamp_grain::resolve_effective_timestamp_grain;
 use crate::planner_resolution::models::CursorWindowInputs;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 
 use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_cursor_override;
@@ -386,6 +387,16 @@ pub(crate) fn microbatch_range<'py>(
     let strategy = config_str(model, "microbatch_strategy")?;
     if strategy.eq(ROLLING_WINDOW)? {
         let rolling = rolling_window_bounds(model, &inputs.invocation_time)?;
+        if rolling.is_none() {
+            return Err(compile_input_error(
+                py,
+                format!(
+                    "model '{}': cannot resolve the rolling_window range: set cursor_grain and a \
+                     lookback such as 0d or 2d, or pass both --start-cursor and --end-cursor",
+                    name_object(model)?.str()?
+                ),
+            ));
+        }
         if (inputs.full_refresh || inputs.replaces_relation) && !rolling.is_none() {
             let cursor_start = config_bound(model, "cursor_start")?;
             if !cursor_start.is_none() {

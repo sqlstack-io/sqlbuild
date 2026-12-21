@@ -128,7 +128,8 @@ fn cursor_range(
     let (Some(start), Some(end)) = (&model.cursor_range_start, &model.cursor_range_end) else {
         return Ok(None);
     };
-    if !model.empty_cursor_inputs.is_empty() {
+    // An empty window [start, start) has no inclusive end; showing one would print the range backwards.
+    if !model.empty_cursor_inputs.is_empty() || start == end {
         return Ok(None);
     }
     let start = start.into_bound_py_any(py)?;
