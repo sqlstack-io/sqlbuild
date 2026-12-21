@@ -8,7 +8,8 @@ use reqwest::StatusCode;
 use reqwest::header::HOST;
 use serde_json::{Value, json};
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::password_people_helpers::{
     ORIGIN_URL, PASSWORD, browser, password_administrator, password_person, session,

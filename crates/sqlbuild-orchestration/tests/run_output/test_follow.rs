@@ -4,7 +4,7 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
+use crate::api::models::ServerFacts;
 use crate::api::tests::denials_helpers::person_send;
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::authorization::tests::role_helpers::{assign, role_fixture};
@@ -19,6 +19,7 @@ use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::models::IssuedSession;
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 
 #[test]
 fn given_a_printing_run_when_its_page_follows_it_then_one_read_brings_events_statements_and_output_the_person_may_see()

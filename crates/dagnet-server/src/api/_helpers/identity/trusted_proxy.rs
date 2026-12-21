@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::api::main::identity::_canonical_username::canonical_username;
 use crate::api::main::transport::_deny::deny;
-use crate::api::main::transport::single_header::single_header;
+use crate::api::main::transport::_single_header::single_header;
 use crate::api::main::{
     browser::_authenticate_browser::authenticate_browser, browser::_session_header::session_header,
 };

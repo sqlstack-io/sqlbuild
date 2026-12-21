@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, ServerFacts};
+use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::authorization::tests::role_helpers::role_fixture;
 use crate::control_store::main::open_server_store::open_server_store;
@@ -50,6 +50,7 @@ use crate::worker::main::{
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::api::models::ApiAuthentication;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

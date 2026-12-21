@@ -182,7 +182,7 @@ pub(crate) struct AnonymousRepublishTestCase {
 pub(crate) struct AnonymousRunReadsTestCase {
     pub(crate) description: &'static str,
     /// `[server.anonymous_run_reads]`.
-    pub(crate) settings: crate::api::models::AnonymousRunReads,
+    pub(crate) settings: dagnet_server::api::models::AnonymousRunReads,
     /// The headers the reader sends, given an administrator's session.
     pub(crate) credentials:
         fn(&dagnet_auth::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
@@ -353,7 +353,7 @@ pub(crate) struct ProxyProvisioningTestCase {
 /// One identity-header request from one socket peer to a server signing people in one way.
 pub(crate) struct ProxyPeerTrustTestCase {
     pub(crate) description: &'static str,
-    pub(crate) login: crate::api::models::HumanLogin,
+    pub(crate) login: dagnet_server::api::models::HumanLogin,
     pub(crate) peer: &'static str,
     pub(crate) forwarding_headers: &'static [(&'static str, &'static str)],
     pub(crate) username: &'static str,
@@ -780,7 +780,7 @@ pub(crate) struct PasswordPersonTestCase {
 /// A way people sign in other than passwords, built for the development person.
 pub(crate) struct NoPasswordPeopleTestCase {
     pub(crate) description: &'static str,
-    pub(crate) login: fn(uuid::Uuid) -> crate::api::models::HumanLogin,
+    pub(crate) login: fn(uuid::Uuid) -> dagnet_server::api::models::HumanLogin,
     pub(crate) expected_status: reqwest::StatusCode,
 }
 
@@ -866,7 +866,7 @@ pub(crate) struct ServiceAccountRoleTestCase {
 
 pub(crate) struct LoginModeTestCase {
     pub(crate) description: &'static str,
-    pub(crate) login: fn() -> crate::api::models::HumanLogin,
+    pub(crate) login: fn() -> dagnet_server::api::models::HumanLogin,
     pub(crate) expected_status: reqwest::StatusCode,
     pub(crate) expected_mode: &'static str,
 }

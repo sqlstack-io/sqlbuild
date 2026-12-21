@@ -4,7 +4,7 @@ use axum::{Router, middleware};
 use dagnet_store::store::models::ControlStore;
 
 /// Require a service key, or pass requests without one to the configured person sign-in.
-pub fn service_key_routes(
+pub(in crate::api) fn service_key_routes(
     store: &ControlStore,
     routes: Router<ControlStore>,
     prefix: &'static str,

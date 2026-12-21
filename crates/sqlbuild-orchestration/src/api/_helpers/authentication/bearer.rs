@@ -9,7 +9,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use uuid::Uuid;
 
-use crate::api::models::{DevelopmentScope, ReadResource};
+use crate::api::models::ReadResource;
 use crate::platform::main::health::record_release_refusal::record_release_refusal;
 use crate::releases::constants::VERSION_HEADER;
 use crate::releases::main::release_version::release_version;
@@ -20,6 +20,7 @@ use dagnet_auth::credentials::models::{CredentialScope, TokenIdentity};
 use dagnet_server::api::main::transport::context_of::context_of;
 use dagnet_server::api::main::transport::private_cache_control::private_cache_control;
 use dagnet_server::api::models::DevelopmentAuthorities;
+use dagnet_server::api::models::DevelopmentScope;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

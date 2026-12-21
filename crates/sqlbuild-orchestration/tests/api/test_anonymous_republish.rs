@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::api::models::AnonymousRepublish;
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::AnonymousRepublish;
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::anonymous_republish_helpers::{
     anonymous_statuses, facts, republish_calls, served_location,
 };

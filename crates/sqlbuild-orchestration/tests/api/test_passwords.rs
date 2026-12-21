@@ -5,7 +5,8 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::PasswordApiTestCase;
 use crate::control_store::tests::replica_helpers::second_store;

@@ -9,22 +9,19 @@ use axum::http::uri::Authority;
 use axum::http::{HeaderValue, Method, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::api::_helpers::resources::{person_operations, person_reads, person_republish};
-use crate::api::models::ServerFacts;
+use crate::api::main::transport::context_of::context_of;
+use crate::api::main::{
+    transport::_single_header::single_header,
+    transport::private_cache_control::private_cache_control,
+};
+use crate::api::models::DefaultRole;
+use crate::api::models::ProxySettings;
 use crate::api::models::{AnonymousRepublish, AnonymousRepublisher, AnonymousRunReads};
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
-use dagnet_server::api::main::transport::context_of::context_of;
-use dagnet_server::api::main::{
-    transport::private_cache_control::private_cache_control,
-    transport::single_header::single_header,
-};
-use dagnet_server::api::models::DefaultRole;
-use dagnet_server::api::models::ProxySettings;
 use dagnet_store::store::models::ControlStore;
 
 /// What the server opens to requests without credentials.
@@ -44,8 +41,8 @@ enum Opening {
 }
 
 /// `routes`, with the republish routes of each location `settings` opens, and the run read routes when it opens them, also taking requests that carry no credentials and name this server: the host of its browser `origin`, an allowed host of its trusted `proxy`, or an IP address.
-pub(crate) fn admit(
-    store: &ControlStore,
+pub(crate) fn admit<F: Clone + Send + Sync + 'static>(
+    (republish, run_reads): (Router, Router),
     (settings, origin, proxy): (
         AnonymousSettings,
         Option<String>,
@@ -53,54 +50,14 @@ pub(crate) fn admit(
     ),
     routes: Router<ControlStore>,
 ) -> Router<ControlStore> {
-    let republish: Router = Router::new()
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/republish",
-            post(person_republish::request),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/republish/{request_id}",
-            get(person_republish::read),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/discovered",
-            get(person_republish::discovered),
-        )
-        .with_state(store.clone());
-    let run_reads: Router = Router::new()
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs",
-            get(person_operations::recent_runs),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family",
-            get(person_reads::run_family),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes",
-            get(person_reads::run_nodes),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures",
-            get(person_reads::run_root_failures),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/lines",
-            get(person_reads::run_output_lines),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error",
-            get(person_reads::run_node_error),
-        )
-        .with_state(store.clone());
     routes.layer(middleware::from_fn_with_state(
         (settings, (republish, run_reads), (origin, proxy)),
-        anonymous_or_signed_in,
+        anonymous_or_signed_in::<F>,
     ))
 }
 
 /// `request` signed in as before, or, without credentials on a route `settings` opens and naming this server, handed to the anonymous routes as a fresh request carrying only its caller and the server's facts, so the outer router's path parameters aren't counted twice; its answer is never stored.
-async fn anonymous_or_signed_in(
+async fn anonymous_or_signed_in<F: Clone + Send + Sync + 'static>(
     State((settings, (republish, run_reads), (origin, proxy))): State<Admission>,
     request: Request,
     next: Next,
@@ -127,7 +84,7 @@ async fn anonymous_or_signed_in(
     *fresh.version_mut() = parts.version;
     *fresh.headers_mut() = parts.headers;
     let extensions = fresh.extensions_mut();
-    if let Some(facts) = parts.extensions.get::<ServerFacts>() {
+    if let Some(facts) = parts.extensions.get::<F>() {
         extensions.insert(facts.clone());
     }
     let anonymous = match opening {

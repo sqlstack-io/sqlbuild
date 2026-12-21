@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::{require_location, same_snapshot_release};
 use crate::api::_helpers::resources::docker_image;
-use crate::api::models::{DevelopmentScope, DockerImageSource};
+use crate::api::models::DockerImageSource;
 use crate::snapshots::main::publication::publish_development_snapshot::publish_development_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
@@ -18,6 +18,7 @@ use dagnet_api::api::constants::DECOMPRESSED_BODY_BYTES;
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::main::request_json::request_json;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::api::models::DevelopmentScope;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/snapshots",

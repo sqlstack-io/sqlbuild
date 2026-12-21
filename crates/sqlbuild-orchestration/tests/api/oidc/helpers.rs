@@ -18,7 +18,8 @@ use openidconnect::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::oidc_test_types::{BrowserFlow, ProviderFault, ProviderState, TestProvider};
 use crate::authorization::models::Action;

@@ -12,6 +12,7 @@ axum.workspace = true
 chrono.workspace = true
 utoipa.workspace = true
 tokio.workspace = true
+tower.workspace = true
 dagnet-api.workspace = true
 dagnet-core.workspace = true
 dagnet-auth.workspace = true

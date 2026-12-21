@@ -13,7 +13,7 @@ use crate::api::{
 use axum::{Extension, Router, extract::DefaultBodyLimit, middleware, routing::post};
 use dagnet_auth::access::types::AccessAction;
 use dagnet_store::store::{errors::ControlError, models::ControlStore};
-pub fn password_routes<A: AccessAction + Send + Sync>(
+pub(in crate::api) fn password_routes<A: AccessAction + Send + Sync>(
     person: Router<ControlStore>,
     page: LoginPage,
     store: &ControlStore,

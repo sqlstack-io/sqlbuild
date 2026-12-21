@@ -4,11 +4,12 @@ use reqwest::{StatusCode, header};
 use uuid::Uuid;
 
 use crate::api::main::serve_api::serve_api;
-use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts};
+use crate::api::models::ServerFacts;
 use crate::authorization::main::people::development_person::development_person;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
 
 use crate::api::tests::helpers::{start_api_on, stop_api};
 use crate::api::tests::test_types::{DevelopmentHostTestCase, DevelopmentListenerTestCase};

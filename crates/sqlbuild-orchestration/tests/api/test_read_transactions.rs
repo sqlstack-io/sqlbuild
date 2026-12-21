@@ -9,7 +9,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::denials_helpers::audited_scope;
 use crate::api::tests::helpers::{begun, start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::{

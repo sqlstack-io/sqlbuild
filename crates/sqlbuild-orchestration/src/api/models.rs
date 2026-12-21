@@ -11,13 +11,13 @@ use crate::api::_helpers::resources::{
     warehouse_metadata,
 };
 use dagnet_auth::credentials::models::AuthenticatedPerson;
-use dagnet_server::api::models::{OidcAuthentication, TrustedProxyAuthentication};
+use dagnet_server::api::models::AnonymousRepublisher;
+use dagnet_server::api::models::LoginMode;
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
     administrators::definitions,
     administrators::server,
-    crate::api::_helpers::authentication::service_keys::keys_only_mode,
     audit::read,
     person_operations::request_job,
     person_operations::request_adhoc,
@@ -423,25 +423,6 @@ pub struct TriggerChoiceNeededBody {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RequestId(pub(crate) uuid::Uuid);
 
-/// How people sign in to this server.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum LoginMode {
-    Password,
-    TrustedProxy,
-    Oidc,
-    /// `sqb dev` on loopback: no sign-in, every request acts as the local development person.
-    Disabled,
-    /// No sign-in for people: only service account keys call the server.
-    Keys,
-}
-
-/// How a server without a session is signed in to, answered before sign-in only where people can't.
-#[derive(Clone, Copy, Debug, Serialize, utoipa::ToSchema)]
-pub struct LoginModeAnswer {
-    pub login_mode: LoginMode,
-}
-
 /// What the UI needs first: how people sign in, and what this person may see and do.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ControlBootstrap {
@@ -478,50 +459,6 @@ pub struct ChangeNotice {
     /// `node_status` only: too many nodes changed, or the snapshot or changed build is new; refetch node states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full: Option<bool>,
-}
-
-/// Explicit local development scope; never enabled by ordinary server startup.
-#[derive(Clone, Debug)]
-pub struct DevelopmentScope {
-    pub location_id: uuid::Uuid,
-    pub target: String,
-    pub triggers: bool,
-    /// The local person every accepted request acts as.
-    pub principal_id: uuid::Uuid,
-    /// Names taken in `Host` and `Origin` besides the local ones, each `name` or `name:port`.
-    pub allowed_hosts: Vec<String>,
-    /// An explicit opt-in to serve without sign-in beyond loopback.
-    pub listens_beyond_loopback: bool,
-}
-
-/// The one way people sign in to this server, if any.
-#[derive(Debug, Default)]
-pub enum HumanLogin {
-    #[default]
-    None,
-    Development(DevelopmentScope),
-    Password(String),
-    TrustedProxy(TrustedProxyAuthentication),
-    Oidc(OidcAuthentication),
-}
-
-impl HumanLogin {
-    /// The address people reach the server at, when a sign-in method names it.
-    #[must_use]
-    pub fn origin(&self) -> Option<&str> {
-        match self {
-            Self::Password(origin) => Some(origin),
-            Self::TrustedProxy(proxy) => Some(&proxy.origin),
-            Self::Oidc(oidc) => Some(&oidc.origin),
-            Self::None | Self::Development(_) => None,
-        }
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct ApiAuthentication {
-    pub login: HumanLogin,
-    pub default_role: dagnet_server::api::models::DefaultRole,
 }
 
 /// Only the server's installation configuration selects the daemon and container to inspect.
@@ -587,9 +524,9 @@ pub struct ServerFacts {
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
     /// Which locations republish without credentials.
-    pub anonymous_republish: crate::api::models::AnonymousRepublish,
+    pub anonymous_republish: dagnet_server::api::models::AnonymousRepublish,
     /// Whether run lists, details and logs take requests without credentials, and with their output and error text.
-    pub anonymous_run_reads: crate::api::models::AnonymousRunReads,
+    pub anonymous_run_reads: dagnet_server::api::models::AnonymousRunReads,
     pub audit: dagnet_auth::credentials::models::AuditRetention,
     pub statistics: crate::warehouse_metadata::models::StatisticsRetention,
     pub snapshots: crate::snapshots::models::SnapshotRetention,
@@ -639,10 +576,6 @@ pub struct ServerRetention {
     pub sensor_evaluation_days: i64,
 }
 
-/// A request without credentials that the server's anonymous republish setting let through to a republish route.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct AnonymousRepublisher;
-
 /// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Republisher(pub(crate) Option<Uuid>);
@@ -663,29 +596,4 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Republisher {
             (None, None) => Err(axum::http::StatusCode::UNAUTHORIZED),
         }
     }
-}
-
-/// Which locations republish without credentials: `[server] allow_anonymous_republish`, unless the location's own entry in `[server.anonymous_republish_locations]` says otherwise. Only the server's configuration sets either.
-#[derive(Clone, Debug, Default)]
-pub struct AnonymousRepublish {
-    pub allowed: bool,
-    pub locations: std::collections::BTreeMap<Uuid, bool>,
-}
-
-impl AnonymousRepublish {
-    /// Whether `location_id` takes republish requests, and their status and discovered-set reads, without credentials.
-    #[must_use]
-    pub fn allows(&self, location_id: Uuid) -> bool {
-        self.locations
-            .get(&location_id)
-            .copied()
-            .unwrap_or(self.allowed)
-    }
-}
-
-/// Whether run lists, a run's details and its logs take requests without credentials, and whether those reads include output and error text: `[server.anonymous_run_reads]`, off unless the server's configuration turns it on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct AnonymousRunReads {
-    pub enabled: bool,
-    pub evidence: bool,
 }

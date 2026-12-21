@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::api::_helpers::authentication::configure::configure;
-use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
+use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::test_types::TestApi;
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 use dagnet_server::api::models::{TrustedProxyAuthentication, UnknownProxyUsers};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

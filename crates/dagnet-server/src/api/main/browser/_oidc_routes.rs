@@ -9,7 +9,7 @@ use crate::api::{
 use axum::{Extension, Router, middleware, routing::get};
 use dagnet_store::store::{errors::ControlError, models::ControlStore};
 use std::sync::Arc;
-pub async fn oidc_routes(
+pub(in crate::api) async fn oidc_routes(
     person: Router<ControlStore>,
     page: LoginPage,
     store: &ControlStore,

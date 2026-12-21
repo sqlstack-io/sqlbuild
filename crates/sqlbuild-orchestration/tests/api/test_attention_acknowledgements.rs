@@ -7,7 +7,8 @@ use crate::acknowledgements::_helpers::latest_events::listing_sql;
 use crate::acknowledgements::constants::ATTENTION_EVENTS;
 use crate::acknowledgements::models::AttentionSnooze;
 use crate::api::models::ServerFacts;
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::denials_helpers::person_send;
 use crate::api::tests::helpers::{start_api_with_authentication, start_api_with_facts, stop_api};
 use crate::api::tests::test_types::{

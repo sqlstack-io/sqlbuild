@@ -226,6 +226,7 @@ pub struct LoginPage {
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
+    crate::api::main::identity::_keys_only_mode::keys_only_mode,
     crate::api::_helpers::browser::password_sessions::login,
     crate::api::_helpers::browser::password_sessions::current,
     crate::api::_helpers::browser::password_sessions::logout,
@@ -334,10 +335,16 @@ impl std::fmt::Debug for ExternalIdentityResponse {
     }
 }
 impl LoginContract {
-    pub fn with_csrf_header(header: &str) -> utoipa::openapi::OpenApi {
+    pub fn for_host(header: &str, login_command: &str) -> utoipa::openapi::OpenApi {
         use utoipa::OpenApi;
         let mut login = Self::openapi();
         for path in login.paths.paths.values_mut() {
+            if let Some(operation) = path.get.as_mut()
+                && operation.operation_id.as_deref() == Some("readLoginMode")
+                && let Some(description) = operation.description.as_mut()
+            {
+                *description = description.replace("the command line", login_command);
+            }
             for parameter in path
                 .post
                 .iter_mut()
@@ -354,3 +361,107 @@ impl LoginContract {
 /// The proxy's sign-out URL, shown to people signed in through it.
 #[derive(Clone, Debug)]
 pub struct ProxyLogoutUrl(pub String);
+/// How people sign in to this server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginMode {
+    Password,
+    TrustedProxy,
+    Oidc,
+    /// Development on loopback: no sign-in, every request acts as the local development person.
+    Disabled,
+    /// No sign-in for people: only service account keys call the server.
+    Keys,
+}
+
+/// How a server without a session is signed in to, answered before sign-in only where people can't.
+#[derive(Clone, Copy, Debug, Serialize, utoipa::ToSchema)]
+pub struct LoginModeAnswer {
+    pub login_mode: LoginMode,
+}
+
+/// Explicit local development scope; never enabled by ordinary server startup.
+#[derive(Clone, Debug)]
+pub struct DevelopmentScope {
+    pub location_id: uuid::Uuid,
+    pub target: String,
+    pub triggers: bool,
+    /// The local person every accepted request acts as.
+    pub principal_id: uuid::Uuid,
+    /// Names taken in `Host` and `Origin` besides the local ones, each `name` or `name:port`.
+    pub allowed_hosts: Vec<String>,
+    /// An explicit opt-in to serve without sign-in beyond loopback.
+    pub listens_beyond_loopback: bool,
+}
+
+/// The one way people sign in to this server, if any.
+#[derive(Debug, Default)]
+pub enum HumanLogin {
+    #[default]
+    None,
+    Development(DevelopmentScope),
+    Password(String),
+    TrustedProxy(TrustedProxyAuthentication),
+    Oidc(OidcAuthentication),
+}
+
+impl HumanLogin {
+    /// The address people reach the server at, when a sign-in method names it.
+    #[must_use]
+    pub fn origin(&self) -> Option<&str> {
+        match self {
+            Self::Password(origin) => Some(origin),
+            Self::TrustedProxy(proxy) => Some(&proxy.origin),
+            Self::Oidc(oidc) => Some(&oidc.origin),
+            Self::None | Self::Development(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct ApiAuthentication {
+    pub login: HumanLogin,
+    pub default_role: DefaultRole,
+}
+
+/// A request without credentials that the server's anonymous republish setting let through to a republish route.
+#[derive(Clone, Copy, Debug)]
+pub struct AnonymousRepublisher;
+
+/// Which locations republish without credentials: `[server] allow_anonymous_republish`, unless the location's own entry in `[server.anonymous_republish_locations]` says otherwise. Only the server's configuration sets either.
+#[derive(Clone, Debug, Default)]
+pub struct AnonymousRepublish {
+    pub allowed: bool,
+    pub locations: std::collections::BTreeMap<Uuid, bool>,
+}
+
+impl AnonymousRepublish {
+    /// Whether `location_id` takes republish requests, and their status and discovered-set reads, without credentials.
+    #[must_use]
+    pub fn allows(&self, location_id: Uuid) -> bool {
+        self.locations
+            .get(&location_id)
+            .copied()
+            .unwrap_or(self.allowed)
+    }
+}
+
+/// Whether run lists, a run's details and its logs take requests without credentials, and whether those reads include output and error text: `[server.anonymous_run_reads]`, off unless the server's configuration turns it on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AnonymousRunReads {
+    pub enabled: bool,
+    pub evidence: bool,
+}
+impl DevelopmentScope {
+    pub(crate) fn check_listener(
+        &self,
+        address: std::net::SocketAddr,
+    ) -> Result<(), dagnet_store::store::errors::ControlError> {
+        if !address.ip().is_loopback() && !self.listens_beyond_loopback {
+            return Err(dagnet_store::store::errors::ControlError::Invalid(
+                "disabled authentication requires a loopback listener".into(),
+            ));
+        }
+        Ok(())
+    }
+}

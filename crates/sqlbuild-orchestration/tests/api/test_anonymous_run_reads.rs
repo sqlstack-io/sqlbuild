@@ -2,7 +2,6 @@
 
 use serde_json::Value;
 
-use crate::api::models::AnonymousRunReads;
 use crate::api::models::ServerFacts;
 use crate::api::tests::anonymous_republish_helpers::{anonymous_statuses, served_location};
 use crate::api::tests::anonymous_run_reads_helpers::{
@@ -20,6 +19,7 @@ use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{batch, claimed_run_in, output_store, segment};
 use crate::runs::tests::helpers::rows;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::api::models::AnonymousRunReads;
 
 const OPENED: AnonymousRunReads = AnonymousRunReads {
     enabled: true,

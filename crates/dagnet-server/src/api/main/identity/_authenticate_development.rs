@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 
-pub async fn authenticate_development(
+pub(in crate::api) async fn authenticate_development(
     State(principal_id): State<Uuid>,
     mut request: Request,
     next: Next,

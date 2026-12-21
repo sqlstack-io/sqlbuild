@@ -6,7 +6,8 @@ use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::oidc_helpers::{callback, login, start_provider, stop_provider};
 use crate::api::tests::oidc_test_types::{BrowserFlow, ProviderFault};

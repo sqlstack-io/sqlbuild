@@ -94,6 +94,7 @@ use dagnet_core::compute_logs::main::finish_capture::finish_capture;
 use dagnet_core::compute_logs::main::open_log_root::open_log_root;
 use dagnet_core::compute_logs::main::start_capture::start_capture;
 use dagnet_core::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
+use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use serde_json::json;
@@ -107,9 +108,7 @@ use sqlbuild_core::process_environment::main::state_project_dir::state_project_d
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_core::screen_text::models::{DevHeader, ScreenFacts};
 use sqlbuild_orchestration::api::main::serve_api::serve_api;
-use sqlbuild_orchestration::api::models::{
-    ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts,
-};
+use sqlbuild_orchestration::api::models::ServerFacts;
 use sqlbuild_orchestration::authorization::main::people::development_person::development_person;
 use sqlbuild_orchestration::control_store::main::open_server_store::open_server_store;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;

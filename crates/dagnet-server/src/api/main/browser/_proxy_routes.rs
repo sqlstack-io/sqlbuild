@@ -1,4 +1,4 @@
-use crate::api::main::identity::service_key_routes::service_key_routes;
+use crate::api::main::identity::_service_key_routes::service_key_routes;
 use crate::api::main::transport::parse_origin_with::parse_origin_with;
 use crate::api::models::BrowserOrigin;
 use crate::api::models::ProxyLogoutUrl;
@@ -19,7 +19,7 @@ use dagnet_store::store::models::ControlStore;
 use std::sync::Arc;
 
 /// The trusted-proxy sign-in routes, and the proxy settings they check requests against.
-pub fn proxy_routes(
+pub(in crate::api) fn proxy_routes(
     person: Router<ControlStore>,
     page: LoginPage,
     store: &ControlStore,

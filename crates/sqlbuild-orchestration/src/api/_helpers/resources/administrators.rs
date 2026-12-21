@@ -4,7 +4,7 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::models::{LoginMode, ServerFacts, ServerRetention, ServerSettings};
+use crate::api::models::{ServerFacts, ServerRetention, ServerSettings};
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::models::RoleOverview;
 use crate::platform::constants::{
@@ -15,6 +15,7 @@ use crate::platform::main::installation::read_installation::read_installation;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_server::api::models::LoginMode;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/admin/locations/{location_id}/targets/{target}/roles", operation_id = "listRoleDefinitions",

@@ -6,7 +6,7 @@ use reqwest::StatusCode;
 use sqlbuild_recall::records::models::ServerRequestFacts;
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, ServerFacts};
+use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::test_types::RecordedRequest;
 use crate::authorization::tests::location_helpers::create_location;
@@ -20,6 +20,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::api::models::ApiAuthentication;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
