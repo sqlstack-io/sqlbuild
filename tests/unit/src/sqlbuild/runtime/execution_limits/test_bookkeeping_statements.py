@@ -36,6 +36,7 @@ _REGISTRY_READERS: tuple[str, ...] = (
     "sqlbuild.runtime.execution_limits.main.tracked_statement_connection",
     "sqlbuild.runtime.execution_limits.main.cancel_running_statements",
     "dagnet.runtime.execution_limits.main.statement_activity",
+    "sqlbuild.runtime.execution_limits.main.statement_activity",
 )
 
 
