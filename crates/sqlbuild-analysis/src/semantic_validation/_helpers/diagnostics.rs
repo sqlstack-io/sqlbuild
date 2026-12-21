@@ -232,7 +232,9 @@ pub(crate) fn sqlbuild_code(code: &str) -> Option<String> {
         Ok(number) => number,
         Err(_) => return None,
     };
-    if code.starts_with('E') && ((210..=219).contains(&number) || (230..=234).contains(&number)) {
+    if code.starts_with('E')
+        && matches!(number, 210..=219 | 230..=234 | 240..=248 | 250..=266 | 268..=273 | 275..=288)
+    {
         return Some(format!("B{number}"));
     }
     if code.starts_with('W') {

@@ -198,6 +198,118 @@ pub(crate) const SEMANTIC_HELP: &[(&str, &str)] = &[
         "use distinct names for relations or CTEs within this scope",
     ),
     ("B234", "use a valid constant bound for LIMIT or OFFSET"),
+    ("B240", "pass the number of arguments the function takes"),
+    ("B241", "add a FROM clause, or name the values to select"),
+    (
+        "B242",
+        "give each row as many values as the INSERT names columns",
+    ),
+    (
+        "B243",
+        "select as many columns as the comparison or expression reads",
+    ),
+    (
+        "B244",
+        "read the target's other rows through an alias of its own, or a sub-select",
+    ),
+    ("B245", "assign as many values as the column list names"),
+    (
+        "B246",
+        "pass a constant probability, such as `likelihood(x, 0.5)`",
+    ),
+    (
+        "B247",
+        "remove the OVER clause, or call an aggregate or window function",
+    ),
+    ("B248", "select each value in its own column"),
+    (
+        "B250",
+        "add LANGUAGE and the body's language, such as `LANGUAGE sql`",
+    ),
+    ("B251", "add RETURNS and the result type, or OUT parameters"),
+    ("B252", "give each common table expression its own name"),
+    ("B253", "add the body, with AS '...' or a SQL-standard body"),
+    (
+        "B254",
+        "select as many columns in the sub-select as the row has values",
+    ),
+    ("B255", "give each parameter its own name"),
+    (
+        "B256",
+        "order by a position from 1 to the number of result columns, or by an expression",
+    ),
+    (
+        "B257",
+        "qualify the column with a table or alias the FROM clause names",
+    ),
+    ("B258", "add a FROM clause, or name the values to select"),
+    (
+        "B259",
+        "create the table as TEMPORARY, or drop the ON COMMIT clause",
+    ),
+    (
+        "B260",
+        "name in FOR UPDATE OF only tables or aliases the FROM clause reads",
+    ),
+    ("B261", "cast between two different types"),
+    ("B262", "add RIGHTARG, and LEFTARG for a binary operator"),
+    (
+        "B263",
+        "compare with an array, such as `ANY (ARRAY[1, 2])`, or with a sub-select",
+    ),
+    ("B264", "pass each named argument once"),
+    ("B265", "pass the JSON as text, or drop WITH UNIQUE KEYS"),
+    (
+        "B266",
+        "drop FORMAT JSON from a value that is no string, and JSON ENCODING from one that is no bytea",
+    ),
+    ("B268", "name at most as many columns as the query returns"),
+    ("B269", "test a string, bytea, json or jsonb value"),
+    ("B270", "apply COLLATE to a string value"),
+    ("B271", "use an option the statement documents"),
+    (
+        "B272",
+        "partition by a column, or by an expression that reads one",
+    ),
+    ("B273", "give each column its own name"),
+    (
+        "B275",
+        "give every row of VALUES as many values as the first",
+    ),
+    ("B276", "give each window in the WINDOW clause its own name"),
+    ("B277", "give each JSON_TABLE column and path its own name"),
+    ("B278", "cast the empty array, such as `ARRAY[]::int[]`"),
+    (
+        "B279",
+        "call MERGE_ACTION() only in a MERGE statement's RETURNING list",
+    ),
+    (
+        "B280",
+        "name each attribute with AS, and give each its own name",
+    ),
+    (
+        "B281",
+        "group by a position from 1 to the number of result columns, or by an expression",
+    ),
+    ("B282", "cast to a real type, such as `NULL::int`"),
+    ("B283", "assign the columns from ROW(...) or a sub-select"),
+    (
+        "B284",
+        "give the moving-aggregate and serialization options the options they need",
+    ),
+    (
+        "B285",
+        "drop MERGES or HASHES from an operator that does not return boolean",
+    ),
+    (
+        "B286",
+        "give the collation a provider PostgreSQL knows and the locale that provider needs",
+    ),
+    ("B287", "set the option to true, false, on, off, 1 or 0"),
+    (
+        "B288",
+        "pass the bytes to trim as the second argument, or write TRIM(BOTH bytes FROM value)",
+    ),
     (
         "B300",
         "change the metadata column name to an existing output column",
@@ -230,6 +342,11 @@ pub(crate) const FINDING_KINDS: &[(&str, &str, &str)] = &[
         "^B23[0-2]$",
         "grouping or window error",
         "grouping or window errors",
+    ),
+    (
+        "^B2[4-8]\\d$",
+        "statement the dialect rejects",
+        "statements the dialect rejects",
     ),
     ("^B3\\d\\d$", "metadata mismatch", "metadata mismatches"),
 ];

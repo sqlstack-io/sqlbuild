@@ -80,6 +80,7 @@ warehouse.
 | Truth-value tests the warehouse rejects | `x IS NOT TRUE` in Snowflake or SQL Server | B103 |
 | Grouping, aggregates and windows | A non-grouped column next to an aggregate | B230–B232 |
 | Set operations | A VARCHAR branch combined with a numeric branch | B215, B216 |
+| Statements PostgreSQL or SQLite reject | `GROUP BY 2` with one result column in PostgreSQL; `substr()` with no arguments in SQLite | B240–B288 |
 | Unknown types | `CAST(x AS MYTYPE)` | B218 |
 
 Derived-table column aliases, `UNPIVOT` and Snowflake `GROUPING SETS` are checked too.
@@ -176,6 +177,8 @@ To allow those opt-outs only for SQL the parser can't read, set
 | B230–B232 | Grouping, aggregate and window errors |
 | B233 | Duplicate names in one scope |
 | B234 | Invalid `LIMIT` or `OFFSET` |
+| B240–B248 | A statement SQLite rejects, such as a function called with the wrong number of arguments |
+| B250–B288 | A statement PostgreSQL rejects, such as a `GROUP BY` or `ORDER BY` position past the last result column |
 | B300 | Unknown column in metadata or an audit |
 | B301 | Incompatible declared metadata, audit or UDF argument type |
 | B302 | Unknown SQL-test fixture or expected column |
