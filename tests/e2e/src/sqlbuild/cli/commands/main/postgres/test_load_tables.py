@@ -69,8 +69,9 @@ _READERS: str = (
             build_args=(),
             expected_exit_code=1,
             expected_fragment=(
-                "the table lacks kind, which this load adds, and SQLLoad didn't create it: "
-                "adding a column needs the owner of the table"
+                "the table lacks kind, which this load adds, and SQLLoad didn't create it: adding a "
+                "column needs the owner of the table and of each of its partitions, and the "
+                "load's role is not a member of role {owner}"
             ),
             expected_rows=((0, None), (1, None)),
         ),
@@ -122,36 +123,40 @@ def test_given_a_load_table_readers_use_when_building_again_then_it_keeps_their_
         },
     )
 
-    first: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build"), project_dir=project_dir
-    )
-    execute_postgres_sql(config=postgres_e2e_config, sql=_READERS.format(**names))
-    (landing / "orders" / "orders.csv").write_text(test_case.second_rows, encoding="utf-8")
-    second: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", *test_case.build_args), project_dir=project_dir
-    )
-    output: str = " ".join((second.stdout + second.stderr).split())
-    rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
-        config=postgres_e2e_config,
-        sql=f"SELECT id, to_jsonb(t) ->> 'kind' FROM {raw}.shop__orders AS t ORDER BY id",
-    )
-    readers: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
-        config=postgres_e2e_config,
-        sql=(
-            f"SELECT (SELECT count(*) FROM {raw}.orders_view), "
-            f"has_table_privilege('{reader}', '{raw}.shop__orders', 'SELECT')"
-        ),
-    )
-    execute_postgres_sql(
-        config=postgres_e2e_config,
-        sql=(
-            f"DROP SCHEMA {raw} CASCADE; DROP SCHEMA {schema} CASCADE; "
-            f"DROP OWNED BY {builder}, {reader}; DROP ROLE {builder}; DROP ROLE {reader};"
-        ),
-    )
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        assert first.returncode == 0, first.stdout + first.stderr
+        execute_postgres_sql(config=postgres_e2e_config, sql=_READERS.format(**names))
+        (landing / "orders" / "orders.csv").write_text(test_case.second_rows, encoding="utf-8")
+        second: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build", *test_case.build_args), project_dir=project_dir
+        )
+        output: str = " ".join((second.stdout + second.stderr).split())
+        rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            config=postgres_e2e_config,
+            sql=f"SELECT id, to_jsonb(t) ->> 'kind' FROM {raw}.shop__orders AS t ORDER BY id",
+        )
+        readers: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            config=postgres_e2e_config,
+            sql=(
+                f"SELECT (SELECT count(*) FROM {raw}.orders_view), "
+                f"has_table_privilege('{reader}', '{raw}.shop__orders', 'SELECT')"
+            ),
+        )
 
-    assert first.returncode == 0, first.stdout + first.stderr
-    assert second.returncode == test_case.expected_exit_code, output
-    assert test_case.expected_fragment in output, output
-    assert rows == test_case.expected_rows, output
-    assert readers == ((len(test_case.expected_rows), True),), output
+        assert second.returncode == test_case.expected_exit_code, output
+        assert test_case.expected_fragment.format(owner=postgres_e2e_config["user"]) in output, (
+            output
+        )
+        assert rows == test_case.expected_rows, output
+        assert readers == ((len(test_case.expected_rows), True),), output
+    finally:
+        execute_postgres_sql(
+            config=postgres_e2e_config,
+            sql=(
+                f"DROP SCHEMA {raw} CASCADE; DROP SCHEMA {schema} CASCADE; "
+                f"DROP OWNED BY {builder}, {reader}; DROP ROLE {builder}; DROP ROLE {reader};"
+            ),
+        )

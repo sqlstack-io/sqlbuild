@@ -170,46 +170,49 @@ def test_given_a_model_that_gained_a_column_when_its_postgres_sink_builds_then_t
     reader: str = f"{sink_schema}_reader"
     table_oid: str = f"SELECT '{sink_schema}.orders'::regclass::oid"
 
-    first: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build"), project_dir=project_dir
-    )
-    before: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
-        sql=table_oid, config=postgres_e2e_config
-    )
-    execute_postgres_sql(
-        sql=(
-            f"CREATE ROLE {reader}; GRANT USAGE ON SCHEMA {sink_schema} TO {reader}; "
-            f"GRANT SELECT ON {sink_schema}.orders TO {reader}"
-        ),
-        config=postgres_e2e_config,
-    )
-    (project_dir / "sql/models/orders.sql").write_text(
-        _ORDERS.replace("SELECT 1 AS order_id", "SELECT 2 AS order_id, 'x' AS kind").format(
-            entry=""
-        ),
-        encoding="utf-8",
-    )
-    second: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", *test_case.command), project_dir=project_dir
-    )
-    output: str = " ".join((second.stdout + second.stderr).split())
-    rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
-        sql=f"SELECT order_id, kind FROM {sink_schema}.orders ORDER BY order_id",
-        config=postgres_e2e_config,
-    )
-    after: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
-        sql=f"{table_oid}, has_table_privilege('{reader}', '{sink_schema}.orders', 'SELECT')",
-        config=postgres_e2e_config,
-    )
-    execute_postgres_sql(
-        sql=f"DROP SCHEMA {sink_schema} CASCADE; DROP ROLE {reader}", config=postgres_e2e_config
-    )
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        assert first.returncode == 0, first.stdout + first.stderr
+        before: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            sql=table_oid, config=postgres_e2e_config
+        )
+        execute_postgres_sql(
+            sql=(
+                f"CREATE ROLE {reader}; GRANT USAGE ON SCHEMA {sink_schema} TO {reader}; "
+                f"GRANT SELECT ON {sink_schema}.orders TO {reader}"
+            ),
+            config=postgres_e2e_config,
+        )
+        (project_dir / "sql/models/orders.sql").write_text(
+            _ORDERS.replace("SELECT 1 AS order_id", "SELECT 2 AS order_id, 'x' AS kind").format(
+                entry=""
+            ),
+            encoding="utf-8",
+        )
+        second: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", *test_case.command), project_dir=project_dir
+        )
+        output: str = " ".join((second.stdout + second.stderr).split())
+        rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            sql=f"SELECT order_id, kind FROM {sink_schema}.orders ORDER BY order_id",
+            config=postgres_e2e_config,
+        )
+        after: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            sql=f"{table_oid}, has_table_privilege('{reader}', '{sink_schema}.orders', 'SELECT')",
+            config=postgres_e2e_config,
+        )
 
-    assert first.returncode == 0, first.stdout + first.stderr
-    assert second.returncode == 0, output
-    assert _DELIVERED in output, output
-    assert rows == test_case.expected_rows, output
-    assert after == ((before[0][0], True),), output
+        assert second.returncode == 0, output
+        assert _DELIVERED in output, output
+        assert rows == test_case.expected_rows, output
+        assert after == ((before[0][0], True),), output
+    finally:
+        execute_postgres_sql(
+            sql=f"DROP SCHEMA IF EXISTS {sink_schema} CASCADE; DROP ROLE IF EXISTS {reader}",
+            config=postgres_e2e_config,
+        )
 
 
 @pytest.mark.parametrize(
