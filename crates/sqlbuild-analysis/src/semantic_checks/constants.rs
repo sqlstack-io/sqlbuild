@@ -199,7 +199,7 @@ pub(crate) const SEMANTIC_HELP: &[(&str, &str)] = &[
     ),
     ("B234", "use a valid constant bound for LIMIT or OFFSET"),
     ("B240", "pass the number of arguments the function takes"),
-    ("B241", "add a FROM clause, or name the values to select"),
+    ("B241", "add a FROM clause, or list the values instead of *"),
     (
         "B242",
         "give each row as many values as the INSERT names columns",
