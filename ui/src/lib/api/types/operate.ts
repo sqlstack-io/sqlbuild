@@ -10,6 +10,7 @@ import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
+import type { Run as SharedRun, RunRow as SharedRunRow } from '$lib/shared/runs';
 import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, TimelineBar, TimelineTickMarker, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
 export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '$lib/shared/runs';
 
@@ -23,74 +24,12 @@ export const WITHHELD = '[REDACTED]';
 /** A run's, a dry run's or a job's variables as the server sends them; none from a server that doesn't yet. */
 export const variablesOf = (wire: object): RunVariable[] => ('variables' in wire && Array.isArray(wire.variables) ? (wire.variables as RunVariable[]) : []);
 
-export type Run = RunRef & {
-	kind: RunKind;
-	origin: RunOrigin;
-	statusReason: string | null;
-	/** When a person asked to cancel it, while it is still stopping; null otherwise. */
-	cancelRequestedAt: Iso | null;
-	/** A person forced its cancel, so its worker was stopped without waiting for it. */
-	cancelForced: boolean;
-	/** Who cancelled it, by name, or its group when the group's cancel stopped it, and the reason given; absent until a cancel. */
-	cancelledBy?: { name: string | null; group: boolean; reason: string | null };
-	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
-	failure: RunFailure | null;
-	/** Job or group key; null for ad-hoc runs. */
-	jobKey: string | null;
-	/** Set on the child runs of a group run. */
-	parentRunId: string | null;
-	rootRunId: string;
-	childRunCount: number;
-	/** Nodes a started run waits to write while another run holds them; empty when it waits for none. */
-	waitingFor: NodeWait[];
-	triggerId: string | null;
-	triggerName: string | null;
-	tickId: string | null;
-	/** The scheduled time of the tick that requested this run. */
-	tickScheduledFor: Iso | null;
-	rerunOfRunId: string | null;
-	/** A group member's attempt once its group retried it, from 2; null for a first attempt and every other run. */
-	memberAttempt: number | null;
-	/** How a person narrowed this run of a job, as typed; null when it runs the whole job. */
-	narrowing: { select: string[]; exclude: string[] } | null;
-	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. Never its variables. */
-	settings: Record<string, unknown>;
-	/** The variables the run sets, by name. */
-	variables: RunVariable[];
-	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`, its `--vars` values WITHHELD where `variables` has none; null for every other run. */
-	command: string[] | null;
-	/** The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
-	adhocJobs: string[];
+/** A run as this server sends it: the facts every run has, what it does, and the audit failures it let through. */
+export type Run = SharedRun & {
 	/** What the run does: builds, or copies (clone) or cleans up (janitor) each object as a node. */
 	work: RunWork;
-	/** The cursor window a backfill processes: the start is included, a timestamp end is not, an integer end is; null for every other run. */
-	window: { start: string; end: string } | null;
-	requestedBy: Principal;
-	priority: number;
-	/** Full refresh or an explicit cursor window was requested. */
-	rewriteHistory: boolean;
-	locationId: string;
-	target: string;
-	snapshotId: string;
-	/** The version the run was pinned to (`v12`), null once its snapshot is pruned; a group's members can differ from the group's own. */
-	snapshotGeneration: number | null;
-	/** Null where the server does not report the commit. */
-	gitRevision: string | null;
-	queuedAt: Iso;
-	launchedAt: Iso | null;
-	/** When the server last heard from the run's worker, while one holds the run; null before a worker claims it and once it ends. */
-	lastHeartbeatAt: Iso | null;
-	nodeCounts: NodeCounts;
 	/** Error-severity audit failures the run let through instead of stopping (`ignore_audit_failures`); a group sums its members'. */
 	ignoredAuditFailures: number;
-	/** A group run's: its jobs take the newest published version when each starts, or all keep the run's own (`pin_version`). Null on other runs. */
-	versionPolicy: 'newest' | 'pinned' | null;
-	/** Newer versions a group run's jobs could not start on, oldest first, and why; empty on other runs. */
-	skippedVersions: SkippedVersion[];
-	/** Nodes this job run read that an earlier job of its group run built on an older version, and that changed since. */
-	staleReads: StaleRead[];
-	/** A group member's upstream members it doesn't wait for, as each stood when it started; empty for every other run. */
-	notWaitedFor: NotWaitedFor[];
 };
 
 export type RunListQuery = {
@@ -110,17 +49,7 @@ export type RunListQuery = {
 
 // ---- runs list (cursor-paged rows with a plain status line) ----
 
-export type RunRow = {
-	run: Run;
-	/** Nodes finished (any outcome) out of the run's planned nodes, across children for groups. */
-	progress: { done: number; total: number };
-	/** Why a queued run waits, as on the Queue view. */
-	waits: QueueWait[];
-	/** Cancel requested and not yet finished. */
-	cancelRequestedAt: Iso | null;
-	/** How many nodes a rerun from failure would run; zero when every node finished. */
-	rerunFromFailureCount: number;
-};
+export type RunRow = SharedRunRow<Run>;
 
 export type { LostRunBlock } from '@sqlstack/dagnet-ui/queue';
 
