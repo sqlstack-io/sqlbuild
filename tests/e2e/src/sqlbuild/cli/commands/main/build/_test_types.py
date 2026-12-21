@@ -2673,6 +2673,17 @@ class DuckDbEmptySinkE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuckDbSinkCollisionE2ETestCase:
+    """Two sinks compile accepts, a table the destination may already hold, and what they leave."""
+
+    description: str
+    existing: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_tables: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DuckDbExportedSinkE2ETestCase:
     """A sink delivering into a DuckDB table an exporter made, and what it leaves."""
 

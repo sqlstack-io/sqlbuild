@@ -8,24 +8,27 @@ use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods};
 use serde_json::{Value, json};
 use sqlload::adapters::session::models::SessionConnection;
 use sqlload::committed_rows::types::CommittedRows;
+use sqlload::load_cancel::models::LoadCancel;
 use sqlload::loader::models::PlanOptions;
 
 use crate::bindings::constants::{ADAPTER, DATABASE, DESCRIPTION, OPENER, OPTIONS, SUPPORTS};
+use crate::bindings::models::SqlloadCancel;
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::{LoadedTable, ProjectRun};
 use crate::runs::types::TableHeard;
 use crate::sessions::main::session_connection::session_connection;
 
-/// Load `project` (SQLLoad TOML) through `sessions`, with `callbacks` = `(on_rows, on_table)`: calling `on_rows` with the rows committed so far after each commit and `on_table` once per table with the keywords `table`, `rows` (or `None`), `error` (or `None`) as the report records them and `required`, the names in `plan`'s required tables it is, as it finishes or, for a table that never ran, once the load ends; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
+/// Load `project` (SQLLoad TOML) through `sessions`, with `hooks` = `(on_rows, on_table, cancel)`: stopping when `cancel` (a `SqlloadCancel`) is cancelled, calling `on_rows` with the rows committed so far after each commit and `on_table` once per table with the keywords `table`, `rows` (or `None`), `error` (or `None`) as the report records them and `required`, the names in `plan`'s required tables it is, as it finishes or, for a table that never ran, once the load ends; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
 #[pyfunction]
-#[pyo3(signature = (*, project, sessions, plan, callbacks = (None, None)))]
+#[pyo3(signature = (*, project, sessions, plan, hooks = (None, None, None)))]
 pub(crate) fn run_sqlload_project(
     project: &str,
     sessions: &Bound<'_, PyDict>,
     plan: (Vec<String>, Vec<String>, bool),
-    callbacks: (Option<Py<PyAny>>, Option<Py<PyAny>>),
+    hooks: LoadHooks,
 ) -> PyResult<String> {
-    let (on_rows, on_table) = callbacks;
+    let (on_rows, on_table, cancel) = hooks;
+    let cancel: Option<LoadCancel> = cancel.map(|handle| handle.get().cancel.clone());
     let committed: Option<CommittedRows> = on_rows.map(committed_rows);
     let heard: Option<TableHeard> = on_table.map(table_heard);
     let run: ProjectRun = detached_load(
@@ -35,7 +38,7 @@ pub(crate) fn run_sqlload_project(
             run_project(
                 (&project, Vec::new(), None),
                 connections,
-                (options, require),
+                (PlanOptions { cancel, ..options }, require),
                 (committed, heard),
             )
         },
@@ -94,6 +97,13 @@ pub(crate) fn table_heard(on_table: Py<PyAny>) -> TableHeard {
         });
     })
 }
+
+/// A run's `(on_rows, on_table, cancel)` from Python.
+pub(crate) type LoadHooks = (
+    Option<Py<PyAny>>,
+    Option<Py<PyAny>>,
+    Option<Py<SqlloadCancel>>,
+);
 
 /// SQLLoad's connections, plan options and required tables for one plan or run from Python.
 pub(crate) type LoadRequest = (

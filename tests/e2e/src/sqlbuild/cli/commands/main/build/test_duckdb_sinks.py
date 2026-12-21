@@ -12,6 +12,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DuckDbEmptySinkE2ETestCase,
     DuckDbExportedSinkE2ETestCase,
     DuckDbOwnFileSinkE2ETestCase,
+    DuckDbSinkCollisionE2ETestCase,
     DuckDbSinkE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -43,6 +44,15 @@ _EMPTY: str = (
     "SELECT 1 AS order_id WHERE false\n"
 )
 _TWICE: tuple[tuple[object, ...], ...] = ((1,), (1,), (2,), (2,))
+_TWO_SINKS: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table DailyOrders), (to backup, table dailyorders)),\n);\n\n"
+    "SELECT 1 AS order_id\n"
+)
+_BACKUP_SINK: str = (
+    'loader_schema = "serving"\n\n[targets.prod.sinks.backup]\nconnection = "serving"\n'
+    'loader_schema = "serving"\n'
+)
 
 
 @pytest.mark.parametrize(
@@ -295,3 +305,60 @@ def test_given_an_empty_model_when_its_sink_replaces_a_table_with_rows_then_only
     assert run.returncode == test_case.expected_exit_code, output
     assert test_case.expected_fragment in output, output
     assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbSinkCollisionE2ETestCase(
+            description="sinks resolving to one existing table are both refused before delivering",
+            existing=(
+                "CREATE SCHEMA serving; CREATE TABLE serving.DailyOrders (order_id INTEGER); "
+                "INSERT INTO serving.DailyOrders VALUES (7)"
+            ),
+            expected_exit_code=1,
+            expected_fragment="two sinks never write one destination; neither delivers",
+            expected_tables=(("DailyOrders", 7),),
+        ),
+        DuckDbSinkCollisionE2ETestCase(
+            description="without that table, each sink delivers to its own table",
+            existing="CREATE SCHEMA serving",
+            expected_exit_code=0,
+            expected_fragment="orders.backup OK",
+            expected_tables=(("daily_orders", 1), ("dailyorders", 1)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_sinks_compile_accepts_when_their_connection_resolves_them_then_one_table_refuses_both(
+    tmp_path: Path, test_case: DuckDbSinkCollisionE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys=_BACKUP_SINK,
+        model_sql=_TWO_SINKS,
+    )
+    execute_duckdb(db_path=project_dir / _ARCHIVE, sql=test_case.existing)
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    names: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT table_name FROM duckdb_tables() WHERE schema_name = 'serving' ORDER BY 1",
+    )
+    tables: list[tuple[object, ...]] = [
+        (
+            name,
+            *query_duckdb(
+                db_path=project_dir / _ARCHIVE, sql=f'SELECT order_id FROM serving."{name}"'
+            )[0],
+        )
+        for (name,) in names
+    ]
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(tables) == test_case.expected_tables, output
