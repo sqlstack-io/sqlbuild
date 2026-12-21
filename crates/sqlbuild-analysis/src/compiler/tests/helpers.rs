@@ -378,7 +378,7 @@ pub(crate) fn ordered_comparison_batch_preserves_order() -> bool {
         "{sql}"
     );
     assert!(sql.contains("__expected__orders AS (SELECT 1 AS id)"));
-    assert!(sql.contains("EXCEPT"));
+    assert!(sql.contains("GROUP BY id"), "{sql}");
     true
 }
 
@@ -812,14 +812,16 @@ pub(crate) fn difference_sample_lifts_generated_ctes_and_bounds_rows() -> bool {
              __ref__orders AS (SELECT * FROM __ref__stg_orders),\n\
              __actual AS (SELECT * FROM __ref__orders),\n\
              __expected AS (SELECT 2 AS order_id)\n\
-             SELECT * FROM (SELECT * FROM __expected EXCEPT SELECT * FROM __actual) \
-             AS __sqlbuild_difference LIMIT 3"
+             SELECT order_id FROM (SELECT order_id, SUM(__sqlbuild_side) AS __sqlbuild_delta \
+             FROM (SELECT order_id, -1 AS __sqlbuild_side FROM __expected \
+             UNION ALL SELECT *, 1 AS __sqlbuild_side FROM __actual) AS __sqlbuild_sides \
+             GROUP BY order_id) AS __sqlbuild_difference WHERE __sqlbuild_delta < 0 LIMIT 3"
         )
     );
     assert!(
         top["sql"]
             .as_str()
-            .is_some_and(|sql| sql.contains("SELECT TOP 3 * FROM (") && !sql.contains("LIMIT"))
+            .is_some_and(|sql| sql.contains("SELECT TOP 3 order_id FROM (") && !sql.contains("LIMIT"))
     );
     true
 }
@@ -957,12 +959,16 @@ pub(crate) fn partial_expected_columns_project_both_sides() -> bool {
         "sqlAnalysisDialect": "duckdb"
     }));
     assert!(sql.contains("(SELECT COUNT(*) FROM __actual__orders) AS actual_count"));
-    assert!(sql.contains(
-        "(SELECT status, order_id FROM __actual__orders EXCEPT SELECT status, order_id FROM __expected__orders) AS __sqlbuild_mismatch"
-    ), "{sql}");
-    assert!(sql.contains(
-        "(SELECT status, order_id FROM __expected__orders EXCEPT SELECT status, order_id FROM __actual__orders) AS __sqlbuild_missing"
-    ), "{sql}");
+    let delta = "SELECT status, order_id, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM \
+                 (SELECT status, order_id, -1 AS __sqlbuild_side FROM __expected__orders \
+                 UNION ALL SELECT status, order_id, 1 AS __sqlbuild_side FROM __actual__orders) \
+                 AS __sqlbuild_sides GROUP BY status, order_id";
+    assert!(sql.contains(&format!(
+        "(SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM ({delta}) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count"
+    )), "{sql}");
+    assert!(sql.contains(&format!(
+        "(SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM ({delta}) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count"
+    )), "{sql}");
     assert!(!sql.contains("SELECT * FROM __actual__orders"));
     true
 }
@@ -980,10 +986,7 @@ pub(crate) fn variant_expected_columns_compare_as_json() -> bool {
         "sqlAnalysisDialect": "snowflake"
     }));
     assert!(sql.contains(
-        r#"(SELECT zone, TO_JSON("WALL_TIMES") AS "WALL_TIMES" FROM __actual__zones EXCEPT SELECT zone, TO_JSON("WALL_TIMES") AS "WALL_TIMES" FROM __expected__zones) AS __sqlbuild_mismatch"#
-    ), "{sql}");
-    assert!(sql.contains(
-        r#"(SELECT zone, TO_JSON("WALL_TIMES") AS "WALL_TIMES" FROM __expected__zones EXCEPT SELECT zone, TO_JSON("WALL_TIMES") AS "WALL_TIMES" FROM __actual__zones) AS __sqlbuild_missing"#
+        r#"(SELECT zone, TO_JSON("WALL_TIMES") AS "WALL_TIMES", -1 AS __sqlbuild_side FROM __expected__zones UNION ALL SELECT zone, TO_JSON("WALL_TIMES") AS "WALL_TIMES", 1 AS __sqlbuild_side FROM __actual__zones) AS __sqlbuild_sides GROUP BY zone, "WALL_TIMES""#
     ), "{sql}");
     true
 }

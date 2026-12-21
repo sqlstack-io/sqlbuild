@@ -173,12 +173,19 @@ fn expectation_sql(
         let compared: Option<Vec<String>> =
             native_field(&expected, "compared_columns")?.extract()?;
         let sql: String = scenario_expected_comparison_sql(
-            &format!("SELECT * FROM {actual_relation}"),
-            &native_field(&expected, "expected_sql")?.extract::<String>()?,
+            (
+                &format!("SELECT * FROM {actual_relation}"),
+                &native_field(&expected, "expected_sql")?.extract::<String>()?,
+            ),
             compared.as_deref(),
+            None,
             &adapter
                 .call_method0("render_set_difference_operator")?
                 .extract::<String>()?,
+            adapter
+                .call_method0("sql_analysis_dialect")?
+                .extract::<Option<String>>()?
+                .as_deref(),
         );
         expectations
             .expected

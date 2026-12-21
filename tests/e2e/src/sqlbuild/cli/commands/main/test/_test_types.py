@@ -19,6 +19,16 @@ class SqlTestE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuplicateRowCountsE2ETestCase:
+    """Test case for a SQL test whose rows repeat, compared as a multiset."""
+
+    description: str
+    files: dict[str, str]
+    expected_exit_code: int
+    expected_stdout_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SqlAnalysisChainSqlTestE2ETestCase:
     """Test case for SQL analysis SQL unit-test chain execution and artifacts."""
 

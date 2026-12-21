@@ -74,7 +74,7 @@ Test names share the project-wide resource namespace (cases of a
 | `__seed__<name>` | Mock `__seed("<name>")` (replaces the seed's CSV file) |
 | `__table_fn__<name>` | Mock `__table_fn("<name>")(...)` |
 | `__macro__<name>` | Mock `@py.<name>(...)` or `@sql.<name>(...)` |
-| `__expected__<name>` | Expected output of a model (compared by column name; row counts always compared; unlisted model columns ignored) |
+| `__expected__<name>` | Expected output of a model (compared by column name, in any order, with each row appearing as often as expected; unlisted model columns ignored) |
 | `__assert__<name>` | Assertion (passes when query returns zero rows) |
 | any other name | Helper CTE shared by mocks, expectations, and assertions (unreferenced helpers are omitted) |
 
@@ -96,6 +96,9 @@ Test names share the project-wide resource namespace (cases of a
   `__assert__` and helper CTEs read the same rows through `__seed("<name>")`.
 - **Large seed files:** A seed file over 256 KiB or 1,000 rows fails the test, naming the seed.
   Mock it with a `__seed__<name>` CTE holding the rows the test needs.
+- **Repeated rows:** A row the model returns more or fewer times than the expected CTE lists counts
+  as unexpected or missing, so actual `1, 2, 2` fails against expected `1, 1, 2`. Macro, UDF and
+  table function tests compare their actual and expected columns by position the same way.
 - **Failure output:** Reports missing and unexpected row counts with up to 3 sample rows (lining up
   changed columns when one row differs in each direction) and saves the full comparison SQL under
   `target/run/tests/`.
