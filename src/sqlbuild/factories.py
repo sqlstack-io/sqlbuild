@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from dagnet.python_nodes.main.apply_factory import apply_factory
-from dagnet.python_nodes.main.read_factory_definition import read_factory_definition
-from dagnet.python_nodes.models import FactoryDefinition
+from sqlbuild.python_nodes.main.apply_factory import apply_factory
+from sqlbuild.python_nodes.main.read_factory_definition import read_factory_definition
+from sqlbuild.python_nodes.models import FactoryDefinition
 
 __all__ = ("factory", "get_factory_definition")
 

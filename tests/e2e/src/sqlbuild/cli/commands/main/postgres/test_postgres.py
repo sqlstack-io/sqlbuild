@@ -60,7 +60,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     stringify_warehouse_rows,
     write_dbt_profile_orders_model,
 )
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 _LEFTOVER_SNAPSHOT_SQL: str = (
     "MODEL (description 'Test model customer_snapshot.',\n"

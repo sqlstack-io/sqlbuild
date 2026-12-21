@@ -7,8 +7,8 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = new URL('../../../', import.meta.url).pathname;
-const KIT = new URL("../../../../packages/ui-kit/src/", import.meta.url).pathname;
-const DAGNET = new URL("../../../../packages/dagnet-ui/src/", import.meta.url).pathname;
+const KIT = new URL("../../../../node_modules/@sqlstack/ui-kit/src/", import.meta.url).pathname;
+const DAGNET = new URL("../../../../node_modules/@sqlstack/dagnet-ui/src/", import.meta.url).pathname;
 
 /** Lines that draw or import the graph library's canvas. */
 export function rawGraph(source: string): number[] {

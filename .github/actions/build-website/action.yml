@@ -9,6 +9,7 @@ runs:
   steps:
     - uses: ./.github/actions/setup-node
       with:
+        node-version: "24.24.0"
         lockfiles: website/package-lock.json ui/package-lock.json
 
     - name: Check docs style

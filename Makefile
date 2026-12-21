@@ -743,7 +743,7 @@ coverage:
 	@mkdir -p /tmp/opencode
 	@log="/tmp/opencode/coverage-$$(date +%Y%m%d-%H%M%S).log"; \
 	PYTHONUNBUFFERED=1 uv run pytest tests -m "not real_warehouse and not dbt" -vv --color=yes \
-		--cov=src/sqlbuild --cov=src/dagnet --cov-branch \
+		--cov=src/sqlbuild --cov-branch \
 		--cov-report=term-missing --cov-report=html --cov-report=xml \
 		2>&1 | tee "$$log"; \
 	status=$${PIPESTATUS[0]}; \
@@ -825,15 +825,19 @@ check-control-client:
 	uv run --no-sync npm --prefix clients/typescript test
 
 
-# The UI's selector parser: crates/dagnet-selector-syntax built to WebAssembly, and the corpus the UI's unit test
-# checks it against. Rust 1.95 builds the committed file byte for byte; another release may differ only in its bytes.
+# Build the UI parser and copy the corpus from the same pinned Dagnet checkout.
+SELECTOR_CORPUS = $$(dirname "$$(cargo metadata --locked --format-version 1 --manifest-path ui/wasm/selector-syntax/Cargo.toml | jq -er '.packages[] | select(.name == "dagnet-selector-syntax") | .manifest_path')")/../../ui/src/lib/selection/selector-corpus.json
+
+.PHONY: check-selector-corpus
+check-selector-corpus:
+	cmp "$(SELECTOR_CORPUS)" ui/src/lib/selection/selector-corpus.json
+
 ui-selector-wasm:
 	RUSTFLAGS="--remap-path-prefix=$(CURDIR)=." cargo build --release --locked --target wasm32-unknown-unknown \
 		--manifest-path ui/wasm/selector-syntax/Cargo.toml --target-dir target/selector-wasm
 	cp target/selector-wasm/wasm32-unknown-unknown/release/sqlbuild_selector_wasm.wasm ui/src/lib/selection/selector-syntax.wasm
-	cargo test -q -p dagnet-selector-syntax >/dev/null 2>&1 || true
-	cp target/selector-corpus.json ui/src/lib/selection/selector-corpus.json
-	cargo test -q -p dagnet-selector-syntax
+	bash scripts/test_dagnet.sh -q -p dagnet-selector-syntax
+	cp "$(SELECTOR_CORPUS)" ui/src/lib/selection/selector-corpus.json
 
 check-native-layering:
 	uv run python -m scripts.check_native_layering

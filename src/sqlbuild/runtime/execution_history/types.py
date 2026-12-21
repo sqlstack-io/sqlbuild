@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Protocol, Self
 from sqlbuild._native import DEFAULT_PAGE_LIMIT
 
 if TYPE_CHECKING:
-    from dagnet.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
     from sqlbuild.runtime.execution_history.models import (
         EventFilter,
         EventPage,
@@ -19,6 +18,7 @@ if TYPE_CHECKING:
         RunRecord,
         StoredEvent,
     )
+    from sqlbuild.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
 
 type EventCursor = str
 type RunCursor = str

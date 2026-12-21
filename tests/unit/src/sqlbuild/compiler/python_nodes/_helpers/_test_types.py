@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
-from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import PythonSqlRunSelection
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
+from sqlbuild.python_nodes.models import SqlResourceRef
 
 
 @dataclass(frozen=True)

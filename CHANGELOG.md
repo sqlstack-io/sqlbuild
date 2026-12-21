@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.398.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.1...v0.398.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* draw the run timeline's now line only inside its time window ([#2659](https://github.com/sqlstack-io/sqlbuild/issues/2659)) ([058e8ff](https://github.com/sqlstack-io/sqlbuild/commit/058e8ffe4e6e974f028fa46d0e45889e853b9c67))
+
+## [0.398.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.0...v0.398.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* use DagNet 0.1.2; after upgrading SQLBuild from 0.390.x–0.398.x with pip, run pip install --force-reinstall sqlbuild once ([41193d2](https://github.com/sqlstack-io/sqlbuild/commit/41193d29692b8ed04151da3c1713627cbacf8e51))
+
+## [0.398.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.397.0...v0.398.0) (2026-12-21)
+
+
+### Features
+
+* publish a project's compiled semantic layer in its snapshot ([#2654](https://github.com/sqlstack-io/sqlbuild/issues/2654)) ([4946f1d](https://github.com/sqlstack-io/sqlbuild/commit/4946f1dc4f6e255a6a4e91d02da07999634e41e1))
+
+
+### Bug Fixes
+
+* run loads on SQLLoad 0.112.1 ([#2655](https://github.com/sqlstack-io/sqlbuild/issues/2655)) ([e9e708b](https://github.com/sqlstack-io/sqlbuild/commit/e9e708b889eed77b8dfaf2e3bbc895eb61802cf3))
+
 ## [0.397.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.396.0...v0.397.0) (2026-12-21)
 
 

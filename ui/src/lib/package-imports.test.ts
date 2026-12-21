@@ -3,9 +3,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { preProcessFile } from 'typescript';
 import { expect, it } from 'vitest';
 
-const packages = resolve(import.meta.dirname, '../../packages');
+const packages = resolve(import.meta.dirname, '../../node_modules/@sqlstack');
 
-for (const name of readdirSync(packages)) {
+for (const name of ['dagnet-ui', 'ui-kit']) {
 	it(`${name} imports only its own files and declared dependencies`, () => {
 		const root = join(packages, name);
 		const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));

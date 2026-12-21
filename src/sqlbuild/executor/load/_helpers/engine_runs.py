@@ -10,7 +10,6 @@ from typing import Any, cast
 
 from sqlload_api import Context, literal_paths
 
-from dagnet.provider.main.runtime import invoke_with_providers
 from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry, error_message
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
@@ -38,6 +37,7 @@ from sqlbuild.executor.load.models import (
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 

@@ -8,7 +8,6 @@ from typing import Any
 
 from sqlload_api import Connection, Context, Http, http
 
-from dagnet.provider.main.runtime import ProviderContainer
 from sqlbuild._native import TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
@@ -22,6 +21,7 @@ from sqlbuild.executor.load.models import (
 )
 from sqlbuild.executor.node_results.models import NodeResultEnvelope
 from sqlbuild.executor.python_nodes.constants import MISSING_DEFAULT
+from sqlbuild.provider.main.runtime import ProviderContainer
 
 
 class LoaderContext(Context):

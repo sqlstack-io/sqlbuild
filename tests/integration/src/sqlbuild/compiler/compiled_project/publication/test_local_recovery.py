@@ -41,7 +41,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
     person_login,
     provision_person,
 )
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 fcntl: ModuleType = pytest.importorskip("fcntl")
 
