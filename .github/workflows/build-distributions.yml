@@ -463,7 +463,7 @@ jobs:
         if: inputs.prebuilt-run-id == '' && matrix.platform.name == 'linux-x86_64'
         with:
           version: "0.12.3"
-      - name: Upgrade from the last wheels that installed Dagnet files
+      - name: Upgrade from bundled DagNet and repair pip's overlapping files
         if: inputs.prebuilt-run-id == '' && matrix.platform.name == 'linux-x86_64'
         shell: bash
         run: |
@@ -479,13 +479,27 @@ jobs:
             "${py}" -I -c 'from importlib.metadata import files; assert any(p.parts[0] == "dagnet" for p in files("sqlbuild"))'
             # A pull request can still have the same version as the published wheels.
             "${install[@]}" --force-reinstall dist/*.whl
+            if [[ "${installer}" == pip ]]; then
+              # Test the release-note command against the version this wheel requires.
+              "${py}" -I -c 'from importlib.metadata import version; print("dagnet==" + version("dagnet"))' > "${env_dir}/pin.txt"
+              PIP_CONSTRAINT="${env_dir}/pin.txt" "${py}" -m pip install --force-reinstall dagnet
+            fi
             "${py}" -I - <<'PY'
+          from importlib import import_module
           from importlib.metadata import files
+          from pathlib import Path
           from dagnet.provider.classes.provider import Provider
           from sqlbuild.providers import Provider as HostProvider
 
           assert HostProvider is Provider
           assert not any(p.parts[0] == "dagnet" for p in files("sqlbuild"))
+          # Walk the wheel manifest: discovery on disk would miss files pip removed.
+          sources = [p for p in files("dagnet") if p.parts[0] == "dagnet" and p.suffix == ".py"]
+          assert sources
+          for path in sources:
+              name = ".".join(path.with_suffix("").parts).removesuffix(".__init__")
+              assert Path(import_module(name).__file__).resolve() == path.locate().resolve()
+          print(f"Imported all {len(sources)} DagNet sources")
           PY
             "${env_dir}/bin/sqb" --project-dir "${RUNNER_TEMP}/sqlbuild-scope-smoke" scope model:orders --json
           done
