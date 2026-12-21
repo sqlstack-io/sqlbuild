@@ -145,7 +145,7 @@ def _comparable_row(row: tuple[object, ...]) -> tuple[object, ...]:
 
 
 def _rounded(value: object) -> object:
-    return round(float(value), 6)
+    return round(float(str(value)), 6)
 
 
 def _unchanged(value: object) -> object:
