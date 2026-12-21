@@ -1,0 +1,4 @@
+/// A server is listed while its newest heartbeat is at most this old: several missed 30-second check-ins.
+pub(crate) const SERVER_LISTED_SECONDS: i64 = 300;
+
+pub(crate) const PLATFORM_EVENT_PAGE_SIZE: i64 = 100;

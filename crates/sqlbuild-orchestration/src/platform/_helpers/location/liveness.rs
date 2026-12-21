@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::observations::observe_batch;
 use crate::platform::constants::FAILING_LOCATION_PAGE;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

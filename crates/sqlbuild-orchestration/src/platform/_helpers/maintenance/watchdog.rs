@@ -11,7 +11,8 @@ use crate::platform::_helpers::location::liveness::{
 };
 use crate::platform::constants::RECALL_DELIVERY_REPLY_SECONDS;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
-use crate::platform::models::{LocationFact, PlatformEvent};
+use crate::platform::models::LocationFact;
+use crate::platform::types::PlatformEvent;
 use crate::runs::models::RunLogRetention;
 use dagnet_server::health::main::store_bytes::store_bytes;
 use dagnet_server::health::main::{

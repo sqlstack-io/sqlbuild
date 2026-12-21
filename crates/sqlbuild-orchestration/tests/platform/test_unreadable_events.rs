@@ -11,9 +11,10 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
-use crate::platform::models::{PlatformEvent, SkippedEvent};
+use crate::platform::models::SkippedEvent;
 use crate::platform::tests::helpers::{drain_webhook, receive_webhook};
 use crate::platform::tests::test_types::{UnreadableEventTestCase, WebhookReceiver, WebhookState};
+use crate::platform::types::PlatformEvent;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::tests::helpers::{append_events, drain_sensor, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;

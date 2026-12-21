@@ -469,6 +469,7 @@ impl DevelopmentScope {
 }
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
+    crate::api::_helpers::transport::events::platform_events,
     crate::api::_helpers::transport::republish::request,
     crate::api::_helpers::transport::republish::read,
     crate::api::_helpers::transport::server_health::livez,
@@ -692,4 +693,12 @@ pub struct TriggerBatchResponse {
 pub struct TriggerChoiceNeededBody {
     pub error: String,
     pub sensors: Vec<crate::scheduler::models::SensorChoiceNeeded>,
+}
+
+/// A page of platform events, newest first; `before` is the last storage ID of the previous page.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PlatformEventsQuery {
+    pub(crate) before: Option<i64>,
+    pub(crate) limit: Option<u32>,
 }

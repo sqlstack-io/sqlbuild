@@ -4866,7 +4866,7 @@ export interface components {
              * @description The control store's database size on disk when the replica checked in.
              */
             store_bytes: number;
-            /** @description The server's SQLBuild version; absent from servers that predate it. */
+            /** @description The server's software version; absent from servers that predate it. */
             version?: string | null;
         } | {
             /** @enum {string} */
@@ -6817,7 +6817,7 @@ export interface components {
              * @description The ID it checks in and holds the scheduler lease under.
              */
             server_id: string;
-            /** @description Its SQLBuild version; absent for servers that predate reporting it. */
+            /** @description Its software version; absent for servers that predate reporting it. */
             version?: string | null;
         };
         /** @description How long the server keeps each kind of record. */

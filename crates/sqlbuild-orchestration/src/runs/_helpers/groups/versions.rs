@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::{Definitions, JobGroupDefinition};
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
 use crate::runs::_helpers::requests::permissions::rewrites_history;

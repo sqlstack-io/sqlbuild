@@ -9,9 +9,10 @@ use crate::platform::constants::{
     RECALL_BACKLOG_GRACE_MINUTES, RECALL_DELIVERY_KIND, RECALL_REPORT_WINDOW_HOURS,
 };
 use crate::platform::models::{
-    ActiveLocation, LocationFact, LocationHealth, LocationSinkRow, PlatformEvent,
-    PlatformEventEnvelope, RecallBacklog, RecallDeliveryTarget, RecallLoss,
+    ActiveLocation, LocationFact, LocationHealth, LocationSinkRow, RecallBacklog,
+    RecallDeliveryTarget, RecallLoss,
 };
+use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use crate::runs::models::RunLogRetention;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;

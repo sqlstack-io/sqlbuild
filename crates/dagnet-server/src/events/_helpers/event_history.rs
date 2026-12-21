@@ -1,30 +1,31 @@
-//! Stored platform events newest first, each with the location target it concerns and who may see it; one that can't be read is listed on its own.
-
-use std::collections::BTreeMap;
-
-use serde_json::Value;
-use uuid::Uuid;
-
-use crate::authorization::main::decisions::person_holds_target::person_holds_target;
-use crate::authorization::models::Action;
-use crate::platform::models::{
+use crate::api::models::DefaultRole;
+use crate::api::types::ChangeWatch;
+use crate::events::models::{
     EventScope, PayloadScope, PersonPlatformEvent, PersonPlatformEventPage, PlatformEvent,
     PlatformEventEnvelope, PlatformEventPayload, StoredPlatformEvent, UnreadablePlatformEvent,
     UnreadableRow,
 };
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use uuid::Uuid;
 /// Up to `limit` events before `before` without heartbeats, run failures or orphans, targets resolved, and where a further scan continues.
-pub(crate) async fn event_history(
+pub(crate) async fn event_history<S: DeserializeOwned, F: DeserializeOwned>(
     transaction: ControlTransaction,
     (before, limit): (Option<i64>, u32),
-) -> Result<(ControlTransaction, PersonPlatformEventPage), ControlError> {
+) -> Result<
+    (
+        ControlTransaction,
+        PersonPlatformEventPage<PersonPlatformEvent<PlatformEvent<S, F>>>,
+    ),
+    ControlError,
+> {
     let limit: u32 = limit.clamp(1, 500);
     let mut parameters = vec![Parameter::Integer(i64::from(limit))];
     let older = before.map_or("", |storage_id| {
@@ -39,7 +40,7 @@ pub(crate) async fn event_history(
     let next: Option<i64> = (rows.len() == limit as usize)
         .then(|| rows.last().map(|row| row.storage_id))
         .flatten();
-    let mut events: Vec<PlatformEventEnvelope> = Vec::new();
+    let mut events: Vec<PlatformEventEnvelope<PlatformEvent<S, F>>> = Vec::new();
     let mut unreadable: Vec<UnreadableRow> = Vec::new();
     for row in rows {
         match read_event(row) {
@@ -62,10 +63,7 @@ pub(crate) async fn event_history(
     }
     triggers.extend(unreadable.iter().filter_map(|row| row.scope));
     runs.extend(unreadable.iter().filter_map(|row| row.scope));
-    let (transaction, mut scopes) =
-        scopes_of(transaction, ("sqb_triggers", "trigger_id"), &triggers).await?;
-    let (transaction, run_scopes) = scopes_of(transaction, ("sqb_runs", "run_id"), &runs).await?;
-    scopes.extend(run_scopes);
+    let (transaction, scopes) = event_scopes(transaction, &triggers, &runs).await?;
     let page = PersonPlatformEventPage {
         events: events
             .into_iter()
@@ -81,14 +79,14 @@ pub(crate) async fn event_history(
 }
 
 /// The row's event, or what is known about it and why it can't be read.
-pub(crate) fn read_event(
+pub(crate) fn read_event<E: DeserializeOwned>(
     row: StoredPlatformEvent,
-) -> Result<PlatformEventEnvelope, Box<UnreadableRow>> {
+) -> Result<PlatformEventEnvelope<E>, Box<UnreadableRow>> {
     let payload: Value = match row.payload {
         Value::String(text) => serde_json::from_str(&text).unwrap_or(Value::String(text)),
         payload => payload,
     };
-    match serde_json::from_value::<PlatformEventPayload>(payload.clone()) {
+    match serde_json::from_value::<PlatformEventPayload<E>>(payload.clone()) {
         Ok(payload) => Ok(PlatformEventEnvelope {
             storage_id: row.storage_id,
             event_id: row.event_id,
@@ -131,10 +129,10 @@ pub(crate) fn scoped(
     item
 }
 
-fn person_event(
-    envelope: PlatformEventEnvelope,
+fn person_event<S, F>(
+    envelope: PlatformEventEnvelope<PlatformEvent<S, F>>,
     scopes: &BTreeMap<Uuid, (Uuid, String)>,
-) -> Option<PersonPlatformEvent> {
+) -> Option<PersonPlatformEvent<PlatformEvent<S, F>>> {
     let scope: Option<(Uuid, String)> = match &envelope.payload.platform {
         PlatformEvent::LocationBroken {
             location_id,
@@ -189,8 +187,20 @@ fn person_event(
     })
 }
 
+pub(crate) async fn event_scopes(
+    transaction: ControlTransaction,
+    triggers: &[Uuid],
+    runs: &[Uuid],
+) -> Result<(ControlTransaction, BTreeMap<Uuid, (Uuid, String)>), ControlError> {
+    let (transaction, mut scopes) =
+        scopes_of(transaction, ("{prefix}triggers", "trigger_id"), triggers).await?;
+    let (transaction, run_scopes) =
+        scopes_of(transaction, ("{prefix}runs", "run_id"), runs).await?;
+    scopes.extend(run_scopes);
+    Ok((transaction, scopes))
+}
 /// The location target of each trigger or run in `ids`, read from `table`'s `column`.
-pub(crate) async fn scopes_of(
+async fn scopes_of(
     transaction: ControlTransaction,
     (table, column): (&str, &str),
     ids: &[Uuid],
@@ -216,7 +226,6 @@ pub(crate) async fn scopes_of(
         .collect();
     Ok((transaction, scopes))
 }
-
 /// Which location targets one person may view, asked once per target.
 pub(crate) struct Visibility<'a> {
     pub(crate) store: &'a ControlStore,
@@ -226,7 +235,7 @@ pub(crate) struct Visibility<'a> {
 
 impl Visibility<'_> {
     /// Whether the person may view `scope`; server-wide events have none.
-    pub(crate) async fn shown(
+    pub(crate) async fn shown<W: ChangeWatch>(
         &mut self,
         scope: (Option<Uuid>, Option<String>),
     ) -> Result<bool, ControlError> {
@@ -237,10 +246,10 @@ impl Visibility<'_> {
             return Ok(*shown);
         }
         let (principal_id, default_role) = self.person;
-        let shown = person_holds_target(
+        let shown = W::holds_view(
             self.store,
             principal_id,
-            (Action::View, location_id, &target),
+            (location_id, &target),
             default_role,
         )
         .await?;

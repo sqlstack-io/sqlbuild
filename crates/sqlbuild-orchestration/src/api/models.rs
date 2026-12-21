@@ -56,7 +56,6 @@ use crate::api::_helpers::resources::{
         person_reads::snapshots,
         person_reads::health,
         person_reads::problems,
-        person_reads::platform_events,
         person_operations::catalog,
         person_operations::statistics,
         person_operations::fingerprint,
@@ -114,6 +113,10 @@ use crate::api::_helpers::resources::{
     components(schemas(
         crate::authorization::models::PersonAccess,
         crate::authorization::types::RoleOverviewGrant,
+        crate::platform::types::PersonPlatformEventPage,
+        crate::platform::types::PersonPlatformEvent,
+        crate::platform::types::PlatformEvent,
+        crate::platform::models::RunFailureEvent,
         crate::api::types::ChangeNotice,
         crate::node_states::models::NodeState
     ))
@@ -151,14 +154,6 @@ pub(crate) struct RunsQuery {
     pub(crate) before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
     pub(crate) before_run_id: Option<uuid::Uuid>,
     pub(crate) node: Option<String>,
-}
-
-/// A page of platform events, newest first; `before` is the last storage ID of the previous page.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PlatformEventsQuery {
-    pub(crate) before: Option<i64>,
-    pub(crate) limit: Option<u32>,
 }
 
 /// A person asks a location to preview one model's rows.

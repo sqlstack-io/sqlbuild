@@ -10,11 +10,10 @@ use crate::platform::_helpers::health::observations::observe;
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
-use crate::platform::models::{
-    LocationFact, LocationHealth, LocationHealthReport, PlatformEvent, PlatformEventEnvelope,
-};
+use crate::platform::models::{LocationFact, LocationHealth, LocationHealthReport};
 use crate::platform::tests::helpers::deliver_all;
 use crate::platform::tests::test_types::{RecallBacklogTestCase, RecallPruneTestCase};
+use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use crate::runs::models::RunLogRetention;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::health::models::ServerHealth;

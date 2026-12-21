@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
-use crate::platform::models::{LocationHealth, PlatformEvent, PlatformEventEnvelope};
+use crate::platform::models::LocationHealth;
+use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use chrono::{DateTime, Utc};
 use dagnet_server::health::models::StorageKind;
 use serde::Deserialize;
@@ -257,7 +258,7 @@ pub(crate) struct PlatformEventReadTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// The readable kinds the person sees, sorted.
-    pub(crate) expected_kinds: [crate::platform::models::PlatformEventKind; 9],
+    pub(crate) expected_kinds: [dagnet_server::events::models::PlatformEventKind; 9],
     /// The stored type of the one event this server can't read.
     pub(crate) expected_unreadable_type: &'static str,
 }

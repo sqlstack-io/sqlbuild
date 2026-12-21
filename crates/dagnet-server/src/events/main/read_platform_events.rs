@@ -1,20 +1,18 @@
-//! One authoritative namespace filter protects every platform stream consumer from worker input; each row is read on its own, so one that can't be read never stops the stream.
-
-use crate::platform::_helpers::health::event_history::read_event;
-use crate::platform::constants::PLATFORM_EVENT_PAGE_SIZE;
-use crate::platform::models::{PlatformEventEnvelope, StoredPlatformEvent, UnreadableRow};
+use crate::events::_helpers::event_history::read_event;
+use crate::events::constants::PLATFORM_EVENT_PAGE_SIZE;
+use crate::events::models::{PlatformEventEnvelope, StoredPlatformEvent, UnreadableRow};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-
+use serde::de::DeserializeOwned;
 /// The next page of platform events after `after` in storage order: each one read, or what is known about one that can't be.
-pub(crate) async fn read_platform_events(
+pub async fn read_platform_events<E: DeserializeOwned>(
     transaction: ControlTransaction,
     after: i64,
 ) -> Result<
     (
         ControlTransaction,
-        Vec<Result<PlatformEventEnvelope, Box<UnreadableRow>>>,
+        Vec<Result<PlatformEventEnvelope<E>, Box<UnreadableRow>>>,
     ),
     ControlError,
 > {

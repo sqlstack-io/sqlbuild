@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
 use crate::runs::_helpers::lifecycle::projection::project_change;
 use crate::runs::_helpers::lifecycle::retries::{

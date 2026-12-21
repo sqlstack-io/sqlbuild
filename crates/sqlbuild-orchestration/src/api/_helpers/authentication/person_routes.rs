@@ -171,10 +171,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::problems),
         )
         .route(
-            "/api/control/platform/events",
-            get(crate::api::_helpers::resources::person_reads::platform_events),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/column-lineage",
             get(crate::api::_helpers::resources::person_operations::column_lineage),
         )

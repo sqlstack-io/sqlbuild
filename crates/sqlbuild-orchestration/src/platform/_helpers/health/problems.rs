@@ -6,19 +6,20 @@ use uuid::Uuid;
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_reports};
 use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
-use crate::platform::_helpers::health::servers::recent_servers;
 use crate::platform::_helpers::health::skipped_events::skipped_events;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
 use dagnet_server::api::main::machine::refused_targets::refused_targets;
+use dagnet_server::events::main::recent_servers::recent_servers;
 use dagnet_server::health::main::{calendar_low::calendar_low, overdue_before::overdue_before};
 use std::collections::BTreeSet;
 
 use crate::platform::constants::{OBSERVATION_WINDOW_SECONDS, SKIPPED_TRIGGER_EVENTS};
 use crate::platform::models::{
-    DroppedCalendarTimes, LocationFact, LowCalendar, OverdueTick, PlatformEvent,
-    PlatformEventEnvelope, ProblemScan, ProblemTarget, PublishedTrigger, RecheckedSensor,
-    RunningSchedule, ScopedProblems, SkippedTrigger, TriggerProblems,
+    DroppedCalendarTimes, LocationFact, LowCalendar, OverdueTick, ProblemScan, ProblemTarget,
+    PublishedTrigger, RecheckedSensor, RunningSchedule, ScopedProblems, SkippedTrigger,
+    TriggerProblems,
 };
+use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use crate::runs::models::RunLogRetention;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -50,7 +51,11 @@ pub(crate) async fn scan_problems(
         vec![Parameter::Time(now - TimeDelta::seconds(LOCATION_SILENCE_SECONDS))],
     )
     .await?;
-    let (transaction, servers) = recent_servers(transaction).await?;
+    let (transaction, servers) = recent_servers::<
+        crate::platform::models::LocationState,
+        crate::platform::models::RunFailureEvent,
+    >(transaction)
+    .await?;
     let (transaction, failing) = failing_locations(transaction).await?;
     let (transaction, scoped) = location_problems(transaction, None, retention).await?;
     commit(transaction).await?;

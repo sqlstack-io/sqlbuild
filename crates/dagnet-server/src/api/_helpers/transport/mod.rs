@@ -2,6 +2,7 @@ pub(crate) mod acknowledgements;
 pub(crate) mod audit;
 pub(crate) mod changes;
 pub(crate) mod error_reply;
+pub(crate) mod events;
 pub(crate) mod local_request;
 pub(crate) mod presented_key;
 pub(crate) mod read_health_details;

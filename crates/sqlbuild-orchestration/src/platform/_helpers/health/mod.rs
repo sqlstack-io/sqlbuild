@@ -1,7 +1,6 @@
 //! Health observations, live problems and the platform event history.
 
 pub(crate) mod current_instance;
-pub(crate) mod event_history;
 pub(crate) mod failed_deploy;
 pub(crate) mod failing_locations;
 pub(crate) mod failing_sinks;
@@ -13,6 +12,5 @@ pub(crate) mod problems;
 pub(crate) mod recall_backlogs;
 pub(crate) mod recent_health;
 pub(crate) mod release_refusal;
-pub(crate) mod servers;
 pub(crate) mod skipped_events;
 pub(crate) mod sync_completions;

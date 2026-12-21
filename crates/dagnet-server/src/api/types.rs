@@ -75,6 +75,8 @@ pub trait WorkerTokenRead: Clone + Send + Sync + 'static {
 
 /// The host supplies the running version, scheduler mode and its retention policies.
 pub trait ServerConfiguration: Clone + Send + Sync + 'static {
+    type LocationState: serde::de::DeserializeOwned + serde::Serialize + Send + Sync;
+    type RunFailure: serde::de::DeserializeOwned + serde::Serialize + Send + Sync;
     fn settings(
         self,
         store: &dagnet_store::store::models::ControlStore,

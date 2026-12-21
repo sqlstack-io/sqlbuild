@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::declarations::models::{DeclaredAt, TriggerStatus};
 use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::platform::models::PlatformEventKind;
 use crate::runs::models::{NodeOutcome, RunNarrowing, RunOutcome};
+use dagnet_server::events::models::PlatformEventKind;
 
 /// What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -778,7 +778,7 @@ pub(crate) struct Scanned {
     /// Whether the page was full, so more may follow.
     pub(crate) full: bool,
     /// Rows of a kind the sensor watches that can't be read, passed over in reading order.
-    pub(crate) unreadable: Vec<crate::platform::models::UnreadableRow>,
+    pub(crate) unreadable: Vec<dagnet_server::events::models::UnreadableRow>,
 }
 
 /// The oldest event a sensor has not handled, or how far its cursor may move without one.

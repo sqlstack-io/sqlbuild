@@ -26,6 +26,10 @@ where
 {
     access_routes::<A>(key_prefix)
         .route(
+            "/api/control/platform/events",
+            get(crate::api::_helpers::transport::events::platform_events::<F, W>),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/acknowledgements",
             get(crate::api::_helpers::transport::acknowledgements::acknowledgements::<A>)
                 .post(crate::api::_helpers::transport::acknowledgements::acknowledge::<A>),

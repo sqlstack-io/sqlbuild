@@ -11,8 +11,8 @@ use dagnet_server::scheduler::models::SensorEventsQuery;
 use uuid::Uuid;
 
 use crate::api::models::{
-    CostQuery, PlatformEventsQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
-    RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery,
+    CostQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery, RunNodePath,
+    RunStatementsQuery, ServerFacts, StatementSqlQuery,
 };
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
@@ -25,9 +25,8 @@ use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nod
 use crate::node_states::main::read_person_node_states::read_person_node_states;
 use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
-use crate::platform::main::person_reads::list_person_platform_events::list_person_platform_events;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
-use crate::platform::models::{PersonLocationHealth, PersonPlatformEventPage, PlatformProblems};
+use crate::platform::models::{PersonLocationHealth, PlatformProblems};
 use crate::run_output::main::count_person_output_matches::count_person_output_matches;
 use crate::run_output::main::download_person_output::download_person_output;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
@@ -1039,27 +1038,6 @@ pub(crate) async fn problems(
         failing_forwarding: failing_forwarding(&facts.health),
         ..read_person_problems(&store, principal, (default_role, facts.run_logs)).await?
     }))
-}
-
-#[utoipa::path(get, path = "/api/control/platform/events", operation_id = "listPersonPlatformEvents",
-    params(("before" = Option<i64>, Query, description = "Continue after this storage ID of the previous page"),
-        ("limit" = Option<u32>, Query, description = "Events to scan; defaults to 200, clamped to 1..500")),
-    responses((status = 200, body = PersonPlatformEventPage, description = "One scan of stored platform events newest first, without heartbeats: server-wide ones, and those of targets the person lists"),
-        (status = 401, description = "Session rejected")), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn platform_events(
-    (State(store), Query(options)): (State<ControlStore>, Query<PlatformEventsQuery>),
-    Extension(default_role): Extension<DefaultRole>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<PersonPlatformEventPage>, ApiError> {
-    Ok(Json(
-        list_person_platform_events(
-            &store,
-            principal,
-            (options.before, options.limit.unwrap_or(200)),
-            default_role,
-        )
-        .await?,
-    ))
 }
 
 /// The event types a comma-separated list names; none, meaning every type, when it is empty.

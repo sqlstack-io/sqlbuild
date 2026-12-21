@@ -35,6 +35,8 @@ pub(crate) async fn definitions(
 }
 
 impl dagnet_server::api::types::ServerConfiguration for ServerFacts {
+    type LocationState = crate::platform::models::LocationState;
+    type RunFailure = crate::platform::models::RunFailureEvent;
     fn settings(
         self,
         store: &ControlStore,

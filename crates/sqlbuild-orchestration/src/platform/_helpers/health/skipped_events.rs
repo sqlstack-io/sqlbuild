@@ -4,13 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::platform::_helpers::health::event_history::read_event;
 use crate::platform::constants::SKIPPED_TRIGGER_EVENTS;
-use crate::platform::models::{
-    ActiveLocation, DismissedSkip, LocationFact, PlatformEvent, PlatformEventEnvelope,
-    SkippedEvent, StoredPlatformEvent,
-};
+use crate::platform::models::{ActiveLocation, DismissedSkip, LocationFact, SkippedEvent};
+use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use dagnet_server::acknowledgements::constants::SKIP_DISMISSED;
+use dagnet_server::events::main::read_stored_event::read_stored_event;
+use dagnet_server::events::models::StoredPlatformEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -113,7 +112,7 @@ async fn open_skips(
     .await?;
     let unreadable: BTreeMap<i64, Uuid> = rows
         .into_iter()
-        .filter_map(|row| read_event(row).err())
+        .filter_map(|row| read_stored_event::<PlatformEvent>(row).err())
         .map(|row| (row.event.storage_id, row.event.event_id))
         .collect();
     let (transaction, locations) = query(

@@ -8,7 +8,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::platform::constants::OBSERVATION_WINDOW_SECONDS;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::store_recall::main::append_control_events::append_control_events;
 use crate::store_recall::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;

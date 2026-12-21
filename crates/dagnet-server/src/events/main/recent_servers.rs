@@ -1,19 +1,15 @@
-//! The servers that checked in recently, each from its newest heartbeat.
-
-use std::collections::BTreeSet;
-
+use crate::events::_helpers::event_history::read_event;
+use crate::events::constants::SERVER_LISTED_SECONDS;
+use crate::events::models::{PlatformEvent, ServerCheckIn, StoredPlatformEvent};
 use chrono::TimeDelta;
-use uuid::Uuid;
-
-use crate::platform::_helpers::health::event_history::read_event;
-use crate::platform::constants::SERVER_LISTED_SECONDS;
-use crate::platform::models::{PlatformEvent, ServerCheckIn, StoredPlatformEvent};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-
+use serde::de::DeserializeOwned;
+use std::collections::BTreeSet;
+use uuid::Uuid;
 /// Newest first, from heartbeats the servers wrote; one unseen for `SERVER_LISTED_SECONDS` drops off.
-pub(crate) async fn recent_servers(
+pub async fn recent_servers<S: DeserializeOwned, F: DeserializeOwned>(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, Vec<ServerCheckIn>), ControlError> {
     let since = transaction.now - TimeDelta::seconds(SERVER_LISTED_SECONDS);
@@ -29,7 +25,7 @@ pub(crate) async fn recent_servers(
     let mut servers: Vec<ServerCheckIn> = Vec::new();
     for row in rows {
         let storage_id = row.storage_id;
-        let envelope = read_event(row).map_err(|_| {
+        let envelope = read_event::<PlatformEvent<S, F>>(row).map_err(|_| {
             ControlError::Invalid(format!("server heartbeat {storage_id} can't be read"))
         })?;
         let PlatformEvent::Heartbeat {
