@@ -36,8 +36,11 @@ class BigQueryArrowTestCase:
     description: str
     # The ids of each record batch the query's `to_arrow_iterable` yields.
     batches: list[list[int]]
+    # The rows the query job's result says it holds.
+    total_rows: int
     expected_schema: Any
     expected_rows: list[dict[str, Any]]
+    expected_count: int
 
 
 @dataclass(frozen=True)

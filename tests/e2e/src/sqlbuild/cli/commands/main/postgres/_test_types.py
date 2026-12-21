@@ -442,6 +442,34 @@ class PostgresSinkE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresExportedSinkE2ETestCase:
+    """A sink delivering into a table an exporter made that a BI role reads, and what it leaves."""
+
+    description: str
+    sink_entry: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    # The table's `_sqlload_*` columns after the build: none when SQLLoad keeps it as it is.
+    expected_metadata_columns: tuple[tuple[object, ...], ...]
+    # Whether the exporter made `order_id` a unique key, which a Postgres merge upserts on.
+    unique_key: bool = False
+
+
+@dataclass(frozen=True)
+class PostgresExportedDelivery:
+    """What a build delivering into an exporter-made table leaves."""
+
+    output: str
+    exit_code: int
+    rows: tuple[tuple[object, ...], ...]
+    metadata_columns: tuple[tuple[object, ...], ...]
+    # Whether the BI role can still read the table, and whether it is still the exporter's table.
+    bi_reads: bool
+    same_table: bool
+
+
+@dataclass(frozen=True)
 class PostgresSinkPrivilegeE2ETestCase:
     """A sink built once as the admin, then run through a role with only `grants` on its table."""
 

@@ -10,12 +10,15 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    PostgresExportedDelivery,
+    PostgresExportedSinkE2ETestCase,
     PostgresSinkE2ETestCase,
     PostgresSinkGrantE2ETestCase,
     PostgresSinkPlanJsonE2ETestCase,
     PostgresSinkPrivilegeE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
+    deliver_into_exported_table,
     execute_postgres_sql,
     fetch_postgres_rows,
     sink_role_project,
@@ -49,6 +52,11 @@ _ROLLING: str = (
 )
 _REFUSED: str = (
     "[N011] user: {{role}} lacks {privilege} on table {{schema}}.orders to deliver 'orders.serving'"
+)
+_EXPORTED: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders{entry})),\n);\n\n"
+    "SELECT 1 AS order_id UNION ALL SELECT 7 AS order_id\n"
 )
 _BUILD: tuple[str, ...] = ("build",)
 _FULL_REFRESH: tuple[str, ...] = ("build", "--full-refresh")
@@ -602,3 +610,91 @@ def test_given_a_sink_role_with_some_grants_when_building_then_it_delivers_only_
         execute_postgres_sql(
             sql=f"DROP OWNED BY {role}; DROP ROLE {role};", config=postgres_e2e_config
         )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresExportedSinkE2ETestCase(
+            description="an append adds the model's rows beside the exporter's",
+            sink_entry=", write_strategy append",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (7,), (7,)),
+            expected_metadata_columns=(),
+        ),
+        PostgresExportedSinkE2ETestCase(
+            description="a merge upserts on the exporter's unique index, adding key 1",
+            sink_entry=", write_strategy merge, unique_key [order_id]",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (7,)),
+            expected_metadata_columns=(),
+            unique_key=True,
+        ),
+        PostgresExportedSinkE2ETestCase(
+            description="a keyed delete_insert replaces key 7's rows and adds key 1",
+            sink_entry=", write_strategy delete_insert, replace_key [order_id]",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (7,)),
+            expected_metadata_columns=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_exporter_made_table_when_a_sink_delivers_into_it_then_sqlload_keeps_it_as_it_is(
+    tmp_path: Path,
+    postgres_e2e_config: dict[str, object],
+    sink_schema: str,
+    test_case: PostgresExportedSinkE2ETestCase,
+) -> None:
+    delivery: PostgresExportedDelivery = deliver_into_exported_table(
+        tmp_path=tmp_path,
+        config=postgres_e2e_config,
+        schema=sink_schema,
+        model_sql=_EXPORTED.format(entry=test_case.sink_entry),
+        unique_key=test_case.unique_key,
+    )
+
+    assert delivery.exit_code == test_case.expected_exit_code, delivery.output
+    assert test_case.expected_fragment in delivery.output, delivery.output
+    assert delivery.rows == test_case.expected_rows, delivery.output
+    assert delivery.metadata_columns == test_case.expected_metadata_columns, delivery.output
+    assert delivery.bi_reads, "the BI role keeps its grant"
+    assert delivery.same_table, "the exporter's table is never recreated"
+
+
+def test_given_an_exporter_made_table_when_a_replace_sink_delivers_then_postgres_keeps_its_grants(
+    tmp_path: Path, postgres_e2e_config: dict[str, object], sink_schema: str
+) -> None:
+    delivery: PostgresExportedDelivery = deliver_into_exported_table(
+        tmp_path=tmp_path,
+        config=postgres_e2e_config,
+        schema=sink_schema,
+        model_sql=_EXPORTED.format(entry=", write_strategy replace"),
+        unique_key=False,
+    )
+
+    assert delivery.exit_code == 0, delivery.output
+    assert delivery.rows == ((1,), (7,)), delivery.output
+    assert delivery.bi_reads, "Postgres replaces the rows in place, so the BI role keeps its grant"
+    assert delivery.same_table, delivery.output
+
+
+def test_given_an_exporter_made_table_when_a_full_refresh_delivers_then_postgres_refills_it_in_place(
+    tmp_path: Path, postgres_e2e_config: dict[str, object], sink_schema: str
+) -> None:
+    delivery: PostgresExportedDelivery = deliver_into_exported_table(
+        tmp_path=tmp_path,
+        config=postgres_e2e_config,
+        schema=sink_schema,
+        model_sql=_EXPORTED.format(entry=", write_strategy append"),
+        unique_key=False,
+        command=_FULL_REFRESH,
+    )
+
+    assert delivery.exit_code == 0, delivery.output
+    assert delivery.rows == ((1,), (7,)), delivery.output
+    assert delivery.bi_reads, "Postgres refills the table in place, so the BI role keeps its grant"
+    assert delivery.same_table, delivery.output

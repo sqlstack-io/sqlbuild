@@ -14,6 +14,9 @@ import pytest
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import ChangedWarehouse
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import prepare_changed_project
+from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    PostgresExportedDelivery,
+)
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
     prepare_source_loader_strategies,
@@ -1372,3 +1375,67 @@ def sink_role_project(
         sink_keys=keys,
         model_sql=second,
     )
+
+
+def deliver_into_exported_table(
+    *,
+    tmp_path: Path,
+    config: dict[str, object],
+    schema: str,
+    model_sql: str,
+    unique_key: bool,
+    command: tuple[str, ...] = ("build",),
+) -> PostgresExportedDelivery:
+    """A build whose sink delivers `model_sql` into `schema.orders`, a table an exporter made
+    with an extra `note` column and row 7, which the BI role it grants SELECT reads, and with a
+    unique index on `order_id` when `unique_key`, run with `command`."""
+
+    bi: str = f"bi_{uuid.uuid4().hex[:8]}"
+    oid: str = f"SELECT '{schema}.orders'::regclass::oid"
+    execute_postgres_sql(
+        sql=(
+            f"CREATE SCHEMA {schema}; "
+            f"CREATE TABLE {schema}.orders (order_id INTEGER{' NOT NULL' if unique_key else ''}, "
+            "note TEXT DEFAULT 'exported'); "
+            + (f"CREATE UNIQUE INDEX ON {schema}.orders (order_id); " if unique_key else "")
+            + f"INSERT INTO {schema}.orders (order_id) VALUES (7); "
+            f"CREATE ROLE {bi} NOLOGIN; GRANT USAGE ON SCHEMA {schema} TO {bi}; "
+            f"GRANT SELECT ON {schema}.orders TO {bi}"
+        ),
+        config=config,
+    )
+    try:
+        exported: tuple[tuple[object, ...], ...] = fetch_postgres_rows(sql=oid, config=config)
+        project_dir: Path = sink_delivery_project(
+            tmp_path=tmp_path,
+            destination={"kind": "postgres", **config},
+            sink_keys=f'loader_schema = "{schema}"\n',
+            model_sql=model_sql,
+        )
+        run: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", *command), project_dir=project_dir
+        )
+        delivery: PostgresExportedDelivery = PostgresExportedDelivery(
+            output=" ".join((run.stdout + run.stderr).split()),
+            exit_code=run.returncode,
+            rows=fetch_postgres_rows(
+                sql=f"SELECT order_id FROM {schema}.orders ORDER BY order_id", config=config
+            ),
+            metadata_columns=fetch_postgres_rows(
+                sql=(
+                    "SELECT column_name FROM information_schema.columns "
+                    f"WHERE table_schema = '{schema}' AND table_name = 'orders' "
+                    "AND starts_with(column_name, '_sqlload_') ORDER BY column_name"
+                ),
+                config=config,
+            ),
+            bi_reads=fetch_postgres_rows(
+                sql=f"SELECT has_table_privilege('{bi}', '{schema}.orders', 'SELECT')",
+                config=config,
+            )
+            == ((True,),),
+            same_table=fetch_postgres_rows(sql=oid, config=config) == exported,
+        )
+    finally:
+        execute_postgres_sql(sql=f"DROP OWNED BY {bi}; DROP ROLE {bi}", config=config)
+    return delivery

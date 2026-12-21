@@ -97,19 +97,20 @@ impl PythonSession {
         self.call(method, keywords, read)
     }
 
-    /// `method` called with `text` as the keyword `key` and the local folder `into` it writes files to.
-    fn folder_call(
+    /// `method` called with `text` as the keyword `key` and the local folder `into` it writes files to, its answer read by `read`.
+    fn folder_call<T>(
         &self,
         method: &str,
         (key, text): (&str, &str),
         into: &Path,
-    ) -> Result<(), SessionError> {
+        read: impl for<'py> FnOnce(&Bound<'py, PyAny>) -> PyResult<T>,
+    ) -> Result<T, SessionError> {
         let folder = into.to_string_lossy().into_owned();
         let keywords = |arguments: &Bound<'_, PyDict>| {
             arguments.set_item(key, text)?;
             arguments.set_item(FOLDER, folder)
         };
-        self.call(method, keywords, |_| Ok(()))
+        self.call(method, keywords, read)
     }
 }
 
@@ -202,11 +203,11 @@ impl CallerSession for PythonSession {
     }
 
     fn stage_files(&self, stage_path: &str, into: &Path) -> Result<(), SessionError> {
-        self.folder_call(STAGE_FILES, (STAGE, stage_path), into)
+        self.folder_call(STAGE_FILES, (STAGE, stage_path), into, |_| Ok(()))
     }
 
-    fn query_arrow(&self, query: &str, into: &Path) -> Result<(), SessionError> {
-        self.folder_call(QUERY_ARROW, (QUERY, query), into)
+    fn query_arrow(&self, query: &str, into: &Path) -> Result<Option<u64>, SessionError> {
+        self.folder_call(QUERY_ARROW, (QUERY, query), into, |answer| answer.extract())
     }
 }
 
