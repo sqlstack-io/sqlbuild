@@ -3,14 +3,12 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::access::main::authorize_listing::authorize_listing;
 use crate::acknowledgements::constants::SKIP_DISMISSED;
 use crate::acknowledgements::models::SkippedEventDismissalRequest;
-use crate::changes::models::Change;
-use crate::platform::main::health::recorded_skip::recorded_skip;
+use crate::api::models::DefaultRole;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::access::main::authorize_listing::authorize_listing;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -18,13 +16,16 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Whether the dismissal changed anything: a skip of this target, or a server-wide one, is dismissed once; a retry or a second dismissal applies nothing.
-pub async fn dismiss_person_skipped_event(
+pub async fn dismiss_person_skipped_event<A: crate::acknowledgements::types::AcknowledgementHost>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     (location_id, target, request): (Uuid, &str, &SkippedEventDismissalRequest),
     default_role: DefaultRole,
-) -> Result<bool, ControlError> {
-    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
+) -> Result<bool, ControlError>
+where
+    DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
+    let (transaction, context) = authorize_listing::<A>(
         begin(store, TransactionMode::Write).await?,
         (context, credentials),
         (location_id, target),
@@ -35,7 +36,7 @@ pub async fn dismiss_person_skipped_event(
         serde_json::to_value(request).map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (transaction, retried) = query(
         transaction,
-        "SELECT scope_json FROM sqb_security_audit WHERE event_id=$1",
+        "SELECT scope_json FROM {prefix}security_audit WHERE event_id=$1",
         vec![Parameter::Id(request.event_id)],
     )
     .await?;
@@ -48,7 +49,7 @@ pub async fn dismiss_person_skipped_event(
         commit(transaction).await?;
         return Ok(false);
     }
-    let (transaction, skip, dismissed) = recorded_skip(transaction, request.storage_id).await?;
+    let (transaction, skip, dismissed) = A::recorded_skip(transaction, request.storage_id).await?;
     let Some(skip) = skip else {
         return Err(ControlError::Invalid(format!(
             "no skipped stored event with storage ID {}",
@@ -82,7 +83,7 @@ pub async fn dismiss_person_skipped_event(
     .await?;
     transaction
         .changes
-        .insert(Change::Attention(location_id, target.into()));
+        .insert(A::attention_changed(location_id, target));
     commit(transaction).await?;
     Ok(true)
 }

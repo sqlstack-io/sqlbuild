@@ -12,7 +12,9 @@ use dagnet_api::api::main::access_routes::access_routes;
 use dagnet_store::store::models::ControlStore;
 
 pub fn person_routes<
-    A: AuditAccess + crate::scheduler::types::TriggerOperator,
+    A: AuditAccess
+        + crate::acknowledgements::types::AcknowledgementHost
+        + crate::scheduler::types::TriggerOperator,
     F: crate::api::types::ServerConfiguration,
     W: crate::api::types::ChangeWatch,
 >(
@@ -23,6 +25,22 @@ where
     crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
 {
     access_routes::<A>(key_prefix)
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/acknowledgements",
+            get(crate::api::_helpers::transport::acknowledgements::acknowledgements::<A>)
+                .post(crate::api::_helpers::transport::acknowledgements::acknowledge::<A>),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/attention-acknowledgements",
+            get(crate::api::_helpers::transport::acknowledgements::attention_acknowledgements::<A>)
+                .post(
+                    crate::api::_helpers::transport::acknowledgements::acknowledge_attention::<A>,
+                ),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/skipped-event-dismissals",
+            post(crate::api::_helpers::transport::acknowledgements::dismiss_skipped_event::<A>),
+        )
         .route(
             "/api/control/triggers",
             post(crate::api::_helpers::transport::trigger_writes::change_trigger::<A>),

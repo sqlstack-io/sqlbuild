@@ -592,7 +592,7 @@ pub(crate) struct AttentionAcknowledgementTestCase {
 
 pub(crate) struct AttentionSnoozeTestCase {
     pub(crate) description: &'static str,
-    pub(crate) snooze: crate::acknowledgements::models::AttentionSnooze,
+    pub(crate) snooze: dagnet_server::acknowledgements::models::AttentionSnooze,
     pub(crate) expected_snooze_seconds: serde_json::Value,
     pub(crate) expected_until_seconds: Option<i64>,
     pub(crate) expected_same_shape_applies_after_a_wait: bool,

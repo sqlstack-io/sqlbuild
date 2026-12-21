@@ -9,7 +9,7 @@ use crate::acknowledgements::constants::{
     ATTENTION_LISTING_SNOOZES, DEFAULT_ATTENTION_SNOOZE_SECONDS, MAX_ATTENTION_SNOOZE_DAYS,
     NO_TIME_LIMIT,
 };
-use dagnet_server::api::models::DefaultRole;
+use crate::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 
 /// Marks a run as handled for everyone who can see it, or withdraws the mark; retried with the same event ID it applies once.
@@ -137,8 +137,8 @@ impl Default for AttentionSnooze {
 
 /// The audit actions of one kind of acknowledgement, and the scope field naming its subject.
 #[derive(Debug)]
-pub(crate) struct AcknowledgementEvents {
-    pub(crate) acknowledged: &'static str,
+pub struct AcknowledgementEvents {
+    pub acknowledged: &'static str,
     pub(crate) withdrawn: &'static str,
     pub(crate) subject: &'static str,
 }
@@ -175,7 +175,31 @@ pub(crate) enum PriorAttention {
 #[derive(Debug)]
 pub(crate) struct StandingAttention {
     pub(crate) event_id: Option<Uuid>,
-    pub(crate) acknowledged: bool,
+    pub acknowledged: bool,
     pub(crate) shape: Value,
     pub(crate) at: Option<DateTime<Utc>>,
+}
+
+/// The event identity and scope needed to authorize and audit its dismissal.
+#[derive(Debug)]
+pub struct RecordedSkip {
+    pub location_id: Option<Uuid>,
+    pub target: Option<String>,
+    pub event_id: Uuid,
+    pub event_type: String,
+}
+
+impl AcknowledgementEvents {
+    /// A target's acknowledgement events since `$1` with the actor's name, by subquery so the index serves it.
+    #[must_use]
+    pub fn listing_sql(&self) -> String {
+        format!(
+            "SELECT a.event_id, a.action, \
+         COALESCE((SELECT p.name FROM {{prefix}}principals p WHERE 'principal:' || CAST(p.principal_id AS TEXT)=a.actor), a.actor) AS actor, \
+         a.occurred_at, a.scope_json FROM {{prefix}}security_audit a \
+         WHERE a.action IN ('{}', '{}') AND a.occurred_at >= $1 \
+         AND a.scope_json ->> 'location_id'=$2 AND a.scope_json ->> 'target'=$3 ORDER BY a.storage_id",
+            self.acknowledged, self.withdrawn
+        )
+    }
 }

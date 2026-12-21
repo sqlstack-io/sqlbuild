@@ -3,17 +3,16 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::access::main::authorize_listing::authorize_listing;
 use crate::acknowledgements::_helpers::attention_state::{prior_attention, unchanged};
 use crate::acknowledgements::constants::{
     ACKNOWLEDGED, MAX_KEY_CHARS, MAX_REASON_CHARS, MAX_SHAPE_BYTES, WITHDRAWN,
 };
 use crate::acknowledgements::models::PriorAttention;
 use crate::acknowledgements::models::{AttentionAcknowledgementRequest, AttentionSnooze};
-use crate::changes::models::Change;
+use crate::api::models::DefaultRole;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::access::main::authorize_listing::authorize_listing;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -57,13 +56,16 @@ fn validate(request: &AttentionAcknowledgementRequest) -> Result<(), ControlErro
 }
 
 /// Whether the acknowledgement changed; the same shape again applies only once the last one lapsed.
-pub async fn acknowledge_person_attention(
+pub async fn acknowledge_person_attention<A: crate::acknowledgements::types::AcknowledgementHost>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     (location_id, target, request): (Uuid, &str, &AttentionAcknowledgementRequest),
     (default_role, snooze): (DefaultRole, AttentionSnooze),
-) -> Result<bool, ControlError> {
-    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
+) -> Result<bool, ControlError>
+where
+    DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
+    let (transaction, context) = authorize_listing::<A>(
         begin(store, TransactionMode::Write).await?,
         (context, credentials),
         (location_id, target),
@@ -101,7 +103,7 @@ pub async fn acknowledge_person_attention(
     .await?;
     transaction
         .changes
-        .insert(Change::Attention(location_id, target.into()));
+        .insert(A::attention_changed(location_id, target));
     commit(transaction).await?;
     Ok(true)
 }

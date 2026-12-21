@@ -1,5 +1,5 @@
 //! Page only active schedules. The host decodes the complete stored definition, including its validation rules.
-use crate::platform::models::WatchdogTrigger;
+use crate::health::models::WatchdogTrigger;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

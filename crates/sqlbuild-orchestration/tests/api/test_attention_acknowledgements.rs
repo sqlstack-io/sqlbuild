@@ -3,10 +3,9 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::acknowledgements::_helpers::latest_events::listing_sql;
-use crate::acknowledgements::constants::ATTENTION_EVENTS;
-use crate::acknowledgements::models::AttentionSnooze;
 use crate::api::models::ServerFacts;
+use dagnet_server::acknowledgements::constants::ATTENTION_EVENTS;
+use dagnet_server::acknowledgements::models::AttentionSnooze;
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 
 use crate::api::tests::denials_helpers::person_send;
@@ -645,7 +644,7 @@ fn given_a_large_audit_log_when_listing_condition_acknowledgements_then_the_atte
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
             let (transaction, plan) = query(
                 transaction,
-                &format!("{}{}", test_case.explain, listing_sql(&ATTENTION_EVENTS)),
+                &format!("{}{}", test_case.explain, ATTENTION_EVENTS.listing_sql()),
                 vec![
                     Parameter::Time(chrono::DateTime::UNIX_EPOCH),
                     Parameter::Text(location.to_string()),

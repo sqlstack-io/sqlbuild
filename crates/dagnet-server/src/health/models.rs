@@ -548,3 +548,17 @@ impl<R: crate::health::types::RequestRecorder> Drop for TimedRequest<R> {
         }
     }
 }
+#[derive(Debug, Deserialize)]
+pub struct InstallationHealth {
+    pub installation_id: Uuid,
+    /// Distinguishes one leaderless outage from the next.
+    pub lease_expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub leader: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WatchdogTrigger<D> {
+    pub trigger_id: Uuid,
+    pub definition_json: D,
+    pub next_due_at: Option<chrono::DateTime<chrono::Utc>>,
+}

@@ -2,8 +2,6 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::acknowledgements::main::dismiss_person_skipped_event::dismiss_person_skipped_event;
-use crate::acknowledgements::models::SkippedEventDismissalRequest;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -19,6 +17,8 @@ use crate::store_recall::main::append_control_event::append_control_event;
 use crate::store_recall::models::ControlEvent;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::acknowledgements::main::dismiss_person_skipped_event::dismiss_person_skipped_event;
+use dagnet_server::acknowledgements::models::SkippedEventDismissalRequest;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -111,7 +111,7 @@ fn given_a_skipped_unreadable_event_when_a_person_dismisses_it_then_it_leaves_pr
             };
             let context = &context;
             let dismiss = |target: &'static str, request: SkippedEventDismissalRequest| async move {
-                dismiss_person_skipped_event(
+                dismiss_person_skipped_event::<crate::authorization::models::Action>(
                     store,
                     (context, admin),
                     (location, target, &request),

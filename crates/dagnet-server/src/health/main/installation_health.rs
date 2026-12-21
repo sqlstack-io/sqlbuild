@@ -1,5 +1,5 @@
 //! Read the current scheduler lease while holding the transaction used to report its loss.
-use crate::platform::models::InstallationHealth;
+use crate::health::models::InstallationHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

@@ -1604,6 +1604,7 @@ dependencies = [
  "dagnet-auth",
  "dagnet-control",
  "dagnet-core",
+ "dagnet-cursor",
  "dagnet-store",
  "futures-util",
  "openidconnect",

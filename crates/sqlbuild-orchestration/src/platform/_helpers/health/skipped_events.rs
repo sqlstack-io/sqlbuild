@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::acknowledgements::constants::SKIP_DISMISSED;
 use crate::platform::_helpers::health::event_history::read_event;
 use crate::platform::constants::SKIPPED_TRIGGER_EVENTS;
 use crate::platform::models::{
     ActiveLocation, DismissedSkip, LocationFact, PlatformEvent, PlatformEventEnvelope,
     SkippedEvent, StoredPlatformEvent,
 };
+use dagnet_server::acknowledgements::constants::SKIP_DISMISSED;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -34,7 +34,7 @@ pub(crate) async fn skipped_events(
 }
 
 /// Every recorded skip the scan reads, newest first, whether or not it is still open.
-pub(crate) async fn recorded_skips(
+async fn recorded_skips(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, Vec<SkippedEvent>), ControlError> {
     let (transaction, skips): (ControlTransaction, Vec<PlatformEventEnvelope>) = query_records(
@@ -75,7 +75,7 @@ pub(crate) async fn recorded_skips(
 }
 
 /// The stored events whose skip someone dismissed.
-pub(crate) async fn dismissed_skips(
+async fn dismissed_skips(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, BTreeSet<i64>), ControlError> {
     let (transaction, rows) = query(
@@ -138,4 +138,44 @@ async fn open_skips(
         })
         .collect();
     Ok((transaction, open))
+}
+
+impl dagnet_server::acknowledgements::types::AcknowledgementHost
+    for crate::authorization::models::Action
+{
+    fn run_changed(run_id: Uuid) -> dagnet_store::store::models::ChangeKey {
+        crate::changes::models::Change::Run(run_id).into()
+    }
+    fn attention_changed(
+        location_id: Uuid,
+        target: &str,
+    ) -> dagnet_store::store::models::ChangeKey {
+        crate::changes::models::Change::Attention(location_id, target.into()).into()
+    }
+    async fn recorded_skip(
+        transaction: ControlTransaction,
+        storage_id: i64,
+    ) -> Result<
+        (
+            ControlTransaction,
+            Option<dagnet_server::acknowledgements::models::RecordedSkip>,
+            bool,
+        ),
+        ControlError,
+    > {
+        let (transaction, recorded) = recorded_skips(transaction).await?;
+        let (transaction, dismissed) = dismissed_skips(transaction).await?;
+        let skip = recorded
+            .into_iter()
+            .find(|event| event.storage_id == storage_id)
+            .map(
+                |event| dagnet_server::acknowledgements::models::RecordedSkip {
+                    location_id: event.location_id,
+                    target: event.target,
+                    event_id: event.event_id,
+                    event_type: event.event_type,
+                },
+            );
+        Ok((transaction, skip, dismissed.contains(&storage_id)))
+    }
 }

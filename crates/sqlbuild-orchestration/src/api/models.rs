@@ -23,11 +23,6 @@ use crate::api::_helpers::resources::{
         person_operations::cancel_member,
         person_operations::confirm_stopped,
         person_operations::recent_runs,
-        person_operations::acknowledge,
-        person_operations::acknowledgements,
-        person_operations::acknowledge_attention,
-        person_operations::dismiss_skipped_event,
-        person_operations::attention_acknowledgements,
         person_reads::run_nodes,
         person_reads::run_node_changes,
         person_reads::run_family,
@@ -394,7 +389,7 @@ pub struct ServerFacts {
     /// Each launcher's `pool_caps`; empty where this server runs no launcher.
     pub pool_caps: crate::declarations::models::ServerPoolCaps,
     /// How long an acknowledged attention condition stays hidden while unchanged.
-    pub attention_snooze: crate::acknowledgements::models::AttentionSnooze,
+    pub attention_snooze: dagnet_server::acknowledgements::models::AttentionSnooze,
     /// How long a lost run blocks the nodes it may still write when its statements can't be confirmed stopped.
     pub stale_claim_timeout: crate::lost_runs::models::StaleClaimTimeout,
     /// The address people reach the server at, which sensor events link runs under; `None` without a sign-in origin.

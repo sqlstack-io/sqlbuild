@@ -5,35 +5,26 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::acknowledgements::models::{
-    AcknowledgementEvents, AcknowledgementListing, LatestAcknowledgement,
-};
+use crate::access::main::authorize_listing::authorize_listing;
+use crate::acknowledgements::models::{AcknowledgementListing, LatestAcknowledgement};
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// A target's acknowledgement events since `$1` with the actor's name, by subquery so the index serves it.
-pub(crate) fn listing_sql(events: &AcknowledgementEvents) -> String {
-    format!(
-        "SELECT a.event_id, a.action, \
-         COALESCE((SELECT p.name FROM sqb_principals p WHERE 'principal:' || CAST(p.principal_id AS TEXT)=a.actor), a.actor) AS actor, \
-         a.occurred_at, a.scope_json FROM sqb_security_audit a \
-         WHERE a.action IN ('{}', '{}') AND a.occurred_at >= $1 \
-         AND a.scope_json ->> 'location_id'=$2 AND a.scope_json ->> 'target'=$3 ORDER BY a.storage_id",
-        events.acknowledged, events.withdrawn
-    )
-}
-
 /// Subjects whose latest event in the window acknowledges them, for a person who can list the runs.
-pub(crate) async fn latest_acknowledgements(
+pub(crate) async fn latest_acknowledgements<
+    A: crate::acknowledgements::types::AcknowledgementHost,
+>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     listing: AcknowledgementListing<'_>,
-) -> Result<Vec<LatestAcknowledgement>, ControlError> {
+) -> Result<Vec<LatestAcknowledgement>, ControlError>
+where
+    crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
     let AcknowledgementListing {
         location_id,
         target,
@@ -41,7 +32,7 @@ pub(crate) async fn latest_acknowledgements(
         events,
         window,
     } = listing;
-    let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
+    let (transaction, _) = authorize_listing::<A>(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
@@ -51,7 +42,7 @@ pub(crate) async fn latest_acknowledgements(
     let since = window.map_or(DateTime::UNIX_EPOCH, |window| transaction.now - window);
     let (transaction, rows) = query(
         transaction,
-        &listing_sql(events),
+        &events.listing_sql(),
         vec![
             Parameter::Time(since),
             Parameter::Text(location_id.to_string()),

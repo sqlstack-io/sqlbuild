@@ -7,18 +7,21 @@ use crate::acknowledgements::_helpers::latest_events::latest_acknowledgements;
 use crate::acknowledgements::constants::{RUN_EVENTS, RUN_LISTING_DAYS};
 use crate::acknowledgements::models::AcknowledgementListing;
 use crate::acknowledgements::models::RunAcknowledgement;
+use crate::api::models::DefaultRole;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 /// Runs marked handled in the last week; the overview lists only a day of problems.
-pub async fn list_person_acknowledgements(
+pub async fn list_person_acknowledgements<A: crate::acknowledgements::types::AcknowledgementHost>(
     store: &ControlStore,
     person: (&AuditContext, Uuid),
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
-) -> Result<Vec<RunAcknowledgement>, ControlError> {
+) -> Result<Vec<RunAcknowledgement>, ControlError>
+where
+    DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
     let listing = AcknowledgementListing {
         location_id,
         target,
@@ -26,7 +29,7 @@ pub async fn list_person_acknowledgements(
         events: &RUN_EVENTS,
         window: Some(Duration::days(RUN_LISTING_DAYS)),
     };
-    latest_acknowledgements(store, person, listing)
+    latest_acknowledgements::<A>(store, person, listing)
         .await?
         .into_iter()
         .map(|ack| {

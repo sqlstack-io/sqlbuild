@@ -7,18 +7,23 @@ use crate::acknowledgements::constants::ATTENTION_EVENTS;
 use crate::acknowledgements::models::{
     AcknowledgementListing, AttentionAcknowledgement, AttentionAcknowledgements, AttentionSnooze,
 };
+use crate::api::models::DefaultRole;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 /// Conditions acknowledged within two snoozes, lapsed ones included with their `until`.
-pub async fn list_person_attention_acknowledgements(
+pub async fn list_person_attention_acknowledgements<
+    A: crate::acknowledgements::types::AcknowledgementHost,
+>(
     store: &ControlStore,
     person: (&AuditContext, Uuid),
     (location_id, target): (Uuid, &str),
     (default_role, snooze): (DefaultRole, AttentionSnooze),
-) -> Result<AttentionAcknowledgements, ControlError> {
+) -> Result<AttentionAcknowledgements, ControlError>
+where
+    DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
     let listing = AcknowledgementListing {
         location_id,
         target,
@@ -27,7 +32,7 @@ pub async fn list_person_attention_acknowledgements(
         window: snooze.listing_window(),
     };
     let acknowledgements: Vec<AttentionAcknowledgement> =
-        latest_acknowledgements(store, person, listing)
+        latest_acknowledgements::<A>(store, person, listing)
             .await?
             .into_iter()
             .map(|ack| AttentionAcknowledgement {

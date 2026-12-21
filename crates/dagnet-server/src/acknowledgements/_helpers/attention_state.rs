@@ -21,7 +21,7 @@ pub(crate) async fn prior_attention(
 ) -> Result<(ControlTransaction, PriorAttention), ControlError> {
     let (transaction, retried) = query(
         transaction,
-        "SELECT scope_json FROM sqb_security_audit WHERE event_id=$1",
+        "SELECT scope_json FROM {prefix}security_audit WHERE event_id=$1",
         vec![Parameter::Id(request.event_id)],
     )
     .await?;
@@ -36,7 +36,7 @@ pub(crate) async fn prior_attention(
     let (transaction, latest) = query(
         transaction,
         &format!(
-            "SELECT event_id, action, occurred_at, scope_json FROM sqb_security_audit \
+            "SELECT event_id, action, occurred_at, scope_json FROM {{prefix}}security_audit \
              WHERE action IN ('{ACKNOWLEDGED}','{WITHDRAWN}') AND scope_json ->> 'location_id'=$1 \
              AND scope_json ->> 'target'=$2 AND scope_json ->> 'key'=$3 ORDER BY storage_id DESC LIMIT 1"
         ),

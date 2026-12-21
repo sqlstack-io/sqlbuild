@@ -8,7 +8,7 @@ use reqwest::{StatusCode, header};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
+use dagnet_server::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 
 use crate::api::tests::denials_helpers::audited_scope;
@@ -603,12 +603,9 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 test_case.description
             );
 
-            let (acks, modes) = begun(list_person_acknowledgements(
-                store,
-                administrator,
-                scope,
-                DefaultRole::None,
-            ))
+            let (acks, modes) = begun(list_person_acknowledgements::<
+                crate::authorization::models::Action,
+            >(store, administrator, scope, DefaultRole::None))
             .await;
             assert!(
                 acks.expect("acknowledgements").is_empty(),

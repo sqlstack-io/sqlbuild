@@ -55,6 +55,7 @@ pub(crate) fn application_router(
         .layer(Extension(Arc::new(images)))
         .layer(Extension(planner))
         .layer(Extension(facts.statistics))
+        .layer(Extension(facts.attention_snooze))
         .layer(Extension(facts))
         .with_state(store.clone());
     (application, liveness)

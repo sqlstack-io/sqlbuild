@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod access;
+pub mod acknowledgements;
 pub mod api;
 pub mod health;
 pub mod platform;

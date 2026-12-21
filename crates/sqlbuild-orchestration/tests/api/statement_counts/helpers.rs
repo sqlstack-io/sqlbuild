@@ -8,14 +8,6 @@ use std::pin::Pin;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::acknowledgements::constants::{ATTENTION_EVENTS, RUN_EVENTS};
-use crate::acknowledgements::main::acknowledge_person_attention::acknowledge_person_attention;
-use crate::acknowledgements::main::acknowledge_person_run::acknowledge_person_run;
-use crate::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
-use crate::acknowledgements::main::list_person_attention_acknowledgements::list_person_attention_acknowledgements;
-use crate::acknowledgements::models::{
-    AcknowledgementRequest, AttentionAcknowledgementRequest, AttentionSnooze,
-};
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
@@ -38,6 +30,14 @@ use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resou
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_server::acknowledgements::constants::{ATTENTION_EVENTS, RUN_EVENTS};
+use dagnet_server::acknowledgements::main::acknowledge_person_attention::acknowledge_person_attention;
+use dagnet_server::acknowledgements::main::acknowledge_person_run::acknowledge_person_run;
+use dagnet_server::acknowledgements::main::list_person_acknowledgements::list_person_acknowledgements;
+use dagnet_server::acknowledgements::main::list_person_attention_acknowledgements::list_person_attention_acknowledgements;
+use dagnet_server::acknowledgements::models::{
+    AcknowledgementRequest, AttentionAcknowledgementRequest, AttentionSnooze,
+};
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use dagnet_store::store::main::begin::begin;
@@ -189,23 +189,27 @@ fn count_reads<'a>(
     let (location, target) = scope;
     Box::pin(async move {
         let mut counts = BTreeMap::new();
-        let (_, statements) = counted(acknowledge_person_run(
-            store,
-            person,
-            (
-                location,
-                target,
-                &AcknowledgementRequest {
-                    event_id: Uuid::now_v7(),
-                    run_id: acknowledged_run,
-                    acknowledged: false,
-                },
+        let (_, statements) = counted(
+            acknowledge_person_run::<crate::authorization::models::Action>(
+                store,
+                person,
+                (
+                    location,
+                    target,
+                    &AcknowledgementRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: acknowledged_run,
+                        acknowledged: false,
+                    },
+                ),
+                DefaultRole::None,
             ),
-            DefaultRole::None,
-        ))
+        )
         .await;
         counts.insert("run acknowledgement write", statements);
-        let (_, statements) = counted(acknowledge_person_attention(
+        let (_, statements) = counted(acknowledge_person_attention::<
+            crate::authorization::models::Action,
+        >(
             store,
             person,
             (location, target, &condition(RUNS)),
@@ -213,20 +217,16 @@ fn count_reads<'a>(
         ))
         .await;
         counts.insert("condition acknowledgement write", statements);
-        let (listed, statements) = counted(list_person_acknowledgements(
-            store,
-            person,
-            scope,
-            DefaultRole::None,
-        ))
+        let (listed, statements) = counted(list_person_acknowledgements::<
+            crate::authorization::models::Action,
+        >(store, person, scope, DefaultRole::None))
         .await;
         assert_eq!(listed.expect("run acknowledgements").len(), RUNS - 1);
         counts.insert("run acknowledgement list", statements);
-        let (listed, statements) = counted(list_person_attention_acknowledgements(
-            store,
-            person,
-            scope,
-            (DefaultRole::None, snooze),
+        let (listed, statements) = counted(list_person_attention_acknowledgements::<
+            crate::authorization::models::Action,
+        >(
+            store, person, scope, (DefaultRole::None, snooze)
         ))
         .await;
         assert_eq!(
