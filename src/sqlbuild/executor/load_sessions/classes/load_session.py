@@ -170,11 +170,7 @@ class LoadSession:
             )
 
     def query_arrow(self, *, query: str, folder: str) -> int | None:
-        """Write `query`'s result in batches to one Arrow IPC file in the local folder `folder`.
-
-        Returns the rows the client says the result holds, which SQLLoad checks the file
-        against, or None when the client can't say.
-        """
+        """Write `query`'s result to an Arrow file in `folder`; the client's row count, if any."""
         if self._adapter.adapter_name == BIGQUERY_ADAPTER:
             read: Any = _bigquery_arrow
         elif self._adapter.adapter_name == DATABRICKS_ADAPTER:
@@ -257,10 +253,7 @@ def _bigquery_arrow(*, connection: Any, query: str, file: Path) -> int | None:
 
 
 def _databricks_arrow(*, connection: Any, query: str, file: Path) -> None:
-    """`query`'s rows, fetched as Arrow over the connector's cloud fetch, written to `file`.
-
-    The connector reports no row count for a query's result.
-    """
+    """`query`'s rows, fetched as Arrow over cloud fetch, written to `file`; it has no count."""
     import pyarrow
 
     cursor: Any = connection.execute(query)

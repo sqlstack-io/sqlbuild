@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 import pytest
 
@@ -447,17 +448,14 @@ class PostgresExportedSinkE2ETestCase:
 
     description: str
     sink_entry: str
-    expected_exit_code: int
-    expected_fragment: str
     expected_rows: tuple[tuple[object, ...], ...]
-    # The table's `_sqlload_*` columns after the build: none when SQLLoad keeps it as it is.
-    expected_metadata_columns: tuple[tuple[object, ...], ...]
-    # Whether the exporter made `order_id` a unique key, which a Postgres merge upserts on.
-    unique_key: bool = False
+    # The exporter's `order_id` column; a merge upserts on a unique index over it.
+    order_id_column: str = "order_id INTEGER"
+    # The build's arguments after `sqb`.
+    command: tuple[str, ...] = ("build",)
 
 
-@dataclass(frozen=True)
-class PostgresExportedDelivery:
+class PostgresExportedDelivery(NamedTuple):
     """What a build delivering into an exporter-made table leaves."""
 
     output: str

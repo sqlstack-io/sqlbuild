@@ -1383,22 +1383,17 @@ def deliver_into_exported_table(
     config: dict[str, object],
     schema: str,
     model_sql: str,
-    unique_key: bool,
-    command: tuple[str, ...] = ("build",),
+    exporter: tuple[str, tuple[str, ...]],
 ) -> PostgresExportedDelivery:
-    """A build whose sink delivers `model_sql` into `schema.orders`, a table an exporter made
-    with an extra `note` column and row 7, which the BI role it grants SELECT reads, and with a
-    unique index on `order_id` when `unique_key`, run with `command`."""
+    """`sqb` run with `exporter`'s command into an exporter's `orders` that a BI role reads."""
 
     bi: str = f"bi_{uuid.uuid4().hex[:8]}"
     oid: str = f"SELECT '{schema}.orders'::regclass::oid"
     execute_postgres_sql(
         sql=(
             f"CREATE SCHEMA {schema}; "
-            f"CREATE TABLE {schema}.orders (order_id INTEGER{' NOT NULL' if unique_key else ''}, "
-            "note TEXT DEFAULT 'exported'); "
-            + (f"CREATE UNIQUE INDEX ON {schema}.orders (order_id); " if unique_key else "")
-            + f"INSERT INTO {schema}.orders (order_id) VALUES (7); "
+            f"CREATE TABLE {schema}.orders ({exporter[0]}, note TEXT DEFAULT 'exported'); "
+            f"INSERT INTO {schema}.orders (order_id) VALUES (7); "
             f"CREATE ROLE {bi} NOLOGIN; GRANT USAGE ON SCHEMA {schema} TO {bi}; "
             f"GRANT SELECT ON {schema}.orders TO {bi}"
         ),
@@ -1413,7 +1408,7 @@ def deliver_into_exported_table(
             model_sql=model_sql,
         )
         run: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", *command), project_dir=project_dir
+            command=("--no-color", *exporter[1]), project_dir=project_dir
         )
         delivery: PostgresExportedDelivery = PostgresExportedDelivery(
             output=" ".join((run.stdout + run.stderr).split()),
