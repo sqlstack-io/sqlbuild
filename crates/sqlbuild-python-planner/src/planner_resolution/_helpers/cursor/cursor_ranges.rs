@@ -19,7 +19,8 @@ use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::_helpers::safety::future_safety::resolve_future_cursor_safety;
 use crate::planner_strategy::main::model_entries::resolve_microbatch_lookback::resolve_microbatch_lookback;
 use dagnet_cursor::algebra::main::compare::compare;
-use dagnet_cursor::algebra::models::{Scalar, ScalarValue, Timestamp, ZoneOffset};
+use dagnet_cursor::algebra::main::is_zero_duration::is_zero_duration;
+use dagnet_cursor::algebra::models::{DurationSpan, Scalar, ScalarValue, Timestamp, ZoneOffset};
 use dagnet_cursor::planner::main::cursor_end_clamp::cursor_end_clamp;
 use dagnet_cursor::planner::main::exclusive_end_override::exclusive_end_override;
 use dagnet_cursor::planner::main::rolling_window::rolling_window;
@@ -196,7 +197,16 @@ fn rolling_window_bounds<'py>(
     } else {
         string(py, "")
     };
-    let span = duration(&lookback)?;
+    let span = match duration(&lookback)? {
+        None if is_zero_duration(&lookback.extract::<String>()?) => Some(DurationSpan {
+            months: 0,
+            days: 0,
+            hours: 0,
+            minutes: 0,
+            seconds: 0,
+        }),
+        span => span,
+    };
     let (Some(span), false) = (span, grain.is_none()) else {
         return Ok(py.None().into_bound(py));
     };

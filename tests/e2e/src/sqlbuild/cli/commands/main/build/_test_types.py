@@ -2145,6 +2145,7 @@ class RollingWindowBuildTestCase:
     """A rolling-window model's rows after a first build and a rebuild, by days before today."""
 
     description: str
+    lookback: str
     cursor_start_line: str
     cursor_start_days_ago: int
     expected_first_build: dict[int, int]

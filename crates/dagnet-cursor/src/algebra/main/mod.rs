@@ -7,6 +7,7 @@ pub mod exclusive_end_from_observed_max;
 pub mod exclusive_to_inclusive;
 pub mod extreme_position;
 pub mod floor_to_grain;
+pub mod is_zero_duration;
 pub mod inclusive_to_exclusive;
 pub mod merge;
 pub mod next_boundary;
