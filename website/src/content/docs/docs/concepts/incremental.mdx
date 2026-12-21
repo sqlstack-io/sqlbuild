@@ -307,7 +307,7 @@ MODEL (
 | Strategy | Window source |
 | --- | --- |
 | `watermark` | Declared input availability (`roles` mark `filter`, `watermark`, or both; `cursor_watermark_mode all` uses the common minimum, `any` advances from any watermark input) |
-| `rolling_window` | Invocation time: `lookback` periods before the current `cursor_grain` period plus the current period (may read no inputs; first build / `--full-refresh` starts at `cursor_start` if set) |
+| `rolling_window` | Invocation time: `lookback` periods before the current `cursor_grain` period plus the current period, so `lookback 0d` covers the current period alone (may read no inputs; first build / `--full-refresh` starts at `cursor_start` if set; a `lookback` without a unit, such as `"0"`, fails the plan) |
 
 ### Concurrent batches
 

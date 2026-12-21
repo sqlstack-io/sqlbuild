@@ -2153,6 +2153,15 @@ class RollingWindowBuildTestCase:
 
 
 @dataclass(frozen=True)
+class RollingWindowPlanFailureTestCase:
+    """A rolling-window model whose range the planner cannot resolve, and the error its build reports."""
+
+    description: str
+    lookback: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class BatchWindowStep:
     """One build of a batch-window case: the rows it sees and the model's values after it."""
 

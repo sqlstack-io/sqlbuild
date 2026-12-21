@@ -830,6 +830,23 @@ def test_given_failed_top_level_node_when_reporting_progress_then_writes_error_d
             expected_fragments=("5 batches", "2014-01-01", "2014-12-31", "32.7M rows"),
         ),
         BuildProgressModelOutputTestCase(
+            description="microbatch model over an empty window shows no range rather than one ending the day before it starts",
+            node_result=ModelExecutionResult(
+                model_name="events",
+                status=ExecutionStatus.SUCCESS,
+                duration_ms=100,
+                batch_count=1,
+                rows_affected=0,
+                cursor_range_start="2026-12-16",
+                cursor_range_end="2026-12-16",
+                cursor_type="timestamp",
+                cursor_grain="day",
+            ),
+            plan_output=PlanOutput(),
+            expected_fragments=("1 batch", "0 rows"),
+            unexpected_fragments=("range", "2026-12-15"),
+        ),
+        BuildProgressModelOutputTestCase(
             description="non-microbatch model does not stream batch summary",
             node_result=ModelExecutionResult(
                 model_name="dim_customers",

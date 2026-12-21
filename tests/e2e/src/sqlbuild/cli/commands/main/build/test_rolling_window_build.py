@@ -7,7 +7,10 @@ from textwrap import dedent
 
 import pytest
 
-from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import RollingWindowBuildTestCase
+from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    RollingWindowBuildTestCase,
+    RollingWindowPlanFailureTestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     rolling_window_rows,
     rolling_window_seed,
@@ -127,12 +130,24 @@ def test_given_a_rolling_window_model_when_building_twice_then_the_current_perio
     assert second_rows == test_case.expected_second_build
 
 
-def test_given_a_rolling_window_model_without_a_grain_when_building_then_the_plan_fails(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RollingWindowPlanFailureTestCase(
+            description="a lookback without a unit fails the plan instead of building an empty window",
+            lookback='"0"',
+            expected_error="cannot resolve the rolling_window range",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_unresolvable_rolling_window_when_building_then_the_plan_fails(
+    test_case: RollingWindowPlanFailureTestCase, tmp_path: Path
 ) -> None:
     today: date = datetime.now(UTC).date()
-    model: str = _MODEL.replace("      cursor_grain day,\n", "").format(
-        cursor_start=f'\n      cursor_start "{today - timedelta(days=2)}",', lookback="0d"
+    model: str = _MODEL.format(
+        cursor_start=f'\n      cursor_start "{today - timedelta(days=2)}",',
+        lookback=test_case.lookback,
     )
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -154,4 +169,4 @@ def test_given_a_rolling_window_model_without_a_grain_when_building_then_the_pla
     )
 
     assert result.returncode != 0, result.stdout + result.stderr
-    assert "cannot resolve the rolling_window range" in result.stdout + result.stderr
+    assert test_case.expected_error in result.stdout + result.stderr

@@ -20,7 +20,7 @@ use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::_helpers::safety::future_safety::resolve_future_cursor_safety;
 use crate::planner_strategy::main::model_entries::resolve_microbatch_lookback::resolve_microbatch_lookback;
 use dagnet_cursor::algebra::main::compare::compare;
-use dagnet_cursor::algebra::main::is_zero_duration::is_zero_duration;
+use dagnet_cursor::planner::main::is_zero_duration::is_zero_duration;
 use dagnet_cursor::algebra::models::{DurationSpan, Scalar, ScalarValue, Timestamp, ZoneOffset};
 use dagnet_cursor::planner::main::cursor_end_clamp::cursor_end_clamp;
 use dagnet_cursor::planner::main::exclusive_end_override::exclusive_end_override;
@@ -48,7 +48,6 @@ use sqlbuild_python_front::cursor::main::values::replaced::replaced;
 use sqlbuild_python_front::cursor::models::CursorSession;
 use sqlbuild_python_front::model_config::main::config::config_cursor_bound::config_cursor_bound as typed_cursor_bound;
 use sqlbuild_python_front::model_config::main::config::model_values::model_values;
-use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use std::cmp::Ordering;
 

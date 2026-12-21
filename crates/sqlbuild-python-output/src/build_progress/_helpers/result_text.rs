@@ -121,6 +121,7 @@ fn hook_text(hook: &HookExecutionResult) -> HookResultText {
     }
 }
 
+/// The model's cursor range as `start` and inclusive end, `None` for an empty window `[start, start)`, which has no inclusive end, or for empty inputs.
 fn cursor_range(
     py: Python<'_>,
     model: &ModelExecutionResult<Bound<'_, PyAny>>,
@@ -128,7 +129,6 @@ fn cursor_range(
     let (Some(start), Some(end)) = (&model.cursor_range_start, &model.cursor_range_end) else {
         return Ok(None);
     };
-    // An empty window [start, start) has no inclusive end; showing one would print the range backwards.
     if !model.empty_cursor_inputs.is_empty() || start == end {
         return Ok(None);
     }
