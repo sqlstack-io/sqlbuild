@@ -234,6 +234,15 @@ export type TimelineTickMarker = {
 	coveredByRunId: string | null;
 };
 
+export type Timeline = {
+	now: Iso;
+	jobKeys: string[];
+	bars: TimelineBar[];
+	markers: TimelineTickMarker[];
+	/** The runs among those read for the window that the server couldn't read. */
+	unreadable: UnreadableRun[];
+};
+
 /** Cursor window for a launch, typed from the selected nodes' cursor type. */
 export type CursorWindow = {
 	type: 'timestamp' | 'integer';

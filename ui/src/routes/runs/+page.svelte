@@ -6,7 +6,8 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import RunTimeline from '$lib/components/timeline/run-timeline.svelte';
+	import RunTimeline from '$lib/shared/run-timeline.svelte';
+	import { readTimeline } from '$lib/operate/timeline';
 	import UnreadableRuns from '$lib/shared/unreadable-runs.svelte';
 	import type { Run } from '$lib/api';
 	import { narrowingTag } from '$lib/operate/labels';
@@ -90,7 +91,7 @@
 <RunsToolbar {list} queued={queue.data ? queue.data.length : queue.error ? null : undefined} />
 
 {#if shown === 'timeline'}
-	<div class="timeline-page"><RunTimeline bind:query={timelineQuery} /></div>
+	<div class="timeline-page"><RunTimeline read={readTimeline} {to} bind:query={timelineQuery} /></div>
 {:else if shown === 'queue'}
 	<UnreadableRuns runs={list.unreadable} />
 	<RunQueue entries={queue.data ?? []} resource={queue} />

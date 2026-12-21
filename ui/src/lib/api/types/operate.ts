@@ -11,8 +11,8 @@ import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
 import type { Run as SharedRun, RunRow as SharedRunRow } from '$lib/shared/runs';
-import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, TimelineBar, TimelineTickMarker, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
-export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '$lib/shared/runs';
+import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
+export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '$lib/shared/runs';
 
 // ---- runs ----
 
@@ -497,17 +497,6 @@ export type RunDetail = {
 
 export type { NodeWait, QueueWait };
 export type QueueEntry = Entry<Run>;
-
-// ---- timeline ----
-
-export type Timeline = {
-	now: Iso;
-	jobKeys: string[];
-	bars: TimelineBar[];
-	markers: TimelineTickMarker[];
-	/** The runs among those read for the window that the server couldn't read. */
-	unreadable: UnreadableRun[];
-};
 
 // ---- snapshot nodes (selector autocomplete) ----
 

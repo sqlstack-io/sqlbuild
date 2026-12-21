@@ -1,21 +1,24 @@
 <script lang="ts">
+	// Each job's runs, scheduled times and skipped ticks over a window of time the person chooses and moves.
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
-	import { plural } from '$lib/format/plural';
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
-	import UnreadableRuns from '$lib/shared/unreadable-runs.svelte';
+	import type { Resource } from '@sqlstack/ui-kit/list/resource';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
-	import { to } from '$lib/paths';
+	import { runStatusLabel, runStatusRank, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { untrack, type Snippet } from 'svelte';
-	import type { TimelineBar, TimelineTickMarker } from '$lib/api';
-	import { createResource } from '$lib/state/resource.svelte';
-	import { runKindLabel, runOriginLabel, runStatusLabel, runStatusRank, runStatusTone } from '$lib/status';
+	import { runKindLabel, runOriginLabel } from './run-labels';
+	import type { Timeline, TimelineBar, TimelineTickMarker } from './runs';
+	import UnreadableRuns from './unreadable-runs.svelte';
 
 	let {
+		read,
+		to,
 		query = $bindable(''),
 		showSearch = true,
 		maxHeight,
@@ -25,6 +28,9 @@
 		foldIdle = false,
 		actions
 	}: {
+		/** Reads the window it is given, and again whenever that window or what it shows changes. Called once, as the view is set up. */
+		read: (window: () => { since: string; until: string }) => Resource<Timeline>;
+		to: (path: string) => string;
 		/** Fold jobs with nothing in the window under "N idle jobs"; a search still finds them. */
 		foldIdle?: boolean;
 		/** false = no inner scroll; the header sticks to the page's scroll container instead. */
@@ -62,11 +68,8 @@
 	const start = $derived(end - span);
 	const pct = (t: number) => ((t - start) / span) * 100;
 
-	const timeline = createResource(
-		(client, scope) =>
-			client.timeline(scope, { since: new Date(start).toISOString(), until: new Date(end).toISOString() }),
-		['runs', 'ticks']
-	);
+	// svelte-ignore state_referenced_locally
+	const timeline = read(() => ({ since: new Date(start).toISOString(), until: new Date(end).toISOString() }));
 	const now = $derived(timeline.data ? Date.parse(timeline.data.now) : anchor);
 	// Moving the anchor moves the window, which reads again; so it follows the server's clock only once that
 	// is a minute away, not on every answer, which would read again as soon as each answer arrived.
