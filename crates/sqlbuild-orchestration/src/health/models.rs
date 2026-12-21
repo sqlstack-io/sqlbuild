@@ -8,8 +8,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use dagnet_server::health::models::RequestTimings;
 use dagnet_store::store::models::ControlStore;
-use dagnet_store::store_notes::models::StoreRequest;
 use dagnet_store::writer_summary::models::WriterSummary;
 
 /// A part of the server whose health is reported.
@@ -444,21 +444,6 @@ impl ServerHealth {
             })
             .collect();
     }
-}
-
-/// Where one API request's time went, gathered by the code it runs while it runs.
-#[derive(Debug, Default)]
-pub(crate) struct RequestTimings {
-    /// The person the request was authenticated as.
-    pub(crate) person_id: Mutex<Option<Uuid>>,
-    /// What the control store noted while serving the request: its route, statements and writer turns.
-    pub(crate) store: Arc<StoreRequest>,
-    /// Microseconds spent waiting for the snapshot decode budget.
-    pub(crate) decode_wait_micros: std::sync::atomic::AtomicU64,
-    /// Snapshot nodes decoded, and their compressed bytes.
-    pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
-    /// The first whole snapshot the request read, decoded or already cached.
-    pub(crate) snapshot: Mutex<Option<Uuid>>,
 }
 
 /// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.

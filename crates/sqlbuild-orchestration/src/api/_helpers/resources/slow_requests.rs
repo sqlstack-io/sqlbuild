@@ -9,8 +9,9 @@ use axum::middleware::Next;
 use axum::response::Response;
 
 use crate::api::models::RequestId;
-use crate::health::main::within_request::within_request;
-use crate::health::models::{RequestRecording, RequestTimings, TimedRequest};
+use crate::health::models::{RequestRecording, TimedRequest};
+use dagnet_server::health::main::within_request::within_request;
+use dagnet_server::health::models::RequestTimings;
 
 /// Run `request` with fresh timings that the code it runs adds to, and log or record it when it takes `recording`'s limits or longer, even if its client goes away first; sending the response body after the handler returns it is not counted.
 pub(crate) async fn time_request(

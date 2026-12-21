@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 axum.workspace = true
+tokio.workspace = true
 dagnet-api.workspace = true
 dagnet-core.workspace = true
 dagnet-auth.workspace = true

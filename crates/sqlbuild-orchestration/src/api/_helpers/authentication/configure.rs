@@ -7,9 +7,7 @@ use axum::{Extension, Router, middleware};
 
 use crate::api::_helpers::authentication::anonymous_access::{AnonymousSettings, admit};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_keys;
-use crate::api::_helpers::authentication::{
-    development, oidc, password_sessions, service_keys, trusted_proxy,
-};
+use crate::api::_helpers::authentication::{oidc, password_sessions, service_keys, trusted_proxy};
 use crate::api::models::AnonymousRunReads;
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, LoginMode};
 use dagnet_server::api::main::parse_origin_with::parse_origin_with;
@@ -79,7 +77,7 @@ pub(crate) async fn configure(
                 Some(scope),
                 password_sessions::person_routes().route_layer(middleware::from_fn_with_state(
                     person,
-                    development::authenticate,
+                    dagnet_server::api::main::authenticate_development::authenticate_development,
                 )),
                 None,
             )

@@ -187,7 +187,7 @@ pub(crate) async fn authenticate(
         identity.principal_id,
         Some(identity.session_id),
     ));
-    crate::health::main::note_request::note_request(|timings| {
+    dagnet_server::health::main::note_request::note_request(|timings| {
         *timings
             .person_id
             .lock()

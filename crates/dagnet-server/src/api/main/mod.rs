@@ -1,3 +1,4 @@
+pub mod authenticate_development;
 pub mod configure_oidc;
 pub mod development_authorities;
 pub mod oidc_client;
