@@ -4,7 +4,7 @@ import openapiTS, { astToString } from "openapi-typescript";
 
 const shared = process.argv.includes("--dagnet");
 const destination = new URL(shared ? "../../../ui/node_modules/@sqlstack/dagnet-ui/src/schema.d.ts" : "../src/schema.d.ts", import.meta.url);
-const executable = shared ? process.env.DGN_BIN ?? "dgn" : process.env.SQLBUILD_EXECUTABLE ?? "sqb";
+const executable = shared ? process.env.DAGNET_FIXTURE_HOST ?? "fixture-host" : process.env.SQLBUILD_EXECUTABLE ?? "sqb";
 const document = execFileSync(executable, shared ? ["--openapi"] : ["server", "--openapi"], {
   encoding: "utf8",
   maxBuffer: 16 * 1024 * 1024,
@@ -13,7 +13,7 @@ const contract = JSON.parse(document);
 // Shared views consume response models. Each host owns the routes and session headers.
 if (shared) contract.paths = {};
 const command = "npm run generate";
-const source = shared ? "dgn --openapi" : "sqb server --openapi";
+const source = shared ? "fixture-host --openapi" : "sqb server --openapi";
 const generated = `// Generated from ${source}. Run ${command}; do not edit.\n`
   + astToString(await openapiTS(contract));
 if (shared || process.argv.includes("--check")) {

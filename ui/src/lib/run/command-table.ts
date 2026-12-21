@@ -2,35 +2,16 @@
 // allowlist by `npm run gen:command-table`. Never hand-edit the generated JSON.
 
 import type { Capability, LaunchVerb } from '$lib/api';
+import { commandGrammar, type FlagSpec as SharedFlagSpec, type VerbSpec as SharedVerbSpec } from '$lib/shared/command';
 import table from './command-table.generated.json';
 
-/** `attached` takes a value only as `--flag=value`; a bare flag is a switch. */
-export type FlagType = 'bool' | 'attached' | 'string' | 'int' | 'timestamp' | 'selector';
-
-export type FlagSpec = {
-	flag: string;
-	/** The setting the flag sets, as a frozen run's settings name it. */
-	dest: string;
-	aliases: string[];
-	type: FlagType;
-	choices: string[] | null;
-	repeatable: boolean;
-	/** The permission beyond run.adhoc that setting this flag needs, as the server decides it. */
-	requires: Capability | null;
-	description: string;
-};
-
-/** A flag the verb's parser takes that an ad-hoc run refuses by name, and why. */
-export type RefusedFlag = { flag: string; aliases: string[]; reason: string };
-
-export type VerbSpec = { name: LaunchVerb; description: string; flags: FlagSpec[]; refused: RefusedFlag[] };
+export type { FlagType, RefusedFlag } from '$lib/shared/command';
+export type FlagSpec = SharedFlagSpec<Capability>;
+export type VerbSpec = SharedVerbSpec<LaunchVerb, Capability>;
 
 export const VERBS = table.verbs as VerbSpec[];
 
-export function verbSpec(name: LaunchVerb): VerbSpec {
-	return VERBS.find((v) => v.name === name) ?? VERBS[0];
-}
+/** `sqb`'s commands, read by its table. */
+export const grammar = commandGrammar('sqb', VERBS);
 
-export function flagSpec(verb: LaunchVerb, flag: string): FlagSpec | undefined {
-	return verbSpec(verb).flags.find((f) => f.flag === flag || f.aliases.includes(flag));
-}
+export const { verbSpec, flagSpec } = grammar;

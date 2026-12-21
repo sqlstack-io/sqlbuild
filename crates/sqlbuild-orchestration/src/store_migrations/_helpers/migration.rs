@@ -1,5 +1,6 @@
 //! SQLBuild's control-store schema: its template, baseline and the numbered migrations to it.
 
+use dagnet_store::migrations::constants::CORE;
 use dagnet_store::migrations::models::{Component, Migration, Schema};
 
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
@@ -10,8 +11,8 @@ use crate::store_migrations::_helpers::source_links::{
     allow_legacy_writes, legacy_write_statements, restore_legacy_writes,
 };
 use crate::store_migrations::constants::{
-    BASELINE_VERSION, CORE_INDEXES, CORE_SCHEMA, POSTGRES_BASELINE_CHECKSUMS, SQLBUILD_INDEXES,
-    SQLBUILD_SCHEMA, SQLITE_BASELINE_CHECKSUMS,
+    BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLBUILD_INDEXES, SQLBUILD_SCHEMA,
+    SQLITE_BASELINE_CHECKSUMS,
 };
 
 /// The single-version history after the baseline, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` and brings a store to version `NNNN = BASELINE_VERSION + i + 1`. It ends at `schema_components`; later changes are numbered migrations of a component.
@@ -249,23 +250,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// The core component's migrations after the history, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` for version `NNNN`.
-pub(crate) const CORE_MIGRATIONS: &[Migration] = &[
-    Migration {
-        name: "rewrite_history_in_request",
-        sqlite: include_str!("../sql/0035_rewrite_history_in_request.sqlite.sql"),
-        postgres: include_str!("../sql/0035_rewrite_history_in_request.postgres.sql"),
-        step: None,
-        rebuilds_views: false,
-    },
-    Migration {
-        name: "registered_kinds",
-        sqlite: include_str!("../sql/0036_registered_kinds.sqlite.sql"),
-        postgres: include_str!("../sql/0036_registered_kinds.postgres.sql"),
-        step: Some(|transaction| Box::pin(restore_legacy_writes(transaction))),
-        rebuilds_views: false,
-    },
-];
+/// SQLite migration 36 recreates the compatibility view, dropping SQLBuild's legacy triggers.
+const CORE_MIGRATIONS: [Migration; CORE.migrations.len()] = {
+    let mut migrations = [CORE.migrations[0]; CORE.migrations.len()];
+    migrations.copy_from_slice(CORE.migrations);
+    migrations[1].step = Some(|transaction| Box::pin(restore_legacy_writes(transaction)));
+    migrations
+};
 
 /// The SQLBuild component's migrations after the history, in order.
 pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[];
@@ -273,11 +264,8 @@ pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[];
 /// SQLBuild's components: the core control plane, then SQLBuild's own tables and Recall, which reference it.
 pub(crate) const COMPONENTS: [Component<'static>; 2] = [
     Component {
-        name: "core",
-        schema: CORE_SCHEMA,
-        indexes: CORE_INDEXES,
-        migrations: CORE_MIGRATIONS,
-        leading_statements: no_statements,
+        migrations: &CORE_MIGRATIONS,
+        ..CORE
     },
     Component {
         name: "sqlbuild",
@@ -312,8 +300,4 @@ fn sqlbuild_leading_statements(postgres: bool) -> Vec<String> {
     let mut statements = legacy_write_statements(postgres);
     statements.extend(recall_schema(postgres));
     statements
-}
-
-fn no_statements(_postgres: bool) -> Vec<String> {
-    Vec::new()
 }

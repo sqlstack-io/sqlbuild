@@ -3,9 +3,9 @@
 use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
 use crate::control_store::tests::schema::helpers::{
     BASELINE_ROWS, POPULATED_TABLES, POSTGRES_STORE, SQLITE_STORE, component_rows,
-    create_unversioned_baseline, execute, migration_file_mismatches, migration_names, query_items,
-    rebuilt_runs_table, recorded_version, schema_shape, service_account_key, table_rows,
-    without_added_columns, without_moved_columns,
+    create_unversioned_baseline, execute, migration_names, query_items, rebuilt_runs_table,
+    recorded_version, schema_shape, service_account_key, table_rows, without_added_columns,
+    without_moved_columns,
 };
 use crate::control_store::tests::schema::test_types::{
     BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
@@ -16,8 +16,9 @@ use crate::control_store::tests::schema::test_types::{
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::store_migrations::_helpers::migration::COMPONENTS;
+use crate::store_migrations::_helpers::migration::MIGRATIONS;
 use crate::store_migrations::_helpers::migration::sqlbuild_schema;
-use crate::store_migrations::_helpers::migration::{CORE_MIGRATIONS, MIGRATIONS};
+use crate::store_migrations::constants::BASELINE_VERSION;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::main::plan_store_migration::plan_store_migration;
 use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
@@ -26,6 +27,7 @@ use dagnet_store::migrations::constants::HISTORY_COMPLETE;
 use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::migrations::models::{Component, Migration, MigrationPlan, StorePlan};
 use dagnet_store::migrations::testing::current_version;
+use dagnet_store::migrations::testing::migration_file_mismatches;
 use dagnet_store::migrations::testing::migration_plan;
 use dagnet_store::migrations::testing::{component_digest, component_version};
 use dagnet_store::store::models::ControlStore;
@@ -992,7 +994,7 @@ fn given_the_shipped_migration_files_when_listed_then_each_number_names_the_one_
     for test_case in test_cases {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(test_case.directory);
         assert_eq!(
-            migration_file_mismatches(&directory, &[MIGRATIONS, CORE_MIGRATIONS].concat()),
+            migration_file_mismatches(&directory, BASELINE_VERSION, MIGRATIONS),
             test_case.expected_mismatches,
             "{}",
             test_case.description
@@ -1033,7 +1035,11 @@ fn given_migration_files_that_clash_or_are_missing_when_listed_then_each_wrong_n
             std::fs::write(written.path().join(file), "SELECT 1").expect("migration file");
         }
         assert_eq!(
-            migration_file_mismatches(written.path(), &MIGRATIONS[..test_case.migrations]),
+            migration_file_mismatches(
+                written.path(),
+                BASELINE_VERSION,
+                &MIGRATIONS[..test_case.migrations]
+            ),
             test_case.expected_mismatches,
             "{}",
             test_case.description

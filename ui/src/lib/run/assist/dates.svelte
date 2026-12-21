@@ -6,7 +6,7 @@
 	import { revealRow, withinWindow } from '$lib/browser/menu';
 	import { marked } from '$lib/selection/suggest';
 	import { dayItem, type Assist, type Item } from '../assist';
-	import { addDays, daysIn, longDay, shortDay } from '../dates';
+	import { addDays, daysIn, longDay, shortDay } from '$lib/shared/command-dates';
 	import Fact from './fact.svelte';
 	import Foot from './foot.svelte';
 	import Head from './head.svelte';
