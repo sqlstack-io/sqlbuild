@@ -8,9 +8,9 @@ regions, and customers whose plan changes over time.
   (`historical_input changes`), so orders join the plan each customer had when ordering.
 - `orders` names its two foreign keys to `addresses` as `ship_to` and `bill_to`.
 - Headers declare sums, distinct counts, ratios and time shifts: a year earlier, year to date, a
-  28-day rolling window, a running total and the first day of the month.
-- `semantic/metrics.toml` adds metrics across models, channel and total shares, and an average of
-  daily revenue. `semantic/views/` declares five views; `sales` is exported to `bi_exports.sales`, and
+  28-day rolling window and a running total.
+- `semantic/metrics.toml` adds metrics across models, channel and total shares, an average of daily
+  revenue, and revenue since the first day of the month through a hidden shifted metric. `semantic/views/` declares five views; `sales` is exported to `bi_exports.sales`, and
   `regional_sales` shows each caller only their own region.
 - `dim_dates` is the time spine, one row per day from 2023 to 2026.
 
