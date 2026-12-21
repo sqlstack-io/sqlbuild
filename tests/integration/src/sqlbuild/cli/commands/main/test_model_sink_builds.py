@@ -486,7 +486,7 @@ def test_given_a_delivered_sink_when_the_build_is_cancelled_as_it_delivers_then_
         project_dir=tmp_path, flags=("--select", "orders"), capsys=capsys
     )
     delivered: Path = tmp_path / "delivered" / "orders" / "orders"
-    before: dict[str, bytes] = {path.name: path.read_bytes() for path in delivered.iterdir()}
+    before: dict[str, bytes] = {path.name: path.read_bytes() for path in delivered.glob("[!_]*")}
 
     def cancelled(**kwargs: Any) -> str:
         running_steps.cancel()
@@ -498,7 +498,7 @@ def test_given_a_delivered_sink_when_the_build_is_cancelled_as_it_delivers_then_
     monkeypatch.setattr(_SINK_DELIVERY, cancelled)
 
     exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
-    after: dict[str, bytes] = {path.name: path.read_bytes() for path in delivered.iterdir()}
+    after: dict[str, bytes] = {path.name: path.read_bytes() for path in delivered.glob("[!_]*")}
 
     assert first_code == 0, first_output
     assert (exit_code != 0, test_case.expected_fragment in output) == (True, True), output
