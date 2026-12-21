@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    DuckDbCheckedSinkE2ETestCase,
     DuckDbEmptySinkE2ETestCase,
     DuckDbExportedSinkE2ETestCase,
     DuckDbOwnFileSinkE2ETestCase,
@@ -43,6 +44,13 @@ _EMPTY: str = (
     "SELECT 1 AS order_id WHERE false\n"
 )
 _TWICE: tuple[tuple[object, ...], ...] = ((1,), (1,), (2,), (2,))
+_CHECKED: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders, write_strategy replace,\n"
+    '    checks (unique [order_id], max_row_drop "20%"))),\n);\n\n'
+    "SELECT unnest([{rows}]) AS order_id\n"
+)
+_FIVE: tuple[tuple[object, ...], ...] = ((1,), (2,), (3,), (4,), (5,))
 
 
 @pytest.mark.parametrize(
@@ -280,6 +288,64 @@ def test_given_an_empty_model_when_its_sink_replaces_a_table_with_rows_then_only
         sql=(
             "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id INTEGER); "
             "INSERT INTO serving.orders VALUES (7)"
+        ),
+    )
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbCheckedSinkE2ETestCase(
+            description="a repeated key fails the unique check and keeps the table",
+            model_rows="1, 2, 3, 4, 4",
+            expected_exit_code=1,
+            expected_fragment="checks.unique failed: 1 value of (order_id) appears in more than one row",
+            expected_rows=_FIVE,
+        ),
+        DuckDbCheckedSinkE2ETestCase(
+            description="losing two of five rows fails max_row_drop and keeps the table",
+            model_rows="1, 2, 3",
+            expected_exit_code=1,
+            expected_fragment="checks.max_row_drop failed: the table would go from 5 to 3 rows",
+            expected_rows=_FIVE,
+        ),
+        DuckDbCheckedSinkE2ETestCase(
+            description="losing one of five rows passes both checks and replaces the table",
+            model_rows="1, 2, 3, 4",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (2,), (3,), (4,)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_sink_with_checks_when_building_then_only_a_delivery_within_them_replaces_the_table(
+    tmp_path: Path, test_case: DuckDbCheckedSinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_CHECKED.format(rows=test_case.model_rows),
+    )
+    execute_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql=(
+            "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id INTEGER); "
+            "INSERT INTO serving.orders VALUES (1), (2), (3), (4), (5)"
         ),
     )
 

@@ -320,6 +320,36 @@ MODEL (
 | `watermark` | Declared input availability (`roles` mark `filter`, `watermark`, or both; `cursor_watermark_mode all` uses the common minimum, `any` advances from any watermark input) |
 | `rolling_window` | Invocation time: `lookback` periods before the current `cursor_grain` period plus the current period, so `lookback 0d` covers the current period alone (may read no inputs; first build / `--full-refresh` starts at `cursor_start` if set; a `lookback` without a unit, such as `"0"`, or no `lookback` unless `incremental_strategy` is `delete_insert` or `merge` and `batch_size` is set, fails the plan) |
 
+### Loading only ended periods
+
+Set `allow_partial_period false` on a `rolling_window` model to load each period only after it
+ends. A daily model run at 14:00 UTC on 21 December then loads through the end of 20 December and
+leaves 21 December for a later run:
+
+```sql
+MODEL (
+  description "Daily order totals",
+  materialized incremental,
+  incremental_strategy delete_insert,
+  cursor order_date,
+  cursor_type timestamp,
+  cursor_grain day,
+  incremental_mode microbatch,
+  microbatch_strategy rolling_window,
+  lookback 2d,
+  allow_partial_period false,
+  batch_size 1d,
+);
+```
+
+- The window covers the last ended `cursor_grain` period and the `lookback` periods before it, so
+  `lookback 0d` loads the last ended period alone.
+- Periods end in UTC.
+- A first build or `--full-refresh` runs from `cursor_start` through the last ended period.
+- A `cursor_start` inside the period in progress gives an empty window, and a first build
+  creates an empty table, until that period ends.
+- The default, `true`, also loads the period in progress.
+
 ### Concurrent batches
 
 Sequential execution (`batch_concurrency = 1`, default) is stateless. To run `delete_insert`

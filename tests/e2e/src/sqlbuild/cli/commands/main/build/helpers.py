@@ -2209,6 +2209,66 @@ def rolling_window_seed(today: date, value: int) -> str:
     return "event_date,value\n" + days
 
 
+def rolling_window_project_files(model: str, seed: str) -> dict[str, str]:
+    """A DuckDB project with an events seed and the daily_events model."""
+
+    return {
+        "sqlbuild_project.toml": 'name = "rolling_events"\nadapter = "duckdb"\n\n'
+        '[connection]\ndatabase = "events.duckdb"\n',
+        "sql/seeds/seeds.yml": (
+            "seeds:\n- name: events\n  description: Daily events.\n  columns:\n"
+            "  - name: event_date\n    type: DATE\n  - name: value\n    type: INTEGER\n"
+        ),
+        "sql/seeds/events.csv": seed,
+        "sql/models/daily_events.sql": model + "\n",
+    }
+
+
+def pinned_clock_seed(day_zero: date, value: int) -> str:
+    """One event a day from a week before `day_zero` to five days after, each holding `value`."""
+
+    days: str = "".join(f"{day_zero + timedelta(days=offset)},{value}\n" for offset in range(-7, 6))
+    return "event_date,value\n" + days
+
+
+PINNED_CLOCK_ENV: str = "SQLBUILD_E2E_PINNED_CLOCK"
+
+
+def write_pinned_clock_plugin(*, directory: Path) -> None:
+    """A startup hook that makes `datetime.now()` return the ISO time in `PINNED_CLOCK_ENV`."""
+
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "sitecustomize.py").write_text(
+        dedent(
+            f"""
+            import datetime
+            import os
+
+            _real = datetime.datetime
+            _pinned = _real.fromisoformat(os.environ["{PINNED_CLOCK_ENV}"])
+
+
+            class _AnyDatetime(type):
+                def __instancecheck__(cls, value):
+                    return isinstance(value, _real)
+
+                def __subclasscheck__(cls, subclass):
+                    return issubclass(subclass, _real)
+
+
+            class _PinnedDatetime(_real, metaclass=_AnyDatetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return _pinned.astimezone(tz) if tz else _pinned.replace(tzinfo=None)
+
+
+            datetime.datetime = _PinnedDatetime
+            """
+        ).lstrip(),
+        encoding="utf-8",
+    )
+
+
 def rolling_window_rows(project_dir: Path, today: date) -> dict[int, int]:
     """The rolling-window model's value per event day, keyed by days before today."""
 
