@@ -2,10 +2,6 @@
 
 use std::time::Duration;
 
-/// How long each of the probe's reads waits for the control database: longer than a pool wait, so a full pool still reports itself as full, and far shorter than a statement's limit, so a database that stops answering shows in health within a minute.
-pub(crate) const HEALTH_PROBE_ANSWER_LIMIT: Duration = Duration::from_secs(45);
-/// How long the probe's own connection waits to learn why the pool's wait ran out.
-pub(crate) const DIAGNOSIS_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What any part that reads the control database says while it can't.
 pub(crate) const WAITING_FOR_DATABASE: &str = "Waiting for the control database";
 

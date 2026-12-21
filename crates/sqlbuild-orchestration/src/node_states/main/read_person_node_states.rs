@@ -4,8 +4,9 @@ use uuid::Uuid;
 
 use crate::node_states::_helpers::authorized::authorized_view;
 use crate::node_states::_helpers::bodies::states_json;
-use crate::node_states::models::{CachedJson, NodeStateCache};
+use crate::node_states::models::NodeStateCache;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::CachedJson;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 

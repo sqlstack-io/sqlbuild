@@ -7,7 +7,7 @@ use crate::control_store::tests::answer_deadline::test_types::{
 };
 use crate::control_store::tests::answer_deadline_helpers::silenceable_store;
 use crate::control_store::tests::store_helpers::{close_test_store, run};
-use crate::health::main::probe_control_database::probe_control_database;
+use crate::liveness::models::Liveness;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::causes::models::ControlCauseCase;
@@ -83,7 +83,7 @@ fn given_a_control_database_that_stops_answering_when_the_health_probe_reads_it_
             let (_stop, stopped) = tokio::sync::watch::channel(false);
 
             tokio::select! {
-                () = probe_control_database(store, health.clone(), stopped) => {},
+                () = dagnet_server::health::main::probe_control_database::probe_control_database(Liveness::from(store), health.clone(), stopped) => {},
                 () = tokio::time::sleep(Duration::from_secs(4)) => {},
             }
 

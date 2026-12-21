@@ -1,7 +1,5 @@
 //! The server's own HTTP limits, cookies, headers and paths.
 
-/// The `If-None-Match` tag that matches any current representation.
-pub(crate) const ANY_ETAG: &str = "*";
 pub(crate) const PASSWORD_COOKIE: &str = "__Host-sqb-session";
 pub(crate) const PASSWORD_CSRF_COOKIE: &str = "__Host-sqb-csrf";
 pub(crate) const PASSWORD_CSRF_HEADER: &str = "x-sqb-csrf";

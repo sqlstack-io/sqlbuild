@@ -1,6 +1,11 @@
+pub mod active_locations;
+pub mod diagnose_pool_wait;
 pub(crate) mod drain_server_requests;
 pub mod failing_forwarding;
 pub mod health_details;
 pub mod health_report;
 pub mod note_request;
+pub mod probe_control_database;
+pub mod read_installation;
+pub mod store_bytes;
 pub mod within_request;

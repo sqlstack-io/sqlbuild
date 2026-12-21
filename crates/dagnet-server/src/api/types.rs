@@ -20,3 +20,15 @@ pub type OidcIdToken = openidconnect::IdToken<
 
 /// Host redaction for refusal messages before they reach the server log.
 pub type RedactText = fn(&str) -> String;
+
+/// A host holds the target watched until the stream drops. It owns the topic names and the view grant over its current nodes.
+pub trait ChangeWatch: Send + Sync + 'static {
+    type Topic: std::fmt::Debug + Clone + Send + Sync + 'static;
+    fn visible_topic(topic: Self::Topic, location_id: uuid::Uuid, person: bool) -> Option<String>;
+    fn holds_view(
+        store: &dagnet_store::store::models::ControlStore,
+        principal: uuid::Uuid,
+        scope: (uuid::Uuid, &str),
+        role: crate::api::models::DefaultRole,
+    ) -> impl Future<Output = Result<bool, dagnet_store::store::errors::ControlError>> + Send;
+}

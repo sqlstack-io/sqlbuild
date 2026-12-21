@@ -5,8 +5,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::changes::models::Change;
-use crate::changes::models::ChangeMessage;
 use crate::changes::models::ChangeTopic;
+use crate::changes::types::ChangeMessage;
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::platform::constants::{
     LOCATION_SILENCE_SECONDS, PLAN_PROGRESS_SILENCE_SECONDS, REPUBLISH_PROGRESS_SILENCE_SECONDS,

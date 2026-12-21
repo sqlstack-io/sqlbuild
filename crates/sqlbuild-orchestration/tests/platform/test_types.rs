@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use crate::platform::models::{LocationHealth, PlatformEvent, PlatformEventEnvelope, StorageKind};
+use crate::platform::models::{LocationHealth, PlatformEvent, PlatformEventEnvelope};
 use chrono::{DateTime, Utc};
+use dagnet_server::health::models::StorageKind;
 use serde::Deserialize;
 
 use crate::control_store::tests::store_test_types::Backend;

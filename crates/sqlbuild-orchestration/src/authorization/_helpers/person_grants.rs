@@ -5,31 +5,6 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
 use dagnet_server::api::models::DefaultRole;
 
-const ACTIONS: [Action; 22] = [
-    Action::View,
-    Action::ViewSql,
-    Action::ViewEvidence,
-    Action::JobRun,
-    Action::RunCancel,
-    Action::RunRerun,
-    Action::RunRewriteHistory,
-    Action::RunPrioritise,
-    Action::RunWarehouse,
-    Action::RunVars,
-    Action::RunLoad,
-    Action::RunClone,
-    Action::RunJanitor,
-    Action::TriggerToggle,
-    Action::SensorResetCursor,
-    Action::RunAdhoc,
-    Action::ConnectionTest,
-    Action::LocationRepublish,
-    Action::DataPreview,
-    Action::UserManage,
-    Action::RoleAssign,
-    Action::AuditView,
-];
-
 fn role_allows(role: BuiltinRole, action: Action) -> bool {
     use Action::{
         ConnectionTest, DataPreview, JobRun, LocationRepublish, RunAdhoc, RunCancel, RunRerun,
@@ -61,7 +36,30 @@ fn role_allows(role: BuiltinRole, action: Action) -> bool {
 
 impl AccessAction for Action {
     fn actions() -> &'static [Self] {
-        &ACTIONS
+        &[
+            Action::View,
+            Action::ViewSql,
+            Action::ViewEvidence,
+            Action::JobRun,
+            Action::RunCancel,
+            Action::RunRerun,
+            Action::RunRewriteHistory,
+            Action::RunPrioritise,
+            Action::RunWarehouse,
+            Action::RunVars,
+            Action::RunLoad,
+            Action::RunClone,
+            Action::RunJanitor,
+            Action::TriggerToggle,
+            Action::SensorResetCursor,
+            Action::RunAdhoc,
+            Action::ConnectionTest,
+            Action::LocationRepublish,
+            Action::DataPreview,
+            Action::UserManage,
+            Action::RoleAssign,
+            Action::AuditView,
+        ]
     }
 
     fn builtin_allows(role: BuiltinRole, action: Self) -> bool {

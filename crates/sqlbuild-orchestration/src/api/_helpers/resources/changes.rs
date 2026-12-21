@@ -3,34 +3,24 @@
 use dagnet_server::api::main::machine::bearer::bearer;
 use dagnet_server::api::main::machine::require_location::require_location;
 
-use std::time::Duration;
-
 use axum::Extension;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, header};
-use axum::response::sse::Event;
-use axum::response::{IntoResponse, Response, Sse};
-use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use futures_util::stream;
-use tokio::sync::broadcast;
+use axum::http::{HeaderMap, HeaderValue};
+use axum::response::Response;
 use uuid::Uuid;
 
 use crate::api::constants::BROWSER_NAMES;
-use crate::api::models::{ChangeFeed, ChangeNotice, ChangeStream, ChangeSubscriber};
+use crate::api::models::{ChangeFeed, ChangeNotice};
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
 use crate::authorization::models::Action;
-use crate::changes::models::{ChangeMessage, ChangeTopic};
+use crate::changes::models::ChangeTopic;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
 use dagnet_api::api::errors::ApiError;
-use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
-use dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token;
-use dagnet_auth::credentials::models::{
-    AuditContext, AuthenticatedPerson, CredentialScope, SessionAccess, TokenIdentity,
-};
-use dagnet_server::api::constants::{STREAM_BUFFERING_HEADER, STREAM_CACHE_CONTROL};
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, TokenIdentity};
 use dagnet_server::api::main::browser::session_credentials::session_credentials;
+use dagnet_server::api::models::ChangeSubscriber;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -116,160 +106,44 @@ async fn stream_changes(
 ) -> Result<Response, ApiError> {
     let receiver = feed.sender.subscribe();
     let (updates, watch) = watch_node_states(&cache, (location_id, &target)).await?;
-    let state = ChangeStream {
-        store,
-        subscriber,
-        location_id,
-        target_hash: sha256_hex(target.as_bytes()),
-        target,
-        receiver,
-        updates,
-        _watch: watch,
-        stopped: feed.stopped,
-        keepalive: tokio::time::interval(Duration::from_secs(15)),
-        initial: true,
-    };
-    let headers = [
-        (header::CACHE_CONTROL, STREAM_CACHE_CONTROL),
-        (HeaderName::from_static(STREAM_BUFFERING_HEADER), "no"),
-    ];
-    Ok((headers, Sse::new(stream::try_unfold(state, next_event))).into_response())
+    Ok(
+        dagnet_server::api::main::transport::stream_changes::stream_changes(
+            (store, subscriber),
+            (location_id, target),
+            (receiver, feed.stopped),
+            (updates, watch),
+        ),
+    )
 }
 
-/// Whether the subscriber may still receive this stream, checked before every emission.
-async fn still_authorized(state: &ChangeStream) -> Result<bool, ControlError> {
-    let header = |value: &HeaderValue| {
-        value
-            .to_str()
-            .map(str::to_owned)
-            .map_err(|error| ControlError::Invalid(error.to_string()))
-    };
-    match &state.subscriber {
-        ChangeSubscriber::Development => Ok(true),
-        ChangeSubscriber::Location(token) => {
-            let identity = authenticate_token(&state.store, &header(token)?).await?;
-            Ok(identity.is_some_and(|identity| {
-                identity.scope
-                    == CredentialScope::Location {
-                        location_id: state.location_id,
-                    }
-            }))
+impl dagnet_server::api::types::ChangeWatch for crate::node_states::models::NodeStatesWatch {
+    type Topic = ChangeTopic;
+    fn visible_topic(topic: ChangeTopic, location_id: Uuid, person: bool) -> Option<String> {
+        let people_only = matches!(
+            topic,
+            ChangeTopic::LocationHealth | ChangeTopic::WarehouseSync
+        );
+        let locations_only = topic == ChangeTopic::LocationWork;
+        if (person && locations_only) || (!person && people_only) {
+            return None;
         }
-        ChangeSubscriber::Person {
-            principal_id,
-            session,
-            default_role,
-        } => {
-            if let Some(session) = session {
-                let identity =
-                    authenticate_session(&state.store, &header(session)?, SessionAccess::Read)
-                        .await?;
-                if identity.is_none_or(|identity| identity.principal_id != *principal_id) {
-                    return Ok(false);
-                }
-            }
-            person_holds_target(
-                &state.store,
-                *principal_id,
-                (Action::View, state.location_id, &state.target),
-                *default_role,
-            )
-            .await
+        match topic {
+            ChangeTopic::Runs => Some("runs".into()),
+            ChangeTopic::Run(id) => Some(format!("run:{id}")),
+            ChangeTopic::Ticks => Some("ticks".into()),
+            ChangeTopic::Snapshot => Some(format!("snapshot:{location_id}")),
+            ChangeTopic::LocationHealth => Some(format!("location_health:{location_id}")),
+            ChangeTopic::WarehouseSync => Some(format!("warehouse_sync:{location_id}")),
+            ChangeTopic::LocationWork => Some("location_work".into()),
+            ChangeTopic::NodeStatus => None,
         }
     }
-}
-
-/// Revalidate every emission, keeping unexpected storage failures as stream errors.
-async fn next_event(
-    mut state: ChangeStream,
-) -> Result<Option<(Event, ChangeStream)>, ControlError> {
-    loop {
-        if *state.stopped.borrow() {
-            return Ok(None);
-        }
-        let message = if std::mem::take(&mut state.initial) {
-            Some(ChangeMessage::Resync)
-        } else {
-            tokio::select! {
-                _ = state.stopped.changed() => return Ok(None),
-                _ = state.keepalive.tick() => None,
-                message = state.receiver.recv() => match message {
-                    Ok(message) => Some(message),
-                    Err(broadcast::error::RecvError::Lagged(_)) => Some(ChangeMessage::Resync),
-                    Err(broadcast::error::RecvError::Closed) => return Ok(None),
-                },
-                update = state.updates.recv() => match update {
-                    Ok(update) if update.location_id == state.location_id && update.target_hash == state.target_hash => {
-                        if !still_authorized(&state).await? {
-                            return Ok(None);
-                        }
-                        let event = Event::default().event("changed").data(&*update.data);
-                        return Ok(Some((event, state)));
-                    }
-                    Ok(_) => continue,
-                    Err(broadcast::error::RecvError::Lagged(_)) => Some(ChangeMessage::Resync),
-                    Err(broadcast::error::RecvError::Closed) => return Ok(None),
-                },
-            }
-        };
-        let keepalive = message.is_none();
-        let topic = match message {
-            Some(ChangeMessage::Changed {
-                location_id,
-                target_hash,
-                topic,
-            }) => {
-                if location_id != state.location_id || target_hash != state.target_hash {
-                    continue;
-                }
-                let person = matches!(state.subscriber, ChangeSubscriber::Person { .. });
-                let people_only = matches!(
-                    topic,
-                    ChangeTopic::LocationHealth | ChangeTopic::WarehouseSync
-                );
-                let locations_only = topic == ChangeTopic::LocationWork;
-                if (person && locations_only) || (!person && people_only) {
-                    continue;
-                }
-                match topic {
-                    ChangeTopic::Runs => Some("runs".into()),
-                    ChangeTopic::Run(id) => Some(format!("run:{id}")),
-                    ChangeTopic::Ticks => Some("ticks".into()),
-                    ChangeTopic::Snapshot => Some(format!("snapshot:{}", state.location_id)),
-                    ChangeTopic::LocationHealth => {
-                        Some(format!("location_health:{}", state.location_id))
-                    }
-                    ChangeTopic::WarehouseSync => {
-                        Some(format!("warehouse_sync:{}", state.location_id))
-                    }
-                    ChangeTopic::LocationWork => Some("location_work".into()),
-                    ChangeTopic::NodeStatus => continue,
-                }
-            }
-            Some(ChangeMessage::Resync) => Some("all".into()),
-            Some(ChangeMessage::CredentialsChanged) | None => None,
-        };
-        if !still_authorized(&state).await? {
-            return Ok(None);
-        }
-        if let Some(topic) = topic {
-            let event = Event::default()
-                .event("changed")
-                .json_data(ChangeNotice {
-                    topic,
-                    version: None,
-                    previous_version: None,
-                    states: None,
-                    full: None,
-                })
-                .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            return Ok(Some((event, state)));
-        }
-        if keepalive {
-            return Ok(Some((
-                Event::default().event("keepalive").data("{}"),
-                state,
-            )));
-        }
+    async fn holds_view(
+        store: &ControlStore,
+        principal: Uuid,
+        (location_id, target): (Uuid, &str),
+        role: DefaultRole,
+    ) -> Result<bool, ControlError> {
+        person_holds_target(store, principal, (Action::View, location_id, target), role).await
     }
 }

@@ -1,6 +1,5 @@
 pub(crate) mod administrators;
 pub(crate) mod application;
-pub(crate) mod cached_json;
 pub(crate) mod changed_builds;
 pub(crate) mod changes;
 pub(crate) mod docker_image;

@@ -449,41 +449,8 @@ pub struct DockerImageSource {
 
 #[derive(Clone, Debug)]
 pub(crate) struct ChangeFeed {
-    pub(crate) sender: tokio::sync::broadcast::Sender<crate::changes::models::ChangeMessage>,
+    pub(crate) sender: tokio::sync::broadcast::Sender<crate::changes::types::ChangeMessage>,
     pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
-}
-
-/// Who reads a change stream, rechecked before every event; credentials are sensitive header values.
-#[derive(Debug)]
-pub(crate) enum ChangeSubscriber {
-    /// The loopback development scope, which has no credential to recheck.
-    Development,
-    /// A location token.
-    Location(axum::http::HeaderValue),
-    /// A person, by browser or CLI session or by trusted proxy; sees no run IDs.
-    Person {
-        principal_id: uuid::Uuid,
-        session: Option<axum::http::HeaderValue>,
-        default_role: dagnet_server::api::models::DefaultRole,
-    },
-}
-
-/// Sensitive headers redact the bearer from Debug output and all wire notifications.
-#[derive(Debug)]
-pub(crate) struct ChangeStream {
-    pub(crate) store: dagnet_store::store::models::ControlStore,
-    pub(crate) subscriber: ChangeSubscriber,
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) target: String,
-    pub(crate) target_hash: String,
-    pub(crate) receiver: tokio::sync::broadcast::Receiver<crate::changes::models::ChangeMessage>,
-    pub(crate) updates:
-        tokio::sync::broadcast::Receiver<crate::node_states::models::NodeStatusUpdate>,
-    /// Keeps the target's node states refreshed while the stream is open.
-    pub(crate) _watch: crate::node_states::models::NodeStatesWatch,
-    pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
-    pub(crate) keepalive: tokio::time::Interval,
-    pub(crate) initial: bool,
 }
 
 /// What the server was started with, reported by the settings read.
@@ -530,7 +497,7 @@ pub struct ServerSettings {
     pub login_mode: LoginMode,
     /// Whether this server runs the scheduler; another server may hold the lease.
     pub scheduler: bool,
-    pub installation: crate::platform::models::InstallationRecord,
+    pub installation: dagnet_server::health::models::InstallationRecord,
     pub retention: ServerRetention,
 }
 

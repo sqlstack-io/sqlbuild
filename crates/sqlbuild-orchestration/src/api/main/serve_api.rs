@@ -7,8 +7,7 @@ use crate::api::_helpers::resources::application::{application_router, developme
 use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
 use crate::api::models::ServerFacts;
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
-use crate::changes::models::ChangeMessage;
-use crate::health::main::probe_control_database::probe_control_database;
+use crate::changes::types::ChangeMessage;
 use crate::health::main::record_server_requests::record_server_requests;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
@@ -74,7 +73,7 @@ fn background_roles(
     (store, listener_changes, sender): (
         ControlStore,
         Option<sqlx_postgres::PgListener>,
-        tokio::sync::broadcast::Sender<crate::changes::models::ChangeMessage>,
+        tokio::sync::broadcast::Sender<crate::changes::types::ChangeMessage>,
     ),
     (refresh_node_states, (health, stopped, liveness)): (
         impl Future<Output = ()> + Send + 'static,
@@ -85,7 +84,11 @@ fn background_roles(
         ),
     ),
 ) -> tokio::task::JoinSet<Result<(), ControlError>> {
-    let probe = probe_control_database(liveness, health.clone(), stopped.clone());
+    let probe = dagnet_server::health::main::probe_control_database::probe_control_database(
+        liveness,
+        health.clone(),
+        stopped.clone(),
+    );
     let mut roles = tokio::task::JoinSet::new();
     let reporting = store.clone();
     roles.spawn(async move {

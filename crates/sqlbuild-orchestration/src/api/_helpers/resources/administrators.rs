@@ -11,11 +11,11 @@ use crate::platform::constants::{
     HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS,
     SENSOR_EVALUATION_RETENTION_DAYS,
 };
-use crate::platform::main::installation::read_installation::read_installation;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_server::api::models::LoginMode;
+use dagnet_server::health::main::read_installation::read_installation;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/admin/locations/{location_id}/targets/{target}/roles", operation_id = "listRoleDefinitions",
@@ -41,7 +41,9 @@ pub(crate) async fn server(
     (Extension(facts), Extension(login_mode)): (Extension<ServerFacts>, Extension<LoginMode>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<ServerSettings>, ApiError> {
-    let installation = read_installation(&store, (&context, principal)).await?;
+    let installation =
+        read_installation::<crate::authorization::models::Action>(&store, (&context, principal))
+            .await?;
     Ok(Json(ServerSettings {
         version: facts.version,
         login_mode,

@@ -2,16 +2,16 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::Action;
-use crate::authorization::types::PermissionScope;
-use crate::platform::_helpers::maintenance::watchdog::store_bytes;
-use crate::platform::models::{
+use crate::health::main::store_bytes::store_bytes;
+use crate::health::models::{
     InstallationRecord, StorageKind, StoredInstallation, StoredSchemaComponent,
 };
 use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
+use dagnet_auth::access::models::NoAmbientGrant;
+use dagnet_auth::access::models::PermissionScope;
+use dagnet_auth::access::types::AccessAction;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query_records::query_records;
@@ -19,27 +19,27 @@ use dagnet_store::store::models::TransactionMode;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
 /// Requires `user.manage` everywhere, as the people list does.
-pub async fn read_installation(
+pub async fn read_installation<A: AccessAction + Send + Sync>(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
 ) -> Result<InstallationRecord, ControlError> {
     let (transaction, _) = begin_authorized(
         (store, TransactionMode::Read),
         credentials,
-        &PermissionScope::action(Action::UserManage, None),
-        DefaultRole::None,
+        &PermissionScope::action(A::USER_MANAGE, None),
+        NoAmbientGrant,
     )
     .await?;
     let (transaction, rows): (ControlTransaction, Vec<StoredInstallation>) = query_records(
         transaction,
-        "SELECT created_at AS installed_at FROM sqb_installation WHERE singleton=1",
+        "SELECT created_at AS installed_at FROM {prefix}installation WHERE singleton=1",
         Vec::new(),
     )
     .await?;
     let (transaction, components): (ControlTransaction, Vec<StoredSchemaComponent>) =
         query_records(
             transaction,
-            "SELECT component, checksum, applied_at FROM sqb_schema_components ORDER BY component",
+            "SELECT component, checksum, applied_at FROM {prefix}schema_components ORDER BY component",
             Vec::new(),
         )
         .await?;

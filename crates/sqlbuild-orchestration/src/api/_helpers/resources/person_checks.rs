@@ -6,7 +6,6 @@ use axum::response::Response;
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::resources::cached_json::cached_json;
 use crate::api::models::{CheckResultPath, ReadQuery};
 use crate::node_states::main::list_person_checks::list_person_checks;
 use crate::node_states::models::NodeStateCache;
@@ -16,6 +15,7 @@ use crate::warehouse_history::main::checks::read_person_check_sql::read_person_c
 use crate::warehouse_history::models::{CheckEvidence, CheckResult, CheckSql};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_server::api::main::transport::cached_json::cached_json;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::models::ControlStore;
 

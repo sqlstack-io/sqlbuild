@@ -1938,7 +1938,7 @@ liveness_paths = [
     "crates/sqlbuild-orchestration/src/worker/main/start_worker.rs=The worker must report startup over its bound client, never through the control writer.",
     "crates/sqlbuild-orchestration/src/scheduler/_helpers/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
     "crates/sqlbuild-orchestration/src/runs/main/execution/heartbeat_run.rs=An ordinary heartbeat must not wait for the control writer.",
-    "crates/sqlbuild-orchestration/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
+    "crates/dagnet-server/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
 ]
 
 [targets.rust.rule_options.XSB083]

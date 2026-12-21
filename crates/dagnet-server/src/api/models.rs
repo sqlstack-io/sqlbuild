@@ -495,3 +495,58 @@ pub(crate) struct ReadAuditQuery {
     pub(crate) before: Option<i64>,
     pub(crate) limit: Option<u32>,
 }
+/// Fixed-size routing payloads fit PostgreSQL NOTIFY even with long target labels.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ChangeMessage<T> {
+    Changed {
+        location_id: uuid::Uuid,
+        target_hash: String,
+        topic: T,
+    },
+    CredentialsChanged,
+    Resync,
+}
+/// One target's serialized `node_status` event data.
+#[derive(Clone, Debug)]
+pub struct NodeStatusUpdate {
+    pub location_id: uuid::Uuid,
+    pub target_hash: String,
+    pub data: std::sync::Arc<str>,
+}
+/// Who reads a change stream, rechecked before every event; credentials are sensitive header values.
+#[derive(Debug)]
+pub enum ChangeSubscriber {
+    /// The loopback development scope, which has no credential to recheck.
+    Development,
+    /// A location token.
+    Location(axum::http::HeaderValue),
+    /// A person, by browser or CLI session or by trusted proxy; sees no run IDs.
+    Person {
+        principal_id: uuid::Uuid,
+        session: Option<axum::http::HeaderValue>,
+        default_role: DefaultRole,
+    },
+}
+
+/// Sensitive headers redact the bearer from Debug output and all wire notifications.
+#[derive(Debug)]
+pub(crate) struct ChangeStream<W: crate::api::types::ChangeWatch> {
+    pub(crate) store: dagnet_store::store::models::ControlStore,
+    pub(crate) subscriber: ChangeSubscriber,
+    pub(crate) location_id: uuid::Uuid,
+    pub(crate) target: String,
+    pub(crate) target_hash: String,
+    pub(crate) receiver: tokio::sync::broadcast::Receiver<ChangeMessage<W::Topic>>,
+    pub(crate) updates: tokio::sync::broadcast::Receiver<NodeStatusUpdate>,
+    /// Keeps the target's node states refreshed while the stream is open.
+    pub(crate) _watch: W,
+    pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
+    pub(crate) keepalive: tokio::time::Interval,
+    pub(crate) initial: bool,
+}
+/// A serialized response and the entity tag naming its snapshot and state version.
+#[derive(Clone, Debug)]
+pub struct CachedJson {
+    pub etag: Option<String>,
+    pub body: axum::body::Bytes,
+}

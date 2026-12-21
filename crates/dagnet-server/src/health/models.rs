@@ -495,3 +495,36 @@ impl ServerHealth {
         )
     }
 }
+/// Where the control store keeps its data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageKind {
+    Sqlite,
+    Postgresql,
+}
+
+/// The control store's installation and schema, as recorded when it was created.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct InstallationRecord {
+    pub storage: StorageKind,
+    pub installed_at: DateTime<Utc>,
+    /// Digest of the schema; a server starts only on the exact schema it creates.
+    pub schema_checksum: String,
+    pub schema_applied_at: DateTime<Utc>,
+    /// The database's size on disk now: SQLite's main file, or the whole PostgreSQL database.
+    pub store_bytes: i64,
+}
+
+/// The stored installation row.
+#[derive(Debug, Deserialize)]
+pub(crate) struct StoredInstallation {
+    pub(crate) installed_at: DateTime<Utc>,
+}
+
+/// One schema component's stored checksum and when it was last applied.
+#[derive(Debug, Deserialize)]
+pub(crate) struct StoredSchemaComponent {
+    pub(crate) component: String,
+    pub(crate) checksum: String,
+    pub(crate) applied_at: DateTime<Utc>,
+}

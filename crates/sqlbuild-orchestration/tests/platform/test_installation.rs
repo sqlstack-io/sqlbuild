@@ -1,12 +1,12 @@
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::main::installation::read_installation::read_installation;
-use crate::platform::models::StorageKind;
 use crate::platform::tests::test_types::InstallationTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::health::main::read_installation::read_installation;
+use dagnet_server::health::models::StorageKind;
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
@@ -45,9 +45,10 @@ fn given_a_migrated_store_when_people_read_the_installation_then_only_administra
             let developer = create_principal(store, &context, "orders-developer")
                 .await
                 .expect("developer");
-            let installation = read_installation(store, (&context, admin))
-                .await
-                .expect("administrator reads the installation");
+            let installation =
+                read_installation::<crate::authorization::models::Action>(store, (&context, admin))
+                    .await
+                    .expect("administrator reads the installation");
             assert_eq!(
                 (
                     installation.storage,
@@ -60,7 +61,11 @@ fn given_a_migrated_store_when_people_read_the_installation_then_only_administra
             );
             assert!(
                 matches!(
-                    read_installation(store, (&context, developer)).await,
+                    read_installation::<crate::authorization::models::Action>(
+                        store,
+                        (&context, developer)
+                    )
+                    .await,
                     Err(ControlError::Denied { .. })
                 ),
                 "{}: a person without user.manage everywhere is refused",

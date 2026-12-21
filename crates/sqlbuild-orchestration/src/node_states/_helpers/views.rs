@@ -5,13 +5,14 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_server::api::models::NodeStatusUpdate;
 use uuid::Uuid;
 
 use crate::api::models::ChangeNotice;
 use crate::node_states::_helpers::reads::read_target;
 use crate::node_states::constants::MAX_PUSHED_NODE_STATES;
 use crate::node_states::models::{
-    NodeState, NodeStateCache, NodeStatesWatch, NodeStatusUpdate, TargetCache, TargetView,
+    NodeState, NodeStateCache, NodeStatesWatch, TargetCache, TargetView,
 };
 use dagnet_store::store::errors::ControlError;
 

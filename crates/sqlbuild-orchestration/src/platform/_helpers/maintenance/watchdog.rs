@@ -14,15 +14,14 @@ use crate::platform::constants::{RECALL_DELIVERY_REPLY_SECONDS, STALLED_WORK_PAG
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
 use crate::runs::models::RunLogRetention;
+use dagnet_server::health::main::store_bytes::store_bytes;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{
-    Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
-};
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// A prune warning for the target recorded after its oldest waiting run ended, with time to spare for a pass's reply. A delivery report vouches only for runs that ended `RECALL_DELIVERY_REPLY_SECONDS` before it, so while such a warning stands no pass has emptied the backlog it warned about. Only warnings are read, through the events type index.
 const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events WHERE event_type='platform_recall_prune_soon' \
@@ -216,21 +215,4 @@ async fn scan_trigger_page(
     }
     commit(observe_batch(transaction, installation_id, reports).await?).await?;
     Ok(next)
-}
-
-/// SQLite's main file without its write-ahead log, or the whole PostgreSQL database.
-pub(crate) async fn store_bytes(
-    transaction: ControlTransaction,
-) -> Result<(ControlTransaction, i64), ControlError> {
-    let sql = if matches!(transaction.connection, Some(Connection::Postgres(_))) {
-        "SELECT pg_database_size(current_database()) AS bytes"
-    } else {
-        "SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()"
-    };
-    let (transaction, rows) = query(transaction, sql, Vec::new()).await?;
-    let bytes = rows
-        .first()
-        .and_then(|row| row["bytes"].as_i64())
-        .ok_or_else(|| ControlError::Invalid("control store size is unavailable".into()))?;
-    Ok((transaction, bytes))
 }

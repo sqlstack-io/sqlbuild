@@ -11,7 +11,7 @@ use crate::api::_helpers::resources::slow_requests::time_request;
 use crate::api::_helpers::resources::ui_assets::UI_ASSETS;
 use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ChangeFeed, ServerFacts};
-use crate::changes::models::ChangeMessage;
+use crate::changes::types::ChangeMessage;
 use crate::health::models::RequestRecording;
 use crate::liveness::models::Liveness;
 use crate::node_states::models::NodeStateCache;

@@ -71,3 +71,5 @@ pub const RELEASE_REFUSED: &str = "location.release_refused";
 pub(crate) const RELEASE_REFUSAL_INTERVAL_SECONDS: i64 = 3600;
 /// A refusal is audited at most once in this many seconds per release it names, even while another process of the location checks in.
 pub(crate) const RELEASE_REFUSAL_REPEAT_SECONDS: i64 = 60;
+/// The `If-None-Match` tag that matches any current representation.
+pub(crate) const ANY_ETAG: &str = "*";
