@@ -15,7 +15,7 @@ use dagnet_store::store::models::{ChangeKey, ControlStore};
 
 use uuid::Uuid;
 impl SchedulerHost for ProjectScheduler {
-    const MONITOR_BATCH_SIZE: usize = crate::runs::constants::MONITOR_BATCH_SIZE;
+    const MONITOR_BATCH_SIZE: usize = dagnet_server::runs::constants::MONITOR_BATCH_SIZE;
     fn log(line: &str) {
         crate::health::main::log_server_line::log_server_line(line);
     }

@@ -20,8 +20,6 @@ use crate::runs::_helpers::groups::decisions::{
 };
 use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
-use crate::runs::_helpers::lifecycle::cancellations::cancellations;
-use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publish_node_finishes};
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
@@ -34,6 +32,8 @@ use crate::runs::types::MemberSkip;
 use crate::snapshots::main::reads::decode_documents::decode_documents;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use dagnet_server::groups::models::{JobGroupMember, RunStatus};
+use dagnet_server::runs::main::cancellations::cancellations;
+use dagnet_server::runs::main::reserve_claims::reserve_claims;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -212,7 +212,9 @@ async fn skip_blocked_members(
 ) -> Result<ControlTransaction, ControlError> {
     for (request, upstream) in skips {
         let cancellation;
-        (transaction, cancellation) = cancellations(transaction, &[upstream.run_id]).await?;
+        (transaction, cancellation) =
+            cancellations::<crate::runs::models::RunChangeRequest>(transaction, &[upstream.run_id])
+                .await?;
         let reason = skip_reason(&upstream, cancellation.get(&upstream.run_id));
         let order = transaction.byte_order("n.node_key");
         let rows;

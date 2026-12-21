@@ -12,30 +12,8 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlTransaction;
 
-const FILE_SLOT_PREFIX: &str = "file:";
-
-/// A pool's slots in its run's location and target: pools belong to their project.
-pub(crate) fn slot_key(request: &RunRequest, pool: &str) -> String {
-    format!("{}/{}/{pool}", request.location_id, request.target)
-}
-
-/// The one slot of a local database file, shared by every target of the location that writes it: one process opens the file at a time.
-pub(crate) fn file_slot_key(location_id: Uuid, file: &str) -> String {
-    format!("{FILE_SLOT_PREFIX}{location_id}:{file}")
-}
-
-/// The database file of a file slot key; none for a pool's.
-pub(crate) fn slot_file(key: &str) -> Option<&str> {
-    key.strip_prefix(FILE_SLOT_PREFIX)?
-        .split_once(':')
-        .map(|(_, file)| file)
-}
-
-/// The pool name of a slot key.
-pub(crate) fn slot_pool(key: &str) -> &str {
-    key.rsplit_once('/').map_or(key, |(_, pool)| pool)
-}
-
+use dagnet_server::runs::main::file_slot_key::file_slot_key;
+use dagnet_server::runs::main::slot_key::slot_key;
 /// The request a group is admitted with: its own and every child's pools, each at the largest amount.
 pub(crate) fn admitted<'a>(
     request: &RunRequest,
@@ -63,7 +41,7 @@ pub(crate) fn admission_limits<'a>(
     let mut limits: BTreeSet<String> = admitted(request, children)
         .pools
         .keys()
-        .map(|pool| slot_key(request, pool))
+        .map(|pool| slot_key(request.location_id, &request.target, pool))
         .collect();
     limits.extend(file.map(|file| file_slot_key(request.location_id, file)));
     limits

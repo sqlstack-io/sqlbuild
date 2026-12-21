@@ -1,37 +1,36 @@
 //! Reserve a claimed run's pool slots all or none, then take each free node it writes and wait in claim order for the rest.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU32;
+use dagnet_server::runs::main::claim_id::claim_id;
+use dagnet_server::runs::main::job_group_key::job_group_key;
+use dagnet_server::runs::main::reserve_nodes::reserve_nodes;
+use std::collections::BTreeSet;
 
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::runs::_helpers::groups::admission::{file_slot_key, limit_waiters, slot_key};
+use crate::runs::_helpers::groups::admission::limit_waiters;
 use crate::runs::_helpers::groups::selection::not_waited_for;
-use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
+use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::unreadable::{
     decode_failure, fail_unreadable_record, logged_unreadable_records, unreadable_run_id,
 };
-use crate::runs::constants::{
-    NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NOT_WAITED_FOR_KEY, RUN_CLAIMED_EVENT,
-};
-use crate::runs::models::{
-    LimitWaiter, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
-};
+use crate::runs::models::{LimitWaiter, QueueCandidate, RunClaim, RunDispatch, RunRequest};
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
-use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::runs::constants::NODE_WAITS_EVENT;
+use dagnet_server::runs::constants::NOT_WAITED_FOR_KEY;
+use dagnet_server::runs::constants::RUN_CLAIMED_EVENT;
+
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::main::query_records::query_records;
+
 use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::models::TransactionMode;
 use dagnet_store::store::models::{ControlTransaction, LeaseStep, NullKind, Parameter};
-use dagnet_store::store::types::Row;
 
 /// Queued candidates with their local database file and whether their parent still awaits admission, plus records that failed to decode.
 pub(crate) type QueuedPage = (
@@ -102,163 +101,6 @@ pub(crate) async fn queued_page(
     Ok((transaction, (page, unreadable)))
 }
 
-/// Write claims never block admission; occupied slots above a lowered limit still count, and group children use a parent's slot one at a time. The target's local database `file` is a slot of one for the whole location, which a group's members also take one at a time. A rerun or retry starts while another run of its job is running.
-pub(crate) async fn reserve_claims(
-    mut transaction: ControlTransaction,
-    request: &RunRequest,
-    caps: &BTreeMap<String, NonZeroU32>,
-    file: Option<&str>,
-) -> Result<(ControlTransaction, bool), ControlError> {
-    if let Some(job_key) = request
-        .job_key
-        .as_ref()
-        .filter(|_| request.origin != RunOrigin::Rerun)
-    {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            "SELECT r.run_id FROM sqb_runs r \
-             WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
-             AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running')) LIMIT 1",
-            vec![
-                Parameter::Id(request.location_id),
-                Parameter::Text(request.target.clone()),
-                Parameter::Text(job_key.clone()),
-            ],
-        )
-        .await?;
-        if !rows.is_empty() {
-            return Ok((transaction, false));
-        }
-    }
-    let mut siblings_hold: BTreeSet<String> = BTreeSet::new();
-    if let Some(parent_id) = request.parent_run_id {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            "SELECT request_json FROM sqb_runs WHERE parent_run_id=$1 AND run_id<>$2 AND worker_instance IS NOT NULL",
-            vec![Parameter::Id(parent_id), Parameter::Id(request.run_id)],
-        )
-        .await?;
-        for row in rows {
-            let sibling: RunRequest = serde_json::from_value(row["request_json"].clone())
-                .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            siblings_hold.extend(sibling.pools.keys().map(|pool| slot_key(&sibling, pool)));
-            siblings_hold.extend(file.map(|file| file_slot_key(sibling.location_id, file)));
-        }
-    }
-    let mut slots: Vec<(String, PoolSlots, Option<&NonZeroU32>)> = request
-        .pools
-        .iter()
-        .map(|(pool, slots)| (slot_key(request, pool), *slots, caps.get(pool)))
-        .collect();
-    slots.extend(file.map(|file| {
-        let one = NonZeroU32::MIN;
-        (
-            file_slot_key(request.location_id, file),
-            PoolSlots {
-                amount: one,
-                limit: one,
-            },
-            None,
-        )
-    }));
-    for (key, slots, cap) in slots {
-        if let Some(parent_id) = request.parent_run_id {
-            let inherited;
-            (transaction, inherited) = query(
-                transaction,
-                "SELECT slot FROM sqb_concurrency_slots WHERE group_key=$1 AND run_id=$2",
-                vec![Parameter::Text(key.clone()), Parameter::Id(parent_id)],
-            )
-            .await?;
-            if !inherited.is_empty() {
-                if siblings_hold.contains(&key) {
-                    return Ok((transaction, false));
-                }
-                continue;
-            }
-        }
-        let occupied;
-        (transaction, occupied) = query(
-            transaction,
-            "SELECT slot FROM sqb_concurrency_slots WHERE group_key=$1 ORDER BY slot",
-            vec![Parameter::Text(key.clone())],
-        )
-        .await?;
-        let Some(free) = free_slots(&occupied, effective_slots(slots, cap)) else {
-            return Ok((transaction, false));
-        };
-        for slot in free {
-            let inserted;
-            (transaction, inserted) = query(
-                transaction,
-                "INSERT INTO sqb_concurrency_slots (group_key, slot, run_id) VALUES ($1,$2,$3) \
-                 ON CONFLICT (group_key, slot) DO NOTHING RETURNING slot",
-                vec![
-                    Parameter::Text(key.clone()),
-                    Parameter::Integer(slot),
-                    Parameter::Id(request.run_id),
-                ],
-            )
-            .await?;
-            if inserted.is_empty() {
-                return Ok((transaction, false));
-            }
-        }
-    }
-    Ok((transaction, true))
-}
-
-/// The run's amount and the pool's limit, lowered to the server's cap; above the cap a run takes the whole pool.
-fn effective_slots(slots: PoolSlots, cap: Option<&NonZeroU32>) -> (u32, u32) {
-    let limit = cap.map_or(slots.limit, |cap| slots.limit.min(*cap)).get();
-    (slots.amount.get().min(limit), limit)
-}
-
-/// `amount` slot numbers free below `limit`, or `None` when the pool lacks room; slots above a lowered limit still count.
-fn free_slots(occupied: &[Row], (amount, limit): (u32, u32)) -> Option<Vec<i64>> {
-    let taken: BTreeSet<i64> = occupied
-        .iter()
-        .filter_map(|row| row.get("slot").and_then(serde_json::Value::as_i64))
-        .collect();
-    if taken.len() + amount as usize > limit as usize {
-        return None;
-    }
-    let free: Vec<i64> = (1..=i64::from(limit))
-        .filter(|slot| !taken.contains(slot))
-        .take(amount as usize)
-        .collect();
-    (free.len() == amount as usize).then_some(free)
-}
-
-/// The job key of the group run `request` is a member of, if its parent is one.
-pub(crate) async fn job_group_key(
-    transaction: ControlTransaction,
-    request: &RunRequest,
-) -> Result<(ControlTransaction, Option<String>), ControlError> {
-    let Some(parent) = request.parent_run_id else {
-        return Ok((transaction, None));
-    };
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT job_key FROM sqb_runs WHERE run_id=$1 AND kind='group'",
-        vec![Parameter::Id(parent)],
-    )
-    .await?;
-    let key: Option<String> = rows
-        .first()
-        .and_then(|row| row.get("job_key"))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned);
-    Ok((transaction, key))
-}
-
-/// The ID of `run_id`'s claim, the one every run gets; its worker's events take their IDs from it.
-pub(crate) fn claim_id(run_id: Uuid) -> Uuid {
-    Uuid::new_v5(&run_id, b"run_claimed")
-}
-
 /// Claim `starting`, the start of queued `request`, and commit: a member moved to a newer version gets that version's node set, which a run page holding an older version reads whole.
 pub(crate) async fn committed_claim(
     transaction: ControlTransaction,
@@ -296,7 +138,7 @@ pub(crate) async fn publish_claim(
     transaction: ControlTransaction,
     request: RunRequest,
 ) -> Result<(ControlTransaction, RunClaim), ControlError> {
-    let (transaction, job_group_key) = job_group_key(transaction, &request).await?;
+    let (transaction, job_group_key) = job_group_key(transaction, request.parent_run_id).await?;
     let claim = RunClaim {
         claim_id: claim_id(request.run_id),
         request,
@@ -354,234 +196,6 @@ pub(crate) async fn publish_claim(
     )
     .await?;
     Ok((transaction, claim))
-}
-
-/// Take free nodes and wait, in `claimed` order, for held ones; each wait names its holder when it shares the run's location.
-async fn reserve_nodes(
-    mut transaction: ControlTransaction,
-    request: &RunRequest,
-    claimed: i64,
-) -> Result<(ControlTransaction, Vec<NodeWait>), ControlError> {
-    let mut waits: Vec<NodeWait> = Vec::new();
-    let nodes: Vec<_> = request.write_set.iter().map(|node| json!(node)).collect();
-    let places = node_list(&transaction);
-    for chunk in ControlTransaction::json_chunks(nodes) {
-        let taken;
-        (transaction, taken) = query(
-            transaction,
-            &format!(
-                "INSERT INTO sqb_write_claims (target, node_key, run_id) \
-                 SELECT $1, n.node_key, $3 FROM ({places}) n WHERE true \
-                 ON CONFLICT (target, node_key) DO NOTHING RETURNING node_key"
-            ),
-            vec![
-                Parameter::Text(request.target.clone()),
-                Parameter::Json(json!(chunk)),
-                Parameter::Id(request.run_id),
-            ],
-        )
-        .await?;
-        let taken: BTreeSet<&str> = taken
-            .iter()
-            .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
-            .collect();
-        let held: Vec<_> = chunk
-            .into_iter()
-            .filter(|node| !taken.contains(node.as_str().unwrap_or_default()))
-            .collect();
-        if held.is_empty() {
-            continue;
-        }
-        let order = transaction.byte_order("c.node_key");
-        let holders;
-        (transaction, holders) = query(
-            transaction,
-            &format!(
-                "SELECT c.node_key, CASE WHEN r.location_id=$3 THEN c.run_id END AS run_id \
-                 FROM sqb_write_claims c JOIN sqb_runs r ON r.run_id=c.run_id \
-                 WHERE c.target=$1 AND c.node_key IN ({places}) ORDER BY {order}"
-            ),
-            vec![
-                Parameter::Text(request.target.clone()),
-                Parameter::Json(json!(held)),
-                Parameter::Id(request.location_id),
-            ],
-        )
-        .await?;
-        waits.extend(
-            holders
-                .into_iter()
-                .map(decode_row)
-                .collect::<Result<Vec<NodeWait>, _>>()?,
-        );
-        (transaction, _) = query(
-            transaction,
-            &format!(
-                "INSERT INTO sqb_write_claim_waits (target, node_key, run_id, claimed_storage_id) \
-                 SELECT $1, n.node_key, $3, $4 FROM ({places}) n"
-            ),
-            vec![
-                Parameter::Text(request.target.clone()),
-                Parameter::Json(serde_json::Value::Array(held)),
-                Parameter::Id(request.run_id),
-                Parameter::Integer(claimed),
-            ],
-        )
-        .await?;
-    }
-    Ok((transaction, waits))
-}
-
-/// The nodes the run waits for while other runs hold them.
-pub(crate) async fn waiting_nodes(
-    transaction: ControlTransaction,
-    run_id: Uuid,
-) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let sql = "SELECT node_key FROM sqb_write_claim_waits WHERE run_id=$1";
-    let (transaction, waits) =
-        query_records::<NodeWait>(transaction, sql, vec![Parameter::Id(run_id)]).await?;
-    Ok((
-        transaction,
-        waits.into_iter().map(|wait| wait.node_key).collect(),
-    ))
-}
-
-/// Release `nodes` the run holds or waits for, or all of them, handing each held node to its earliest waiter.
-pub(crate) async fn release_nodes(
-    mut transaction: ControlTransaction,
-    run_id: Uuid,
-    nodes: Option<&BTreeSet<String>>,
-) -> Result<ControlTransaction, ControlError> {
-    let mut parameters = vec![Parameter::Id(run_id)];
-    let filter = if let Some(nodes) = nodes {
-        parameters.push(Parameter::Json(json!(nodes)));
-        format!(" AND node_key IN ({})", node_list(&transaction))
-    } else {
-        String::new()
-    };
-    (transaction, _) = query(
-        transaction,
-        &format!("DELETE FROM sqb_write_claim_waits WHERE run_id=$1{filter}"),
-        parameters.clone(),
-    )
-    .await?;
-    let released;
-    (transaction, released) = query(
-        transaction,
-        &format!("DELETE FROM sqb_write_claims WHERE run_id=$1{filter} RETURNING target, node_key"),
-        parameters,
-    )
-    .await?;
-    hand_over(transaction, run_id, &released).await
-}
-
-fn node_list(transaction: &ControlTransaction) -> &'static str {
-    if transaction.is_postgres() {
-        "SELECT jsonb_array_elements_text($2) AS node_key"
-    } else {
-        "SELECT value AS node_key FROM json_each($2)"
-    }
-}
-
-/// Give each released node to the run that has waited for it longest, and record on each such run what it got from `from`.
-async fn hand_over(
-    mut transaction: ControlTransaction,
-    from: Uuid,
-    released: &[Row],
-) -> Result<ControlTransaction, ControlError> {
-    let mut cleared: BTreeMap<Uuid, Vec<NodeWait>> = BTreeMap::new();
-    let mut by_target: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for row in released {
-        if let (Some(target), Some(node)) = (
-            row.get("target").and_then(serde_json::Value::as_str),
-            row.get("node_key").and_then(serde_json::Value::as_str),
-        ) {
-            by_target.entry(target).or_default().push(node);
-        }
-    }
-    for (target, nodes) in by_target {
-        let places = node_list(&transaction);
-        let parameters = vec![
-            Parameter::Text(target.into()),
-            Parameter::Json(json!(nodes)),
-        ];
-        let grant = format!(
-            "INSERT INTO sqb_write_claims (target, node_key, run_id) \
-             SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
-             WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
-             SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
-             AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
-        );
-        let shares = "CASE WHEN (SELECT location_id FROM sqb_runs r WHERE r.run_id=sqb_write_claims.run_id)=\
-                      (SELECT location_id FROM sqb_runs WHERE run_id=$3) THEN 1 ELSE 0 END AS shares_location";
-        let sql = if transaction.is_postgres() {
-            format!(
-                "WITH granted AS ({grant} RETURNING target, node_key, run_id, {shares}), \
-                     cleared AS (DELETE FROM sqb_write_claim_waits w USING granted g WHERE \
-                     w.target=g.target AND w.node_key=g.node_key AND w.run_id=g.run_id) \
-                     SELECT node_key, run_id, shares_location FROM granted"
-            )
-        } else {
-            format!("{grant} RETURNING node_key, run_id, {shares}")
-        };
-        let mut lookup = parameters.clone();
-        lookup.push(Parameter::Id(from));
-        let next;
-        (transaction, next) = query(transaction, &sql, lookup).await?;
-        if next.is_empty() {
-            continue;
-        }
-        for row in next {
-            let (Some(node), Some(run_id)) = (
-                row.get("node_key").and_then(serde_json::Value::as_str),
-                row.get("run_id").and_then(serde_json::Value::as_str),
-            ) else {
-                continue;
-            };
-            let run_id = Uuid::parse_str(run_id)
-                .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            let shares_location = row
-                .get("shares_location")
-                .and_then(serde_json::Value::as_i64)
-                == Some(1);
-            cleared.entry(run_id).or_default().push(NodeWait {
-                node_key: node.to_owned(),
-                run_id: shares_location.then_some(from),
-                job_key: None,
-            });
-        }
-        if transaction.is_postgres() {
-            continue;
-        }
-        (transaction, _) = query(
-            transaction,
-            &format!(
-                "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key IN ({places}) \
-                     AND EXISTS (SELECT 1 FROM sqb_write_claims c \
-                     WHERE c.target=sqb_write_claim_waits.target \
-                     AND c.node_key=sqb_write_claim_waits.node_key \
-                     AND c.run_id=sqb_write_claim_waits.run_id)"
-            ),
-            parameters,
-        )
-        .await?;
-    }
-    let mut events = Vec::with_capacity(cleared.len());
-    for (run_id, waits) in cleared {
-        let mut nodes: Vec<&str> = waits.iter().map(|wait| wait.node_key.as_str()).collect();
-        nodes.sort_unstable();
-        let event_id = Uuid::new_v5(
-            &run_id,
-            format!("{NODE_WAITS_CLEARED_EVENT}\n{}", nodes.join("\n")).as_bytes(),
-        );
-        events.push((
-            (run_id, event_id),
-            NODE_WAITS_CLEARED_EVENT,
-            json!({"waits": waits}),
-        ));
-    }
-    let (transaction, _) = append_run_events(transaction, events).await?;
-    Ok(transaction)
 }
 
 /// Rebuild the waiter order under the current lease after every committed failure.

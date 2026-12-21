@@ -6,15 +6,15 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
-use crate::runs::_helpers::lifecycle::cancellations::stopping_steps;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
-use crate::runs::_helpers::lifecycle::claims::release_nodes;
+use crate::runs::_helpers::lifecycle::events::append_run_events;
 use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
-use crate::runs::constants::{
-    EXTERNAL_WORK_ERROR_CODE, NODES_PER_STATEMENT, WORKER_LOST_ERROR_CODE,
-};
+use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
 use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome, RunRequest};
+use dagnet_server::runs::constants::NODES_PER_STATEMENT;
+use dagnet_server::runs::main::release_nodes::release_nodes;
+use dagnet_server::runs::main::stopping_steps::stopping_steps;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -44,10 +44,16 @@ pub(crate) async fn project_change(
         .await?;
     }
     if let RunChange::ClaimsReleased { node_keys } = &request.change {
-        transaction = release_nodes(transaction, request.run_id, Some(node_keys)).await?;
+        transaction = release_nodes(
+            transaction,
+            append_run_events,
+            request.run_id,
+            Some(node_keys),
+        )
+        .await?;
     }
     if matches!(request.change, RunChange::Finished { .. }) {
-        transaction = release_nodes(transaction, request.run_id, None).await?;
+        transaction = release_nodes(transaction, append_run_events, request.run_id, None).await?;
         for statement in [
             "DELETE FROM sqb_concurrency_slots WHERE run_id=$1",
             "UPDATE sqb_runs SET worker_instance=NULL, container_id=NULL, claimed_at=NULL, \
@@ -192,7 +198,11 @@ pub(crate) async fn project_run_state(
         }
         RunChange::WorkerLost { .. } => {
             let mut stopping;
-            (transaction, stopping) = stopping_steps(transaction, &[request.run_id]).await?;
+            (transaction, stopping) = stopping_steps::<crate::runs::models::RunChangeRequest>(
+                transaction,
+                &[request.run_id],
+            )
+            .await?;
             let stopping: Vec<String> = stopping
                 .remove(&request.run_id)
                 .map(|steps| steps.into_keys().collect())

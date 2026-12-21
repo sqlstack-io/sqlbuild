@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::group_outcomes::models::GroupReason;
-use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{JobGroupContext, RunNodeRecord};
 use crate::runs::types::GroupVerdict;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::cancellations::cancellations;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -122,7 +122,8 @@ pub(crate) async fn group_reason(
         GroupVerdict::Cancelled => vec![parent_id],
         _ => cancelled.clone(),
     };
-    let (transaction, found) = cancellations(transaction, &wanted).await?;
+    let (transaction, found) =
+        cancellations::<crate::runs::models::RunChangeRequest>(transaction, &wanted).await?;
     reason.cancelled = match verdict {
         GroupVerdict::Cancelled => found
             .get(&parent_id)

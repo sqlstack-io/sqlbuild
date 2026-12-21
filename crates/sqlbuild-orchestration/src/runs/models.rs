@@ -14,13 +14,15 @@ use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
-    NODE_STOPPING_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
+    LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
     SINK_DELIVERIES_EVENT, STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT,
     WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
 use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::runs::constants::{
+    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODE_STOPPING_EVENT,
+};
 
 /// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -472,16 +474,7 @@ pub struct RunRecord {
     pub not_waited_for: Vec<crate::group_outcomes::models::NotWaitedFor>,
 }
 
-/// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct NodeWait {
-    pub node_key: String,
-    pub run_id: Option<Uuid>,
-    /// The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub job_key: Option<String>,
-}
-
+use dagnet_server::runs::models::NodeWait;
 /// A queued run's place in claim order within its location and target, and what holds it back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunQueueState {
@@ -1909,4 +1902,21 @@ pub struct PlanJob {
     /// Leave nodes out of the job with `sqb build` selectors, as a launch does.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
+}
+
+impl dagnet_server::runs::types::AdmissionRequest for RunRequest {
+    fn admission(&self) -> dagnet_server::runs::models::Admission<'_> {
+        dagnet_server::runs::models::Admission {
+            run_id: self.run_id,
+            location_id: self.location_id,
+            target: &self.target,
+            parent_run_id: self.parent_run_id,
+            exclusive_job: self
+                .job_key
+                .as_deref()
+                .filter(|_| self.origin != RunOrigin::Rerun),
+            pools: &self.pools,
+            write_set: &self.write_set,
+        }
+    }
 }

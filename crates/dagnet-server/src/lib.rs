@@ -13,6 +13,7 @@ pub mod launchers;
 pub mod platform;
 pub mod process;
 pub mod run_output;
+pub mod runs;
 pub mod scheduler;
 pub mod sensors;
 pub mod worker;
