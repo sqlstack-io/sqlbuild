@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::platform::main::health::record_trigger_problems::record_trigger_problems;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

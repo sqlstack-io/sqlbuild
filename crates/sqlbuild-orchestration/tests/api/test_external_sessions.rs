@@ -6,9 +6,8 @@ use reqwest::{Client, StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{
-    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
-};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::ExternalSessionTestCase;
 use crate::control_store::tests::replica_helpers::second_store;
@@ -21,6 +20,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::locations::create_location::create_location;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::{TrustedProxyAuthentication, UnknownProxyUsers};
 
 #[test]
 fn given_proxy_people_when_administrators_and_roles_change_then_live_authority_holds() {
@@ -71,7 +71,7 @@ fn given_proxy_people_when_administrators_and_roles_change_then_live_authority_h
                     (first_subject.into(), first),
                     (second_subject.into(), second),
                 ]),
-                username_header: "X-SQB-User".into(),
+                username_header: Some("X-SQB-User".into()),
                 display_name_header: None,
                 email_header: None,
                 unknown_users: UnknownProxyUsers::Reject,

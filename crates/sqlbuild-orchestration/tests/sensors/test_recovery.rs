@@ -11,7 +11,7 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::declarations::models::{TriggerChange, TriggerStatus};
+use crate::declarations::models::TriggerStatus;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -22,6 +22,7 @@ use crate::sensors::tests::helpers::{append_events, change, evaluations, snapsho
 use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::scheduler::models::TriggerChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

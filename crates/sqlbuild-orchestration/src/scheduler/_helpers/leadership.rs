@@ -1,12 +1,12 @@
 //! Renew independently of the work, but never indefinitely on behalf of a stalled step.
 
 use crate::health::main::log_server_line::log_server_line;
-use crate::health::models::ServerHealth;
 use crate::liveness::models::Liveness;
 use crate::scheduler::constants::STEP_TIMEOUT;
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::reporting::reporting;
 use dagnet_control::scheduler::models::SchedulerProgress as Progress;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -51,7 +51,7 @@ async fn maintain(
                 let Some(lease) = current.lease.as_ref() else { continue };
                 match tokio::time::timeout_at(deadline, store.renew(lease)).await {
                     Ok(Ok(_)) => if let Some(health) = &health {
-                        health.state().lease_renewed_at = Some(Instant::now());
+                        health.note_lease(Some(Instant::now()));
                     },
                     Ok(Err(error)) => log_server_line(&format!("scheduler_renewal_failed epoch={} error={error}", lease.epoch)),
                     Err(_) => continue,

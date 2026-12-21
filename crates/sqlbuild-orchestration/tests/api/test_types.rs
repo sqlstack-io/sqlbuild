@@ -156,7 +156,7 @@ pub(crate) struct RepublishTestCase {
     pub(crate) backend: Backend,
     pub(crate) publishes: bool,
     pub(crate) outcome: fn(uuid::Uuid) -> crate::platform::models::LocationWorkOutcome,
-    pub(crate) expected_state: crate::platform::models::RepublishState,
+    pub(crate) expected_state: dagnet_server::platform::models::RepublishState,
     pub(crate) expected_error: Option<&'static str>,
 }
 
@@ -182,7 +182,7 @@ pub(crate) struct AnonymousRepublishTestCase {
 pub(crate) struct AnonymousRunReadsTestCase {
     pub(crate) description: &'static str,
     /// `[server.anonymous_run_reads]`.
-    pub(crate) settings: crate::api::models::AnonymousRunReads,
+    pub(crate) settings: dagnet_server::api::models::AnonymousRunReads,
     /// The headers the reader sends, given an administrator's session.
     pub(crate) credentials:
         fn(&dagnet_auth::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
@@ -353,7 +353,7 @@ pub(crate) struct ProxyProvisioningTestCase {
 /// One identity-header request from one socket peer to a server signing people in one way.
 pub(crate) struct ProxyPeerTrustTestCase {
     pub(crate) description: &'static str,
-    pub(crate) login: crate::api::models::HumanLogin,
+    pub(crate) login: dagnet_server::api::models::HumanLogin,
     pub(crate) peer: &'static str,
     pub(crate) forwarding_headers: &'static [(&'static str, &'static str)],
     pub(crate) username: &'static str,
@@ -592,7 +592,7 @@ pub(crate) struct AttentionAcknowledgementTestCase {
 
 pub(crate) struct AttentionSnoozeTestCase {
     pub(crate) description: &'static str,
-    pub(crate) snooze: crate::acknowledgements::models::AttentionSnooze,
+    pub(crate) snooze: dagnet_server::acknowledgements::models::AttentionSnooze,
     pub(crate) expected_snooze_seconds: serde_json::Value,
     pub(crate) expected_until_seconds: Option<i64>,
     pub(crate) expected_same_shape_applies_after_a_wait: bool,
@@ -780,7 +780,7 @@ pub(crate) struct PasswordPersonTestCase {
 /// A way people sign in other than passwords, built for the development person.
 pub(crate) struct NoPasswordPeopleTestCase {
     pub(crate) description: &'static str,
-    pub(crate) login: fn(uuid::Uuid) -> crate::api::models::HumanLogin,
+    pub(crate) login: fn(uuid::Uuid) -> dagnet_server::api::models::HumanLogin,
     pub(crate) expected_status: reqwest::StatusCode,
 }
 
@@ -866,7 +866,7 @@ pub(crate) struct ServiceAccountRoleTestCase {
 
 pub(crate) struct LoginModeTestCase {
     pub(crate) description: &'static str,
-    pub(crate) login: fn() -> crate::api::models::HumanLogin,
+    pub(crate) login: fn() -> dagnet_server::api::models::HumanLogin,
     pub(crate) expected_status: reqwest::StatusCode,
     pub(crate) expected_mode: &'static str,
 }

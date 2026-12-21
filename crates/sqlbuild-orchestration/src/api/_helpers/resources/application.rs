@@ -2,29 +2,24 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::routing::get;
 use axum::{Extension, Router, middleware};
 use sqlbuild_recall::records::models::ServerRequestFacts;
 use tokio::sync::{broadcast, mpsc, watch};
-use tower_http::compression::CompressionLayer;
 
-use crate::api::_helpers::authentication::bearer::local_request;
-use crate::api::_helpers::authentication::development_hosts::development_authorities;
-use crate::api::_helpers::resources::compression::compress_reads_only;
-use crate::api::_helpers::resources::request_ids::identify_request;
 use crate::api::_helpers::resources::router::router;
-use crate::api::_helpers::resources::server_errors::generic_server_errors;
-use crate::api::_helpers::resources::server_health::health_routes;
-use crate::api::_helpers::resources::slow_requests::time_request;
-use crate::api::_helpers::resources::ui_assets::{UI_ASSETS, serve_ui};
+use crate::api::_helpers::resources::ui_assets::UI_ASSETS;
 use crate::api::main::openapi_document::openapi_document;
-use crate::api::models::{ChangeFeed, DevelopmentScope, ServerFacts};
-use crate::changes::models::ChangeMessage;
-use crate::health::models::{RequestRecording, ServerHealth};
+use crate::api::models::ServerFacts;
+use crate::changes::types::ChangeMessage;
+use crate::health::models::RequestRecording;
 use crate::liveness::models::Liveness;
 use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
+use dagnet_server::api::main::transport::health_routes::health_routes;
+use dagnet_server::api::main::transport::time_request::time_request;
+use dagnet_server::api::models::ChangeFeed;
+use dagnet_server::api::models::DevelopmentScope;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::models::ControlStore;
 
 /// Every API route over `store`, with the change feed, node states, run handoff and server facts, each request timed against the server's slow-request limit and Recall threshold, and recorded through `recorded`.
@@ -34,11 +29,15 @@ pub(crate) fn application_router(
     (authentication_routes, recorded): (Router<ControlStore>, mpsc::Sender<ServerRequestFacts>),
     (node_states, (images, planner), facts): (NodeStateCache, RunHandoff, ServerFacts),
 ) -> (Router, Liveness) {
-    let feed = ChangeFeed { sender, stopped };
+    let feed = ChangeFeed {
+        sender,
+        stopped,
+        browser: crate::api::constants::BROWSER_NAMES,
+    };
     let recording = RequestRecording {
         slow: facts.slow_request.0,
         recall: facts.server_request_threshold.0,
-        server_id: facts.health.server_id,
+        server_id: facts.health.server_id(),
         queue: recorded,
         dropped: Arc::clone(&facts.health.dropped_requests),
     };
@@ -46,19 +45,20 @@ pub(crate) fn application_router(
     let application = router(store, feed.clone())
         .merge(health_routes())
         .merge(authentication_routes.layer(Extension(feed)))
-        .route_layer(middleware::from_fn_with_state(recording, time_request))
+        .route_layer(middleware::from_fn_with_state(
+            recording,
+            time_request::<RequestRecording>,
+        ))
         .layer(Extension(facts.health.clone()))
         .layer(Extension(node_states))
         .layer(Extension(liveness.clone()))
         .layer(Extension(Arc::new(images)))
         .layer(Extension(planner))
         .layer(Extension(facts.statistics))
+        .layer(Extension(facts.attention_snooze))
+        .layer(Extension(facts.output.clone()))
         .layer(Extension(facts))
-        .with_state(store.clone())
-        .route(
-            "/api/openapi.json",
-            get(|| async { Json(openapi_document()) }),
-        );
+        .with_state(store.clone());
     (application, liveness)
 }
 
@@ -68,22 +68,13 @@ pub(crate) fn development_application(
     (scope, health): (Option<DevelopmentScope>, &ServerHealth),
     address: std::net::SocketAddr,
 ) -> Router {
-    let application = serve_ui(application, UI_ASSETS);
-    let application = match scope {
-        Some(scope) => {
-            let accepted = Arc::new(development_authorities(address, &scope.allowed_hosts));
-            application
-                .layer(Extension(scope))
-                .layer(middleware::from_fn_with_state(accepted, local_request))
-        }
-        None => application,
-    };
-    application
-        .layer(middleware::map_response(generic_server_errors))
-        .layer(middleware::from_fn_with_state(
+    dagnet_server::process::main::application::application(
+        application,
+        (scope, address),
+        (
             health.clone(),
-            identify_request,
-        ))
-        .layer(CompressionLayer::new())
-        .layer(middleware::from_fn(compress_reads_only))
+            sqlbuild_core::redaction::main::redact_text::redact_text,
+        ),
+        (UI_ASSETS, openapi_document),
+    )
 }

@@ -6,7 +6,6 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
@@ -40,6 +39,7 @@ use crate::store_migrations::_helpers::migration::MIGRATIONS;
 use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::store::errors::ControlError;
 

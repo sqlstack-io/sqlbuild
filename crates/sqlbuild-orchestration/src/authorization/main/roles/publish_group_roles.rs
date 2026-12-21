@@ -1,7 +1,7 @@
 //! Server startup replaces the stored group mapping, so a removed mapping narrows access at once.
 
-use crate::api::models::GroupRole;
 use dagnet_auth::credentials::models::CredentialChange;
+use dagnet_server::api::models::GroupRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;

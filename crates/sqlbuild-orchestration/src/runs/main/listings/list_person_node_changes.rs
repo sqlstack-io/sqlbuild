@@ -2,11 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use crate::runs::_helpers::lifecycle::reads::node_changes_in;
 use crate::runs::models::RunNodeChanges;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

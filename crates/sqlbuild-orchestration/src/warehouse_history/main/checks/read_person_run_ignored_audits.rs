@@ -2,10 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::runs::models::RunIgnoredAuditFailure;
-use crate::warehouse_history::_helpers::run_recall::{ignored_audits_in, run_read};
+use crate::warehouse_history::_helpers::run_recall::ignored_audits_in;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
+use dagnet_server::evidence::main::run_read::run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -19,7 +20,11 @@ pub async fn read_person_run_ignored_audits(
     run_read(
         store,
         credentials,
-        (run, default_role, None),
+        (
+            run,
+            default_role,
+            None::<crate::authorization::models::Action>,
+        ),
         async |transaction, _| ignored_audits_in(transaction, run.2).await,
     )
     .await

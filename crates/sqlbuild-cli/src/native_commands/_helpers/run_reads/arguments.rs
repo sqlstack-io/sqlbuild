@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_orchestration::run_output::models::OutputStream;
+use dagnet_server::run_output::models::OutputStream;
 use sqlbuild_orchestration::runs::models::RunStatus;
 use uuid::Uuid;
 

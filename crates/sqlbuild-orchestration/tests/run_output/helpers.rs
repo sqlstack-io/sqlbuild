@@ -4,15 +4,12 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use futures_util::StreamExt;
+use object_store::ObjectStore;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
-use crate::run_output::_helpers::store::chunks::level_of;
 use crate::run_output::main::open_output_store::open_output_store;
-use crate::run_output::models::{
-    OutputBatch, OutputLine, OutputPageQuery, OutputRow, OutputSegment, OutputSettings,
-    OutputStore, OutputStream,
-};
+use crate::run_output::models::OutputSettings;
 use crate::run_output::tests::test_types::PageStart;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::RunClaim;
@@ -22,6 +19,9 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::run_output::models::{
+    OutputBatch, OutputLine, OutputPageQuery, OutputRow, OutputSegment, OutputStore, OutputStream,
+};
 use dagnet_store::store::models::ControlStore;
 
 /// A migrated store's location and a claimed run that selects `orders`.
@@ -108,9 +108,15 @@ pub(crate) fn batch(number: u64, segments: Vec<OutputSegment>) -> OutputBatch {
     }
 }
 
+fn objects(output: &OutputStore) -> object_store::local::LocalFileSystem {
+    object_store::local::LocalFileSystem::new_with_prefix(
+        output.local_folder().expect("local output"),
+    )
+    .expect("output folder")
+}
 /// How many objects the output store holds.
 pub(crate) async fn object_count(output: &OutputStore) -> usize {
-    output.objects.list(None).count().await
+    objects(output).list(None).count().await
 }
 
 /// A stored line as a page returns it, its level read the way the server reads it.
@@ -121,7 +127,7 @@ pub(crate) fn line(number: i64, node_key: &str, stream: OutputStream, text: &str
         stream,
         text: text.into(),
         at: chrono::DateTime::UNIX_EPOCH,
-        level: level_of(text),
+        level: dagnet_server::run_output::models::OutputLevel::of_line(text),
         omitted_before: 0,
     }
 }
@@ -174,8 +180,7 @@ pub(crate) fn page_query(
 #[cfg(unix)]
 pub(crate) async fn set_chunks_writable(output: &OutputStore, folder: &Path, writable: bool) {
     use std::os::unix::fs::PermissionsExt;
-    let first = output
-        .objects
+    let first = objects(output)
         .list(None)
         .next()
         .await
@@ -248,13 +253,11 @@ pub(crate) async fn batch_statements(
     );
     let (stored, statements) = dagnet_store::store::testing::STATEMENTS
         .scope(std::cell::Cell::new(0), async {
-            let stored = crate::run_output::main::publish_output_batch::publish_output_batch(
-                store,
-                output,
-                (run_id, claim.claim_id),
-                batch(0, parts),
-            )
-            .await;
+            let stored =
+                dagnet_server::run_output::main::publish_output_batch::publish_output_batch::<
+                    crate::api::models::ServerFacts,
+                >(store, output, (run_id, claim.claim_id), batch(0, parts))
+                .await;
             (
                 stored,
                 dagnet_store::store::testing::STATEMENTS.with(std::cell::Cell::get),

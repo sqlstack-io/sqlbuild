@@ -1,5 +1,6 @@
 //! Published project roles take effect at once; their node coverage follows each snapshot.
 
+use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use std::collections::BTreeMap;
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
@@ -29,7 +30,7 @@ fn valid_grant(grant: &RoleGrant) -> bool {
 }
 
 /// Each published role's description by key; the document was validated when it was published.
-pub(crate) fn decode_roles_descriptions(
+fn decode_roles_descriptions(
     document: Option<&Value>,
 ) -> Result<BTreeMap<String, String>, ControlError> {
     let roles: BTreeMap<String, RoleDefinition> = document.map_or_else(
@@ -112,4 +113,23 @@ pub(crate) async fn record_role_change(
             Parameter::Text(format!("role:{role_key}")), Parameter::OptionalText(grants_digest(before)?),
             Parameter::OptionalText(grants_digest(after)?)]).await?;
     Ok(transaction)
+}
+impl dagnet_server::access::types::RoleDescriptions for Action {
+    async fn descriptions(
+        transaction: ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> Result<
+        (
+            ControlTransaction,
+            std::collections::BTreeMap<String, String>,
+        ),
+        ControlError,
+    > {
+        let (transaction, documents) =
+            read_snapshot_documents(transaction, snapshot_id, Some(&["roles"])).await?;
+        Ok((
+            transaction,
+            decode_roles_descriptions(documents.get("roles"))?,
+        ))
+    }
 }

@@ -1,23 +1,24 @@
 //! A location credential publishes and reads only its own location's snapshots.
 
+use dagnet_server::api::main::machine::admit_snapshot::admit_snapshot;
+use dagnet_server::api::main::machine::require_location::require_location;
+
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::{require_location, same_snapshot_release};
 use crate::api::_helpers::resources::docker_image;
-use crate::api::models::{DevelopmentScope, DockerImageSource};
+use crate::api::models::DockerImageSource;
 use crate::snapshots::main::publication::publish_development_snapshot::publish_development_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use crate::snapshots::models::{CurrentSnapshot, SnapshotInput, SnapshotRecord};
-use dagnet_api::api::constants::DECOMPRESSED_BODY_BYTES;
 use dagnet_api::api::errors::ApiError;
-use dagnet_api::api::main::request_json::request_json;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::api::models::DevelopmentScope;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/snapshots",
@@ -40,46 +41,20 @@ pub(crate) async fn publish(
     ),
     body: Bytes,
 ) -> Result<Json<SnapshotRecord>, ApiError> {
-    require_location(&identity, location_id)?;
-    let input: SnapshotInput =
-        tokio::task::spawn_blocking(move || request_json(&headers, &body, DECOMPRESSED_BODY_BYTES))
-            .await
-            .map_err(|_| ApiError {
-                status: StatusCode::INTERNAL_SERVER_ERROR,
-                message: "snapshot decoding stopped".into(),
-                decision_id: None,
-                code: None,
-                field: None,
-                cause: None,
-            })??;
-    if input.location_id != location_id || input.target != target {
-        return Err(ApiError {
-            status: StatusCode::BAD_REQUEST,
-            message: "snapshot does not match the requested location and target".into(),
-            decision_id: None,
-            code: None,
-            field: None,
-            cause: None,
-        });
-    }
-    if development.is_none() {
-        same_snapshot_release(&input.sqb_version)?;
-    }
-    let pause_new = if let Some(Extension(scope)) = development {
-        if scope.location_id != location_id || scope.target != target {
-            return Err(ApiError {
-                status: StatusCode::FORBIDDEN,
-                message: "snapshot is outside the development scope".into(),
-                decision_id: None,
-                code: None,
-                field: None,
-                cause: None,
-            });
-        }
-        !scope.triggers
-    } else {
-        false
-    };
+    let (input, pause_new) = admit_snapshot(
+        &identity,
+        (
+            location_id,
+            &target,
+            development.as_ref().map(|scope| &scope.0),
+        ),
+        (headers, body),
+        (
+            crate::api::constants::MACHINE_RELEASE,
+            |input: &SnapshotInput| (input.location_id, &input.target, &input.sqb_version),
+        ),
+    )
+    .await?;
     let input = docker_image::pin(&images, input).await?;
     Ok(Json(if pause_new {
         publish_development_snapshot(&store, &input).await?

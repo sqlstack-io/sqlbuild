@@ -2,18 +2,12 @@
 
 use uuid::Uuid;
 
-use sqlbuild_core::redaction::main::redact_text::redact_text;
-
 use crate::declarations::_helpers::job_detail::{
     Caps, DeclaredPools, ignores_audit_failures, pool_uses, run_concurrency,
 };
-use crate::declarations::models::{
-    JobRecord, PersonTriggerChange, PoolUse, ProviderRecord, StoredJob, TriggerChangeRequest,
-    TriggerRecord,
-};
+use crate::declarations::models::{JobRecord, PoolUse, ProviderRecord, StoredJob, TriggerRecord};
 use dagnet_control::scheduler::models::TickRecord;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
@@ -26,48 +20,6 @@ pub(crate) async fn triggers_in(
          FROM sqb_triggers t JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id \
          WHERE t.location_id=$1 AND t.target=$2 AND t.removed_in_snapshot_id IS NULL ORDER BY t.name",
         vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await
-}
-
-/// A trigger's operator changes from the security audit, newest first, with a person actor's name.
-pub(crate) async fn trigger_changes_in(
-    transaction: ControlTransaction,
-    trigger_id: Uuid,
-    limit: u32,
-) -> Result<(ControlTransaction, Vec<PersonTriggerChange>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT a.scope_json, a.occurred_at, p.name AS actor_name FROM sqb_security_audit a \
-         LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=a.actor \
-         WHERE a.action='trigger.changed' AND a.scope_json ->> 'trigger_id'=$1 \
-         ORDER BY a.occurred_at DESC, a.event_id DESC LIMIT $2",
-        vec![
-            Parameter::Text(trigger_id.to_string()),
-            Parameter::Integer(i64::from(limit.min(1000))),
-        ],
-    )
-    .await?;
-    let changes = rows
-        .into_iter()
-        .map(|row| {
-            let request: TriggerChangeRequest =
-                serde_json::from_value(row["scope_json"]["request"].clone())
-                    .map_err(|error| ControlError::Schema(format!("trigger change: {error}")))?;
-            let snapshot_id = serde_json::from_value(row["scope_json"]["snapshot_id"].clone())
-                .map_err(|error| ControlError::Schema(format!("trigger change: {error}")))?;
-            let occurred_at = serde_json::from_value(row["occurred_at"].clone())
-                .map_err(|error| ControlError::Schema(format!("trigger change: {error}")))?;
-            Ok(PersonTriggerChange {
-                event_id: request.event_id,
-                change: request.change,
-                actor: request.actor,
-                actor_name: row["actor_name"].as_str().map(str::to_owned),
-                reason: redact_text(&request.reason),
-                occurred_at,
-                snapshot_id,
-            })
-        })
-        .collect::<Result<_, ControlError>>()?;
-    Ok((transaction, changes))
 }
 
 /// The target's current jobs and groups, each pool against this server's `caps`.

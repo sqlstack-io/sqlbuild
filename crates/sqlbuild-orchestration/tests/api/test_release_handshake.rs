@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::ReleaseHandshakeTestCase;
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -15,8 +14,7 @@ use crate::platform::main::health::read_person_location_health::read_person_loca
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWork, LocationWorkPoll, LocationWorkRequest,
-    LocationWorkScope,
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkRequest,
 };
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
@@ -27,6 +25,8 @@ use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::models::{LocationWorkPoll, LocationWorkScope};
 use dagnet_store::store::models::Parameter;
 
 /// The release unit tests run as, on both sides.

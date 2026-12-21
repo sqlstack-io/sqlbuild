@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::platform::models::LocationWorkRecord;
+use dagnet_server::platform::main::work::record_progress::record_progress;
 use serde_json::json;
 use sqlbuild_core::plan_display::main::detach_model_diffs::detach_model_diffs;
 use uuid::Uuid;
@@ -21,7 +23,6 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::health::models::ServerHealth;
 use crate::plan_reads::models::{
     PlanModelDiff, PlanRowSection, PlanRowsQuery, PlanTimingStep, PlanTimings,
 };
@@ -36,11 +37,10 @@ use crate::platform::main::person_reads::read_person_plan_summary::read_person_p
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkProgress,
-    LocationWorkRequest, LocationWorkResult, WorkProgress,
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkRequest,
+    LocationWorkResult,
 };
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::{PlanAccepted, PlanRequest, RunCommand};
@@ -51,6 +51,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::health::models::ServerHealth;
+use dagnet_server::platform::models::{LocationWorkProgress, WorkProgress};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -1582,7 +1584,11 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
                 tokio::time::sleep(hold - std::time::Duration::from_millis(600)).await;
                 let waiting = read(40).await.expect("read").expect("plan");
                 let pinged = futures_util::future::OptionFuture::from(pinging.map(|progress| {
-                    report_work_progress(server, (location, asked.request_id), progress)
+                    record_progress::<LocationWorkRecord>(
+                        server,
+                        (location, asked.request_id),
+                        progress,
+                    )
                 }))
                 .await;
                 (waiting.outcome, pinged.map(|pinged| pinged.ok()))

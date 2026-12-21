@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use sqlbuild_orchestration::sensors::models::{SensorEventChoice, SensorTrialEvents};
+use dagnet_server::scheduler::models::SensorEventChoice;
+use sqlbuild_orchestration::sensors::models::SensorTrialEvents;
 use uuid::Uuid;
 
 use crate::person_login::_helpers::transport;

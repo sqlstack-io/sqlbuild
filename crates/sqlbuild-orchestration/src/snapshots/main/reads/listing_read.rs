@@ -5,9 +5,9 @@ use std::future::Future;
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
-use crate::authorization::models::DefaultRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listed_nodes::authorize_listed_nodes;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -23,7 +23,7 @@ pub(crate) async fn listing_read<T, Read>(
 where
     Read: Future<Output = Result<(ControlTransaction, T), ControlError>>,
 {
-    let (transaction, _, nodes) = authorize_listed_nodes(
+    let (transaction, _, nodes) = authorize_listed_nodes::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         credentials,
         (location_id, target),

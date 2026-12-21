@@ -5,11 +5,11 @@ use axum::routing::get;
 use axum::{Extension, Router, middleware};
 use uuid::Uuid;
 
-use crate::api::_helpers::resources::server_errors::generic_server_errors;
 use crate::api::tests::test_types::ServerErrorTestCase;
 use crate::control_store::tests::store_helpers::run;
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_server::api::main::transport::generic_server_errors::generic_server_errors;
 use dagnet_store::store::errors::ControlError;
 
 #[test]

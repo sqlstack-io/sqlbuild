@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 
 use chrono::{Duration, Utc};
 
-use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::lost_runs::models::StaleClaimTimeout;
@@ -27,6 +26,7 @@ use crate::runs::tests::test_types::{
     ClearsAtTestCase, ConfirmStoppedTestCase, GrantedTakeoverTestCase, RefusedConfirmationTestCase,
     TakeoverTestCase,
 };
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::models::Parameter;
 
 #[test]

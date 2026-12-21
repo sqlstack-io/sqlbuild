@@ -3,8 +3,9 @@
 use axum::body::Bytes;
 
 use crate::node_states::_helpers::checks::{drop_checks, held_checks, keep_checks};
-use crate::node_states::models::{CachedJson, HeldCheckList, TargetCache};
+use crate::node_states::models::{HeldCheckList, TargetCache};
 use crate::node_states::tests::test_types::HeldChecksTestCase;
+use dagnet_server::api::models::CachedJson;
 
 #[test]
 fn given_a_check_list_read_when_signals_arrive_before_it_keeps_its_list_then_only_an_unsignalled_read_keeps_it()

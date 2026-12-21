@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{NodeOutcome, RunChange, RunFailurePhase};

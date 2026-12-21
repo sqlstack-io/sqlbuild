@@ -2,7 +2,8 @@
 
 use crate::store_recall::_helpers::recall_rows::{event_row, next_sequence};
 use crate::store_recall::main::append_recall::append_recall;
-use crate::store_recall::models::{ControlEvent, RecallAppendOutcome};
+use crate::store_recall::models::RecallAppendOutcome;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

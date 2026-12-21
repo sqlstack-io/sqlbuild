@@ -1,10 +1,11 @@
 //! What a location's warehouse sync reports: its progress lines, health reports and page sizes.
 
 use chrono::{DateTime, Utc};
+use dagnet_server::platform::models::LocationWorkPoll;
 use sqlbuild_core::number_text::main::format_thousands::format_thousands;
 use sqlbuild_orchestration::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWorkClient, LocationWorkPoll,
-    WarehouseSyncFailure, WarehouseSyncProgress,
+    LocationHealth, LocationHealthReport, LocationWorkClient, WarehouseSyncFailure,
+    WarehouseSyncProgress,
 };
 use sqlbuild_orchestration::warehouse_metadata::models::{
     WarehouseHistoryKind, WarehouseHistoryPage,

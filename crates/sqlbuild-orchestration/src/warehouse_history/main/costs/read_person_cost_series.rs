@@ -2,13 +2,13 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::runs::types::CommandPlanner;
 use crate::warehouse_history::_helpers::cost_selection::selection_costs_in_days;
 use crate::warehouse_history::_helpers::cost_summary::group_series;
 use crate::warehouse_history::constants::COST_SERIES_GROUPS;
 use crate::warehouse_history::models::{CostSeriesBatch, CostSeriesGroup};
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

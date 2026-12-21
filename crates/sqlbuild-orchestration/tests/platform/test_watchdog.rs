@@ -1,17 +1,18 @@
 use std::collections::BTreeSet;
 
-use crate::authorization::models::DefaultRole;
-use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
-use crate::platform::models::{LocationHealth, LocationHealthReport, PlatformEvent};
+use crate::platform::models::{LocationHealth, LocationHealthReport};
+use crate::platform::types::PlatformEvent;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::TimeDelta;
+use dagnet_server::api::models::DefaultRole;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

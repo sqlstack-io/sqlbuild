@@ -1,10 +1,11 @@
 //! An authenticated location reports what the default `sqb build --changed` runs for its own registered reader's target.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::require_location;
 use crate::node_states::main::report_changed_build::report_changed_build;
 use crate::node_states::models::ChangedBuildReport;
 use dagnet_api::api::errors::ApiError;

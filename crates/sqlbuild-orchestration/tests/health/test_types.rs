@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::health::models::HealthStatus;
+use dagnet_server::health::models::HealthStatus;
 use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::errors::ControlError;
 
@@ -16,7 +16,8 @@ pub(crate) struct CauseResponseTestCase {
 
 pub(crate) struct ReportTestCase {
     pub(crate) description: &'static str,
-    pub(crate) events: fn(&crate::health::models::ServerHealth, chrono::DateTime<chrono::Utc>),
+    pub(crate) events:
+        fn(&dagnet_server::health::models::ServerHealth, chrono::DateTime<chrono::Utc>),
     pub(crate) expected_status: HealthStatus,
     /// Each component's name, status and reason.
     pub(crate) expected_components: Vec<(&'static str, HealthStatus, Option<&'static str>)>,

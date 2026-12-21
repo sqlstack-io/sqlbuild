@@ -71,7 +71,7 @@ pub(crate) type CompileState = (
 pub(crate) type LocationSession<'a> = (
     &'a str,
     &'a sqlbuild_orchestration::platform::models::LocationWorkClient,
-    &'a sqlbuild_orchestration::platform::models::LocationWorkPoll,
+    &'a dagnet_server::platform::models::LocationWorkPoll,
 );
 
 /// The options, the runtime script, and the runtime that plans, with whether the warehouse is connected.
@@ -100,7 +100,7 @@ pub(crate) type PlanInputsSender = tokio::sync::watch::Sender<
 pub(crate) type WorkPolling<'a> = (
     &'a sqlbuild_orchestration::platform::models::LocationWorkClient,
     (
-        &'a sqlbuild_orchestration::platform::models::LocationWorkPoll,
+        &'a dagnet_server::platform::models::LocationWorkPoll,
         &'a tokio::sync::Mutex<crate::native_commands::models::WorkRefusals>,
     ),
     (
