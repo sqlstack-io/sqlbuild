@@ -1,18 +1,12 @@
 use crate::api::_helpers::resources::{person_operations, person_reads, person_republish};
-use axum::{
-    Router,
-    routing::{get, post},
-};
+use axum::{Router, routing::get};
 use dagnet_store::store::models::ControlStore;
 pub(crate) fn anonymous_routes(store: &ControlStore) -> (Router, Router) {
     let republish: Router = Router::new()
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/republish",
-            post(person_republish::request),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/republish/{request_id}",
-            get(person_republish::read),
+        .merge(
+            dagnet_server::api::main::transport::republish_routes::republish_routes::<
+                crate::platform::models::LocationWorkRecord,
+            >(),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/discovered",

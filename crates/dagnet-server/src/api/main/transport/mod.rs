@@ -15,6 +15,7 @@ pub mod identify_request;
 pub mod openapi_document;
 pub mod parse_origin_with;
 pub mod person_routes;
+pub mod republish_routes;
 pub mod serve_standby;
 pub mod serve_ui;
 pub mod work_woken;

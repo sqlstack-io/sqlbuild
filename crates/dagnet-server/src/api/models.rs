@@ -335,10 +335,11 @@ impl std::fmt::Debug for ExternalIdentityResponse {
             .finish_non_exhaustive()
     }
 }
-impl LoginContract {
+impl ServerContract {
     pub fn for_host(header: &str, login_command: &str) -> utoipa::openapi::OpenApi {
         use utoipa::OpenApi;
         let mut login = Self::openapi();
+        login.merge(LoginContract::openapi());
         for path in login.paths.paths.values_mut() {
             if let Some(operation) = path.get.as_mut()
                 && operation.operation_id.as_deref() == Some("readLoginMode")
@@ -468,6 +469,8 @@ impl DevelopmentScope {
 }
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
+    crate::api::_helpers::transport::republish::request,
+    crate::api::_helpers::transport::republish::read,
     crate::api::_helpers::transport::server_health::livez,
     crate::api::_helpers::transport::server_health::health,
     crate::api::_helpers::transport::audit::read,
@@ -653,4 +656,10 @@ pub struct ChangeNotice<N> {
     /// `node_status` only: too many nodes changed, or the snapshot or changed build is new; refetch node states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full: Option<bool>,
+}
+/// How long a republish request or read waits for its result, in seconds.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RepublishWaitQuery {
+    pub(crate) wait: Option<u64>,
 }

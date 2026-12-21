@@ -85,8 +85,6 @@ use crate::api::_helpers::resources::{
         person_location_work::result,
         person_location_work::request_model_preview,
         person_location_work::preview_result,
-        person_republish::request,
-        person_republish::read,
         person_republish::discovered,
         person_plans::request,
         person_plans::leave,
@@ -185,13 +183,6 @@ pub struct PersonPreviewRequest {
     /// Read unbuilt upstreams from this target instead of the target's `defer_preview_to`.
     #[serde(default)]
     pub defer_to: Option<String>,
-}
-
-/// How long a republish request or read waits for its result, in seconds.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RepublishWaitQuery {
-    pub(crate) wait: Option<u64>,
 }
 
 /// A target's ticks scheduled at or after `since`, at most `limit`.

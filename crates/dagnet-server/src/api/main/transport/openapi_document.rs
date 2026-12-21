@@ -1,7 +1,6 @@
 //! Assemble the host's HTTP contract with the server's routes and security schemes.
-use crate::api::models::{LoginContract, LoginPage, ServerContract};
+use crate::api::models::{LoginPage, ServerContract};
 use dagnet_api::api::models::ControlContract;
-use utoipa::OpenApi;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 
 #[must_use]
@@ -12,8 +11,7 @@ pub fn openapi_document(
 ) -> utoipa::openapi::OpenApi {
     let browser = page.browser;
     let login = format!("{} login", page.command);
-    document.merge(ServerContract::openapi());
-    document.merge(LoginContract::for_host(browser.csrf_header, &login));
+    document.merge(ServerContract::for_host(browser.csrf_header, &login));
     document.merge(extensions);
     document.merge(ControlContract::with_csrf_header(browser.csrf_header));
     let components = document.components.get_or_insert_with(Default::default);

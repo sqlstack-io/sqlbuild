@@ -65,14 +65,7 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             "/api/control/locations/{location_id}/targets/{target}/warehouse-syncs",
             post(crate::api::_helpers::resources::person_location_work::request_sync),
         )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/republish",
-            post(crate::api::_helpers::resources::person_republish::request),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/republish/{request_id}",
-            get(crate::api::_helpers::resources::person_republish::read),
-        )
+        .merge(dagnet_server::api::main::transport::republish_routes::republish_routes::<crate::platform::models::LocationWorkRecord>())
         .route(
             "/api/control/locations/{location_id}/targets/{target}/discovered",
             get(crate::api::_helpers::resources::person_republish::discovered),

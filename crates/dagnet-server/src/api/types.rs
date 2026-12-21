@@ -79,3 +79,30 @@ pub trait ServerConfiguration: Clone + Send + Sync + 'static {
         installation: crate::health::models::InstallationRecord,
     ) -> crate::api::models::ServerSettings;
 }
+
+/// The host authorizes each read and queues work against its current publication.
+pub trait RepublishHost: Send + Sync + 'static {
+    fn request_republish(
+        store: &dagnet_store::store::models::ControlStore,
+        caller: (
+            &dagnet_auth::credentials::models::AuditContext,
+            Option<uuid::Uuid>,
+        ),
+        scope: (uuid::Uuid, &str),
+        request: &crate::platform::models::PersonWorkRequest,
+    ) -> impl Future<Output = Result<bool, dagnet_store::store::errors::ControlError>> + Send;
+    fn read_republish(
+        store: &dagnet_store::store::models::ControlStore,
+        caller: (
+            &dagnet_auth::credentials::models::AuditContext,
+            Option<uuid::Uuid>,
+        ),
+        scope: (uuid::Uuid, &str, uuid::Uuid),
+        wait: u64,
+    ) -> impl Future<
+        Output = Result<
+            Option<crate::platform::models::RepublishStatus>,
+            dagnet_store::store::errors::ControlError,
+        >,
+    > + Send;
+}
