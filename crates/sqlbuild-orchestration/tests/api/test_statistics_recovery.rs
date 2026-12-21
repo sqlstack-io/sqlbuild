@@ -11,10 +11,10 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::models::ControlStore;
 
 #[test]

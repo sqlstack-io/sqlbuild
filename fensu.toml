@@ -2202,7 +2202,7 @@ reason = "A queued row whose run ID can't be read can't be failed, so it stays q
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs"
+path = "crates/dagnet-server/src/api/_helpers/transport/error_reply.rs"
 symbols = ["log_refusal"]
 reason = "A request the server refuses as invalid or conflicting gets its reason in the 400 or 409 response; the server log is where operators find which request was refused and why. The request has no caller to return it to beyond that response."
 

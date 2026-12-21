@@ -13,10 +13,7 @@ use dagnet_store::store::models::ControlStore;
 pub(crate) fn person_routes() -> Router<ControlStore> {
     access_routes::<Action>(SERVICE_KEY_PREFIX)
         .merge(cli_approval_routes())
-        .route(
-            "/api/health/details",
-            get(crate::api::_helpers::resources::server_health::details),
-        )
+        .merge(dagnet_server::api::main::transport::administrator_health::administrator_health::<Action>())
         .route(
             "/api/control/bootstrap",
             get(crate::api::_helpers::resources::person_bootstrap::read),

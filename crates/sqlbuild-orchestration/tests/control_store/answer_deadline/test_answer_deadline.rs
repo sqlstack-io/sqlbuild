@@ -8,7 +8,7 @@ use crate::control_store::tests::answer_deadline::test_types::{
 use crate::control_store::tests::answer_deadline_helpers::silenceable_store;
 use crate::control_store::tests::store_helpers::{close_test_store, run};
 use crate::health::main::probe_control_database::probe_control_database;
-use crate::health::models::ServerHealth;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::main::begin::begin;

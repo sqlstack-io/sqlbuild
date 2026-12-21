@@ -3,22 +3,15 @@
 use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 
+use crate::api::_helpers::transport::read_health_details::read_health_details;
 use crate::health::main::health_report::health_report;
-use crate::health::main::read_health_details::read_health_details;
 use crate::health::models::{HealthDetails, HealthReport, HealthStatus, ServerHealth};
+
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
-
-/// `/livez` and `/api/health`, which read only the server's memory.
-pub(crate) fn health_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new()
-        .route("/livez", get(livez))
-        .route("/api/health", get(health))
-}
 
 /// The process answers; nothing else is checked.
 #[utoipa::path(get, path = "/livez", operation_id = "livez",
@@ -43,13 +36,13 @@ pub(crate) async fn health(Extension(health): Extension<ServerHealth>) -> Respon
 #[utoipa::path(get, path = "/api/health/details", operation_id = "readHealthDetails",
     responses((status = 200, body = HealthDetails), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn details(
+pub(crate) async fn details<A: dagnet_auth::access::types::AccessAction + Send + Sync>(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Extension(health): Extension<ServerHealth>,
 ) -> Result<Json<HealthDetails>, ApiError> {
     Ok(Json(
-        read_health_details((&store, &health), (&context, principal)).await?,
+        read_health_details::<A>((&store, &health), (&context, principal)).await?,
     ))
 }
 

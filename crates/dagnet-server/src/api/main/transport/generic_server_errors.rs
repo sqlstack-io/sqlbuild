@@ -5,7 +5,7 @@ use axum::response::{IntoResponse, Response};
 
 use dagnet_api::api::errors::ApiError;
 
-pub(crate) async fn generic_server_errors(response: Response) -> Response {
+pub async fn generic_server_errors(response: Response) -> Response {
     let plain = response
         .headers()
         .get(header::CONTENT_TYPE)

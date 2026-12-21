@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 
+use crate::health::constants::LOCATION_SILENCE_SECONDS;
 use crate::health::constants::{
     CONNECTING, CONTROL_DATABASE_NAME, HEALTH_PROBE_INTERVAL, LAUNCHER_NAME, SCHEDULER_NAME,
     SCHEDULER_STARTING, SERVER_NAME,
@@ -10,7 +11,6 @@ use crate::health::models::{
     ComponentHealth, ComponentState, HealthComponent, HealthReport, HealthStatus, SeenLocation,
     ServerHealth, ServerSummary,
 };
-use crate::platform::constants::LOCATION_SILENCE_SECONDS;
 
 /// The server's health at `now`, read from memory only.
 #[must_use]

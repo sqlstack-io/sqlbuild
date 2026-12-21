@@ -8,7 +8,11 @@ use crate::api::constants::{
 };
 use crate::api::models::UiAsset;
 /// An embedded UI file, or the UI's page for a client route; 404 outside the UI.
-pub fn ui_response(assets: &'static [UiAsset], method: &Method, path: &str) -> Response {
+pub(in crate::api) fn ui_response(
+    assets: &'static [UiAsset],
+    method: &Method,
+    path: &str,
+) -> Response {
     let outside_ui = path == API_PATH
         || path.starts_with(API_PREFIX)
         || path.starts_with(AUTH_PREFIX)

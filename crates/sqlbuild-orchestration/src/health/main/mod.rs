@@ -1,10 +1,6 @@
 pub(in crate::health) mod _log_slow_request;
 pub(in crate::health) mod _request_facts;
-pub(crate) mod drain_server_requests;
-pub mod failing_forwarding;
-pub mod health_report;
 pub(crate) mod log_server_line;
 pub mod probe_control_database;
-pub mod read_health_details;
 pub(crate) mod record_server_requests;
 pub(crate) mod stop_writer_over_budget;

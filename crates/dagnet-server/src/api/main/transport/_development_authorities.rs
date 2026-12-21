@@ -7,7 +7,10 @@ use crate::api::models::DevelopmentAuthorities;
 use dagnet_api::api::constants::{HTTP_SCHEME, LOOPBACK_HOST};
 
 /// The listener's local names, then each allowed name on its own port, or on the listener's and the default ports.
-pub fn development_authorities(address: SocketAddr, allowed: &[String]) -> DevelopmentAuthorities {
+pub(in crate::api) fn development_authorities(
+    address: SocketAddr,
+    allowed: &[String],
+) -> DevelopmentAuthorities {
     let port: u16 = address.port();
     let mut hosts: Vec<String> = match address.ip() {
         IpAddr::V4(ip) if ip.is_unspecified() => vec![Ipv4Addr::LOCALHOST.into()],

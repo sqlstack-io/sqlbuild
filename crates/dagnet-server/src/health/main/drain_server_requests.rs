@@ -1,4 +1,4 @@
-//! Let a stopping server's Recall writer finish before the server reports that it stopped.
+//! Let a stopping server's request writer finish before the server reports that it stopped.
 
 use tokio::sync::watch;
 use tokio::task::JoinSet;

@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -12,6 +11,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::TimeDelta;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

@@ -5,7 +5,6 @@ use std::time::Duration;
 use axum::Router;
 use axum::routing::post;
 
-use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -14,6 +13,7 @@ use crate::webhooks::_helpers::delivery::deliver_webhook;
 use crate::webhooks::main::{connect_webhook::connect_webhook, run_webhook::run_webhook};
 use crate::webhooks::models::WebhookSource;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::health::models::ServerHealth;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;

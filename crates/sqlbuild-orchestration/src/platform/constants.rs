@@ -71,8 +71,8 @@ pub(crate) const HELD_PLAN_LIMIT: usize = 32;
 /// The most health observations a read keeps, newest first.
 pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
 
-/// A location instance unseen for longer than this cannot take a plan; locations report every 30 seconds.
-pub(crate) const LOCATION_SILENCE_SECONDS: i64 = 90;
+pub(crate) const LOCATION_SILENCE_SECONDS: i64 =
+    dagnet_server::health::constants::LOCATION_SILENCE_SECONDS;
 /// The failing locations the watchdog records in one writer turn.
 pub(crate) const FAILING_LOCATION_PAGE: usize = 10;
 /// A claimed plan fails once its location has reported no progress on it for this long.

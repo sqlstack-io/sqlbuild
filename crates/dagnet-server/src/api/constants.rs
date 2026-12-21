@@ -59,3 +59,7 @@ pub(crate) const EVENT_STREAM_MEDIA_TYPE: &str = "text/event-stream";
 pub const PASSWORD_BODY_BYTES: usize = 16 * 1024;
 /// Placeholder used until a host supplies its CSRF header in the login contract.
 pub(crate) const CSRF_HEADER: &str = "x-csrf";
+/// The response header that names each request, as its error body and the server log do.
+pub(crate) const REQUEST_ID_HEADER: &str = "x-request-id";
+/// The path prefix of the requests that address one run.
+pub(crate) const RUNS_PATH_PREFIX: &str = "/api/runs/";

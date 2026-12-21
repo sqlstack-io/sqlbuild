@@ -3,7 +3,7 @@
 use sqlx_core::connection::Connection;
 
 use crate::health::constants::DIAGNOSIS_CONNECT_TIMEOUT;
-use crate::health::models::ServerHealth;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::main::control_cause::control_cause;
 use dagnet_store::causes::models::ControlTarget;
 use dagnet_store::store::errors::ControlError;

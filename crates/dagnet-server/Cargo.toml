@@ -13,6 +13,7 @@ chrono.workspace = true
 utoipa.workspace = true
 tokio.workspace = true
 tower.workspace = true
+tower-http.workspace = true
 dagnet-api.workspace = true
 dagnet-core.workspace = true
 dagnet-auth.workspace = true

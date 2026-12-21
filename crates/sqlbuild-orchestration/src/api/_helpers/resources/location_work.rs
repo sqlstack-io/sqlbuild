@@ -7,7 +7,6 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
-use crate::api::models::RequestId;
 use crate::platform::main::health::record_work_refusal::record_work_refusal;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
@@ -21,6 +20,7 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::api::models::RequestId;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

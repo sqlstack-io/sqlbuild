@@ -7,7 +7,7 @@ use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
     person_node_sql, person_operations, person_plans, person_reads, person_republish,
-    person_run_follow, person_selection, run_reads, runs, server_health, snapshots, trigger_reads,
+    person_run_follow, person_selection, run_reads, runs, snapshots, trigger_reads,
     warehouse_metadata,
 };
 use dagnet_auth::credentials::models::AuthenticatedPerson;
@@ -109,9 +109,6 @@ use dagnet_server::api::models::LoginMode;
     changes::subscribe_person,
     location_health::report,
     location_health::recent,
-    server_health::livez,
-    server_health::health,
-    server_health::details,
     location_work::poll,
     location_work::complete,
     location_work::result,
@@ -419,10 +416,6 @@ pub struct TriggerChoiceNeededBody {
     pub sensors: Vec<crate::sensors::models::SensorChoiceNeeded>,
 }
 
-/// The ID the request middleware gives each request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RequestId(pub(crate) uuid::Uuid);
-
 /// What the UI needs first: how people sign in, and what this person may see and do.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ControlBootstrap {
@@ -543,7 +536,7 @@ pub struct ServerFacts {
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.
     pub output: Option<crate::run_output::models::OutputStore>,
     /// The server's health, kept in memory and shared with its scheduler.
-    pub health: crate::health::models::ServerHealth,
+    pub health: dagnet_server::health::models::ServerHealth,
 }
 
 /// The server's version, storage, sign-in and retention, for administrators.

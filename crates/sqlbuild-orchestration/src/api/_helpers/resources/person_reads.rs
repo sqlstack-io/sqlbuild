@@ -24,7 +24,6 @@ use crate::declarations::models::{
     JobDetailRecord, JobRecord, PersonTriggerChange, PersonTriggerRecord, ProvidersRead,
 };
 use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::health::main::failing_forwarding::failing_forwarding;
 use crate::lost_runs::models::LostRunBlocks;
 use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use crate::node_states::main::read_person_node_states::read_person_node_states;
@@ -81,6 +80,7 @@ use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_control::scheduler::models::TickRecord;
 use dagnet_server::api::models::BrowserOrigin;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::health::main::failing_forwarding::failing_forwarding;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use futures_util::StreamExt;

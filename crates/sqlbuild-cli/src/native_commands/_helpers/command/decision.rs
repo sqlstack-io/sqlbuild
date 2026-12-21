@@ -53,9 +53,10 @@ use crate::server_config::models::ServerConfig;
 use dagnet_cli::server_config::models::{
     AnonymousRunReadsSection, RunReadPermission, ServerSection,
 };
+use dagnet_server::health::models::ServerHealth;
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
 use sqlbuild_orchestration::health::models::{
-    ServerHealth, ServerRequestRetention, ServerRequestThreshold, SlowRequestLimit,
+    ServerRequestRetention, ServerRequestThreshold, SlowRequestLimit,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotCacheLimit;
 

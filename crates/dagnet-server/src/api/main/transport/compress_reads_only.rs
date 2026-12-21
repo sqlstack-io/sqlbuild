@@ -5,7 +5,7 @@ use axum::http::{Method, header};
 use axum::middleware::Next;
 use axum::response::Response;
 
-pub(crate) async fn compress_reads_only(mut request: Request, next: Next) -> Response {
+pub async fn compress_reads_only(mut request: Request, next: Next) -> Response {
     let path = request.uri().path();
     let read = path.starts_with("/api/control/")
         || path.starts_with("/api/admin/")

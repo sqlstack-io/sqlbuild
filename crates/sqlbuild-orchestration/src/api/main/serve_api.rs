@@ -8,15 +8,15 @@ use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
 use crate::api::models::ServerFacts;
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
 use crate::changes::models::ChangeMessage;
-use crate::health::main::drain_server_requests::drain_server_requests;
 use crate::health::main::probe_control_database::probe_control_database;
 use crate::health::main::record_server_requests::record_server_requests;
-use crate::health::models::ServerHealth;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::api::main::transport::serve::serve;
 use dagnet_server::api::models::ApiAuthentication;
 use dagnet_server::api::models::GroupRole;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::relay_changes::relay_changes;
 use dagnet_store::store::main::subscribe_changes::subscribe_changes;
@@ -55,31 +55,18 @@ pub async fn serve_api(
     );
     let probing = (health.clone(), stopped, liveness);
     let application = development_application(application, (development_scope, &health), address);
-    let server = axum::serve(
-        listener,
-        application.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    serve(
+        (listener, application),
+        (ready, shutdown, stop),
+        (recording, stop_recording),
+        || {
+            background_roles(
+                (store.clone(), listener_changes, sender),
+                (refresh_node_states, probing),
+            )
+        },
     )
-    .with_graceful_shutdown(async move {
-        shutdown.await;
-        stop.send_replace(true);
-    });
-    let mut writer = tokio::task::JoinSet::new();
-    writer.spawn(recording);
-    let recording = (writer, stop_recording);
-    let mut roles = background_roles(
-        (store.clone(), listener_changes, sender),
-        (refresh_node_states, probing),
-    );
-    ready();
-    let served = async {
-        tokio::select! {
-            result = async { server.await } => { result?; Ok(()) },
-            Some(ended) = roles.join_next() => ended?,
-        }
-    }
-    .await;
-    drain_server_requests(recording).await;
-    served
+    .await
 }
 
 /// The change relay, the node-states refresh and the database probe, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
@@ -117,7 +104,7 @@ fn background_roles(
                 dagnet_store::causes::main::log_cause::log_cause(None, &health.locate(cause));
             }
             tokio::select! {
-                () = tokio::time::sleep(crate::health::constants::HEALTH_PROBE_INTERVAL) => {},
+                () = tokio::time::sleep(dagnet_server::health::constants::HEALTH_PROBE_INTERVAL) => {},
                 changed = stopped.changed() => if changed.is_err() { break },
             }
         }

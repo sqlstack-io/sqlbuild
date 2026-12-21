@@ -21,7 +21,6 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::health::models::ServerHealth;
 use crate::plan_reads::models::{
     PlanModelDiff, PlanRowSection, PlanRowsQuery, PlanTimingStep, PlanTimings,
 };
@@ -51,6 +50,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

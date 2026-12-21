@@ -3,7 +3,8 @@
 use crate::liveness::main::_probe as probe;
 use crate::runs::main::execution::refresh_claim::refresh_claim;
 
-use crate::health::models::{ServerHealth, StoredLocationReport};
+use dagnet_server::health::models::{ServerHealth, StoredLocationReport};
+
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::worker::models::HeartbeatResponse;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;

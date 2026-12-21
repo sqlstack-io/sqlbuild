@@ -3,9 +3,9 @@
 use chrono::Utc;
 use tokio::sync::watch;
 
-use crate::health::constants::HEALTH_PROBE_INTERVAL;
-use crate::health::models::ServerHealth;
 use crate::liveness::models::Liveness;
+use dagnet_server::health::constants::HEALTH_PROBE_INTERVAL;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::main::control_cause::control_cause;
 use dagnet_store::causes::main::log_cause::log_cause;
 

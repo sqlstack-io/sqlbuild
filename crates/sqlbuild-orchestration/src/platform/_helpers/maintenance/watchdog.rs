@@ -4,7 +4,6 @@ use chrono::TimeDelta;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::health::models::ServerHealth;
 use crate::platform::_helpers::health::observations::{observe, observe_batch, observe_episode};
 use crate::platform::_helpers::health::problems::calendar_low;
 use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
@@ -15,6 +14,7 @@ use crate::platform::constants::{RECALL_DELIVERY_REPLY_SECONDS, STALLED_WORK_PAG
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
 use crate::runs::models::RunLogRetention;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -97,14 +97,14 @@ pub(crate) async fn heartbeat(
     installation_id: Uuid,
     server: &ServerHealth,
 ) -> Result<ControlTransaction, ControlError> {
-    let scheduler = server.state().scheduler.is_some();
+    let scheduler = server.scheduler_enabled();
     let (transaction, store_bytes) = store_bytes(transaction).await?;
     observe(
         transaction,
         installation_id,
         (
             PlatformEvent::Heartbeat {
-                replica_id: server.server_id,
+                replica_id: server.server_id(),
                 store_bytes,
                 scheduler: Some(scheduler),
                 version: Some(server.version.clone()),

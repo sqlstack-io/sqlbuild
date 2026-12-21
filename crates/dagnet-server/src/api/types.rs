@@ -17,3 +17,6 @@ pub type OidcIdToken = openidconnect::IdToken<
     openidconnect::core::CoreJweContentEncryptionAlgorithm,
     openidconnect::core::CoreJwsSigningAlgorithm,
 >;
+
+/// Host redaction for refusal messages before they reach the server log.
+pub type RedactText = fn(&str) -> String;

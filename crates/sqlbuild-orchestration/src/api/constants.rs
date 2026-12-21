@@ -11,10 +11,6 @@ pub(crate) const PROXY_USER_HEADER: &str = "x-sqb-user";
 pub(crate) const OIDC_FLOW_COOKIE: &str = "__Host-sqb-oidc";
 #[cfg(unix)]
 pub(crate) const DOCKER_IMAGE_HEX_LENGTH: usize = 64;
-/// The response header that names each request, as its error body and the server log do.
-pub(crate) const REQUEST_ID_HEADER: &str = "x-request-id";
-/// The path prefix of the requests that address one run.
-pub(crate) const RUNS_PATH_PREFIX: &str = "/api/runs/";
 
 /// How often the change relay notifies itself to check that its LISTEN session still receives.
 pub(crate) const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);

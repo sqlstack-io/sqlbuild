@@ -4,12 +4,12 @@ use crate::health::models::{
     ComponentDetails, ComponentFailure, ComponentState, HealthComponent, HealthDetails,
     ServerHealth,
 };
-use crate::platform::constants::WORK_PROGRESS_INTERVAL;
+use dagnet_store::store::constants::LONG_WRITER_HOLD;
 use dagnet_store::writer_summary::models::WriterSummary;
 
 /// The failing components' details, read from memory only, with the control database's long writer hold when this process has one, `(operation, held for)`, and this process's writer summary for the last minute; callers decide who may read them.
 #[must_use]
-pub(crate) fn health_details(
+pub fn health_details(
     health: &ServerHealth,
     (holder, writer_summary): (Option<(String, std::time::Duration)>, Option<WriterSummary>),
 ) -> HealthDetails {
@@ -22,14 +22,15 @@ pub(crate) fn health_details(
             Some(port) => format!("{host}:{port}"),
             None => host.clone(),
         });
-    let writer_hold: Option<String> = holder
-        .filter(|(_, held)| *held > WORK_PROGRESS_INTERVAL)
-        .map(|(operation, held)| {
-            format!(
-                "{operation} has held the writer lock for {} s",
-                held.as_secs()
-            )
-        });
+    let writer_hold: Option<String> =
+        holder
+            .filter(|(_, held)| *held > LONG_WRITER_HOLD)
+            .map(|(operation, held)| {
+                format!(
+                    "{operation} has held the writer lock for {} s",
+                    held.as_secs()
+                )
+            });
     let mut components: Vec<ComponentDetails> = vec![ComponentDetails {
         host,
         writer_hold,

@@ -1,8 +1,16 @@
 pub(in crate::api) mod _deny;
+pub(in crate::api) mod _development_authorities;
 pub(in crate::api) mod _single_header;
+pub(in crate::api) mod _ui_response;
+pub mod administrator_health;
+pub mod compress_reads_only;
 pub mod context_of;
-pub mod development_authorities;
+pub mod generic_server_errors;
+pub mod guard_listener;
+pub mod health_routes;
+pub mod identify_request;
 pub mod parse_origin_with;
 pub mod private_cache_control;
+pub mod serve;
+pub mod serve_standby;
 pub mod serve_ui;
-pub mod ui_response;

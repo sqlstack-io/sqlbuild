@@ -1,6 +1,6 @@
 //! Check the control database every few seconds, and read which locations there are, so health is current without a request.
 
-use crate::health::models::StoredLocationReport;
+use dagnet_server::health::models::StoredLocationReport;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

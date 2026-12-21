@@ -1239,7 +1239,7 @@ pub struct PlatformProblems {
     pub recall_losses: Vec<RecallLoss>,
     /// This server's event webhooks that can't deliver, until one delivers again.
     #[serde(default)]
-    pub failing_forwarding: Vec<FailingForwarding>,
+    pub failing_forwarding: Vec<dagnet_server::health::models::FailingForwarding>,
     pub overdue_ticks: Vec<OverdueTick>,
     /// Running calendar schedules whose dates run out within a day.
     #[serde(default)]
@@ -1500,16 +1500,6 @@ pub struct FailingSync {
     pub last_success_at: Option<DateTime<Utc>>,
     /// Always `needs_attention`, by `LocationFact::tier`.
     pub tier: ProblemTier,
-}
-
-/// An event webhook this server can't deliver to: since when, and why; its events stay queued.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct FailingForwarding {
-    /// Such as `Platform event forwarding`.
-    pub name: String,
-    pub since: DateTime<Utc>,
-    pub reason: String,
-    pub last_success_at: Option<DateTime<Utc>>,
 }
 
 /// A lifecycle event sink whose runs lose events: since its first lossy run in a row, and why.

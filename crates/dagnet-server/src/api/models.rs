@@ -465,3 +465,13 @@ impl DevelopmentScope {
         Ok(())
     }
 }
+#[derive(Debug, utoipa::OpenApi)]
+#[openapi(paths(
+    crate::api::_helpers::transport::server_health::livez,
+    crate::api::_helpers::transport::server_health::health,
+    crate::api::_helpers::transport::server_health::details
+))]
+pub struct HealthContract;
+/// The ID the request middleware gives each request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequestId(pub uuid::Uuid);

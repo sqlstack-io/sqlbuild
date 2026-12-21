@@ -1,7 +1,7 @@
 //! This server's event webhooks that can't deliver, as live problems.
 
+use crate::health::models::FailingForwarding;
 use crate::health::models::ServerHealth;
-use crate::platform::models::FailingForwarding;
 
 /// Each webhook whose newest attempt failed, since its first failure in a row.
 #[must_use]

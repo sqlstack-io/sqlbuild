@@ -1,38 +1,20 @@
-//! Give every request an ID, log each refusal with its reason, and finish each error response with its ID and its control database cause.
-
 use axum::body::Body;
-use axum::extract::{Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::middleware::Next;
+use axum::http::{StatusCode, header};
 use axum::response::Response;
 use chrono::Utc;
-use sqlbuild_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
-use crate::api::constants::{REQUEST_ID_HEADER, RUNS_PATH_PREFIX};
-use crate::api::models::RequestId;
+use crate::api::constants::RUNS_PATH_PREFIX;
 use crate::health::models::ServerHealth;
 use dagnet_api::api::constants::MAX_REFUSAL_REASON_CHARS;
 use dagnet_api::api::models::{ApiErrorBody, ApiErrorCode, ErrorCause, ErrorReply};
 use dagnet_store::causes::main::log_cause::log_cause;
-use dagnet_store::causes::main::log_read_timeout::log_read_timeout;
-
-/// Name every request in `x-request-id`; a request refused with a 4xx other than 401, 403 or 404 is logged with what it asked and why, and its body names its request and the run its path addresses; an error the control database's unavailability caused also names it, its cause and since when in the body, and is recorded and logged. A read stopped at the statement limit is logged by what it read.
-pub(crate) async fn identify_request(
-    State(health): State<ServerHealth>,
-    mut request: Request,
-    next: Next,
+pub(crate) fn error_reply(
+    mut response: Response,
+    (request_id, read): (Uuid, &str),
+    health: &ServerHealth,
+    redact_text: crate::api::types::RedactText,
 ) -> Response {
-    let request_id: Uuid = Uuid::now_v7();
-    request.extensions_mut().insert(RequestId(request_id));
-    let read = format!("{} {}", request.method(), request.uri().path());
-    let mut response = next.run(request).await;
-    if let Ok(value) = HeaderValue::from_str(&request_id.to_string()) {
-        response.headers_mut().insert(REQUEST_ID_HEADER, value);
-    }
-    if response.status() == StatusCode::GATEWAY_TIMEOUT {
-        log_read_timeout(request_id, &read);
-    }
     let Some(ErrorReply { mut body, cause }) = response.extensions_mut().remove::<ErrorReply>()
     else {
         return response;
@@ -47,8 +29,8 @@ pub(crate) async fn identify_request(
             return response;
         }
         body.request_id = Some(request_id);
-        body.run_id = addressed_run(&read);
-        log_refusal(request_id, &read, response.status(), &body);
+        body.run_id = addressed_run(read);
+        log_refusal(request_id, read, response.status(), (&body, redact_text));
         return rewritten(response, &body);
     };
     let cause = health.locate(cause);
@@ -84,7 +66,12 @@ fn addressed_run(read: &str) -> Option<Uuid> {
 }
 
 /// One log line for a refused request, naming the request, what it asked, its code, field and run, and the redacted start of its reason; a wrong-shaped body's reason can quote request values, so it is left out.
-fn log_refusal(request_id: Uuid, read: &str, status: StatusCode, body: &ApiErrorBody) {
+fn log_refusal(
+    request_id: Uuid,
+    read: &str,
+    status: StatusCode,
+    (body, redact_text): (&ApiErrorBody, crate::api::types::RedactText),
+) {
     let detail: String = [
         body.code.map(|code| format!("code {}", code.as_str())),
         body.field.as_ref().map(|field| format!("field {field}")),

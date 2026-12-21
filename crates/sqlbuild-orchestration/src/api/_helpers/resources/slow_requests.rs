@@ -8,8 +8,8 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 
-use crate::api::models::RequestId;
 use crate::health::models::{RequestRecording, TimedRequest};
+use dagnet_server::api::models::RequestId;
 use dagnet_server::health::main::within_request::within_request;
 use dagnet_server::health::models::RequestTimings;
 
