@@ -1,6 +1,6 @@
 use crate::api::{
     main::{
-        browser::{authenticate_browser::authenticate_browser, session_routes::session_routes},
+        browser::{_authenticate_browser::authenticate_browser, _session_routes::session_routes},
         identity::service_key_routes::service_key_routes,
     },
     models::BrowserNames,

@@ -5,7 +5,7 @@ use crate::api::{
             _set_cookie::set_cookie,
         },
         identity::{_oidc_client::oidc_client, _verify_oidc_code::verify_oidc_code},
-        transport::deny::deny,
+        transport::_deny::deny,
     },
     models::{ExternalIdentityResponse, LoginPage, OidcCallback, OidcRuntime},
 };

@@ -33,3 +33,9 @@ pub(crate) fn warn_refused_host(host: Option<&str>, peer: IpAddr) {
          server by another name or address, add it to allowed_hosts"
     );
 }
+pub(crate) fn warn_plain_http_origin(origin: &str) {
+    eprintln!(
+        "warning: the trusted-proxy origin {origin} is plain HTTP, so sign-ins and data cross the \
+         network unencrypted; serve it over HTTPS where you can"
+    );
+}

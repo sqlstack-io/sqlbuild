@@ -1,83 +1,26 @@
 //! Each request's proxy username resolves through bindings or provisioning, and only from a trusted socket peer.
-use crate::api::constants::BROWSER_NAMES;
-use crate::api::constants::LOGIN_PAGE;
-use dagnet_server::api::models::BrowserOrigin;
-use dagnet_server::api::{
-    main::browser::cli_login_routes::cli_login_routes, models::BrowserLoginMethod,
-};
-
+use crate::api::models::{LoginPage, ProxySettings};
+use axum::Extension;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
+use crate::api::main::identity::_canonical_username::canonical_username;
+use crate::api::main::transport::_deny::deny;
+use crate::api::main::transport::single_header::single_header;
+use crate::api::main::{
+    browser::_authenticate_browser::authenticate_browser, browser::_session_header::session_header,
+};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
-use axum::{Extension, Router, middleware};
-
-use crate::api::_helpers::authentication::person_routes::person_routes;
-use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_origin;
-use crate::api::constants::{PASSWORD_CSRF_HEADER, PROXY_USER_HEADER};
-use crate::api::models::ProxyLogoutUrl;
-use crate::authorization::constants::PROXY_PRINCIPAL_PREFIX;
-use crate::authorization::constants::SERVICE_KEY_PREFIX;
-use dagnet_api::api::constants::HTTP_SCHEME;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::access::main::people::resolve_proxy_person::resolve_proxy_person;
 use dagnet_auth::access::models::ProxyPerson;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
-use dagnet_server::api::main::identity::canonical_username::canonical_username;
-use dagnet_server::api::main::identity::service_key_routes::service_key_routes;
-use dagnet_server::api::main::transport::deny::deny;
-use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
-use dagnet_server::api::main::transport::single_header::single_header;
-use dagnet_server::api::main::{
-    browser::authenticate_browser::authenticate_browser, browser::guard::guard,
-    browser::session_header::session_header,
-};
-use dagnet_server::api::models::{ProxySettings, TrustedProxyAuthentication};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-
-/// The trusted-proxy sign-in routes, and the proxy settings they check requests against.
-pub(crate) fn router(
-    store: &ControlStore,
-    settings: TrustedProxyAuthentication,
-) -> Result<(Router<ControlStore>, Arc<ProxySettings>), ControlError> {
-    let origin = BrowserOrigin(parse_origin_with(&settings.origin, "trusted-proxy", true)?);
-    let settings = Arc::new(ProxySettings::new(
-        settings,
-        (PROXY_USER_HEADER, PASSWORD_CSRF_HEADER),
-    )?);
-    if origin.0.starts_with(&format!("{HTTP_SCHEME}://")) {
-        warn_plain_http_origin(&origin.0);
-    }
-    let mut routes = Router::new()
-        .merge(service_key_routes(
-            store,
-            person_routes()
-                .route_layer(middleware::from_fn_with_state(store.clone(), authenticate)),
-            SERVICE_KEY_PREFIX,
-            false,
-        ))
-        .merge(
-            dagnet_server::api::main::browser::session_routes::session_routes(store, BROWSER_NAMES),
-        )
-        .merge(cli_login_routes(BrowserLoginMethod::Proxy, LOGIN_PAGE))
-        .layer(middleware::from_fn_with_state(BROWSER_NAMES, guard))
-        .layer(middleware::from_fn(note_untrusted_sources));
-    if let Some(url) = settings.logout_url.clone() {
-        routes = routes.layer(Extension(ProxyLogoutUrl(url)));
-    }
-    Ok((
-        routes
-            .layer(Extension(origin))
-            .layer(Extension(Arc::clone(&settings))),
-        settings,
-    ))
-}
-
 /// Logs untrusted peers that send the username header before any check can refuse them.
-async fn note_untrusted_sources(
+pub(crate) async fn note_untrusted_sources(
     Extension(settings): Extension<Arc<ProxySettings>>,
     request: Request,
     next: Next,
@@ -96,8 +39,8 @@ async fn note_untrusted_sources(
 }
 
 /// A CLI session credential authenticates as a session; otherwise the trusted proxy's username does.
-async fn authenticate(
-    State(store): State<ControlStore>,
+pub(crate) async fn authenticate(
+    State((store, page)): State<(ControlStore, LoginPage)>,
     Extension(settings): Extension<Arc<ProxySettings>>,
     mut request: Request,
     next: Next,
@@ -106,7 +49,7 @@ async fn authenticate(
         return Ok(next.run(request).await);
     }
     if session_header(request.headers()) {
-        return authenticate_browser(State((store, BROWSER_NAMES)), request, next).await;
+        return authenticate_browser(State((store, page.browser)), request, next).await;
     }
     let Some(mut context) = request.extensions().get::<AuditContext>().cloned() else {
         return Err(
@@ -129,7 +72,7 @@ async fn authenticate(
         &store,
         &context,
         (&username, binding, settings.provision),
-        PROXY_PRINCIPAL_PREFIX,
+        page.principal_prefix,
     )
     .await?
     {
@@ -148,7 +91,7 @@ async fn authenticate(
     request
         .extensions_mut()
         .insert(AuthenticatedPerson(principal_id, None));
-    dagnet_server::health::main::note_request::note_request(|timings| {
+    crate::health::main::note_request::note_request(|timings| {
         *timings
             .person_id
             .lock()

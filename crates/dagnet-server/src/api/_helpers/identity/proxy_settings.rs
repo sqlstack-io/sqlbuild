@@ -1,5 +1,5 @@
 //! Validated `[trusted_proxy]` settings: identity headers, canonical usernames and the sign-out URL.
-use crate::api::main::identity::canonical_username::canonical_username;
+use crate::api::main::identity::_canonical_username::canonical_username;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;

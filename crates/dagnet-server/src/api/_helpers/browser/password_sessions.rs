@@ -5,7 +5,7 @@ use crate::api::models::{
 use crate::api::{
     main::{
         browser::{_session_cookies::session_cookies, _set_cookie::set_cookie},
-        transport::deny::deny,
+        transport::_deny::deny,
     },
     models::BrowserNames,
 };

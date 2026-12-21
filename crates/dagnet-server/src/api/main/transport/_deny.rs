@@ -6,7 +6,7 @@ use axum::{
 use dagnet_api::api::{errors::ApiError, models::AuthenticationDenial};
 use dagnet_auth::credentials::models::AuditContext;
 /// Anonymous denials are not durably audited; the response names the request.
-pub fn deny(context: &AuditContext) -> Result<Response, ApiError> {
+pub(in crate::api) fn deny(context: &AuditContext) -> Result<Response, ApiError> {
     Ok((
         StatusCode::UNAUTHORIZED,
         Json(AuthenticationDenial {

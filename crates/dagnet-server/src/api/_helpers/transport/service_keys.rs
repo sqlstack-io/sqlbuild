@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::api::main::{
-    transport::context_of::context_of, transport::deny::deny,
+    transport::_deny::deny, transport::context_of::context_of,
     transport::private_cache_control::private_cache_control,
 };
 use crate::api::models::{DefaultRole, KeyRefusals};

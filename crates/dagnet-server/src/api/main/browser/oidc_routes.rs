@@ -1,7 +1,7 @@
 use crate::api::{
     _helpers::identity::oidc::{callback, login},
     main::{
-        browser::{_protected::protected, cli_login_routes::cli_login_routes, guard::guard},
+        browser::{_cli_login_routes::cli_login_routes, _guard::guard, _protected::protected},
         identity::_oidc_client::oidc_client,
     },
     models::{BrowserLoginMethod, BrowserOrigin, LoginPage, OidcRuntime},

@@ -3,8 +3,8 @@ use crate::api::{
     constants::PASSWORD_BODY_BYTES,
     main::{
         browser::{
-            _protected::protected, authenticate_browser::authenticate_browser,
-            cli_login_routes::cli_login_routes, guard::guard,
+            _authenticate_browser::authenticate_browser, _cli_login_routes::cli_login_routes,
+            _guard::guard, _protected::protected,
         },
         transport::parse_origin_with::parse_origin_with,
     },

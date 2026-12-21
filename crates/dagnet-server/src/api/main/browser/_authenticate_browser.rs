@@ -1,5 +1,5 @@
 use crate::api::{
-    _helpers::browser::browser_identity::browser_credentials, main::transport::deny::deny,
+    _helpers::browser::browser_identity::browser_credentials, main::transport::_deny::deny,
     models::BrowserNames,
 };
 use axum::{
@@ -11,7 +11,7 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
 use dagnet_auth::credentials::models::{AuthenticatedPerson, ServiceKeyIdentity};
 use dagnet_store::store::models::ControlStore;
-pub async fn authenticate_browser(
+pub(in crate::api) async fn authenticate_browser(
     State((store, names)): State<(ControlStore, BrowserNames)>,
     mut request: Request,
     next: Next,

@@ -5,8 +5,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Extension, Json};
 
-use crate::api::main::browser::session_header::session_header;
-use crate::api::main::transport::deny::deny;
+use crate::api::main::browser::_session_header::session_header;
+use crate::api::main::transport::_deny::deny;
 use crate::api::models::{
     BrowserLoginMethod, CliLoginApprovalRequest, CliLoginClaimRequest, CliLoginSessionResponse,
     CliLoginStartRequest, LoginPage,

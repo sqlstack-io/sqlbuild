@@ -3,12 +3,13 @@
 use axum::http::StatusCode;
 use axum::{Extension, Json, extract::State};
 
-use crate::api::models::{ControlBootstrap, LoginMode, ProxyLogoutUrl, ServerFacts};
+use crate::api::models::{ControlBootstrap, LoginMode, ServerFacts};
 use crate::authorization::main::people::read_person_access::read_person_access;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_control::preferences::main::read_person_preferences::read_person_preferences;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::api::models::ProxyLogoutUrl;
 use dagnet_server::api::models::ProxyProfile;
 use dagnet_store::store::models::ControlStore;
 

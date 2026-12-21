@@ -220,6 +220,8 @@ pub struct LoginPage {
     pub browser: BrowserNames,
     pub return_cookie: &'static str,
     pub flow_cookie: &'static str,
+    pub username_header: &'static str,
+    pub principal_prefix: &'static [u8],
 }
 
 #[derive(Debug, utoipa::OpenApi)]
@@ -349,3 +351,6 @@ impl LoginContract {
         login
     }
 }
+/// The proxy's sign-out URL, shown to people signed in through it.
+#[derive(Clone, Debug)]
+pub struct ProxyLogoutUrl(pub String);

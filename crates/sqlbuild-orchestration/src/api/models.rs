@@ -533,10 +533,6 @@ pub struct DockerImageSource {
     pub container: String,
 }
 
-/// The proxy's sign-out URL, shown to people signed in through it.
-#[derive(Clone, Debug)]
-pub(crate) struct ProxyLogoutUrl(pub(crate) String);
-
 #[derive(Clone, Debug)]
 pub(crate) struct ChangeFeed {
     pub(crate) sender: tokio::sync::broadcast::Sender<crate::changes::models::ChangeMessage>,

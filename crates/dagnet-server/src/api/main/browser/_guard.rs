@@ -1,6 +1,6 @@
 use crate::api::{
     _helpers::browser::browser_guard::check_request,
-    main::{transport::deny::deny, transport::private_cache_control::private_cache_control},
+    main::{transport::_deny::deny, transport::private_cache_control::private_cache_control},
     models::{BrowserNames, BrowserOrigin},
 };
 use axum::{
@@ -12,7 +12,7 @@ use axum::{
 };
 use dagnet_api::api::errors::ApiError;
 /// Refuses a trusted peer under another site's `Host`, as a DNS-rebinding page sends, then checks writes.
-pub async fn guard(
+pub(in crate::api) async fn guard(
     State(names): State<BrowserNames>,
     Extension(origin): Extension<BrowserOrigin>,
     mut request: Request,

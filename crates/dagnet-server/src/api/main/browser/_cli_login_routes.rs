@@ -9,7 +9,10 @@ use axum::{
     routing::{get, post},
 };
 use dagnet_store::store::models::ControlStore;
-pub fn cli_login_routes(method: BrowserLoginMethod, settings: LoginPage) -> Router<ControlStore> {
+pub(in crate::api) fn cli_login_routes(
+    method: BrowserLoginMethod,
+    settings: LoginPage,
+) -> Router<ControlStore> {
     Router::new()
         .route("/auth/cli", get(page))
         .route("/auth/cli.js", get(script))

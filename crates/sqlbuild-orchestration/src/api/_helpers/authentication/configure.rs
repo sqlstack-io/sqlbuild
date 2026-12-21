@@ -13,7 +13,7 @@ use axum::{Extension, Router, middleware};
 
 use crate::api::_helpers::authentication::anonymous_access::{AnonymousSettings, admit};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_keys;
-use crate::api::_helpers::authentication::{service_keys, trusted_proxy};
+use crate::api::_helpers::authentication::service_keys;
 use crate::api::models::AnonymousRunReads;
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, LoginMode};
 use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
@@ -94,7 +94,12 @@ pub(crate) async fn configure(
             None,
         ),
         HumanLogin::TrustedProxy(settings) => {
-            let (routes, proxy) = trusted_proxy::router(store, settings)?;
+            let (routes, proxy) = dagnet_server::api::main::browser::proxy_routes::proxy_routes(
+                person_routes(),
+                LOGIN_PAGE,
+                store,
+                settings,
+            )?;
             (None, routes, Some(proxy))
         }
         HumanLogin::Oidc(settings) => (

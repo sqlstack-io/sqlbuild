@@ -34,4 +34,6 @@ pub(crate) const LOGIN_PAGE: dagnet_server::api::models::LoginPage =
         browser: BROWSER_NAMES,
         return_cookie: "__Host-sqb-cli-return",
         flow_cookie: OIDC_FLOW_COOKIE,
+        username_header: PROXY_USER_HEADER,
+        principal_prefix: crate::authorization::constants::PROXY_PRINCIPAL_PREFIX,
     };
