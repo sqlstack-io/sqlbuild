@@ -168,7 +168,7 @@ pub(crate) async fn node_sql(
         (
             "read published SQL from",
             "SQL inspection",
-            "SQL inspection result",
+            "an invalid SQL inspection result",
         ),
     )
     .await
@@ -191,7 +191,7 @@ pub(crate) async fn warehouse_sync(
         (
             "request a warehouse sync from",
             "Warehouse sync request",
-            "warehouse sync response",
+            "an invalid warehouse sync response",
         ),
     )
     .await
@@ -282,7 +282,11 @@ pub(crate) async fn location_targets(
             "/api/control/bootstrap",
             credential,
         )?,
-        ("read locations from", "Location lookup", "location list"),
+        (
+            "read locations from",
+            "Location lookup",
+            "an invalid location list",
+        ),
     )
     .await
     .map(|bootstrap| bootstrap.access.locations)
@@ -303,7 +307,7 @@ async fn send_json<T: serde::de::DeserializeOwned>(
     response
         .json()
         .await
-        .map_err(|_| std::io::Error::other(format!("server returned an invalid {result}")))
+        .map_err(|_| std::io::Error::other(format!("server returned {result}")))
 }
 
 /// What each run `ids` names selected, didn't finish and skipped in the location and target, or why one can't be read.
@@ -314,18 +318,16 @@ pub(crate) async fn past_runs(
     ids: &[String],
 ) -> Result<PastRunsRead, std::io::Error> {
     let path = target_path(client, (location, target), &["selection", "runs"])?;
-    let response = authorized(client, reqwest::Method::GET, &path, credential)?
-        .query(&[("ids", ids.join(","))])
-        .send()
-        .await
-        .map_err(|_| std::io::Error::other("could not read past runs from the server"))?;
-    if !response.status().is_success() {
-        return Err(rejection(response, "Reading past runs").await);
-    }
-    response
-        .json()
-        .await
-        .map_err(|_| std::io::Error::other("server returned invalid past runs"))
+    send_json(
+        authorized(client, reqwest::Method::GET, &path, credential)?
+            .query(&[("ids", ids.join(","))]),
+        (
+            "read past runs from",
+            "Reading past runs",
+            "invalid past runs",
+        ),
+    )
+    .await
 }
 
 /// Each segment is percent-encoded, so a target or node key cannot change the route.
