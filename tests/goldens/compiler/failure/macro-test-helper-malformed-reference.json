@@ -41,7 +41,7 @@
    "sample_orders AS (SELECT * FROM __source(\"raw\", \"orders\")),",
    "__actual__macro_test_cents AS (SELECT (amount * 100) AS cents FROM input_values),",
    "__expected__macro_test_cents AS (SELECT 500 AS cents)",
-   "SELECT 0 AS step_index, 'macro test_cents' AS model_name, (SELECT COUNT(*) FROM __actual__macro_test_cents) AS actual_count, (SELECT COUNT(*) FROM __expected__macro_test_cents) AS expected_count, (SELECT COUNT(*) FROM (SELECT * FROM __actual__macro_test_cents EXCEPT SELECT * FROM __expected__macro_test_cents) AS __sqlbuild_mismatch) AS unexpected_count, (SELECT COUNT(*) FROM (SELECT * FROM __expected__macro_test_cents EXCEPT SELECT * FROM __actual__macro_test_cents) AS __sqlbuild_missing) AS missing_count",
+   "SELECT 0 AS step_index, 'macro test_cents' AS model_name, (SELECT COUNT(*) FROM __actual__macro_test_cents) AS actual_count, (SELECT COUNT(*) FROM __expected__macro_test_cents) AS expected_count, (SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM (SELECT cents, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT cents, -1 AS __sqlbuild_side FROM __expected__macro_test_cents UNION ALL SELECT *, 1 AS __sqlbuild_side FROM __actual__macro_test_cents) AS __sqlbuild_sides GROUP BY cents) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM (SELECT cents, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT cents, -1 AS __sqlbuild_side FROM __expected__macro_test_cents UNION ALL SELECT *, 1 AS __sqlbuild_side FROM __actual__macro_test_cents) AS __sqlbuild_sides GROUP BY cents) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count",
    ""
   ]
  },

@@ -20,14 +20,16 @@ from tests.unit.src.sqlbuild.executor.scenario.main._test_types import (
             ),
         ),
         ScenarioExpectedComparisonSqlTestCase(
-            description="compares listed columns by name in both directions",
+            description="counts rows of listed columns by name in both directions",
             set_difference_operator="EXCEPT",
             compared_columns=("status", "order_id"),
             expected_fragments=(
-                "SELECT status, order_id FROM __actual EXCEPT SELECT status, order_id FROM "
-                "__expected) AS __sqlbuild_mismatch) AS unexpected_count",
-                "SELECT status, order_id FROM __expected EXCEPT SELECT status, order_id FROM "
-                "__actual) AS __sqlbuild_missing) AS missing_count",
+                "SELECT status, order_id, -1 AS __sqlbuild_side FROM __expected UNION ALL "
+                "SELECT status, order_id, 1 AS __sqlbuild_side FROM __actual",
+                "GROUP BY status, order_id) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) "
+                "AS unexpected_count",
+                "GROUP BY status, order_id) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) "
+                "AS missing_count",
             ),
         ),
     ],
