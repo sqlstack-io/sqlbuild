@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyStringMethods;
 use sqlbuild_model_config::config_values::main::config_entry::config_entry;
-use sqlbuild_model_config::types::AuthoredNode;
 use sqlbuild_model_config::model_validation::constants::ENFORCED_CONTRACT;
+use sqlbuild_model_config::types::AuthoredNode;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::model_config::_helpers::config::config_nodes::is_text_node;

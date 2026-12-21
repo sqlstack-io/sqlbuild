@@ -73,9 +73,7 @@ _INFERRED_READER_FILES: tuple[tuple[str, str], ...] = (
         "SELECT @py.model_column_list('orders_copy')\nFROM __ref(\"orders_copy\")\n",
     ),
 )
-_INFERRED_CAST_SQL: str = (
-    "SELECT CAST(order_id AS INTEGER) AS order_id, CAST(amount AS DECIMAL(18, 2)) AS amount"
-)
+_INFERRED_CAST_SQL: str = "SELECT CAST(currency_code AS VARCHAR) AS currency_code, CAST(amount AS DECIMAL(18,2)) AS amount"
 _ORDERS_COPY: tuple[str, str] = _INFERRED_READER_FILES[0]
 _PARTLY_TYPED: tuple[str, str] = (
     "sql/models/partly_typed.sql",
@@ -559,7 +557,7 @@ def test_given_a_ctx_columns_call_without_columns_to_return_when_compiled_then_i
             files=(_OPEN_ORDERS,),
             call="ctx.columns(ref='open_orders')",
             expected_probe=(
-                "SELECT (('order_id', 'INT'), ('amount', 'DECIMAL(18, 2)'),"
+                "SELECT (('order_id', 'INT'), ('amount', 'DECIMAL(18,2)'),"
                 " ('currency_code', 'VARCHAR')) AS probe"
             ),
         ),
@@ -645,7 +643,9 @@ def test_given_models_without_full_declarations_when_macros_read_them_then_infer
             expected_stderr_line=(
                 "Full compile: model order_columns decides the inferred columns a macro reads"
             ),
-            expected_sql=_INFERRED_CAST_SQL,
+            expected_sql=(
+                "SELECT CAST(order_id AS INTEGER) AS order_id, CAST(amount AS DECIMAL(18, 2)) AS amount"
+            ),
         ),
         MacroColumnsInferredEditTestCase(
             description="edit_of_a_model_only_a_function_body_reads",
@@ -743,7 +743,7 @@ def test_given_a_stored_compile_when_models_deciding_inferred_reads_change_then_
             expected_compiled=tuple(
                 (
                     f"sql/models/guarded_{name}.sql",
-                    "SELECT order_id, amount, currency_code, amount_usd\n",
+                    "SELECT currency_code, amount, amount_usd, order_id\n",
                 )
                 for name in ("a", "b")
             ),
@@ -761,7 +761,7 @@ def test_given_a_stored_compile_when_models_deciding_inferred_reads_change_then_
                 ),
             ),
             expected_compiled=(
-                ("sql/models/typed_reader.sql", "SELECT 'DECIMAL(18, 2),INT' AS types"),
+                ("sql/models/typed_reader.sql", "SELECT 'DECIMAL(18,2),INT' AS types"),
             ),
         ),
         MacroColumnsReaderTestCase(

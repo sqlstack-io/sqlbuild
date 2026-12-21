@@ -5,12 +5,17 @@ MODEL (
   """,
   tags [edge_case],
   columns (
-    listing_id (type VARCHAR, description "The partner listing"),
+    listing_id (type VARCHAR, description "The partner listing", audits [not_null, unique]),
   ),
 );
 
-SELECT
-  b.listing_id,
-  b.unit_price,
-  b.status_missing
-FROM __ref("int_edge_listing_price_bands") AS b
+WITH final AS (
+  SELECT
+    b.listing_id,
+    b.unit_price,
+    b.status_missing
+  FROM __ref("int_edge_listing_price_bands") AS b
+)
+
+SELECT *
+FROM final

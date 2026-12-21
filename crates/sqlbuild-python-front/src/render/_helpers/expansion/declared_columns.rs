@@ -143,11 +143,13 @@ fn model_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let declared: Result<Vec<DeclaredColumn>, ColumnsRefusal> =
         declared_model_columns(catalog, py, name)?;
-    let open: bool = declared.is_ok()
-        && !catalog
+    let open: bool = match &declared {
+        Ok(_) => !catalog
             .enforced
             .get_or_try_init(|| enforced_index(catalog.discovered.bind(py).as_any()))?
-            .contains(name);
+            .contains(name),
+        Err(_) => false,
+    };
     let wants_inference: bool = match &declared {
         Ok(columns) => open || columns.iter().any(|(_, column_type)| column_type.is_none()),
         Err(refused) => refused.inferable,
@@ -222,22 +224,22 @@ fn open_refusal(name: &str, reason: Option<&String>) -> ColumnsRefusal {
 
 /// `inferred` in select order, each column taking the declared type of the same name when it has one.
 fn overlaid(declared: &[DeclaredColumn], inferred: &[DeclaredColumn]) -> Vec<DeclaredColumn> {
-    let types: HashMap<String, &String> = declared
-        .iter()
-        .filter_map(|(column, column_type)| {
-            column_type
-                .as_ref()
-                .map(|column_type| (column.to_lowercase(), column_type))
-        })
-        .collect();
+    let types: HashMap<String, &String> = declared.iter().filter_map(typed_column).collect();
     inferred
         .iter()
         .map(|(column, column_type)| {
-            let declared_type: Option<String> =
-                types.get(&column.to_lowercase()).map(|found| (*found).clone());
-            (column.clone(), declared_type.or_else(|| column_type.clone()))
+            let overlaid_type: Option<String> = match types.get(&column.to_lowercase()) {
+                Some(declared_type) => Some((*declared_type).clone()),
+                None => column_type.clone(),
+            };
+            (column.clone(), overlaid_type)
         })
         .collect()
+}
+
+/// A declared column's lowercased name and its type, when it declares one.
+fn typed_column((column, column_type): &DeclaredColumn) -> Option<(String, &String)> {
+    Some((column.to_lowercase(), column_type.as_ref()?))
 }
 
 /// `declared` with each untyped column taking the type `inferred` gives the same name.
