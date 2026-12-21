@@ -1,10 +1,11 @@
 //! Scope both observations and reads before exposing any location history.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::require_location;
 use crate::platform::main::health::location_health::location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{

@@ -1,12 +1,14 @@
 //! A location credential publishes and reads only its own location's snapshots.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+use dagnet_server::api::main::machine::same_snapshot_release::same_snapshot_release;
+
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::{require_location, same_snapshot_release};
 use crate::api::_helpers::resources::docker_image;
 use crate::api::models::DockerImageSource;
 use crate::snapshots::main::publication::publish_development_snapshot::publish_development_snapshot;
@@ -64,7 +66,7 @@ pub(crate) async fn publish(
         });
     }
     if development.is_none() {
-        same_snapshot_release(&input.sqb_version)?;
+        same_snapshot_release(crate::api::constants::MACHINE_RELEASE, &input.sqb_version)?;
     }
     let pause_new = if let Some(Extension(scope)) = development {
         if scope.location_id != location_id || scope.target != target {

@@ -1,7 +1,5 @@
 //! The server's own HTTP limits, cookies, headers and paths.
 
-pub(crate) const HEARTBEAT_PATH: &str = "/api/runs/{run_id}/heartbeat";
-pub(crate) const RUN_EVENT_PATH: &str = "/api/runs/{run_id}/events";
 /// The `If-None-Match` tag that matches any current representation.
 pub(crate) const ANY_ETAG: &str = "*";
 pub(crate) const PASSWORD_COOKIE: &str = "__Host-sqb-session";
@@ -32,4 +30,10 @@ pub(crate) const LOGIN_PAGE: dagnet_server::api::models::LoginPage =
         flow_cookie: OIDC_FLOW_COOKIE,
         username_header: PROXY_USER_HEADER,
         principal_prefix: crate::authorization::constants::PROXY_PRINCIPAL_PREFIX,
+    };
+pub(crate) const MACHINE_RELEASE: dagnet_server::api::models::MachineRelease =
+    dagnet_server::api::models::MachineRelease {
+        product: LOGIN_PAGE.product,
+        header: crate::releases::constants::VERSION_HEADER,
+        version: crate::releases::main::release_version::release_version,
     };

@@ -1,6 +1,6 @@
 use crate::api::{
     _helpers::browser::browser_guard::check_request,
-    main::{transport::_deny::deny, transport::private_cache_control::private_cache_control},
+    main::{transport::_deny::deny, transport::_private_cache_control::private_cache_control},
     models::{BrowserNames, BrowserOrigin},
 };
 use axum::{

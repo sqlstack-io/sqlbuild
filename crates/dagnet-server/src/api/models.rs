@@ -469,9 +469,29 @@ impl DevelopmentScope {
 #[openapi(paths(
     crate::api::_helpers::transport::server_health::livez,
     crate::api::_helpers::transport::server_health::health,
+    crate::api::_helpers::transport::audit::read,
     crate::api::_helpers::transport::server_health::details
 ))]
-pub struct HealthContract;
+pub struct ServerContract;
 /// The ID the request middleware gives each request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestId(pub uuid::Uuid);
+#[derive(Clone, Copy, Debug)]
+pub enum ReadResource {
+    Run,
+    Trigger,
+}
+/// The release a host names to its workers and locations.
+#[derive(Clone, Copy, Debug)]
+pub struct MachineRelease {
+    pub product: &'static str,
+    pub header: &'static str,
+    pub version: fn() -> Option<&'static str>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReadAuditQuery {
+    pub(crate) after: Option<i64>,
+    pub(crate) before: Option<i64>,
+    pub(crate) limit: Option<u32>,
+}

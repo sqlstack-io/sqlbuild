@@ -6,7 +6,7 @@ use axum::{
     response::Response,
 };
 /// Never store authenticated responses; let no proxy cache, compress or buffer an event stream.
-pub fn private_cache_control(response: &mut Response) {
+pub(in crate::api) fn private_cache_control(response: &mut Response) {
     let streamed = response
         .headers()
         .get(header::CONTENT_TYPE)

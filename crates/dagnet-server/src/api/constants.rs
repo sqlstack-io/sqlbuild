@@ -63,3 +63,11 @@ pub(crate) const CSRF_HEADER: &str = "x-csrf";
 pub(crate) const REQUEST_ID_HEADER: &str = "x-request-id";
 /// The path prefix of the requests that address one run.
 pub(crate) const RUNS_PATH_PREFIX: &str = "/api/runs/";
+pub const HEARTBEAT_PATH: &str = "/api/runs/{run_id}/heartbeat";
+pub const RUN_EVENT_PATH: &str = "/api/runs/{run_id}/events";
+/// The audit action of a location request refused because the location runs another host release.
+pub const RELEASE_REFUSED: &str = "location.release_refused";
+/// A location retrying with another release has its refusal audited at most once an hour per release it names, unless it checked in between.
+pub(crate) const RELEASE_REFUSAL_INTERVAL_SECONDS: i64 = 3600;
+/// A refusal is audited at most once in this many seconds per release it names, even while another process of the location checks in.
+pub(crate) const RELEASE_REFUSAL_REPEAT_SECONDS: i64 = 60;

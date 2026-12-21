@@ -1,12 +1,13 @@
 //! Locations may poll and complete only their own work; enqueueing stays a trusted-owner action.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+
 use std::net::SocketAddr;
 
 use axum::extract::{ConnectInfo, Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::require_location;
 use crate::platform::main::health::record_work_refusal::record_work_refusal;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;

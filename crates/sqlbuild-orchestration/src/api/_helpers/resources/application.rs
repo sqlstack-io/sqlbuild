@@ -2,12 +2,9 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::routing::get;
 use axum::{Extension, Router, middleware};
 use sqlbuild_recall::records::models::ServerRequestFacts;
 use tokio::sync::{broadcast, mpsc, watch};
-use tower_http::compression::CompressionLayer;
 
 use crate::api::_helpers::resources::router::router;
 use crate::api::_helpers::resources::slow_requests::time_request;
@@ -19,12 +16,7 @@ use crate::health::models::RequestRecording;
 use crate::liveness::models::Liveness;
 use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
-use dagnet_server::api::main::transport::compress_reads_only::compress_reads_only;
-use dagnet_server::api::main::transport::generic_server_errors::generic_server_errors;
-use dagnet_server::api::main::transport::guard_listener::guard_listener;
 use dagnet_server::api::main::transport::health_routes::health_routes;
-use dagnet_server::api::main::transport::identify_request::identify_request;
-use dagnet_server::api::main::transport::serve_ui::serve_ui;
 use dagnet_server::api::models::DevelopmentScope;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::models::ControlStore;
@@ -56,11 +48,7 @@ pub(crate) fn application_router(
         .layer(Extension(planner))
         .layer(Extension(facts.statistics))
         .layer(Extension(facts))
-        .with_state(store.clone())
-        .route(
-            "/api/openapi.json",
-            get(|| async { Json(openapi_document()) }),
-        );
+        .with_state(store.clone());
     (application, liveness)
 }
 
@@ -70,18 +58,13 @@ pub(crate) fn development_application(
     (scope, health): (Option<DevelopmentScope>, &ServerHealth),
     address: std::net::SocketAddr,
 ) -> Router {
-    let application = serve_ui(application, UI_ASSETS);
-    let application = guard_listener(application, scope, address);
-    application
-        .layer(middleware::map_response(generic_server_errors))
-        .layer(middleware::from_fn_with_state(
-            (
-                health.clone(),
-                sqlbuild_core::redaction::main::redact_text::redact_text
-                    as dagnet_server::api::types::RedactText,
-            ),
-            identify_request,
-        ))
-        .layer(CompressionLayer::new())
-        .layer(middleware::from_fn(compress_reads_only))
+    dagnet_server::process::main::application::application(
+        application,
+        (scope, address),
+        (
+            health.clone(),
+            sqlbuild_core::redaction::main::redact_text::redact_text,
+        ),
+        (UI_ASSETS, openapi_document),
+    )
 }

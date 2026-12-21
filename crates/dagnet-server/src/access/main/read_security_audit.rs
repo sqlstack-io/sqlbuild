@@ -2,19 +2,19 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::Action;
-use crate::authorization::types::PermissionScope;
+use crate::access::types::AuditAccess;
 use dagnet_auth::access::main::administrators::principal_names::principal_names;
 use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
+use dagnet_auth::access::models::NoAmbientGrant;
+use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::main::audit::read_audit_events::read_audit_events;
 use dagnet_auth::credentials::models::{AuditContext, SecurityAuditEvent};
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::models::TransactionMode;
 
-pub async fn read_security_audit(
+pub async fn read_security_audit<A: AuditAccess>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     (cursor, limit): ((i64, Option<i64>), u32),
@@ -22,8 +22,8 @@ pub async fn read_security_audit(
     let (transaction, _) = begin_authorized(
         (store, TransactionMode::Read),
         (context, credentials),
-        &PermissionScope::action(Action::AuditView, None),
-        DefaultRole::None,
+        &PermissionScope::action(A::audit_view(), None),
+        NoAmbientGrant,
     )
     .await?;
     let (transaction, mut events) = read_audit_events(transaction, (cursor, limit)).await?;

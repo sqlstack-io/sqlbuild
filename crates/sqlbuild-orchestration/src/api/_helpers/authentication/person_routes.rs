@@ -4,16 +4,11 @@ use axum::{
     extract::DefaultBodyLimit,
     routing::{get, post},
 };
-use dagnet_api::api::main::access_routes::access_routes;
-use dagnet_server::api::{
-    constants::PASSWORD_BODY_BYTES, main::browser::cli_approval_routes::cli_approval_routes,
-};
+use dagnet_server::api::constants::PASSWORD_BODY_BYTES;
 use dagnet_store::store::models::ControlStore;
 /// Person operations; the caller layers the authentication that identifies the person.
 pub(crate) fn person_routes() -> Router<ControlStore> {
-    access_routes::<Action>(SERVICE_KEY_PREFIX)
-        .merge(cli_approval_routes())
-        .merge(dagnet_server::api::main::transport::administrator_health::administrator_health::<Action>())
+    dagnet_server::api::main::transport::person_routes::person_routes::<Action>(SERVICE_KEY_PREFIX)
         .route(
             "/api/control/bootstrap",
             get(crate::api::_helpers::resources::person_bootstrap::read),
@@ -21,10 +16,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/changes",
             get(crate::api::_helpers::resources::changes::subscribe_person),
-        )
-        .route(
-            "/api/control/audit",
-            get(crate::api::_helpers::resources::audit::read),
         )
         .route(
             "/api/admin/server",

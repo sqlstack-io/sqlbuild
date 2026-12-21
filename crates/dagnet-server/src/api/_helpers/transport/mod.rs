@@ -1,3 +1,4 @@
+pub(crate) mod audit;
 pub(crate) mod error_reply;
 pub(crate) mod local_request;
 pub(crate) mod presented_key;

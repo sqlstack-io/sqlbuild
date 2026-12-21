@@ -1,5 +1,8 @@
 //! Scoped invalidations, not a replayable event log or a second source of application data.
 
+use dagnet_server::api::main::machine::bearer::bearer;
+use dagnet_server::api::main::machine::require_location::require_location;
+
 use std::time::Duration;
 
 use axum::Extension;
@@ -12,7 +15,6 @@ use futures_util::stream;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::{bearer, require_location};
 use crate::api::constants::BROWSER_NAMES;
 use crate::api::models::{ChangeFeed, ChangeNotice, ChangeStream, ChangeSubscriber};
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;

@@ -26,7 +26,8 @@ use crate::worker::models::HeartbeatResponse;
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;
-use dagnet_auth::credentials::models::{CredentialScope, TokenIdentity};
+use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::api::main::machine::require_worker::require_worker;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
@@ -216,23 +217,4 @@ pub(crate) async fn recall(
     Ok(Json(
         publish_run_recall(&store, (run_id, claim_id), &batch).await?,
     ))
-}
-
-fn require_worker(identity: &TokenIdentity, run_id: Uuid) -> Result<Uuid, ApiError> {
-    if let CredentialScope::Run {
-        run_id: permitted,
-        claim_id,
-    } = identity.scope
-        && permitted == run_id
-    {
-        return Ok(claim_id);
-    }
-    Err(ApiError {
-        status: StatusCode::FORBIDDEN,
-        message: "credential does not authorize this run".into(),
-        decision_id: None,
-        code: None,
-        field: None,
-        cause: None,
-    })
 }

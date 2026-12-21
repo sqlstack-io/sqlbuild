@@ -1,15 +1,17 @@
 //! Location credentials can observe only their own runs; they cannot request or mutate work.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+use dagnet_server::api::main::machine::require_resource::require_resource;
+use dagnet_server::api::models::ReadResource;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::{require_location, require_resource};
 use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
 use crate::api::models::{
-    ReadQuery, ReadResource, RecallDeliveriesQuery, RecallDeliveryPageQuery, RunRecallPath,
-    RunRecallQuery,
+    ReadQuery, RecallDeliveriesQuery, RecallDeliveryPageQuery, RunRecallPath, RunRecallQuery,
 };
 use crate::run_output::models::{
     RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage,

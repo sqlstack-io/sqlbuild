@@ -1,5 +1,7 @@
 //! Serve a host's HTTP API and embedded web application.
 #![forbid(unsafe_code)]
 
+pub mod access;
 pub mod api;
 pub mod health;
+pub mod process;

@@ -87,3 +87,9 @@ impl AmbientGrant<Action> for DefaultRole {
         None
     }
 }
+
+impl dagnet_server::access::types::AuditAccess for Action {
+    fn audit_view() -> Self {
+        Action::AuditView
+    }
+}

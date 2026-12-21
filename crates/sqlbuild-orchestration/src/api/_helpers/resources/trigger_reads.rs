@@ -1,11 +1,14 @@
 //! Trigger definitions and immutable history are visible only within the authenticated location.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+use dagnet_server::api::main::machine::require_resource::require_resource;
+use dagnet_server::api::models::ReadResource;
+
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::{require_location, require_resource};
-use crate::api::models::{ReadQuery, ReadResource};
+use crate::api::models::ReadQuery;
 use crate::declarations::main::triggers::list_trigger_events::list_trigger_events;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChangeRecord, TriggerRecord};

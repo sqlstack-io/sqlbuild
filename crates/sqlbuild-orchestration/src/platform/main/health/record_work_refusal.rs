@@ -6,8 +6,8 @@ use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::platform::_helpers::health::location_refusal::record_location_refusal;
 use crate::platform::constants::{WORK_REFUSAL_REPEAT_SECONDS, WORK_REFUSED};
+use dagnet_server::api::main::machine::record_location_refusal::record_location_refusal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

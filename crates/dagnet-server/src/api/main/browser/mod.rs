@@ -10,5 +10,4 @@ pub(in crate::api) mod _session_cookies;
 pub(in crate::api) mod _session_header;
 pub(in crate::api) mod _session_routes;
 pub(in crate::api) mod _set_cookie;
-pub mod cli_approval_routes;
 pub mod session_credentials;

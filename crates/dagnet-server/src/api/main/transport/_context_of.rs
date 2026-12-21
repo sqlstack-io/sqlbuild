@@ -3,7 +3,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use std::net::SocketAddr;
 use uuid::Uuid;
 /// The sign-in guard's context, or one built from the socket peer where no guard ran.
-pub fn context_of(request: &Request) -> AuditContext {
+pub(in crate::api) fn context_of(request: &Request) -> AuditContext {
     request
         .extensions()
         .get::<AuditContext>()

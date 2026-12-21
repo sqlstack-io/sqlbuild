@@ -7,7 +7,6 @@ pub(crate) mod failing_locations;
 pub(crate) mod failing_sinks;
 pub(crate) mod failing_syncs;
 pub(crate) mod first_record;
-pub(crate) mod location_refusal;
 pub(crate) mod observations;
 pub(crate) mod pool_cap_warnings;
 pub(crate) mod problems;

@@ -4,11 +4,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::api::_helpers::resources::{
-    administrators, audit, changed_builds, changes, location_health, location_work,
-    person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
-    person_node_sql, person_operations, person_plans, person_reads, person_republish,
-    person_run_follow, person_selection, run_reads, runs, snapshots, trigger_reads,
-    warehouse_metadata,
+    administrators, changed_builds, changes, location_health, location_work, person_bootstrap,
+    person_checks, person_cost, person_location_work, person_maintenance, person_node_sql,
+    person_operations, person_plans, person_reads, person_republish, person_run_follow,
+    person_selection, run_reads, runs, snapshots, trigger_reads, warehouse_metadata,
 };
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_server::api::models::AnonymousRepublisher;
@@ -18,7 +17,6 @@ use dagnet_server::api::models::LoginMode;
 #[openapi(paths(
     administrators::definitions,
     administrators::server,
-    audit::read,
     person_operations::request_job,
     person_operations::request_adhoc,
     person_operations::check_adhoc,
@@ -334,14 +332,6 @@ pub(crate) struct StatementSqlQuery {
     pub(crate) statement_id: String,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ReadAuditQuery {
-    pub(crate) after: Option<i64>,
-    pub(crate) before: Option<i64>,
-    pub(crate) limit: Option<u32>,
-}
-
 /// Finished runs' worker invocations of a location target that ended at or after `since`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -395,12 +385,6 @@ pub(crate) struct RunRecallPath {
     pub(crate) target: String,
     pub(crate) run_id: uuid::Uuid,
     pub(crate) view: String,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum ReadResource {
-    Run,
-    Trigger,
 }
 
 /// Each change of a trigger batch, in order: applied, or already made by an earlier request with the same event ID.

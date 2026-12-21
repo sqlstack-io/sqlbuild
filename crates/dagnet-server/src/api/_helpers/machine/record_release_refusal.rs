@@ -1,13 +1,13 @@
-//! A location refused for running another SQLBuild release is audited under the location, so its page can say why it stopped checking in.
+//! A location refused for running another host release is audited under the location, so its page can say why it stopped checking in.
 
 use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::platform::_helpers::health::location_refusal::record_location_refusal;
-use crate::platform::constants::{
+use crate::api::constants::{
     RELEASE_REFUSAL_INTERVAL_SECONDS, RELEASE_REFUSAL_REPEAT_SECONDS, RELEASE_REFUSED,
 };
+use crate::api::main::machine::record_location_refusal::record_location_refusal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -21,9 +21,9 @@ pub(crate) async fn record_release_refusal(
     record_location_refusal(
         store,
         (
-            "SELECT 1 AS present FROM sqb_security_audit a WHERE a.occurred_at>$1 AND a.action=$2 \
+            "SELECT 1 AS present FROM {prefix}security_audit a WHERE a.occurred_at>$1 AND a.action=$2 \
              AND a.scope_json ->> 'location_id'=$3 AND COALESCE(a.after_json ->> 'client_version','')=$4 \
-             AND (a.occurred_at>$6 OR NOT EXISTS (SELECT 1 FROM sqb_location_instances i WHERE i.location_id=$5 AND i.last_seen_at>=a.occurred_at)) \
+             AND (a.occurred_at>$6 OR NOT EXISTS (SELECT 1 FROM {prefix}location_instances i WHERE i.location_id=$5 AND i.last_seen_at>=a.occurred_at)) \
              LIMIT 1",
             |now| {
                 vec![
