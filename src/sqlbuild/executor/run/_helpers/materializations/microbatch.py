@@ -3608,6 +3608,21 @@ def _plan_microbatch_windows(
                 statement_recorder=statement_recorder,
             )
         )
+    if (
+        microbatch_range is None
+        and not empty_cursor_inputs
+        and entry.microbatch_strategy == MicrobatchStrategy.ROLLING_WINDOW
+    ):
+        return _MicrobatchPlan(
+            early_exit=build_failed_result(
+                entry=entry,
+                phase=ExecutionPhase.STAGING,
+                error="rolling_window microbatch has no resolved range to build",
+                warnings=warnings,
+                audit_results=audit_results,
+                statement_recorder=statement_recorder,
+            )
+        )
     if microbatch_range is None:
         empty_bound: CursorScalar = _empty_microbatch_bound(entry=entry)
         microbatch_range = CursorBounds(start=empty_bound, end=empty_bound)

@@ -2145,10 +2145,20 @@ class RollingWindowBuildTestCase:
     """A rolling-window model's rows after a first build and a rebuild, by days before today."""
 
     description: str
+    lookback: str
     cursor_start_line: str
     cursor_start_days_ago: int
     expected_first_build: dict[int, int]
     expected_second_build: dict[int, int]
+
+
+@dataclass(frozen=True)
+class RollingWindowPlanFailureTestCase:
+    """A rolling-window model whose range the planner cannot resolve, and its build error."""
+
+    description: str
+    lookback: str
+    expected_error: str
 
 
 @dataclass(frozen=True)

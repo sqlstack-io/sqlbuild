@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.399.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.2...v0.399.0) (2026-12-21)
+
+
+### Features
+
+* build semantic view exports as models SQLMetric generates ([#2658](https://github.com/sqlstack-io/sqlbuild/issues/2658)) ([eaff3c0](https://github.com/sqlstack-io/sqlbuild/commit/eaff3c0200c5481020d0d0a4adb9f50b095f83fd))
+
+
+### Bug Fixes
+
+* build a zero-lookback rolling window from cursor_start ([#2657](https://github.com/sqlstack-io/sqlbuild/issues/2657)) ([c2e9041](https://github.com/sqlstack-io/sqlbuild/commit/c2e9041e4d4ca6bb25195c3ee9b1ba4e58b93f96))
+
+## [0.398.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.1...v0.398.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* draw the run timeline's now line only inside its time window ([#2659](https://github.com/sqlstack-io/sqlbuild/issues/2659)) ([058e8ff](https://github.com/sqlstack-io/sqlbuild/commit/058e8ffe4e6e974f028fa46d0e45889e853b9c67))
+
+## [0.398.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.0...v0.398.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* use DagNet 0.1.2; after upgrading SQLBuild from 0.390.x–0.398.x with pip, run pip install --force-reinstall sqlbuild once ([41193d2](https://github.com/sqlstack-io/sqlbuild/commit/41193d29692b8ed04151da3c1713627cbacf8e51))
+
 ## [0.398.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.397.0...v0.398.0) (2026-12-21)
 
 

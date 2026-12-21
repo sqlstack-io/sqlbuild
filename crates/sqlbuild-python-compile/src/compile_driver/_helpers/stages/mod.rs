@@ -9,3 +9,4 @@ pub(crate) mod implicit_sources;
 pub(crate) mod loader_settings;
 pub(crate) mod phases;
 pub(crate) mod selection_phases;
+pub(crate) mod semantic_exports;

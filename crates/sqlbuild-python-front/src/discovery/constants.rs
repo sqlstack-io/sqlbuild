@@ -56,3 +56,9 @@ pub(crate) const UNWRITTEN_NOTE_PREFIX: &str =
     "note: target/semantic.json isn't written: the semantic block of model ";
 pub(crate) const UNWRITTEN_NOTE_SUFFIX: &str =
     " can't be read before compile, as when its keys name a model_schema's columns";
+/// The tag on every model generated from a semantic view's export, so `--select tag:sqlmetric_export` builds them all.
+pub(crate) const EXPORT_TAG: &str = "sqlmetric_export";
+/// The adapters whose SQL SQLMetric writes an export in.
+pub(crate) const EXPORT_ADAPTERS: [&str; 2] = ["duckdb", "motherduck"];
+/// The name `read_sqlbuild` gives the semantic document in its messages.
+pub(crate) const SEMANTIC_DOCUMENT_PATH: &str = "target/semantic.json";
