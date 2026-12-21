@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.398.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.0...v0.398.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* use DagNet 0.1.2; after upgrading SQLBuild from 0.390.x–0.398.x with pip, run pip install --force-reinstall sqlbuild once ([41193d2](https://github.com/sqlstack-io/sqlbuild/commit/41193d29692b8ed04151da3c1713627cbacf8e51))
+
 ## [0.398.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.397.0...v0.398.0) (2026-12-21)
 
 
