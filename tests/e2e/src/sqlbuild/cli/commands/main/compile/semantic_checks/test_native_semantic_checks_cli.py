@@ -193,6 +193,20 @@ def test_given_failing_project_when_compiling_then_diagnostics_are_reported(
             expected_codes=(),
             expected_notes=(),
         ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_unqualified_group_key_of_sources_without_columns_when_compiling_then_it_passes(
+    test_case: NativeSemanticChecksCliTestCase, tmp_path: Path
+) -> None:
+    run: SemanticRun = semantic_run(project_dir=tmp_path / "orders", files=test_case.files)
+
+    assert (run.returncode, diagnostic_codes(run.report)) == (0, test_case.expected_codes)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         NativeSemanticChecksCliTestCase(
             description="a PostgreSQL GROUP BY position inside the result columns",
             files={
@@ -209,7 +223,7 @@ def test_given_failing_project_when_compiling_then_diagnostics_are_reported(
     ],
     ids=lambda case: case.description,
 )
-def test_given_unqualified_group_key_of_sources_without_columns_when_compiling_then_it_passes(
+def test_given_sql_the_dialect_accepts_when_compiling_then_no_dialect_rule_fires(
     test_case: NativeSemanticChecksCliTestCase, tmp_path: Path
 ) -> None:
     run: SemanticRun = semantic_run(project_dir=tmp_path / "orders", files=test_case.files)
