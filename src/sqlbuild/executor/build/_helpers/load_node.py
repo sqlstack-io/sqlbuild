@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from itertools import chain
 from typing import Any
@@ -15,12 +17,17 @@ from sqlbuild._native import (
     CostContext,
     LoadPlanEntry,
     PlanOutput,
+    PlanWarning,
     SinkPlanEntry,
     SourceEntry,
+    WarningSeverity,
+    sqlload_sink_collisions,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.constants import DUCKDB_DATABASE_KEY
+from sqlbuild.adapter.contract.types import BuiltinAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
-from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
+from sqlbuild.executor.build.constants import BUILD_SINK_COLLISION_CODE, BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import BuildCallbacks, BuildIndexes, BuildRuntimeParams
 from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
@@ -28,6 +35,8 @@ from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.load_privileges.main._refused_load import refused_load
 from sqlbuild.executor.load_sessions.constants import SOURCE_LOADS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
+from sqlbuild.executor.loads.constants import SINK_COLLISION, SINK_COLLISION_HELP
+from sqlbuild.executor.loads.exceptions import SinkDestinationError
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
@@ -133,15 +142,12 @@ def execute_build_sink_node(
 ) -> LoadExecutionResult:
     """Deliver `entry`'s model table through SQLLoad; a refused sink or a failed run fails."""
 
-    adapter, connection_config, connection = warehouse
     runtime, callbacks = build
     if callbacks.on_node_start is not None:
         callbacks.on_node_start(name=entry.name, resource_kind=ExecutionResourceKind.SINK)
     project: str
-    session: str
     destination: str
-    opened: tuple[str, str, dict[str, object]] | None
-    project, session, destination, opened = runtime.sink_projects[entry.name]
+    project, _, destination, _ = runtime.sink_projects[entry.name]
     if entry.privilege_refusal is not None:
         return refused_load(
             refusal=entry.privilege_refusal,
@@ -154,23 +160,11 @@ def execute_build_sink_node(
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...]
     try:
-        with sink_destination_sessions(
-            destination=opened, warehouse=(adapter, connection_config)
-        ) as written:
+        with sink_sessions(name=entry.name, warehouse=warehouse, runtime=runtime) as sessions:
             tables = run_sink(
+                node=f"sink:{entry.name}",
                 project=project,
-                sessions={
-                    **load_sessions(
-                        session=session,
-                        adapter=adapter,
-                        connection_config=connection_config,
-                        base_connection=connection,
-                        database=runtime.default_database,
-                        loads=SOURCE_LOADS,
-                        stages=False,
-                    ),
-                    **written,
-                },
+                sessions=sessions,
                 reload=entry.reload,
                 on_rows=rows_reporter(
                     on_rows_written=callbacks.on_rows_written, label=f"sink:{entry.name}"
@@ -194,6 +188,36 @@ def execute_build_sink_node(
             LoadExecutionResult, reason="\n".join(errors), code=BUILD_WORKER_FAILED_CODE, **fields
         )
     return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
+
+
+@contextmanager
+def sink_sessions(
+    *,
+    name: str,
+    warehouse: tuple[BaseAdapter, dict[str, object], Any],
+    runtime: BuildRuntimeParams,
+) -> Iterator[dict[str, dict[str, object]]]:
+    """Sink `name`'s SQLLoad sessions: its model read on the build's warehouse, and its writer."""
+
+    adapter, connection_config, connection = warehouse
+    session: str
+    opened: tuple[str, str, dict[str, object]] | None
+    _, session, _, opened = runtime.sink_projects[name]
+    with sink_destination_sessions(
+        destination=opened, warehouse=(adapter, connection_config)
+    ) as written:
+        yield {
+            **load_sessions(
+                session=session,
+                adapter=adapter,
+                connection_config=connection_config,
+                base_connection=connection,
+                database=runtime.default_database,
+                loads=SOURCE_LOADS,
+                stages=False,
+            ),
+            **written,
+        }
 
 
 def table_sources(
@@ -315,3 +339,67 @@ def verdict_load_skip(
         skipped_load_result(source=source, reason=skip[0], mode=SkipMode(skip[1])),
         skipped_because_of=skip[2],
     )
+
+
+def colliding_sinks(
+    *,
+    entries: dict[CompiledObjectKey, SinkPlanEntry],
+    warehouse: tuple[BaseAdapter, dict[str, object], Any],
+    runtime: BuildRuntimeParams,
+) -> dict[CompiledObjectKey, SinkPlanEntry]:
+    """The delivering `entries` refused because their connections resolve them to one table."""
+
+    delivering: dict[str, tuple[CompiledObjectKey, SinkPlanEntry]] = {
+        entry.name: (key, entry)
+        for key, entry in entries.items()
+        if entry.reason is None
+        and entry.privilege_refusal is None
+        and entry.name in runtime.sink_projects
+    }
+    if len(delivering) <= 1:
+        return {}
+    collisions: list[tuple[str, str, str]]
+    with ExitStack() as opened:
+        sinks: list[tuple[tuple[str, str | None], str, dict[str, dict[str, object]]]] = []
+        for name in delivering:
+            try:
+                sessions: dict[str, dict[str, object]] = opened.enter_context(
+                    sink_sessions(name=name, warehouse=warehouse, runtime=runtime)
+                )
+            except SinkDestinationError:
+                continue
+            project, _, _, destination = runtime.sink_projects[name]
+            sinks.append(((name, _connection_key(destination=destination)), project, sessions))
+        collisions = sqlload_sink_collisions(sinks=sinks)
+    reasons: dict[str, list[str]] = {}
+    for first, second, destination in collisions:
+        for name, other in ((first, second), (second, first)):
+            reasons.setdefault(name, []).append(
+                SINK_COLLISION.format(sink=name, other=other, destination=destination)
+            )
+    refused: dict[CompiledObjectKey, SinkPlanEntry] = {}
+    for name, messages in reasons.items():
+        key, entry = delivering[name]
+        refused[key] = replace(
+            entry,
+            privilege_refusal=PlanWarning(
+                model_name=name,
+                severity=WarningSeverity.ERROR,
+                message="\n".join(messages),
+                code=BUILD_SINK_COLLISION_CODE,
+                help=SINK_COLLISION_HELP,
+            ),
+        )
+    return refused
+
+
+def _connection_key(*, destination: tuple[str, str, dict[str, object]] | None) -> str | None:
+    """The file a sink's DuckDB destination names, which keys its places as compile keys them."""
+
+    if destination is None:
+        return None
+    _, kind, config = destination
+    file: object = config.get(DUCKDB_DATABASE_KEY)
+    if kind != BuiltinAdapter.DUCKDB.value or not isinstance(file, str):
+        return None
+    return os.path.realpath(file)

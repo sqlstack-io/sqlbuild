@@ -10,12 +10,13 @@ use sqlbuild_core::process_environment::main::environment_var_os::environment_va
 use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
 use sqlbuild_load::model_sinks::main::duckdb_destination::duckdb_destination;
+use sqlbuild_load::model_sinks::main::one_destination::one_destination;
+use sqlbuild_load::model_sinks::main::place_label::place_label;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
 use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
-use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::models::Warehouse;
 use sqlload::loader::models::DestinationPlace;
 use sqlload::project::constants::{FILES_CONNECTION_KINDS, WAREHOUSE_CONNECTION_KINDS};
@@ -314,45 +315,6 @@ fn duckdb_file(
     Some(file.to_string_lossy().into_owned())
 }
 
-/// Whether `left` and `right`, places SQLLoad resolves two sinks to, are one destination: one folder of one files connection, or one table of one warehouse connection (or DuckDB file) of one warehouse kind, its schema and name compared as the warehouse compares them.
-pub(crate) fn one_destination(left: &DestinationPlace, right: &DestinationPlace) -> bool {
-    match (left, right) {
-        (
-            DestinationPlace::Files { connection, folder },
-            DestinationPlace::Files {
-                connection: other_connection,
-                folder: other_folder,
-            },
-        ) => connection == other_connection && folder == other_folder,
-        (
-            DestinationPlace::Warehouse {
-                connection,
-                warehouse,
-                table,
-            },
-            DestinationPlace::Warehouse {
-                connection: other_connection,
-                warehouse: other_warehouse,
-                table: other,
-            },
-        ) => {
-            let adapter = sql_adapter(*warehouse);
-            let one_database = match (&table.database, &other.database) {
-                (Some(database), Some(other_database)) => {
-                    adapter.names_one_table(database, other_database)
-                }
-                (database, other_database) => database == other_database,
-            };
-            connection == other_connection
-                && warehouse == other_warehouse
-                && one_database
-                && adapter.names_one_table(&table.schema, &other.schema)
-                && adapter.names_one_table(&table.table, &other.table)
-        }
-        _ => false,
-    }
-}
-
 /// A destination a sink claimed on a target: the target, the place, and the model, sink and model file claiming it.
 pub(crate) type SinkClaim = (String, DestinationPlace, (String, String, String));
 
@@ -377,14 +339,6 @@ pub(crate) fn sink_claim(
             place,
             (name.to_owned(), sink.to_owned(), path.to_owned()),
         )),
-    }
-}
-
-/// `place` as a sink's errors name it: a warehouse table after its connection, as `connection.schema.table`, or a files folder's path or URL.
-pub(crate) fn place_label(place: &DestinationPlace) -> String {
-    match place {
-        DestinationPlace::Warehouse { connection, .. } => format!("{connection}.{place}"),
-        DestinationPlace::Files { .. } => place.to_string(),
     }
 }
 

@@ -10,3 +10,6 @@ pub const GETTERS: &[GetterEntry] = &[GetterEntry {
     class: class_of::<NativeConfigError>,
     read: read_native_config_error,
 }];
+
+/// The model config key of the contract policy.
+pub const CONTRACT_KEY: &str = "contract";

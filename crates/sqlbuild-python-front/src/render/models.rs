@@ -83,7 +83,7 @@ use sqlbuild_render::macro_calls::models::MacroScanFailure;
 use sqlbuild_render::macro_calls::models::MacroSpliceSpan;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Authored SQL expanded through vars, declarations and macros, with each pass's spans.
 #[derive(Debug)]
@@ -982,6 +982,8 @@ pub struct DeclaredColumnCatalog {
     pub(crate) sources: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
     pub(crate) models: OnceCell<HashMap<String, Option<HeaderColumnTypes>>>,
     pub(crate) schemas: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
+    /// The names of the models whose layered config sets `contract enforced`.
+    pub(crate) enforced: OnceCell<HashSet<String>>,
     /// Which models' inferred columns reads may wait for, and those already inferred.
     pub(crate) inference: std::sync::Mutex<ColumnInference>,
     /// The model whose inferred columns the current render waits for; the first read wins.

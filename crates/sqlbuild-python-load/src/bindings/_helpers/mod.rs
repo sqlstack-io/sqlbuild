@@ -4,3 +4,4 @@ pub(crate) mod option_keys_binding;
 pub(crate) mod plan_binding;
 pub(crate) mod run_binding;
 pub(crate) mod session_calls_binding;
+pub(crate) mod sink_collisions_binding;
