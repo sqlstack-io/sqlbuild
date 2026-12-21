@@ -244,15 +244,18 @@ pub(crate) fn build_scenario_expected_comparison_sql(
     options: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<String> {
     let request = Request::new("build_scenario_expected_comparison_sql", options)?;
-    let columns: Option<Vec<String>> = optional_argument(&request, "compared_columns")?
-        .map(|value| value.extract())
-        .transpose()?;
-    let names: Option<Vec<String>> = optional_argument(&request, "compared_names")?
-        .map(|value| value.extract())
-        .transpose()?;
-    let dialect: Option<String> = optional_argument(&request, "sql_analysis_dialect")?
-        .map(|value| value.extract())
-        .transpose()?;
+    let columns: Option<Vec<String>> = match request.optional("compared_columns")? {
+        Some(value) => value.extract()?,
+        None => None,
+    };
+    let names: Option<Vec<String>> = match request.optional("compared_names")? {
+        Some(value) => value.extract()?,
+        None => None,
+    };
+    let dialect: Option<String> = match request.optional("sql_analysis_dialect")? {
+        Some(value) => value.extract()?,
+        None => None,
+    };
     Ok(scenario_expected_comparison_sql(
         &request.get("actual_sql")?.extract::<String>()?,
         &request.get("expected_sql")?.extract::<String>()?,
@@ -261,12 +264,4 @@ pub(crate) fn build_scenario_expected_comparison_sql(
             .get("set_difference_operator")?
             .extract::<String>()?,
     ))
-}
-
-/// The keyword argument `name`, or `None` when it is left out or `None`.
-fn optional_argument<'py>(
-    request: &Request<'_, 'py>,
-    name: &str,
-) -> PyResult<Option<Bound<'py, PyAny>>> {
-    Ok(request.optional(name)?.filter(|value| !value.is_none()))
 }
