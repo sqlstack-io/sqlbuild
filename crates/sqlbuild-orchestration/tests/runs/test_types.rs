@@ -1772,6 +1772,8 @@ pub(crate) struct WideGroupEnd {
     pub(crate) statements: usize,
     /// The statements and SQLite VM steps of the costliest writer turn that ended it; PostgreSQL counts no steps.
     pub(crate) writer_turn: (usize, u64),
+    /// The most CPU time the process used while a writer that ended it held the lock; `None` where the platform reports none.
+    pub(crate) writer_cpu: Option<std::time::Duration>,
     pub(crate) wide_counts: BTreeMap<String, i64>,
     pub(crate) recorded_skips: usize,
 }

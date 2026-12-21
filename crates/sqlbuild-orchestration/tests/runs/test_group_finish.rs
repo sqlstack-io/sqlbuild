@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::tests::store_helpers::{
+    close_test_store, open_test_store, open_test_store_with, run,
+};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::models::{NodeOutcome, RunChange, RunOutcome, RunStatus};
 use crate::runs::tests::group_finish_helpers::{
@@ -14,6 +17,8 @@ use crate::runs::tests::test_types::{
     GroupFinishRowsTestCase,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::constants::WRITER_HOLD_BUDGET;
+use dagnet_store::store::models::StoreHost;
 
 #[test]
 fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_same_statements_in_writer_turns_that_grow_linearly()
@@ -61,9 +66,15 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
         let mut ended: Vec<(usize, (usize, u64))> = Vec::new();
         for width in [50, 5000] {
             let wide_end = run(async {
-                let fixture = open_test_store(test_case.backend)
-                    .await
-                    .expect("required backend");
+                let fixture = open_test_store_with(
+                    test_case.backend,
+                    StoreHost {
+                        stop_over_budget: |_| false,
+                        ..SQLBUILD_STORE_HOST
+                    },
+                )
+                .await
+                .expect("required backend");
                 migrate_store(&fixture.store).await.expect("migrate");
                 let wide_end =
                     end_wide_group(&fixture.store, width, (test_case.seed, test_case.wide_runs))
@@ -97,6 +108,14 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
                 .expect("count"),
                 "{}: each skipped node names the seed and stores its end and finish",
                 test_case.description
+            );
+            assert!(
+                wide_end
+                    .writer_cpu
+                    .is_some_and(|cpu| cpu <= WRITER_HOLD_BUDGET),
+                "{}: at {width} nodes the writers that ended the group used {:?} of CPU time holding the lock",
+                test_case.description,
+                wide_end.writer_cpu
             );
             ended.push((wide_end.statements, wide_end.writer_turn));
             assert!(wide_end.writer_turn.0 <= 50, "{:?}", wide_end.writer_turn);
