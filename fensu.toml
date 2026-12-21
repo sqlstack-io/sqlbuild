@@ -2245,8 +2245,14 @@ reason = "Output retention runs in the server's maintenance role, which has no c
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/api/_helpers/authentication/proxy_warnings.rs"
-symbols = ["warn_plain_http_origin", "warn_plain_http_keys", "warn_untrusted_source", "warn_untrusted_overflow", "warn_taken_username", "warn_refused_host"]
-reason = "The server's operator reads sign-in misconfiguration on stderr: a plain-HTTP origin, or service keys accepted on a network listener without an https:// origin, at start-up, and once each the untrusted peers that send the username header, the usernames refused because another principal holds the name, and the escaped Host values a trusted peer was refused under, so they can be added to allowed_hosts. Untrusted peers' header values are never printed."
+symbols = ["warn_plain_http_origin", "warn_plain_http_keys"]
+reason = "Operators need startup warnings on stderr when a server accepts keys or browser credentials over plain HTTP."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-server/src/api/_helpers/proxy_warnings.rs"
+symbols = ["warn_untrusted_source", "warn_untrusted_overflow", "warn_taken_username", "warn_refused_host"]
+reason = "The server's operator reads sign-in misconfiguration on stderr: once each the untrusted peers that send the username header, the usernames refused because another principal holds the name, and the escaped Host values a trusted peer was refused under, so they can be added to allowed_hosts. Untrusted peers' header values are never printed."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"

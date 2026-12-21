@@ -10,19 +10,19 @@ use axum::{Extension, Router, middleware};
 
 use crate::api::_helpers::authentication::password_sessions;
 use crate::api::_helpers::authentication::password_transport::{self, deny, guard, single_header};
-use crate::api::_helpers::authentication::proxy_settings::{ProxySettings, canonical_username};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_origin;
 use crate::api::_helpers::authentication::service_keys;
-use crate::api::models::{
-    BrowserLoginMethod, BrowserOrigin, ProxyLogoutUrl, TrustedProxyAuthentication,
-};
+use crate::api::constants::{PASSWORD_CSRF_HEADER, PROXY_USER_HEADER};
+use crate::api::models::{BrowserLoginMethod, BrowserOrigin, ProxyLogoutUrl};
 use crate::authorization::constants::PROXY_PRINCIPAL_PREFIX;
 use dagnet_api::api::constants::HTTP_SCHEME;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::access::main::people::resolve_proxy_person::resolve_proxy_person;
 use dagnet_auth::access::models::ProxyPerson;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
+use dagnet_server::api::main::canonical_username::canonical_username;
 use dagnet_server::api::main::parse_origin_with::parse_origin_with;
+use dagnet_server::api::models::{ProxySettings, TrustedProxyAuthentication};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -32,7 +32,10 @@ pub(crate) fn router(
     settings: TrustedProxyAuthentication,
 ) -> Result<(Router<ControlStore>, Arc<ProxySettings>), ControlError> {
     let origin = BrowserOrigin(parse_origin_with(&settings.origin, "trusted-proxy", true)?);
-    let settings = Arc::new(ProxySettings::new(settings)?);
+    let settings = Arc::new(ProxySettings::new(
+        settings,
+        (PROXY_USER_HEADER, PASSWORD_CSRF_HEADER),
+    )?);
     if origin.0.starts_with(&format!("{HTTP_SCHEME}://")) {
         warn_plain_http_origin(&origin.0);
     }

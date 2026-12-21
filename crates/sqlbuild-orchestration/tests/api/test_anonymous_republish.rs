@@ -5,9 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::api::models::AnonymousRepublish;
-use crate::api::models::{
-    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
-};
+use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::anonymous_republish_helpers::{
     anonymous_statuses, facts, republish_calls, served_location,
 };
@@ -22,6 +20,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::{TrustedProxyAuthentication, UnknownProxyUsers};
 
 #[test]
 fn given_the_server_setting_and_a_location_override_when_republishing_without_credentials_then_only_the_location_they_open_answers()
@@ -334,7 +333,7 @@ fn given_anonymous_republish_is_on_behind_a_trusted_proxy_when_the_proxy_names_i
                 allowed_hosts: Vec::new(),
                 trusted_peers: BTreeSet::from(["127.0.0.1".parse().expect("proxy IP")]),
                 identities: BTreeMap::from([("orders-deploy".into(), deployer)]),
-                username_header: "X-Example-User".into(),
+                username_header: Some("X-Example-User".into()),
                 display_name_header: None,
                 email_header: None,
                 unknown_users: UnknownProxyUsers::Reject,

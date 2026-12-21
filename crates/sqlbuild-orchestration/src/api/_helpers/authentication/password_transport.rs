@@ -9,8 +9,8 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::proxy_settings::ProxySettings;
 use crate::api::_helpers::authentication::service_keys::presented_key;
+use dagnet_server::api::models::ProxySettings;
 
 use crate::api::constants::{
     EVENT_STREAM_MEDIA_TYPE, PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE, PASSWORD_CSRF_HEADER,

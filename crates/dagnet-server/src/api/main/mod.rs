@@ -1,4 +1,5 @@
 pub mod authenticate_development;
+pub mod canonical_username;
 pub mod configure_oidc;
 pub mod development_authorities;
 pub mod oidc_client;

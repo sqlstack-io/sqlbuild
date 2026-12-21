@@ -6,14 +6,13 @@ use reqwest::{Client, Method, Response, StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{
-    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
-};
+use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::oidc_helpers::{callback, login};
 use crate::api::tests::oidc_test_types::TestProvider;
 use crate::api::tests::person_sessions_test_types::BrowserSession;
 use dagnet_server::api::models::OidcAuthentication;
+use dagnet_server::api::models::{TrustedProxyAuthentication, UnknownProxyUsers};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -41,7 +40,7 @@ pub(crate) async fn browser_sessions(
                 origin: origin.into(),
                 trusted_peers: BTreeSet::from(["127.0.0.1".parse().expect("socket peer")]),
                 identities: BTreeMap::from([("orders-person".into(), person)]),
-                username_header: "X-SQB-User".into(),
+                username_header: Some("X-SQB-User".into()),
                 display_name_header: None,
                 email_header: None,
                 unknown_users: UnknownProxyUsers::Reject,
