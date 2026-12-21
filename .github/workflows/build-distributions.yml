@@ -485,20 +485,25 @@ jobs:
               PIP_CONSTRAINT="${env_dir}/pin.txt" "${py}" -m pip install --force-reinstall dagnet
             fi
             "${py}" -I - <<'PY'
+          import csv
           from importlib import import_module
-          from importlib.metadata import files
+          from importlib.metadata import distribution
           from pathlib import Path
           from dagnet.provider.classes.provider import Provider
           from sqlbuild.providers import Provider as HostProvider
 
           assert HostProvider is Provider
-          assert not any(p.parts[0] == "dagnet" for p in files("sqlbuild"))
-          # Walk the wheel manifest: discovery on disk would miss files pip removed.
-          sources = [p for p in files("dagnet") if p.parts[0] == "dagnet" and p.suffix == ".py"]
+          assert not any(p.parts[0] == "dagnet" for p in distribution("sqlbuild").files)
+          # importlib.metadata.files filters out missing paths on some Python versions.
+          package = distribution("dagnet")
+          paths = (Path(row[0]) for row in csv.reader(package.read_text("RECORD").splitlines()))
+          sources = [p for p in paths if p.parts[0] == "dagnet" and p.suffix == ".py"]
           assert sources
           for path in sources:
+              source = package.locate_file(path)
+              assert source.is_file(), path
               name = ".".join(path.with_suffix("").parts).removesuffix(".__init__")
-              assert Path(import_module(name).__file__).resolve() == path.locate().resolve()
+              assert Path(import_module(name).__file__).resolve() == source.resolve()
           print(f"Imported all {len(sources)} DagNet sources")
           PY
             "${env_dir}/bin/sqb" --project-dir "${RUNNER_TEMP}/sqlbuild-scope-smoke" scope model:orders --json
