@@ -396,7 +396,7 @@ pub(crate) fn microbatch_range<'py>(
                 ),
             ));
         }
-        if (inputs.full_refresh || inputs.replaces_relation) && !rolling.is_none() {
+        if inputs.full_refresh || inputs.replaces_relation {
             let cursor_start = config_bound(model, "cursor_start")?;
             if !cursor_start.is_none() {
                 return replace(&rolling, &[("start", cursor_start)]);
