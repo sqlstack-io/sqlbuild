@@ -2152,8 +2152,7 @@ class RollingWindowBuildTestCase:
     expected_second_build: dict[int, int]
 
 
-@dataclass(frozen=True)
-class PinnedClockBuild:
+class PinnedClockBuild(NamedTuple):
     """One build of a pinned-clock case: its UTC clock, the seed value it loads and its command."""
 
     description: str
