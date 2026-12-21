@@ -9,22 +9,11 @@ import { shortName } from '$lib/build-area/labels';
 import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref, selectorOf } from '$lib/run/command';
 import { failureLine } from '$lib/shared/run-failure';
 import { plural } from '$lib/format/plural';
+import type { AttentionTone, AttentionView as SharedAttentionView, Consequence } from '$lib/shared/overview';
 
-export type AttentionTone = 'error' | 'warning' | 'stale' | 'info';
+export type { AttentionTone, Consequence } from '$lib/shared/overview';
 
-/** Something an alert's cause also brought about, listed under it instead of as an alert of its own. */
-export type Consequence = { text: string; href: string };
-
-export type AttentionView = {
-	key: string;
-	tone: AttentionTone;
-	title: string;
-	detail: string;
-	/** When it started, as a time ago; empty when the alert has no start of its own. */
-	since: string;
-	href: string;
-	action: string;
-	consequences: Consequence[];
+export type AttentionView = SharedAttentionView & {
 	/**
 	 * The one build an out-of-date alert offers: `sqb build --changed` when anything changed, else a rebuild of the nodes behind.
 	 * Purple means "needs building": solid for changed nodes, outlined for nodes only behind.
