@@ -99,11 +99,7 @@ export function formatRelation(relation: RelationName, withDatabase = false): st
 	return parts.filter(Boolean).join('.');
 }
 
-/** Short image ID, e.g. `sha256:4be1c07d9a52` → `4be1c07`. */
-export function shortImage(imageId: string | null): string {
-	if (!imageId) return '—';
-	return imageId.replace(/^sha256:/, '').slice(0, 7);
-}
+export { shortImage } from '$lib/shared/location-detail';
 
 export { locationName } from '@sqlstack/dagnet-ui/access';
 
