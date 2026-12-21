@@ -163,6 +163,15 @@ def test_given_built_exports_when_selecting_their_tag_then_only_the_exports_buil
             views=EXPORT_VIEWS + 'rls = ["dim_users__country = @@CTX:country"]\n',
             expected_stderr_fragments=("filters rows per caller with rls or @@CTX",),
         ),
+        MetricsExportRefusalTestCase(
+            description="a mistake in a model's semantic block, named in the refusal",
+            views=EXPORT_VIEWS,
+            expected_stderr_fragments=(
+                "can't be read before compile (model 'fct_orders': ",
+                "metric 'total_revenue' has agg 'median'",
+            ),
+            header=("total_revenue (agg sum,", "total_revenue (agg median,"),
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -170,6 +179,10 @@ def test_given_an_export_sqlbuild_cannot_build_when_compiling_then_it_stops(
     test_case: MetricsExportRefusalTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = exporting_project(tmp_path, test_case.views)
+    orders: Path = project_dir / "sql/models/fct_orders.sql"
+    orders.write_text(
+        orders.read_text(encoding="utf-8").replace(*test_case.header), encoding="utf-8"
+    )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "compile"), project_dir=project_dir
