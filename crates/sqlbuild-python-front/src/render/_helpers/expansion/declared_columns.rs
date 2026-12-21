@@ -186,7 +186,11 @@ fn model_columns(
             declared.and_then(|_| {
                 Err(refusal(
                     format!("model '{name}' has no inferred columns yet"),
-                    "declare the model's columns in its MODEL header",
+                    if open {
+                        ENFORCED_COLUMNS_HELP
+                    } else {
+                        "declare the model's columns in its MODEL header"
+                    },
                 ))
             })
         }

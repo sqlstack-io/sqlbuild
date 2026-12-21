@@ -186,6 +186,23 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
             expected_logged_calls=2,
         ),
         MacroColumnsEditTestCase(
+            description="read_model_drops_contract_enforced_in_a_delta_compile",
+            earlier_edits=(),
+            relative_path="sql/models/stg_orders.sql",
+            replacements=(("  contract enforced,\n", ""),),
+            env=(),
+            expected_model="staged_columns.sql",
+            expected_sql=(
+                "SELECT CAST(order_id AS INTEGER) AS order_id, CAST(amount AS DECIMAL(18,2)) AS"
+                " amount, CAST(currency_code AS VARCHAR) AS currency_code,"
+                " CAST(amount_usd AS DECIMAL(18,2)) AS amount_usd\n"
+            ),
+            expected_stderr_line=(
+                "Full compile: model stg_orders changed the columns it declares, which a macro reads"
+            ),
+            expected_logged_calls=3,
+        ),
+        MacroColumnsEditTestCase(
             description="read_model_header_changes_with_delta_compiles_off",
             earlier_edits=(),
             relative_path="sql/models/stg_orders.sql",
@@ -387,6 +404,48 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
                     "  returns INTEGER,\n"
                     ");\n\n"
                     "x + @py.column_count('open_orders')\n",
+                ),
+            ),
+        ),
+        MacroColumnsRefusalTestCase(
+            description="audit_body_reads_an_open_model",
+            call="ctx.columns(source='raw_regions')",
+            expected_lines=(
+                "open_count.sql': model 'open_orders' declares columns without `contract"
+                " enforced`, so ctx.columns returns its inferred columns, and they are not"
+                " available here",
+            ),
+            files=(
+                _OPEN_ORDERS,
+                _COUNT_MACRO,
+                (
+                    "sql/audits/singular/open_count.sql",
+                    'AUDIT ();\n\nSELECT order_id\nFROM __ref("open_orders")\n'
+                    "WHERE @py.column_count('open_orders') < 0\n",
+                ),
+            ),
+        ),
+        MacroColumnsRefusalTestCase(
+            description="unit_test_body_reads_an_open_model",
+            call="ctx.columns(source='raw_regions')",
+            expected_lines=(
+                "test_open_orders__count.sql': model 'open_orders' declares columns without"
+                " `contract enforced`, so ctx.columns returns its inferred columns, and they are"
+                " not available here",
+            ),
+            files=(
+                _OPEN_ORDERS,
+                _COUNT_MACRO,
+                (
+                    "tests/unit/test_open_orders__count.sql",
+                    'TEST (name "open_orders__count");\n\n'
+                    "WITH __ref__stg_orders AS (\n"
+                    "  SELECT 1 AS order_id, 10 AS amount, 'usd' AS currency_code\n"
+                    "),\n\n"
+                    "__expected__open_orders AS (\n"
+                    "  SELECT 1 AS order_id, 10 AS amount, 'usd' AS currency_code\n"
+                    ")\n\n"
+                    "SELECT @py.column_count('open_orders')\n",
                 ),
             ),
         ),
