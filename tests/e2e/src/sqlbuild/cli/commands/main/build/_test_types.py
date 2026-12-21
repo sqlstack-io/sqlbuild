@@ -2663,6 +2663,17 @@ class DuckDbEmptySinkE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuckDbCheckedSinkE2ETestCase:
+    """A sink with SQLLoad checks replacing a DuckDB table of five rows, and what it leaves."""
+
+    description: str
+    model_rows: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DuckDbExportedSinkE2ETestCase:
     """A sink delivering into a DuckDB table an exporter made, and what it leaves."""
 
