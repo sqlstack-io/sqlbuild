@@ -5,21 +5,23 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::platform::_helpers::health::observations::{observe, observe_batch, observe_episode};
-use crate::platform::_helpers::health::problems::calendar_low;
 use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
 use crate::platform::constants::{RECALL_DELIVERY_REPLY_SECONDS, STALLED_WORK_PAGE};
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
-use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
+use crate::platform::models::{LocationFact, PlatformEvent};
 use crate::runs::models::RunLogRetention;
 use dagnet_server::health::main::store_bytes::store_bytes;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::platform::main::{
+    calendar_low::calendar_low, installation_health::installation_health,
+    overdue_before::overdue_before, running_schedules::running_schedules,
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
-use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
@@ -33,17 +35,7 @@ pub(crate) async fn scan_health(
     shutdown: &watch::Receiver<bool>,
 ) -> Result<(), ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
-    let now = transaction.now;
-    let (transaction, rows) = query(transaction,
-        "SELECT i.installation_id, l.expires_at AS lease_expires_at, CASE WHEN l.expires_at>$1 THEN 1 ELSE 0 END AS leader \
-         FROM sqb_installation i LEFT JOIN sqb_scheduler_lease l ON l.name='scheduler' WHERE i.singleton=1",
-        vec![Parameter::Time(now)]).await?;
-    let health: InstallationHealth = decode_row(
-        rows.into_iter()
-            .next()
-            .ok_or_else(|| ControlError::Invalid("control store has no installation".into()))?,
-    )?;
-    let mut transaction = transaction;
+    let (mut transaction, health) = installation_health(transaction).await?;
     if health.leader == 0 {
         transaction = observe(
             transaction,
@@ -167,28 +159,16 @@ async fn scan_trigger_page(
     installation_id: Uuid,
     after: Option<Uuid>,
 ) -> Result<Option<Uuid>, ControlError> {
-    let cursor = after.map_or("", |_| "AND t.trigger_id>$1");
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT t.trigger_id, t.definition_json, s.next_due_at \
-         FROM sqb_triggers t JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id \
-         JOIN sqb_locations l ON l.location_id=t.location_id \
-         WHERE t.kind='schedule' AND s.status='running' AND t.removed_in_snapshot_id IS NULL AND l.archived_at IS NULL \
-         {cursor} ORDER BY t.trigger_id LIMIT 100"
-        ),
-        after.into_iter().map(Parameter::Id).collect(),
-    )
-    .await?;
-    let triggers: Vec<WatchdogTrigger> =
-        rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
+    let (transaction, triggers) =
+        running_schedules::<crate::declarations::models::TriggerDefinition>(transaction, after)
+            .await?;
     let next = triggers.last().map(|trigger| trigger.trigger_id);
     let mut reports: Vec<_> = Vec::new();
     for trigger in triggers {
         if let Some(scheduled_for) = trigger.next_due_at
-            && scheduled_for < now - TimeDelta::seconds(30)
+            && scheduled_for < overdue_before(now)
         {
             reports.push((
                 PlatformEvent::TickOverdue {

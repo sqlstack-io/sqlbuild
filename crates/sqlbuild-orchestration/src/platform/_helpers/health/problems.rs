@@ -9,8 +9,8 @@ use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall
 use crate::platform::_helpers::health::servers::recent_servers;
 use crate::platform::_helpers::health::skipped_events::skipped_events;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
-use dagnet_control::scheduler::models::Schedule;
 use dagnet_server::api::main::machine::refused_targets::refused_targets;
+use dagnet_server::platform::main::{calendar_low::calendar_low, overdue_before::overdue_before};
 use std::collections::BTreeSet;
 
 use crate::platform::constants::{OBSERVATION_WINDOW_SECONDS, SKIPPED_TRIGGER_EVENTS};
@@ -413,21 +413,4 @@ pub(crate) async fn late_ticks(
     }
     commit(transaction).await?;
     Ok(overdue)
-}
-
-fn overdue_before(now: DateTime<Utc>) -> DateTime<Utc> {
-    now - TimeDelta::seconds(30)
-}
-
-/// A calendar is low when its last date is at most a day away; gives when it refreshes and its last date.
-pub(crate) fn calendar_low(
-    schedule: &Schedule,
-    now: DateTime<Utc>,
-) -> Option<(DateTime<Utc>, Option<DateTime<Utc>>)> {
-    let Schedule::Calendar { times, refresh_at } = schedule else {
-        return None;
-    };
-    let last: Option<DateTime<Utc>> = times.last().copied();
-    last.is_none_or(|last| last <= now + TimeDelta::days(1))
-        .then_some((*refresh_at, last))
 }
