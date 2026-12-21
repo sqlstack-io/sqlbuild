@@ -11,11 +11,10 @@ import type { CheckEvaluation, CheckRow } from '@sqlstack/dagnet-ui/checks';
 import type { Iso, PlatformEvent } from '../types';
 import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
 import type { MigrationEvent, OldNameView, RelationName } from './platform';
+import type { NodeOutcome, CheckCounts } from '$lib/shared/runs';
+export type { NodeOutcome, CheckCounts } from '$lib/shared/runs';
 
 // ---- node build state ----
-
-/** The outcome of a node's build attempt. Separate from whether it is stale. */
-export type NodeOutcome = 'success' | 'warn' | 'failed' | 'skipped';
 
 /**
  * Why a node is stale. Derived from the snapshot and synced state, never from
@@ -50,8 +49,6 @@ export type SourceFreshness = {
 	warnAfterSeconds: number | null;
 	errorAfterSeconds: number | null;
 };
-
-export type CheckCounts = { total: number; passing: number; warning: number; failing: number };
 
 export type CatalogNode = {
 	/**
