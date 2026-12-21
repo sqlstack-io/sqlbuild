@@ -28,6 +28,18 @@ _SOURCES: str = (
     "      - name: customer_id\n        type: BIGINT\n      - name: amount\n        type: DOUBLE\n"
     "      - name: status\n        type: VARCHAR\n      - name: ordered_at\n        type: TIMESTAMP\n"
 )
+_POSTGRES_CONFIG: str = (
+    'name = "orders_semantics"\nadapter = "postgres"\n\n[connection]\n'
+    'dbname = "analytics"\nschema = "public"\n'
+)
+_SQLITE_CONFIG: str = (
+    'name = "orders_semantics"\nadapter = "sqlite"\n\n[connection]\npath = "orders.sqlite"\n'
+)
+_TYPED_ORDERS: str = (
+    "sources:\n  - name: raw_orders\n    description: Orders feed.\n    contract: enforced\n"
+    "    columns:\n      - name: order_id\n        type: INTEGER\n"
+    "      - name: amount\n        type: INTEGER\n"
+)
 _FAILING_FILES: dict[str, str] = {
     "sqlbuild_project.toml": _CONFIG + "\n[settings]\nrequire_sql_analysis = true\n",
     "sql/sources/raw.yml": _SOURCES,
@@ -119,6 +131,44 @@ _METADATA_FILES: dict[str, str] = {
             expected_codes=("B230",),
             expected_notes=(),
         ),
+        NativeSemanticChecksCliTestCase(
+            description="a PostgreSQL GROUP BY position past the last result column",
+            files={
+                "sqlbuild_project.toml": _POSTGRES_CONFIG,
+                "sql/sources/raw.yml": _TYPED_ORDERS,
+                "sql/models/order_ids.sql": (
+                    'MODEL (description "Order ids");\n\n'
+                    'SELECT order_id FROM __source("raw_orders") GROUP BY 2\n'
+                ),
+            },
+            expected_codes=("B281",),
+            expected_notes=(),
+        ),
+        NativeSemanticChecksCliTestCase(
+            description="PostgreSQL VALUES rows of different lengths",
+            files={
+                "sqlbuild_project.toml": _POSTGRES_CONFIG,
+                "sql/models/order_pairs.sql": (
+                    'MODEL (description "Order pairs");\n\n'
+                    "SELECT a, b FROM (VALUES (1, 2), (3)) AS v (a, b)\n"
+                ),
+            },
+            expected_codes=("B275",),
+            expected_notes=(),
+        ),
+        NativeSemanticChecksCliTestCase(
+            description="a SQLite result column holding a row value",
+            files={
+                "sqlbuild_project.toml": _SQLITE_CONFIG,
+                "sql/sources/raw.yml": _TYPED_ORDERS,
+                "sql/models/order_rows.sql": (
+                    'MODEL (description "Order rows");\n\n'
+                    'SELECT (order_id, amount) AS pair FROM __source("raw_orders")\n'
+                ),
+            },
+            expected_codes=("B248",),
+            expected_notes=(),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -147,6 +197,33 @@ def test_given_failing_project_when_compiling_then_diagnostics_are_reported(
     ids=lambda case: case.description,
 )
 def test_given_unqualified_group_key_of_sources_without_columns_when_compiling_then_it_passes(
+    test_case: NativeSemanticChecksCliTestCase, tmp_path: Path
+) -> None:
+    run: SemanticRun = semantic_run(project_dir=tmp_path / "orders", files=test_case.files)
+
+    assert (run.returncode, diagnostic_codes(run.report)) == (0, test_case.expected_codes)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NativeSemanticChecksCliTestCase(
+            description="a PostgreSQL GROUP BY position inside the result columns",
+            files={
+                "sqlbuild_project.toml": _POSTGRES_CONFIG,
+                "sql/sources/raw.yml": _TYPED_ORDERS,
+                "sql/models/order_totals.sql": (
+                    'MODEL (description "Order totals");\n\n'
+                    'SELECT order_id, SUM(amount) AS total FROM __source("raw_orders") GROUP BY 1\n'
+                ),
+            },
+            expected_codes=(),
+            expected_notes=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_sql_the_dialect_accepts_when_compiling_then_no_dialect_rule_fires(
     test_case: NativeSemanticChecksCliTestCase, tmp_path: Path
 ) -> None:
     run: SemanticRun = semantic_run(project_dir=tmp_path / "orders", files=test_case.files)

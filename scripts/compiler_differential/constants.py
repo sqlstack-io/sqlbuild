@@ -726,6 +726,14 @@ NATIVE_CODE_CONSTANT_PATTERN: re.Pattern[str] = re.compile(
 _NEVER_REPORTED_BY_POLYGLOT: str = (
     "polyglot defines the finding but never reports it, and no SQLBuild check maps to it"
 )
+_DEFINITION_ONLY: str = (
+    "SQLBabel checks this only in CREATE and ALTER statements; compiled models, tests and "
+    "audits are queries"
+)
+_DATA_CHANGE_ONLY: str = (
+    "SQLBabel checks this only in INSERT and UPDATE statements; compiled models, tests and "
+    "audits are queries"
+)
 ANALYSIS_UNREACHABLE_CODES: dict[str, str] = {
     "B000": (
         "the binding layer's internal unknown-relation code; compile drops it because an "
@@ -737,6 +745,42 @@ ANALYSIS_UNREACHABLE_CODES: dict[str, str] = {
         "models, tests and audits are queries"
     ),
     "B219": _NEVER_REPORTED_BY_POLYGLOT,
+    "B252": (
+        "SQLBuild's own B233 reports a duplicate CTE name, so SQLBabel's finding for it is dropped"
+    ),
+    "B256": (
+        "SQLBuild's own B002 reports an ORDER BY position past the result columns, so SQLBabel's "
+        "finding for it is dropped"
+    ),
+    "B257": (
+        "SQLBuild's own B004 reports a qualifier no FROM entry names, so SQLBabel's finding for "
+        "it is dropped"
+    ),
+    "B282": (
+        "reported only after SQLBuild's own B218 for the same cast; the "
+        "semantic-dialect-postgres-null-pseudo-type failure case asserts both"
+    ),
+    **dict.fromkeys(("B242", "B244", "B245", "B283"), _DATA_CHANGE_ONLY),
+    **dict.fromkeys(
+        (
+            "B250",
+            "B251",
+            "B253",
+            "B255",
+            "B259",
+            "B261",
+            "B262",
+            "B268",
+            "B271",
+            "B272",
+            "B273",
+            "B284",
+            "B285",
+            "B286",
+            "B287",
+        ),
+        _DEFINITION_ONLY,
+    ),
 }
 BUILT_IN_AUDIT_NAMES: frozenset[str] = frozenset(
     {"accepted_values", "not_null", "relationships", "unique"}
