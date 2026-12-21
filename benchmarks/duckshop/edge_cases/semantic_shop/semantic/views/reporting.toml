@@ -1,0 +1,13 @@
+[semantic_view.finance]
+description = "Revenue after refunds"
+metrics = ["net_revenue", "refund_rate", "orders.revenue", "refunds.refunded_amount"]
+dimensions = ["metric_time", "orders__channel"]
+
+[semantic_view.merchandising]
+description = "Units sold by product"
+metrics = ["order_items.units_sold", "order_items.item_revenue"]
+dimensions = ["metric_time", "products__category", "products__brand"]
+
+[semantic_view.web_funnel]
+metrics = ["conversion_rate", "sessions.session_count", "sessions.visitors"]
+dimensions = ["metric_time"]

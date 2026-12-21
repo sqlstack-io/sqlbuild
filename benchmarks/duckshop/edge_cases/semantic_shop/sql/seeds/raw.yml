@@ -1,0 +1,137 @@
+seeds:
+  - name: raw_orders
+    description: The shop's orders, as its source system exports them.
+    columns:
+      - name: order_id
+        type: BIGINT
+      - name: customer_id
+        type: BIGINT
+      - name: store_id
+        type: BIGINT
+      - name: ship_address_id
+        type: BIGINT
+      - name: bill_address_id
+        type: BIGINT
+      - name: ordered_at
+        type: TIMESTAMP
+      - name: channel
+        type: VARCHAR
+      - name: status
+        type: VARCHAR
+      - name: net_amount
+        type: DECIMAL(12, 2)
+      - name: discount_amount
+        type: DECIMAL(12, 2)
+      - name: shipping_amount
+        type: DECIMAL(12, 2)
+  - name: raw_order_items
+    description: The shop's order items, as its source system exports them.
+    columns:
+      - name: order_id
+        type: BIGINT
+      - name: line_number
+        type: INTEGER
+      - name: product_id
+        type: BIGINT
+      - name: ordered_at
+        type: TIMESTAMP
+      - name: quantity
+        type: INTEGER
+      - name: unit_price
+        type: DECIMAL(12, 2)
+      - name: line_amount
+        type: DECIMAL(12, 2)
+  - name: raw_refunds
+    description: The shop's refunds, as its source system exports them.
+    columns:
+      - name: refund_id
+        type: BIGINT
+      - name: order_id
+        type: BIGINT
+      - name: refunded_at
+        type: TIMESTAMP
+      - name: reason
+        type: VARCHAR
+      - name: refund_amount
+        type: DECIMAL(12, 2)
+  - name: raw_customers
+    description: The shop's customers, as its source system exports them.
+    columns:
+      - name: customer_id
+        type: BIGINT
+      - name: region_id
+        type: BIGINT
+      - name: signed_up_at
+        type: TIMESTAMP
+      - name: acquisition_channel
+        type: VARCHAR
+      - name: is_employee
+        type: BOOLEAN
+  - name: raw_customer_plans
+    description: The shop's customer plans, as its source system exports them.
+    columns:
+      - name: customer_id
+        type: BIGINT
+      - name: plan_tier
+        type: VARCHAR
+      - name: valid_from
+        type: TIMESTAMP
+      - name: valid_to
+        type: TIMESTAMP
+  - name: raw_regions
+    description: The shop's regions, as its source system exports them.
+    columns:
+      - name: region_id
+        type: BIGINT
+      - name: region_name
+        type: VARCHAR
+      - name: country
+        type: VARCHAR
+  - name: raw_addresses
+    description: The shop's addresses, as its source system exports them.
+    columns:
+      - name: address_id
+        type: BIGINT
+      - name: city
+        type: VARCHAR
+      - name: postcode_area
+        type: VARCHAR
+      - name: country
+        type: VARCHAR
+  - name: raw_products
+    description: The shop's products, as its source system exports them.
+    columns:
+      - name: product_id
+        type: BIGINT
+      - name: category
+        type: VARCHAR
+      - name: brand
+        type: VARCHAR
+      - name: unit_cost
+        type: DECIMAL(12, 2)
+      - name: launched_at
+        type: DATE
+  - name: raw_sessions
+    description: The shop's sessions, as its source system exports them.
+    columns:
+      - name: session_id
+        type: BIGINT
+      - name: customer_id
+        type: BIGINT
+      - name: started_at
+        type: TIMESTAMP
+      - name: device
+        type: VARCHAR
+      - name: landing_page
+        type: VARCHAR
+  - name: raw_stores
+    description: The shop's stores, as its source system exports them.
+    columns:
+      - name: store_id
+        type: BIGINT
+      - name: region_id
+        type: BIGINT
+      - name: store_format
+        type: VARCHAR
+      - name: opened_at
+        type: DATE

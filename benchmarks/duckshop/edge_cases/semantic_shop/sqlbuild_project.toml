@@ -1,0 +1,17 @@
+name = "semantic_shop"
+adapter = "duckdb"
+extra_paths = ["storage"]
+default_target = "dev"
+
+[connections.local]
+database = "storage/semantic_shop.db"
+
+[targets.dev]
+connection = "local"
+schema = "preserve"
+
+[defaults]
+schema = "marts"
+
+[semantic]
+time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }

@@ -1,0 +1,22 @@
+[semantic_view.sales]
+description = "Order revenue by channel, region, plan and shipping country"
+metrics = [
+  "orders.revenue",
+  "orders.order_count",
+  "orders.average_order_value",
+  "orders.revenue_yoy_growth",
+  "average_daily_revenue",
+  "channel_share",
+  "share_of_total_revenue",
+]
+dimensions = [
+  "metric_time",
+  "orders__channel",
+  "orders__status",
+  "customers__regions__region_name",
+  "customer_plans__plan_tier",
+  "ship_to__country",
+  "stores__store_format",
+]
+default_filters = ["customers__is_employee = false"]
+export = { materialized = "table", schema = "bi_exports" }
