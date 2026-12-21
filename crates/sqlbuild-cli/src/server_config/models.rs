@@ -5,7 +5,7 @@ use dagnet_cli::server_config::models::{OutputSection, RetentionSection, ServerS
 use dagnet_server::api::models::OidcAuthentication;
 use dagnet_server::api::models::TrustedProxyAuthentication;
 
-use crate::workers::models::Launchers;
+use dagnet_server::launchers::models::Launchers;
 
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]

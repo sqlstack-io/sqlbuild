@@ -11,7 +11,8 @@ use sqlbuild_orchestration::runs::main::listings::list_run_claims::list_run_clai
 
 use dagnet_process::ownership::main::recover_worker::recover_worker;
 
-use crate::workers::models::{ClaimedWorker, DockerWorker, Launcher, WorkerChild, Workers};
+use crate::workers::models::{ClaimedWorker, Workers};
+use dagnet_server::launchers::models::{Launcher, WorkerChild};
 
 impl Workers {
     pub(in crate::workers) async fn recover(
@@ -48,15 +49,19 @@ impl Workers {
                         continue;
                     }
                     let child = match location {
-                        Launcher::Local(location) => Some(WorkerChild::RecoveredLocal(
-                            recover_worker(&location.claim(&claim))?,
-                        )),
-                        Launcher::Docker(location) => match DockerWorker::prepare(location, &claim)
-                        {
-                            Ok(child) => Some(WorkerChild::Docker(child)),
-                            Err(ControlError::Invalid(_)) => None,
-                            Err(error) => return Err(error),
-                        },
+                        Launcher::Local(location) => {
+                            Some(WorkerChild::RecoveredLocal(recover_worker(
+                                &location
+                                    .claim(claim.claim_id, crate::workers::constants::WORKER_NAMES),
+                            )?))
+                        }
+                        Launcher::Docker(location) => {
+                            match crate::workers::_helpers::docker::prepare(location, &claim) {
+                                Ok(child) => Some(WorkerChild::Docker(child)),
+                                Err(ControlError::Invalid(_)) => None,
+                                Err(error) => return Err(error),
+                            }
+                        }
                     };
                     drop(writeln!(
                         std::io::stderr().lock(),

@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use crate::worker::_helpers::session::lost_control_grace;
-use crate::worker::constants::{CONTROL_STOP_MARGIN, WORKER_SILENCE_LIMIT};
-use crate::worker::main::kill_due::kill_due;
+use crate::worker::constants::CONTROL_STOP_MARGIN;
 use crate::worker::main::parse_max_cancel_grace::parse_max_cancel_grace;
 use crate::worker::tests::test_types::{
     KillDueTestCase, LostControlGraceTestCase, MaxCancelGraceTestCase,
 };
+use dagnet_server::worker::constants::WORKER_SILENCE_LIMIT;
+use dagnet_server::worker::main::kill_due::kill_due;
 
 #[test]
 fn given_a_stopping_worker_when_its_supervisor_checks_then_it_kills_once_the_steps_grace_is_spent_or_capped()

@@ -1543,7 +1543,7 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/_helpers/cost_sele
 reason = "The period and the selection's cost rows come from the shared selection_costs_in_days; the selection read summarises them against the period before, the series read checks its group limit and builds one daily series per group. Only the forwarded store, planner, location and selector arguments are alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/platform/main/work/connect_location_work.rs", "crates/sqlbuild-orchestration/src/worker/main/connect_worker.rs"]
+paths = ["crates/sqlbuild-orchestration/src/platform/main/work/connect_location_work.rs", "crates/dagnet-server/src/worker/main/connect_worker.rs"]
 reason = "Location and worker clients authenticate different credentials against different endpoint sets; both build on the shared control connection."
 
 [[dupes.allowlist]]
@@ -1607,7 +1607,7 @@ paths = ["crates/sqlbuild-cli/src/native_commands/main/_location_metadata.rs", "
 reason = "Metadata sync keeps its pending page for retry and work polling drops the failed request; each reports its own failure."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-cli/src/workers/_helpers/child.rs"]
+paths = ["crates/dagnet-server/src/launchers/_helpers/child.rs"]
 reason = "terminate and kill are the two escalation steps for a worker child; each maps every child kind to its own signal."
 
 [[targets.python.rule_exceptions]]

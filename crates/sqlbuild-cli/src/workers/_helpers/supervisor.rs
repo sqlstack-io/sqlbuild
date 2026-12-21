@@ -5,7 +5,6 @@ use sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
@@ -14,8 +13,9 @@ use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
-use dagnet_process::ownership::main::{prepare_worker::prepare_worker, start_worker::start_worker};
 use dagnet_server::scheduler::models::SchedulerCycle;
+use dagnet_server::worker::constants::STOP_WAIT;
+use dagnet_server::worker::main::kill_due::kill_due;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
@@ -29,10 +29,8 @@ use sqlbuild_orchestration::runs::models::{
     RunStatus,
 };
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
-use sqlbuild_orchestration::worker::constants::STOP_WAIT;
-use sqlbuild_orchestration::worker::main::kill_due::kill_due;
-use sqlbuild_orchestration::worker::models::{RunObservation, WorkerSignal};
-use tokio::process::Command;
+use sqlbuild_orchestration::worker::models::WorkerSignal;
+use sqlbuild_orchestration::worker::types::RunObservation;
 use uuid::Uuid;
 
 use crate::dev_stop::main::stop_switch::stop_switch;
@@ -40,12 +38,12 @@ use crate::snapshot_files::constants::SNAPSHOT_FILES_DIRECTORY;
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::SLOW_SCHEDULER_CYCLE;
 use crate::workers::constants::WORKER_NAMES;
-use crate::workers::models::{
-    ClaimedWorker, DockerWorker, LaunchFailure, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
-    Workers,
-};
+use crate::workers::models::{ClaimedWorker, Workers};
 use dagnet_cli::snapshot_files::main::snapshot_copy::snapshot_copy;
 use dagnet_cli::workers::models::WorkerExit;
+use dagnet_server::launchers::models::{
+    LaunchFailure, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
+};
 
 impl dagnet_server::scheduler::types::RunLauncher for Workers {
     async fn poll(
@@ -166,7 +164,7 @@ impl dagnet_server::scheduler::types::RunLauncher for Workers {
                 }
             }
             if worker.exit.is_some() || worker.child.is_none() {
-                if !terminal(state.status) {
+                if !state.status.is_terminal() {
                     let Some(lease) = lease else {
                         continue;
                     };
@@ -309,7 +307,7 @@ impl Workers {
                     continue;
                 }
                 let container_id = if let Launcher::Docker(location) = location {
-                    match DockerWorker::prepare(location, claim) {
+                    match crate::workers::_helpers::docker::prepare(location, claim) {
                         Ok(child) => {
                             let name = child.name.clone();
                             worker.child = Some(WorkerChild::Docker(child));
@@ -389,14 +387,13 @@ impl Workers {
                     None => {
                         if let (Launcher::Docker(location), Some(WorkerChild::Docker(child))) =
                             (location, &worker.child)
-                            && let Err(failure) = child
-                                .launch(
-                                    (store, location),
-                                    claim,
-                                    &credential.bearer,
-                                    &self.control_variable,
-                                )
-                                .await
+                            && let Err(failure) = crate::workers::_helpers::docker::launch(
+                                child,
+                                (store, location),
+                                (claim, &credential.bearer),
+                                &self.control_variable,
+                            )
+                            .await
                         {
                             match failure {
                                 LaunchFailure::Unavailable(reason) => {
@@ -483,16 +480,8 @@ fn prepare_spawn(
         )
         .envs(environment(claim, bearer))
         .envs(location.written.iter().cloned())
-        .envs(copy.map(|_| (PROJECT_STATE_DIR_VARIABLE, &location.project_dir)))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit());
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let (command, ownership) = prepare_worker(command, &location.claim(claim))?;
-    let mut command = Command::from(command);
-    command.kill_on_drop(true);
-    Ok(LocalSpawn { command, ownership })
+        .envs(copy.map(|_| (PROJECT_STATE_DIR_VARIABLE, &location.project_dir)));
+    LocalSpawn::prepare(command, &location.claim(claim.claim_id, WORKER_NAMES))
 }
 
 /// The copy of the claim's snapshot when the location has published a newer one since, or none to start from the project itself.
@@ -510,36 +499,6 @@ async fn started_copy(
         &location.project_dir.join(SNAPSHOT_FILES_DIRECTORY),
         (request.location_id, request.snapshot_id),
     ))
-}
-
-impl LocalLauncher {
-    pub(in crate::workers) fn claim<'a>(
-        &'a self,
-        claim: &RunClaim,
-    ) -> dagnet_process::ownership::models::Claim<'a> {
-        dagnet_process::ownership::models::Claim {
-            project_dir: &self.project_dir,
-            location_id: self.location_id,
-            claim_id: claim.claim_id,
-            names: WORKER_NAMES,
-        }
-    }
-}
-
-impl LocalSpawn {
-    /// A child whose ownership could not be completed is killed before the error is returned.
-    fn spawn(mut self) -> Result<tokio::process::Child, ControlError> {
-        let mut child = self.command.spawn()?;
-        if let Err(error) = child
-            .id()
-            .ok_or_else(|| std::io::Error::other("worker exited before it was owned"))
-            .and_then(|id| start_worker(self.ownership, id))
-        {
-            drop(child.start_kill());
-            return Err(error.into());
-        }
-        Ok(child)
-    }
 }
 
 impl Drop for ClaimedWorker {
@@ -605,7 +564,7 @@ async fn record_signal(
     (claim, state): (&RunClaim, &RunObservation),
     signal: WorkerSignal,
 ) {
-    let Some(lease) = lease.filter(|_| !terminal(state.status)) else {
+    let Some(lease) = lease.filter(|_| !state.status.is_terminal()) else {
         return;
     };
     let at = Utc::now();
@@ -675,11 +634,4 @@ fn log_end(request: &RunChangeRequest) {
                 .unwrap_or_default(),
         ));
     }
-}
-
-pub(in crate::workers) fn terminal(status: RunStatus) -> bool {
-    !matches!(
-        status,
-        RunStatus::Queued | RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive
-    )
 }

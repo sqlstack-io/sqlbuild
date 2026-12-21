@@ -4,7 +4,7 @@ use dagnet_store::store::errors::ControlError;
 use tokio::process::Child;
 
 /// SIGTERM the local worker's process group, or SIGKILL it when `kill`; a worker that already exited is fine.
-pub(crate) fn terminate_child(child: &mut Child, kill: bool) -> Result<(), ControlError> {
+pub fn terminate_child(child: &mut Child, kill: bool) -> Result<(), ControlError> {
     #[cfg(unix)]
     if let Some(id) = child.id() {
         let raw = i32::try_from(id)

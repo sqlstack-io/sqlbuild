@@ -1,9 +1,7 @@
 //! A run whose container API didn't answer, or whose launch was interrupted before its container started, keeps its claim and launches again, until its launcher's retry limits or the interrupted-launch limit end it.
 
-use std::collections::hash_map::RandomState;
-use std::hash::BuildHasher;
 use std::io::Write;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use chrono::{TimeDelta, Utc};
 use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
@@ -16,15 +14,14 @@ use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
 };
-use sqlbuild_orchestration::worker::models::RunObservation;
+use sqlbuild_orchestration::worker::types::RunObservation;
 use uuid::Uuid;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end};
 use crate::workers::constants::INTERRUPTED_LAUNCH_LIMIT;
-use crate::workers::models::{
-    ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, Workers,
-};
+use crate::workers::models::{ClaimedWorker, Workers};
 use dagnet_cli::workers::models::WorkerExit;
+use dagnet_server::launchers::models::{LaunchFailure, LaunchRetry, Relaunch, WorkerChild};
 
 impl ClaimedWorker {
     /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released, or, when the container API can't stop it, goes to monitoring, which retries the stop until it is seen stopped.
@@ -147,22 +144,6 @@ const fn past_launch(status: RunStatus) -> bool {
     !matches!(status, RunStatus::Queued | RunStatus::Launched)
 }
 
-impl LaunchRetry {
-    /// The wait before the launch after `failed_attempts` failed ones: exponential back-off, capped, and jittered uniformly over the whole delay as `RetryPolicy` jitters.
-    fn wait(&self, failed_attempts: u32) -> Duration {
-        let growth: f64 = self
-            .backoff_multiplier
-            .powi(i32::try_from(failed_attempts.saturating_sub(1)).unwrap_or(i32::MAX));
-        let delay: f64 = (self.initial_delay_seconds * growth).min(self.max_delay_seconds);
-        let fraction: f64 = if self.jitter {
-            (RandomState::new().hash_one(failed_attempts) >> 11) as f64 / (1_u64 << 53) as f64
-        } else {
-            1.0
-        };
-        Duration::from_secs_f64((delay * fraction).max(0.0))
-    }
-}
-
 impl Workers {
     /// Launch the waiting run at `index` once its back-off ends; a cancel ends it as cancelled at once unless its worker ended it first. A run that started or ended, or whose container runs or ran, goes to monitoring instead, which drops the worker only once it sees the container stopped, so a container a lost start answer started is never left unwatched. Whether the run ended, so its worker is dropped.
     pub(in crate::workers) async fn relaunch(
@@ -235,9 +216,13 @@ impl Workers {
             relaunch.launch,
             relaunch.failed_attempts + 1
         ));
-        match child
-            .launch((store, location), &worker.claim, &bearer, control_variable)
-            .await
+        match crate::workers::_helpers::docker::launch(
+            child,
+            (store, location),
+            (&worker.claim, &bearer),
+            control_variable,
+        )
+        .await
         {
             Ok(()) => {
                 worker.relaunch = None;

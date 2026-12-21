@@ -1,6 +1,5 @@
-mod child;
 pub(super) mod configuration;
-mod docker;
+pub(super) mod docker;
 pub(in crate::workers) mod invocation;
 mod recovery;
 mod relaunch;

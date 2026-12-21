@@ -10,7 +10,7 @@ use sqlbuild_orchestration::runs::models::RunClaim;
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use sqlbuild_recall::records::constants::SQLBUILD_INTEGRATION_NAME;
 
-use crate::workers::models::LauncherScope;
+use dagnet_server::launchers::models::LauncherScope;
 
 pub(in crate::workers) fn arguments(scope: &LauncherScope<'_>, claim: &RunClaim) -> Vec<String> {
     [
