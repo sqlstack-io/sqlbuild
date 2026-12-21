@@ -438,6 +438,49 @@ def test_given_valid_config_when_validating_then_passes(
             expected_error_fragment="append_cursor_inclusive must be a boolean",
         ),
         IncrementalConfigErrorTestCase(
+            description="allow_partial_period non bool raises",
+            config_values={
+                "materialized": "incremental",
+                "incremental_strategy": "delete_insert",
+                "cursor": "event_time",
+                "cursor_type": "timestamp",
+                "cursor_grain": "day",
+                "incremental_mode": "microbatch",
+                "microbatch_strategy": "rolling_window",
+                "cursor_inputs": {"orders": "event_time"},
+                "allow_partial_period": "no",
+            },
+            ref_count=1,
+            expected_error_fragment="allow_partial_period must be a boolean",
+        ),
+        IncrementalConfigErrorTestCase(
+            description="allow_partial_period with the watermark strategy raises",
+            config_values={
+                "materialized": "incremental",
+                "incremental_strategy": "delete_insert",
+                "cursor": "event_time",
+                "cursor_type": "timestamp",
+                "cursor_grain": "day",
+                "incremental_mode": "microbatch",
+                "microbatch_strategy": "watermark",
+                "cursor_watermark_mode": "all",
+                "cursor_inputs": {
+                    "orders": {"column": "event_time", "roles": ["filter", "watermark"]}
+                },
+                "allow_partial_period": False,
+            },
+            ref_count=1,
+            expected_error_fragment=(
+                "allow_partial_period is only valid with microbatch_strategy=rolling_window"
+            ),
+        ),
+        IncrementalConfigErrorTestCase(
+            description="allow_partial_period on a table raises",
+            config_values={"materialized": "table", "allow_partial_period": False},
+            ref_count=1,
+            expected_error_fragment="allow_partial_period is only valid for incremental models",
+        ),
+        IncrementalConfigErrorTestCase(
             description="cursor_inputs without cursor raises",
             config_values={
                 "materialized": "incremental",

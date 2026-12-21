@@ -154,8 +154,9 @@ pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 78] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 79] = [
     "alias",
+    "allow_partial_period",
     "append_cursor_inclusive",
     "audit_factories",
     "audits",

@@ -48,7 +48,7 @@ Set `[settings] table_promotion_mode = "immediate"` to build straight into the d
 
 ## Incremental
 
-On a normal incremental run, applies append, delete/insert, or merge DML from a staged delta. Delete/insert removes matching keys or cursor ranges before inserting replacement rows. Cursor configuration controls replay bounds and may split work into microbatches.
+On a normal incremental run, applies append, delete/insert, or merge DML from a staged delta. Delete/insert removes matching keys or cursor ranges before inserting replacement rows. Cursor configuration controls replay bounds, may split work into microbatches, and can leave a rolling window's period in progress for a later run.
 
 ```sql
 MODEL (

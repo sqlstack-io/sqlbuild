@@ -2152,6 +2152,27 @@ class RollingWindowBuildTestCase:
     expected_second_build: dict[int, int]
 
 
+class PinnedClockBuild(NamedTuple):
+    """One build of a pinned-clock case: its UTC clock, the seed value it loads and its command."""
+
+    description: str
+    day: int
+    time: str
+    seed_value: int
+    command: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PinnedClockRollingWindowTestCase:
+    """A rolling-window model built at pinned clocks, and its values after each build."""
+
+    description: str
+    lookback: str
+    options: str
+    builds: tuple[PinnedClockBuild, ...]
+    expected_rows: tuple[dict[int, int], ...]
+
+
 @dataclass(frozen=True)
 class RollingWindowPlanFailureTestCase:
     """A rolling-window model whose range the planner cannot resolve, and its build error."""
