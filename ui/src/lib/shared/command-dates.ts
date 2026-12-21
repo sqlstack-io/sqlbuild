@@ -1,7 +1,7 @@
 // Whole UTC days for a command's date range: what `--start-cursor-ts` and `--end-cursor-ts` hold for a day, and
 // the days a typed word or part of a date means. Pure.
 
-import { plural } from '$lib/format/plural';
+import { plural } from '@sqlstack/ui-kit/counts';
 
 const DAY = 86_400_000;
 export const START_FLAG = '--start-cursor-ts';

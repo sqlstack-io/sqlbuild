@@ -8,7 +8,7 @@ import { commandJob, mergeVars, parseCommand, selectorOf, settledJobCommand, she
 import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { suggest as suggestSelection, typedFragment, VALUES_OF, type NameEntry } from '$lib/selection/suggest';
 import { plural } from '$lib/format/plural';
-import { addDays, dateRows, dayIn, dayOf, daysIn, END_FLAG, isDay, longDay, PLAIN_FLAGS, shortDay, stampOf, START_FLAG, type CursorKind, type DateRow, type Side } from './dates';
+import { addDays, dateRows, dayIn, dayOf, daysIn, END_FLAG, isDay, longDay, PLAIN_FLAGS, shortDay, stampOf, START_FLAG, type CursorKind, type DateRow, type Side } from '$lib/shared/command-dates';
 
 /** Who set a value, which its colour shows: the project, the target, a job, or this command. */
 export type From = 'project' | 'target' | 'job' | 'run';
