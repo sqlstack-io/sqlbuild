@@ -425,6 +425,7 @@ class RuntimeCursorSpec:
     incremental_strategy: str | None = None
     incremental_mode: str | None = None
     append_cursor_inclusive: bool = True
+    allow_partial_period: bool = True
     start_cursor_override: CursorScalar | None = None
     end_cursor_override: CursorScalar | None = None
     lookback: Duration | None = None
@@ -443,6 +444,7 @@ class RuntimeCursorSpec:
             "incremental_strategy": None,
             "incremental_mode": None,
             "append_cursor_inclusive": True,
+            "allow_partial_period": True,
             "start_cursor_override": None,
             "end_cursor_override": None,
             "lookback": None,

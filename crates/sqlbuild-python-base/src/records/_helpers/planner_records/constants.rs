@@ -587,6 +587,7 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("cursor_type", FieldDefault::None),
         FieldSpec::new("cursor_grain", FieldDefault::None),
         FieldSpec::new("append_cursor_inclusive", FieldDefault::True),
+        FieldSpec::new("allow_partial_period", FieldDefault::True),
         FieldSpec::new("cursor_start", FieldDefault::None),
         FieldSpec::new("cursor_end", FieldDefault::None),
         FieldSpec::new("lookback", FieldDefault::None),

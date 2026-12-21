@@ -119,6 +119,7 @@ def build_runtime_cursor_spec(
         incremental_strategy=entry.incremental_strategy,
         incremental_mode=entry.incremental_mode,
         append_cursor_inclusive=entry.append_cursor_inclusive,
+        allow_partial_period=entry.allow_partial_period,
         start_cursor_override=entry.start_cursor_override,
         end_cursor_override=entry.end_cursor_override,
         lookback=entry.lookback,
@@ -372,20 +373,50 @@ def resolve_runtime_cursor_bounds(
         ),
         has_start_override=spec.start_cursor_override is not None,
     )
-    return _clamp_cursor_end(
-        bounds=apply_future_cursor_safety(
-            bounds=bounds,
-            cursor_type=cursor_type,
-            cursor_grain=effective_grain,
-            config=spec.future_cursor_config,
-            invocation_time=spec.invocation_time,
-            has_complete_override=(
-                spec.start_cursor_override is not None and spec.end_cursor_override is not None
+    return _ended_periods_only(
+        bounds=_clamp_cursor_end(
+            bounds=apply_future_cursor_safety(
+                bounds=bounds,
+                cursor_type=cursor_type,
+                cursor_grain=effective_grain,
+                config=spec.future_cursor_config,
+                invocation_time=spec.invocation_time,
+                has_complete_override=(
+                    spec.start_cursor_override is not None and spec.end_cursor_override is not None
+                ),
+                input_evidence=tuple(input_evidence),
             ),
-            input_evidence=tuple(input_evidence),
+            cursor_end=spec.cursor_end,
+            cursor_type=cursor_type,
         ),
-        cursor_end=spec.cursor_end,
-        cursor_type=cursor_type,
+        spec=spec,
+    )
+
+
+def _ended_periods_only(*, bounds: CursorBounds, spec: RuntimeCursorSpec) -> CursorBounds:
+    """`bounds` ending at the invocation's UTC period start when partial periods are off."""
+
+    if spec.allow_partial_period or spec.cursor_grain is None:
+        return bounds
+    return _clamp_cursor_end(
+        bounds=bounds,
+        cursor_end=_period_start(bounds=bounds, spec=spec, grain=spec.cursor_grain),
+        cursor_type=spec.cursor_type,
+    )
+
+
+def _period_start(
+    *, bounds: CursorBounds, spec: RuntimeCursorSpec, grain: CursorGrain
+) -> CursorScalar:
+    """The start of the UTC `grain` period the invocation falls in, as `bounds` spell time."""
+
+    clock: datetime = spec.invocation_time or datetime.now(UTC)
+    if clock.tzinfo is not None:
+        clock = clock.astimezone(UTC).replace(tzinfo=None)
+    aware: bool = isinstance(bounds.end, TimestampValue) and bounds.end.value.tzinfo is not None
+    return floor_to_grain(
+        value=TimestampValue(value=clock.replace(tzinfo=UTC) if aware else clock),
+        grain=grain,
     )
 
 
