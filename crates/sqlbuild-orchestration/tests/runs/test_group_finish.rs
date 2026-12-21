@@ -152,7 +152,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
                 assert!(wide_end.writer_turn.0 <= 50, "{:?}", wide_end.writer_turn);
             }
         }
-        // SQLite does all its work in this process, which the CPU time counts. PostgreSQL does part of it in the server, so its median hold may grow no more than its VM steps may: the widths alternate, so load on the machine falls on both alike.
+        // SQLite does all its work in this process, which the CPU time counts. PostgreSQL does part of it in the server, so its median hold may grow no more than its VM steps may: the widths alternate, so load on the machine falls on both alike. Linear work grows about 100 times and measured holds grow 20 to 65 times, so this catches server work that grows faster than linearly but not a linear slowdown of up to a few times; a fixed hold limit would catch that too, but a busy runner exceeds any such limit (PostgreSQL held 2.3 to 2.9 s for 0.5 to 0.7 s of CPU on one shared core).
         let median_hold = |ends: &[WideGroupEnd]| {
             let mut held: Vec<Duration> = ends.iter().map(|end| end.writer_held).collect();
             held.sort();
