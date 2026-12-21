@@ -15,11 +15,14 @@ use sqlbuild_discovery::project_validation::main::validate_orchestration_names::
 use sqlbuild_orchestration::discovered_sets::constants::{
     DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT,
 };
-use sqlbuild_orchestration::snapshots::constants::{JANITOR_DOCUMENT, VARIABLES_DOCUMENT};
+use sqlbuild_orchestration::snapshots::constants::{
+    JANITOR_DOCUMENT, SEMANTIC_DOCUMENT, VARIABLES_DOCUMENT,
+};
 use sqlbuild_orchestration::snapshots::models::{SnapshotInput, SnapshotNode};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::orchestration_reads::main::environment_hash::environment_hash;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_compile::manifest::main::semantic_text::semantic_text;
 use sqlbuild_python_front::command_runtime::main::published_concurrency::published_concurrency;
 use sqlbuild_python_front::discovered_sets::main::for_each_assets::for_each_assets;
 use sqlbuild_python_front::discovered_sets::main::used_discovered_sets::used_discovered_sets;
@@ -172,6 +175,11 @@ pub(crate) fn orchestration_snapshot<'py>(
     let project = project.into_pyobject(py)?;
     if let Some(lineage) = column_lineage_document(project.as_any())? {
         input.documents.insert("lineage".into(), lineage);
+    }
+    if let Some(semantic) = semantic_text(project.as_any(), &discovered_inputs)? {
+        let document: Value = serde_json::from_str(&semantic)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        input.documents.insert(SEMANTIC_DOCUMENT.into(), document);
     }
     input.nodes = identity_nodes(project.as_any(), input.nodes)?;
     input.nodes = load_nodes(project.as_any(), input.nodes)?;
