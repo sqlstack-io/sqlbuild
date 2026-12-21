@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import queue
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Set
 from functools import partial
@@ -39,6 +40,7 @@ from sqlbuild._native import (
     PlanAction,
     PlanOutput,
     SeedPlanEntry,
+    SinkPlanEntry,
     SkipOrigin,
     SnapshotsConfig,
     SourceEntry,
@@ -64,6 +66,7 @@ from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes, canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import (
+    colliding_sinks,
     execute_build_load_node,
     execute_build_sink_node,
     own_failure_or_recorded,
@@ -137,6 +140,7 @@ from sqlbuild.executor.functions.main._register_python_function import register_
 from sqlbuild.executor.functions.main._unbuilt_functions import unbuilt_functions_reason
 from sqlbuild.executor.load.main._build_execution_indexes import build_load_execution_indexes
 from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.loads.constants import SINK_COLLISIONS_UNCHECKED
 from sqlbuild.executor.migrations.main._bound_old_name_view_guard import (
     bound_old_name_view_guard,
 )
@@ -381,6 +385,7 @@ class BuildScheduler:
         self._provision_direct_microbatch_state()
         self._scheduler_connection.waiting()
         self._stop_at_start()
+        self._refuse_colliding_sinks()
         self._compute_in_degrees()
         self._release_settled_claims()
         self._seed_ready_queue()
@@ -412,6 +417,26 @@ class BuildScheduler:
                 connection=self._scheduler_connection.for_use, unbuilt=self._unbuilt_keys
             ),
         )
+
+    def _refuse_colliding_sinks(self) -> None:
+        """Refuse each sink whose connection resolves its table to another sink's."""
+
+        if self._engine.stop:
+            return
+        try:
+            refused: dict[CompiledObjectKey, SinkPlanEntry] = colliding_sinks(
+                entries=self._indexes.sink_entries_by_key,
+                warehouse=(
+                    self._adapter,
+                    self._connection_config,
+                    self._scheduler_connection.for_use(),
+                ),
+                runtime=self._runtime,
+            )
+        except Exception as error:  # noqa: BLE001 - the check never stops a build that ran before it
+            _ = sys.stderr.write(SINK_COLLISIONS_UNCHECKED.format(error=error))
+            return
+        self._indexes.sink_entries_by_key.update(refused)
 
     def _test_result_order(self, result: SqlTestExecutionResult) -> int:
         return _test_result_authored_order(plan=self._plan, result=result)

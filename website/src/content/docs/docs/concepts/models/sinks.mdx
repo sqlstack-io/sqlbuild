@@ -157,6 +157,13 @@ connection's user, the table and the missing privilege, and leaves the destinati
 model and the other nodes still build, and the build exits non-zero. `sqb plan` lists the refusal
 with its warnings, in text and `--json`.
 
+Before any sink delivers, `sqb build` also resolves each sink's table through its connection, as
+SQLLoad will write it. SQLLoad writes into an existing table spelled the way the source spells
+it: with `serving.DailyOrders` already in the destination, a sink with `table DailyOrders` writes
+there rather than to `daily_orders`, as does a sink with `table dailyorders` on a warehouse whose
+names ignore case. Compile can't see that, so when two sinks resolve to one table, both fail with
+`N015`, naming each other and the table, and neither delivers.
+
 A sink runs only when its model builds in the same run, or when you select the sink itself. When
 the model isn't built, the sink is skipped and says why, such as
 `skipped: orders wasn't built (upstream raw_orders failed)`. An end-of-build error audit that reads
@@ -164,6 +171,11 @@ the model holds the sink back until it passes, and skips it when it fails. A sin
 `sink:<model>.<sink>`, `kind:sink`, through a job or with `failed:<id>`, fails with `N014` instead
 when its model or that audit fails in the same run, so a delivery you asked for never silently
 doesn't happen and the build exits non-zero.
+
+Cancelling or terminating the build stops a delivering sink before its next batch write or
+commit, and it fails with `cancelled after N rows`. A `replace` or a full refresh leaves the
+destination as it was; an `append`, `merge` or `delete_insert` keeps the batches it committed.
+A statement already running on the destination finishes first.
 
 A delivery SQLLoad can't complete fails with `N001` and SQLLoad's error. `sqb build --json` lists
 each sink under `assets` with `kind` `sink`, its `target` and its `rows_loaded`, and run history
