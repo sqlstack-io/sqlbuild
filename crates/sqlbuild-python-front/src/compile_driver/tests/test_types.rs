@@ -22,3 +22,10 @@ pub(super) struct ConnectionProblemTestCase {
     /// The problem's text; `None` when the connection can be used.
     pub(super) expected_problem: Option<&'static str>,
 }
+
+pub(super) struct ReadsDestinationCursorTestCase {
+    pub(super) description: &'static str,
+    /// The sink entry's table keys, as TOML.
+    pub(super) settings: &'static str,
+    pub(super) expected_reads: bool,
+}

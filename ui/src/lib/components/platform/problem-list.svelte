@@ -1,9 +1,9 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import type { PlatformEventLink, PlatformEventRecord } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import ViewError from './view-error.svelte';
 	import { eventKindLabel, eventLinkHref, messageParts, eventLinkLabel, severityTone } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';

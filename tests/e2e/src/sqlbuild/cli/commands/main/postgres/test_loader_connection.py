@@ -63,6 +63,15 @@ _OWNERS: dict[tuple[int, str], int] = {
             expected_owner_roles=_OWNERS,
             expected_rows=((0, 1), (1, 1), (2, 1)),
         ),
+        PostgresLoaderConnectionE2ETestCase(
+            description="a reload empties and refills the loader's raw table in place",
+            loader_connection='loader_connection = "loader"\n',
+            loader_setup=_EARLIER_LOAD,
+            admin_setup=_NO_NEW_SCHEMAS,
+            build_args=("--reload",),
+            expected_owner_roles=_OWNERS,
+            expected_rows=((1, 1), (2, 1)),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -96,7 +105,7 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
 
     try:
         result: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "build"), project_dir=project_dir
+            command=("--no-color", "build", *test_case.build_args), project_dir=project_dir
         )
         assert result.returncode == 0, result.stdout + result.stderr
         owners: dict[tuple[int, str], set[str]] = {
@@ -208,7 +217,20 @@ def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names
                 "lacks INSERT on table {raw}.raw_events",
                 "loader_connection",
             ),
-        )
+        ),
+        PostgresLoaderConnectionE2ETestCase(
+            description="a reload the transformer can't delete from is refused before it runs",
+            loader_connection="",
+            loader_setup=_EARLIER_LOAD,
+            admin_setup=_TRANSFORMER_INSERTS,
+            build_args=("--reload",),
+            expected_rows=((0,),),
+            expected_fragments=(
+                "N011",
+                "lacks DELETE on table {raw}.raw_events",
+                "loader_connection",
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -241,7 +263,7 @@ def test_given_a_load_its_identity_cannot_write_when_building_then_only_that_loa
 
     try:
         result: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "build"), project_dir=project_dir
+            command=("--no-color", "build", *test_case.build_args), project_dir=project_dir
         )
         output: str = result.stdout + result.stderr
         standalone: tuple[tuple[object, ...], ...] = fetch_postgres_rows(

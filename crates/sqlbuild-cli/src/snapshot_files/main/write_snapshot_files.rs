@@ -1,14 +1,15 @@
-//! Keep the files a location published as a snapshot, so a member started later on that snapshot compiles them.
+//! Choose the files to publish, omitting the project’s environment files.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::snapshot_files::constants::{CONTENT_KINDS, DEFAULT_ENV_FILE, SNAPSHOT_FILES_DIRECTORY};
+use dagnet_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files as publish;
+use sqlbuild_cache::project_snapshot::main::stamp_unchanged::stamp_unchanged;
+use sqlbuild_cache::project_snapshot::main::text_path::text_path;
 use sqlbuild_cache::project_snapshot::models::PathStamp;
+use sqlbuild_config::env_file::main::named_env_files::named_env_files;
 use uuid::Uuid;
-
-use crate::snapshot_files::_helpers::copying::{
-    copy_files, env_files, unfinished_copy, write_manifest,
-};
-use crate::snapshot_files::_helpers::layout::{blobs_dir, location_dir};
 
 /// Copy each stamped file except env files into the location's copy of `snapshot_id`; the copy appears whole or not at all, and an existing one stays.
 pub fn write_snapshot_files(
@@ -16,20 +17,30 @@ pub fn write_snapshot_files(
     (location_id, snapshot_id): (Uuid, Uuid),
     stamps: &[PathStamp],
 ) -> std::io::Result<()> {
-    let location: PathBuf = location_dir(project_dir, location_id);
-    let copy: PathBuf = location.join(snapshot_id.to_string());
-    if copy.exists() {
-        return Ok(());
-    }
-    let blobs: PathBuf = blobs_dir(project_dir);
-    std::fs::create_dir_all(&blobs)?;
-    let unfinished: PathBuf = unfinished_copy(&location, snapshot_id)?;
-    let skipped = env_files(project_dir);
-    let written = copy_files(project_dir, (&unfinished, &blobs), stamps, &skipped)
-        .and_then(|names| write_manifest(&location, snapshot_id, names));
-    if let Err(error) = written {
-        drop(std::fs::remove_dir_all(&unfinished));
-        return Err(error);
-    }
-    std::fs::rename(&unfinished, &copy)
+    let skipped = std::cell::LazyCell::new(|| env_files(project_dir));
+    let files = stamps
+        .iter()
+        .filter(|stamp| CONTENT_KINDS.contains(&stamp.kind))
+        .map(|stamp| (text_path(&stamp.relative_path), stamp))
+        .filter(|(relative, _)| !skipped.contains(&normalized(&project_dir.join(relative))));
+    publish(
+        (project_dir, &project_dir.join(SNAPSHOT_FILES_DIRECTORY)),
+        (location_id, snapshot_id),
+        files,
+        stamp_unchanged,
+    )
+}
+
+/// The default env file and every env file the project's configuration names, as full paths.
+fn env_files(project_dir: &Path) -> BTreeSet<PathBuf> {
+    named_env_files(project_dir)
+        .into_iter()
+        .chain([PathBuf::from(DEFAULT_ENV_FILE)])
+        .map(|file| normalized(&project_dir.join(file)))
+        .collect()
+}
+
+/// A path with `.` parts and repeated separators dropped, as `pathlib.Path` spells it.
+fn normalized(path: &Path) -> PathBuf {
+    path.components().collect()
 }

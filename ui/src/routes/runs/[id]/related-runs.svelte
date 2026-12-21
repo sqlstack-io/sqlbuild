@@ -2,14 +2,14 @@
 	import { to } from '$lib/paths';
 	import type { Run } from '$lib/api';
 	import CopyButton from '$lib/components/copy-button.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { shortImage } from '$lib/platform/labels';
 	import { shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
 	import { attemptLabel, costSummary } from './utils';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 
 	let { view }: { view: RunDetailState } = $props();
 

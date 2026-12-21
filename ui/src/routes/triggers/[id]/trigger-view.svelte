@@ -1,24 +1,19 @@
 <script lang="ts">
-	import { setInUiExplanation } from '../utils';
-	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
-	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
-	import Toast from '$lib/components/toast.svelte';
-	import PageBody from '$lib/components/page-body.svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import { setInUiExplanation } from '@sqlstack/dagnet-ui/triggers';
+	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
+	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
+	import Toast from '@sqlstack/ui-kit/toast.svelte';
+	import TriggerDetail from '@sqlstack/dagnet-ui/trigger-detail.svelte';
 	import { to } from '$lib/paths';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { TriggerState } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
-	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import { shortRunId, stateEventLabel, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
+	import { triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 	import SensorPanel from './sensor-panel.svelte';
-	import TickLog from './tick-log.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 
 	let { id }: { id: string } = $props();
 
@@ -104,6 +99,7 @@
 	{#if changes.choosing}
 		<ResumeDialog
 			open
+			now={app.now}
 			sensors={changes.choosing.sensors}
 			pausedAt={paused?.pausedAt}
 			onResume={paused?.onResume}
@@ -117,95 +113,14 @@
 	{/if}
 
 	{#if t}
-		{#if full?.calendar?.low}
-			<div class="warning"><TriangleAlertIcon size={14} /> {full.calendar.storedUntil ? `The calendar only has dates until ${formatStamp(full.calendar.storedUntil)}` : 'The calendar has no dates left'}; the location works out more at its next refresh</div>
-		{/if}
-		<div class="split flex min-h-0 flex-1">
-			<PageBody padding="18px 24px">
-				{#if !full}
-					{#if !res.error}
-						<section>
-							<h3>{isSchedule ? 'Times due' : 'Recent ticks'}</h3>
-							<Loading />
-						</section>
-					{/if}
-				{:else if isSchedule}
-					<section>
-						<h3 title="Each time it was due (a tick) and what happened">Times due · {full.ticks.length}</h3>
-						<TickLog ticks={full.ticks} />
-					</section>
-				{:else}
-					<SensorPanel trigger={full} onchange={res.refresh} />
-				{/if}
-				{#if full?.declaration}
-					<section>
-						<h3>Code</h3>
-						<CodePreview file="{full.declaration.sourceFile}:{full.declaration.line}" code={full.declaration.code} language="text" maxLines={20} />
-					</section>
-				{/if}
-			</PageBody>
-
-			<aside class="rail sb-scroll">
-				<h3>Definition</h3>
-				{#if t.description}<p class="desc">{t.description}</p>{/if}
-				<dl>
-					<div><dt>Kind</dt><dd title={triggerKindHelp[t.kind]}>{triggerKindLabel[t.kind]}</dd></div>
-					<div><dt>Runs</dt><dd>{#if t.jobKey}<a href={to(`/jobs/${t.jobKey}`)}>{t.jobKey}</a>{:else}<span title="Runs its own code; starts no job">Own code</span>{/if}</dd></div>
-					{#if t.cron}<div><dt>Cron</dt><dd><code>{t.cron}</code></dd></div>{/if}
-					{#if t.timezone}<div><dt>Time zone</dt><dd>{t.timezone}</dd></div>{/if}
-					{#if full?.catchUp}<div><dt>After downtime</dt><dd title="Catch-up policy ({full.catchUp.mode}): {full.catchUp.mode === 'latest' ? 'at most one run, for the latest missed time' : `a run for each missed time, up to ${full.catchUp.max}`}">{full.catchUp.mode === 'latest' ? 'Latest only' : `Each missed · max ${full.catchUp.max}`}</dd></div>{/if}
-					{#if full?.targets}<div><dt>Targets</dt><dd>{full.targets.join(', ')}</dd></div>{/if}
-					<div><dt>In the code</dt><dd>{t.defaultState === 'running' ? 'on' : 'paused'}</dd></div>
-					{#if t.sourceFile}<div><dt>Defined in</dt><dd><code><BreakableName text={t.sourceFile} /></code></dd></div>{/if}
-				</dl>
-
-				{#if isSchedule && (!full || full.upcoming)}
-					<h3>Next runs</h3>
-					{#if t.state === 'paused'}
-						<p class="faint">Paused.</p>
-					{:else if full?.upcoming?.length}
-						{#each full.upcoming as due, i (due)}
-							<p class:faint={i > 0}>{formatStamp(due)} <span class="faint">{formatIn(due, app.now)}</span></p>
-						{/each}
-					{:else if !full && t.nextDueAt}
-						<p>{formatStamp(t.nextDueAt)} <span class="faint">{formatIn(t.nextDueAt, app.now)}</span></p>
-					{:else}
-						<p class="faint">No upcoming times.</p>
-					{/if}
-				{/if}
-
-				{#if full?.calendar}
-					<h3 title="Calendar horizon">Calendar</h3>
-					<dl>
-						<div><dt>Known until</dt><dd class:warn={full.calendar.low}>{#if full.calendar.storedUntil}{formatStamp(full.calendar.storedUntil)} <span class="faint">{Date.parse(full.calendar.storedUntil) > app.now ? formatIn(full.calendar.storedUntil, app.now) : formatAgo(full.calendar.storedUntil, app.now)}</span>{:else}—{/if}</dd></div>
-						{#if full.calendar.nextRefreshAt}<div><dt>Next update</dt><dd title={formatStamp(full.calendar.nextRefreshAt)}>{Date.parse(full.calendar.nextRefreshAt) > app.now ? formatIn(full.calendar.nextRefreshAt, app.now) : `due ${formatAgo(full.calendar.nextRefreshAt, app.now)}`}</dd></div>{/if}
-						{#if full.calendar.lowHorizonWarningBelow}<div><dt>Warn below</dt><dd>{full.calendar.lowHorizonWarningBelow}</dd></div>{/if}
-					</dl>
-				{/if}
-
-				<h3>Recent runs</h3>
-				{#each t.recentRuns as run (run.id)}
-					<p><i class="dot" style:background={runStatusTone[run.status]}></i><a class="mono" href={to(`/runs/${run.id}`)} title={run.id}>{shortRunId(run.id)}</a> <span class="faint">{runStatusLabel[run.status]}{run.startedAt ? ` · ${formatAgo(run.startedAt, app.now)}` : ''}</span></p>
-				{:else}
-					<p class="faint">No runs yet.</p>
-				{/each}
-
-				{#if full?.stateHistory}
-				<h3>On/off history</h3>
-				{#if full.stateHistory.length}
-					{#each full.stateHistory as e (e.id)}
-						<div class="event">
-							<div><b>{stateEventLabel[e.kind]}</b>{#if e.value} <code>{e.value}</code>{/if}</div>
-							<div class="faint">{e.actor.displayName}{#if e.actor.name !== e.actor.displayName} ({e.actor.name}){/if} · <span title={formatStamp(e.at)}>{formatAgo(e.at, app.now)}</span></div>
-							{#if e.reason}<div class="faint">“{e.reason}”</div>{/if}
-						</div>
-					{/each}
-				{:else}
-					<p class="faint">None.</p>
-				{/if}
-				{/if}
-			</aside>
-		</div>
+		<TriggerDetail trigger={t} {full} loading={!full && !res.error} now={app.now} {to} kindHelp={triggerKindHelp[t.kind]} kindLabel={triggerKindLabel[t.kind]}>
+			{#snippet sensor(trigger)}
+				<SensorPanel {trigger} onchange={res.refresh} />
+			{/snippet}
+			{#snippet code(declaration)}
+				<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code} language="text" maxLines={20} />
+			{/snippet}
+		</TriggerDetail>
 	{:else if res.data === undefined && !res.error}
 		<div class="msg"><Loading /></div>
 	{/if}
@@ -245,87 +160,13 @@
 	.err {
 		color: var(--sb-error);
 	}
-	.warning {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 8px 24px;
-		border-bottom: 1px solid color-mix(in srgb, var(--sb-warning) 40%, transparent);
-		background: color-mix(in srgb, var(--sb-warning) 7%, transparent);
-		color: var(--sb-warning);
-		font-size: 12.5px;
-	}
-	section {
-		margin-bottom: 24px;
-	}
-	h3 {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		margin: 18px 0 8px;
-		color: var(--sb-text-faint);
-		font-size: 12px;
-		font-weight: 500;
-	}
-	section h3,
-	.rail h3:first-child {
-		margin-top: 0;
-	}
-	code,
-	.mono {
+	code {
 		font-family: var(--font-mono);
 		font-size: 11.5px;
-	}
-	.rail {
-		width: 330px;
-		flex-shrink: 0;
-		overflow: auto;
-		padding: 18px 20px;
-		border-left: 1px solid var(--border);
-		font-size: 12.5px;
-	}
-	dl div {
-		display: flex;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 3px 0;
-	}
-	dt {
-		flex-shrink: 0;
-		color: var(--muted-foreground);
-		white-space: nowrap;
-	}
-	/* A long value, such as the file it is defined in, wraps rather than running off the rail. */
-	dd {
-		min-width: 0;
-		text-align: right;
-		overflow-wrap: anywhere;
-	}
-	dd.warn {
-		color: var(--sb-warning);
-	}
-	p {
-		padding: 2px 0;
-	}
-	.desc {
-		margin-bottom: 6px;
-	}
-	.dot {
-		display: inline-block;
-		width: 7px;
-		height: 7px;
-		margin-right: 6px;
-		border-radius: 50%;
-	}
-	.event {
-		padding: 6px 0;
-		border-bottom: 1px solid var(--border-subtle);
 	}
 	a {
 		color: var(--primary);
 	}
-	/* Below 1024px the sidebar and the side panel leave the page too little room beside each other: the header
-	   wraps under the back link, and the side panel follows the page in one scroll. */
 	@media (max-width: 1023px) {
 		.head {
 			flex-wrap: wrap;
@@ -334,20 +175,6 @@
 		}
 		.back {
 			flex-basis: 100%;
-		}
-		.split {
-			flex-direction: column;
-			overflow-y: auto;
-		}
-		.split > :global(.page-body) {
-			flex: none;
-			overflow: visible;
-		}
-		.rail {
-			width: auto;
-			overflow: visible;
-			border-top: 1px solid var(--border);
-			border-left: 0;
 		}
 	}
 </style>

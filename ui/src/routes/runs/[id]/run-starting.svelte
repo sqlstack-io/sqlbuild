@@ -2,8 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { app } from '$lib/state/app.svelte';
 	import { to } from '$lib/paths';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import SpinnerCard from '$lib/components/spinner-card.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import SpinnerCard from '@sqlstack/ui-kit/spinner-card.svelte';
 	import { launches, type Launch } from '$lib/run/launches.svelte';
 
 	/** A run the Plan page asked for that the server doesn't list yet: it says the run is starting, or why the server refused it. */

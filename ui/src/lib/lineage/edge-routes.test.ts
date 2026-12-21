@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Node } from '@xyflow/svelte';
-import { CLEARANCE, obstacles, routedPath } from './edge-routes';
-import { TRUNK } from './trunk-path';
+import { CLEARANCE, obstacles, routedPath } from '@sqlstack/ui-kit/graph/edge-routes';
+import { TRUNK } from '@sqlstack/ui-kit/graph/trunk-path';
 
 const card = (id: string, x: number, y: number, extra: Partial<Node> = {}): Node => ({ id, position: { x, y }, data: {}, width: 100, height: 40, ...extra });
 

@@ -226,12 +226,11 @@ _CANT_RUN: list[dict[str, object]] = [
 _SINK_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n[connections.local]\ndatabase = "warehouse.db"\n'
-        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
-        'user = "loader"\n[targets.development]\nschema = "main"\n'
-        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
-        'loader_schema = "default"\n'
-        '[targets.development.sinks.archive]\nconnection = "clickhouse_prod"\n'
-        'loader_schema = "default"\n'
+        '[connections.delivered]\nkind = "filesystem"\nroot = "${ENV:SQB_TEST_SINK_ROOT}"\n'
+        '[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "delivered"\n'
+        '[targets.development.sinks.archive]\nconnection = "delivered"\n'
+        'path = "archive"\n'
     ),
     "sql/models/orders.sql": (
         "MODEL (description 'Orders.', materialized table,\n"
@@ -380,8 +379,9 @@ def test_given_a_synced_location_when_a_plan_is_requested_then_it_plans_from_the
     ids=lambda case: case.description,
 )
 def test_given_a_selection_with_a_model_sink_when_a_location_plans_it_then_the_plan_holds_the_sink(
-    test_case: SinkPlanPreviewTestCase, tmp_path: Path
+    test_case: SinkPlanPreviewTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("SQB_TEST_SINK_ROOT", str(tmp_path / "delivered"))
     project: Path = tmp_path / "project"
     write_files(project_dir=project, files=_SINK_PROJECT_FILES)
     built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")

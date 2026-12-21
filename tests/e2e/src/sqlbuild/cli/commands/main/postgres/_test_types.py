@@ -332,6 +332,7 @@ class PostgresLoaderConnectionE2ETestCase:
     expected_owner_roles: dict[tuple[int, str], int] = field(default_factory=dict)
     expected_rows: tuple[tuple[object, ...], ...] = ()
     expected_fragments: tuple[str, ...] = ()
+    build_args: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -426,3 +427,50 @@ class PostgresRoleCancelE2ETestCase:
     # Run as the admin before cancelling, such as a login default for the role.
     login_setup_sql: str
     expected_outcome: tuple[bool, int, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class PostgresSinkE2ETestCase:
+    """Builds of a DuckDB model whose sink delivers into Postgres, and what the last one leaves."""
+
+    description: str
+    sink_entry: str
+    builds: tuple[tuple[str, ...], ...]
+    expected_exit_codes: tuple[int, ...]
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresSinkPrivilegeE2ETestCase:
+    """A sink built once as the admin, then run through a role with only `grants` on its table."""
+
+    description: str
+    grants: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresSinkGrantE2ETestCase:
+    """A sink built once as the admin, then rebuilt with new rows through a role with `grants`."""
+
+    description: str
+    sink_entry: str
+    grant_statement: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresSinkPlanJsonE2ETestCase:
+    """A sink built once as the admin, then planned as JSON through a role with `grants`."""
+
+    description: str
+    grants: str
+    command: tuple[str, ...]
+    expected_warning: tuple[str, str, str, str]

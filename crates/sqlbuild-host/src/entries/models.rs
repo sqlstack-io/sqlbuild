@@ -384,6 +384,7 @@ pub enum ExecutorHost {
     HeldDynamicNames,
     LostRunStatements,
     RefuseUnwritableLoads,
+    RefuseUnwritableSinks,
 }
 
 impl ExecutorHost {

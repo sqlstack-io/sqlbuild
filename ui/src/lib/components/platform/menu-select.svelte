@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 
 	// A styled choice of one value from a short list, in place of a native <select>.
 	type Option = { value: T; label: string; hint?: string; disabled?: boolean; title?: string };

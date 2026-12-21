@@ -1,7 +1,7 @@
 // Lineage cards from catalog nodes. Pure; no side effects.
 
 import type { Edge, Node } from '@xyflow/svelte';
-import { cardLabel } from './discovered-labels';
+import { cardLabel } from '@sqlstack/dagnet-ui/discovered-labels';
 import type { CatalogNode, StaleReason } from '$lib/api';
 import { FUNCTION_KINDS, PYTHON_KINDS, kindLine, nodeIconKey } from '$lib/build-area/labels';
 import { PYTHON_FOLDER, folderOfDir } from '$lib/project-layout';

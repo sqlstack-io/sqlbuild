@@ -12,6 +12,9 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{BuildExecutionResult, BuildStatus, ExecutionStatus};
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
+use sqlbuild_python_front::compile_driver::main::planned_sink_projects::planned_sink_projects;
+use sqlbuild_python_planner::planner_resolution::main::references::build_model_locations::build_model_locations;
+use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::project_snapshot::models::WriteClaims;
 use std::sync::Arc;
 
@@ -25,6 +28,7 @@ use crate::bindings::_helpers::check::check_core::load_results_by_loader_name;
 use crate::bindings::_helpers::check::check_core::record_python_run_state_results;
 use crate::bindings::_helpers::check::check_core::relevant_check_functions;
 use crate::bindings::_helpers::check::check_results::write_results;
+use crate::bindings::_helpers::command_runtime::connection::sink_connection_config;
 use crate::bindings::_helpers::command_runtime::warehouses::describe_connection_warehouse;
 use crate::bindings::_helpers::sql_test_command::test_command::timeout_record;
 use crate::bindings::_helpers::sql_test_command::timeouts::TimeoutKind;
@@ -405,6 +409,24 @@ pub(crate) fn execute_build_plan<'py>(
                         (
                             &connection_config,
                             &context.get("loader_connection_config")?,
+                        ),
+                    )?
+                    .into_any(),
+                ),
+                (
+                    "sink_projects",
+                    planned_sink_projects(
+                        &discovered,
+                        (&project, &plan, || {
+                            Ok(build_model_locations(&compiled_models(&project)?)?.into_any())
+                        }),
+                        (
+                            &native_field(&project, "effective_target_name")?
+                                .extract::<Option<String>>()?
+                                .unwrap_or_default(),
+                            |kind: &str, settings: &Bound<'py, PyAny>| {
+                                sink_connection_config(settings, (&project_dir, kind))
+                            },
                         ),
                     )?
                     .into_any(),

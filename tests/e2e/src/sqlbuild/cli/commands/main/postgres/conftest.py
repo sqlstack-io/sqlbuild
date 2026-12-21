@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -51,4 +52,18 @@ def role_login(postgres_e2e_config: dict[str, object]) -> Any:
     schema: str = role_schema(login="role_login", role="Transformer", config=postgres_e2e_config)
     yield schema, {**postgres_e2e_config, "user": "role_login", "password": "role_login"}
     execute_postgres_sql(sql="ALTER ROLE role_login RESET role", config=postgres_e2e_config)
+    cleanup_postgres_schema(schema_name=schema, config=postgres_e2e_config)
+
+
+@pytest.fixture
+def sink_schema(postgres_e2e_config: dict[str, object]) -> Iterator[str]:
+    """A schema name for the sink to load into, dropped afterwards."""
+
+    from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
+        build_unique_schema_name,
+        cleanup_postgres_schema,
+    )
+
+    schema: str = build_unique_schema_name(prefix="sink")
+    yield schema
     cleanup_postgres_schema(schema_name=schema, config=postgres_e2e_config)

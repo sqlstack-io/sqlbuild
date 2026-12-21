@@ -1,0 +1,4 @@
+name = "daily_orders"
+asset = "orders"
+cron = "15 6 * * *"
+timezone = "UTC"

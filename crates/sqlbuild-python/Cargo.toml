@@ -1,6 +1,6 @@
 [package]
 name = "sqlbuild-python"
-version = "0.395.0"
+version = "0.397.0"
 description = "The sqlbuild._native Python extension module."
 edition.workspace = true
 license.workspace = true
@@ -20,6 +20,7 @@ dagnet-engine.workspace = true
 dagnet-discovery.workspace = true
 dagnet-history.workspace = true
 dagnet-core.workspace = true
+dagnet-python.workspace = true
 dagnet-control.workspace = true
 dagnet-cli.workspace = true
 dagnet-api.workspace = true
@@ -32,6 +33,7 @@ rusqlite.workspace = true
 rustc-hash.workspace = true
 serde_json.workspace = true
 signal-hook.workspace = true
+sqlmetric.workspace = true
 sqlbuild-analysis.workspace = true
 sqlbuild-cache.workspace = true
 sqlbuild-cli.workspace = true

@@ -7,29 +7,30 @@
 	import { pickNode } from '$lib/selection/graph-pick';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { groupedCount, plural } from '$lib/format/plural';
-	import PageBody from '$lib/components/page-body.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import GroupGrid from './group-grid.svelte';
 	import { page } from '$app/state';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { openRow, to } from '$lib/paths';
 	import { goto } from '$app/navigation';
-	import type { CatalogNode, RunNode, Trigger } from '$lib/api';
+	import type { CatalogNode, RunNode } from '$lib/api';
+	import { toggleTrigger } from '../toggle-trigger';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
-	import Toast from '$lib/components/toast.svelte';
+	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
+	import Toast from '@sqlstack/ui-kit/toast.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
-	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatDuration, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
 	import { planHref, selectionHref } from '$lib/run/command';
@@ -39,14 +40,14 @@
 	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
-	import HelpTip from '$lib/components/help-tip.svelte';
-	import KeyValues from '$lib/components/platform/key-values.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { formatMs } from '$lib/build-area/labels';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PathTail from '$lib/components/names/path-tail.svelte';
-	import DiscoveredFacts from './discovered/discovered-facts.svelte';
-	import { discoveredBoxes, itemOf, setsInJob } from './discovered/utils';
+	import DiscoveredFacts from '@sqlstack/dagnet-ui/discovered-facts.svelte';
+	import { discoveredBoxes, itemOf, setsInJob } from '@sqlstack/dagnet-ui/discovered';
 
 	let { name }: { name: string } = $props();
 
@@ -153,12 +154,6 @@
 	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
-	function toggleTrigger(trigger: Trigger) {
-		const scope = app.scope;
-		if (!scope) return;
-		const state = trigger.state === 'running' ? 'paused' : 'running';
-		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume), shows: { ids: [trigger.id], state } });
-	}
 
 	const targetBlocked = $derived(!!def?.targets && !def.targets.includes(app.target?.name ?? ''));
 	const runColumns = $derived<TableColumn[]>([
@@ -189,9 +184,10 @@
 
 {#if changes.choosing}
 	<!-- Loaded when a sensor asks, so the page doesn't carry the dialog's code. -->
-	{#await import('$lib/components/operate/resume-dialog.svelte') then { default: ResumeDialog }}
+	{#await import('@sqlstack/dagnet-ui/resume-dialog.svelte') then { default: ResumeDialog }}
 	<ResumeDialog
 		open
+		now={app.now}
 		sensors={changes.choosing.sensors}
 		canSkip={app.can('sensor.reset_cursor')}
 		action={changes.choosing.action}
@@ -216,7 +212,7 @@
 				<span class="chip" class:off={t.state === 'paused'}>
 					<a href={to(`/triggers/${t.id}`)} title={t.name}>{t.cadence}</a>
 					<span title={canToggle ? (t.state === 'running' ? 'Pause' : 'Turn on') : app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)")}>
-						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
+						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => toggleTrigger(changes, t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
 					</span>
 				</span>
 			{/each}
@@ -353,7 +349,7 @@
 								{#each Object.entries(found.item.args).filter(([k]) => k !== 'step') as [k, v] (k)}<div><dt class="mono">{k}</dt><dd class="mono">{v}</dd></div>{/each}
 							</dl>
 							<p class="label sub">Discovered set</p>
-							<DiscoveredFacts set={found.set} />
+							<DiscoveredFacts now={app.now} set={found.set} />
 						{/if}
 					{:else if pickedNodes.length > 1}
 						<h2>{pickedNodes.length} nodes selected</h2>
@@ -361,7 +357,7 @@
 							{#each pickedNodes as n (n.key)}<li><a href={to(`/catalog/${n.key}`)} class="mono">{n.key}</a></li>{/each}
 						</ul>
 					{:else}
-						{#each jobSets as set (set.name)}<InspectorSection title="Discovered set"><DiscoveredFacts {set} /></InspectorSection>{/each}
+						{#each jobSets as set (set.name)}<InspectorSection title="Discovered set"><DiscoveredFacts now={app.now} {set} /></InspectorSection>{/each}
 						{#if def.description}<InspectorSection title="Description"><p class="about-text">{def.description}</p></InspectorSection>{/if}
 						<InspectorSection title="Recent runs">
 							{#snippet meta()}{#if runs.length}<Button variant="link" size="inline" class="text-[12px]" onclick={() => (tab = 'runs')}>All runs →</Button>{/if}{/snippet}

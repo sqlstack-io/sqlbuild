@@ -10,17 +10,14 @@ from sqlbuild._native import (
     LoadPlanEntry,
     PlanOutput,
     PlanWarning,
+    SinkPlanEntry,
     SourceEntry,
     SourceLoadPlanEntry,
     WarningSeverity,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict
-from sqlbuild.executor.load_privileges.constants import (
-    LOAD_PRIVILEGE_REFUSED_CODE,
-    LOAD_PRIVILEGE_REFUSED_HELP,
-    WRITE_NEEDS,
-)
+from sqlbuild.executor.load_privileges.constants import LOAD_PRIVILEGE_REFUSED_CODE, WRITE_NEEDS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.load_privileges")
 
@@ -34,19 +31,23 @@ def planned_destinations(
     for loader in plan.source_load_entries:
         source: SourceEntry | None = plan.source_map.get(loader.name)
         if source is not None and source.write_strategy is not None:
-            destinations[loader.name] = _destinations(sources=(source,), database=None)
+            destinations[loader.name] = _destinations(
+                sources=(source,), database=None, reload=loader.is_reload
+            )
     for load in plan.load_entries:
         sources: tuple[SourceEntry, ...] = (
             tuple(source for source in plan.source_map.values() if source.load == load.name)
             if load.every_table
             else tuple(plan.source_map[name] for name in load.sources)
         )
-        destinations[load.name] = _destinations(sources=sources, database=database)
+        destinations[load.name] = _destinations(
+            sources=sources, database=database, reload=load.is_reload
+        )
     return destinations
 
 
 def _destinations(
-    *, sources: tuple[SourceEntry, ...], database: str | None
+    *, sources: tuple[SourceEntry, ...], database: str | None, reload: bool
 ) -> tuple[LoadDestination, ...]:
     return tuple(
         LoadDestination(
@@ -54,6 +55,7 @@ def _destinations(
             schema=source.schema,
             table=source.table or source.name,
             needs=WRITE_NEEDS[source.write_strategy],
+            reload=reload,
         )
         for source in sources
         if source.schema is not None
@@ -84,8 +86,11 @@ def node_refusals(
     destinations: dict[str, tuple[LoadDestination, ...]],
     verdicts: dict[LoadDestination, LoadPrivilegeVerdict],
     identity: str,
+    wording: tuple[str, str],
 ) -> dict[str, PlanWarning]:
-    """Each node's refusal when its identity lacks anything its destinations' verdicts name."""
+    """Each node's refusal, worded as `(action, help)`, when its identity lacks what's needed."""
+
+    action, help_text = wording
 
     refusals: dict[str, PlanWarning] = {}
     for name, group in destinations.items():
@@ -98,14 +103,14 @@ def node_refusals(
             refusals[name] = PlanWarning(
                 model_name=name,
                 severity=WarningSeverity.ERROR,
-                message=f"{identity} lacks {', '.join(lacks)} to load '{name}'",
+                message=f"{identity} lacks {', '.join(lacks)} to {action} '{name}'",
                 code=LOAD_PRIVILEGE_REFUSED_CODE,
-                help=LOAD_PRIVILEGE_REFUSED_HELP,
+                help=help_text,
             )
     return refusals
 
 
-def refused[EntryT: (LoadPlanEntry, SourceLoadPlanEntry)](
+def refused[EntryT: (LoadPlanEntry, SourceLoadPlanEntry, SinkPlanEntry)](
     *, entry: EntryT, refusals: dict[str, PlanWarning]
 ) -> EntryT:
     """`entry`, carrying its refusal when it has one."""

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_HIT, unzoom } from './hit-area';
+import { MIN_HIT, unzoom } from '@sqlstack/ui-kit/graph/hit-area';
 
 describe('graph hit areas', () => {
 	it('keep their on-screen size when zoomed out, and never shrink below it', () => {

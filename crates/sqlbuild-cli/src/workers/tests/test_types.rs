@@ -1,6 +1,6 @@
 //! Table rows for local worker supervision.
 
-use crate::workers::models::WorkerExit;
+use dagnet_cli::workers::models::WorkerExit;
 
 pub(super) struct SupervisorExitTestCase {
     pub(super) description: &'static str,

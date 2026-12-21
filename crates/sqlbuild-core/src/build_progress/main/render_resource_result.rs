@@ -68,7 +68,13 @@ pub fn render_resource_result(
         ResourceResult::Load(load) => {
             let detail: String = match load.rows_affected {
                 _ if load.status == SKIPPED => skip_detail(&load.skip),
-                Some(rows) => format!("  rows={}", format_thousands(i128::from(rows))),
+                Some(rows) => match &load.destination {
+                    Some(destination) => format!(
+                        "  rows={}  to {destination}",
+                        format_thousands(i128::from(rows))
+                    ),
+                    None => format!("  rows={}", format_thousands(i128::from(rows))),
+                },
                 None => String::new(),
             };
             let mut text: String = top_level_line(

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import { Table2, Eye, Layers, Database } from '@lucide/svelte';
 

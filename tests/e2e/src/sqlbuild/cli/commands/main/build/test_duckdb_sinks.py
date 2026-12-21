@@ -1,0 +1,160 @@
+"""E2E coverage for a DuckDB model's sink delivering into a DuckDB file through SQLLoad."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    DuckDbOwnFileSinkE2ETestCase,
+    DuckDbSinkE2ETestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    query_duckdb,
+    run_sqb,
+    sink_delivery_project,
+)
+
+_ORDERS: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders{entry})),\n);\n\n"
+    "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id\n"
+)
+_ARCHIVE: str = "archive.duckdb"
+_BUILD_FILE: str = "shop.duckdb"
+_DELIVERED: str = "orders.serving OK"
+_BUILD: tuple[str, ...] = ("build",)
+_FULL_REFRESH: tuple[str, ...] = ("build", "--full-refresh")
+_ONCE: tuple[tuple[object, ...], ...] = ((1,), (2,))
+_TWICE: tuple[tuple[object, ...], ...] = ((1,), (1,), (2,), (2,))
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbSinkE2ETestCase(
+            description="two builds append the model's rows to another DuckDB file twice",
+            destination=_ARCHIVE,
+            sink_entry=", write_strategy append",
+            builds=(_BUILD, _BUILD),
+            expected_exit_codes=(0, 0),
+            expected_fragment=_DELIVERED,
+            expected_rows=_TWICE,
+        ),
+        DuckDbSinkE2ETestCase(
+            description="two builds replacing the table leave the model's rows once",
+            destination=_ARCHIVE,
+            sink_entry=", write_strategy replace",
+            builds=(_BUILD, _BUILD),
+            expected_exit_codes=(0, 0),
+            expected_fragment=_DELIVERED,
+            expected_rows=_ONCE,
+        ),
+        DuckDbSinkE2ETestCase(
+            description="two builds merging on the key leave the model's rows once",
+            destination=_ARCHIVE,
+            sink_entry=", write_strategy merge, unique_key [order_id]",
+            builds=(_BUILD, _BUILD),
+            expected_exit_codes=(0, 0),
+            expected_fragment=_DELIVERED,
+            expected_rows=_ONCE,
+        ),
+        DuckDbSinkE2ETestCase(
+            description="two builds replacing each key's rows leave the model's rows once",
+            destination=_ARCHIVE,
+            sink_entry=", write_strategy delete_insert, replace_key [order_id]",
+            builds=(_BUILD, _BUILD),
+            expected_exit_codes=(0, 0),
+            expected_fragment=_DELIVERED,
+            expected_rows=_ONCE,
+        ),
+        DuckDbSinkE2ETestCase(
+            description="a full refresh reloads an appending DuckDB sink",
+            destination=_ARCHIVE,
+            sink_entry=", write_strategy append",
+            builds=(_BUILD, _FULL_REFRESH),
+            expected_exit_codes=(0, 0),
+            expected_fragment=_DELIVERED,
+            expected_rows=_ONCE,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_duckdb_sink_when_building_then_sqlload_delivers_into_the_file(
+    tmp_path: Path, test_case: DuckDbSinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": test_case.destination},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_ORDERS.format(entry=test_case.sink_entry),
+    )
+
+    runs: list[subprocess.CompletedProcess[str]] = [
+        run_sqb(command=("--no-color", *argv), project_dir=project_dir) for argv in test_case.builds
+    ]
+    output: str = " ".join((runs[-1].stdout + runs[-1].stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / test_case.destination,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert tuple(run.returncode for run in runs) == test_case.expected_exit_codes, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbOwnFileSinkE2ETestCase(
+            description="a sink into the build's own file is refused, and every model still builds",
+            write_strategy="replace",
+            expected_fragment=(
+                f"{_BUILD_FILE}, the DuckDB file the build writes, where a sink could replace the "
+                "build's own tables"
+            ),
+            expected_tables=(("prod", "customers"), ("prod", "orders")),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_sink_into_the_builds_own_file_when_building_then_it_is_refused_and_models_stay(
+    tmp_path: Path, test_case: DuckDbOwnFileSinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _BUILD_FILE},
+        sink_keys='loader_schema = "prod"\n',
+        model_sql=_ORDERS.format(entry=f", write_strategy {test_case.write_strategy}").replace(
+            "table orders", "table customers"
+        ),
+    )
+    (project_dir / "sql/models/customers.sql").write_text(
+        "MODEL (description 'One row per customer', materialized table);\n\n"
+        "SELECT 10 AS customer_id UNION ALL SELECT 20 AS customer_id\n",
+        encoding="utf-8",
+    )
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    tables: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _BUILD_FILE,
+        sql="SELECT table_schema, table_name FROM information_schema.tables "
+        "WHERE table_schema IN ('prod', 'serving') AND NOT starts_with(table_name, '_sqlbuild') "
+        "ORDER BY 1, 2",
+    )
+    customers: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _BUILD_FILE,
+        sql="SELECT customer_id FROM prod.customers ORDER BY customer_id",
+    )
+
+    assert run.returncode == 1, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(tables) == test_case.expected_tables, output
+    assert tuple(customers) == ((10,), (20,)), output

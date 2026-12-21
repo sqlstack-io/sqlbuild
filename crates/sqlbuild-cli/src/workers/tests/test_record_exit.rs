@@ -1,9 +1,9 @@
 //! A local worker's process group stays registered for a forced stop only until its exit is seen, so a group ID reused afterwards is never killed.
 
 use crate::dev_stop::main::stop_switch::stop_switch;
-use crate::workers::models::WorkerExit;
 use crate::workers::tests::helpers::worker_leading;
 use crate::workers::tests::test_types::RecordExitTestCase;
+use dagnet_cli::workers::models::WorkerExit;
 
 /// Far above the highest process ID any Unix hands out (Linux caps `pid_max` at 2^22, macOS and the BSDs at 99,999), so signalling these groups can never reach a real process.
 const IMPOSSIBLE_GROUP: u32 = 2_000_000_001;

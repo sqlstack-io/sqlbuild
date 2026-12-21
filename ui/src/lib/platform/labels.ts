@@ -1,6 +1,7 @@
 // Labels, tones and pure helpers shared by the Platform and Admin pages.
 
-import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+import { locationName } from '@sqlstack/dagnet-ui/access';
+import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 import type { SyncNowState } from './sync-now';
 import { groupedCount } from '$lib/format/plural';
 
@@ -104,10 +105,7 @@ export function shortImage(imageId: string | null): string {
 	return imageId.replace(/^sha256:/, '').slice(0, 7);
 }
 
-export function locationName(locations: readonly Location[] | undefined, locationId: string | null): string {
-	if (!locationId) return 'All locations';
-	return locations?.find((l) => l.id === locationId)?.name ?? locationId;
-}
+export { locationName } from '@sqlstack/dagnet-ui/access';
 
 /** e.g. `All locations` or `waffle-shop`. */
 export function formatAssignmentScope(scope: AssignmentScope, locations: readonly Location[] | undefined): string {
@@ -143,18 +141,6 @@ export function eventLinkLabel(link: PlatformEventLink, locations: readonly Loca
 export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
-
-/** How a discovered set's newest fetch went (`DiscoveredSetStatus`). */
-export const discoveredStatusLabel: Record<'ok' | 'failed' | 'never', string> = {
-	ok: 'Fetched',
-	failed: 'Fetch failed',
-	never: 'Never fetched'
-};
-export const discoveredStatusTone: Record<'ok' | 'failed' | 'never', string> = {
-	ok: 'var(--sb-success)',
-	failed: 'var(--sb-warning)',
-	never: 'var(--sb-text-faint)'
-};
 
 // ---- action status: one set of words for every status that changes on its own ----
 //

@@ -1,3 +1,4 @@
+import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { browser } from '$app/environment';
 import type { ApiClient, Scope } from '$lib/api';
 import { channelMatches, isRefusal } from '$lib/api';
@@ -20,12 +21,7 @@ function remember(key: string, value: unknown) {
 	if (remembered.size > REMEMBER_MAX) remembered.delete(remembered.keys().next().value!);
 }
 
-export type Resource<T> = {
-	readonly data: T | undefined;
-	readonly error: string | null;
-	readonly loading: boolean;
-	refresh(): void;
-};
+export type { Resource } from '@sqlstack/ui-kit/list/resource';
 
 /**
  * Loads data for the selected location and target, reloading when the scope

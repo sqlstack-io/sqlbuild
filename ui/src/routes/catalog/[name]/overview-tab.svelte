@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { plural } from '$lib/format/plural';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import { opensCheck, type CatalogNodeDetail } from '$lib/api';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { checkOutcomeLabel, checkOutcomeTone, nodeOutcomeTone, staleReasonDetail, staleReasonLabel } from '$lib/status';
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName } from '$lib/build-area/labels';
 	import { driftLabel, driftOf, type Tab } from './utils';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import PanelDivider from '$lib/components/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';

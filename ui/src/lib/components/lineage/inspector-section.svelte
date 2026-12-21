@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import type { Snippet } from 'svelte';
 
 	let {

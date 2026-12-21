@@ -28,7 +28,15 @@ pub(crate) const PARSER_ERROR_EXIT: i64 = 2;
 pub(crate) const REVIEW_PROG: &str = "sqb review";
 pub(crate) const JSON_OPTION: &str = "--json";
 /// Commands whose usage errors exit with their own status, where 2 means something else.
-pub(crate) const USAGE_ERROR_EXITS: [(&str, i64); 1] = [(REVIEW_PROG, 3)];
+pub(crate) const USAGE_ERROR_EXITS: [(&str, i64); 5] = [
+    (REVIEW_PROG, 3),
+    ("sqb metrics", METRICS_USAGE_EXIT),
+    ("sqb metrics schema", METRICS_USAGE_EXIT),
+    ("sqb metrics compile", METRICS_USAGE_EXIT),
+    ("sqb metrics query", METRICS_USAGE_EXIT),
+];
+/// `sqb metrics` exits as the standalone `sqlmetric` CLI does, where 2 means its semantics could not be read.
+pub(crate) const METRICS_USAGE_EXIT: i64 = 64;
 pub(crate) const HELP_EXIT: i64 = 0;
 pub(crate) const INDENT_INCREMENT: i64 = 2;
 pub(crate) const MAX_HELP_POSITION: i64 = 24;
@@ -77,7 +85,7 @@ pub(crate) const INT_CONVERTER: &str = "int";
 pub(crate) const PATH_CONVERTER: &str = "Path";
 
 /// Every `CliNamespace` attribute with a default, in declaration order.
-pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 191] = [
+pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 205] = [
     ("command", NamespaceDefault::None),
     ("project_dir", NamespaceDefault::None),
     ("dbt_project_dir", NamespaceDefault::None),
@@ -185,6 +193,20 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 191] = [
     ("query_no_limit", NamespaceDefault::Bool(false)),
     ("preview_model", NamespaceDefault::None),
     ("preview_limit", NamespaceDefault::Int(100)),
+    ("metrics_command", NamespaceDefault::None),
+    ("metrics_name", NamespaceDefault::None),
+    ("metrics_sql", NamespaceDefault::None),
+    ("metrics_view", NamespaceDefault::None),
+    ("metrics_list", NamespaceDefault::EmptyList),
+    ("metrics_group_by", NamespaceDefault::EmptyList),
+    ("metrics_where", NamespaceDefault::EmptyList),
+    ("metrics_start_time", NamespaceDefault::None),
+    ("metrics_end_time", NamespaceDefault::None),
+    ("metrics_context", NamespaceDefault::EmptyList),
+    ("metrics_dialect", NamespaceDefault::Text("duckdb")),
+    ("metrics_export", NamespaceDefault::Bool(false)),
+    ("metrics_format", NamespaceDefault::Text("table")),
+    ("metrics_output", NamespaceDefault::None),
     ("cost_selector", NamespaceDefault::Text("latest")),
     ("cost_limit", NamespaceDefault::None),
     ("cost_no_limit", NamespaceDefault::Bool(false)),

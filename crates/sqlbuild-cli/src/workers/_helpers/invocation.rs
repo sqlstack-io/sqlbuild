@@ -3,7 +3,7 @@
 use crate::native_commands::constants::{
     CONTROL_URL_FILE_SUFFIX, DEFAULT_CONTROL_DATABASE_VARIABLE,
 };
-use sqlbuild_core::command_output::constants::INVOCATION_CONTEXT_ENV;
+use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_orchestration::platform::constants::PLATFORM_WEBHOOK_VARIABLE;
 use sqlbuild_orchestration::runs::models::RunClaim;

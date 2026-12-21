@@ -18,7 +18,7 @@ from sqlbuild._native import (
 )
 from sqlbuild.executor.build._helpers.indexes import canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import skipped_build_load_result
-from sqlbuild.executor.build.constants import BUILD_SINK_MODEL_FAILED_CODE, SINK_NOT_DELIVERED
+from sqlbuild.executor.build.constants import BUILD_SINK_MODEL_FAILED_CODE
 from sqlbuild.executor.build.models import (
     BuildIndexes,
     FunctionExecutionResult,
@@ -104,7 +104,7 @@ def sink_result(
     held: tuple[str, bool] | None,
     models: Sequence[ModelExecutionResult] = (),
 ) -> LoadExecutionResult:
-    """`entry`'s result: its plan reason, or why `held` its model back, else not delivered yet."""
+    """`entry`'s skip: its plan reason, else why its model wasn't built, refused when selected."""
 
     fields: dict[str, Any] = {
         "source_name": entry.name,
@@ -116,10 +116,10 @@ def sink_result(
     model: ModelExecutionResult | None = next(
         (result for result in models if result.model_name == entry.model), None
     )
-    reason: str = entry.reason or SINK_NOT_DELIVERED
-    if entry.reason is None and held is not None:
-        reason = _unbuilt_reason(entry=entry, model=model, held=held[0])
-        if entry.explicit and held[1]:
+    reason: str | None = entry.reason
+    if reason is None:
+        reason = _unbuilt_reason(entry=entry, model=model, held=None if held is None else held[0])
+        if held is not None and entry.explicit and held[1]:
             return failed_result(
                 LoadExecutionResult,
                 reason=f"sink {entry.name} was selected, but {reason.removeprefix('skipped: ')}",
@@ -129,17 +129,19 @@ def sink_result(
     return LoadExecutionResult(status=ExecutionStatus.SKIPPED, skip_reason=reason, **fields)
 
 
-def _unbuilt_reason(*, entry: SinkPlanEntry, model: ModelExecutionResult | None, held: str) -> str:
+def _unbuilt_reason(
+    *, entry: SinkPlanEntry, model: ModelExecutionResult | None, held: str | None
+) -> str:
     """Why the sink has no fresh table: its model's failure or skip, else `held`."""
 
     if model is None or model.status == ExecutionStatus.SUCCESS:
-        return held
-    why: str = held
+        return held or f"skipped: {entry.model} wasn't built"
+    why: str | None = held
     if model.status == ExecutionStatus.FAILED:
         why = f"failed with {model.error_code}" if model.error_code else "failed"
     elif model.skip_reason:
         why = model.skip_reason
-    return f"skipped: {entry.model} wasn't built ({why})"
+    return f"skipped: {entry.model} wasn't built ({why or model.status.value})"
 
 
 def record_unrun(

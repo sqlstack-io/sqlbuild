@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { STATUS_ROOM } from './geometry';
+import { STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 import { fitStatus } from './status-line';
-import type { Measure } from '$lib/components/graph/compact-title';
+import type { Measure } from '@sqlstack/dagnet-ui/compact-title';
 
 // Every character 6 px wide at any size, so widths are easy to reason about.
 const measure: Measure = (text) => text.length * 6;

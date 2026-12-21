@@ -16,7 +16,7 @@ import { runFailures, summaryOf, withNameToggled, type RunFailure } from './util
 import { checkTally } from './utils/summary';
 import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
-import { formatStamp } from '$lib/format/time';
+import { formatStamp } from '@sqlstack/ui-kit/time';
 import type { BottomTab } from './types';
 import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, previousAttempt, progressOf, queuedJobs, runCostOf, spanVersions, baseVersion } from './utils';
 import type { RowState } from './utils/run-tree';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { to } from '$lib/paths';
 	import type { NodeBuild } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { shortRunId } from '$lib/build-area/labels';
 

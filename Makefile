@@ -147,6 +147,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cross_table_audit_gates.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_order_through_unselected.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dynamic_column_contract.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_duckdb_sinks.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_table_contract_types.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_source_column_drift.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dag_json_behavior.py \
@@ -307,6 +308,7 @@ E2E_DUCKDB_INSPECTION_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/clone \
 	tests/e2e/src/sqlbuild/cli/commands/main/diff \
 	tests/e2e/src/sqlbuild/cli/commands/main/janitor \
+	tests/e2e/src/sqlbuild/cli/commands/main/metrics \
 	tests/e2e/src/sqlbuild/cli/commands/main/plan \
 	tests/e2e/src/sqlbuild/cli/commands/main/preview \
 	tests/e2e/src/sqlbuild/cli/commands/main/review

@@ -889,4 +889,9 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         kind: HostKind::Function,
         edge: HostEdge::Executor,
     },
+    HostEntry {
+        name: "refuse_unwritable_sinks",
+        kind: HostKind::Function,
+        edge: HostEdge::Executor,
+    },
 ];

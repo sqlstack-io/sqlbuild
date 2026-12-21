@@ -1,5 +1,6 @@
 //! Installation launch configuration and the physical children retained until reaping.
 
+use dagnet_cli::workers::models::WorkerExit;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::PathBuf;
@@ -23,12 +24,6 @@ pub(super) enum WorkerChild {
 pub(super) struct LocalSpawn {
     pub(super) command: tokio::process::Command,
     pub(super) ownership: dagnet_process::ownership::models::PendingOwnership,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(super) enum WorkerExit {
-    Code(i64),
-    Absent,
 }
 
 /// The `[launchers]` section of `server.toml`.

@@ -1,0 +1,43 @@
+{
+	"name": "@sqlstack/dagnet-ui",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./changes": "./src/changes.ts",
+		"./checks": "./src/checks.ts",
+		"./compact-title": "./src/compact-title.ts",
+		"./compact-tails": "./src/compact-tails.ts",
+		"./discovered-labels": "./src/discovered-labels.ts",
+		"./fonts.svelte": "./src/fonts.svelte.ts",
+		"./plan-timings": "./src/plan-timings.ts",
+		"./access": "./src/access.ts",
+		"./people": "./src/people.ts",
+		"./audit": "./src/audit.ts",
+		"./health": "./src/health.ts",
+		"./health.svelte": "./src/health.svelte.ts",
+		"./scheduler": "./src/scheduler.ts",
+		"./settings": "./src/settings.ts",
+		"./ticks": "./src/ticks.ts",
+		"./triggers": "./src/triggers.ts",
+		"./trigger-changes.svelte": "./src/trigger-changes.svelte.ts",
+		"./api-errors": "./src/api-errors.ts",
+		"./principal": "./src/principal.ts",
+		"./sensors": "./src/sensors.ts",
+		"./run-id": "./src/run-id.ts",
+		"./run-status": "./src/run-status.ts",
+		"./node-status": "./src/node-status.ts",
+		"./jobs": "./src/jobs.ts",
+		"./providers": "./src/providers.ts",
+		"./queue": "./src/queue.ts",
+		"./discovered": "./src/discovered.ts",
+		"./*.svelte": "./src/*.svelte"
+	},
+	"dependencies": {
+		"@lucide/svelte": "^1.17.0",
+		"@sqlstack/ui-kit": "0.0.1"
+	},
+	"peerDependencies": {
+		"svelte": "^5.55.2"
+	}
+}

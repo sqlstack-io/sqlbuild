@@ -1,5 +1,8 @@
 //! The variables that tell child processes which env file their parent loaded, or why it could not.
 
+/// Optional command-output context supplied by the calling integration.
+pub const INVOCATION_CONTEXT_ENV: &str = "SQLBUILD_INVOCATION_CONTEXT_JSON";
+
 /// Set on every child: the project env file this process tree loaded and the names it took from it.
 pub const ENV_FILE_MARKER_VARIABLE: &str = "SQLBUILD_ENV_FILE_LOADED";
 

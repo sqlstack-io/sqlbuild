@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_source_loader_strategies,
     prepare_waffle_shop,
     run_sqb,
+    sink_delivery_project,
     stringify_warehouse_rows,
 )
 
@@ -1333,3 +1334,41 @@ def cancel_role_run(
         adapter.close(connection)
     sleeper.join(timeout=30)
     return result.confirmed, result.cancelled, tuple(outcome)
+
+
+def sink_role_project(
+    *,
+    tmp_path: Path,
+    config: dict[str, object],
+    place: tuple[str, str],
+    grants: str,
+    models: tuple[str, str, Mapping[str, str]],
+) -> Path:
+    """A sink built once as the admin from the first SQL, then run as `role` with `grants`."""
+
+    schema, role = place
+    first, second, others = models
+    keys: str = f'loader_schema = "{schema}"\n'
+    destination: dict[str, object] = {"kind": "postgres", **config}
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path, destination=destination, sink_keys=keys, model_sql=first
+    )
+    for name, sql in others.items():
+        (project_dir / "sql" / "models" / name).write_text(sql, encoding="utf-8")
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    execute_postgres_sql(
+        sql=(
+            f"CREATE ROLE {role} LOGIN PASSWORD '{role}'; "
+            f"GRANT USAGE ON SCHEMA {schema} TO {role}; {grants}"
+        ),
+        config=config,
+    )
+    return sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={**destination, "user": role, "password": role},
+        sink_keys=keys,
+        model_sql=second,
+    )

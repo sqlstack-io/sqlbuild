@@ -4304,8 +4304,7 @@ OPERATION_TARGET_KINDS: frozenset[str]
 RESOURCE_SKIP_CODES: frozenset[str]
 RESOURCE_SKIP_MODES: frozenset[str]
 
-def lifecycle_event_catalogued(*, schema_version: object, event_type: object) -> bool: ...
-def lifecycle_event_terminal(*, schema_version: int, event_type: str) -> bool: ...
+def lifecycle_event_terminal(*, schema_version: object, event_type: object) -> bool: ...
 def validate_lifecycle_schema_version(*, value: object) -> None: ...
 def freeze_lifecycle_json(*, value: object, path: str) -> JSONValue: ...
 def validate_execution_identity(*, identity: object) -> None: ...
@@ -7651,6 +7650,7 @@ class CliEntrypointHandlers(NativeRecord):
     run_rules: Callable[..., int]
     run_scope: ScopeCommandHandler
     run_preview: Callable[..., int] | None
+    run_metrics: Callable[..., int] | None
     run_contract: Callable[..., int] | None
     run_refactor: Callable[..., int] | None
     run_recall: Callable[..., int] | None
@@ -7688,6 +7688,7 @@ class CliEntrypointHandlers(NativeRecord):
         run_rules: Callable[..., int],
         run_scope: ScopeCommandHandler,
         run_preview: Callable[..., int] | None = None,
+        run_metrics: Callable[..., int] | None = None,
         run_contract: Callable[..., int] | None = None,
         run_refactor: Callable[..., int] | None = None,
         run_recall: Callable[..., int] | None = None,
@@ -8416,6 +8417,7 @@ class CliCommand(StrEnum):
     LINEAGE = "lineage"
     QUERY = "query"
     PREVIEW = "preview"
+    METRICS = "metrics"
     COST = "cost"
     CLEAN = "clean"
     JANITOR = "janitor"
@@ -14566,6 +14568,7 @@ class SinkPlanEntry(NativeRecord):
     full_refresh: bool
     reload: bool
     explicit: bool
+    privilege_refusal: PlanWarning | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14577,6 +14580,7 @@ class SinkPlanEntry(NativeRecord):
         full_refresh: bool = ...,
         reload: bool = ...,
         explicit: bool = ...,
+        privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):

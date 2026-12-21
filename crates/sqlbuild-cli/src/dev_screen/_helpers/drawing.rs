@@ -11,13 +11,13 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
 use crate::dev_screen::_helpers::apply_screen_message::apply_screen_message;
-use crate::dev_screen::_helpers::capture::release_stderr;
 use crate::dev_screen::_helpers::keys::KeyReader;
 use crate::dev_screen::_helpers::lines::{compose, physical_rows};
 use crate::dev_screen::constants::{FAILURE_LOG_LINES, TICK};
-use crate::dev_screen::main::terminal_size::terminal_size;
 use crate::dev_screen::models::{DevScreen, ScreenAction, ScreenEnd, ScreenMessage};
 use crate::dev_stop::main::stop_switch::stop_switch;
+use dagnet_cli::dev_screen::main::release_stderr::release_stderr;
+use dagnet_cli::dev_screen::main::terminal_size::terminal_size;
 
 /// Apply each message and write what it draws until the session finishes; then leave its result.
 pub(crate) async fn draw_screen(

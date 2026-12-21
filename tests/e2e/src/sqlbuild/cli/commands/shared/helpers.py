@@ -1039,3 +1039,27 @@ def run_declared_nullability_builds(
     for build in earlier:
         assert build.returncode == 0, build.stdout + build.stderr
     return last
+
+
+def sink_delivery_project(
+    *, tmp_path: Path, destination: Mapping[str, object], sink_keys: str, model_sql: str
+) -> Path:
+    """A DuckDB project whose `orders` model's `serving` sink delivers through `destination`."""
+
+    connection: str = "".join(
+        f"{key} = {json.dumps(value)}\n" for key, value in destination.items()
+    )
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="model_sinks",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "model_sinks"\nadapter = "duckdb"\ndefault_target = "prod"\n\n'
+                f"[connections.serving]\n{connection}\n"
+                '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
+                '[targets.prod]\nconnection = "local"\nschema = "prod"\n\n'
+                f'[targets.prod.sinks.serving]\nconnection = "serving"\n{sink_keys}'
+            ),
+            "sql/models/orders.sql": model_sql,
+        },
+    )

@@ -659,12 +659,11 @@ SINK_GROUP_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n'
         '[connections.local]\ndatabase = "warehouse.duckdb"\n'
-        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
-        'user = "loader"\n[targets.development]\nschema = "main"\n'
-        '[targets.development.sinks.serving]\nconnection = "clickhouse_prod"\n'
-        'loader_schema = "default"\n'
-        '[targets.development.sinks.archive]\nconnection = "clickhouse_prod"\n'
-        'loader_schema = "default"\n'
+        '[connections.delivered]\nkind = "filesystem"\nroot = "${ENV:SQB_TEST_SINK_ROOT}"\n'
+        '[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "delivered"\n'
+        '[targets.development.sinks.archive]\nconnection = "delivered"\n'
+        'path = "archive"\n'
     ),
     "sql/models/orders.sql": (
         "MODEL (description 'Orders.', materialized table,\n"
@@ -699,6 +698,7 @@ SINK_GROUP_FILES: dict[str, str] = {
 def test_given_a_group_member_leaving_out_one_of_its_models_sinks_when_previewed_then_it_plans_only_the_other(
     test_case: SinkGroupPreviewTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("SQB_TEST_SINK_ROOT", str(tmp_path / "delivered"))
     location: JobSettingsLocation
     with job_settings_location(tmp_path, monkeypatch, SINK_GROUP_FILES, unbuilt={}) as location:
         group: dict[str, Any] = preview(location, list(test_case.command))

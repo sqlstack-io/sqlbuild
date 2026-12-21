@@ -4,7 +4,7 @@
 	import { tick, untrack } from 'svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
 	import StubNode from '$lib/components/lineage/stub-node.svelte';
@@ -13,7 +13,7 @@
 	import type { MemberInfo, MemberSelection } from '$lib/lineage/member-graph';
 	import { folderTree, settleOpens, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { lineageGraph } from '$lib/lineage/folder-selection';
-	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '$lib/lineage/fit';
+	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '@sqlstack/ui-kit/graph/fit';
 	import type { CatalogNode, CheckCounts, RunNode } from '$lib/api';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { createResource } from '$lib/state/resource.svelte';

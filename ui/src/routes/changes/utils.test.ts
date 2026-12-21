@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NodeChange } from '$lib/api';
-import { nodeHref, shortRevision } from './utils';
+import { nodeHref } from './utils';
+import { shortRevision } from '@sqlstack/dagnet-ui/changes';
 
 describe('shortRevision', () => {
 	it('shortens a full commit hash to 7 characters', () => {

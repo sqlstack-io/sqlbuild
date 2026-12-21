@@ -145,8 +145,8 @@ fn preview<'py>(
     let result: Bound<'py, PyAny> = run_sql(
         project,
         Some(selected.clone()),
-        PyString::new(selected.py(), &sql).into_any(),
-        None,
+        (PyString::new(selected.py(), &sql).into_any(), None),
+        (None, false),
     )?;
     Ok(Preview::Rows {
         result,

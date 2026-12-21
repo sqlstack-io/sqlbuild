@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
 	import UnfoldVerticalIcon from '@lucide/svelte/icons/unfold-vertical';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -11,7 +11,7 @@
 	import { compileRefs, highlightLines, outlineSql } from '$lib/sql/outline';
 	import { diffLines, diffStats, foldDiff, type DiffLine, type DiffRow } from '$lib/sql/diff';
 	import type { SqlVersion } from '$lib/sql/versions';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PanelDivider from '$lib/components/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 

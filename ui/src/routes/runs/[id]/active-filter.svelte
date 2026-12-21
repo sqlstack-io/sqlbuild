@@ -1,6 +1,6 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { groupedCount, plural } from '$lib/format/plural';
 
 	// The line a filter shows while it is on: what it shows, how many of how many, and ✕ to clear it.

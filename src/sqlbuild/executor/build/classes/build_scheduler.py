@@ -68,8 +68,10 @@ from sqlbuild.executor.build._helpers.end_audits import run_end_audits
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes, canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
+    execute_build_sink_node,
     own_failure_or_recorded,
     record_build_load_result,
+    sink_delivers,
     table_reporter,
     verdict_load_skip,
 )
@@ -89,6 +91,7 @@ from sqlbuild.executor.build._helpers.retention import (
 from sqlbuild.executor.build._helpers.scheduler import (
     _dispatch_model,
     _model_execution_resource_kind,
+    canonical_resource_kind,
     completion_wait_seconds,
     execute_build_function_node,
     execute_build_test_node,
@@ -136,7 +139,6 @@ from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.main._register_python_function import register_python_function
 from sqlbuild.executor.functions.main._unbuilt_functions import unbuilt_functions_reason
 from sqlbuild.executor.load.main._build_execution_indexes import build_load_execution_indexes
-from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.migrations.main._bound_old_name_view_guard import (
     bound_old_name_view_guard,
@@ -651,6 +653,8 @@ class BuildScheduler:
             return key in self._indexes.load_entries_by_key
 
         if key.resource_type == CompiledResourceType.SINK:
+            if sink_delivers(key=key, indexes=self._indexes, models=self._model_results):
+                return True
             self.record_skipped(key)
             return False
 
@@ -681,6 +685,11 @@ class BuildScheduler:
         """Whether an earlier outcome holds `key` back, so it is skipped without running."""
 
         return self._verdicts.holds(key)
+
+    def termination_requested(self) -> bool:
+        """Whether the CLI received a termination signal."""
+
+        return termination_requested()
 
     def settle_after_cancel(
         self,
@@ -870,11 +879,10 @@ class BuildScheduler:
     ) -> ScheduledResult:
         """Run warehouse node `key` as attempt `attempt`, with its scopes and node boundary."""
 
-        resource_kind: str = self._canonical_resource_kind(key=key)
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         with ResourceAttemptLifecycle(
             resource_id=canonical_resource_id(indexes=self._indexes, key=key),
-            resource_kind=resource_kind,
+            resource_kind=canonical_resource_kind(indexes=self._indexes, plan=self._plan, key=key),
             resource_name=key.name,
             attempt_number=attempt,
             run_id=self._run_id,
@@ -901,7 +909,7 @@ class BuildScheduler:
                         key=key, connection=connection
                     ),
                 )
-                if key.resource_type == CompiledResourceType.LOAD:
+                if key.resource_type in {CompiledResourceType.LOAD, CompiledResourceType.SINK}:
                     load_result: LoadExecutionResult = cast(LoadExecutionResult, result)
                     result = own_failure_or_recorded(
                         result=load_result,
@@ -927,19 +935,6 @@ class BuildScheduler:
                     cause=self._skip_cause(key),
                 )
             return result
-
-    def _canonical_resource_kind(self, *, key: CompiledObjectKey) -> str:
-        if key.resource_type == CompiledResourceType.MODEL:
-            entry: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
-            if entry is not None:
-                return _model_execution_resource_kind(entry.materialization_type).value
-        if key.resource_type == CompiledResourceType.SQL_TEST:
-            return "test"
-        if key.resource_type == CompiledResourceType.SOURCE:
-            source: SourceEntry | None = self._plan.source_map.get(key.name)
-            if source is not None:
-                return load_resource_kind(source).value
-        return str(key.resource_type)
 
     def _execute_node_with_cost_context(
         self, *, key: CompiledObjectKey, connection: Any
@@ -967,6 +962,12 @@ class BuildScheduler:
                     source_map=self._plan.source_map,
                     report=self._engine.report_partial,
                 ),
+            )
+        if key.resource_type == CompiledResourceType.SINK:
+            return execute_build_sink_node(
+                entry=self._indexes.sink_entries_by_key[key],
+                warehouse=(self._adapter, self._connection_config, connection),
+                build=(self._runtime, self._callbacks),
             )
         if key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
             return self._execute_function_node(key=key, connection=connection)
@@ -1598,7 +1599,7 @@ class BuildScheduler:
     ) -> None:
         with ResourceAttemptLifecycle(
             resource_id=canonical_resource_id(indexes=self._indexes, key=key),
-            resource_kind=self._canonical_resource_kind(key=key),
+            resource_kind=canonical_resource_kind(indexes=self._indexes, plan=self._plan, key=key),
             resource_name=key.name,
             run_id=self._run_id,
         ) as lifecycle:

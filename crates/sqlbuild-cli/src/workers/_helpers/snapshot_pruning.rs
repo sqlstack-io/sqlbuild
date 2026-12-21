@@ -11,9 +11,9 @@ use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
 use uuid::Uuid;
 
-use crate::snapshot_files::constants::PRUNE_INTERVAL_SECONDS;
-use crate::snapshot_files::main::prune_snapshot_files::prune_snapshot_files;
+use crate::snapshot_files::constants::{PRUNE_INTERVAL_SECONDS, SNAPSHOT_FILES_DIRECTORY};
 use crate::workers::models::Workers;
+use dagnet_cli::snapshot_files::main::prune_snapshot_files::prune_snapshot_files;
 
 impl Workers {
     /// A copy that cannot be removed is reported and tried again at the next prune.
@@ -40,7 +40,11 @@ impl Workers {
             );
             let kept: BTreeSet<Uuid> = snapshot_files_kept(store, location_id, days).await?;
             let pruned = tokio::task::spawn_blocking(move || {
-                prune_snapshot_files(&project_dir, location_id, &kept)
+                prune_snapshot_files(
+                    &project_dir.join(SNAPSHOT_FILES_DIRECTORY),
+                    location_id,
+                    &kept,
+                )
             })
             .await
             .map_err(std::io::Error::other)

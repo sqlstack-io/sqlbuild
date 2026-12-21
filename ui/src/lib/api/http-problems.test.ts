@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toPlatformEventRecords, toPlatformEvents, toPlatformHealth } from './http-problems';
 import { stopsRuns } from '$lib/platform/labels';
-import { formatClock } from '$lib/format/time';
+import { formatClock } from '@sqlstack/ui-kit/time';
 
 const NOW = Date.parse('2026-11-08T12:00:00Z');
 const tick = (name: string, location: string, scheduledFor: string) => ({

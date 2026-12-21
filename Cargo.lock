@@ -1474,12 +1474,19 @@ dependencies = [
 name = "dagnet-cli"
 version = "0.0.0"
 dependencies = [
+ "blake3",
+ "chrono",
+ "ctrlc",
  "dagnet-core",
  "getrandom 0.4.3",
+ "keyring",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "toml",
+ "uuid",
 ]
 
 [[package]]
@@ -1563,8 +1570,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-python"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "pyo3",
+]
+
+[[package]]
 name = "dagnet-selector-syntax"
 version = "0.0.0"
+
+[[package]]
+name = "dagnet-smoke"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "dagnet-api",
+ "dagnet-control",
+ "dagnet-discovery",
+ "dagnet-planner",
+ "dagnet-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
 
 [[package]]
 name = "dagnet-store"
@@ -6503,6 +6536,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
+name = "sqlbabel-blocks"
+version = "0.121.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=be8dcee21cc793a048bc9168dbaeacf242c49f67#be8dcee21cc793a048bc9168dbaeacf242c49f67"
+dependencies = [
+ "serde_json",
+ "sqlbabel-diagnostics",
+ "sqlbabel-format",
+ "sqlbabel-semantics",
+]
+
+[[package]]
+name = "sqlbabel-convert"
+version = "0.121.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=be8dcee21cc793a048bc9168dbaeacf242c49f67#be8dcee21cc793a048bc9168dbaeacf242c49f67"
+dependencies = [
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sqlbabel-blocks",
+ "sqlbabel-diagnostics",
+ "sqlbabel-parse",
+ "sqlbabel-policy",
+ "sqlbabel-semantics",
+ "sqlbabel-syntax",
+ "sqlbabel-tokenize",
+ "strsim",
+ "unicode-case-mapping",
+ "unicode-normalization",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "sqlbabel-derive"
 version = "0.121.0"
 source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=be8dcee21cc793a048bc9168dbaeacf242c49f67#be8dcee21cc793a048bc9168dbaeacf242c49f67"
@@ -6552,10 +6617,20 @@ dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-syntax-bigquery",
  "sqlbabel-syntax-databricks",
+ "sqlbabel-syntax-duckdb",
  "sqlbabel-syntax-postgres",
  "sqlbabel-syntax-snowflake",
  "sqlbabel-syntax-sqlite",
  "sqlbabel-syntax-sqlserver",
+]
+
+[[package]]
+name = "sqlbabel-policy"
+version = "0.121.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=be8dcee21cc793a048bc9168dbaeacf242c49f67#be8dcee21cc793a048bc9168dbaeacf242c49f67"
+dependencies = [
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -6778,6 +6853,8 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.11.1",
  "simd-adler32",
+ "sqlbabel-diagnostics",
+ "sqlbabel-parse",
  "syn 2.0.119",
  "syn 3.0.3",
  "thiserror 2.0.21",
@@ -6824,12 +6901,10 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.395.0"
+version = "0.397.0"
 dependencies = [
  "axum",
- "blake3",
  "chrono",
- "ctrlc",
  "dagnet-api",
  "dagnet-auth",
  "dagnet-cli",
@@ -6842,7 +6917,6 @@ dependencies = [
  "dagnet-store",
  "futures-util",
  "getrandom 0.4.3",
- "keyring",
  "reqwest 0.13.5",
  "rpassword",
  "rusqlite",
@@ -6862,7 +6936,6 @@ dependencies = [
  "sqlbuild-rules",
  "tempfile",
  "tokio",
- "toml",
  "uuid",
 ]
 
@@ -7013,7 +7086,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.395.0"
+version = "0.397.0"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -7023,6 +7096,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-python",
  "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
@@ -7054,6 +7128,7 @@ dependencies = [
  "sqlbuild-scopes",
  "sqlbuild-sqltext",
  "sqlbuild-state",
+ "sqlmetric",
 ]
 
 [[package]]
@@ -7092,6 +7167,7 @@ dependencies = [
 name = "sqlbuild-python-compile"
 version = "0.0.0"
 dependencies = [
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-selector-syntax",
@@ -7103,7 +7179,6 @@ dependencies = [
  "sqlbuild-analysis",
  "sqlbuild-attachments",
  "sqlbuild-cache",
- "sqlbuild-cli",
  "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-discovery",
@@ -7144,6 +7219,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-history",
+ "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-store",
  "once_cell",
@@ -7197,6 +7273,7 @@ dependencies = [
  "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-python",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -7567,6 +7644,21 @@ dependencies = [
  "serde_json",
  "sqlload",
  "tracing",
+]
+
+[[package]]
+name = "sqlmetric"
+version = "0.2.0"
+source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=877e8725efa1454d8d8b5d786f4b23b7c2a39561#877e8725efa1454d8d8b5d786f4b23b7c2a39561"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlbabel-convert",
+ "sqlbabel-parse",
+ "sqlbabel-syntax",
+ "sqlbabel-tokenize",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
@@ -8324,6 +8416,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
 
 [[package]]
+name = "unicode-case-mapping"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b92e07ac57786e12073609c8a91417884306b753d974108ca48c8434ed9b99cb"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8331,9 +8429,9 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
 name = "unicode-normalization"
-version = "0.1.25"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5fd4f6878c9cb28d874b009da9e8d183b5abc80117c40bbd187a1fde336be6e8"
+checksum = "a56d1686db2308d901306f92a263857ef59ea39678a5458e7cb17f01415101f5"
 dependencies = [
  "tinyvec",
 ]

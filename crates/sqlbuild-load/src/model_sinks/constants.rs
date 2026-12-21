@@ -21,4 +21,20 @@ pub(crate) const SESSION_KIND: &str = "session";
 /// A source's connection.
 pub(crate) const CONNECTION: &str = "connection";
 /// The name the model's warehouse session is attached by, which the model's source reads through.
-pub(crate) const MODEL_SESSION: &str = "sqlbuild_model_warehouse";
+pub const MODEL_SESSION: &str = "sqlbuild_model_warehouse";
+/// The connection kind of a DuckDB file, which SQLBuild's own DuckDB opens for a sink that writes into it.
+pub(crate) const DUCKDB_KIND: &str = "duckdb";
+/// The connection kind of a MotherDuck database, which SQLBuild's own DuckDB opens for a sink that writes into it.
+pub(crate) const MOTHERDUCK_KIND: &str = "motherduck";
+/// A connection's and a target's database.
+pub(crate) const DATABASE: &str = "database";
+/// What a DuckDB database setting starts with when the database lives only in memory.
+pub(crate) const DUCKDB_MEMORY_DATABASE: &str = ":memory:";
+/// How rows get into MotherDuck, and the `type` of the route a caller's session can't take.
+pub(crate) const LOAD_METHOD: &str = "load_method";
+pub(crate) const LOAD_METHOD_TYPE: &str = "type";
+pub(crate) const EXTERNAL_STAGE: &str = "external_stage";
+/// The one MotherDuck database prefix SQLBuild's MotherDuck adapter opens.
+pub(crate) const MOTHERDUCK_PREFIX: &str = "md:";
+/// The keys of a sink's DuckDB or MotherDuck connection that SQLBuild's adapter opens it with; SQLLoad's others it reads itself.
+pub const DESTINATION_KEYS: &[&str] = &["database", "token"];

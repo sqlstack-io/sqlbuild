@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Capability } from '$lib/api';
-	import Button, { type ButtonSize, type ButtonVariant } from '$lib/components/ui/button/button.svelte';
+	import Button, { type ButtonSize, type ButtonVariant } from '@sqlstack/ui-kit/button/button.svelte';
 	import { app } from '$lib/state/app.svelte';
 
 	// An action button that is disabled, with a "Requires …" hint, unless the

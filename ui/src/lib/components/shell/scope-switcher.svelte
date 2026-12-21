@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import { targetWords } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';

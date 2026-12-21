@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import { shortRunId } from '$lib/build-area/labels';
-import { cellText } from '../../routes/checks/utils';
+import { cellText } from '@sqlstack/dagnet-ui/checks';
 import { checkDetailOf, thresholdsOf, toCheck, toCheckEvidence } from './http-checks';
 
 type W = components['schemas'];

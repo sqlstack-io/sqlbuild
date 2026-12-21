@@ -419,6 +419,9 @@ from sqlbuild.executor.load.models import LoadExecutionResult as LoadExecutionRe
 from sqlbuild.executor.load_privileges.main.refuse_unwritable_loads import (
     refuse_unwritable_loads as refuse_unwritable_loads,
 )
+from sqlbuild.executor.load_privileges.main.refuse_unwritable_sinks import (
+    refuse_unwritable_sinks as refuse_unwritable_sinks,
+)
 from sqlbuild.executor.loads.main.plan_loads import plan_loads as plan_loads
 from sqlbuild.executor.old_name_views._helpers.janitor import (
     is_compatibility_view as is_compatibility_view,

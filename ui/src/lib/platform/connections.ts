@@ -1,7 +1,7 @@
 // The Connections page: connection details, the last check, and the state history sync summary. Pure.
 
 import type { ConnectionDetails, ConnectionTest, WarehouseConnection } from '$lib/api';
-import { formatAgo, formatIn } from '$lib/format/time';
+import { formatAgo, formatIn } from '@sqlstack/ui-kit/time';
 import { groupedCount, plural } from '$lib/format/plural';
 
 const AUTH_LABEL: Record<string, string> = {

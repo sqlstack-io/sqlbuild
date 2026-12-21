@@ -8,8 +8,8 @@ use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
 
 use crate::person_login::constants::{KEYS_ONLY_MODE, LOGIN_SECONDS, POLL_SECONDS, SECRET_BYTES};
-use crate::person_login::main::open_browser::open_browser;
 use crate::person_login::models::{LoginFlow, PersonClient, PersonCredential};
+use dagnet_cli::person_login::main::open_browser::open_browser;
 
 pub(crate) async fn login(
     client: &PersonClient,

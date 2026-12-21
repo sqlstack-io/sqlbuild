@@ -2,7 +2,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Account } from '$lib/api';
 	import MenuSelect from '$lib/components/platform/menu-select.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { errorMessage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import type { BuiltinRole } from './types';

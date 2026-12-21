@@ -18,9 +18,9 @@ use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{
     GenerationLookups, LocationWatch, ProjectLocation, WorkRefusals,
 };
-use crate::replay::main::output_file_identities::output_file_identities;
 use crate::snapshot_files::main::location_database_files::location_database_files;
 use crate::snapshot_files::main::without_location_databases::without_location_databases;
+use dagnet_cli::replay::main::output_file_identities::output_file_identities;
 
 /// Observe the same project inputs as compiler reuse, excluding redirected command output.
 pub(crate) fn location_watch(root: &Path) -> LocationWatch {

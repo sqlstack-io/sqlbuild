@@ -11,7 +11,7 @@ use crate::native_commands::_helpers::command::decision::{
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::open_migrated_store;
 use crate::native_commands::constants::{ADMIN_OPEN_NOTICE, OPENING_STORE, STORE_READY};
-use crate::server_config::models::ServerSection;
+use dagnet_cli::server_config::models::ServerSection;
 
 /// Open and migrate the store, announcing it with `--verbose` or once it takes noticeably long.
 pub(crate) async fn open_admin_store(namespace: &Namespace) -> Result<ControlStore, ControlError> {

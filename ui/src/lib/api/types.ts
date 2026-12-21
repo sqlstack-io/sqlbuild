@@ -4,11 +4,15 @@
 // OpenAPI schema can replace them later. Timestamps are ISO-8601 strings and IDs
 // are opaque strings.
 
+import type { Principal } from '@sqlstack/dagnet-ui/principal';
+import type { AuthMode } from '@sqlstack/dagnet-ui/settings';
+
 export type Iso = string;
 
 // ---- identity, roles and capabilities ----
 
-export type BuiltInRole = 'viewer' | 'operator' | 'developer' | 'admin';
+import type { BuiltInRole } from '@sqlstack/dagnet-ui/access';
+export type { BuiltInRole } from '@sqlstack/dagnet-ui/access';
 
 export const CAPABILITIES = [
 	'view',
@@ -41,13 +45,7 @@ export type Capability = (typeof CAPABILITIES)[number];
 /** Where a republish got to: the new version once published, or why nothing was. */
 export type RepublishResult = { state: 'pending' | 'published' | 'failed' | 'expired'; generation: number | null; error: string | null };
 
-export type PrincipalKind = 'user' | 'service' | 'scheduler' | 'sensor' | 'system';
-export type Principal = {
-	kind: PrincipalKind;
-	/** Stable handle, e.g. a user name or `scheduler`. */
-	name: string;
-	displayName: string;
-};
+export type { Principal, PrincipalKind } from '@sqlstack/dagnet-ui/principal';
 
 export type CurrentUser = Principal & {
 	kind: 'user';
@@ -55,7 +53,7 @@ export type CurrentUser = Principal & {
 	role?: BuiltInRole;
 };
 
-export type AuthMode = 'oidc' | 'trusted_proxy' | 'password' | 'disabled' | 'keys';
+export type { AuthMode } from '@sqlstack/dagnet-ui/settings';
 
 // ---- locations, targets and snapshots ----
 

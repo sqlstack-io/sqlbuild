@@ -13,7 +13,8 @@ import { findNode, nodeDetailOf, toCatalogNodes, nodeJobsOf, toMicrobatchCoverag
 import { auditMatches, toAuditEntry } from './http-audit';
 import { toSnapshotChanges } from './http-changes';
 import { manualConnectionTest, missingSecretsEventOf, snapshotOf, toEffectiveWarehouse, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
-import { toAccount, toRoleAssignments, toServerSettings } from './http-people';
+import { toAccount, toRoleAssignments } from '@sqlstack/dagnet-ui/people';
+import { toServerSettings } from './http-people';
 import { toIssuedKey, toServiceAccount } from './http-service-accounts';
 import { toMaintenanceHistory } from './http-maintenance';
 import { toProviders } from './http-providers';
