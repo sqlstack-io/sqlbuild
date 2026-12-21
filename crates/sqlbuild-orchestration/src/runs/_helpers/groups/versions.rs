@@ -26,7 +26,7 @@ use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_fi
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store_recall::main::append_control_event::append_control_event;
-use crate::store_recall::models::ControlEvent;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

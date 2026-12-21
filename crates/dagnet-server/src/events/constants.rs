@@ -2,3 +2,6 @@
 pub(crate) const SERVER_LISTED_SECONDS: i64 = 300;
 
 pub(crate) const PLATFORM_EVENT_PAGE_SIZE: i64 = 100;
+
+/// A platform observation's time is rounded down to this window; a heartbeat is one fact per window.
+pub const OBSERVATION_WINDOW_SECONDS: i64 = 30;

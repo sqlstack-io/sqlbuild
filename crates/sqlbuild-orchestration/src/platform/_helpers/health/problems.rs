@@ -13,7 +13,7 @@ use dagnet_server::events::main::recent_servers::recent_servers;
 use dagnet_server::health::main::{calendar_low::calendar_low, overdue_before::overdue_before};
 use std::collections::BTreeSet;
 
-use crate::platform::constants::{OBSERVATION_WINDOW_SECONDS, SKIPPED_TRIGGER_EVENTS};
+use crate::platform::constants::SKIPPED_TRIGGER_EVENTS;
 use crate::platform::models::{
     DroppedCalendarTimes, LocationFact, LowCalendar, OverdueTick, ProblemScan, ProblemTarget,
     PublishedTrigger, RecheckedSensor, RunningSchedule, ScopedProblems, SkippedTrigger,
@@ -21,6 +21,7 @@ use crate::platform::models::{
 };
 use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use crate::runs::models::RunLogRetention;
+use dagnet_server::events::constants::OBSERVATION_WINDOW_SECONDS;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

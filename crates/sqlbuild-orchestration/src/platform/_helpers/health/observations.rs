@@ -1,19 +1,13 @@
 //! Replicas share a deterministic observation key, so each alert incident is recorded once.
 
-use std::collections::BTreeSet;
-
-use chrono::{DateTime, DurationRound, TimeDelta, Utc};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
-use serde_json::json;
 use uuid::Uuid;
 
-use crate::platform::constants::OBSERVATION_WINDOW_SECONDS;
 use crate::platform::types::PlatformEvent;
 use crate::store_recall::main::append_control_events::append_control_events;
-use crate::store_recall::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::models::ControlTransaction;
 use dagnet_store::store_notes::models::SessionCutOff;
 
 /// A heartbeat is one fact per 30-second window; an alert is one fact per payload and `incident`.
@@ -48,63 +42,18 @@ pub(crate) async fn observe_episode<Episode: Serialize>(
 pub(crate) async fn observe_batch<Episode: Serialize>(
     transaction: ControlTransaction,
     installation_id: Uuid,
-    observations: Vec<(PlatformEvent, Option<Episode>, Option<DateTime<Utc>>)>,
+    observations: Vec<dagnet_server::events::types::Observation<PlatformEvent, Episode>>,
 ) -> Result<ControlTransaction, ControlError> {
-    if observations.is_empty() {
+    let (transaction, events) =
+        dagnet_server::events::main::prepare_observations::prepare_observations(
+            transaction,
+            installation_id,
+            observations,
+        )
+        .await?;
+    let Some(invocation_id) = events.first().map(|event| event.invocation_id.clone()) else {
         return Ok(transaction);
-    }
-    let occurred_at = transaction
-        .now
-        .duration_trunc(TimeDelta::seconds(OBSERVATION_WINDOW_SECONDS))
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let invocation_id = format!("platform/{installation_id}/{}", occurred_at.date_naive());
-    let mut events: Vec<ControlEvent<'_>> = Vec::new();
-    let mut ids: BTreeSet<String> = BTreeSet::new();
-    for (event, episode, incident) in observations {
-        let occurrence = match event {
-            PlatformEvent::Heartbeat { .. } => Some(occurred_at),
-            _ => incident,
-        };
-        let payload = json!({"platform": event});
-        let identity = match &episode {
-            Some(episode) => serde_json::to_vec(&(occurrence, episode)),
-            None => serde_json::to_vec(&(occurrence, &event)),
-        }
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let event_id = Uuid::new_v5(&installation_id, &identity);
-        if ids.insert(event_id.to_string()) {
-            events.push(ControlEvent {
-                event_id,
-                invocation_id: invocation_id.clone(),
-                event_type: event.event_type(),
-                producer: "platform",
-                occurred_at,
-                run_id: None,
-                payload,
-            });
-        }
-    }
-    let source = if transaction.is_postgres() {
-        "SELECT jsonb_array_elements_text(CAST($1 AS JSONB))"
-    } else {
-        "SELECT value FROM json_each($1)"
     };
-    let (transaction, previous) = query(
-        transaction,
-        &format!("SELECT event_id, event_type FROM recall_events WHERE event_id IN ({source})"),
-        vec![Parameter::Json(json!(ids))],
-    )
-    .await?;
-    let mut stored: BTreeSet<_> = BTreeSet::new();
-    for row in &previous {
-        stored.insert((row["event_id"].as_str(), row["event_type"].as_str()));
-    }
-    events.retain(|event| {
-        !stored.contains(&(
-            Some(event.event_id.to_string().as_str()),
-            Some(event.event_type),
-        ))
-    });
     let (transaction, _) = append_control_events(transaction, (&invocation_id, events)).await?;
     Ok(transaction)
 }

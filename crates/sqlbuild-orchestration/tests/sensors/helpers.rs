@@ -20,9 +20,9 @@ use crate::sensors::models::{
     RequestedRun, SensorEvaluationFact, SensorEvaluationRequest, SensorFunctionOutcome,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store_recall::models::ControlEvent;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_server::scheduler::models::SensorResume;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

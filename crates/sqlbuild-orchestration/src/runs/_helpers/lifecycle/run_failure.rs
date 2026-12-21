@@ -18,9 +18,9 @@ use crate::runs::models::{
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store_recall::main::append_control_event::append_control_event;
-use crate::store_recall::models::ControlEvent;
 use crate::warehouse_history::main::runs::read_run_failure_recalls::read_run_failure_recalls;
 use crate::warehouse_history::models::RunFailureRecall;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

@@ -17,7 +17,7 @@ use crate::platform::tests::test_types::PlatformEventReadTestCase;
 use crate::platform::types::{PersonPlatformEventPage, PlatformEvent, PlatformEventPayload};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_recall::main::append_control_event::append_control_event;
-use crate::store_recall::models::ControlEvent;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_server::events::models::PlatformEventKind;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

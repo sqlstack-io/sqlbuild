@@ -325,3 +325,15 @@ pub struct ServerCheckIn {
     #[serde(default)]
     pub version: Option<String>,
 }
+
+/// A control-plane fact for the host to sequence and append.
+#[derive(Debug)]
+pub struct ControlEvent<'a> {
+    pub event_id: Uuid,
+    pub invocation_id: String,
+    pub event_type: &'a str,
+    pub producer: &'static str,
+    pub occurred_at: DateTime<Utc>,
+    pub run_id: Option<Uuid>,
+    pub payload: serde_json::Value,
+}
