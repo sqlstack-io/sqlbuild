@@ -1,7 +1,7 @@
 //! Build the configured sign-in routes and group mapping before migrations or HTTP startup.
 
 use crate::authorization::constants::SERVICE_KEY_PREFIX;
-use dagnet_server::api::main::service_key_routes::service_key_routes;
+use dagnet_server::api::main::identity::service_key_routes::service_key_routes;
 use std::net::SocketAddr;
 
 use axum::routing::get;
@@ -12,7 +12,7 @@ use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_keys;
 use crate::api::_helpers::authentication::{oidc, password_sessions, service_keys, trusted_proxy};
 use crate::api::models::AnonymousRunReads;
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, LoginMode};
-use dagnet_server::api::main::parse_origin_with::parse_origin_with;
+use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
 use dagnet_server::api::models::GroupRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -84,7 +84,7 @@ pub(crate) async fn configure(
                 Some(scope),
                 password_sessions::person_routes().route_layer(middleware::from_fn_with_state(
                     person,
-                    dagnet_server::api::main::authenticate_development::authenticate_development,
+                    dagnet_server::api::main::identity::authenticate_development::authenticate_development,
                 )),
                 None,
             )

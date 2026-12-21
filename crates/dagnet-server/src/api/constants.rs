@@ -55,3 +55,5 @@ pub(crate) const PROXY_NOTED_SOURCES: usize = 32;
 pub const STREAM_CACHE_CONTROL: &str = "no-cache, no-transform";
 pub const STREAM_BUFFERING_HEADER: &str = "x-accel-buffering";
 pub(crate) const EVENT_STREAM_MEDIA_TYPE: &str = "text/event-stream";
+/// Two 1024-byte passwords can each expand sixfold through JSON escaping.
+pub const PASSWORD_BODY_BYTES: usize = 16 * 1024;

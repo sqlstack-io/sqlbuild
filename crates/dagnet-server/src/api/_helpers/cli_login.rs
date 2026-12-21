@@ -1,16 +1,15 @@
 //! Only the exchange secret can receive a CLI credential; a browser person approves it.
 
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 
-use crate::api::_helpers::authentication::password_transport::session_header;
-use crate::api::constants::PASSWORD_BODY_BYTES;
+use crate::api::main::browser::session_header::session_header;
+use crate::api::main::transport::deny::deny;
 use crate::api::models::{
     BrowserLoginMethod, CliLoginApprovalRequest, CliLoginClaimRequest, CliLoginSessionResponse,
-    CliLoginStartRequest,
+    CliLoginStartRequest, LoginPage,
 };
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::AuthenticationDenial;
@@ -22,27 +21,24 @@ use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, AuthenticationAttempt, ClaimedLogin, ServiceKeyIdentity,
     StartedLogin,
 };
-use dagnet_server::api::main::deny::deny;
 use dagnet_store::store::models::ControlStore;
 
-pub(crate) fn router(method: BrowserLoginMethod) -> Router<ControlStore> {
-    Router::new()
-        .route("/auth/cli", get(page))
-        .route("/auth/cli.js", get(script))
-        .route("/api/auth/cli/start", post(start))
-        .route("/api/auth/cli/claim", post(claim))
-        .layer(Extension(method))
-        .layer(DefaultBodyLimit::max(PASSWORD_BODY_BYTES))
-}
-
-async fn page(Extension(method): Extension<BrowserLoginMethod>) -> Response {
+pub(crate) async fn page(
+    Extension(settings): Extension<LoginPage>,
+    Extension(method): Extension<BrowserLoginMethod>,
+) -> Response {
     let method = match method {
         BrowserLoginMethod::Password => "password",
         BrowserLoginMethod::Oidc => "oidc",
         BrowserLoginMethod::Proxy => "proxy",
     };
-    let mut response =
-        Html(include_str!("cli_login.html").replace("__LOGIN_METHOD__", method)).into_response();
+    let mut response = Html(
+        include_str!("cli_login.html")
+            .replace("__LOGIN_METHOD__", method)
+            .replace("__PRODUCT__", settings.product)
+            .replace("__COMMAND__", settings.command),
+    )
+    .into_response();
     response.headers_mut().insert(header::CONTENT_SECURITY_POLICY,
         header::HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"));
     response.headers_mut().insert(
@@ -52,10 +48,15 @@ async fn page(Extension(method): Extension<BrowserLoginMethod>) -> Response {
     response
 }
 
-async fn script() -> impl IntoResponse {
+pub(crate) async fn script(Extension(settings): Extension<LoginPage>) -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("cli_login.js"),
+        include_str!("cli_login.js")
+            .replace("__PRODUCT__", settings.product)
+            .replace("__COMMAND__", settings.command)
+            .replace("__CSRF_COOKIE__", settings.browser.csrf_cookie)
+            .replace("__CSRF_HEADER__", settings.browser.csrf_header)
+            .replace("__RETURN_COOKIE__", settings.return_cookie),
     )
 }
 

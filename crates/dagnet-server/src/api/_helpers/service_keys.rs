@@ -1,4 +1,5 @@
 //! A service account's key authenticates person routes from any peer, whatever the sign-in mode.
+use crate::api::_helpers::presented_key::presented_key;
 
 use std::time::{Duration, Instant};
 
@@ -10,8 +11,8 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::api::main::{
-    context_of::context_of, deny::deny, presented_key::presented_key,
-    private_cache_control::private_cache_control,
+    transport::context_of::context_of, transport::deny::deny,
+    transport::private_cache_control::private_cache_control,
 };
 use crate::api::models::{DefaultRole, KeyRefusals};
 use dagnet_api::api::errors::ApiError;

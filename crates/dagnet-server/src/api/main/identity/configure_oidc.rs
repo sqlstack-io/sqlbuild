@@ -1,7 +1,7 @@
 use crate::api::_helpers::oidc_provider::{
     https_url, invalid_provider, provider_transport, validate_group_roles,
 };
-use crate::api::main::parse_origin_with::parse_origin_with;
+use crate::api::main::transport::parse_origin_with::parse_origin_with;
 
 use crate::api::models::{OidcAuthentication, OidcRuntime};
 use dagnet_core::digest::main::sha256_hex::sha256_hex;

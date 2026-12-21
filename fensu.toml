@@ -2167,8 +2167,14 @@ reason = "CompactAnalysisJob holds a prepared analysis closure, which cannot imp
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
 path = "crates/sqlbuild-orchestration/src/api/models.rs"
-symbols = ["PasswordLoginRequest", "PasswordChangeRequest", "PasswordPersonRequest", "PasswordSessionResponse", "ExternalIdentityResponse", "CliLoginApprovalRequest", "CliLoginClaimRequest", "CliLoginSessionResponse"]
+symbols = ["PasswordLoginRequest", "PasswordChangeRequest", "PasswordPersonRequest", "PasswordSessionResponse", "ExternalIdentityResponse"]
 reason = "Browser transport models implement Debug manually to redact passwords and CSRF secrets; other models derive Debug."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/dagnet-server/src/api/models.rs"
+symbols = ["CliLoginApprovalRequest", "CliLoginClaimRequest", "CliLoginSessionResponse"]
+reason = "CLI handoff models redact the approval code, exchange secret and session bearer in their Debug implementations."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"

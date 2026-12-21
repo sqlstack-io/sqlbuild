@@ -7,7 +7,7 @@ use crate::api::tests::helpers::raw_get;
 use crate::api::tests::test_types::{UiAssetTestCase, UiPathTestCase};
 use crate::control_store::tests::store_helpers::run;
 use dagnet_api::tls::main::client_builder::client_builder;
-use dagnet_server::api::main::serve_ui::serve_ui;
+use dagnet_server::api::main::transport::serve_ui::serve_ui;
 use dagnet_server::api::models::UiAsset;
 
 #[test]

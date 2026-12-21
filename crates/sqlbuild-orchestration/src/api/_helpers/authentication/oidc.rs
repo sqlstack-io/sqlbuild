@@ -1,4 +1,10 @@
 //! Browser-bound authorization-code/PKCE transport authenticates explicitly bound people only.
+use crate::api::constants::BROWSER_NAMES;
+use crate::api::constants::LOGIN_PAGE;
+use dagnet_server::api::models::BrowserOrigin;
+use dagnet_server::api::{
+    main::browser::cli_login_routes::cli_login_routes, models::BrowserLoginMethod,
+};
 
 use std::sync::Arc;
 
@@ -11,13 +17,9 @@ use openidconnect::core::CoreAuthenticationFlow;
 use openidconnect::{CsrfToken, Nonce, PkceCodeChallenge};
 
 use crate::api::_helpers::authentication::password_sessions;
-use crate::api::_helpers::authentication::password_transport::{
-    browser_cookie, external_session, guard, set_cookie,
-};
+use crate::api::_helpers::authentication::password_transport::external_session;
 use crate::api::constants::OIDC_FLOW_COOKIE;
-use crate::api::models::{
-    BrowserLoginMethod, BrowserOrigin, ExternalIdentityResponse, OidcCallback,
-};
+use crate::api::models::{ExternalIdentityResponse, OidcCallback};
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::AuthenticationDenial;
 use dagnet_auth::credentials::constants::OIDC_FLOW_SECONDS;
@@ -26,12 +28,15 @@ use dagnet_auth::credentials::main::sessions::authenticate_bound_person::authent
 use dagnet_auth::credentials::main::sessions::claim_oidc_flow::claim_oidc_flow;
 use dagnet_auth::credentials::main::sessions::create_oidc_flow::create_oidc_flow;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticationAttempt, OidcFlowStart};
-use dagnet_server::api::main::deny::deny;
+use dagnet_server::api::main::transport::deny::deny;
+use dagnet_server::api::main::{
+    browser::browser_cookie::browser_cookie, browser::guard::guard, browser::set_cookie::set_cookie,
+};
 use dagnet_server::api::models::OidcAuthentication;
 use dagnet_server::api::{
     main::{
-        configure_oidc::configure_oidc, oidc_client::oidc_client,
-        verify_oidc_code::verify_oidc_code,
+        identity::configure_oidc::configure_oidc, identity::oidc_client::oidc_client,
+        identity::verify_oidc_code::verify_oidc_code,
     },
     models::OidcRuntime,
 };
@@ -48,8 +53,8 @@ pub(crate) async fn router(
         .route("/api/auth/oidc/login", get(login))
         .route("/api/auth/oidc/callback", get(callback))
         .merge(password_sessions::protected(store))
-        .merge(super::cli_login::router(BrowserLoginMethod::Oidc))
-        .layer(middleware::from_fn(guard))
+        .merge(cli_login_routes(BrowserLoginMethod::Oidc, LOGIN_PAGE))
+        .layer(middleware::from_fn_with_state(BROWSER_NAMES, guard))
         .layer(Extension(BrowserOrigin(runtime.settings.origin.clone())))
         .layer(Extension(Arc::new(runtime))))
 }
@@ -146,10 +151,10 @@ pub(crate) async fn callback(
         },
         Err(_) => deny(&context)?,
     };
-    if browser_cookie(&headers, "__Host-sqb-cli-return") == Some("1") {
+    if browser_cookie(&headers, LOGIN_PAGE.return_cookie) == Some("1") {
         set_cookie(
             &mut response,
-            ("__Host-sqb-cli-return", ""),
+            (LOGIN_PAGE.return_cookie, ""),
             0,
             (false, "Lax"),
         )?;

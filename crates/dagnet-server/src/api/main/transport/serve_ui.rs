@@ -5,7 +5,7 @@ use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 
 use crate::api::constants::{API_PATH, API_PREFIX};
-use crate::api::main::ui_response::ui_response;
+use crate::api::main::transport::ui_response::ui_response;
 use crate::api::models::UiAsset;
 use dagnet_api::api::errors::ApiError;
 

@@ -12,7 +12,7 @@ use crate::health::constants::CONNECTING;
 use crate::health::models::ServerHealth;
 use dagnet_api::api::errors::ApiError;
 use dagnet_server::api::constants::{API_PATH, API_PREFIX};
-use dagnet_server::api::main::ui_response::ui_response;
+use dagnet_server::api::main::transport::ui_response::ui_response;
 use dagnet_store::causes::models::ControlCause;
 use dagnet_store::store::errors::ControlError;
 

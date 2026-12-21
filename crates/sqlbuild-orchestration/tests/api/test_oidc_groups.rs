@@ -17,7 +17,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::api::main::configure_oidc::configure_oidc as configure;
+use dagnet_server::api::main::identity::configure_oidc::configure_oidc as configure;
 use dagnet_server::api::models::{GroupRole, OidcAuthentication};
 
 #[test]

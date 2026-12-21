@@ -142,3 +142,89 @@ pub enum DefaultRole {
 /// When each service key's refusal was last audited, kept per router so the throttle stays local.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KeyRefusals(pub(crate) Arc<Mutex<HashMap<uuid::Uuid, Instant>>>);
+/// Host-owned names on the wire, shared by sign-in, session validation and responses.
+#[derive(Clone, Copy, Debug)]
+pub struct BrowserNames {
+    pub session_cookie: &'static str,
+    pub csrf_cookie: &'static str,
+    pub csrf_header: &'static str,
+    pub key_prefix: &'static str,
+}
+#[derive(Clone, Debug)]
+pub struct BrowserOrigin(pub String);
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CliLoginStartRequest {
+    pub(crate) client_hash: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum BrowserLoginMethod {
+    Password,
+    Oidc,
+    Proxy,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CliLoginApprovalRequest {
+    pub(crate) browser_code: String,
+    pub(crate) approve: bool,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CliLoginClaimRequest {
+    pub(crate) flow_id: uuid::Uuid,
+    pub(crate) client_secret: String,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct CliLoginSessionResponse {
+    pub(crate) identity: dagnet_auth::credentials::models::SessionIdentity,
+    pub(crate) bearer: String,
+}
+
+impl std::fmt::Debug for CliLoginApprovalRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CliLoginApprovalRequest")
+            .field("approve", &self.approve)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for CliLoginClaimRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CliLoginClaimRequest")
+            .field("flow_id", &self.flow_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for CliLoginSessionResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CliLoginSessionResponse")
+            .field("identity", &self.identity)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Static host names used by the CLI approval page and its browser script.
+#[derive(Clone, Copy, Debug)]
+pub struct LoginPage {
+    pub product: &'static str,
+    pub command: &'static str,
+    pub browser: BrowserNames,
+    pub return_cookie: &'static str,
+}
+
+#[derive(Debug, utoipa::OpenApi)]
+#[openapi(paths(
+    crate::api::_helpers::cli_login::start,
+    crate::api::_helpers::cli_login::approve,
+    crate::api::_helpers::cli_login::claim
+))]
+pub struct LoginContract;

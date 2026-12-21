@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::api::_helpers::authentication::oidc;
 use crate::api::_helpers::authentication::password_sessions;
-use crate::api::_helpers::authentication::{cli_login, oidc};
 use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
@@ -112,9 +112,6 @@ use dagnet_server::api::models::{OidcAuthentication, TrustedProxyAuthentication}
     password_sessions::logout,
     password_sessions::change_password,
     password_sessions::create_person,
-    cli_login::start,
-    cli_login::approve,
-    cli_login::claim,
     oidc::login,
     oidc::callback,
     changes::subscribe,
@@ -545,9 +542,6 @@ pub struct DockerImageSource {
     pub container: String,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct BrowserOrigin(pub(crate) String);
-
 /// The proxy's sign-out URL, shown to people signed in through it.
 #[derive(Clone, Debug)]
 pub(crate) struct ProxyLogoutUrl(pub(crate) String);
@@ -638,66 +632,6 @@ pub struct PersonCreated {
 pub struct PasswordSessionResponse {
     pub identity: dagnet_auth::credentials::models::SessionIdentity,
     pub csrf_token: String,
-}
-
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CliLoginStartRequest {
-    pub(crate) client_hash: String,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum BrowserLoginMethod {
-    Password,
-    Oidc,
-    Proxy,
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CliLoginApprovalRequest {
-    pub(crate) browser_code: String,
-    pub(crate) approve: bool,
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct CliLoginClaimRequest {
-    pub(crate) flow_id: uuid::Uuid,
-    pub(crate) client_secret: String,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub(crate) struct CliLoginSessionResponse {
-    pub(crate) identity: dagnet_auth::credentials::models::SessionIdentity,
-    pub(crate) bearer: String,
-}
-
-impl std::fmt::Debug for CliLoginApprovalRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("CliLoginApprovalRequest")
-            .field("approve", &self.approve)
-            .finish_non_exhaustive()
-    }
-}
-
-impl std::fmt::Debug for CliLoginClaimRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("CliLoginClaimRequest")
-            .field("flow_id", &self.flow_id)
-            .finish_non_exhaustive()
-    }
-}
-
-impl std::fmt::Debug for CliLoginSessionResponse {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("CliLoginSessionResponse")
-            .field("identity", &self.identity)
-            .finish_non_exhaustive()
-    }
 }
 
 impl std::fmt::Debug for PasswordSessionResponse {

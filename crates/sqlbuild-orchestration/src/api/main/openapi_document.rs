@@ -10,6 +10,7 @@ use dagnet_api::api::models::ControlContract;
 #[must_use]
 pub fn openapi_document() -> utoipa::openapi::OpenApi {
     let mut document = ControlApi::openapi();
+    document.merge(dagnet_server::api::models::LoginContract::openapi());
     document.merge(WarehouseApi::openapi());
     document.merge(ControlContract::with_csrf_header(PASSWORD_CSRF_HEADER));
     document

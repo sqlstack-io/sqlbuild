@@ -1,5 +1,5 @@
 use crate::api::_helpers::oidc_provider::{invalid_provider, request_provider, verified_identity};
-use crate::api::main::oidc_client::oidc_client;
+use crate::api::main::identity::oidc_client::oidc_client;
 use crate::api::models::OidcRuntime;
 use dagnet_auth::credentials::models::StoredOidcFlow;
 use dagnet_store::store::errors::ControlError;

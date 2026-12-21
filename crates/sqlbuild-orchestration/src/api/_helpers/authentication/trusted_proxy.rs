@@ -1,4 +1,10 @@
 //! Each request's proxy username resolves through bindings or provisioning, and only from a trusted socket peer.
+use crate::api::constants::BROWSER_NAMES;
+use crate::api::constants::LOGIN_PAGE;
+use dagnet_server::api::models::BrowserOrigin;
+use dagnet_server::api::{
+    main::browser::cli_login_routes::cli_login_routes, models::BrowserLoginMethod,
+};
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -9,10 +15,9 @@ use axum::response::Response;
 use axum::{Extension, Router, middleware};
 
 use crate::api::_helpers::authentication::password_sessions;
-use crate::api::_helpers::authentication::password_transport::{self, guard};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_origin;
 use crate::api::constants::{PASSWORD_CSRF_HEADER, PROXY_USER_HEADER};
-use crate::api::models::{BrowserLoginMethod, BrowserOrigin, ProxyLogoutUrl};
+use crate::api::models::ProxyLogoutUrl;
 use crate::authorization::constants::PROXY_PRINCIPAL_PREFIX;
 use crate::authorization::constants::SERVICE_KEY_PREFIX;
 use dagnet_api::api::constants::HTTP_SCHEME;
@@ -20,11 +25,15 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_auth::access::main::people::resolve_proxy_person::resolve_proxy_person;
 use dagnet_auth::access::models::ProxyPerson;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
-use dagnet_server::api::main::canonical_username::canonical_username;
-use dagnet_server::api::main::deny::deny;
-use dagnet_server::api::main::parse_origin_with::parse_origin_with;
-use dagnet_server::api::main::service_key_routes::service_key_routes;
-use dagnet_server::api::main::single_header::single_header;
+use dagnet_server::api::main::identity::canonical_username::canonical_username;
+use dagnet_server::api::main::identity::service_key_routes::service_key_routes;
+use dagnet_server::api::main::transport::deny::deny;
+use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
+use dagnet_server::api::main::transport::single_header::single_header;
+use dagnet_server::api::main::{
+    browser::authenticate_browser::authenticate_browser, browser::guard::guard,
+    browser::session_header::session_header,
+};
 use dagnet_server::api::models::{ProxySettings, TrustedProxyAuthentication};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -51,8 +60,8 @@ pub(crate) fn router(
             false,
         ))
         .merge(password_sessions::session_routes(store))
-        .merge(super::cli_login::router(BrowserLoginMethod::Proxy))
-        .layer(middleware::from_fn(guard))
+        .merge(cli_login_routes(BrowserLoginMethod::Proxy, LOGIN_PAGE))
+        .layer(middleware::from_fn_with_state(BROWSER_NAMES, guard))
         .layer(middleware::from_fn(note_untrusted_sources));
     if let Some(url) = settings.logout_url.clone() {
         routes = routes.layer(Extension(ProxyLogoutUrl(url)));
@@ -94,8 +103,8 @@ async fn authenticate(
     if request.extensions().get::<ServiceKeyIdentity>().is_some() {
         return Ok(next.run(request).await);
     }
-    if password_transport::session_header(request.headers()) {
-        return password_transport::authenticate(State(store), request, next).await;
+    if session_header(request.headers()) {
+        return authenticate_browser(State((store, BROWSER_NAMES)), request, next).await;
     }
     let Some(mut context) = request.extensions().get::<AuditContext>().cloned() else {
         return Err(

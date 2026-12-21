@@ -1,4 +1,13 @@
 //! Password endpoints return an HttpOnly cookie, never a browser-readable session bearer.
+use crate::api::constants::BROWSER_NAMES;
+use crate::api::constants::LOGIN_PAGE;
+use dagnet_server::api::models::BrowserOrigin;
+use dagnet_server::api::{
+    constants::PASSWORD_BODY_BYTES, main::browser::cli_approval_routes::cli_approval_routes,
+};
+use dagnet_server::api::{
+    main::browser::cli_login_routes::cli_login_routes, models::BrowserLoginMethod,
+};
 
 use crate::authorization::constants::SERVICE_KEY_PREFIX;
 use crate::authorization::models::Action;
@@ -8,16 +17,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router, middleware};
 use dagnet_api::api::main::access_routes::access_routes;
-use dagnet_server::api::main::service_key_routes::service_key_routes;
+use dagnet_server::api::main::identity::service_key_routes::service_key_routes;
 
-use crate::api::_helpers::authentication::password_transport::{
-    authenticate, guard, session_cookies, set_cookie,
-};
-use crate::api::constants::{PASSWORD_BODY_BYTES, PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE};
+use crate::api::constants::{PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE};
 use crate::api::main::parse_origin::parse_origin;
 use crate::api::models::{
-    BrowserLoginMethod, BrowserOrigin, PasswordChangeRequest, PasswordLoginRequest,
-    PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
+    PasswordChangeRequest, PasswordLoginRequest, PasswordPersonRequest, PasswordSessionResponse,
+    PersonCreated,
 };
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::AuthenticationDenial;
@@ -31,7 +37,11 @@ use dagnet_auth::credentials::main::sessions::verify_password::verify_password;
 use dagnet_auth::credentials::models::{
     AuditContext, AuthenticationAttempt, PasswordAuthority, PasswordLogin, SessionIdentity,
 };
-use dagnet_server::api::main::deny::deny;
+use dagnet_server::api::main::transport::deny::deny;
+use dagnet_server::api::main::{
+    browser::authenticate_browser::authenticate_browser, browser::guard::guard,
+    browser::session_cookies::session_cookies, browser::set_cookie::set_cookie,
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -41,7 +51,10 @@ use dagnet_store::store::models::{ControlStore, TransactionMode};
 pub(crate) fn protected(store: &ControlStore) -> Router<ControlStore> {
     service_key_routes(
         store,
-        person_routes().route_layer(middleware::from_fn_with_state(store.clone(), authenticate)),
+        person_routes().route_layer(middleware::from_fn_with_state(
+            (store.clone(), BROWSER_NAMES),
+            authenticate_browser,
+        )),
         SERVICE_KEY_PREFIX,
         false,
     )
@@ -53,14 +66,17 @@ pub(crate) fn session_routes(store: &ControlStore) -> Router<ControlStore> {
     Router::new()
         .route("/api/auth/session", get(current))
         .route("/api/auth/logout", post(logout))
-        .route_layer(middleware::from_fn_with_state(store.clone(), authenticate))
+        .route_layer(middleware::from_fn_with_state(
+            (store.clone(), BROWSER_NAMES),
+            authenticate_browser,
+        ))
         .layer(DefaultBodyLimit::max(PASSWORD_BODY_BYTES))
 }
 
 /// Person operations; the caller layers the authentication that identifies the person.
 pub(crate) fn person_routes() -> Router<ControlStore> {
     access_routes::<Action>(SERVICE_KEY_PREFIX)
-        .route("/api/auth/cli/approve", post(super::cli_login::approve))
+        .merge(cli_approval_routes())
         .route(
             "/api/health/details",
             get(crate::api::_helpers::resources::server_health::details),
@@ -451,13 +467,16 @@ pub(crate) fn router(
         Router::new()
             .route("/api/auth/password", post(change_password))
             .route("/api/auth/password/people", post(create_person))
-            .route_layer(middleware::from_fn_with_state(store.clone(), authenticate)),
+            .route_layer(middleware::from_fn_with_state(
+                (store.clone(), BROWSER_NAMES),
+                authenticate_browser,
+            )),
     );
     Ok(protected
         .route("/api/auth/password/login", post(login))
-        .merge(super::cli_login::router(BrowserLoginMethod::Password))
+        .merge(cli_login_routes(BrowserLoginMethod::Password, LOGIN_PAGE))
         .layer(DefaultBodyLimit::max(PASSWORD_BODY_BYTES))
-        .layer(middleware::from_fn(guard))
+        .layer(middleware::from_fn_with_state(BROWSER_NAMES, guard))
         .layer(Extension(origin)))
 }
 
@@ -477,7 +496,7 @@ pub(crate) async fn login(
                 csrf_token: session.csrf.clone(),
             })
             .into_response();
-            session_cookies(response, &session)
+            session_cookies(response, &session, BROWSER_NAMES)
         }
         PasswordLogin::Denied { throttled } => {
             let mut response = (

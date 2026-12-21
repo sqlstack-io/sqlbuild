@@ -13,7 +13,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::{bearer, require_location};
-use crate::api::_helpers::authentication::password_transport::session_credentials;
+use crate::api::constants::BROWSER_NAMES;
 use crate::api::models::{ChangeFeed, ChangeNotice, ChangeStream, ChangeSubscriber};
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
@@ -28,6 +28,7 @@ use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, CredentialScope, SessionAccess, TokenIdentity,
 };
 use dagnet_server::api::constants::{STREAM_BUFFERING_HEADER, STREAM_CACHE_CONTROL};
+use dagnet_server::api::main::browser::session_credentials::session_credentials;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -86,7 +87,7 @@ pub(crate) async fn subscribe_person(
     .await?;
     commit(transaction).await?;
     let session = match session_id {
-        Some(_) => Some(sensitive(session_credentials(&headers).0)?),
+        Some(_) => Some(sensitive(session_credentials(&headers, BROWSER_NAMES).0)?),
         None => None,
     };
     let subscriber = ChangeSubscriber::Person {
