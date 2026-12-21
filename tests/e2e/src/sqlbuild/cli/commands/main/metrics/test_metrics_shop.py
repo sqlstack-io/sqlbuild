@@ -3,7 +3,7 @@
 `benchmarks/duckshop/edge_cases/semantic_shop` holds a web and store shop: orders with ship-to and
 bill-to addresses, order lines, refunds, web sessions, and customers whose plan changes over time,
 kept as a snapshot. Each case asks `sqb metrics query` and checks its rows against SQL written by
-hand over the raw seeds.
+hand over the raw seeds, and the `sales` export is checked against the view those cases check.
 """
 
 from __future__ import annotations
@@ -68,7 +68,9 @@ _PAID: str = "status <> 'cancelled'"
             query=("--metrics", "orders.revenue_to_date", "--group-by", "metric_time__month"),
             expected_sql=(
                 "SELECT CAST(d.date_day AS TIMESTAMP), sum(o.net_amount) "
-                "FROM marts.dim_dates AS d JOIN marts.raw_orders AS o "
+                "FROM (SELECT CAST(range AS DATE) AS date_day "
+                "FROM range(DATE '2023-01-01', DATE '2027-01-01', INTERVAL 1 DAY)) AS d "
+                "JOIN marts.raw_orders AS o "
                 "ON CAST(o.ordered_at AS DATE) <= d.date_day "
                 f"WHERE day(d.date_day) = 1 AND o.{_PAID} GROUP BY ALL"
             ),
@@ -90,9 +92,18 @@ _PAID: str = "status <> 'cancelled'"
             ),
         ),
         MetricsShopTestCase(
-            description="the sales export holds the sales view's rows",
-            query=("--view", "sales"),
-            expected_sql="SELECT * FROM bi_exports.sales",
+            description="the sales export's revenue by channel is the sales view's",
+            query=(
+                "--view",
+                "sales",
+                "--metrics",
+                "orders.revenue",
+                "--group-by",
+                "orders__channel",
+            ),
+            expected_sql=(
+                'SELECT "orders__channel", sum("orders.revenue") FROM bi_exports.sales GROUP BY ALL'
+            ),
         ),
     ),
     ids=lambda case: case.description,

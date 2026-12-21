@@ -35,3 +35,12 @@ filter = "orders__channel = 'web'"
 [metric.average_daily_revenue]
 metric = "orders.revenue"
 grain = { include = ["metric_time__day"], agg = "average" }
+
+[metric.revenue_at_month_start]
+metric = "orders.revenue"
+time_shift = "start of month"
+hidden = true
+
+[metric.revenue_since_month_start]
+expr = "orders.revenue - revenue_at_month_start"
+description = "Each day's revenue less the revenue of its month's first day"

@@ -10,11 +10,14 @@ regions, and customers whose plan changes over time.
 - Headers declare sums, distinct counts, ratios and time shifts: a year earlier, year to date, a
   28-day rolling window, a running total and the first day of the month.
 - `semantic/metrics.toml` adds metrics across models, channel and total shares, and an average of
-  daily revenue. `semantic/views/` declares four views; `sales` is exported to `bi_exports.sales`.
+  daily revenue. `semantic/views/` declares five views; `sales` is exported to `bi_exports.sales`, and
+  `regional_sales` shows each caller only their own region.
 - `dim_dates` is the time spine, one row per day from 2023 to 2026.
 
 The seeds are 24 months of generated orders, 420 customers and 706 plan versions.
 
 Headers have no median, percentile or non-additive aggregation, and SQLMetric declares those only on
 a model, so this project leaves out the median and 90th percentile order values and daily
-inventory. Conversion metrics are left out too, because semantic files don't declare them.
+inventory. Conversion metrics are left out too, because semantic files don't declare them. A header
+names only its default time dimension, so `products.launched_at` and `stores.opened_at` are plain
+dimensions here rather than time dimensions.
