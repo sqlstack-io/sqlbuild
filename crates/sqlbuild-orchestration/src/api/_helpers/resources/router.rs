@@ -1,20 +1,20 @@
 //! Machine resource routes share bearer authentication and bounded request bodies.
 
-use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
-use axum::{Extension, Router, middleware};
+use axum::{Extension, Router};
 
-use crate::api::_helpers::authentication::bearer::authenticate;
 use crate::api::_helpers::resources::{
     changed_builds, changes, location_health, location_work, run_reads, runs, snapshots,
     trigger_reads, warehouse_metadata,
 };
+use crate::api::constants::MACHINE_RELEASE;
 use crate::api::models::ChangeFeed;
-use dagnet_api::api::constants::BODY_BYTES;
+use crate::liveness::models::Liveness;
+use dagnet_server::api::main::machine::machine_routes::machine_routes;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlStore> {
-    Router::new()
+    let routes = Router::new()
         .route(
             "/api/locations/{location_id}/targets/{target}/changes",
             get(changes::subscribe),
@@ -111,7 +111,6 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             "/api/locations/{location_id}/targets/{target}/triggers",
             get(trigger_reads::current),
         )
-        .merge(dagnet_server::api::main::machine::history_routes::history_routes())
         .route("/api/runs/{run_id}/execution", get(runs::execution))
         .route(
             dagnet_server::api::constants::RUN_EVENT_PATH,
@@ -131,7 +130,6 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             post(runs::output_batch),
         )
         .route("/api/runs/{run_id}/recall", post(runs::recall))
-        .layer(DefaultBodyLimit::max(BODY_BYTES))
-        .layer(Extension(feed))
-        .route_layer(middleware::from_fn_with_state(store.clone(), authenticate))
+        .layer(Extension(feed));
+    machine_routes::<Liveness>(store, MACHINE_RELEASE, routes)
 }

@@ -1,6 +1,6 @@
-pub mod authenticate;
+pub(in crate::api) mod _authenticate;
 pub mod bearer;
-pub mod history_routes;
+pub mod machine_routes;
 pub mod record_work_refusal;
 pub mod refused_targets;
 pub mod require_instance;

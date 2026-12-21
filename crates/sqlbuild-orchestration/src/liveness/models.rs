@@ -52,17 +52,6 @@ impl Liveness {
         &self.reads
     }
 
-    pub(crate) async fn authenticate(
-        &self,
-        token: &str,
-    ) -> Result<Option<dagnet_auth::credentials::models::TokenIdentity>, ControlError> {
-        dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token(
-            self.reads(),
-            token,
-        )
-        .await
-    }
-
     /// Renew on the store's dedicated lease session, never behind the control writer.
     pub(crate) async fn renew(
         &self,
@@ -111,5 +100,17 @@ impl dagnet_server::health::types::ControlProbe for Liveness {
     async fn diagnose(&self, health: &ServerHealth) {
         dagnet_server::health::main::diagnose_pool_wait::diagnose_pool_wait(&self.store, health)
             .await;
+    }
+}
+impl dagnet_server::api::types::WorkerTokenRead for Liveness {
+    async fn authenticate(
+        &self,
+        token: &str,
+    ) -> Result<Option<dagnet_auth::credentials::models::TokenIdentity>, ControlError> {
+        dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token(
+            self.reads(),
+            token,
+        )
+        .await
     }
 }

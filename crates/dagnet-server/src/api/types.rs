@@ -32,3 +32,16 @@ pub trait ChangeWatch: Send + Sync + 'static {
         role: crate::api::models::DefaultRole,
     ) -> impl Future<Output = Result<bool, dagnet_store::store::errors::ControlError>> + Send;
 }
+
+/// Only heartbeat and start reports may use the reserved token lookup.
+pub trait WorkerTokenRead: Clone + Send + Sync + 'static {
+    fn authenticate(
+        &self,
+        token: &str,
+    ) -> impl Future<
+        Output = Result<
+            Option<dagnet_auth::credentials::models::TokenIdentity>,
+            dagnet_store::store::errors::ControlError,
+        >,
+    > + Send;
+}
