@@ -80,6 +80,7 @@ class MetricsExportRefusalTestCase:
     description: str
     views: str
     expected_stderr_fragments: tuple[str, ...]
+    header: tuple[str, str] = ("", "")
 
 
 @dataclass(frozen=True)
