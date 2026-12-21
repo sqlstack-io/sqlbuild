@@ -22,3 +22,16 @@ pub(crate) const LOCATION_INSTANCES: &str = "DELETE FROM {prefix}location_instan
     FROM {prefix}location_instances i WHERE i.last_seen_at<$1 AND NOT EXISTS (SELECT 1 \
     FROM {prefix}location_work w WHERE w.session_id=i.instance_id) \
     ORDER BY i.last_seen_at LIMIT $2) RETURNING instance_id";
+/// A claimed plan fails once its location has reported no progress on it for this long.
+pub const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
+/// A claimed republish fails once its location has reported no progress on it for this long.
+pub const REPUBLISH_PROGRESS_SILENCE_SECONDS: i64 = 60;
+/// How often a location reports progress on a claimed plan or republish.
+pub const WORK_PROGRESS_INTERVAL: std::time::Duration =
+    dagnet_store::store::constants::LONG_WRITER_HOLD;
+/// Stalled requests failed per write.
+pub const STALLED_WORK_PAGE: i64 = 100;
+/// Selects the columns `StoredLocationWork` reads from `location work w`, without `stalled`.
+pub(crate) const STORED_WORK_SELECT: &str = "SELECT w.request_json, w.requested_by, w.requested_at, \
+     w.expires_at, w.generation, w.claim_id, w.session_id, w.claimed_until, w.result_json, \
+     w.completed_at, w.last_progress_at, w.progress_step";

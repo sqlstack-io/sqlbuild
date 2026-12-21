@@ -67,12 +67,14 @@ pub(crate) const LOCATION_SILENCE_SECONDS: i64 =
 /// The failing locations the watchdog records in one writer turn.
 pub(crate) const FAILING_LOCATION_PAGE: usize = 10;
 /// A claimed plan fails once its location has reported no progress on it for this long.
-pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
+pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 =
+    dagnet_server::platform::constants::PLAN_PROGRESS_SILENCE_SECONDS;
 /// A claimed republish fails once its location has reported no progress on it for this long.
-pub(crate) const REPUBLISH_PROGRESS_SILENCE_SECONDS: i64 = 60;
+pub(crate) const REPUBLISH_PROGRESS_SILENCE_SECONDS: i64 =
+    dagnet_server::platform::constants::REPUBLISH_PROGRESS_SILENCE_SECONDS;
 /// How often a location reports progress on a claimed plan or republish.
 pub const WORK_PROGRESS_INTERVAL: std::time::Duration =
-    dagnet_store::store::constants::LONG_WRITER_HOLD;
+    dagnet_server::platform::constants::WORK_PROGRESS_INTERVAL;
 /// The longest a single progress report may take before the location sends the next one.
 pub(crate) const WORK_PROGRESS_REQUEST_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(4);
@@ -91,7 +93,7 @@ pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;
 /// A read records itself on an unfinished plan at most this often, unless the requester had left its page.
 pub(crate) const PLAN_READ_RECORD_SECONDS: i64 = 5;
 /// Stalled requests failed per write.
-pub(crate) const STALLED_WORK_PAGE: i64 = 100;
+pub(crate) const STALLED_WORK_PAGE: i64 = dagnet_server::platform::constants::STALLED_WORK_PAGE;
 
 /// How many rule findings a location's health report lists; the count covers the rest.
 pub const MAX_REPORTED_RULE_FINDINGS: usize = 50;
