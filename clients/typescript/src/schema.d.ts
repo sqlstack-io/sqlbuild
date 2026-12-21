@@ -2965,7 +2965,7 @@ export interface components {
             logout_url?: string | null;
             /** @description The signed-in person's own UI preferences. */
             preferences: components["schemas"]["PersonPreferences"];
-            /** @description The running SQLBuild version, the same on a server and on `sqb dev`. */
+            /** @description The running version of the host. */
             version: string;
         };
         /**

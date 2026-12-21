@@ -4,6 +4,7 @@ pub(in crate::api) mod _development_authorities;
 pub(in crate::api) mod _private_cache_control;
 pub(in crate::api) mod _single_header;
 pub(in crate::api) mod _ui_response;
+pub mod bootstrap;
 pub mod cached_json;
 pub mod compress_reads_only;
 pub mod generic_server_errors;

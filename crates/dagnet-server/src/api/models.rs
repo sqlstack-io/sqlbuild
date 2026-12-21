@@ -610,3 +610,22 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Republisher {
         }
     }
 }
+/// What the UI needs first: how people sign in, and what this person may see and do.
+#[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
+pub struct ControlBootstrap<T> {
+    /// The running version of the host.
+    pub version: String,
+    pub login_mode: LoginMode,
+    pub access: T,
+    /// The display name a trusted proxy reported for this request, if it reports one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    /// The email address a trusted proxy reported for this request, if it reports one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Where signing out goes when a trusted proxy owns the sign-in; absent means no sign-out link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logout_url: Option<String>,
+    /// The signed-in person's own UI preferences.
+    pub preferences: dagnet_control::preferences::models::PersonPreferences,
+}
