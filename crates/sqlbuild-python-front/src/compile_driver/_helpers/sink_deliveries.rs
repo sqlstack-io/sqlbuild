@@ -10,6 +10,7 @@ use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_load::model_sinks::constants::{DESTINATION_KEYS, MODEL_SESSION};
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
 use sqlbuild_load::model_sinks::main::duckdb_destination::duckdb_destination;
+use sqlbuild_load::model_sinks::main::place_label::place_label;
 use sqlbuild_load::model_sinks::main::sink_project::sink_project;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
@@ -18,7 +19,7 @@ use sqlload::loader::models::DestinationPlace;
 
 use crate::compile_driver::_helpers::load_projects::named_connection;
 use crate::compile_driver::_helpers::model_sinks::{
-    SINK_CONNECTION_KEY, SINK_WRITE_STRATEGY_KEY, header_sinks, model_warehouse, place_label,
+    SINK_CONNECTION_KEY, SINK_WRITE_STRATEGY_KEY, header_sinks, model_warehouse,
     reads_destination_cursor, sink_declaration,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;

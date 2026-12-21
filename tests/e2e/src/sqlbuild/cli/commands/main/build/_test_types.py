@@ -2694,6 +2694,17 @@ class DuckDbEmptySinkE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuckDbSinkCollisionE2ETestCase:
+    """Two sinks compile accepts, a table the destination may already hold, and what they leave."""
+
+    description: str
+    existing: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_tables: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DuckDbCheckedSinkE2ETestCase:
     """A sink with SQLLoad checks replacing a DuckDB table of five rows, and what it leaves."""
 

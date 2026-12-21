@@ -11,16 +11,18 @@ use sqlload::python_sources::models::PythonSource;
 use sqlload::python_sources::types::PythonHost;
 
 use crate::bindings::_helpers::run_binding::{committed_rows, run_report, session_connections};
+use crate::bindings::models::SqlloadCancel;
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::LoaderHost;
 
-/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload and cursor window, typed by family or in the cursor's own type) through `sessions`; the report `run_sqlload_project` gives, calling `on_rows` with the rows committed so far after each commit.
+/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload and cursor window, typed by family or in the cursor's own type) through `sessions`, stopping when `cancel` is cancelled; the report `run_sqlload_project` gives, calling `on_rows` with the rows committed so far after each commit.
 #[pyfunction]
-#[pyo3(signature = (*, loader, sessions, on_rows = None))]
+#[pyo3(signature = (*, loader, sessions, on_rows = None, cancel = None))]
 pub(crate) fn run_sqlload_loader(
     loader: &Bound<'_, PyAny>,
     sessions: &Bound<'_, PyDict>,
     on_rows: Option<Py<PyAny>>,
+    cancel: Option<Py<SqlloadCancel>>,
 ) -> PyResult<String> {
     let text = |name: &str| -> PyResult<Option<String>> { loader.getattr(name)?.extract() };
     let source: PythonSource =
@@ -37,6 +39,7 @@ pub(crate) fn run_sqlload_loader(
             start_int: text("start_cursor_int")?,
             end_int: text("end_cursor_int")?,
         },
+        cancel: cancel.map(|handle| handle.get().cancel.clone()),
         ..PlanOptions::default()
     };
     let project: String = loader.getattr("project")?.extract()?;
