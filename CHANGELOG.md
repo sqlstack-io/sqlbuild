@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.398.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.1...v0.398.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* draw the run timeline's now line only inside its time window ([#2659](https://github.com/sqlstack-io/sqlbuild/issues/2659)) ([058e8ff](https://github.com/sqlstack-io/sqlbuild/commit/058e8ffe4e6e974f028fa46d0e45889e853b9c67))
+
 ## [0.398.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.0...v0.398.1) (2026-12-21)
 
 
