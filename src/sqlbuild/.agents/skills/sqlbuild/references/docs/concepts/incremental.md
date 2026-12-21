@@ -322,9 +322,9 @@ MODEL (
 
 ### Loading only ended periods
 
-Set `allow_partial_period false` on a `rolling_window` model to load each period only after it
-ends. A daily model run at 14:00 UTC on 21 December then loads through the end of 20 December and
-leaves 21 December for a later run:
+Set `allow_partial_period false` on a `rolling_window` or `watermark` model to load each period
+only after it ends in UTC. A daily model run at 14:00 UTC on 21 December then loads through the
+end of 20 December and leaves 21 December for a later run:
 
 ```sql
 MODEL (
@@ -342,9 +342,10 @@ MODEL (
 );
 ```
 
-- The window covers the last ended `cursor_grain` period and the `lookback` periods before it, so
-  `lookback 0d` loads the last ended period alone.
-- Periods end in UTC.
+- On a `rolling_window` model, the window covers the last ended `cursor_grain` period and the
+  `lookback` periods before it, so `lookback 0d` loads the last ended period alone.
+- On a `watermark` model, which needs a timestamp cursor with `cursor_grain`, a run after missed
+  days catches up every ended day, oldest first under `microbatch_limit` with `cap_from_start`.
 - A first build or `--full-refresh` runs from `cursor_start` through the last ended period.
 - A `cursor_start` inside the period in progress gives an empty window, and a first build
   creates an empty table, until that period ends.

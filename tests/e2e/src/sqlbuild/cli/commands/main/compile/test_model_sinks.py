@@ -98,6 +98,18 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
             expected_stderr_fragment="",
         ),
         ModelSinkCompileTestCase(
+            description="a sink entry without a write_strategy is refused, naming the entry",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace(", write_strategy replace", "")},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "the MODEL header's sinks entry `to serving` sets no write_strategy, and SQLLoad "
+                "doesn't choose one. Fix: add write_strategy replace to it"
+            ),
+        ),
+        ModelSinkCompileTestCase(
             description="the local file switches off a sink a target doesn't configure",
             repo_files=model_sink_files(
                 _PROJECT + _SERVING_PROD, {_SUMMARY_FILE: _SUMMARY}, local=_SERVING_OFF_ON_CI
@@ -618,7 +630,7 @@ def test_given_model_sinks_when_compiling_then_every_delivering_target_is_checke
             description="adding a sink leaves the model unchanged",
             edited_model=_UNSUNK_SUMMARY.replace(
                 "materialized table,\n",
-                "materialized table,\n  sinks ((to serving, table orders_summary)),\n",
+                "materialized table,\n  sinks ((to serving, table orders_summary, write_strategy replace)),\n",
             ),
             expected_change_line="Changed since main: no definition changes",
         ),
