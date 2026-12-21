@@ -2,7 +2,7 @@
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import { opensCheck } from '$lib/api';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';

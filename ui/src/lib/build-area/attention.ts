@@ -7,7 +7,7 @@ import { formatAgo } from '@sqlstack/ui-kit/time';
 import { runStatusLabel } from '$lib/status';
 import { shortName } from '$lib/build-area/labels';
 import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref, selectorOf } from '$lib/run/command';
-import { failureLine } from '$lib/run/failure';
+import { failureLine } from '$lib/shared/run-failure';
 import { plural } from '$lib/format/plural';
 
 export type AttentionTone = 'error' | 'warning' | 'stale' | 'info';

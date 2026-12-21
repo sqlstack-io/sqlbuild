@@ -1,7 +1,7 @@
 // The list's URL parameters, read and written in one place. Pure.
 
-import { RUN_TABS, type RunRowQuery, type RunTab } from '$lib/api';
-import type { ListParams, RangePreset, RunsView } from '../types';
+import { RUN_TABS, type RunRowQuery, type RunTab } from '../runs';
+import type { ListParams, RangePreset, RunsView } from './types';
 import { toFilter } from './filter-tokens';
 
 const VIEWS: readonly RunsView[] = ['list', 'timeline', 'queue'];

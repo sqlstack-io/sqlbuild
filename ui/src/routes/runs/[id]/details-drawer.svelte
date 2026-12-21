@@ -1,5 +1,5 @@
 <script lang="ts">
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import CommandText from '$lib/run/command-text.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';

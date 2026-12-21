@@ -1,23 +1,64 @@
 <script lang="ts">
-	import { to } from '$lib/paths';
+	import { openRow, to } from '$lib/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import RunTimeline from '$lib/components/timeline/run-timeline.svelte';
-	import UnreadableRuns from '$lib/components/operate/unreadable-runs.svelte';
-	import { planHref } from '$lib/run/command';
+	import UnreadableRuns from '$lib/shared/unreadable-runs.svelte';
+	import type { Run } from '$lib/api';
+	import { narrowingTag } from '$lib/operate/labels';
+	import { parseCommand, planHref, selectionHref, shellQuote } from '$lib/run/command';
+	import { auditCaveat } from '$lib/status';
 	import { createResource } from '$lib/state/resource.svelte';
-	import BulkBar from './bulk-bar.svelte';
-	import RunList from './run-list.svelte';
+	import { addToken } from '$lib/shared/runs-list';
+	import BulkBar from '$lib/shared/runs-list/bulk-bar.svelte';
+	import type { RunsHost } from '$lib/shared/runs-list/host';
+	import RunList from '$lib/shared/runs-list/run-list.svelte';
+	import RunsToolbar from '$lib/shared/runs-list/runs-toolbar.svelte';
+	import { createRunsState } from '$lib/shared/runs-list/state.svelte';
+	import type { TokenKey } from '$lib/shared/runs-list/types';
 	import RunQueue from './run-queue.svelte';
-	import RunsToolbar from './runs-toolbar.svelte';
-	import { createRunsState } from './state.svelte';
-	import type { TokenKey } from './types';
-	import { addToken } from './utils';
 
-	const list = createRunsState();
+	// What the list needs of this app; the getters keep it reading the live state.
+	const host: RunsHost = {
+		get url() {
+			return page.url;
+		},
+		replaceUrl: (url) => void goto(url, { replaceState: true, noScroll: true, keepFocus: true }),
+		open: (path) => void goto(to(path)),
+		to,
+		openRow,
+		get scope() {
+			return app.scope;
+		},
+		get now() {
+			return app.now;
+		},
+		get connection() {
+			return app.connection;
+		},
+		get userName() {
+			return app.user?.name ?? null;
+		},
+		can: (capability) => app.can(capability),
+		supports: (method) => app.client.supports(method),
+		get client() {
+			return app.client;
+		},
+		onChange: (handler) => app.client.changes.subscribe((signal) => handler(signal.channel)),
+		selectionHref,
+		cli: 'sqb',
+		commandSelection: (command) => parseCommand(command.map(shellQuote).join(' ')).select,
+		narrowingTag,
+		// A run of this server's carries the audit failures it let through.
+		caveatOf(run: Run) {
+			return auditCaveat(run.status, run.ignoredAuditFailures);
+		}
+	};
+	const list = createRunsState(host);
 	const queue = createResource((client, scope) => (client.supports('listQueue') ? client.listQueue(scope) : Promise.resolve([])), ['runs']);
 	let timelineQuery = $state('');
 

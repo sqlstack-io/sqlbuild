@@ -2,27 +2,26 @@
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
-	import { openRow, to } from '$lib/paths';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
 	import RadarIcon from '@lucide/svelte/icons/radar';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import type { RunRow } from '$lib/api';
-	import CopyButton from '$lib/components/copy-button.svelte';
-	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
+	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
+	import { runStatusTone } from '@sqlstack/dagnet-ui/run-status';
+	import CopyButton from '../copy-button.svelte';
+	import { runKindLabel, selectionSummary } from '../run-labels';
+	import RunStatusPill from '../run-status-pill.svelte';
+	import type { RunRow } from '../runs';
 	import { formatAgo, formatDuration, formatStamp } from '@sqlstack/ui-kit/time';
-	import { narrowingTag, selectionSummary, shortRunId } from '$lib/operate/labels';
-	import { parseCommand, shellQuote } from '$lib/run/command';
-	import { app } from '$lib/state/app.svelte';
-	import { ignoresAuditFailures, runKindLabel, runStatusTone } from '$lib/status';
 	import type { RunsState } from './state.svelte';
 	import type { TokenKey } from './types';
-	import { statusLine } from './utils';
+	import { statusLine } from './index';
 
 	let { list, onfilter, emptyText }: { list: RunsState; onfilter: (key: TokenKey, value: string) => void; emptyText: string } = $props();
 
+	const host = $derived(list.host);
 	const ROW_H = 52;
 	const OVERSCAN = 8;
 	const rows = $derived(list.display);
@@ -47,7 +46,7 @@
 	// What an ad-hoc command ran: its selectors, else whatever followed the verb (`--changed`, `--exclude …`).
 	/** An ad-hoc run's selectors in one line, or how many when they are many; the row's tooltip has the whole command. */
 	const adhocWhat = (command: string[]) => {
-		const select = parseCommand(command.map(shellQuote).join(' ')).select;
+		const select = host.commandSelection(command);
 		return select.length ? selectionSummary(select, 'selector').text : command.slice(1).join(' ') || 'whole project';
 	};
 </script>
@@ -65,31 +64,31 @@
 	{/snippet}
 	{#snippet row(d)}
 				{@const r = d.row.run}
-				{@const line = statusLine(d.row, app.now)}
-				<tr class:child={d.child} class:checked={list.selected.has(r.id)} onclick={(e) => openRow(e, `/runs/${r.id}`)} onauxclick={(e) => e.button === 1 && openRow(e, `/runs/${r.id}`)}>
+				{@const line = statusLine(d.row, host.now)}
+				<tr class:child={d.child} class:checked={list.selected.has(r.id)} onclick={(e) => host.openRow(e, `/runs/${r.id}`)} onauxclick={(e) => e.button === 1 && host.openRow(e, `/runs/${r.id}`)}>
 					<td class="sel">
-						<i class="stripe" style:background={ignoresAuditFailures(r.status, r.ignoredAuditFailures) ? 'var(--sb-warning)' : runStatusTone[r.status]}></i>
+						<i class="stripe" style:background={host.caveatOf?.(r) ? 'var(--sb-warning)' : runStatusTone[r.status]}></i>
 						<input type="checkbox" class="sb-check" checked={list.selected.has(r.id)} onchange={() => list.toggleSelected(r.id)} aria-label="Select run {shortRunId(r.id)}" />
 					</td>
 					<td>
 						<div class="run-id">
-							<a class="mono" href={to(`/runs/${r.id}`)} title={r.id}>{shortRunId(r.id)}</a>
+							<a class="mono" href={host.to(`/runs/${r.id}`)} title={r.id}>{shortRunId(r.id)}</a>
 							<CopyButton value={r.id} label="Copy run ID" />
 							{#if r.childRunCount && !d.child && !list.params.children}
 								<DisclosureButton open={list.expanded.has(r.id)} onclick={() => list.toggleExpanded(r.id)} title="{list.expanded.has(r.id) ? 'Hide' : 'Show'} the {r.childRunCount} job runs in this group" class="ml-0.5 gap-0.5 text-[11.5px]">{r.childRunCount}</DisclosureButton>
 							{/if}
 						</div>
 						{#if d.child || (list.params.children && r.parentRunId)}
-							<div class="cell-desc">in job group <a href={to(`/runs/${r.parentRunId}`)}>{shortRunId(r.parentRunId ?? '')}</a></div>
+							<div class="cell-desc">in job group <a href={host.to(`/runs/${r.parentRunId}`)}>{shortRunId(r.parentRunId ?? '')}</a></div>
 						{/if}
 					</td>
 					<td class="what">
 						<div class="line">
 							{#if r.jobKey}
 								{@render chip('job', r.jobKey, r.jobKey, `Show only runs of ${r.jobKey}`)}
-								{#if r.narrowing}{@const tag = narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
+								{#if r.narrowing}{@const tag = host.narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
 							{:else}
-								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: sqb ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
+								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: ${host.cli} ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `${host.cli} ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
 							{/if}
 							{@render chip('kind', kindToken(d.row), runKindLabel[r.kind].toLowerCase(), `Show only ${runKindLabel[r.kind].toLowerCase()} runs`)}
 						</div>
@@ -99,36 +98,36 @@
 							{#if r.origin === 'schedule' && r.triggerName}
 								<CalendarClockIcon size={13} />
 								{@render chip('schedule', r.triggerName, r.triggerName, `Show only runs started by the ${r.triggerName} schedule`)}
-								<a class="go" href={to(`/triggers/${r.triggerId}`)} title="Open the schedule">↗</a>
+								<a class="go" href={host.to(`/triggers/${r.triggerId}`)} title="Open the schedule">↗</a>
 							{:else if r.origin === 'sensor' && r.triggerName}
 								<RadarIcon size={13} />
 								{@render chip('sensor', r.triggerName, r.triggerName, `Show only runs started by the ${r.triggerName} sensor`)}
-								<a class="go" href={to(`/triggers/${r.triggerId}`)} title="Open the sensor">↗</a>
+								<a class="go" href={host.to(`/triggers/${r.triggerId}`)} title="Open the sensor">↗</a>
 							{:else}
 								<UserIcon size={13} />
 								{@render chip('by', r.requestedBy.name, r.requestedBy.displayName, `Show only runs started by ${r.requestedBy.displayName} (${r.requestedBy.name})`)}
 							{/if}
 						</div>
 						{#if r.rerunOfRunId}
-							<div class="cell-desc">Rerun of <a href={to(`/runs/${r.rerunOfRunId}`)}>{shortRunId(r.rerunOfRunId)}</a></div>
+							<div class="cell-desc">Rerun of <a href={host.to(`/runs/${r.rerunOfRunId}`)}>{shortRunId(r.rerunOfRunId)}</a></div>
 						{:else if r.origin === 'schedule' && r.tickScheduledFor}
 							<div class="cell-desc" title="Scheduled time of the tick that requested it">due {formatStamp(r.tickScheduledFor).slice(11)}</div>
 						{/if}
 					</td>
 					<td>
-						<RunStatusPill status={r.status} ignored={r.ignoredAuditFailures} />
+						<RunStatusPill status={r.status} caveat={host.caveatOf?.(r) ?? null} />
 						{#if r.skippedVersions.length}{@const s = r.skippedVersions.at(-1)!}<span class="skip-mark" title="v{s.generation} not used · {s.message}" data-testid="skipped-mark"><TriangleAlertIcon size={12} /></span>{/if}
 						<div class="status-line" style:color={toneColor[line.tone]} title={line.title ?? line.text}>{line.text}</div>
 					</td>
 					<td>
 						{#if r.startedAt}
-							<time class="muted" title={formatStamp(r.startedAt)}>{formatAgo(r.startedAt, app.now)}</time>
+							<time class="muted" title={formatStamp(r.startedAt)}>{formatAgo(r.startedAt, host.now)}</time>
 						{:else}
-							<time class="muted" title="Queued {formatStamp(r.queuedAt)}">queued {formatAgo(r.queuedAt, app.now)}</time>
+							<time class="muted" title="Queued {formatStamp(r.queuedAt)}">queued {formatAgo(r.queuedAt, host.now)}</time>
 						{/if}
 					</td>
 					<td class="num">
-						<span class:live={!r.endedAt && !!r.startedAt} class="muted took">{r.startedAt ? formatDuration(r.startedAt, r.endedAt, app.now) : '—'}</span>
+						<span class:live={!r.endedAt && !!r.startedAt} class="muted took">{r.startedAt ? formatDuration(r.startedAt, r.endedAt, host.now) : '—'}</span>
 					</td>
 				</tr>
 	{/snippet}

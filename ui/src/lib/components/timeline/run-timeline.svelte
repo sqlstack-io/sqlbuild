@@ -3,7 +3,7 @@
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import { plural } from '$lib/format/plural';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
-	import UnreadableRuns from '$lib/components/operate/unreadable-runs.svelte';
+	import UnreadableRuns from '$lib/shared/unreadable-runs.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { to } from '$lib/paths';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';

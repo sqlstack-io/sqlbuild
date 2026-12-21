@@ -1,6 +1,6 @@
 import type { GroupRootFailure, Run, RunNode, RunStatus } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';
-import { attemptFailure } from '$lib/run/failure';
+import { attemptFailure } from '$lib/shared/run-failure';
 import { latestAttempts, type QueuedJob } from './members';
 
 /**

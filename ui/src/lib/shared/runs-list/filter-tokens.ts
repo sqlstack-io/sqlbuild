@@ -1,8 +1,9 @@
 // Search tokens for the runs list, e.g. `job:core_build status:failed orders`.
 // Pure: parses the box into a structured filter and edits the token string.
 
-import { RUN_KINDS, RUN_ORIGINS, RUN_STATUSES, type RunFilter, type RunKind, type RunOrigin, type RunStatus } from '$lib/api';
-import { TOKEN_KEYS, type FilterToken, type TokenKey } from '../types';
+import { RUN_STATUSES, type RunStatus } from '@sqlstack/dagnet-ui/run-status';
+import { RUN_KINDS, RUN_ORIGINS, type RunFilter, type RunKind, type RunOrigin } from '../runs';
+import { TOKEN_KEYS, type FilterToken, type TokenKey } from './types';
 
 const TOKEN_RE = /^([a-z]+):(.+)$/;
 

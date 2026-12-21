@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { to } from '$lib/paths';
 	import type { Run } from '$lib/api';
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { shortImage } from '$lib/platform/labels';
 	import { shortRunId } from '$lib/operate/labels';

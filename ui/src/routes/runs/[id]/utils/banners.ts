@@ -3,7 +3,7 @@
 import type { CancelProgress, RunDetail } from '$lib/api';
 import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 import { describeNodeWaits, describeWait, formatSeconds, nodeWaitTechnical, waitTechnical } from '$lib/operate/labels';
-import { failureMessage, failureWords, noneStarted, sentence, unrunFact } from '$lib/run/failure';
+import { failureMessage, failureWords, noneStarted, sentence, unrunFact } from '$lib/shared/run-failure';
 import type { Banner } from '../types';
 
 const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/, '$1m');

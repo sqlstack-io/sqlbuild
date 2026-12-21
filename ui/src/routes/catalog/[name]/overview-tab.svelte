@@ -15,7 +15,7 @@
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName } from '$lib/build-area/labels';
 	import { driftLabel, driftOf, type Tab } from './utils';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import PanelDivider from '$lib/components/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 

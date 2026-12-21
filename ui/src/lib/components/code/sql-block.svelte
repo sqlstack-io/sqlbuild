@@ -1,5 +1,5 @@
 <script lang="ts">
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import { highlightSqlbuild } from '$lib/sql/highlight';
 
 	// Highlighted, copyable SQL with a caption, e.g. "statement 3 · fact_orders".

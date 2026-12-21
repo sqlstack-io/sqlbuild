@@ -1,7 +1,7 @@
 // A run that failed outside any node, in words, from the server's `failure`: where it stopped, and the error. Pure.
 
-import type { NodeCounts, Run, RunFailure, RunFailurePhase } from '$lib/api';
-import { plural } from '$lib/format/plural';
+import { plural } from '@sqlstack/ui-kit/counts';
+import type { NodeCounts, Run, RunFailure, RunFailurePhase } from './runs';
 
 const STOPPED: Record<RunFailurePhase, string> = {
 	launch: "couldn't launch",
@@ -42,4 +42,10 @@ export const failureLine = (failure: RunFailure) => `${failureWords(failure)}${f
 export function attemptFailure(run: Pick<Run, 'failure' | 'memberAttempt'>): string | null {
 	if (!run.failure) return null;
 	return `${run.memberAttempt ? `attempt ${run.memberAttempt} ` : ''}${failureLine(run.failure)}`;
+}
+
+/** What went wrong in a finished run, such as "3 failed, 12 skipped"; empty when nothing did. */
+export function outcomeCounts(c: NodeCounts): string {
+	const counted = (count: number, word: string) => (count ? `${count} ${word}` : null);
+	return [counted(c.failed, 'failed'), counted(c.notRun, 'not run'), counted(c.skipped, 'skipped')].filter(Boolean).join(', ');
 }

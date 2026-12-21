@@ -4,7 +4,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import RunDrawer from './run-drawer.svelte';
 	import LostRunBlocks from './lost-run-blocks.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';

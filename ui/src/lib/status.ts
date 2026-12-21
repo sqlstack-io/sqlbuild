@@ -1,5 +1,7 @@
+import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
+import { plural } from '@sqlstack/ui-kit/counts';
 import { shortName } from '$lib/build-area/labels';
-import type { NodeCounts, NodeOutcome, StaleReason, RunKind, RunNodeStatus, RunOrigin, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
+import type { NodeCounts, NodeOutcome, StaleReason, RunNodeStatus, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
 
 /** The node states a rerun from failure runs, as the server's `UNFINISHED_NODE_STATUSES`. */
 export const UNFINISHED_NODE_STATUSES: readonly RunNodeStatus[] = ['failed', 'skipped', 'cancelled', 'not_run'];
@@ -11,6 +13,12 @@ export { isActiveRun, isProblemRun, memberRunLabel, runStatusHelp, runStatusLabe
 
 /** A finished run that let error-severity audit failures through instead of failing: it reads as a success with a warning. */
 export const ignoresAuditFailures = (status: RunStatus, ignored: number) => (status === 'success' || status === 'warn') && ignored > 0;
+
+/** What a run's status pill adds for the audit failures the run let through; null when it let none through. */
+export const auditCaveat = (status: RunStatus, ignored: number) =>
+	ignoresAuditFailures(status, ignored)
+		? { title: `${runStatusLabel[status]}, letting through ${plural(ignored, 'error-severity audit failure')}: audit failures don't stop this job`, note: `${plural(ignored, 'audit failure')} ignored` }
+		: null;
 
 export const tickOutcomeLabel: Record<TickOutcome, string> = {
 	requested: 'Started a run',
@@ -67,21 +75,4 @@ export function formatNodeCounts(counts: NodeCounts): string {
 	return parts.join(' · ') || '—';
 }
 
-export const runKindLabel: Record<RunKind, string> = {
-	job: 'Job',
-	job_group: 'Job group',
-	adhoc: 'Ad hoc'
-};
-
-export const runOriginLabel: Record<RunOrigin, string> = {
-	manual: 'Manual',
-	schedule: 'Schedule',
-	sensor: 'Sensor',
-	rerun: 'Rerun',
-	backfill: 'Backfill'
-};
-
-/** One-line "what · why" label, e.g. "Job group · Schedule". */
-export function runKindOriginLabel(run: { kind: RunKind; origin: RunOrigin }): string {
-	return `${runKindLabel[run.kind]} · ${runOriginLabel[run.origin]}`;
-}
+export { runKindLabel, runOriginLabel, runKindOriginLabel } from '$lib/shared/run-labels';

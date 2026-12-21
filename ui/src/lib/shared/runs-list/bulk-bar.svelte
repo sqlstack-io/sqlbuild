@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { plural } from '$lib/format/plural';
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { app } from '$lib/state/app.svelte';
 	import type { RunsState } from './state.svelte';
 	import type { BulkAction } from './types';
-	import { bulkLabel, missingFor } from './utils';
+	import { bulkLabel, missingFor } from './index';
 
 	let { list, matchingActive }: { list: RunsState; matchingActive: number | null } = $props();
 
 	const ACTIONS: BulkAction[] = ['cancel', 'rerun', 'from_failure'];
 	const total = $derived(list.selected.size);
+	const host = $derived(list.host);
 	const scopedTab = $derived(list.params.tab === 'active' || list.params.tab === 'queued');
 
 	function title(action: BulkAction, count: number): string {
-		const missing = missingFor(action, (c) => app.can(c));
+		const missing = missingFor(action, (c) => host.can(c));
 		if (missing) return `You don't have permission (${missing})`;
 		if (!count) {
 			if (action === 'cancel') return 'None of the selected runs is still active';
@@ -48,12 +48,12 @@
 			{/each}
 			<Button variant="ghost" onclick={() => list.clearSelection()}>Clear selection</Button>
 		{/if}
-		{#if scopedTab && matchingActive && app.client.supports('cancelMatchingRuns')}
-			<span class="all" title={app.can('run.cancel') ? 'Cancels every active run matching the current tab and filters, not only the loaded ones' : "You don't have permission (run.cancel)"}>
+		{#if scopedTab && matchingActive && host.supports('cancelMatchingRuns')}
+			<span class="all" title={host.can('run.cancel') ? 'Cancels every active run matching the current tab and filters, not only the loaded ones' : "You don't have permission (run.cancel)"}>
 				<Button
 					size="bar"
 					variant={list.armed === 'cancel_all' ? 'destructive' : 'outline'}
-					disabled={!app.can('run.cancel') || list.busy !== null}
+					disabled={!host.can('run.cancel') || list.busy !== null}
 					aria-busy={list.busy === 'cancel_all'}
 					onclick={() => list.cancelAll()}
 				>

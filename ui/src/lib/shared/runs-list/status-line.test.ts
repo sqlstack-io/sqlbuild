@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { RunRow } from '$lib/api';
-import { runStatusLabel } from '$lib/status';
+import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
+import type { RunRow } from '../runs';
 import { statusLine } from './status-line';
 
 const row = (status: string, statusReason: string | null) =>

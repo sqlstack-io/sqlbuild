@@ -3,7 +3,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import type { RunNode } from '$lib/api';
 	import { shortRunId } from '$lib/operate/labels';
 	import { errorHeadline, errorTextOf, tracebackOf } from './utils';

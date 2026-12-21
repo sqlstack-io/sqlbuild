@@ -341,3 +341,6 @@ export type RunRow<R extends Run = Run> = {
 	/** How many nodes a rerun from failure would run; zero when every node finished. */
 	rerunFromFailureCount: number;
 };
+
+/** What didn't succeed in a run and what depends on it, within the run: what run.rerun covers. */
+export const withinRun = (runId: string) => `failed:${runId}+,run:${runId}`;
