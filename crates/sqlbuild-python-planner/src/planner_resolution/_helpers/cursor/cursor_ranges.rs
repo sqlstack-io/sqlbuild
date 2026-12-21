@@ -6,8 +6,8 @@ use crate::planner_resolution::main::cursor::plan_cursor_bounds::plan_cursor_bou
 use crate::planner_resolution::main::cursor::resolve_effective_timestamp_grain::resolve_effective_timestamp_grain;
 use crate::planner_resolution::models::CursorWindowInputs;
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
+use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 
 use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_cursor_override;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::compute_cursor_bounds;
@@ -20,10 +20,10 @@ use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::_helpers::safety::future_safety::resolve_future_cursor_safety;
 use crate::planner_strategy::main::model_entries::resolve_microbatch_lookback::resolve_microbatch_lookback;
 use dagnet_cursor::algebra::main::compare::compare;
-use dagnet_cursor::planner::main::is_zero_duration::is_zero_duration;
 use dagnet_cursor::algebra::models::{DurationSpan, Scalar, ScalarValue, Timestamp, ZoneOffset};
 use dagnet_cursor::planner::main::cursor_end_clamp::cursor_end_clamp;
 use dagnet_cursor::planner::main::exclusive_end_override::exclusive_end_override;
+use dagnet_cursor::planner::main::is_zero_duration::is_zero_duration;
 use dagnet_cursor::planner::main::rolling_window::rolling_window;
 use dagnet_cursor::planner::models::CursorEndClamp;
 use pyo3::prelude::Bound;

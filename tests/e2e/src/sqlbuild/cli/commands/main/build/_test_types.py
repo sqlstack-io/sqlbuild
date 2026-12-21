@@ -2154,7 +2154,7 @@ class RollingWindowBuildTestCase:
 
 @dataclass(frozen=True)
 class RollingWindowPlanFailureTestCase:
-    """A rolling-window model whose range the planner cannot resolve, and the error its build reports."""
+    """A rolling-window model whose range the planner cannot resolve, and its build error."""
 
     description: str
     lookback: str
