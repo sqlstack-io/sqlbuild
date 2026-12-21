@@ -127,7 +127,8 @@ use crate::api::_helpers::resources::{
     components(schemas(
         crate::authorization::models::PersonAccess,
         crate::authorization::types::RoleOverviewGrant,
-        ChangeNotice
+        crate::api::types::ChangeNotice,
+        crate::node_states::models::NodeState
     ))
 )]
 pub(crate) struct ControlApi;
@@ -391,24 +392,6 @@ pub struct TriggerBatchResponse {
 pub struct TriggerChoiceNeededBody {
     pub error: String,
     pub sensors: Vec<dagnet_server::scheduler::models::SensorChoiceNeeded>,
-}
-
-/// SSE invalidation topics; `all` means refetch the authorized REST resources.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ChangeNotice {
-    pub topic: String,
-    /// `node_status` only: the state version after this change.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<u64>,
-    /// `node_status` only: the version this change applies to; refetch node states when it is not yours.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous_version: Option<u64>,
-    /// `node_status` only: the nodes whose state changed, absent when `full` is set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub states: Option<std::collections::BTreeMap<String, crate::node_states::models::NodeState>>,
-    /// `node_status` only: too many nodes changed, or the snapshot or changed build is new; refetch node states.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub full: Option<bool>,
 }
 
 /// Only the server's installation configuration selects the daemon and container to inspect.

@@ -49,3 +49,15 @@ pub struct LocationWorkProgress {
     pub session_id: Uuid,
     pub step: String,
 }
+/// A target's newest check-in across its instances; absent before its first.
+#[derive(Debug, Deserialize)]
+pub(crate) struct LastCheckIn {
+    pub(crate) last_seen_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WatchdogLocation {
+    pub location_id: Uuid,
+    pub target: String,
+    pub last_seen_at: chrono::DateTime<chrono::Utc>,
+}

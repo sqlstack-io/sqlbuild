@@ -637,3 +637,20 @@ pub struct ChangeFeed<T> {
     pub stopped: tokio::sync::watch::Receiver<bool>,
     pub browser: BrowserNames,
 }
+/// SSE invalidation topics; `all` means refetch the authorized REST resources.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ChangeNotice<N> {
+    pub topic: String,
+    /// `node_status` only: the state version after this change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+    /// `node_status` only: the version this change applies to; refetch node states when it is not yours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_version: Option<u64>,
+    /// `node_status` only: the nodes whose state changed, absent when `full` is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<std::collections::BTreeMap<String, N>>,
+    /// `node_status` only: too many nodes changed, or the snapshot or changed build is new; refetch node states.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full: Option<bool>,
+}

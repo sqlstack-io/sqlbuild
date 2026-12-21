@@ -5,7 +5,6 @@ use uuid::Uuid;
 
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
-use crate::platform::_helpers::location::liveness::require_checking_in;
 use crate::platform::_helpers::location::republish_joins::{
     join_republish, joined_republish, waiting_republish,
 };
@@ -16,6 +15,7 @@ use crate::platform::models::{LocationWork, LocationWorkRequest, PersonWorkReque
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::main::require_checking_in::require_checking_in;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

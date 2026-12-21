@@ -40,3 +40,7 @@ pub(crate) const WORK_PROGRESS_REQUEST_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(4);
 /// The longest progress step the server keeps, in characters.
 pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
+/// How long a location follows its change feed for queued work before it reconnects.
+pub(crate) const WORK_WAKE_STREAM: std::time::Duration = std::time::Duration::from_secs(600);
+/// The change feed topics after which a location asks for work at once: work was queued, or the feed may have missed some.
+pub(crate) const WORK_WAKE_TOPICS: [&str; 2] = ["location_work", "all"];

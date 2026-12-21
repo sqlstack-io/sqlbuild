@@ -45,10 +45,6 @@ pub(crate) const PLAN_LEASE_SECONDS: i64 = 300;
 pub const PREVIEW_COPY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 /// How long a location holds other work; a sensor's holds twice its function's timeout, leaving half to report.
 pub(crate) const WORK_LEASE_SECONDS: i64 = 60;
-/// How long a location follows its change feed for queued work before it reconnects.
-pub(crate) const WORK_WAKE_STREAM: std::time::Duration = std::time::Duration::from_secs(600);
-/// The change feed topics after which a location asks for work at once: work was queued, or the feed may have missed some.
-pub(crate) const WORK_WAKE_TOPICS: [&str; 2] = ["location_work", "all"];
 
 /// A plan nobody claims or finishes by then is reported as expired.
 pub(crate) const PLAN_EXPIRY_SECONDS: i64 = 600;

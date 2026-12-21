@@ -2,9 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::api::models::ChangeNotice;
 use crate::node_states::models::ChangedBuildReport;
-use crate::platform::constants::{PREVIEW_COPY_TIMEOUT, WORK_WAKE_STREAM, WORK_WAKE_TOPICS};
+use crate::platform::constants::PREVIEW_COPY_TIMEOUT;
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
     LocationWorkPoll, LocationWorkResult,
@@ -19,7 +18,6 @@ use crate::warehouse_metadata::models::{
     WarehouseSyncResponse, WarehouseWatermarkRead,
 };
 use dagnet_api::api::errors::ClientError;
-use dagnet_api::api::main::client_refusal::client_refusal;
 use dagnet_api::api::main::client_response::client_response;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_server::platform::models::LocationWorkProgress;
@@ -31,40 +29,10 @@ impl LocationWorkClient {
         target: &str,
         wake: impl Fn(),
     ) -> Result<(), ClientError> {
-        let endpoint = self.connection.endpoint(&[
-            "api",
-            "locations",
-            &self.location_id.to_string(),
-            "targets",
-            target,
-            "changes",
-        ])?;
-        let mut response = self
-            .connection
-            .client
-            .get(endpoint)
-            .timeout(WORK_WAKE_STREAM)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-        if !response.status().is_success() {
-            return Err(client_refusal(response).await);
-        }
-        let mut feed: FeedRead = Default::default();
-        loop {
-            let chunk = match response.chunk().await {
-                Ok(Some(chunk)) => chunk,
-                Ok(None) => return Ok(()),
-                Err(error) if error.is_timeout() => return Ok(()),
-                Err(error) => return Err(error.without_url().into()),
-            };
-            feed.0.extend_from_slice(&chunk);
-            let (read, woken) = work_woken(feed);
-            feed = read;
-            if woken {
-                wake();
-            }
-        }
+        dagnet_server::platform::main::follow_work_wakes::follow_work_wakes::<
+            crate::node_states::models::NodeState,
+        >(&self.connection, self.location_id, target, wake)
+        .await
     }
 
     pub async fn statistics_due(
@@ -319,30 +287,4 @@ impl LocationWorkClient {
         )
         .await
     }
-}
-
-/// A change feed's unread bytes, and the event and data of the frame under way.
-pub(crate) type FeedRead = (Vec<u8>, Vec<u8>, Vec<u8>);
-
-/// Reads each whole line of a change feed's unread bytes into the frame under way (its event and data), giving back what is left of all three and whether a frame it finished should wake the location: a change notice naming work queued for it or a feed that may have missed some, or a change notice it cannot read.
-pub(crate) fn work_woken((mut pending, mut event, mut data): FeedRead) -> (FeedRead, bool) {
-    let mut woken = false;
-    while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
-        let line: Vec<u8> = pending.drain(..=end).collect();
-        let line: &[u8] = line.trim_ascii_end();
-        if let Some(field) = line.strip_prefix(b"event:") {
-            event = field.trim_ascii().to_vec();
-        } else if let Some(field) = line.strip_prefix(b"data:") {
-            data.extend_from_slice(field);
-        } else if line.is_empty() {
-            woken |= event == b"changed"
-                && match serde_json::from_slice::<ChangeNotice>(&data) {
-                    Ok(notice) => WORK_WAKE_TOPICS.contains(&notice.topic.as_str()),
-                    Err(_) => true,
-                };
-            event.clear();
-            data.clear();
-        }
-    }
-    ((pending, event, data), woken)
 }

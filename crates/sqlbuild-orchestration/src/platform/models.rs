@@ -1052,19 +1052,6 @@ pub(crate) struct WatchdogTrigger {
     pub(crate) next_due_at: Option<DateTime<Utc>>,
 }
 
-/// A target's newest check-in across its instances; absent before its first.
-#[derive(Debug, Deserialize)]
-pub(crate) struct LastCheckIn {
-    pub(crate) last_seen_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct WatchdogLocation {
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
-    pub(crate) last_seen_at: DateTime<Utc>,
-}
-
 /// A stored platform event a person may see; the location target is absent for server-wide events.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PersonPlatformEvent {
