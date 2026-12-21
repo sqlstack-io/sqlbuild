@@ -4,12 +4,13 @@ use serde_json::{Value, json};
 
 use crate::changes::models::Change;
 use crate::declarations::_helpers::trigger_state::trigger_timing;
-use crate::declarations::models::{EditableTriggerState, TriggerDeclaration, TriggerStatus};
+use crate::declarations::models::{EditableTriggerState, TriggerDeclaration};
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::main::reset_sensor_cursor::reset_sensor_cursor;
 use crate::sensors::main::resume_sensor::resume_sensor;
 use crate::sensors::main::skip_sensor_event::skip_sensor_event;
 use crate::sensors::models::{EventScope, SensorCursor, SensorDefinition};
+use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

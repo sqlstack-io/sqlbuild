@@ -14,24 +14,7 @@ use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_store::store::errors::ControlError;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum TriggerStatus {
-    #[default]
-    Running,
-    Paused,
-}
-
-impl TriggerStatus {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Running => "running",
-            Self::Paused => "paused",
-        }
-    }
-}
-
+use dagnet_server::scheduler::models::TriggerStatus;
 /// Selections have already been resolved by the code location against the compiled snapshot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

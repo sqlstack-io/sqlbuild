@@ -1,5 +1,6 @@
 //! Real scheduler cycles detect silent workers without surrendering their physical write claims.
 
+use crate::scheduler::models::ProjectScheduler;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -15,11 +16,11 @@ use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
 };
-use crate::scheduler::models::SchedulerState;
-use crate::scheduler::tests::contracts::helpers::{acquire_lease, scheduler_cycle};
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
@@ -87,13 +88,13 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
                 },
             )
             .await;
-            let (state, _) = scheduler_cycle(
+            let (state, _) = SchedulerState::scheduler_cycle::<ProjectScheduler>(
                 store,
                 SchedulerState::new(Uuid::now_v7()).with_health(health.clone()),
             )
             .await
             .expect("elect");
-            let lease = state.lease.clone().expect("leader");
+            let lease = state.lease().cloned().expect("leader");
             let scope = (location, published.snapshot_id);
             let claim = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
             let mut other = request(scope, 2, 0, &["orders"]);
@@ -324,9 +325,12 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             );
             age_heartbeat(store, Uuid::from_u128(2), 5).await;
             expire_lease(store).await;
-            let (state, observed) = scheduler_cycle(store, SchedulerState::new(holder))
-                .await
-                .expect("monitoring cycle");
+            let (state, observed) = SchedulerState::scheduler_cycle::<ProjectScheduler>(
+                store,
+                SchedulerState::new(holder),
+            )
+            .await
+            .expect("monitoring cycle");
             assert_eq!(observed.unresponsive, 1, "{}", test_case.description);
             let statuses: BTreeMap<_, _> = list_runs(store, (location, "development"), 100)
                 .await
@@ -353,9 +357,10 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 (&json!("run_unresponsive"), &json!("warning")),
                 "a run that stopped sending heartbeats is a warning in its log"
             );
-            let (state, repeated) = scheduler_cycle(store, state)
-                .await
-                .expect("repeated monitor");
+            let (state, repeated) =
+                SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
+                    .await
+                    .expect("repeated monitor");
             assert_eq!(repeated.unresponsive, 0);
             assert_eq!(
                 read_recall_events(store, 0, 100)
@@ -363,9 +368,12 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                     .expect("no repeated facts"),
                 recorded
             );
-            let (_, follower) = scheduler_cycle(store, SchedulerState::new(Uuid::now_v7()))
-                .await
-                .expect("follower");
+            let (_, follower) = SchedulerState::scheduler_cycle::<ProjectScheduler>(
+                store,
+                SchedulerState::new(Uuid::now_v7()),
+            )
+            .await
+            .expect("follower");
             assert!(!follower.leader);
             assert_eq!(follower.unresponsive, 0);
             assert!(
@@ -390,9 +398,10 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 RunStatus::Running
             );
             age_heartbeat(store, silent.request.run_id, 50).await;
-            let (_, second_loss) = scheduler_cycle(store, state)
-                .await
-                .expect("new heartbeat loss");
+            let (_, second_loss) =
+                SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
+                    .await
+                    .expect("new heartbeat loss");
             assert_eq!(second_loss.unresponsive, 1);
             let events = read_recall_events(store, 0, 100)
                 .await
@@ -546,7 +555,9 @@ fn given_a_silent_worker_backlog_when_monitoring_then_bounded_transactions_conti
             let mut batches = Vec::new();
             for expected in test_case.expected_batches {
                 let cycle;
-                (state, cycle) = scheduler_cycle(store, state).await.expect("monitor batch");
+                (state, cycle) = SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
+                    .await
+                    .expect("monitor batch");
                 batches.push(cycle.unresponsive);
                 assert_eq!(
                     cycle.wait_for,

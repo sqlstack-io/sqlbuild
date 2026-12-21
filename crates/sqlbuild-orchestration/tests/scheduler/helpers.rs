@@ -1,13 +1,14 @@
 //! Contention and expiry exercise scheduler ownership against real databases, not fake clocks.
 
 pub(crate) use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
-pub(crate) use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
+use crate::scheduler::models::ProjectScheduler;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 pub(crate) use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::models::ControlStore;
@@ -412,7 +413,7 @@ pub(crate) async fn sensor_due_again(
     store: &ControlStore,
     location_id: uuid::Uuid,
     earlier_form: &str,
-) -> (crate::scheduler::models::SchedulerState, uuid::Uuid) {
+) -> (dagnet_server::scheduler::models::SchedulerState, uuid::Uuid) {
     let mut input = upgrade_snapshot(
         location_id,
         serde_json::json!({"health_orders": {"description": "Refresh orders on overdue ticks",
@@ -429,15 +430,15 @@ pub(crate) async fn sensor_due_again(
         .await
         .expect("publish");
     crate::sensors::tests::helpers::append_events(store, 0..1, chrono::Utc::now()).await;
-    let (state, _) = scheduler_cycle(
+    let (state, _) = SchedulerState::scheduler_cycle::<ProjectScheduler>(
         store,
-        crate::scheduler::models::SchedulerState::new(uuid::Uuid::now_v7()),
+        dagnet_server::scheduler::models::SchedulerState::new(uuid::Uuid::now_v7()),
     )
     .await
     .expect("the sensor's first check");
     answer_sensor_work(store).await;
     make_sensors_due(store).await;
-    let (state, _) = scheduler_cycle(store, state)
+    let (state, _) = SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
         .await
         .expect("the sensor's first check completes");
     execute(store, earlier_form).await;

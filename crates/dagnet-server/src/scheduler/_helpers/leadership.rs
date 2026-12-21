@@ -1,26 +1,27 @@
 //! Renew independently of the work, but never indefinitely on behalf of a stalled step.
+use crate::scheduler::types::SchedulerHost;
 
-use crate::health::main::log_server_line::log_server_line;
-use crate::liveness::models::Liveness;
+use crate::health::models::ServerHealth;
 use crate::scheduler::constants::STEP_TIMEOUT;
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
+
+use crate::scheduler::models::LeaseRenewal;
 use dagnet_control::scheduler::main::reporting::reporting;
 use dagnet_control::scheduler::models::SchedulerProgress as Progress;
-use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
 /// Dropping the loop also aborts its renewal task, including on shutdown or panic.
-pub(crate) async fn supervise(
-    store: Liveness,
+pub(crate) async fn supervise<H: SchedulerHost>(
+    store: LeaseRenewal,
     (initial, health): (Progress, Option<ServerHealth>),
     cycles: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<Progress>, ControlError> {
     let (progress, steps) = watch::channel(initial);
     let mut renewal = tokio::task::JoinSet::new();
-    renewal.spawn(maintain(store, steps, health));
+    renewal.spawn(maintain::<H>(store, steps, health));
     tokio::select! {
         biased;
         result = renewal.join_next() => match result {
@@ -32,8 +33,8 @@ pub(crate) async fn supervise(
     }
 }
 
-async fn maintain(
-    store: Liveness,
+async fn maintain<H: SchedulerHost>(
+    store: LeaseRenewal,
     mut steps: watch::Receiver<Progress>,
     health: Option<ServerHealth>,
 ) -> Option<Progress> {
@@ -53,7 +54,7 @@ async fn maintain(
                     Ok(Ok(_)) => if let Some(health) = &health {
                         health.note_lease(Some(Instant::now()));
                     },
-                    Ok(Err(error)) => log_server_line(&format!("scheduler_renewal_failed epoch={} error={error}", lease.epoch)),
+                    Ok(Err(error)) => H::log(&format!("scheduler_renewal_failed epoch={} error={error}", lease.epoch)),
                     Err(_) => continue,
                 }
             }

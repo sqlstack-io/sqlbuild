@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
 use crate::authorization::models::Action;
-use crate::declarations::models::TriggerStatus;
 use crate::sensors::_helpers::events::conditions::pending_events;
 use crate::sensors::_helpers::events::sources::deliver_current_source_events;
 use crate::sensors::_helpers::ticks::attempts::last_attempt;
@@ -19,6 +18,7 @@ use crate::sensors::models::{
 };
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::scheduler::models::SensorResume;
+use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

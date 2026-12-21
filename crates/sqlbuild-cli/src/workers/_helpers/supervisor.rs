@@ -15,6 +15,7 @@ use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_process::ownership::main::{prepare_worker::prepare_worker, start_worker::start_worker};
+use dagnet_server::scheduler::models::SchedulerCycle;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
@@ -27,7 +28,6 @@ use sqlbuild_orchestration::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunReasonCode,
     RunStatus,
 };
-use sqlbuild_orchestration::scheduler::models::SchedulerCycle;
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::worker::constants::STOP_WAIT;
 use sqlbuild_orchestration::worker::main::kill_due::kill_due;
@@ -47,7 +47,7 @@ use crate::workers::models::{
 use dagnet_cli::snapshot_files::main::snapshot_copy::snapshot_copy;
 use dagnet_cli::workers::models::WorkerExit;
 
-impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
+impl dagnet_server::scheduler::types::RunLauncher for Workers {
     async fn poll(
         &mut self,
         store: &ControlStore,
@@ -257,7 +257,7 @@ impl Workers {
                 docker.reachable().await?;
             }
             for _ in running..scope.max_workers.get() {
-                sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+                dagnet_server::scheduler::types::RunLauncher::entering(
                     self,
                     "dispatching a worker",
                     Some(lease),

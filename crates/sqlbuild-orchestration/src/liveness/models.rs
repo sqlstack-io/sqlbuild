@@ -6,8 +6,6 @@ use dagnet_server::health::models::ServerHealth;
 
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::worker::models::HeartbeatResponse;
-use dagnet_control::scheduler::main::renew_lease::renew_lease;
-use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
@@ -50,14 +48,6 @@ impl Liveness {
             reads.set_connect_options((*pool.connect_options()).clone());
         }
         &self.reads
-    }
-
-    /// Renew on the store's dedicated lease session, never behind the control writer.
-    pub(crate) async fn renew(
-        &self,
-        lease: &SchedulerLease,
-    ) -> Result<SchedulerLease, ControlError> {
-        renew_lease(&self.store, lease).await
     }
 
     pub(crate) async fn started(

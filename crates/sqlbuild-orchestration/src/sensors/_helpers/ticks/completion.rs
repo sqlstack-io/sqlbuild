@@ -2,13 +2,13 @@
 
 use chrono::TimeDelta;
 
-use crate::declarations::models::TriggerStatus;
 use crate::sensors::_helpers::ticks::attempts::{defer_sensor, last_attempt, read_sensor};
 use crate::sensors::_helpers::ticks::facts::{append_evaluation, commit_cursor, record_delivery};
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome, SensorEvaluationRequest};
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

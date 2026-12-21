@@ -31,7 +31,7 @@ impl Workers {
             let scope = location.scope();
             let mut after = None;
             loop {
-                sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+                dagnet_server::scheduler::types::RunLauncher::entering(
                     self,
                     "recovering a page of workers",
                     Some(lease),

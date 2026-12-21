@@ -3,7 +3,6 @@
 use chrono::TimeDelta;
 use uuid::Uuid;
 
-use crate::declarations::models::TriggerStatus;
 use crate::platform::main::health::record_trigger_problem::record_trigger_problem;
 use crate::platform::types::PlatformEvent;
 use crate::sensors::_helpers::ticks::attempts::defer_sensor;
@@ -16,6 +15,7 @@ use crate::sensors::models::{
 };
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

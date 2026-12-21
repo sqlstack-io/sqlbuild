@@ -1,15 +1,14 @@
 //! Embedded and standalone schedulers share takeover and shutdown semantics.
 
+use crate::scheduler::models::ProjectScheduler;
 use std::time::Duration;
 
 use crate::health::tests::helpers::read_timed_out;
-use crate::scheduler::_helpers::cycle_outcome::next_cycle;
-use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
 use crate::scheduler::main::run_scheduler::run_scheduler;
-use crate::scheduler::models::{SchedulerRetries, SchedulerState};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::scheduler::models::{SchedulerRetries, SchedulerState};
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
@@ -118,26 +117,29 @@ fn given_embedded_and_standalone_schedulers_when_taking_over_then_only_one_drain
             let second = second_store(store).await;
             let first_state = SchedulerState::new(Uuid::now_v7());
             let second_state = SchedulerState::new(Uuid::now_v7());
-            let (first_state, first) = scheduler_cycle(store, first_state)
-                .await
-                .expect("initial cycle");
+            let (first_state, first) =
+                SchedulerState::scheduler_cycle::<ProjectScheduler>(store, first_state)
+                    .await
+                    .expect("initial cycle");
             assert!(first.leader, "{}", test_case.description);
             assert_eq!(first.evaluated, 1);
             assert_eq!(first.ticks, test_case.expected_ticks);
             assert_eq!(first.wait_for, Duration::from_secs(5));
-            let (second_state, follower) = scheduler_cycle(&second, second_state)
-                .await
-                .expect("follower cycle");
+            let (second_state, follower) =
+                SchedulerState::scheduler_cycle::<ProjectScheduler>(&second, second_state)
+                    .await
+                    .expect("follower cycle");
             assert!(!follower.leader);
             assert_eq!(follower.ticks, 0);
             expire_lease(store).await;
-            let (second_state, successor) = scheduler_cycle(&second, second_state)
-                .await
-                .expect("takeover cycle");
+            let (second_state, successor) =
+                SchedulerState::scheduler_cycle::<ProjectScheduler>(&second, second_state)
+                    .await
+                    .expect("takeover cycle");
             assert!(successor.leader);
             assert_eq!(successor.ticks, 0, "takeover never repeats durable work");
             assert!(
-                !scheduler_cycle(store, first_state)
+                !SchedulerState::scheduler_cycle::<ProjectScheduler>(store, first_state)
                     .await
                     .expect("fenced cycle")
                     .1
@@ -356,8 +358,12 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             .cycles
             .iter()
             .map(|polled| {
-                next_cycle(Some(&health), polled(), (&mut IdleLauncher, &mut streak))
-                    .expect("the scheduler retries");
+                SchedulerRetries::next_cycle::<ProjectScheduler>(
+                    Some(&health),
+                    polled(),
+                    (&mut IdleLauncher, &mut streak),
+                )
+                .expect("the scheduler retries");
                 health.scheduler_failing()
             })
             .collect();

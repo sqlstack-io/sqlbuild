@@ -1,5 +1,6 @@
 //! Unavailable locations cannot monopolize the shared due-sensor page: another location's sensor still gets its tick.
 
+use crate::scheduler::models::ProjectScheduler;
 use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
@@ -7,13 +8,12 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
-use crate::scheduler::models::SchedulerState;
 use crate::scheduler::tests::test_types::SensorFairnessTestCase;
 use crate::sensors::models::SensorEvaluationOutcome;
 use crate::sensors::tests::helpers::{append_events, evaluations, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -89,9 +89,12 @@ fn given_pending_custom_sensors_when_scheduling_then_rechecks_wait_and_other_loc
                 vec![Parameter::Time(Utc::now() - TimeDelta::hours(1)), Parameter::Text(test_case.builtin_status.into()), Parameter::Id(builtin)]).await.expect("builtin last");
             commit(transaction).await.expect("commit due order");
             append_events(store, 0..1, Utc::now()).await;
-            let (state, first) = scheduler_cycle(store, SchedulerState::new(Uuid::now_v7()))
-                .await
-                .expect("pending page");
+            let (state, first) = SchedulerState::scheduler_cycle::<ProjectScheduler>(
+                store,
+                SchedulerState::new(Uuid::now_v7()),
+            )
+            .await
+            .expect("pending page");
             assert_eq!(
                 first.evaluated, test_case.pending,
                 "{}",
@@ -103,7 +106,9 @@ fn given_pending_custom_sensors_when_scheduling_then_rechecks_wait_and_other_loc
                 "{}: only genuinely overdue unprocessed work should require an immediate retry",
                 test_case.description
             );
-            scheduler_cycle(store, state).await.expect("next page");
+            SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
+                .await
+                .expect("next page");
             let facts = evaluations(store).await;
             assert_eq!(
                 facts

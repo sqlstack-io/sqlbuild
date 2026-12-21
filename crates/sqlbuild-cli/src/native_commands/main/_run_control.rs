@@ -1,12 +1,12 @@
 //! Supervise native API/scheduler roles together; a failed role stops its siblings.
 
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::control_store::models::ControlPool;
 use sqlbuild_orchestration::platform::main::installation::run_heartbeat::run_heartbeat;
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
-use sqlbuild_orchestration::scheduler::models::SchedulerState;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 

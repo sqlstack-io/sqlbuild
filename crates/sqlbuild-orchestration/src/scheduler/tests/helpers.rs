@@ -8,11 +8,12 @@ use proptest::test_runner::{Config, TestCaseError, TestCaseResult, TestRunner};
 use proptest::{prop_assert, prop_assert_eq};
 use uuid::Uuid;
 
-use crate::declarations::models::{TriggerDefinition, TriggerStatus};
+use crate::declarations::models::TriggerDefinition;
 use crate::scheduler::tests::test_types::TickTestCase;
 use dagnet_control::scheduler::main::plan_ticks::plan_ticks;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_control::scheduler::models::{TickAction, TickDecision, TickPlan, TickState};
+use dagnet_server::scheduler::models::TriggerStatus;
 
 pub(super) fn time(second: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(second, 0).expect("synthetic schedule time is representable")

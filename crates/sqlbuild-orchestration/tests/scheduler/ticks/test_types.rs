@@ -29,7 +29,7 @@ pub(crate) struct StalledLauncher(
     pub(crate) tokio::sync::mpsc::UnboundedSender<dagnet_control::scheduler::models::SchedulerLease>,
 );
 
-impl crate::scheduler::types::RunLauncher for StalledLauncher {
+impl dagnet_server::scheduler::types::RunLauncher for StalledLauncher {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
@@ -51,7 +51,7 @@ impl crate::scheduler::types::RunLauncher for StalledLauncher {
     }
 }
 
-impl crate::scheduler::types::RunLauncher for IdleLauncher {
+impl dagnet_server::scheduler::types::RunLauncher for IdleLauncher {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
@@ -72,7 +72,7 @@ impl crate::scheduler::types::RunLauncher for IdleLauncher {
 /// A cycle's phase timings and when the launcher poll after it finished, freeing the loop to sleep.
 #[derive(Clone, Debug)]
 pub(crate) struct RecordedCycle {
-    pub(crate) timings: crate::scheduler::models::CycleTimings,
+    pub(crate) timings: dagnet_server::scheduler::models::CycleTimings,
     pub(crate) polled_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -83,7 +83,7 @@ pub(crate) struct CycleRecorder<'a> {
     pub(crate) launching: bool,
 }
 
-impl crate::scheduler::types::RunLauncher for CycleRecorder<'_> {
+impl dagnet_server::scheduler::types::RunLauncher for CycleRecorder<'_> {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
@@ -106,7 +106,7 @@ impl crate::scheduler::types::RunLauncher for CycleRecorder<'_> {
         Ok(())
     }
 
-    fn cycled(&mut self, cycle: &crate::scheduler::models::SchedulerCycle) {
+    fn cycled(&mut self, cycle: &dagnet_server::scheduler::models::SchedulerCycle) {
         self.cycles.push(RecordedCycle {
             timings: cycle.timings.clone(),
             polled_at: cycle.timings.started_at,
@@ -121,7 +121,7 @@ pub(crate) struct FencingLauncher<'a> {
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
 
-impl crate::scheduler::types::RunLauncher for FencingLauncher<'_> {
+impl dagnet_server::scheduler::types::RunLauncher for FencingLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,
@@ -160,7 +160,7 @@ pub(crate) struct TimingOutLauncher<'a> {
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
 
-impl crate::scheduler::types::RunLauncher for TimingOutLauncher<'_> {
+impl dagnet_server::scheduler::types::RunLauncher for TimingOutLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,
@@ -327,7 +327,7 @@ pub(crate) struct RepeatedFenceLauncher<'a> {
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
 
-impl crate::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
+impl dagnet_server::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,

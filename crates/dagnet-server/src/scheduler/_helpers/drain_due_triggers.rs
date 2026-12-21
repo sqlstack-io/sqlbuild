@@ -1,4 +1,5 @@
 //! One scheduler pass over due schedules and sensors, and the wait until the next one is due.
+use crate::scheduler::types::SchedulerHost;
 
 use std::time::{Duration, Instant};
 
@@ -14,13 +15,14 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Schedules first, then sensors, each a bounded page.
-pub(crate) async fn drain_due_triggers(
+pub(crate) async fn drain_due_triggers<H: SchedulerHost>(
     store: &ControlStore,
     (lease, origin): (SchedulerLease, Option<&str>),
     mut cycle: SchedulerCycle,
 ) -> Result<(SchedulerLease, SchedulerCycle), ControlError> {
-    let (lease, schedules, ticks) = drain_due(store, (lease, origin), DueKind::Schedule).await?;
-    let (lease, sensors, _) = drain_due(store, (lease, origin), DueKind::Sensor).await?;
+    let (lease, schedules, ticks) =
+        drain_due::<H>(store, (lease, origin), DueKind::Schedule).await?;
+    let (lease, sensors, _) = drain_due::<H>(store, (lease, origin), DueKind::Sensor).await?;
     cycle.evaluated += schedules + sensors;
     cycle.ticks += ticks;
     Ok((lease, cycle))
@@ -35,8 +37,8 @@ pub(crate) async fn wait_for_next_due(
     let now = transaction.now;
     let read_at = Instant::now();
     let (transaction, rows) = query(transaction,
-        "SELECT MIN(s.next_due_at) AS next_due_at FROM sqb_trigger_state s JOIN sqb_triggers t ON t.trigger_id=s.trigger_id \
-         JOIN sqb_locations l ON l.location_id=t.location_id \
+        "SELECT MIN(s.next_due_at) AS next_due_at FROM {prefix}trigger_state s JOIN {prefix}triggers t ON t.trigger_id=s.trigger_id \
+         JOIN {prefix}locations l ON l.location_id=t.location_id \
          WHERE s.status='running' AND t.removed_in_snapshot_id IS NULL AND l.archived_at IS NULL", vec![]).await?;
     let next: Option<DateTime<Utc>> = serde_json::from_value(rows[0]["next_due_at"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;

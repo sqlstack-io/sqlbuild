@@ -33,7 +33,7 @@ impl Workers {
             .map(|location| (location.project_dir.clone(), location.location_id))
             .collect();
         for (project_dir, location_id) in locations {
-            sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+            dagnet_server::scheduler::types::RunLauncher::entering(
                 self,
                 "pruning worker snapshots for a location",
                 Some(lease),

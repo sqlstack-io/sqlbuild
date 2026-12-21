@@ -7,11 +7,11 @@ use crate::declarations::models::Overlap;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{JobRunRequest, RunOrigin};
-use crate::scheduler::main::active_job_run::active_job_run;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationRequest, SensorRequests, SkippedRequest,
 };
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::scheduler::main::active_job_run::active_job_run;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

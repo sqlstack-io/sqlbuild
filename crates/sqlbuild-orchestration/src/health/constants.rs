@@ -2,9 +2,6 @@
 
 use std::time::Duration;
 
-/// What any part that reads the control database says while it can't.
-pub(crate) const WAITING_FOR_DATABASE: &str = "Waiting for the control database";
-
 /// How long an API request takes before the server logs where its time went, unless the server config sets `slow_request_ms`.
 pub const DEFAULT_SLOW_REQUEST: Duration = Duration::from_secs(1);
 /// How long an API request takes before the server records it in Recall's `server_requests`, unless the server config sets `server_request_threshold_ms`; the control database also serves every page, so it keeps only slow requests.
