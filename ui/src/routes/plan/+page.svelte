@@ -38,7 +38,7 @@
 	import AssistList from '$lib/run/assist/list.svelte';
 	import AssistDetail from '$lib/run/assist/detail.svelte';
 	import AssistDates from '$lib/run/assist/dates.svelte';
-	import { dayOf, numberText, windowText, type CursorKind } from '$lib/run/dates';
+	import { dayOf, numberText, windowText, type CursorKind } from '$lib/shared/command-dates';
 	import Said from '$lib/run/assist/said.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CommandText from '$lib/run/command-text.svelte';

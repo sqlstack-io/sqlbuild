@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.402.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.401.1...v0.402.0) (2026-12-21)
+
+
+### Features
+
+* return every output column from ctx.columns without contract enforced; function, source, audit and test macros reading a partly declared model now need contract enforced ([#2678](https://github.com/sqlstack-io/sqlbuild/issues/2678)) ([e1bdcd0](https://github.com/sqlstack-io/sqlbuild/commit/e1bdcd0e893c97a9de1e59c4135a11da84f0a3cc))
+* stop sink and load deliveries on cancel, and refuse sinks resolving to one table ([#2675](https://github.com/sqlstack-io/sqlbuild/issues/2675)) ([f4a0cf1](https://github.com/sqlstack-io/sqlbuild/commit/f4a0cf151208e38cdccecb132a9dcbd65147ff41))
+
 ## [0.401.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.401.0...v0.401.1) (2026-12-21)
 
 

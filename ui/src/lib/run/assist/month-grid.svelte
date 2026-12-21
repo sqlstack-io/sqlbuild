@@ -5,7 +5,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import { addDays, addMonths, daysIn, monthEnd, monthLabel, monthsBetween, monthShort, monthStart } from '../dates';
+	import { addDays, addMonths, daysIn, monthEnd, monthLabel, monthsBetween, monthShort, monthStart } from '$lib/shared/command-dates';
 
 	let {
 		start,
