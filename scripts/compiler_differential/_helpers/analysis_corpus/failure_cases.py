@@ -510,6 +510,17 @@ def _target_cases() -> tuple[FailureCase, ...]:
                 ),
             },
         ),
+        failure_case(
+            name="target-schema-named-like-database",
+            expected_code="S107",
+            expected_message="has the name of the DuckDB database 'failure'",
+            files={
+                "sql/models/marts/failure_orders.sql": (
+                    'MODEL (\n  description "Orders in a schema named like the database file",\n'
+                    "  schema failure,\n);\n\nSELECT 1 AS order_id\n"
+                ),
+            },
+        ),
     )
 
 
