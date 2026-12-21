@@ -193,7 +193,12 @@ builds them alone, and build output shows them as `(from metric view)`.
 
 - the project's adapter isn't `duckdb` or `motherduck`, which SQLMetric writes exports for;
 - the view filters rows per caller with `rls` or `@@CTX`, which a built relation can't;
-- a model already has the view's name: rename the view or the model.
+- a model already has the view's name: rename the view or the model;
+- the view's name or schema isn't letters, digits and underscores;
+- the time spine isn't a model or seed;
+- SQLMetric reports an error in any metric or view, since it plans exports over the whole layer.
+
+`sqb refactor` and `sqb contract write` leave exports alone: change the semantic view instead.
 
 ## Compiled output
 

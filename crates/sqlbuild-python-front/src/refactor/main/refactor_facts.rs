@@ -40,7 +40,11 @@ pub fn refactor_facts(
         dialect: dialect
             .filter(|dialect| !dialect.is_empty())
             .unwrap_or_else(|| GENERIC_DIALECT.to_owned()),
-        models: model_facts(project)?.unwrap_or_default(),
+        models: model_facts(project)?
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|model| !model.path.contains(SEMANTIC_EXPORT_PATH_MARK))
+            .collect(),
         sources: resource_columns(&native_field(&compiled, "sources")?, "source_entry")?,
         seeds: resource_columns(&native_field(&compiled, "seeds")?, "schema_entry")?,
         model_files: discovered_files(&native_field(&discovered, "model_files")?)?
