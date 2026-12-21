@@ -5,24 +5,24 @@
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { RunTab } from '$lib/api';
 	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
-	import { app } from '$lib/state/app.svelte';
+	import type { RunTab } from '../runs';
+	import { invalidTokens, parseTokens, removeToken, TOKEN_HELP } from './index';
 	import type { RunsState } from './state.svelte';
 	import type { RangePreset, RunsView } from './types';
-	import { invalidTokens, parseTokens, removeToken, TOKEN_HELP } from './utils';
 
 	/** `queued` is undefined while the queue loads and null when it couldn't. */
 	let { list, queued }: { list: RunsState; queued: number | null | undefined } = $props();
 
 	const p = $derived(list.params);
+	const host = $derived(list.host);
 	/** Views the server can load; the switch hides when only the list is left. */
 	const views = $derived([
 		{ value: 'list' as RunsView, label: 'List' },
-		...(app.client.supports('timeline') ? [{ value: 'timeline' as RunsView, label: 'Timeline' }] : []),
-		...(app.client.supports('listQueue') ? [{ value: 'queue' as RunsView, label: 'Queue', count: queued === null ? undefined : (queued ?? 0) }] : [])
+		...(host.supports('timeline') ? [{ value: 'timeline' as RunsView, label: 'Timeline' }] : []),
+		...(host.supports('listQueue') ? [{ value: 'queue' as RunsView, label: 'Queue', count: queued === null ? undefined : (queued ?? 0) }] : [])
 	]);
 
 	// The box edits a local copy; the URL follows after a short pause.
@@ -79,7 +79,7 @@
 		{/if}
 		<!-- Fixed-width parts, so the view switch beside them doesn't shift as the list loads and the label ticks. -->
 		<span class="fresh {list.freshness}" title={freshnessTitle[list.freshness]}>
-			<span class="ago" class:waiting={!list.updatedAt}>{list.updatedAt ? `updated ${formatAgo(new Date(list.updatedAt).toISOString(), app.now)}` : 'updated just now'}</span>
+			<span class="ago" class:waiting={!list.updatedAt}>{list.updatedAt ? `updated ${formatAgo(new Date(list.updatedAt).toISOString(), host.now)}` : 'updated just now'}</span>
 			<i></i>{#if list.freshness === 'reconnecting' || list.freshness === 'stale'}{freshnessText[list.freshness]}{/if}
 			<Button size="icon-sm" class="text-muted-foreground hover:text-foreground" onclick={() => list.refresh()} aria-label="Refresh now" title="Refresh now"><RefreshCwIcon /></Button>
 		</span>

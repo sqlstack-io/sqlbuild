@@ -12,7 +12,7 @@ const SRC = new URL('../../', import.meta.url).pathname;
 
 /** Shared controls that own a raw <button> and its look; pages use these instead. Everything in the UI kit is shared. */
 const SHARED = new Set([
-	'lib/components/copy-button.svelte',
+	'lib/shared/copy-button.svelte',
 	'lib/components/selection/selection-chip.svelte',
 	'lib/components/shell/scope-switcher.svelte'
 ]);

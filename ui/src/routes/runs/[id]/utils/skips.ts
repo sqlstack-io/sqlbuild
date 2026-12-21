@@ -3,7 +3,7 @@
 
 import type { Run, RunEdge, RunNode } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';
-import { attemptFailure, failureMessage } from '$lib/run/failure';
+import { attemptFailure, failureMessage } from '$lib/shared/run-failure';
 
 /**
  * Why a run's nodes never ran. As on its banner, the server's words lead only with advice on fixing them, which only

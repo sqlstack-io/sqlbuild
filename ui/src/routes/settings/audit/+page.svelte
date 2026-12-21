@@ -4,7 +4,7 @@
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import { page } from '$app/state';
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import type { AuditOutcome } from '$lib/api';
 	import { auditActionLabel } from '$lib/platform/permission-catalog';
 	import { formatAssignmentScope } from '$lib/platform/labels';

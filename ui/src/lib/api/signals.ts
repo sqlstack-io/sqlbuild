@@ -33,11 +33,7 @@ export interface ChangeSubscription {
 	follow(scope: Scope | null): void;
 }
 
-/** Whether a signal on `channel` should refresh a view listening to `topics`. */
-export function channelMatches(channel: ChangedChannel, topics: readonly string[]): boolean {
-	if (channel === 'all') return true;
-	return topics.some((topic) => channel === topic || channel.startsWith(`${topic}:`));
-}
+export { channelMatches } from '$lib/shared/change-channels';
 
 /** In-process broadcaster used by the mock client (and by tests). */
 export class LocalChangeBus implements ChangeSubscription {

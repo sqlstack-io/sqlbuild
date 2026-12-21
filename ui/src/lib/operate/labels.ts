@@ -1,11 +1,9 @@
 // Labels and tones for the OPERATE area's vocabulary. Pure; no side effects.
 
 import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
-import { plural } from '$lib/format/plural';
 
 import type {
 	NodeAction,
-	NodeCounts,
 	PoolUse,
 	RunEvent,
 	TriggerKind
@@ -47,11 +45,7 @@ export { overlapHelp, overlapPlain, jobPolicyText, onFailureText } from '@sqlsta
 
 export { describeNodeWaits, describeWait, nodeWaitTechnical, waitTechnical, waitText, type WaitPart } from '@sqlstack/dagnet-ui/queue';
 
-/** What went wrong in a finished run, such as "3 failed, 12 skipped"; empty when nothing did. */
-export function outcomeCounts(c: NodeCounts): string {
-	const counted = (count: number, word: string) => (count ? `${count} ${word}` : null);
-	return [counted(c.failed, 'failed'), counted(c.notRun, 'not run'), counted(c.skipped, 'skipped')].filter(Boolean).join(', ');
-}
+export { outcomeCounts } from '$lib/shared/run-failure';
 
 export { shortRunId };
 
@@ -146,20 +140,7 @@ export function narrowingTag(narrowing: { select: string[]; exclude: string[] },
 		: { text: 'partial', title: `Ran part of ${job}: ${command}. Sensors and schedules don’t count it as a run of ${job}` };
 }
 
-/** At most this many selectors, and this many characters of them, show in a run's title; longer selections show as a count. */
-const INLINE_SELECTORS = 3;
-const INLINE_SELECTION_CHARS = 60;
-
-/**
- * A selection as one short line for a title: the selectors themselves when they are few and short, otherwise their
- * count, such as `101 nodes`, with the whole list in `full` for a tooltip or a copy button. An empty one is the whole project.
- */
-export function selectionSummary(selectors: readonly string[], one = 'node', many = `${one}s`): { text: string; full: string | null } {
-	const joined = selectors.join(' ');
-	if (!selectors.length) return { text: 'whole project', full: null };
-	if (selectors.length <= INLINE_SELECTORS && joined.length <= INLINE_SELECTION_CHARS) return { text: joined, full: null };
-	return { text: plural(selectors.length, one, many), full: joined };
-}
+export { selectionSummary } from '$lib/shared/run-labels';
 
 /** A node key as a run shows it: `seed:countries` reads `countries`; the kind shows elsewhere, and the full key on hover. */
 export function nodeLabel(key: string): string {

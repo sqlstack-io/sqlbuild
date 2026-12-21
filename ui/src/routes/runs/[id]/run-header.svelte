@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
-	import CopyButton from '$lib/components/copy-button.svelte';
-	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
+	import RunStatusPill from '$lib/shared/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '@sqlstack/ui-kit/time';
 	import { narrowingTag, narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
 	import { plural } from '$lib/format/plural';
 	import { app } from '$lib/state/app.svelte';
 	import { runsNamed } from '$lib/selection/command';
-	import { runKindLabel, runOriginLabel } from '$lib/status';
+	import { auditCaveat, runKindLabel, runOriginLabel } from '$lib/status';
 	import RunSummary from './run-summary.svelte';
 	import RerunMenu from './rerun-menu.svelte';
 	import SkippedVersions from './skipped-versions.svelte';
@@ -87,7 +87,7 @@
 					<h2>
 						{#if run.jobKey}<a href={to(`/jobs/${run.jobKey}`)}>{run.jobKey}</a>{:else if run.adhocJobs.length}<span class="adhoc" data-testid="adhoc-jobs">ad hoc · {#each run.adhocJobs as job, i (job)}{#if i}{' + '}{/if}<a href={to(`/jobs/${job}`)}>{job}</a>{/each}</span>{:else if what.full}<span class="adhoc" data-testid="adhoc-selection">ad hoc · <span title={what.full}>{what.text}</span><CopyButton value={what.full} label="Copy selection" /></span>{:else}<span class="adhoc" data-testid="adhoc-selection">ad hoc: <code>{what.text}</code></span>{/if}
 					</h2>
-					<RunStatusPill status={run.status} size="md" ignored={run.ignoredAuditFailures} notStarted={notStarted} />
+					<RunStatusPill status={run.status} size="md" caveat={auditCaveat(run.status, run.ignoredAuditFailures)} notStarted={notStarted} />
 					<span class="meta">
 						{#each facts as f, i (i)}
 							{#if i}<span class="sep">{' · '}</span>{/if}

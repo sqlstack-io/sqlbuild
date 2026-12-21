@@ -1,13 +1,13 @@
 // `crypto.randomUUID` and `navigator.clipboard` exist only in secure contexts (HTTPS or localhost), and the
 // UI is also served over plain HTTP behind a proxy, where calling them breaks every action that makes an
-// ID or copies text. Use `newRequestId` (request-id.ts) and `copyText` (clipboard.ts), which fall back.
+// ID or copies text. Use `newRequestId` (request-id.ts) and `copyText` ($lib/shared/clipboard.ts), which fall back.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = new URL('../../', import.meta.url).pathname;
 const BANNED = /\bcrypto\.randomUUID\b|\bnavigator\.clipboard\b/;
-const HELPERS = new Set(['lib/browser/request-id.ts', 'lib/browser/clipboard.ts']);
+const HELPERS = new Set(['lib/browser/request-id.ts', 'lib/shared/clipboard.ts']);
 
 function files(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
@@ -26,6 +26,6 @@ describe('secure-context-only browser APIs', () => {
 				.split('\n')
 				.flatMap((line, i) => (BANNED.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : []));
 		});
-		expect(found, 'use newRequestId or copyText from $lib/browser').toEqual([]);
+		expect(found, 'use newRequestId ($lib/browser) or copyText ($lib/shared)').toEqual([]);
 	});
 });
