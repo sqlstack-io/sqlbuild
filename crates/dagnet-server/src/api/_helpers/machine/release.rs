@@ -56,3 +56,20 @@ pub(crate) fn release_mismatch(
         "this {who} runs {client} and the server runs {product} {server}; run the same {product} version on both"
     )
 }
+/// Refuse a snapshot its location's runtime compiled with a different release than this server's; a worker could not run it.
+pub(crate) fn same_snapshot_release(
+    host: MachineRelease,
+    compiled_by: &str,
+) -> Result<(), ApiError> {
+    let server: Option<&str> = (host.version)();
+    if server == Some(compiled_by) {
+        return Ok(());
+    }
+    let client: Option<&str> = Some(compiled_by).filter(|version| !version.is_empty());
+    Err(release_refusal(release_mismatch(
+        host.product,
+        "location's runtime",
+        client,
+        server.unwrap_or("unknown"),
+    )))
+}

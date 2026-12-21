@@ -21,6 +21,9 @@ pub type OidcIdToken = openidconnect::IdToken<
 /// Host redaction for refusal messages before they reach the server log.
 pub type RedactText = fn(&str) -> String;
 
+/// Read the location, target and compiler release from the host's snapshot.
+pub type SnapshotMetadata<T> = fn(&T) -> (uuid::Uuid, &str, &str);
+
 /// A host holds the target watched until the stream drops. It owns the topic names and the view grant over its current nodes.
 pub trait ChangeWatch: Sized + Send + Sync + 'static {
     type Topic: std::fmt::Debug + Clone + Send + Sync + 'static;
