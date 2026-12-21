@@ -293,9 +293,29 @@ fn rolling_window_bounds<'py>(
             &timestamp,
         )? == Ordering::Less
     {
-        bounds = replace(&bounds, &[("start", cursor_start)])?;
+        bounds = from_cursor_start(&bounds, cursor_start)?;
     }
     clamp_cursor_end(bounds, model)
+}
+
+/// `bounds` from `cursor_start`, or empty at its end when `cursor_start` is not before the end.
+fn from_cursor_start<'py>(
+    bounds: &Bound<'py, PyAny>,
+    cursor_start: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = bounds.py();
+    let end = native_field(bounds, "end")?;
+    let session = CursorSession::new(py)?;
+    if order(
+        &session,
+        (&token(py, &end)?, &cursor_start),
+        &string(py, TIMESTAMP),
+    )? == Ordering::Greater
+    {
+        replace(bounds, &[("start", cursor_start)])
+    } else {
+        replace(bounds, &[("start", end)])
+    }
 }
 
 fn apply_future_safety<'py>(
@@ -439,7 +459,7 @@ pub(crate) fn microbatch_range<'py>(
         if inputs.full_refresh || inputs.replaces_relation {
             let cursor_start = config_bound(model, "cursor_start")?;
             if !cursor_start.is_none() {
-                return replace(&rolling, &[("start", cursor_start)]);
+                return from_cursor_start(&rolling, cursor_start);
             }
         }
         return Ok(rolling);

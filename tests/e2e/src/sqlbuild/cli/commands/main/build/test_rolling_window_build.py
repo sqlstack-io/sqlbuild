@@ -207,6 +207,13 @@ def test_given_an_unresolvable_rolling_window_when_building_then_the_plan_fails(
             ),
             expected_rows=({5: 1, 4: 1, 3: 1, 2: 1, 1: 1}, {5: 2, 4: 2, 3: 2, 2: 2, 1: 2}),
         ),
+        PinnedClockRollingWindowTestCase(
+            description="a cursor_start inside the period in progress builds an empty table",
+            lookback="1d",
+            options='\n      cursor_start "{day_zero} 06:00:00",' + _COMPLETE_PERIODS,
+            builds=(PinnedClockBuild("first build", 0, "12:00", 1, _BUILD),),
+            expected_rows=({},),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -217,7 +224,9 @@ def test_given_a_rolling_window_at_a_pinned_clock_when_building_then_only_allowe
     plugin_dir: Path = tmp_path / "clock"
     write_pinned_clock_plugin(directory=plugin_dir)
     model: str = _MODEL.format(
-        cursor_start=test_case.options.format(start=day_zero - timedelta(days=5)),
+        cursor_start=test_case.options.format(
+            start=day_zero - timedelta(days=5), day_zero=day_zero
+        ),
         lookback=test_case.lookback,
     )
     project_dir: Path = prepare_inline_project(

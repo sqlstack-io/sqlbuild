@@ -335,6 +335,8 @@ MODEL (
   `lookback 0d` loads the last ended period alone.
 - Periods end in UTC.
 - A first build or `--full-refresh` runs from `cursor_start` through the last ended period.
+- A `cursor_start` inside the period in progress gives an empty window, and a first build
+  creates an empty table, until that period ends.
 - The default, `true`, also loads the period in progress.
 
 ### Concurrent batches
