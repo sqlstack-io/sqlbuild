@@ -2174,6 +2174,18 @@ class PinnedClockRollingWindowTestCase:
 
 
 @dataclass(frozen=True)
+class WatermarkEndedPeriodsTestCase:
+    """A watermark model built at pinned clocks from events through each clock, and its days."""
+
+    description: str
+    options: str
+    cursor_start_day: int
+    builds: tuple[PinnedClockBuild, ...]
+    # Per build: (rows, value) loaded for each event day, keyed by days after day zero.
+    expected_rows: tuple[dict[int, tuple[int, int]], ...]
+
+
+@dataclass(frozen=True)
 class RollingWindowPlanFailureTestCase:
     """A rolling-window model whose range the planner cannot resolve, and its build error."""
 
