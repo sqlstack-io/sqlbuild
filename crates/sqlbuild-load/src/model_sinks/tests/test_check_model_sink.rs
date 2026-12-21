@@ -23,6 +23,7 @@ const DUCKDB: &str = "[archive]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\n\
 const READ_ONLY: &str =
     "[read_only]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\nread_only = true\n";
 const NAMELESS: &str = "[nameless]\nkind = 'duckdb'\n";
+const FILES: &str = "[files]\nkind = 'filesystem'\nroot = '/srv/delivered'\n";
 
 #[test]
 fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
@@ -134,6 +135,16 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             expected_success: false,
             expected_fragment: "Fix: add write_strategy merge, unique_key [the key columns] to it; or \
                  choose delete_insert or append",
+        },
+        CheckModelSinkTestCase {
+            description: "a folder sink with a cursor but no write_strategy is told a strategy a \
+                          folder takes, not merge",
+            connections: FILES,
+            target: "connection = 'files'\n",
+            settings: "cursor_column = 'updated_at'\n",
+            warehouse: SNOWFLAKE,
+            expected_success: false,
+            expected_fragment: "Fix: add write_strategy delete_insert to it; or choose append, which",
         },
         CheckModelSinkTestCase {
             description: "a sink of a ClickHouse model gets SQLLoad's refusal to read it",

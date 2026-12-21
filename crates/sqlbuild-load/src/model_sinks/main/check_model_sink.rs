@@ -35,7 +35,7 @@ pub fn check_model_sink(
         Err(error) => return Err(sink_message(sink, &error.to_string())),
     };
     let places = resolved_destinations(&project).map_err(|message| sink_message(sink, &message))?;
-    match strategy_problem(&project, sink) {
+    match strategy_problem(&project, sink, &places) {
         Some(problem) => Err(sink_message(sink, &problem)),
         None => Ok(places),
     }
