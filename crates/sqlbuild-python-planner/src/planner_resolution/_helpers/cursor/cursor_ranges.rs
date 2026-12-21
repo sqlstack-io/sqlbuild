@@ -181,8 +181,7 @@ fn timestamp_value<'py>(clock: &Bound<'py, PyAny>, scalar: &Scalar) -> PyResult<
     )
 }
 
-/// Whether `value` is a duration whose units are all zero, such as `0d`, which `parse_duration`
-/// returns as `None`: it does not parse, but parses once each zero digit reads one.
+/// Whether `value` is an all-zero duration such as `0d`, which `parse_duration` rejects.
 fn is_zero_duration(value: &str) -> bool {
     parse_duration(value).is_none() && parse_duration(&value.replace('0', "1")).is_some()
 }
