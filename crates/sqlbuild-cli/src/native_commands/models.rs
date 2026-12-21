@@ -201,7 +201,7 @@ pub(crate) struct PendingRepublish {
     pub(crate) request_id: uuid::Uuid,
     pub(crate) claim_id: uuid::Uuid,
     pub(crate) deadline: tokio::time::Instant,
-    pub(crate) pings: Option<sqlbuild_orchestration::platform::models::WorkProgressPings>,
+    pub(crate) pings: Option<dagnet_server::platform::models::WorkProgressPings>,
 }
 
 /// What `sqb skills` installs.

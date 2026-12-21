@@ -7,13 +7,14 @@ use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use chrono::{DateTime, Utc};
+use dagnet_server::platform::models::WorkProgressPings;
 use dagnet_store::store::errors::ControlError;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::{
     GROUP_PLAN_REQUEST, PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY, PREVIEW_COPY_TIMEOUT,
 };
-use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember, WorkProgressPings};
+use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember};
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;

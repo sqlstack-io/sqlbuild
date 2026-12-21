@@ -7,7 +7,7 @@ use crate::node_states::models::ChangedBuildReport;
 use crate::platform::constants::{PREVIEW_COPY_TIMEOUT, WORK_WAKE_STREAM, WORK_WAKE_TOPICS};
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
-    LocationWorkPoll, LocationWorkProgress, LocationWorkResult,
+    LocationWorkPoll, LocationWorkResult,
 };
 use crate::run_output::models::{
     RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage,
@@ -22,6 +22,7 @@ use dagnet_api::api::errors::ClientError;
 use dagnet_api::api::main::client_refusal::client_refusal;
 use dagnet_api::api::main::client_response::client_response;
 use dagnet_api::api::models::MutationResponse;
+use dagnet_server::platform::models::LocationWorkProgress;
 
 impl LocationWorkClient {
     /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends or reaches its time limit. A change notice it cannot read wakes it too, since it may have been about work; keepalives never do.
@@ -295,8 +296,13 @@ impl LocationWorkClient {
         request_id: Uuid,
         progress: &LocationWorkProgress,
     ) -> Result<bool, ClientError> {
-        self.mutate(&format!("{request_id}/progress"), progress)
-            .await
+        dagnet_server::platform::main::post_work::post_work(
+            &self.connection.client,
+            &self.work_url,
+            &format!("{request_id}/progress"),
+            progress,
+        )
+        .await
     }
 
     /// Retain the same request, claim and result when retrying an uncertain acknowledgement.
@@ -305,19 +311,13 @@ impl LocationWorkClient {
         request_id: Uuid,
         result: &LocationWorkResult,
     ) -> Result<bool, ClientError> {
-        self.mutate(&request_id.to_string(), result).await
-    }
-
-    /// Post `body` to `path` under the work endpoint; whether the server applied it.
-    async fn mutate(&self, path: &str, body: &impl serde::Serialize) -> Result<bool, ClientError> {
-        let response: MutationResponse = client_response(
-            self.connection
-                .client
-                .post(format!("{}{path}", self.work_url))
-                .json(body),
+        dagnet_server::platform::main::post_work::post_work(
+            &self.connection.client,
+            &self.work_url,
+            &request_id.to_string(),
+            result,
         )
-        .await?;
-        Ok(response.applied)
+        .await
     }
 }
 

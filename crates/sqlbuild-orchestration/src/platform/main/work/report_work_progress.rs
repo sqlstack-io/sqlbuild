@@ -3,15 +3,14 @@
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_lease::require_claim;
-use crate::platform::constants::MAX_PROGRESS_STEP_CHARS;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::models::{LocationWork, LocationWorkProgress};
+use crate::platform::models::LocationWork;
 use dagnet_server::api::main::machine::require_instance::require_instance;
+use dagnet_server::platform::models::LocationWorkProgress;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
-use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Record `progress` on the work; false when it already finished, `Fenced` once the claim ended or the work stalled.
 pub async fn report_work_progress(
@@ -48,30 +47,16 @@ pub async fn report_work_progress(
         commit(transaction).await?;
         return Ok(false);
     }
-    let now = transaction.now;
     let transaction = require_claim(
         transaction,
         &stored,
         (progress.claim_id, progress.session_id),
     )
     .await?;
-    let step: String = progress
-        .step
-        .chars()
-        .take(MAX_PROGRESS_STEP_CHARS)
-        .collect();
-    let (transaction, _) = query(
+    dagnet_server::platform::main::record_progress::record_progress(
         transaction,
-        "UPDATE sqb_location_work SET last_progress_at=$3, progress_step=$4 \
-         WHERE request_id=$1 AND claim_id=$2 AND completed_at IS NULL",
-        vec![
-            Parameter::Id(request_id),
-            Parameter::Id(progress.claim_id),
-            Parameter::Time(now),
-            Parameter::Text(step),
-        ],
+        request_id,
+        progress,
     )
-    .await?;
-    commit(transaction).await?;
-    Ok(true)
+    .await
 }

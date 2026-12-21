@@ -35,3 +35,8 @@ pub const STALLED_WORK_PAGE: i64 = 100;
 pub(crate) const STORED_WORK_SELECT: &str = "SELECT w.request_json, w.requested_by, w.requested_at, \
      w.expires_at, w.generation, w.claim_id, w.session_id, w.claimed_until, w.result_json, \
      w.completed_at, w.last_progress_at, w.progress_step";
+/// The longest a single progress report may take before the location sends the next one.
+pub(crate) const WORK_PROGRESS_REQUEST_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(4);
+/// The longest progress step the server keeps, in characters.
+pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;

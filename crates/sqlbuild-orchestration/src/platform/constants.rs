@@ -75,11 +75,6 @@ pub(crate) const REPUBLISH_PROGRESS_SILENCE_SECONDS: i64 =
 /// How often a location reports progress on a claimed plan or republish.
 pub const WORK_PROGRESS_INTERVAL: std::time::Duration =
     dagnet_server::platform::constants::WORK_PROGRESS_INTERVAL;
-/// The longest a single progress report may take before the location sends the next one.
-pub(crate) const WORK_PROGRESS_REQUEST_TIMEOUT: std::time::Duration =
-    std::time::Duration::from_secs(4);
-/// The longest progress step the server keeps, in characters.
-pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
 /// The plan error code of work whose location stopped reporting.
 pub(crate) const LOCATION_SILENT_CODE: &str = "location_silent";
 /// The plan error code of a plan its requester replaced by planning another command on the target.

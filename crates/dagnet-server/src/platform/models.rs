@@ -1,0 +1,51 @@
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+/// Progress reports on one claimed plan or republish, sent from their own thread until dropped; `stop_marker` appears once the server fences the work, so a plan in another process stops at its next step, and is removed on drop.
+#[derive(Debug)]
+pub struct WorkProgressPings {
+    pub(crate) step: std::sync::Arc<std::sync::Mutex<String>>,
+    pub(crate) fenced: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub stop_marker: std::path::PathBuf,
+    pub(crate) stop: tokio::sync::watch::Sender<bool>,
+    pub(crate) thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl WorkProgressPings {
+    /// Report `step` from the next ping on.
+    pub fn set_step(&self, step: &str) {
+        let mut current = self
+            .step
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        step.clone_into(&mut current);
+    }
+
+    /// Whether the server refused a ping because the claim ended or the work stalled.
+    pub fn fenced(&self) -> bool {
+        self.fenced.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+impl Drop for WorkProgressPings {
+    fn drop(&mut self) {
+        let _ = self.stop.send(true);
+        let _ = self.thread.take().map(std::thread::JoinHandle::join);
+        let _ = std::fs::remove_file(&self.stop_marker);
+    }
+}
+
+/// Unfinished work's last reported step, absent until its location reports one, and its age.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct WorkProgress {
+    pub step: Option<String>,
+    pub elapsed_seconds: i64,
+}
+
+/// A location's report that it is still working on a claimed plan or republish.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LocationWorkProgress {
+    pub claim_id: Uuid,
+    pub session_id: Uuid,
+    pub step: String,
+}
