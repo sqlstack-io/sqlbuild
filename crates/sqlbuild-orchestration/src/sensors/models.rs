@@ -496,7 +496,7 @@ pub struct PersonSensorRunRequest {
     pub run_id: Uuid,
     pub evaluation_id: Uuid,
     pub queued_at: DateTime<Utc>,
-    pub status: crate::runs::models::RunStatus,
+    pub status: dagnet_server::groups::models::RunStatus,
 }
 
 /// One call `sqb sensor try` asks a location interpreter for: local code, no published hash, nothing recorded.
@@ -561,7 +561,7 @@ pub(crate) struct StoredRunRequest {
     pub(crate) run_id: Uuid,
     pub(crate) evaluation_id: Uuid,
     pub(crate) queued_at: DateTime<Utc>,
-    pub(crate) status: crate::runs::models::RunStatus,
+    pub(crate) status: dagnet_server::groups::models::RunStatus,
 }
 
 /// Which way a condition reads its events: forward after a cursor position, or back from before one.

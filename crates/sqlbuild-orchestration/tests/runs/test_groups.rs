@@ -11,8 +11,7 @@ use crate::runs::main::{
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{
-    JobRunRequest, NodeOutcome, QueueWait, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
-    RunStatus,
+    JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
 };
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -23,6 +22,7 @@ use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::groups::models::{QueueWait, RunStatus};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;

@@ -4,6 +4,7 @@ use crate::discovered_sets::types::DiscoveredSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
+use dagnet_server::groups::models::{JobGroupMember, QueueWait, RunStatus, VersionPolicy};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -19,16 +20,6 @@ use crate::runs::constants::{
     WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
-
-/// Which published version a group run's members run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum VersionPolicy {
-    /// Each member runs the newest published version when it starts; the group's default.
-    Newest,
-    /// Every member runs the version the group run started on: `pin_version = true`.
-    Pinned,
-}
 
 /// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -165,33 +156,6 @@ impl RunOrigin {
             Self::Rerun => "rerun",
             Self::Backfill => "backfill",
         }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RunStatus {
-    Queued,
-    Launched,
-    Running,
-    Unresponsive,
-    Success,
-    Warn,
-    Failed,
-    Cancelled,
-    /// A group member the group did not run because a job it depends on failed.
-    Skipped,
-    /// A group member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
-    Blocked,
-}
-
-impl RunStatus {
-    #[must_use]
-    pub const fn is_terminal(self) -> bool {
-        !matches!(
-            self,
-            Self::Queued | Self::Launched | Self::Running | Self::Unresponsive
-        )
     }
 }
 
@@ -524,40 +488,6 @@ pub struct RunQueueState {
     pub position: u32,
     /// Empty when nothing holds the run back and it starts on a free worker.
     pub waits: Vec<QueueWait>,
-}
-
-/// Why the scheduler cannot claim a queued run yet. Runs outside the listed location and target are counted, never named.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum QueueWait {
-    /// Its group run has not started yet, or is stopping.
-    GroupParent { run_id: Uuid },
-    /// A job this one runs after in the same group has not finished.
-    UpstreamJob {
-        run_id: Uuid,
-        job_key: String,
-        /// The upstream job's attempt when the group is retrying it; absent for its first attempt.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        attempt: Option<u8>,
-    },
-    /// Another run of the same job is running.
-    JobRunning { run_id: Uuid },
-    /// Running runs of the same location and target hold the slots of a pool this run takes.
-    PoolFull { pool: String, holders: Vec<Uuid> },
-    /// An earlier queued run takes the same pool, so it goes first.
-    EarlierRun { run_id: Option<Uuid>, pool: String },
-    /// A running run of this location holds the local DuckDB or SQLite file this run's target uses, which one run opens at a time; one running for another target is not named.
-    DatabaseFile { file: String, holders: Vec<Uuid> },
-    /// An earlier queued run of this location uses the same database file, so it goes first; one queued for another target is not named.
-    EarlierFileRun { run_id: Option<Uuid>, file: String },
-    /// An automatic retry waits out the job's retry delay.
-    RetryDelay { attempt: u8, due_at: DateTime<Utc> },
-    /// A group member waits for its `not_before` time of day, `time` in `timezone`, which falls at `due_at`.
-    NotBefore {
-        time: String,
-        timezone: String,
-        due_at: DateTime<Utc>,
-    },
 }
 
 /// A job an ad-hoc selection names: the frozen nodes it gives its settings to, and those settings.
@@ -1545,15 +1475,6 @@ pub(crate) struct UnreadableMember {
     pub(crate) state: ChangingRun,
 }
 
-/// One member of a group as the group's rules read it: its run, job, status and, for a readable member being retried, its attempt.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct JobGroupMember<'a> {
-    pub(crate) run_id: Uuid,
-    pub(crate) job_key: &'a str,
-    pub(crate) status: RunStatus,
-    pub(crate) attempt: Option<u8>,
-}
-
 #[derive(Debug)]
 pub(crate) struct JobGroupContext {
     pub(crate) parent: JobGroupRun,
@@ -1570,14 +1491,14 @@ pub(crate) struct JobGroupContext {
 
 impl JobGroupContext {
     /// The group the run runs, declared or ad hoc.
-    pub(crate) fn declaration(&self) -> Option<&crate::declarations::models::JobGroupDefinition> {
+    pub(crate) fn declaration(&self) -> Option<&crate::declarations::types::JobGroupDefinition> {
         self.parent
             .request_json
             .group_declaration(&self.definitions)
     }
 
     /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
-    pub(crate) fn members(&self) -> impl Iterator<Item = JobGroupMember<'_>> {
+    pub(crate) fn members(&self) -> impl Iterator<Item = JobGroupMember<'_>> + Clone {
         let readable = self.children.iter().filter_map(|child| {
             Some(JobGroupMember {
                 run_id: child.request_json.run_id,

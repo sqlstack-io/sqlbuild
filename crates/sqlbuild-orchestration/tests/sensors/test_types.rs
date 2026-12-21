@@ -1,6 +1,7 @@
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::models::{NodeOutcome, RunOutcome, RunReasonCode, RunStatus};
+use crate::runs::models::{NodeOutcome, RunOutcome, RunReasonCode};
 use crate::sensors::models::RunEventKind;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_server::sensors::models::SensorFunctionOutcome;
 
 pub(crate) struct SensorTestCase {

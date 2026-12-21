@@ -7270,6 +7270,7 @@ dependencies = [
  "dagnet-history",
  "dagnet-python",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "dagnet-store",
  "once_cell",
  "pyo3",

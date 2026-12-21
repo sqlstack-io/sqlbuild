@@ -7,7 +7,8 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use crate::lost_runs::models::Takeover;
-use crate::runs::models::{RunChangeRequest, RunStatus};
+use crate::runs::models::RunChangeRequest;
+use dagnet_server::groups::models::RunStatus;
 
 /// The nodes other runs still hold, which only ever shrinks.
 pub type WaitingNodes = Mutex<BTreeSet<String>>;

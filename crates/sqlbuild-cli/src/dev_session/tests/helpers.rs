@@ -1,8 +1,9 @@
 //! Builders for `sqb debug` reports and stored runs, and plain text for what the session sends.
 
+use dagnet_server::groups::models::RunStatus;
 use serde_json::{Value, json};
 use sqlbuild_core::screen_text::models::WarehouseState;
-use sqlbuild_orchestration::runs::models::{RunListing, RunRecord, RunStatus, UnreadableRun};
+use sqlbuild_orchestration::runs::models::{RunListing, RunRecord, UnreadableRun};
 use uuid::Uuid;
 
 use crate::dev_screen::models::ScreenMessage;

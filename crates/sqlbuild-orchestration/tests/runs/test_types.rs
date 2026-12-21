@@ -6,10 +6,10 @@ use uuid::Uuid;
 
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
-    NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
-    RunWindow,
+    NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunWindow,
 };
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_server::groups::models::RunStatus;
 
 pub(crate) use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_test_types::Backend;
@@ -785,7 +785,7 @@ pub(crate) struct MemberRetryBudgetTestCase {
     ),
     /// Each member run claimed after the member's first try failed: its job and member attempt.
     pub(crate) expected_claims: &'static [(&'static str, Option<u8>)],
-    pub(crate) expected_group: crate::runs::models::RunStatus,
+    pub(crate) expected_group: dagnet_server::groups::models::RunStatus,
 }
 
 pub(crate) struct GroupMemberRetryTestCase {
@@ -1382,7 +1382,7 @@ pub(crate) struct GroupVersionTestCase {
     pub(crate) backend: Backend,
     /// The group file's `pin_version`.
     pub(crate) pin_version: bool,
-    pub(crate) expected_policy: crate::runs::models::VersionPolicy,
+    pub(crate) expected_policy: dagnet_server::groups::models::VersionPolicy,
     /// The version the later member starts on.
     pub(crate) expected_generation: i64,
     /// Each stale input: node, built on, changed in, and whether the earlier member built it.
@@ -1415,7 +1415,7 @@ pub(crate) struct ResumedMemberRetryTestCase {
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
     /// The group's status and reason code once it ends.
     pub(crate) expected_group: (
-        crate::runs::models::RunStatus,
+        dagnet_server::groups::models::RunStatus,
         Option<crate::runs::models::RunReasonCode>,
     ),
 }
@@ -1547,7 +1547,7 @@ pub(crate) struct SkippedMemberResumeTestCase {
     /// Whether the skipped member runs again, then the group's status and reason code once it ends.
     pub(crate) expected_outcome: (
         bool,
-        crate::runs::models::RunStatus,
+        dagnet_server::groups::models::RunStatus,
         Option<crate::runs::models::RunReasonCode>,
     ),
 }
@@ -1579,7 +1579,7 @@ pub(crate) struct SkipRootsTestCase {
         &'static [&'static str],
     )>,
     /// How orders_job ends once its worker runs as told.
-    pub(crate) expected_orders: crate::runs::models::RunStatus,
+    pub(crate) expected_orders: dagnet_server::groups::models::RunStatus,
 }
 
 pub(crate) struct StartByTestCase {
@@ -1821,7 +1821,7 @@ pub(crate) struct GroupFilterOrderTestCase {
     pub(crate) select: &'static [&'static str],
     /// The jobs each round claims together, in order.
     pub(crate) expected_rounds: &'static [&'static [&'static str]],
-    pub(crate) expected_status: crate::runs::models::RunStatus,
+    pub(crate) expected_status: dagnet_server::groups::models::RunStatus,
 }
 
 /// The four-job group failing at job_b on one store, then its failures rerun as a filter of the group.
@@ -1836,8 +1836,8 @@ pub(crate) struct GroupFailuresRerunTestCase {
     pub(crate) expected_rerun_rounds: &'static [&'static [&'static str]],
     /// The failed run's status and the rerun's.
     pub(crate) expected_statuses: (
-        crate::runs::models::RunStatus,
-        crate::runs::models::RunStatus,
+        dagnet_server::groups::models::RunStatus,
+        dagnet_server::groups::models::RunStatus,
     ),
 }
 

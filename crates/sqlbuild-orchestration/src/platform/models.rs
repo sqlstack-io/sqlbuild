@@ -630,13 +630,13 @@ pub struct PlanMember {
     pub not_waited_for: std::collections::BTreeSet<String>,
     /// Node by node, why it waits for, or reads without waiting for, each upstream member.
     #[serde(default)]
-    pub reasons: Vec<crate::declarations::models::WaitReason>,
+    pub reasons: Vec<dagnet_server::groups::models::WaitReason>,
     /// The earliest it starts in a run a schedule or sensor started; a plan, as a person's run, doesn't wait for it.
     #[serde(default)]
-    pub not_before: Option<crate::declarations::models::StartBy>,
+    pub not_before: Option<dagnet_server::groups::models::StartBy>,
     /// When it starts in such a run whether or not the members it waits for have ended.
     #[serde(default)]
-    pub start_by: Option<crate::declarations::models::StartBy>,
+    pub start_by: Option<dagnet_server::groups::models::StartBy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

@@ -6,6 +6,7 @@ pub mod acknowledgements;
 pub mod api;
 pub mod events;
 pub mod evidence;
+pub mod groups;
 pub mod health;
 pub mod launchers;
 pub mod platform;

@@ -14,13 +14,13 @@ use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
     CancelMemberRequest, NodeOutcome, RetryMemberScope, RunAuthority, RunChange, RunChangeRequest,
     RunClaim, RunFamily, RunNodeChanges, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord,
-    RunStatus,
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};

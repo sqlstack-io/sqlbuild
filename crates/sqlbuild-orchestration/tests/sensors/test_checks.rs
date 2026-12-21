@@ -10,7 +10,7 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{NodeOutcome, RunCommand, RunOutcome, RunStatus};
+use crate::runs::models::{NodeOutcome, RunCommand, RunOutcome};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::tests::helpers::{
     drain_sensor, finish_run_with_checks, record_as_adhoc, snapshot,
@@ -18,6 +18,7 @@ use crate::sensors::tests::helpers::{
 use crate::sensors::tests::test_types::CheckEventTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

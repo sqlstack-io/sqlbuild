@@ -7,6 +7,7 @@ use dagnet_store::store::models::{ChangeKey, ControlTransaction};
 use dagnet_store::store::types::Row;
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
+pub type SensorPage<E> = Result<(ControlTransaction, Option<NextEvent<E>>), ControlError>;
 pub type Evaluation<D> = SensorEvaluationRequest<D, <D as Sensor>::Event>;
 pub type LastAttempt<D> = Result<
     (
@@ -43,9 +44,7 @@ pub trait Sensor: Clone + Eq + Serialize + DeserializeOwned + Send + Sync + 'sta
         transaction: ControlTransaction,
         scope: EventScope<'_>,
         cursor: &SensorCursor,
-    ) -> impl Future<
-        Output = Result<(ControlTransaction, Option<NextEvent<Self::Event>>), ControlError>,
-    > + Send;
+    ) -> impl Future<Output = SensorPage<Self::Event>> + Send;
     fn dispatch(
         transaction: ControlTransaction,
         request: &Evaluation<Self>,

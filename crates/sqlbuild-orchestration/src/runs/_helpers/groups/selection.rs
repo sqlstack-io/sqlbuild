@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::declarations::models::DependencyFailure;
 use crate::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
 use crate::runs::_helpers::groups::context::{held_group, load_group};
 use crate::runs::_helpers::groups::decisions::upstream_seeds;
-use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
+use crate::runs::models::{JobGroupContext, RunRequest};
+use dagnet_server::groups::models::DependencyFailure;
+use dagnet_server::groups::models::{JobGroupMember, QueueWait, RunStatus};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -53,75 +54,31 @@ pub(crate) fn group_child_waits(
     let declaration = group
         .declaration()
         .ok_or_else(|| ControlError::Invalid("group has no declaration".into()))?;
-    let dependencies = upstream_jobs(&declaration.jobs, name);
-    if group.parent.state.status != RunStatus::Running
-        || group.parent.state.cancel_requested_at.is_some()
-        || (declaration.member_dependency_failure(name) == DependencyFailure::Skip
-            && failed_upstream(group, &dependencies).is_some())
-    {
-        return Ok(vec![QueueWait::GroupParent { run_id: parent_id }]);
-    }
-    if past_start_by(group, (request, name), now)? {
-        return Ok(Vec::new());
-    }
-    let mut waits: Vec<QueueWait> = group
-        .members()
-        .filter(|member| dependencies.contains(member.job_key) && !member.status.is_terminal())
-        .map(|member| QueueWait::UpstreamJob {
-            run_id: member.run_id,
-            job_key: member.job_key.to_owned(),
-            attempt: member.attempt,
-        })
-        .collect();
-    waits.extend(not_before_wait(group, (request, name), now, &dependencies)?);
-    Ok(waits)
+    declaration.child_waits(
+        (
+            parent_id,
+            group.parent.state.status == RunStatus::Running
+                && group.parent.state.cancel_requested_at.is_none(),
+        ),
+        group.members(),
+        (name, started_for(group, request), now),
+    )
 }
-
-/// Member `name`'s wait for its `not_before` time in `group`'s run, while `now` is before it; none in a run or a member retry a person started, and none once a member it runs after ended without success, so its `on_failure` applies at once.
-fn not_before_wait(
-    group: &JobGroupContext,
-    (request, name): (&RunRequest, &str),
-    now: DateTime<Utc>,
-    dependencies: &BTreeSet<&str>,
-) -> Result<Option<QueueWait>, ControlError> {
-    let (Some(declaration), Some(started_for)) = (group.declaration(), group.started_for) else {
-        return Ok(None);
-    };
-    let Some(not_before) = declaration.not_before.get(name) else {
-        return Ok(None);
-    };
-    if group.started_by_person.contains(&request.run_id)
-        || failed_upstream(group, dependencies).is_some()
-    {
-        return Ok(None);
-    }
-    let Some(due_at) = declaration.member_floor(name, started_for)? else {
-        return Ok(None);
-    };
-    Ok((now < due_at).then(|| QueueWait::NotBefore {
-        time: not_before.time.clone(),
-        timezone: not_before.timezone.clone(),
-        due_at,
-    }))
+fn started_for(group: &JobGroupContext, request: &RunRequest) -> Option<DateTime<Utc>> {
+    group
+        .started_for
+        .filter(|_| !group.started_by_person.contains(&request.run_id))
 }
-
 /// Whether the deadline of `request`, member `name` of `group`'s run, has passed at `now`, so it no longer waits for the members it runs after; never in a run or a member retry a person started.
 pub(crate) fn past_start_by(
     group: &JobGroupContext,
     (request, name): (&RunRequest, &str),
     now: DateTime<Utc>,
 ) -> Result<bool, ControlError> {
-    let (Some(declaration), Some(started_for)) = (group.declaration(), group.started_for) else {
+    let Some(declaration) = group.declaration() else {
         return Ok(false);
     };
-    if group.started_by_person.contains(&request.run_id) {
-        return Ok(false);
-    }
-    let deadline: Option<DateTime<Utc>> = Some(declaration)
-        .map(|declaration| declaration.member_deadline(name, started_for))
-        .transpose()?
-        .flatten();
-    Ok(deadline.is_some_and(|deadline| deadline <= now))
+    declaration.past_start_by(name, started_for(group, request), now)
 }
 
 /// Each upstream member `request`, a group member, reads without waiting for, with its latest attempt and that attempt's status now; empty outside a group or when it excludes none.
@@ -159,33 +116,11 @@ fn not_waited_fact(job: &str, member: Option<&JobGroupMember<'_>>) -> NotWaitedF
     }
 }
 
-/// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.
-pub(crate) fn failed_upstream<'a>(
-    group: &'a JobGroupContext,
-    dependencies: &BTreeSet<&str>,
-) -> Option<JobGroupMember<'a>> {
-    let upstream: Vec<JobGroupMember<'a>> = group
-        .members()
-        .filter(|member| dependencies.contains(member.job_key))
-        .collect();
-    if upstream.iter().any(|member| !member.status.is_terminal()) {
-        return None;
-    }
-    upstream
-        .into_iter()
-        .filter(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
-        .min_by_key(|member| match member.status {
-            RunStatus::Skipped | RunStatus::Blocked => 2,
-            RunStatus::Cancelled => 1,
-            _ => 0,
-        })
-}
-
 /// The members `name` waits for, through the group's ordering.
 pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) -> BTreeSet<&'a str> {
     group
         .declaration()
-        .map(|declaration| upstream_jobs(&declaration.jobs, name))
+        .map(|declaration| declaration.upstream_jobs(name))
         .unwrap_or_default()
 }
 
@@ -355,19 +290,4 @@ fn visible_outcomes(
     }
     let ended: Vec<EndedNode> = ended.into_values().collect();
     Ok(upstream_seeds(&ended, runs_regardless))
-}
-
-/// Completed jobs omitted from a retry do not sever explicit ordering between retained jobs.
-fn upstream_jobs<'a>(
-    edges: &'a BTreeMap<String, BTreeSet<String>>,
-    name: &str,
-) -> BTreeSet<&'a str> {
-    let mut ancestors: BTreeSet<&str> = BTreeSet::new();
-    let mut pending: Vec<&str> = edges[name].iter().map(String::as_str).collect();
-    while let Some(name) = pending.pop() {
-        if ancestors.insert(name) {
-            pending.extend(edges[name].iter().map(String::as_str));
-        }
-    }
-    ancestors
 }

@@ -1,7 +1,7 @@
 //! Startup may be slow even while the worker is answering.
 
 use chrono::{TimeDelta, Utc};
-use sqlbuild_orchestration::runs::models::RunStatus;
+use dagnet_server::groups::models::RunStatus;
 use sqlbuild_orchestration::worker::types::RunObservation;
 
 use crate::workers::_helpers::watchdog::stop_reason;

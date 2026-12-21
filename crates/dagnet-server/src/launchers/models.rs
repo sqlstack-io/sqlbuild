@@ -172,7 +172,7 @@ pub enum LaunchFailure {
 pub struct Relaunch {
     pub launch: u32,
     pub failed_attempts: u32,
-    pub first_failed: Instant,
+    pub(super) first_failed: Instant,
     pub next_at: Instant,
     pub bearer: String,
     pub reason: String,

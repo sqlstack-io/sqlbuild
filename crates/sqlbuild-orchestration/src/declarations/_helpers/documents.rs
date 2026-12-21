@@ -6,9 +6,8 @@ use std::num::NonZeroU32;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::declarations::models::{
-    Definitions, JobDefinition, JobGroupDefinition, PublishedDeclarations,
-};
+use crate::declarations::models::{Definitions, JobDefinition, PublishedDeclarations};
+use crate::declarations::types::JobGroupDefinition;
 use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_store::store::errors::ControlError;

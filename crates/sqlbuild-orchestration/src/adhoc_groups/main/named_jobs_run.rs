@@ -6,7 +6,8 @@ use serde_json::json;
 
 use crate::adhoc_groups::models::{AdhocGroup, AdhocMember, NamedJob};
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
-use crate::declarations::models::{JobDefinition, JobGroupDefinition};
+use crate::declarations::models::JobDefinition;
+use crate::declarations::types::JobGroupDefinition;
 use crate::runs::constants::ADHOC_GROUP_LABEL;
 use crate::runs::models::{RunKind, RunRequest};
 use dagnet_store::store::errors::ControlError;
