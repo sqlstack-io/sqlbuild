@@ -253,6 +253,18 @@ def test_given_representative_invocations_when_views_are_rewritten_then_rows_and
         statuses: list[list[object]] = recall_rows(
             project_dir, "SELECT status FROM invocations ORDER BY status"
         )
+        # A killed writer can leave a statement without its artifact reference. The old
+        # view counted SQL stored by any invocation, even when this one never linked it.
+        expected: dict[str, str] = {
+            view: f"{recall_database}.previous_{view}" for view in test_case.replaced_views
+        }
+        expected["statements"] = (
+            "(SELECT * REPLACE (sql_available AND (invocation_id NOT IN "
+            f"(SELECT invocation_id FROM {recall_database}.invocations WHERE status = 'abandoned') "
+            "OR (invocation_id, concat('sha256:', sql_digest)) "
+            f"IN (SELECT invocation_id, digest FROM {recall_database}.recall_artifact_refs FINAL) "
+            f") AS sql_available) FROM {recall_database}.previous_statements)"
+        )
         previous_columns: list[tuple[str, ...]] = [
             column_names(
                 config=clickhouse_e2e_config, relation=f"{recall_database}.previous_{view}"
@@ -263,7 +275,7 @@ def test_given_representative_invocations_when_views_are_rewritten_then_rows_and
             differing_rows(
                 config=clickhouse_e2e_config,
                 left=f"{recall_database}.{view}",
-                right=f"{recall_database}.previous_{view}",
+                right=expected[view],
                 settings={"join_use_nulls": 1},
                 columns=columns,
             )
@@ -316,7 +328,7 @@ def test_given_representative_invocations_when_views_are_rewritten_then_rows_and
         differing_rows(
             config=clickhouse_e2e_config,
             left=f"{recall_database}.{view}",
-            right=f"{recall_database}.previous_{view}",
+            right=expected[view],
             settings={"join_use_nulls": 1},
             columns=columns,
         )
