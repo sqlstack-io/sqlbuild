@@ -4638,6 +4638,8 @@ def build_scenario_expected_comparison_sql(
     expected_sql: str,
     set_difference_operator: str,
     compared_columns: tuple[str, ...] | None = None,
+    compared_names: tuple[str, ...] | None = None,
+    sql_analysis_dialect: str | None = None,
 ) -> str: ...
 def sql_test_resource_id(
     *, test_name: str, source_path: PurePath | None, block_index: int | None, case_name: str | None

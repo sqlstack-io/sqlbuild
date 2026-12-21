@@ -572,18 +572,24 @@ def test_given_one_row_each_way_when_executing_then_changed_columns_are_aligned(
     "test_case",
     (
         SqlTestDiagnosticsTestCase(
-            description="duplicates differ only by total row count",
-            chain_steps=(("orders", "SELECT 1 AS id UNION ALL SELECT 1 AS id", "SELECT 1 AS id"),),
-            expected_actual_count=2,
-            expected_expected_count=1,
-            expected_unexpected_count=0,
-            expected_missing_count=0,
-            expected_sample_count=0,
+            description="a row repeats more often than expected and another less often",
+            chain_steps=(
+                (
+                    "orders",
+                    "SELECT 1 AS id UNION ALL SELECT 2 AS id UNION ALL SELECT 2 AS id",
+                    "SELECT 1 AS id UNION ALL SELECT 1 AS id UNION ALL SELECT 2 AS id",
+                ),
+            ),
+            expected_actual_count=3,
+            expected_expected_count=3,
+            expected_unexpected_count=1,
+            expected_missing_count=1,
+            expected_sample_count=1,
         ),
     ),
     ids=lambda case: case.description,
 )
-def test_given_only_duplicate_count_differs_when_executing_then_row_counts_explain_failure(
+def test_given_duplicate_counts_differ_when_executing_then_each_surplus_copy_differs(
     test_case: SqlTestDiagnosticsTestCase,
     adapter: DuckDbAdapter,
     connection: Any,

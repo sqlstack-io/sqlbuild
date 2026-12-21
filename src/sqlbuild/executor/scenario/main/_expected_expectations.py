@@ -37,6 +37,10 @@ def execute_scenario_expected_expectation(
         adapter=adapter, location=expectation.actual_destination
     )
     try:
+        compared_names: tuple[str, ...] | None = (
+            expectation.compared_columns
+            or _shared_column_names(adapter=adapter, connection=connection, expectation=expectation)
+        )
         comparison_sql: str = build_scenario_expected_comparison_sql(
             actual_sql=f"SELECT * FROM {actual_relation}",
             expected_sql=expectation.expected_sql,
@@ -45,11 +49,10 @@ def execute_scenario_expected_expectation(
                 adapter=adapter,
                 connection=connection,
                 location=expectation.actual_destination,
-                compared_columns=expectation.compared_columns
-                or _shared_column_names(
-                    adapter=adapter, connection=connection, expectation=expectation
-                ),
+                compared_columns=compared_names,
             ),
+            compared_names=compared_names,
+            sql_analysis_dialect=adapter.sql_analysis_dialect(),
         )
         cursor: Any = adapter.execute(connection=connection, sql=comparison_sql)
         row: Any | None = cursor.fetchone()

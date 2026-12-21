@@ -3015,3 +3015,40 @@ def seed_file_rows_expected(*, jpy_note: str) -> str:
         "    CAST('2026-03-01' AS DATE) AS valid_from, CAST(NULL AS BOOLEAN) AS active,\n"
         f"    {jpy_note} AS note"
     )
+
+
+_DUPLICATE_ROWS_MACRO_FILES: dict[str, str] = {
+    "sql/macros/python/arithmetic.py": (
+        'def double(value: str) -> str:\n    return f"({value} * 2)"\n'
+    ),
+    "sql/models/doubled_orders.sql": (
+        "MODEL (description 'Orders with doubled identifiers.');\n\n"
+        'SELECT @py.double("order_id") AS doubled FROM __ref("base_orders")\n'
+    ),
+}
+
+
+def duplicate_rows_model_test_files(*, mocked: str, expected: str) -> dict[str, str]:
+    """A model test mocking base orders with `mocked` rows and expecting `expected` rows."""
+    return {
+        "tests/unit/test_rows.sql": (
+            "TEST();\n\nWITH\n"
+            f"__ref__base_orders AS (SELECT order_id FROM (VALUES {mocked}) AS v(order_id)),\n"
+            f"__expected__orders AS (SELECT order_id FROM (VALUES {expected}) AS v(order_id))\n"
+            "SELECT 1\n"
+        )
+    }
+
+
+def duplicate_rows_macro_test_files(*, actual: str, expected: str) -> dict[str, str]:
+    """A macro test comparing `actual` and `expected` CTE bodies over repeated inputs."""
+    return {
+        **_DUPLICATE_ROWS_MACRO_FILES,
+        "tests/unit/test_rows.sql": (
+            'TEST (mode macro, name "doubles");\n\nWITH\n'
+            "input_values AS (SELECT x FROM (VALUES (1), (2), (2)) AS v(x)),\n"
+            f"__macro_actual__ AS ({actual}),\n"
+            f"__macro_expected__ AS ({expected})\n"
+            "SELECT 1\n"
+        ),
+    }

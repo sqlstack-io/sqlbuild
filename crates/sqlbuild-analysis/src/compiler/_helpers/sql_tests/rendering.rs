@@ -12,13 +12,19 @@ use crate::compiler::_helpers::sql_tests::cte_slices::{
     used_ctes,
 };
 use crate::compiler::_helpers::sql_tests::cte_sql::{cte_definition_sql, leading_with_prefix_end};
-use crate::compiler::_helpers::sql_tests::expected_columns::normalized_identifier;
+use crate::compiler::_helpers::sql_tests::expected_columns::{
+    expected_columns, normalized_identifier,
+};
+use crate::compiler::_helpers::sql_tests::extraction::{
+    empty_fixture_marker_matches, generic_syntax,
+};
 use crate::compiler::_helpers::sql_tests::helper_names::HELPER_PREFIX;
-use crate::compiler::_helpers::sql_tests::planning::REF_PREFIX;
+use crate::compiler::constants::REF_PREFIX;
 use crate::compiler::models::{SqlTestAssertionStep, SqlTestChainStep};
 use crate::compiler::types::PlacedComparisonSql;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use serde::{Deserialize, Serialize};
+use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
 
 const DEFAULT_WORKERS: usize = 4;
 const STEP_BODY_CTE: &str = "__sqb_step_body";
@@ -724,31 +730,53 @@ fn render_difference_sample_sql(request: &DifferenceSampleRequest) -> Result<Str
         Some(relation) => relation_select(relation),
         None => cte_state.actual_step_sql(step, &suffix, enabled)?,
     };
+    let compared = compared_rows(
+        step,
+        expected_input,
+        request.sql_analysis_dialect.as_deref(),
+    );
     let expected_sql = cte_state.expected_step_sql(step, expected_input, enabled)?;
     let mut cte_parts = cte_state.definitions();
     cte_parts.push(cte_definition_sql("__actual", &actual_sql));
     cte_parts.push(cte_definition_sql("__expected", &expected_sql));
-    let (left, right) = match request.direction {
-        DifferenceDirection::Unexpected => ("__actual", "__expected"),
-        DifferenceDirection::Missing => ("__expected", "__actual"),
+    let bounded = |columns: &str| {
+        if request.use_top_clause {
+            (
+                format!("SELECT TOP {} {columns}", request.sample_limit),
+                String::new(),
+            )
+        } else {
+            (
+                format!("SELECT {columns}"),
+                format!(" LIMIT {}", request.sample_limit),
+            )
+        }
     };
-    let (bounded_select, limit_clause) = if request.use_top_clause {
-        (
-            format!("SELECT TOP {} *", request.sample_limit),
-            String::new(),
-        )
-    } else {
-        (
-            "SELECT *".to_string(),
-            format!(" LIMIT {}", request.sample_limit),
-        )
+    let difference = match compared {
+        ComparedRows::Named(rows) => {
+            let (bounded_select, limit_clause) = bounded(&rows.names);
+            let surplus = match request.direction {
+                DifferenceDirection::Unexpected => "> 0",
+                DifferenceDirection::Missing => "< 0",
+            };
+            let delta = row_delta_sql(("__actual", "__expected"), &rows);
+            format!(
+                "{bounded_select} FROM ({delta}) AS __sqlbuild_difference WHERE __sqlbuild_delta {surplus}{limit_clause}"
+            )
+        }
+        ComparedRows::Positional => {
+            let (left, right) = match request.direction {
+                DifferenceDirection::Unexpected => ("__actual", "__expected"),
+                DifferenceDirection::Missing => ("__expected", "__actual"),
+            };
+            let (bounded_select, limit_clause) = bounded("*");
+            format!(
+                "{bounded_select} FROM (SELECT * FROM {left} {} SELECT * FROM {right}) AS __sqlbuild_difference{limit_clause}",
+                request.set_difference_operator,
+            )
+        }
     };
-    let projection = compared_projection(step);
-    let statement = format!(
-        "WITH {}\n{bounded_select} FROM (SELECT {projection} FROM {left} {} SELECT {projection} FROM {right}) AS __sqlbuild_difference{limit_clause}",
-        cte_parts.join(",\n"),
-        request.set_difference_operator,
-    );
+    let statement = format!("WITH {}\n{difference}", cte_parts.join(",\n"));
     if request.actual_relation.is_none() {
         return Ok(statement);
     }
@@ -786,10 +814,41 @@ fn pruned_statement(statement: &str, dialect: SliceDialect) -> String {
     )
 }
 
-/// Columns an expected-output step compares: its listed columns, VARIANT, OBJECT and ARRAY ones as JSON text.
-fn compared_projection(step: &SqlTestChainStep) -> String {
+/// How a comparison matches the rows of its two sides.
+pub(crate) enum ComparedRows {
+    /// As a multiset over the compared columns.
+    Named(NamedRows),
+    /// As a set of whole rows, column by position.
+    Positional,
+}
+
+/// The names of a multiset comparison's columns, which the expected side's projection gives them.
+pub(crate) struct NamedRows {
+    names: String,
+    actual: String,
+    expected: String,
+}
+
+impl ComparedRows {
+    /// Rows compared as a multiset over the columns both sides name, read through `projection`.
+    pub(crate) fn of(names: &[String], projection: &[String]) -> Self {
+        let projection = projection.join(", ");
+        Self::Named(NamedRows {
+            names: names.join(", "),
+            actual: projection.clone(),
+            expected: projection,
+        })
+    }
+}
+
+/// How an expected-output step compares rows: its listed columns, VARIANT, OBJECT and ARRAY ones as JSON text.
+fn compared_rows(
+    step: &SqlTestChainStep,
+    expected_sql: &str,
+    dialect: Option<&str>,
+) -> ComparedRows {
     let Some(columns) = step.expected_columns.as_deref() else {
-        return compared_columns_projection(None);
+        return positional_rows(expected_sql, dialect);
     };
     let mut compared: Vec<String> = Vec::with_capacity(columns.len());
     for column in columns {
@@ -804,25 +863,65 @@ fn compared_projection(step: &SqlTestChainStep) -> String {
             column.clone()
         });
     }
-    compared_columns_projection(Some(&compared))
+    ComparedRows::of(columns, &compared)
 }
 
-/// The projection comparing `columns` by name, or every column positionally without a list.
-pub(crate) fn compared_columns_projection(columns: Option<&[String]>) -> String {
-    columns.map_or_else(|| "*".to_string(), |columns| columns.join(", "))
+/// Rows without a column list, counted by position under the expected side's column names; as a set for an empty fixture or unreadable columns.
+pub(crate) fn positional_rows(expected_sql: &str, dialect: Option<&str>) -> ComparedRows {
+    let Some(parser) = sql_test_parser(dialect) else {
+        return ComparedRows::Positional;
+    };
+    if empty_fixture_marker_matches(expected_sql, &generic_syntax()).unwrap_or(true) {
+        return ComparedRows::Positional;
+    }
+    match expected_columns(expected_sql, parser, &dialect_lexical_syntax(parser.name())) {
+        Ok(columns) => {
+            let names = columns.join(", ");
+            ComparedRows::Named(NamedRows {
+                expected: names.clone(),
+                names,
+                actual: "*".to_owned(),
+            })
+        }
+        Err(_) => ComparedRows::Positional,
+    }
 }
 
-/// Row counts of `actual` and `expected` and of the rows each has that the other lacks.
+/// Each distinct row of the compared columns with its `actual` count minus its `expected` count; the expected side comes first to name the columns.
+fn row_delta_sql((actual, expected): (&str, &str), rows: &NamedRows) -> String {
+    format!(
+        "SELECT {names}, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM \
+         (SELECT {}, -1 AS __sqlbuild_side FROM {expected} \
+         UNION ALL SELECT {}, 1 AS __sqlbuild_side FROM {actual}) AS __sqlbuild_sides GROUP BY {names}",
+        rows.expected,
+        rows.actual,
+        names = rows.names
+    )
+}
+
+/// Row counts of `actual` and `expected`, and of the rows each has beyond the other's count of them.
 pub(crate) fn comparison_counts_sql(
     (actual, expected): (&str, &str),
-    projection: &str,
+    compared: &ComparedRows,
     set_difference_operator: &str,
 ) -> String {
+    let differences = match compared {
+        ComparedRows::Named(rows) => {
+            let delta = row_delta_sql((actual, expected), rows);
+            format!(
+                "(SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM ({delta}) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, \
+                 (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM ({delta}) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count"
+            )
+        }
+        ComparedRows::Positional => format!(
+            "(SELECT COUNT(*) FROM (SELECT * FROM {actual} {set_difference_operator} SELECT * FROM {expected}) AS __sqlbuild_mismatch) AS unexpected_count, \
+             (SELECT COUNT(*) FROM (SELECT * FROM {expected} {set_difference_operator} SELECT * FROM {actual}) AS __sqlbuild_missing) AS missing_count"
+        ),
+    };
     format!(
         "(SELECT COUNT(*) FROM {actual}) AS actual_count, \
          (SELECT COUNT(*) FROM {expected}) AS expected_count, \
-         (SELECT COUNT(*) FROM (SELECT {projection} FROM {actual} {set_difference_operator} SELECT {projection} FROM {expected}) AS __sqlbuild_mismatch) AS unexpected_count, \
-         (SELECT COUNT(*) FROM (SELECT {projection} FROM {expected} {set_difference_operator} SELECT {projection} FROM {actual}) AS __sqlbuild_missing) AS missing_count"
+         {differences}"
     )
 }
 
@@ -885,6 +984,11 @@ fn render_comparison(
         let Some(expected_input) = step.expected_cte_sql.as_deref() else {
             continue;
         };
+        let compared = compared_rows(
+            step,
+            expected_input,
+            request.sql_analysis_dialect.as_deref(),
+        );
         let expected_sql = cte_state.expected_step_sql(step, expected_input, enabled)?;
         comparison_ctes.push((expected_cte.clone(), expected_sql));
         comparison_origins.push(format!("the expected rows of model '{}'", step.model_name));
@@ -893,7 +997,7 @@ fn render_comparison(
             escape_sql_string(&step.model_name),
             comparison_counts_sql(
                 (&actual_cte, &expected_cte),
-                &compared_projection(step),
+                &compared,
                 &request.set_difference_operator,
             ),
         ));

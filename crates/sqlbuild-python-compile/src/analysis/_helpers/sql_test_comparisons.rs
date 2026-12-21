@@ -237,19 +237,31 @@ pub(crate) fn describe_missing_expected_columns(
     ))
 }
 
-/// SQL comparing a scenario's actual output with its expected SQL on the compared columns.
+/// SQL comparing a scenario's actual output with its expected SQL on the compared columns, named `compared_names` or as written.
 #[pyfunction]
-#[pyo3(signature = (*, actual_sql, expected_sql, set_difference_operator, compared_columns = None))]
+#[pyo3(signature = (**options))]
 pub(crate) fn build_scenario_expected_comparison_sql(
-    actual_sql: &str,
-    expected_sql: &str,
-    set_difference_operator: &str,
-    compared_columns: Option<Vec<String>>,
-) -> String {
-    scenario_expected_comparison_sql(
-        actual_sql,
-        expected_sql,
-        compared_columns.as_deref(),
-        set_difference_operator,
-    )
+    options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<String> {
+    let request = Request::new("build_scenario_expected_comparison_sql", options)?;
+    let columns: Option<Vec<String>> = match request.optional("compared_columns")? {
+        Some(value) => value.extract()?,
+        None => None,
+    };
+    let names: Option<Vec<String>> = match request.optional("compared_names")? {
+        Some(value) => value.extract()?,
+        None => None,
+    };
+    let dialect: Option<String> = match request.optional("sql_analysis_dialect")? {
+        Some(value) => value.extract()?,
+        None => None,
+    };
+    Ok(scenario_expected_comparison_sql(
+        &request.get("actual_sql")?.extract::<String>()?,
+        &request.get("expected_sql")?.extract::<String>()?,
+        (columns.as_deref(), names.as_deref(), dialect.as_deref()),
+        &request
+            .get("set_difference_operator")?
+            .extract::<String>()?,
+    ))
 }

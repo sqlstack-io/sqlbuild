@@ -44,7 +44,7 @@
    "FROM __source__raw_orders),",
    "__actual__stg_orders AS (SELECT * FROM __ref__stg_orders),",
    "__expected__stg_orders AS (SELECT 1 AS order_id)",
-   "SELECT 0 AS step_index, 'stg_orders' AS model_name, (SELECT COUNT(*) FROM __actual__stg_orders) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_orders) AS expected_count, (SELECT COUNT(*) FROM (SELECT order_id FROM __actual__stg_orders EXCEPT SELECT order_id FROM __expected__stg_orders) AS __sqlbuild_mismatch) AS unexpected_count, (SELECT COUNT(*) FROM (SELECT order_id FROM __expected__stg_orders EXCEPT SELECT order_id FROM __actual__stg_orders) AS __sqlbuild_missing) AS missing_count",
+   "SELECT 0 AS step_index, 'stg_orders' AS model_name, (SELECT COUNT(*) FROM __actual__stg_orders) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_orders) AS expected_count, (SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM (SELECT order_id, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT order_id, -1 AS __sqlbuild_side FROM __expected__stg_orders UNION ALL SELECT order_id, 1 AS __sqlbuild_side FROM __actual__stg_orders) AS __sqlbuild_sides GROUP BY order_id) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM (SELECT order_id, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT order_id, -1 AS __sqlbuild_side FROM __expected__stg_orders UNION ALL SELECT order_id, 1 AS __sqlbuild_side FROM __actual__stg_orders) AS __sqlbuild_sides GROUP BY order_id) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count",
    ""
   ]
  },

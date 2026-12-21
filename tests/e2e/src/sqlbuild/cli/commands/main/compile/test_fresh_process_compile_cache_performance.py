@@ -66,16 +66,16 @@ _MAX_CACHE_WRITE_WALL_OVERHEAD_RATIO: float = 1.35
             expected_max_rss_bytes=1152 * _MIB,
             expected_max_cache_bytes=96 * _MIB,
             expected_cold_fingerprint=(
-                "42453f47298eb1da88c2a4224100a6231ee4527f1e437b822dcf8f1385f85b45"
+                "a0f8c23607d883517d3611d269842b1ab0ba1721c4bdafe4c1795a717d764d37"
             ),
             expected_leaf_edit_fingerprint=(
-                "5f1c87742eb57170683b95cc95963e5ef2cdcdd68b32158322b6693e295ca818"
+                "ddc2d0ffbafa4691e1b4606d2f9aaa726a7510160ae055a8649ac335b4e8058c"
             ),
             expected_macro_edit_fingerprint=(
-                "f0e3da7889b0d3f80f35899fd1870934fdab8d83aa49392bdc07a9533c1b0b59"
+                "a7ae341a0171a9996584d83cee63976f096942df3f4618e86030b3241de9eeab"
             ),
             expected_project_config_fingerprint=(
-                "109c9ca710a6015f5ed4638b88cd435a231a2680b893937b1ac44aa27f3672aa"
+                "1d8bfa0c3051d55fdfc70371c0e4bb676581e327101c2fbb5e63db0945a9346b"
             ),
             macro_call_interval=6,
             scoped_macros=True,
@@ -102,16 +102,16 @@ _MAX_CACHE_WRITE_WALL_OVERHEAD_RATIO: float = 1.35
             expected_max_rss_bytes=1152 * _MIB,
             expected_max_cache_bytes=96 * _MIB,
             expected_cold_fingerprint=(
-                "42453f47298eb1da88c2a4224100a6231ee4527f1e437b822dcf8f1385f85b45"
+                "a0f8c23607d883517d3611d269842b1ab0ba1721c4bdafe4c1795a717d764d37"
             ),
             expected_leaf_edit_fingerprint=(
-                "5f1c87742eb57170683b95cc95963e5ef2cdcdd68b32158322b6693e295ca818"
+                "ddc2d0ffbafa4691e1b4606d2f9aaa726a7510160ae055a8649ac335b4e8058c"
             ),
             expected_macro_edit_fingerprint=(
-                "f0e3da7889b0d3f80f35899fd1870934fdab8d83aa49392bdc07a9533c1b0b59"
+                "a7ae341a0171a9996584d83cee63976f096942df3f4618e86030b3241de9eeab"
             ),
             expected_project_config_fingerprint=(
-                "109c9ca710a6015f5ed4638b88cd435a231a2680b893937b1ac44aa27f3672aa"
+                "1d8bfa0c3051d55fdfc70371c0e4bb676581e327101c2fbb5e63db0945a9346b"
             ),
             macro_call_interval=6,
             scoped_macros=True,
@@ -140,16 +140,16 @@ _MAX_CACHE_WRITE_WALL_OVERHEAD_RATIO: float = 1.35
             expected_max_rss_bytes=1664 * _MIB,
             expected_max_cache_bytes=160 * _MIB,
             expected_cold_fingerprint=(
-                "b495a623a346aa797c776385b70a03f09aac73589b417c08d0905e5465efc104"
+                "4fd220e29271ab65a6e083d18ab1e387e2e7633a6b4f0cdc4a7b58833bab22ab"
             ),
             expected_leaf_edit_fingerprint=(
-                "57d7e3139cfde4be15424eec7c4265db09e6ba38f5baffb3de855c5e64ec5140"
+                "01da233662740a9469295ddc01d09df0fb633c495dacf797e147a20911248369"
             ),
             expected_macro_edit_fingerprint=(
-                "3e6923058b55a7b40af9b0d15beeb5cca25ea65c3bfa471d842a0f289684d7db"
+                "a347cd1b068c701a5e49b248827814924255329ef43e226b177e60785723f9b1"
             ),
             expected_project_config_fingerprint=(
-                "a222ebd3e36feec420aaeaef5343ed663a1d2bff1b75e9a28a91890ad4b82bb9"
+                "6708217f69e8b3b12c0170e2e4932cd0f05b52c6dfa09c7dd23c14d16ccda6f4"
             ),
             macro_call_interval=6,
             scoped_macros=True,
@@ -178,16 +178,16 @@ _MAX_CACHE_WRITE_WALL_OVERHEAD_RATIO: float = 1.35
             expected_max_rss_bytes=3008 * _MIB,
             expected_max_cache_bytes=320 * _MIB,
             expected_cold_fingerprint=(
-                "5e0e377f023efa6b964c321e47b14d45ca20297b4a90b33d0f801287278d66ce"
+                "4f29523f5ad46663b98976c41ab403b322faa15898f63cdf7fcc6d7c571034a9"
             ),
             expected_leaf_edit_fingerprint=(
-                "2ecc38966f7b2a03b242eab924e3d498740f338faf099db9eeedde31f8d8fe65"
+                "b9c12297c8bd9b4031b8c50694b95da95b4840cc25b6b78e0fb243cab9f2de01"
             ),
             expected_macro_edit_fingerprint=(
-                "3d6af38b935d24391232fcdd601ec3e17361b08d085cc681ba6cf6308e316752"
+                "dd06e31829efa3d0b1bec462be0cd284cd92fcb1131cdb41719ac459711e8a37"
             ),
             expected_project_config_fingerprint=(
-                "bcab260b5066810e4fd4c6dba9a3e9fe958b308eadc824eaded106cfff2a17dd"
+                "ab78307a87839eb97badba638f718f2bfe48f67bd2c18b3a794fe6e36658202c"
             ),
             macro_call_interval=6,
             scoped_macros=True,

@@ -175,7 +175,7 @@ fn expectation_sql(
         let sql: String = scenario_expected_comparison_sql(
             &format!("SELECT * FROM {actual_relation}"),
             &native_field(&expected, "expected_sql")?.extract::<String>()?,
-            compared.as_deref(),
+            (compared.as_deref(), None, None),
             &adapter
                 .call_method0("render_set_difference_operator")?
                 .extract::<String>()?,
