@@ -1,6 +1,8 @@
+pub mod candidates;
 pub mod drain;
 pub mod follow_work_wakes;
 pub mod location_heartbeat;
+pub mod needs_writer;
 pub mod post_work;
 pub mod prune_location_history;
 pub mod read_location_work;
@@ -11,3 +13,4 @@ pub mod run_maintenance;
 pub mod silent_targets;
 pub mod stalled_rows;
 pub mod start_work_progress;
+pub mod unread_plans;

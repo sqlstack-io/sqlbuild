@@ -52,9 +52,6 @@ pub(crate) const PLAN_EXPIRY_SECONDS: i64 = 600;
 /// Unfinished plans one target accepts across everyone, well above the plans a location runs at once, so a busy target queues a plan instead of refusing it; each person may have one.
 pub(crate) const PLAN_QUEUE_LIMIT: i64 = 20;
 
-/// Plans one poll may name as held, the most plan slots a location runs.
-pub(crate) const HELD_PLAN_LIMIT: usize = 32;
-
 /// The most health observations a read keeps, newest first.
 pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
 
@@ -77,10 +74,6 @@ pub(crate) const LOCATION_SILENT_CODE: &str = "location_silent";
 pub(crate) const PLAN_REPLACED_CODE: &str = "plan_replaced";
 /// The plan error code of a plan its requester cancelled, or that no one was waiting for.
 pub(crate) const PLAN_CANCELLED_CODE: &str = "plan_cancelled";
-/// An unfinished plan no one has read for this long is cancelled; background browser tabs read about once a minute.
-pub(crate) const PLAN_UNREAD_SECONDS: i64 = 90;
-/// An unfinished plan whose requester left its page this long ago, and has not read it since, is cancelled.
-pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;
 /// A read records itself on an unfinished plan at most this often, unless the requester had left its page.
 pub(crate) const PLAN_READ_RECORD_SECONDS: i64 = 5;
 /// Stalled requests failed per write.
@@ -142,3 +135,4 @@ pub const SYNC_STALL_SECONDS: i64 = 600;
 
 /// The step unclaimed work reports.
 pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
+pub(crate) const LOCATION_WORK_KINDS: &[&str] = &["check_connection", "sync_warehouse"];

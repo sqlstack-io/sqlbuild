@@ -44,3 +44,9 @@ pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
 pub(crate) const WORK_WAKE_STREAM: std::time::Duration = std::time::Duration::from_secs(600);
 /// The change feed topics after which a location asks for work at once: work was queued, or the feed may have missed some.
 pub(crate) const WORK_WAKE_TOPICS: [&str; 2] = ["location_work", "all"];
+/// Plans one poll may name as held, the most plan slots a location runs.
+pub const HELD_PLAN_LIMIT: usize = 32;
+/// An unfinished plan no one has read for this long is cancelled; background browser tabs read about once a minute.
+pub(crate) const PLAN_UNREAD_SECONDS: i64 = 90;
+/// An unfinished plan whose requester left its page this long ago, and has not read it since, is cancelled.
+pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;

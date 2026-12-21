@@ -2,10 +2,11 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::main::work::location_work::location_work;
 use crate::platform::main::work::request_location_work::request_location_work;
-use crate::platform::models::LocationWorkScope;
+use dagnet_server::platform::models::LocationWorkScope;
+
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkPoll,
-    LocationWorkRecord, LocationWorkRequest, LocationWorkResult,
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkRecord,
+    LocationWorkRequest, LocationWorkResult,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -14,6 +15,7 @@ use dagnet_api::api::errors::ClientError;
 use dagnet_api::api::models::ApiErrorCode;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::platform::models::LocationWorkPoll;
 use reqwest::StatusCode;
 use uuid::Uuid;
 

@@ -3,11 +3,14 @@
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_lease::claim_lease;
-use crate::platform::_helpers::location::work_poll::{candidates, needs_writer};
+use crate::platform::_helpers::location::work_stall::StalledRow;
+use crate::platform::constants::LOCATION_WORK_KINDS;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::models::{LocationWorkClaim, LocationWorkPoll};
+use crate::platform::models::LocationWorkClaim;
 use dagnet_server::api::main::machine::require_instance::require_instance;
+use dagnet_server::platform::main::{candidates::candidates, needs_writer::needs_writer};
+use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -22,7 +25,8 @@ pub async fn claim_location_work(
 ) -> Result<Option<LocationWorkClaim>, ControlError> {
     let instance = (location_id, poll.session_id, poll.target.as_str());
     let read = require_instance(begin(store, TransactionMode::Read).await?, instance).await?;
-    let (read, needed) = needs_writer(read, location_id, poll).await?;
+    let (read, needed) =
+        needs_writer::<StalledRow>(LOCATION_WORK_KINDS, read, location_id, poll).await?;
     commit(read).await?;
     if !needed {
         return Ok(None);
@@ -31,7 +35,8 @@ pub async fn claim_location_work(
         require_instance(begin(store, TransactionMode::Write).await?, instance).await?;
     let (transaction, _) =
         fail_stalled_work(transaction, Some((location_id, &poll.target))).await?;
-    let (transaction, rows) = candidates(transaction, location_id, poll).await?;
+    let (transaction, rows) =
+        candidates(LOCATION_WORK_KINDS, transaction, location_id, poll).await?;
     claim(transaction, poll, &rows).await
 }
 

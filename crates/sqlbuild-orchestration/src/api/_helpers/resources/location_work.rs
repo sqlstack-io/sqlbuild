@@ -12,15 +12,14 @@ use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::location_work::location_work;
 use crate::platform::main::work::report_work_progress::report_work_progress;
-use crate::platform::models::{
-    LocationWorkClaim, LocationWorkPoll, LocationWorkRecord, LocationWorkResult,
-};
+use crate::platform::models::{LocationWorkClaim, LocationWorkRecord, LocationWorkResult};
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_server::api::main::machine::record_work_refusal::record_work_refusal;
 use dagnet_server::api::models::RequestId;
+use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::platform::models::LocationWorkProgress;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;

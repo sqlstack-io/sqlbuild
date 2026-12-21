@@ -668,32 +668,6 @@ pub struct PersonWorkRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct LocationWorkPoll {
-    pub session_id: Uuid,
-    pub target: String,
-    /// Which work this poll takes.
-    pub scope: LocationWorkScope,
-    /// Plans this session's other plan slots are working on, which this poll leaves to them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub held: Vec<Uuid>,
-}
-
-/// Which work a location takes in one poll.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum LocationWorkScope {
-    /// Every kind of work, while the location serves a publication of its current files.
-    All,
-    /// Every kind of work but plans and previews, which the location's plan slots take.
-    Work,
-    /// Only plans and previews, taken by one of the location's plan slots.
-    Plans,
-    /// Only republishes, while the location has no publication of its current files.
-    RepublishOnly,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct LocationWorkClaim {
     pub request: LocationWorkRequest,
     pub generation: i64,

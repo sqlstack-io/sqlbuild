@@ -6,7 +6,7 @@ use crate::node_states::models::ChangedBuildReport;
 use crate::platform::constants::PREVIEW_COPY_TIMEOUT;
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
-    LocationWorkPoll, LocationWorkResult,
+    LocationWorkResult,
 };
 use crate::run_output::models::{
     RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage,
@@ -20,6 +20,7 @@ use crate::warehouse_metadata::models::{
 use dagnet_api::api::errors::ClientError;
 use dagnet_api::api::main::client_response::client_response;
 use dagnet_api::api::models::MutationResponse;
+use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::platform::models::LocationWorkProgress;
 
 impl LocationWorkClient {

@@ -1,15 +1,17 @@
 //! Coalesce source edits and retain the last good publication across isolated compiler failures.
 
-use sqlbuild_orchestration::platform::models::LocationWorkScope;
+use dagnet_server::platform::models::LocationWorkScope;
+
 use std::future::Future;
 use std::path::Path;
 
 use futures_util::future::try_join_all;
 
+use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
-use sqlbuild_orchestration::platform::models::{LocationWorkClient, LocationWorkPoll};
+use sqlbuild_orchestration::platform::models::LocationWorkClient;
 use sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation;
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;

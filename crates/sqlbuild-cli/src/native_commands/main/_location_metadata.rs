@@ -3,8 +3,9 @@
 use std::future::Future;
 use std::path::Path;
 
+use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::platform::models::{LocationWorkClient, LocationWorkPoll};
+use sqlbuild_orchestration::platform::models::LocationWorkClient;
 use sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind;
 use tokio::time::Instant;
 

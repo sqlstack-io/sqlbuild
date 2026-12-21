@@ -14,8 +14,7 @@ use crate::platform::main::health::read_person_location_health::read_person_loca
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWork, LocationWorkPoll, LocationWorkRequest,
-    LocationWorkScope,
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkRequest,
 };
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
@@ -27,6 +26,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::models::{LocationWorkPoll, LocationWorkScope};
 use dagnet_store::store::models::Parameter;
 
 /// The release unit tests run as, on both sides.
