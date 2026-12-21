@@ -40,6 +40,10 @@ pub const OUTPUT_FORMAT_CHANGED: FullCompileReason = FullCompileReason::expected
 );
 pub const RULES_CACHE_OFF: FullCompileReason =
     FullCompileReason::expected("rules_cache_off", "the Rules cache is off");
+pub const SEMANTIC_EXPORTS: FullCompileReason = FullCompileReason::expected(
+    "semantic_exports",
+    "the project exports semantic views, which SQLMetric plans over every model",
+);
 pub const EDIT_VERIFICATION: FullCompileReason =
     FullCompileReason::expected("edit_verification", "the delta compile is being verified");
 pub const NO_PREVIOUS_COMPILE: FullCompileReason =
@@ -267,6 +271,7 @@ pub const FULL_COMPILE_REASONS: &[FullCompileReason] = &[
     PROFILING_FLAG,
     OUTPUT_FORMAT_CHANGED,
     RULES_CACHE_OFF,
+    SEMANTIC_EXPORTS,
     EDIT_VERIFICATION,
     NO_PREVIOUS_COMPILE,
     PREVIOUS_COMPILE_ERRORS,

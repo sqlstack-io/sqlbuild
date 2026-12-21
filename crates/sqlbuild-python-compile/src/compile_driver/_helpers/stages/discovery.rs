@@ -2,6 +2,7 @@
 
 use crate::compile_driver::_helpers::stages::implicit_sources::with_implicit_load_sources;
 use crate::compile_driver::_helpers::stages::loader_settings::with_loader_settings;
+use crate::compile_driver::_helpers::stages::semantic_exports::with_semantic_exports;
 use crate::compile_driver::models::DiscoveryRequest;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PySet, PySetMethods, PyTuple};
@@ -354,6 +355,11 @@ fn discovered_inputs<'py>(
         |declaration_lifecycle| {
             let declarations: Bound<'py, PyDict> = declaration_files(project_dir, flags)?;
             let adapter: Option<String> = native_field(project_config, "adapter")?.extract()?;
+            with_semantic_exports(
+                &declarations,
+                (project_dir, project_config),
+                (adapter.as_deref().unwrap_or_default(), flags),
+            )?;
             with_implicit_load_sources(&declarations, adapter.as_deref().unwrap_or_default())?;
             let mut item_count: usize = 0;
             for field in DECLARATION_COLLECTIONS {

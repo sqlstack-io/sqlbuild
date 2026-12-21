@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::build_progress::main::progress_name_width::progress_name_width;
 use sqlbuild_core::build_progress::models::{ModelRowFacts, NameWidthInputs};
+use sqlbuild_core::constants::SEMANTIC_EXPORT_PATH_MARK;
 use sqlbuild_core::plan_display::main::model_execution_annotation::model_execution_annotation;
 use sqlbuild_core::plan_display::main::model_resource_type::model_resource_type;
 use sqlbuild_core::plan_display::models::ModelLabelFacts;
@@ -15,6 +16,8 @@ use sqlbuild_python_planner::plan_output::main::optional_facts::optional_facts;
 
 const SOURCE_TYPE: &str = "source";
 const SQL_TEST_TYPE: &str = "sql_test";
+/// The annotation of a generated export's row.
+const GENERATED_EXPORT_ANNOTATION: &str = "from metric view";
 /// The audit attachments whose rows sit under their target's row.
 const NESTED_ATTACHMENTS: [&str; 2] = ["model", "seed"];
 
@@ -94,10 +97,16 @@ pub(crate) fn build_plan_facts(plan: &Bound<'_, PyAny>) -> PyResult<BuildPlanFac
     for entry in native_field(plan, "model_entries")?.try_iter()? {
         let entry: Bound<'_, PyAny> = entry?;
         let name: String = text(&entry, "name")?;
-        let facts: ModelRowFacts = row_facts(
+        let mut facts: ModelRowFacts = row_facts(
             optional_facts(&entry)?.as_ref(),
             Some(text(&entry, "logical_ddl")?),
         );
+        if text(&entry, "relative_path")?
+            .replace('\\', "/")
+            .contains(SEMANTIC_EXPORT_PATH_MARK)
+        {
+            GENERATED_EXPORT_ANNOTATION.clone_into(&mut facts.annotation);
+        }
         row_names.push(if facts.annotation.is_empty() {
             name.clone()
         } else {

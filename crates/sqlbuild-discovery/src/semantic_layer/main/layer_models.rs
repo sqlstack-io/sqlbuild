@@ -14,12 +14,15 @@ pub fn layer_models(sources: &[ModelSource]) -> Result<Vec<LayerModel>, UnreadMo
     let mut models: Vec<LayerModel> = Vec::new();
     for source in sources {
         let schema_bound: bool = native_binds_schema(&source.values, MODEL_SCHEMA_KEY);
-        let Ok(found) = native_header_semantics(&source.values, (&source.path, &source.name))
-        else {
-            return Err(UnreadModel {
-                name: source.name.clone(),
-                schema_bound,
-            });
+        let found = match native_header_semantics(&source.values, (&source.path, &source.name)) {
+            Ok(found) => found,
+            Err(error) => {
+                return Err(UnreadModel {
+                    name: source.name.clone(),
+                    schema_bound,
+                    reason: error.message,
+                });
+            }
         };
         let Some(semantics): Option<HeaderSemantics> = found else {
             continue;

@@ -12,6 +12,7 @@ Online: https://sqlbuild.com/docs/concepts/semantic-layer/
 - Metrics
 - Entities
 - Semantic files
+- Exports
 - Compiled output
 - Errors
 - Details
@@ -164,6 +165,40 @@ time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }
 ```
 
 `granularity` is `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`.
+
+## Exports
+
+A semantic view with `export` is built by `sqb build` as a table or view that BI tools query
+without a semantic layer server:
+
+```toml
+# semantic/views/sales.toml
+[semantic_view.country_revenue]
+metrics = ["total_revenue", "order_count"]
+dimensions = ["dim_users__country"]
+export = { materialized = "table", schema = "bi" }
+```
+
+SQLMetric writes the view's query, every metric by every dimension after its default filters, and
+SQLBuild builds it as a model named after the view. It depends on the models and time spine the
+view reads, so a build rebuilds it when they or the view's metrics change, with the same write
+claims, lineage and job groups as any model. `materialized` is `table` or `view`, and `schema` is
+the model's schema, which the target keeps when it sets `schema = "preserve"` or a per-model
+template; a target with one schema builds the export there.
+
+Each export carries the tag `sqlmetric_export`, so `sqb build --select tag:sqlmetric_export`
+builds them alone, and build output shows them as `(from metric view)`.
+
+`sqb compile` stops when:
+
+- the project's adapter isn't `duckdb` or `motherduck`, which SQLMetric writes exports for;
+- the view filters rows per caller with `rls` or `@@CTX`, which a built relation can't;
+- a model already has the view's name: rename the view or the model;
+- the view's name or schema isn't letters, digits and underscores;
+- the time spine isn't a model or seed;
+- SQLMetric reports an error in any metric or view, since it plans exports over the whole layer.
+
+`sqb refactor` and `sqb contract write` leave exports alone: change the semantic view instead.
 
 ## Compiled output
 

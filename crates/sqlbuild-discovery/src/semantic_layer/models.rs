@@ -60,4 +60,6 @@ pub struct UnreadModel {
     pub name: String,
     /// Whether it binds a SCHEMA, whose columns its keys may name and discovery does not read.
     pub schema_bound: bool,
+    /// Why the header's block does not read here, as the model's own check words it.
+    pub reason: String,
 }

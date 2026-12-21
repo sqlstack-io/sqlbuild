@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.399.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.2...v0.399.0) (2026-12-21)
+
+
+### Features
+
+* build semantic view exports as models SQLMetric generates ([#2658](https://github.com/sqlstack-io/sqlbuild/issues/2658)) ([eaff3c0](https://github.com/sqlstack-io/sqlbuild/commit/eaff3c0200c5481020d0d0a4adb9f50b095f83fd))
+
+
+### Bug Fixes
+
+* build a zero-lookback rolling window from cursor_start ([#2657](https://github.com/sqlstack-io/sqlbuild/issues/2657)) ([c2e9041](https://github.com/sqlstack-io/sqlbuild/commit/c2e9041e4d4ca6bb25195c3ee9b1ba4e58b93f96))
+
 ## [0.398.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.398.1...v0.398.2) (2026-12-21)
 
 
