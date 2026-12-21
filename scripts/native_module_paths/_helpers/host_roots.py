@@ -36,7 +36,7 @@ def host_targets() -> set[tuple[str, str]]:
     targets: set[tuple[str, str]] = set()
     for target in native_host.host_targets().values():
         if target[1] != MODULE_FILE_ATTRIBUTE:
-            definition = defining_target(target=target)
+            definition: tuple[str, str] = defining_target(target=target)
             if definition[0].partition(".")[0] == native_host.__package__:
                 targets.add(definition)
     return targets
