@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
-use crate::warehouse_history::types::AuditKey;
+use crate::evidence::types::AuditKey;
 
 /// When each person last had each kind of read of each run audited, on this server.
 static AUDITED: LazyLock<Mutex<HashMap<AuditKey, Instant>>> =

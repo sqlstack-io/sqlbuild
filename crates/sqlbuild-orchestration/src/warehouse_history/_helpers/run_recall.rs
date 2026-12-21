@@ -1,13 +1,13 @@
 //! A run's Recall rows: the scheduler invocation and its claimed worker's invocations, with fixed column lists.
 
-use std::collections::{BTreeSet, HashMap};
+use dagnet_server::evidence::models::RunRecallScope;
+use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
-use std::time::Duration;
 
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlbuild_core::event_export::constants::INVOCATION_START_EVENT_TYPE as INVOCATION_STARTED_EVENT;
 use sqlbuild_core::event_export::constants::{
     MEMBER_NEWER_VERSION_EVENT_TYPE as MEMBER_NEWER_VERSION_EVENT,
@@ -19,27 +19,19 @@ use sqlbuild_recall::records::constants::{
 };
 use uuid::Uuid;
 
-use crate::authorization::models::Action;
-use crate::authorization::types::PermissionScope;
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT,
     NODES_HELD_BACK_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT, RUN_LAUNCHED_EVENT,
     SUPERSEDED_CHILD,
 };
-use crate::runs::main::listings::run_invocations::run_invocations;
 use crate::runs::models::{RunEventRecord, RunIgnoredAuditFailure};
-use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit};
 use crate::warehouse_history::_helpers::checks::evidence_table;
 use crate::warehouse_history::constants::{BUILTIN_CHECK_ROWS, CHECK_ROWS};
 use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_history::models::{RunErrorText, RunOutput, RunOutputLine};
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_history::types::RunEventPage;
-use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
-use dagnet_auth::credentials::main::audit::append_audit::append_audit;
-use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::access::main::authorize_listing::authorize_listing;
-use dagnet_server::api::models::DefaultRole;
+use dagnet_server::evidence::main::run_invocations::run_invocations;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -115,172 +107,6 @@ const NODE_FIELDS: [(&str, &str); 5] = [
     ("target_name", "payload->>'target_name'"),
 ];
 
-/// The Recall invocations of one run and the nodes it selected.
-pub(crate) struct RunRecallScope {
-    namespaces: Vec<String>,
-    selection: BTreeSet<String>,
-}
-
-impl RunRecallScope {
-    /// The run's scheduler and worker invocations; a worker's nested ones share its name as a prefix.
-    pub(crate) fn namespaces(&self) -> &[String] {
-        &self.namespaces
-    }
-
-    /// A run's invocations, for reads that authorize nothing by node.
-    pub(crate) const fn of_invocations(namespaces: Vec<String>) -> Self {
-        Self {
-            namespaces,
-            selection: BTreeSet::new(),
-        }
-    }
-}
-
-/// The run's transaction and scope, plus the deciding context and granted scope of a sensitive read.
-pub(crate) type RunRecallRead = (
-    ControlTransaction,
-    RunRecallScope,
-    Option<(AuditContext, PermissionScope)>,
-);
-
-/// Listing view first so unknown runs look refused, then the run, then any sensitive action on its selection.
-pub(crate) async fn begin_run_recall(
-    store: &ControlStore,
-    (context, credentials): (&AuditContext, Uuid),
-    (location_id, target, run_id): (Uuid, &str, Uuid),
-    (default_role, sensitive): (DefaultRole, Option<Action>),
-) -> Result<Option<RunRecallRead>, ControlError> {
-    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
-        begin(store, TransactionMode::Read).await?,
-        (context, credentials),
-        (location_id, target),
-        default_role,
-    )
-    .await?;
-    let (transaction, scope) = run_recall_scope(transaction, (location_id, target, run_id)).await?;
-    let Some(scope) = scope else {
-        commit(transaction).await?;
-        return Ok(None);
-    };
-    let Some(action) = sensitive else {
-        return Ok(Some((transaction, scope, None)));
-    };
-    let permission = PermissionScope {
-        action,
-        location_id: Some(location_id),
-        target: Some(target.into()),
-        nodes: scope.selection.clone(),
-    };
-    let (transaction, context) = authorize_person(
-        transaction,
-        (&context, credentials),
-        &permission,
-        default_role,
-    )
-    .await?;
-    Ok(Some((transaction, scope, Some((context, permission)))))
-}
-
-/// A run read under listing view, and `action` when given, in the transaction that found the run.
-pub(crate) async fn run_read<T>(
-    store: &ControlStore,
-    credentials: (&AuditContext, Uuid),
-    (run, default_role, action): ((Uuid, &str, Uuid), DefaultRole, Option<Action>),
-    read: impl AsyncFnOnce(
-        ControlTransaction,
-        &RunRecallScope,
-    ) -> Result<(ControlTransaction, T), ControlError>,
-) -> Result<Option<T>, ControlError> {
-    let Some((transaction, scope, _)) =
-        begin_run_recall(store, credentials, run, (default_role, action)).await?
-    else {
-        return Ok(None);
-    };
-    let (transaction, result) = read(transaction, &scope).await?;
-    commit(transaction).await?;
-    Ok(Some(result))
-}
-
-/// A sensitive run read, authorized for `action` each time and audited as `audit_action` in the same transaction, once per `repeat` window when given.
-pub(crate) async fn sensitive_run_read<T>(
-    store: &ControlStore,
-    credentials: (&AuditContext, Uuid),
-    (run, default_role, action): ((Uuid, &str, Uuid), DefaultRole, Action),
-    ((audit_action, read, details), repeat): (
-        (
-            &str,
-            impl AsyncFnOnce(
-                ControlTransaction,
-                &RunRecallScope,
-            ) -> Result<(ControlTransaction, T), ControlError>,
-            impl FnOnce(&T) -> Value,
-        ),
-        Option<Duration>,
-    ),
-) -> Result<Option<T>, ControlError> {
-    let Some((transaction, scope, Some((context, permission)))) =
-        begin_run_recall(store, credentials, run, (default_role, Some(action))).await?
-    else {
-        return Ok(None);
-    };
-    let (transaction, result) = read(transaction, &scope).await?;
-    let key = (context.actor.as_str(), audit_action, run.2);
-    let audited: bool = repeat.is_none_or(|window| audit_due(key, window));
-    let transaction = if audited {
-        append_audit(
-            transaction,
-            &context,
-            (Uuid::now_v7(), audit_action),
-            (
-                json!(permission),
-                json!(null),
-                json!({"run_id": run.2, "read": details(&result)}),
-            ),
-        )
-        .await?
-    } else {
-        transaction
-    };
-    commit(transaction).await?;
-    if audited && repeat.is_some() {
-        record_audit(key);
-    }
-    Ok(Some(result))
-}
-
-/// `None` when the run is not in this location and target.
-async fn run_recall_scope(
-    transaction: ControlTransaction,
-    (location_id, target, run_id): (Uuid, &str, Uuid),
-) -> Result<(ControlTransaction, Option<RunRecallScope>), ControlError> {
-    let (transaction, runs) = query(
-        transaction,
-        "SELECT selection_json FROM sqb_runs WHERE run_id=$1 AND location_id=$2 AND target=$3",
-        vec![
-            Parameter::Id(run_id),
-            Parameter::Id(location_id),
-            Parameter::Text(target.into()),
-        ],
-    )
-    .await?;
-    let Some(run) = runs.first() else {
-        return Ok((transaction, None));
-    };
-    let selection = match &run["selection_json"] {
-        Value::String(text) => serde_json::from_str(text),
-        other => serde_json::from_value(other.clone()),
-    }
-    .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (transaction, namespaces) = run_invocations(transaction, run_id).await?;
-    Ok((
-        transaction,
-        Some(RunRecallScope {
-            namespaces,
-            selection,
-        }),
-    ))
-}
-
 /// The audit failures the run and its current group members let through, run by run in occurrence order.
 pub(crate) async fn ignored_audits_in(
     transaction: ControlTransaction,
@@ -301,10 +127,7 @@ pub(crate) async fn ignored_audits_in(
             .map_err(|error| ControlError::Schema(format!("stored run ID: {error}")))?;
         let namespaces;
         (transaction, namespaces) = run_invocations(transaction, member).await?;
-        let scope = RunRecallScope {
-            namespaces,
-            selection: BTreeSet::new(),
-        };
+        let scope = RunRecallScope::of_invocations(namespaces);
         let (filter, parameters) = invocation_filter(&scope, 1);
         let rows;
         (transaction, rows) = query(
@@ -816,7 +639,7 @@ pub(crate) async fn run_output_in(
 pub(crate) fn invocation_filter(scope: &RunRecallScope, first: usize) -> (String, Vec<Parameter>) {
     let mut clauses: Vec<String> = Vec::new();
     let mut parameters: Vec<Parameter> = Vec::new();
-    for namespace in &scope.namespaces {
+    for namespace in scope.namespaces() {
         clauses.push(format!("invocation_id=${}", first + parameters.len()));
         parameters.push(Parameter::Text(namespace.clone()));
         if namespace.starts_with("worker/") {

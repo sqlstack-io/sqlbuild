@@ -2,12 +2,12 @@
 
 use uuid::Uuid;
 
-use crate::runs::main::listings::runs_invocations::runs_invocations;
+use crate::evidence::main::runs_invocations::runs_invocations;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 /// `scheduler/<run>`, then `worker/<claim>` when the scheduler recorded a claim.
-pub(crate) async fn run_invocations(
+pub async fn run_invocations(
     transaction: ControlTransaction,
     run_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<String>), ControlError> {

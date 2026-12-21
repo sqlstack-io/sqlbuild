@@ -8,7 +8,7 @@ use crate::run_output::_helpers::reads::pages::text_after;
 use crate::run_output::_helpers::reads::views::view_line_count;
 use crate::run_output::models::{OutputDownload, OutputDownloadQuery, OutputStore, OutputView};
 use crate::run_output::types::PersonRunRead;
-use crate::warehouse_history::main::runs::read_run_evidence::read_run_evidence;
+use dagnet_server::evidence::main::sensitive_run_read::sensitive_run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -25,7 +25,7 @@ pub async fn download_person_output(
         node: Some(query.node.clone()),
         stream: query.stream,
     };
-    let Some((_, first)) = read_run_evidence(
+    let Some((_, first)) = sensitive_run_read(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),

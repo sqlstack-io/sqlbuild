@@ -10,7 +10,7 @@ use crate::run_output::models::{
     OutputSearch, OutputSearchQuery, OutputStore, OutputView, SearchDirection, ViewReader,
 };
 use crate::run_output::types::PersonRunRead;
-use crate::warehouse_history::main::runs::read_run_evidence::read_run_evidence;
+use dagnet_server::evidence::main::sensitive_run_read::sensitive_run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -27,7 +27,7 @@ pub async fn search_person_output(
         query.from.unwrap_or(1).max(1),
         query.direction.unwrap_or_default(),
     );
-    read_run_evidence(
+    sensitive_run_read(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),

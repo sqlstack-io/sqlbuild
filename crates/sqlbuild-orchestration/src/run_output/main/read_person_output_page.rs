@@ -8,8 +8,8 @@ use crate::run_output::_helpers::reads::views::view_line_count;
 use crate::run_output::constants::{DEFAULT_PAGE_ROWS, MAX_PAGE_ROWS};
 use crate::run_output::models::{OutputPage, OutputPageQuery, OutputStore, OutputView, ViewReader};
 use crate::run_output::types::PersonRunRead;
-use crate::runs::constants::REPEATED_READ_AUDIT;
-use crate::warehouse_history::main::runs::read_run_evidence::read_run_evidence;
+use dagnet_server::evidence::constants::REPEATED_READ_AUDIT;
+use dagnet_server::evidence::main::sensitive_run_read::sensitive_run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -32,7 +32,7 @@ pub async fn read_person_output_page(
             .clamp(1, MAX_PAGE_ROWS),
     )
     .unwrap_or(1);
-    let Some(page) = read_run_evidence(
+    let Some(page) = sensitive_run_read(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),

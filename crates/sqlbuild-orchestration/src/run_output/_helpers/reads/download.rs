@@ -3,7 +3,7 @@
 use crate::authorization::models::Action;
 use crate::run_output::_helpers::reads::pages::text_after;
 use crate::run_output::models::OutputDownload;
-use crate::warehouse_history::main::runs::read_more_run_evidence::read_more_run_evidence;
+use dagnet_server::evidence::main::run_read::run_read;
 use dagnet_store::store::errors::ControlError;
 
 impl OutputDownload {
@@ -13,15 +13,15 @@ impl OutputDownload {
         bound: i64,
     ) -> Result<Option<(String, i64)>, ControlError> {
         let (location_id, target, run_id) = (self.run.0, self.run.1.as_str(), self.run.2);
-        read_more_run_evidence(
+        run_read(
             &self.store,
             (&self.reader.0, self.reader.1),
             (
                 (location_id, target, run_id),
                 self.default_role,
-                Action::ViewEvidence,
+                Some(Action::ViewEvidence),
             ),
-            async |transaction| text_after((transaction, &self.output), &self.view, bound).await,
+            async |transaction, _| text_after((transaction, &self.output), &self.view, bound).await,
         )
         .await?
         .ok_or_else(|| {

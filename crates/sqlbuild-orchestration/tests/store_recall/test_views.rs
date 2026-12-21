@@ -2,11 +2,12 @@
 
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::main::read_recall_view::read_recall_view;
+use crate::warehouse_history::_helpers::run_recall::statement_sql_in;
 use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, run_statements_in, summaries_sql,
 };
-use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, statement_sql_in};
 use crate::warehouse_history::models::RunStatementRecord;
+use dagnet_server::evidence::models::RunRecallScope;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;

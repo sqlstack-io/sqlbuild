@@ -5,6 +5,7 @@ pub mod access;
 pub mod acknowledgements;
 pub mod api;
 pub mod events;
+pub mod evidence;
 pub mod health;
 pub mod platform;
 pub mod process;

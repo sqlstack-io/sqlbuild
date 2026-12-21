@@ -164,9 +164,6 @@ pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 /// The key prefix of a published loader, which runs as the source it fills rather than as a run node.
 pub(crate) const LOADER_KEY_PREFIX: &str = "loader:";
 
-/// A followed run's repeated output reads are audited at most once per person, run and kind in this window, on each server.
-pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration::from_secs(600);
-
 /// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
 /// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its worker was lost while it ran: external work it started may still be running.
@@ -195,8 +192,6 @@ pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 pub(crate) const CHECK_KIND: &str = "check";
 /// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
 pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
-/// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
-pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 
 /// The code refusing an ad-hoc build of one job group, which runs only as the group.
 pub(crate) const ADHOC_GROUP_CODE: &str = "S028";

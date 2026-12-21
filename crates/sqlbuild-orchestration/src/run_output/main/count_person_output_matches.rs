@@ -9,8 +9,8 @@ use crate::run_output::models::{
     OutputMatches, OutputMatchesQuery, OutputStore, OutputView, SearchDirection, ViewReader,
 };
 use crate::run_output::types::PersonRunRead;
-use crate::runs::constants::REPEATED_READ_AUDIT;
-use crate::warehouse_history::main::runs::read_run_evidence::read_run_evidence;
+use dagnet_server::evidence::constants::REPEATED_READ_AUDIT;
+use dagnet_server::evidence::main::sensitive_run_read::sensitive_run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -24,7 +24,7 @@ pub async fn count_person_output_matches(
     let (needle, view): (String, OutputView) =
         searched_view(run.2, (&query.node, query.stream), &query.text)?;
     let from: i64 = query.from.unwrap_or(1).max(1);
-    read_run_evidence(
+    sensitive_run_read(
         store,
         credentials,
         (run, default_role, Action::ViewEvidence),
