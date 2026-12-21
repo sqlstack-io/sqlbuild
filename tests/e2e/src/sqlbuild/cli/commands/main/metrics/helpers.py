@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
+from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 
 import duckdb
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import semantic_layer_project
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import REPO_ROOT, run_sqb
 
 PROJECT_FILE: str = "sqlbuild_project.toml"
+SHOP_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/semantic_shop"
+SHOP_DATABASE_FILE: str = "storage/semantic_shop.db"
 DATABASE_FILE: str = "storage/semantic_layer.db"
 VARS_DATABASE: tuple[str, str] = (
     '[connections.local]\ndatabase = "storage/semantic_layer.db"',
@@ -120,3 +124,32 @@ def exported(project_dir: Path, relation: str) -> tuple[str, list[tuple[object, 
             f'SELECT * FROM bi."{relation}" ORDER BY ALL'
         ).fetchall()
     return str(kind[0]), rows
+
+
+def shop_rows(project_dir: Path, sql: str) -> list[tuple[object, ...]]:
+    """The rows `sql` reads from the built shop, compared as `comparable` rows."""
+
+    with duckdb.connect(str(project_dir / SHOP_DATABASE_FILE), read_only=True) as connection:
+        return comparable(connection.execute(sql).fetchall())
+
+
+def comparable(rows: list[tuple[object, ...]]) -> list[tuple[object, ...]]:
+    """`rows` sorted, with each DECIMAL or DOUBLE as a float rounded to 6 places, so a sum read as a
+    DECIMAL and the same sum as a DOUBLE compare equal."""
+
+    return sorted(map(_comparable_row, rows), key=repr)
+
+
+def _comparable_row(row: tuple[object, ...]) -> tuple[object, ...]:
+    return tuple(_NORMALIZERS.get(type(value), _unchanged)(value) for value in row)
+
+
+def _rounded(value: object) -> object:
+    return round(float(value), 6)
+
+
+def _unchanged(value: object) -> object:
+    return value
+
+
+_NORMALIZERS: dict[type, Callable[[object], object]] = {Decimal: _rounded, float: _rounded}

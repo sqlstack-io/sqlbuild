@@ -88,3 +88,10 @@ class MetricsExportSelectionTestCase:
     selector: str
     expected_rows: tuple[str, ...]
     expected_absent: str
+
+
+@dataclass(frozen=True)
+class MetricsShopTestCase:
+    description: str
+    query: tuple[str, ...]
+    expected_sql: str
