@@ -2,20 +2,19 @@
 
 use std::collections::BTreeSet;
 
-use crate::declarations::_helpers::documents::{decode_definitions, limits_and_reasons};
+use crate::declarations::_helpers::documents::decode_definitions;
 use crate::declarations::main::groups::group_dependencies::group_dependencies;
 use crate::declarations::models::{Definitions, JobWork};
 use crate::sensors::main::validate_sensors::validate_sensors;
 use crate::snapshots::models::SnapshotInput;
-use dagnet_control::scheduler::constants::MAX_TICKS_PER_BATCH;
-use dagnet_control::scheduler::main::parse_cron::parse_cron;
-use dagnet_control::scheduler::models::Schedule;
+use dagnet_server::declarations::main::limits_and_reasons::limits_and_reasons;
+use dagnet_server::declarations::main::validate_triggers::validate_triggers;
 use dagnet_store::store::errors::ControlError;
 
 /// Names, references and resolved selections are checked again at the native trust boundary.
 pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, ControlError> {
     let definitions = decode_definitions(&input.documents).map_err(ControlError::Invalid)?;
-    limits_and_reasons(&definitions, input)?;
+    limits_and_reasons(&definitions.jobs, &definitions.groups, &input.nodes)?;
     for (name, job) in &definitions.jobs {
         let janitor: bool = matches!(job.work, JobWork::Janitor(_));
         if name.trim().is_empty()
@@ -31,7 +30,7 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
                  or no selection for a janitor job"
             )));
         }
-        if let Some(problem) = job.work_refusal() {
+        if let Some(problem) = job.work.work_refusal(job) {
             return Err(ControlError::Invalid(format!("job {name} {problem}")));
         }
     }
@@ -64,31 +63,9 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
             )));
         }
     }
-    for (name, trigger) in &definitions.triggers {
-        if name.trim().is_empty()
-            || trigger.description.trim().is_empty()
-            || (!definitions.jobs.contains_key(&trigger.job_key)
-                && !definitions.groups.contains_key(&trigger.job_key))
-        {
-            return Err(ControlError::Invalid(format!(
-                "trigger {name} needs a description and a known job"
-            )));
-        }
-        match &trigger.schedule {
-            Schedule::Cron {
-                expression,
-                timezone,
-            } => {
-                parse_cron(expression, timezone)?;
-            }
-            Schedule::Calendar { times, .. } if times.len() > MAX_TICKS_PER_BATCH => {
-                return Err(ControlError::Invalid(format!(
-                    "calendar {name} exceeds {MAX_TICKS_PER_BATCH} upcoming times"
-                )));
-            }
-            Schedule::Calendar { .. } => {}
-        }
-    }
+    validate_triggers(&definitions.triggers, |key| {
+        definitions.jobs.contains_key(key) || definitions.groups.contains_key(key)
+    })?;
     validate_sensors(&definitions, input)?;
     Ok(definitions)
 }

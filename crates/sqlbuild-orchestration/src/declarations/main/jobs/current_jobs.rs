@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::declarations::_helpers::reads::jobs_in;
-use crate::declarations::models::{JobRecord, ServerPoolCaps};
+use crate::declarations::models::JobRecord;
+use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

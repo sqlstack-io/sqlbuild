@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::_helpers::group_waits::{selected_upstream, upstream_keys};
-use crate::declarations::models::JobDefinition;
+use crate::declarations::types::JobDefinition;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_server::groups::models::WaitReason;
 

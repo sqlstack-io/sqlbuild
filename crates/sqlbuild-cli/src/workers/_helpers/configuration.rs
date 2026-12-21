@@ -1,8 +1,8 @@
 use crate::workers::constants::VERSION_CHECK_TIMEOUT;
 use crate::workers::models::Workers;
+use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_server::launchers::models::Launchers;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::declarations::models::ServerPoolCaps;
 impl Workers {
     /// Each launcher's `pool_caps`, by its resolved location and target.
     pub(crate) fn pool_caps(&self) -> ServerPoolCaps {

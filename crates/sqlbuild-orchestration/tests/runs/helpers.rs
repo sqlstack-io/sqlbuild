@@ -4,7 +4,6 @@ use crate::authorization::models::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::authorization::tests::location_helpers::create_location;
-use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
@@ -25,6 +24,7 @@ use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_server::declarations::models::PoolSlots;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

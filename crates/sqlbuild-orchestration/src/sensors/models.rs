@@ -9,9 +9,9 @@ use dagnet_server::sensors::models::{AbandonReason, PausedBacklog, SensorCursor}
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::declarations::models::DeclaredAt;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{NodeOutcome, RunNarrowing, RunOutcome};
+use dagnet_server::declarations::models::DeclaredAt;
 use dagnet_server::events::models::PlatformEventKind;
 use dagnet_server::scheduler::models::TriggerStatus;
 
@@ -562,23 +562,4 @@ pub(crate) struct StoredRunRequest {
     pub(crate) evaluation_id: Uuid,
     pub(crate) queued_at: DateTime<Utc>,
     pub(crate) status: dagnet_server::groups::models::RunStatus,
-}
-
-/// Which way a condition reads its events: forward after a cursor position, or back from before one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Direction {
-    After(i64),
-    Before(i64),
-}
-
-/// The matching events one page held, at most the limit asked for, in reading order.
-#[derive(Debug, Default)]
-pub(crate) struct Scanned {
-    pub(crate) events: Vec<SensorEvent>,
-    /// The position of the last row read: the last match when the limit stopped the read.
-    pub(crate) last: Option<i64>,
-    /// Whether the page was full, so more may follow.
-    pub(crate) full: bool,
-    /// Rows of a kind the sensor watches that can't be read, passed over in reading order.
-    pub(crate) unreadable: Vec<dagnet_server::events::models::UnreadableRow>,
 }

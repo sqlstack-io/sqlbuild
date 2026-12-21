@@ -19,3 +19,4 @@ pub(crate) type StreakEnd = (
     chrono::DateTime<chrono::Utc>,
     (Option<String>, Option<String>, Option<String>),
 );
+pub(crate) type Scanned = dagnet_server::sensors::models::Scanned<SensorEvent>;

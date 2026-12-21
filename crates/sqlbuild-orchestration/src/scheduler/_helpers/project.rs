@@ -36,8 +36,8 @@ impl SchedulerHost for ProjectScheduler {
             None => skip_unreadable_trigger(store, lease, id).await,
         }
     }
-    type Definition = crate::declarations::models::TriggerDefinition;
-    type Job = crate::declarations::models::JobDefinition;
+    type Definition = dagnet_server::declarations::models::TriggerDefinition;
+    type Job = crate::declarations::types::JobDefinition;
     type Kind = crate::runs::models::RunKind;
     type Inputs = crate::runs::models::FrozenJobInputs;
     fn decode(

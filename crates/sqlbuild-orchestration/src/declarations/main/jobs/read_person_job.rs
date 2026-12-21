@@ -8,7 +8,7 @@ use crate::declarations::_helpers::job_detail::{
 };
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::main::jobs::published_job::published_job;
-use crate::declarations::models::{JobDetailRecord, ServerPoolCaps};
+use crate::declarations::models::JobDetailRecord;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
@@ -16,6 +16,7 @@ use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::access::main::authorize_listed_nodes::authorize_listed_nodes;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

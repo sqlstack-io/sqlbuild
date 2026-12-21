@@ -11,8 +11,8 @@ pub struct WorkerConnection {
 }
 /// A physical launcher uses the database clock and current liveness, never an old run event.
 #[derive(Debug, Deserialize)]
-pub struct RunObservation<S> {
-    pub status: S,
+pub struct RunObservation {
+    pub status: crate::groups::models::RunStatus,
     pub cancel_requested_at: Option<DateTime<Utc>>,
     /// Whether a person forced the cancel, so the worker is killed without its grace period; read from the force's event.
     #[serde(default)]

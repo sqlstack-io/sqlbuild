@@ -13,7 +13,6 @@ use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
-use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::check_adhoc_run::check_adhoc_run, requests::request_job_run::request_job_run,
@@ -40,6 +39,7 @@ use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::store::errors::ControlError;

@@ -5,8 +5,9 @@ use uuid::Uuid;
 use crate::declarations::_helpers::job_detail::{
     Caps, DeclaredPools, ignores_audit_failures, pool_uses, run_concurrency,
 };
-use crate::declarations::models::{JobRecord, PoolUse, ProviderRecord, StoredJob, TriggerRecord};
+use crate::declarations::models::{JobRecord, ProviderRecord, StoredJob, TriggerRecord};
 use dagnet_control::scheduler::models::TickRecord;
+use dagnet_server::declarations::models::PoolUse;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

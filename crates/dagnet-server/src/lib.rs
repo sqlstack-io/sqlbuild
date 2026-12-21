@@ -4,6 +4,7 @@
 pub mod access;
 pub mod acknowledgements;
 pub mod api;
+pub mod declarations;
 pub mod events;
 pub mod evidence;
 pub mod groups;

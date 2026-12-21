@@ -1,9 +1,9 @@
 //! The concurrency a published job without its own setting runs with on the compiled `target`.
 
+use dagnet_server::declarations::models::ResolvedConcurrency;
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyResult};
-use sqlbuild_orchestration::declarations::models::ResolvedConcurrency;
 
 use crate::command_runtime::main::resolve_concurrency::resolve_concurrency;
 

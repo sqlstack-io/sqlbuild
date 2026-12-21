@@ -7,6 +7,7 @@ use crate::native_host::_helpers::run_writes::{
 use crate::native_host::_helpers::runs_state::CREATE_TABLE_METHOD;
 use crate::native_host::constants::MAX_RUN_RECORD_CONNECTIONS;
 use crate::planner_scope::models::ScopeData;
+use dagnet_server::declarations::models::TriggerDefinition;
 use pyo3::IntoPyObject;
 use pyo3::PyErr;
 use pyo3::exceptions::{PyException, PyKeyboardInterrupt};
@@ -19,7 +20,6 @@ use pyo3::prelude::Python;
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 use sqlbuild_core::constants::RUNS_TABLE_NAME;
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_orchestration::declarations::models::TriggerDefinition;
 use sqlbuild_orchestration::lost_runs::models::Takeover;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;

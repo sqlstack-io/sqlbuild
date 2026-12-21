@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::authorization::models::Action;
-use crate::declarations::models::{PoolSlots, ShownVariable};
+use crate::declarations::models::ShownVariable;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
@@ -20,6 +20,7 @@ use crate::runs::constants::{
     WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
+use dagnet_server::declarations::models::PoolSlots;
 
 /// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

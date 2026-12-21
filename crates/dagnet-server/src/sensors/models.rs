@@ -213,3 +213,68 @@ pub enum NextEvent<E> {
     /// No matching event: the cursor past what was read, and whether more remains to read now.
     Nothing { cursor: SensorCursor, more: bool },
 }
+/// Which way a condition reads its events: forward after a cursor position, or back from before one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    After(i64),
+    Before(i64),
+}
+
+/// The matching events one page held, at most the limit asked for, in reading order.
+#[derive(Debug)]
+pub struct Scanned<E> {
+    pub events: Vec<E>,
+    /// The position of the last row read: the last match when the limit stopped the read.
+    pub last: Option<i64>,
+    /// Whether the page was full, so more may follow.
+    pub full: bool,
+    /// Rows of a kind the sensor watches that can't be read, passed over in reading order.
+    pub unreadable: Vec<crate::events::models::UnreadableRow>,
+}
+impl<E> Default for Scanned<E> {
+    fn default() -> Self {
+        Self {
+            events: Vec::new(),
+            last: None,
+            full: false,
+            unreadable: Vec::new(),
+        }
+    }
+}
+impl<E> Scanned<E> {
+    pub fn next_event(mut self, cursor: &SensorCursor) -> NextEvent<E> {
+        let after = SensorCursor {
+            event_storage_id: self.last.unwrap_or(cursor.event_storage_id),
+            ..cursor.clone()
+        };
+        match self.events.pop() {
+            Some(event) => NextEvent::Found {
+                event: Box::new(event),
+                cursor_after: after,
+            },
+            None => NextEvent::Nothing {
+                cursor: after,
+                more: self.full,
+            },
+        }
+    }
+}
+impl Direction {
+    /// The predicate and order a page reads `column` in, with the position as parameter `$index`.
+    pub fn page_clause(
+        self,
+        column: &str,
+        index: usize,
+    ) -> (String, dagnet_store::store::models::Parameter) {
+        match self {
+            Direction::After(position) => (
+                format!("{column}>${index} ORDER BY {column}"),
+                dagnet_store::store::models::Parameter::Integer(position),
+            ),
+            Direction::Before(position) => (
+                format!("{column}<${index} ORDER BY {column} DESC"),
+                dagnet_store::store::models::Parameter::Integer(position),
+            ),
+        }
+    }
+}

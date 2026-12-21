@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use crate::lost_runs::models::Takeover;
 use crate::runs::models::RunChangeRequest;
-use dagnet_server::groups::models::RunStatus;
 
 /// The nodes other runs still hold, which only ever shrinks.
 pub type WaitingNodes = Mutex<BTreeSet<String>>;
@@ -21,4 +20,3 @@ pub type LostContact = std::sync::OnceLock<std::time::Instant>;
 
 /// A run's outbox of lifecycle changes.
 pub type RunOutbox = dagnet_worker::worker::models::Outbox<RunChangeRequest>;
-pub type RunObservation = dagnet_server::worker::models::RunObservation<RunStatus>;

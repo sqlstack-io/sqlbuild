@@ -11,11 +11,13 @@ use uuid::Uuid;
 use crate::declarations::constants::{
     CONCURRENCY_SETTING, DEFER_SETTING_PREFIX, IGNORE_AUDIT_FAILURES_SETTING, WITHHELD_SETTING,
 };
+use crate::declarations::models::Definitions;
 use crate::declarations::models::ShownVariable;
-use crate::declarations::models::{Definitions, JobDefinition, PoolSlots, PoolUse, ServerPoolCaps};
+use crate::declarations::types::JobDefinition;
 use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::runs::models::RunKind;
 use crate::snapshots::models::SnapshotNode;
+use dagnet_server::declarations::models::{PoolSlots, PoolUse, ServerPoolCaps};
 use dagnet_server::groups::models::JobMember;
 use dagnet_store::store::errors::ControlError;
 
@@ -85,7 +87,7 @@ pub(crate) fn declared_settings(
     job: &JobDefinition,
     values: bool,
 ) -> (BTreeMap<String, Value>, Vec<ShownVariable>, Option<bool>) {
-    let (settings, variables) = shown_variables(job.run_settings(), values);
+    let (settings, variables) = shown_variables(job.work.run_settings(&job.settings), values);
     (
         shown_settings(&settings),
         variables,

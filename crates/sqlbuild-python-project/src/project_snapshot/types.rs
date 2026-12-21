@@ -1,10 +1,10 @@
 //! Public traits and type aliases of project snapshot.
 
 use crate::project_snapshot::models::WorkerBuild;
+use dagnet_server::declarations::models::ResolvedConcurrency;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use serde_json::Value;
-use sqlbuild_orchestration::declarations::models::ResolvedConcurrency;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 

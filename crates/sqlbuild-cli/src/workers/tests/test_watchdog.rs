@@ -2,9 +2,8 @@
 
 use chrono::{TimeDelta, Utc};
 use dagnet_server::groups::models::RunStatus;
-use sqlbuild_orchestration::worker::types::RunObservation;
+use dagnet_server::worker::models::RunObservation;
 
-use crate::workers::_helpers::watchdog::stop_reason;
 use crate::workers::tests::helpers::worker_leading;
 use crate::workers::tests::test_types::{SupervisorExitTestCase, WatchdogTestCase};
 use dagnet_server::launchers::models::WorkerChild;
@@ -130,7 +129,7 @@ fn given_a_claim_past_startup_when_supervising_then_only_silence_or_cancellation
             stopping_until: None,
         };
         assert_eq!(
-            stop_reason(&state, None),
+            state.stop_reason(None),
             test_case.expected_reason,
             "{}",
             test_case.description

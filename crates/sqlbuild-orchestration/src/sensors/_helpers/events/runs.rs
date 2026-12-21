@@ -1,5 +1,7 @@
 //! Terminal projections carry the durable finish cursor; a retried member fires on its final attempt.
 
+use crate::sensors::types::Scanned;
+use dagnet_server::sensors::models::Direction;
 use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
@@ -7,13 +9,11 @@ use uuid::Uuid;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::RunOutcome;
-use crate::sensors::_helpers::events::conditions::{page_clause, run_url};
+use crate::sensors::_helpers::events::conditions::run_url;
 use crate::sensors::constants::{
     CHECK_KEY_PREFIXES, CHECK_ROW_KIND, EVENT_PAGE_SIZE, EXECUTION_NODE_BATCH_SIZE,
 };
-use crate::sensors::models::{
-    Direction, RunScope, RunWatch, Scanned, ScopedRequest, SensorEvent, TerminalSensorRun,
-};
+use crate::sensors::models::{RunScope, RunWatch, ScopedRequest, SensorEvent, TerminalSensorRun};
 use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
@@ -31,7 +31,7 @@ pub(crate) async fn scan_run_events(
         scopes,
     }: RunWatch<'_>,
 ) -> Result<(ControlTransaction, Scanned), ControlError> {
-    let (clause, position) = page_clause(direction, "r.last_event_storage_id", 4);
+    let (clause, position) = direction.page_clause("r.last_event_storage_id", 4);
     let (transaction, rows) = query(
         transaction,
         &format!("SELECT r.run_id,r.status,r.last_event_storage_id,r.kind FROM sqb_runs r \

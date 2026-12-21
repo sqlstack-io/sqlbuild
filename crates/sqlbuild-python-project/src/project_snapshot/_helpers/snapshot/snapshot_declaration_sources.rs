@@ -4,11 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use dagnet_discovery::definition_locations::main::function_lines::function_lines;
+use dagnet_server::declarations::models::{DeclarationSource, PublishedDeclarations};
 use pyo3::prelude::PyResult;
 use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
-use sqlbuild_orchestration::declarations::models::{
-    DeclarationSource, PublishedDeclarations, TriggerDeclaration,
-};
+use sqlbuild_orchestration::declarations::models::TriggerDeclaration;
 
 /// Lines `first` to `last` of `text`, 1-based and inclusive.
 fn lines(text: &str, (first, last): (usize, usize)) -> String {

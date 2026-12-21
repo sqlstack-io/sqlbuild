@@ -2,12 +2,8 @@ use crate::worker::constants::WORKER_SILENCE_LIMIT;
 use crate::worker::models::RunObservation;
 use chrono::TimeDelta;
 use std::time::{Duration, Instant};
-impl<S> RunObservation<S> {
-    pub fn stop_reason(
-        &self,
-        starting: bool,
-        relaunched_at: Option<Instant>,
-    ) -> Option<&'static str> {
+impl RunObservation {
+    pub fn stop_reason(&self, relaunched_at: Option<Instant>) -> Option<&'static str> {
         if self.force_cancel_requested {
             return Some("a forced cancellation was requested");
         }
@@ -15,7 +11,7 @@ impl<S> RunObservation<S> {
             return Some("a cancellation was requested");
         }
         let now = self.observed_at;
-        if starting
+        if !self.status.past_launch()
             && self
                 .last_heartbeat_at
                 .is_none_or(|last| now - last > TimeDelta::minutes(2))

@@ -7,12 +7,14 @@ use crate::sensors::_helpers::events::runs::scan_run_events;
 use crate::sensors::_helpers::events::sources::{
     next_source_event, pending_source_events, recent_source_events,
 };
-use crate::sensors::constants::{BACKLOG_PAGES, RECENT_EVENT_PAGES};
-use crate::sensors::models::{Direction, RunWatch, Scanned, SensorCondition, SensorEvent};
+
+use crate::sensors::models::{RunWatch, SensorCondition, SensorEvent};
 use crate::sensors::types::NextEvent;
+use crate::sensors::types::Scanned;
+use dagnet_server::sensors::models::Direction;
 use dagnet_server::sensors::models::{EventScope, SensorCursor};
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::models::ControlTransaction;
 
 /// The oldest event after `cursor` the sensor has not handled; a watched one that can't be read is passed over and recorded as a problem, so the tick writes.
 pub(crate) async fn next_event(
@@ -36,28 +38,12 @@ pub(crate) async fn next_event(
     for row in std::mem::take(&mut scanned.unreadable) {
         transaction = record_skipped_event(transaction, row).await?;
     }
-    let after = SensorCursor {
-        event_storage_id: scanned.last.unwrap_or(cursor.event_storage_id),
-        ..cursor.clone()
-    };
-    Ok((
-        transaction,
-        match scanned.events.pop() {
-            Some(event) => NextEvent::Found {
-                event: Box::new(event),
-                cursor_after: after,
-            },
-            None => NextEvent::Nothing {
-                cursor: after,
-                more: scanned.full,
-            },
-        },
-    ))
+    Ok((transaction, scanned.next_event(cursor)))
 }
 
 /// How many events after `cursor` the sensor hasn't handled, counted up to `limit`, and whether more may follow; a read stops after `BACKLOG_PAGES` pages.
 pub(crate) async fn pending_events(
-    mut transaction: ControlTransaction,
+    transaction: ControlTransaction,
     scope: EventScope<'_>,
     (condition, cursor, limit): (&SensorCondition, &SensorCursor, usize),
 ) -> Result<(ControlTransaction, (usize, bool)), ControlError> {
@@ -67,29 +53,17 @@ pub(crate) async fn pending_events(
     ) {
         return pending_source_events(transaction, scope, (condition, limit)).await;
     }
-    let mut counted: usize = 0;
-    let mut after: i64 = cursor.event_storage_id;
-    for _ in 0..BACKLOG_PAGES {
-        let scanned: Scanned;
-        (transaction, scanned) = scan(
-            transaction,
-            scope,
-            condition,
-            (Direction::After(after), limit + 1 - counted),
-        )
-        .await?;
-        counted += scanned.events.len();
-        match scanned.last {
-            Some(last) if scanned.full && counted <= limit => after = last,
-            _ => return Ok((transaction, (counted.min(limit), counted > limit))),
-        }
-    }
-    Ok((transaction, (counted.min(limit), true)))
+    dagnet_server::sensors::main::pending_events::pending_events(
+        transaction,
+        (cursor.event_storage_id, limit),
+        |tx, page| scan(tx, scope, condition, page),
+    )
+    .await
 }
 
 /// Up to `limit` of the newest events matching `condition`, newest first, whether or not the sensor handled them.
 pub(crate) async fn recent_events(
-    mut transaction: ControlTransaction,
+    transaction: ControlTransaction,
     scope: EventScope<'_>,
     (condition, limit): (&SensorCondition, usize),
 ) -> Result<(ControlTransaction, Vec<SensorEvent>), ControlError> {
@@ -99,24 +73,10 @@ pub(crate) async fn recent_events(
     ) {
         return recent_source_events(transaction, scope, (condition, limit)).await;
     }
-    let mut events: Vec<SensorEvent> = Vec::new();
-    let mut before: i64 = i64::MAX;
-    for _ in 0..RECENT_EVENT_PAGES {
-        let scanned: Scanned;
-        (transaction, scanned) = scan(
-            transaction,
-            scope,
-            condition,
-            (Direction::Before(before), limit - events.len()),
-        )
-        .await?;
-        events.extend(scanned.events);
-        match scanned.last {
-            Some(last) if scanned.full && events.len() < limit => before = last,
-            _ => break,
-        }
-    }
-    Ok((transaction, events))
+    dagnet_server::sensors::main::recent_events::recent_events(transaction, limit, |tx, page| {
+        scan(tx, scope, condition, page)
+    })
+    .await
 }
 
 /// One page of a storage-ordered condition's matching events, at most `limit`.
@@ -157,20 +117,6 @@ async fn scan(
         }
         SensorCondition::SourceNewData { .. } | SensorCondition::SourceStale { .. } => Err(
             ControlError::Invalid("source conditions have no storage order".into()),
-        ),
-    }
-}
-
-/// The predicate and order a page reads `column` in, with the position as parameter `$index`.
-pub(crate) fn page_clause(direction: Direction, column: &str, index: usize) -> (String, Parameter) {
-    match direction {
-        Direction::After(position) => (
-            format!("{column}>${index} ORDER BY {column}"),
-            Parameter::Integer(position),
-        ),
-        Direction::Before(position) => (
-            format!("{column}<${index} ORDER BY {column} DESC"),
-            Parameter::Integer(position),
         ),
     }
 }

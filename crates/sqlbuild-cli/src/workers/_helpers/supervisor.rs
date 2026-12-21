@@ -17,6 +17,7 @@ use dagnet_server::groups::models::RunStatus;
 use dagnet_server::scheduler::models::SchedulerCycle;
 use dagnet_server::worker::constants::STOP_WAIT;
 use dagnet_server::worker::main::kill_due::kill_due;
+use dagnet_server::worker::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
@@ -30,7 +31,6 @@ use sqlbuild_orchestration::runs::models::{
 };
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::worker::models::WorkerSignal;
-use sqlbuild_orchestration::worker::types::RunObservation;
 use uuid::Uuid;
 
 use crate::dev_stop::main::stop_switch::stop_switch;
@@ -120,7 +120,7 @@ impl dagnet_server::scheduler::types::RunLauncher for Workers {
                 && let Some(child) = worker.child.as_mut()
             {
                 if worker.stopping.is_none()
-                    && let Some(cause) = super::watchdog::stop_reason(&state, worker.relaunched_at)
+                    && let Some(cause) = state.stop_reason(worker.relaunched_at)
                 {
                     drop(writeln!(
                         std::io::stderr().lock(),

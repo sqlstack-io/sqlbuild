@@ -1,14 +1,11 @@
 //! The database timestamps claims and heartbeats; only a local relaunch uses elapsed time.
 
-use std::time::Instant;
-
 use dagnet_control::scheduler::models::SchedulerLease;
-use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode};
 
-use sqlbuild_orchestration::worker::types::RunObservation;
+use dagnet_server::worker::models::RunObservation;
 
 use crate::workers::_helpers::supervisor::publish_end;
 use crate::workers::models::ClaimedWorker;
@@ -73,14 +70,4 @@ impl ClaimedWorker {
         };
         (RunReasonCode::WorkerLost, reason)
     }
-}
-
-pub(in crate::workers) fn stop_reason(
-    state: &RunObservation,
-    relaunched_at: Option<Instant>,
-) -> Option<&'static str> {
-    state.stop_reason(
-        matches!(state.status, RunStatus::Queued | RunStatus::Launched),
-        relaunched_at,
-    )
 }
