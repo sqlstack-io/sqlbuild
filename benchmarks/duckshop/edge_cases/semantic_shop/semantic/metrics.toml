@@ -1,0 +1,46 @@
+[metric.net_revenue]
+expr = "orders.revenue - refunds.refunded_amount"
+description = "Order revenue less refunds, each on its own date"
+
+[metric.refund_rate]
+expr = "refunds.refunded_amount / orders.revenue"
+
+[metric.conversion_rate]
+expr = "orders.order_count / sessions.session_count"
+description = "Orders per web session"
+
+[metric.revenue_all_channels]
+metric = "orders.revenue"
+grain = { exclude = ["orders__channel"] }
+filter = { drop = ["orders__channel"] }
+hidden = true
+
+[metric.channel_share]
+expr = "orders.revenue / revenue_all_channels"
+description = "Each channel's share of revenue, whatever channel filter the query applies"
+
+[metric.revenue_total]
+metric = "orders.revenue"
+grain = { keep_only = [] }
+filter = { replace = ["orders__status <> 'cancelled'"] }
+hidden = true
+
+[metric.share_of_total_revenue]
+expr = "orders.revenue / revenue_total"
+
+[metric.web_revenue]
+metric = "orders.revenue"
+filter = "orders__channel = 'web'"
+
+[metric.average_daily_revenue]
+metric = "orders.revenue"
+grain = { include = ["metric_time__day"], agg = "average" }
+
+[metric.revenue_at_month_start]
+metric = "orders.revenue"
+time_shift = "start of month"
+hidden = true
+
+[metric.revenue_since_month_start]
+expr = "orders.revenue - revenue_at_month_start"
+description = "Each day's revenue less the revenue of its month's first day"
