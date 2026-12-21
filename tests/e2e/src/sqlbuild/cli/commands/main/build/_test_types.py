@@ -2704,6 +2704,7 @@ class DuckDbSinkCollisionE2ETestCase:
     expected_tables: tuple[tuple[object, ...], ...]
 
 
+@dataclass(frozen=True)
 class DuckDbCheckedSinkE2ETestCase:
     """A sink with SQLLoad checks replacing a DuckDB table of five rows, and what it leaves."""
 
