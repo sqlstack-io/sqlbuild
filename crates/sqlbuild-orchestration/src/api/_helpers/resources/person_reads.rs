@@ -10,7 +10,6 @@ use dagnet_server::api::main::transport::not_found::not_found;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::api::_helpers::resources::runs::no_output_store;
 use crate::api::models::{
     CostQuery, PlatformEventsQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
     RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery,
@@ -72,6 +71,7 @@ use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_server::api::main::machine::no_output_store::no_output_store;
 use dagnet_server::api::main::transport::cached_json::cached_json;
 use dagnet_server::api::models::BrowserOrigin;
 use dagnet_server::api::models::DefaultRole;

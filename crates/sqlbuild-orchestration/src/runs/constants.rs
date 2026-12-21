@@ -193,8 +193,6 @@ pub(crate) const SKIPPED_RUN_NODE_STATUS: &str = "skipped";
 pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 /// The kind of a run node row that records an attached check.
 pub(crate) const CHECK_KIND: &str = "check";
-/// The most changes a worker sends in one batch; the server refuses a larger one.
-pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
 /// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
 pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.

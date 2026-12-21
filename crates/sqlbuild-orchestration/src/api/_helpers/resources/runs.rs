@@ -12,7 +12,6 @@ use uuid::Uuid;
 
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
-use crate::runs::constants::MAX_RUN_CHANGE_BATCH;
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -27,6 +26,8 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::api::main::machine::no_output_store::no_output_store;
+use dagnet_server::api::main::machine::require_reports::require_reports;
 use dagnet_server::api::main::machine::require_worker::require_worker;
 use dagnet_store::store::models::ControlStore;
 
@@ -66,17 +67,11 @@ pub(crate) async fn report(
     Path(run_id): Path<Uuid>,
     JsonBody(request): JsonBody<RunChangeRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
-    if request.run_id != run_id || request.claim_id != Some(claim_id) {
-        return Err(ApiError {
-            status: StatusCode::FORBIDDEN,
-            message: "report does not match the authenticated run and claim".into(),
-            decision_id: None,
-            code: None,
-            field: None,
-            cause: None,
-        });
-    }
+    let claim_id = require_reports(
+        &identity,
+        run_id,
+        std::iter::once((request.run_id, request.claim_id)),
+    )?;
     let applied = if matches!(request.change, crate::runs::models::RunChange::Started) {
         liveness
             .started((run_id, claim_id), request.event_id)
@@ -103,34 +98,14 @@ pub(crate) async fn report_batch(
     Path(run_id): Path<Uuid>,
     JsonBody(batch): JsonBody<RunChangeBatch>,
 ) -> Result<Json<RunChangeBatchReceipt>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
-    if batch.changes.len() > MAX_RUN_CHANGE_BATCH {
-        return Err(ApiError {
-            status: StatusCode::BAD_REQUEST,
-            message: format!(
-                "a batch holds at most {MAX_RUN_CHANGE_BATCH} changes, not {}",
-                batch.changes.len()
-            ),
-            decision_id: None,
-            code: None,
-            field: None,
-            cause: None,
-        });
-    }
-    if batch
-        .changes
-        .iter()
-        .any(|request| request.run_id != run_id || request.claim_id != Some(claim_id))
-    {
-        return Err(ApiError {
-            status: StatusCode::FORBIDDEN,
-            message: "report does not match the authenticated run and claim".into(),
-            decision_id: None,
-            code: None,
-            field: None,
-            cause: None,
-        });
-    }
+    let claim_id = require_reports(
+        &identity,
+        run_id,
+        batch
+            .changes
+            .iter()
+            .map(|request| (request.run_id, request.claim_id)),
+    )?;
     let applied = change_run_batch(
         &store,
         (RunAuthority::Worker { run_id, claim_id }, &batch.changes),
@@ -188,18 +163,6 @@ pub(crate) async fn output_batch(
     Ok(Json(
         publish_output_batch(&store, &output, (run_id, claim_id), batch).await?,
     ))
-}
-
-/// A server started without an output store refuses output, saying why.
-pub(crate) fn no_output_store() -> ApiError {
-    ApiError {
-        status: StatusCode::SERVICE_UNAVAILABLE,
-        message: "this server keeps no run output store".into(),
-        decision_id: None,
-        code: None,
-        field: None,
-        cause: None,
-    }
 }
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/recall", params(("run_id" = Uuid, Path)),

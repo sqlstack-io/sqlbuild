@@ -85,3 +85,5 @@ pub(crate) const WORK_REFUSAL_WINDOW_SECONDS: i64 = 300;
 pub(crate) const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 /// How long the change relay waits for its own notification before it replaces the LISTEN session.
 pub(crate) const CHANGE_PROBE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+/// The most changes a worker sends in one batch; the server refuses a larger one.
+pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
