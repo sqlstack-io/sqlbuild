@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.401.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.401.0...v0.401.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* fail SQL tests whose rows repeat a different number of times than expected ([#2666](https://github.com/sqlstack-io/sqlbuild/issues/2666)) ([c0ae457](https://github.com/sqlstack-io/sqlbuild/commit/c0ae4578c84b628c80a7344dbed86fe0d78994a9))
+* refuse DuckDB schemas named like a database the connection sees ([#2672](https://github.com/sqlstack-io/sqlbuild/issues/2672)) ([9d1ac23](https://github.com/sqlstack-io/sqlbuild/commit/9d1ac23836ebe877d392886507e478f23139d18a))
+
 ## [0.401.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.400.0...v0.401.0) (2026-12-21)
 
 
