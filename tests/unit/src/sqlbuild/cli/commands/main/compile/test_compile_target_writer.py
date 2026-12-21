@@ -82,7 +82,12 @@ def test_given_plan_output_when_writing_target_then_expected_files_are_written(
 ) -> None:
     plan_output: PlanOutput = build_target_writer_plan_output()
     expected_test_sql: str = (
-        render_sql_test_comparison_sql((plan_output.test_entries[0],))[0] + "\n"
+        render_sql_test_comparison_sql(
+            (plan_output.test_entries[0],),
+            set_difference_operator=DuckDbAdapter().render_set_difference_operator(),
+            sql_analysis_dialect=DuckDbAdapter().sql_analysis_dialect(),
+        )[0]
+        + "\n"
     )
     manifest: _native.NativeManifest = build_manifest(
         project=build_test_project(),
