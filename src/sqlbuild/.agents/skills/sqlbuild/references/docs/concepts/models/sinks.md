@@ -128,6 +128,10 @@ A full refresh reloads a Postgres sink in place: SQLLoad empties and refills the
 grants, indexes and dependent views stay, and the sink's connection needs `DELETE` on it. Set
 `full_refresh false` on the sink to keep its normal write instead.
 
+A model with no rows doesn't empty its destination: a `replace`, a full refresh or a cursor
+`delete_insert` whose read is empty fails before it writes anything, while the destination holds
+rows it would remove. Set `allow_empty true` on the sink's entry when an empty model is real.
+
 `sqb plan` and `sqb build` check, before any node runs, that the sink's connection can write its
 destination, as they [check loads](../python-nodes/loaders.md#checked-before-the-run).
 A new table needs `CREATE` on its schema. On an existing table, the sink needs what SQLLoad's

@@ -169,8 +169,8 @@ class LoadSession:
                 self._adapter.execute, connection=self._connection, sql=statement
             )
 
-    def query_arrow(self, *, query: str, folder: str) -> None:
-        """Write `query`'s result in batches to one Arrow IPC file in the local folder `folder`."""
+    def query_arrow(self, *, query: str, folder: str) -> int | None:
+        """Write `query`'s result to an Arrow file in `folder`; the client's row count, if any."""
         if self._adapter.adapter_name == BIGQUERY_ADAPTER:
             read: Any = _bigquery_arrow
         elif self._adapter.adapter_name == DATABRICKS_ADAPTER:
@@ -180,9 +180,10 @@ class LoadSession:
                 f"a {self._adapter.adapter_name} session cannot read a query's result as Arrow"
             )
         with self._refusals(statement=query):
-            self._context.copy().run(
+            rows: int | None = self._context.copy().run(
                 read, connection=self._connection, query=query, file=Path(folder) / ARROW_FILE
             )
+        return rows
 
     def close(self) -> None:
         """Close the session's connection."""
@@ -225,8 +226,8 @@ def _load_bigquery(*, connection: Any, table: tuple[str | None, str, str], file:
         )
 
 
-def _bigquery_arrow(*, connection: Any, query: str, file: Path) -> None:
-    """`query`'s rows, read through the Storage Read API, written to `file`."""
+def _bigquery_arrow(*, connection: Any, query: str, file: Path) -> int | None:
+    """`query`'s rows, read through the Storage Read API, written to `file`; their count."""
     import pyarrow
     from google.cloud import bigquery, bigquery_storage
 
@@ -247,10 +248,12 @@ def _bigquery_arrow(*, connection: Any, query: str, file: Path) -> None:
                 writer.write_batch(first)
             for batch in batches:
                 writer.write_batch(batch)
+    total: int | None = rows.total_rows
+    return total
 
 
 def _databricks_arrow(*, connection: Any, query: str, file: Path) -> None:
-    """`query`'s rows, fetched as Arrow over the connector's cloud fetch, written to `file`."""
+    """`query`'s rows, fetched as Arrow over cloud fetch, written to `file`; it has no count."""
     import pyarrow
 
     cursor: Any = connection.execute(query)

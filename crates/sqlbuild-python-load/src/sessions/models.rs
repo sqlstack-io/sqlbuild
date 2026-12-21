@@ -79,37 +79,37 @@ impl PythonSession {
         })
     }
 
-    /// `method` called with `statement` and `value` as the keyword `key`; a byte slice goes as bytes.
-    fn statement_call<T, V>(
+    /// `method` called with the keywords `first` and `second`, its answer read by `read`; a byte slice goes as bytes.
+    fn keyword_call<T, U, V>(
         &self,
         method: &str,
-        statement: &str,
-        (key, value): (&str, V),
+        (first, second): ((&str, U), (&str, V)),
         read: impl for<'py> FnOnce(&Bound<'py, PyAny>) -> PyResult<T>,
     ) -> Result<T, SessionError>
     where
+        U: for<'py> IntoPyObject<'py>,
         V: for<'py> IntoPyObject<'py>,
     {
         let keywords = |arguments: &Bound<'_, PyDict>| {
-            arguments.set_item(STATEMENT, statement)?;
-            arguments.set_item(key, value)
+            arguments.set_item(first.0, first.1)?;
+            arguments.set_item(second.0, second.1)
         };
         self.call(method, keywords, read)
     }
 
-    /// `method` called with `text` as the keyword `key` and the local folder `into` it writes files to.
-    fn folder_call(
+    /// `method` called with `text` as the keyword `key` and the local folder `into` it writes files to, its answer read by `read`.
+    fn folder_call<T>(
         &self,
         method: &str,
         (key, text): (&str, &str),
         into: &Path,
-    ) -> Result<(), SessionError> {
-        let folder = into.to_string_lossy().into_owned();
-        let keywords = |arguments: &Bound<'_, PyDict>| {
-            arguments.set_item(key, text)?;
-            arguments.set_item(FOLDER, folder)
-        };
-        self.call(method, keywords, |_| Ok(()))
+        read: impl for<'py> FnOnce(&Bound<'py, PyAny>) -> PyResult<T>,
+    ) -> Result<T, SessionError> {
+        self.keyword_call(
+            method,
+            ((key, text), (FOLDER, into.to_string_lossy())),
+            read,
+        )
     }
 }
 
@@ -140,9 +140,11 @@ impl CallerSession for PythonSession {
     }
 
     fn execute_bound(&self, statement: &str, parameters: &[String]) -> Result<(), SessionError> {
-        self.statement_call(EXECUTE_BOUND, statement, (PARAMETERS, parameters), |_| {
-            Ok(())
-        })
+        self.keyword_call(
+            EXECUTE_BOUND,
+            ((STATEMENT, statement), (PARAMETERS, parameters)),
+            |_| Ok(()),
+        )
     }
 
     fn write_rows(
@@ -150,9 +152,11 @@ impl CallerSession for PythonSession {
         statement: &str,
         parameters: &[(String, String)],
     ) -> Result<u64, SessionError> {
-        self.statement_call(WRITE_ROWS, statement, (PARAMETERS, parameters), |answer| {
-            answer.extract()
-        })
+        self.keyword_call(
+            WRITE_ROWS,
+            ((STATEMENT, statement), (PARAMETERS, parameters)),
+            |answer| answer.extract(),
+        )
     }
 
     fn bigquery_job(&self, job: &serde_json::Value) -> Result<serde_json::Value, SessionError> {
@@ -181,7 +185,7 @@ impl CallerSession for PythonSession {
     }
 
     fn copy_in(&self, statement: &str, data: &[u8]) -> Result<(), SessionError> {
-        self.statement_call(COPY_IN, statement, (DATA, data), |_| Ok(()))
+        self.keyword_call(COPY_IN, ((STATEMENT, statement), (DATA, data)), |_| Ok(()))
     }
 
     fn load_parquet(&self, table: &TableName, file: &Path) -> Result<(), SessionError> {
@@ -202,11 +206,11 @@ impl CallerSession for PythonSession {
     }
 
     fn stage_files(&self, stage_path: &str, into: &Path) -> Result<(), SessionError> {
-        self.folder_call(STAGE_FILES, (STAGE, stage_path), into)
+        self.folder_call(STAGE_FILES, (STAGE, stage_path), into, |_| Ok(()))
     }
 
-    fn query_arrow(&self, query: &str, into: &Path) -> Result<(), SessionError> {
-        self.folder_call(QUERY_ARROW, (QUERY, query), into)
+    fn query_arrow(&self, query: &str, into: &Path) -> Result<Option<u64>, SessionError> {
+        self.folder_call(QUERY_ARROW, (QUERY, query), into, |answer| answer.extract())
     }
 }
 

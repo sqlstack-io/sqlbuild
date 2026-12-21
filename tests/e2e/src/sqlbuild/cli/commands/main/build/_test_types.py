@@ -2662,6 +2662,30 @@ class JobRetryBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuckDbEmptySinkE2ETestCase:
+    """An empty model's sink replacing a DuckDB table that holds rows, and what it leaves."""
+
+    description: str
+    sink_entry: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DuckDbExportedSinkE2ETestCase:
+    """A sink delivering into a DuckDB table an exporter made, and what it leaves."""
+
+    description: str
+    sink_entry: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    # The build's arguments after `sqb`.
+    command: tuple[str, ...] = ("build",)
+
+
+@dataclass(frozen=True)
 class DuckDbSinkE2ETestCase:
     """Builds of a DuckDB model whose sink delivers into a DuckDB file, and what the last leaves."""
 
