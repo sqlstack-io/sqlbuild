@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.401.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.400.0...v0.401.0) (2026-12-21)
+
+
+### Features
+
+* let rolling-window models load only periods that have ended; a cursor_start at or after the window end builds an empty table ([#2669](https://github.com/sqlstack-io/sqlbuild/issues/2669)) ([b22f92a](https://github.com/sqlstack-io/sqlbuild/commit/b22f92aa77f4b679454a59302fb42922e1d88e29))
+
+
+### Bug Fixes
+
+* pin DagNet 0.2.1 for audit metadata validation ([#2664](https://github.com/sqlstack-io/sqlbuild/issues/2664)) ([83033dd](https://github.com/sqlstack-io/sqlbuild/commit/83033dddc8ca8b604e38e4400e56ffb7525a4634))
+
 ## [0.400.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.399.0...v0.400.0) (2026-12-21)
 
 
