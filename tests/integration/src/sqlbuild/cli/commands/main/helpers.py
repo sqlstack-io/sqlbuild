@@ -53,7 +53,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     SharedProjectBuildsTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 from tests.unit.src.sqlbuild.rule_engine._helpers.run.helpers import rebuild_identity
 
 STAGE_CAPTURE_SUFFIX: str = ".json"

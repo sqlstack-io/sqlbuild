@@ -7,8 +7,8 @@ from dataclasses import replace
 from io import StringIO
 
 import pytest
-
 from dagnet.engine.models import SchedulerState
+
 from sqlbuild._native import (
     BuildProgressCallbacks,
     NestedCommandProgressCallbacks,

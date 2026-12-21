@@ -40,7 +40,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     run_sqb,
     table_exists,
 )
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 _TARGET_CONFIG_RECORDER: str = (
     "import dataclasses, json\n"

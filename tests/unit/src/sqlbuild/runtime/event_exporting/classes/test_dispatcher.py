@@ -11,7 +11,6 @@ from typing import cast
 
 import pytest
 
-from dagnet.runtime.output_capture.models import BoundCommandOutputSink
 from sqlbuild._native import (
     COMMAND_OUTPUT_LOSS_RECORD_TYPE,
     BoundEventExporter,
@@ -26,6 +25,7 @@ from sqlbuild.runtime.event_exporting.exceptions import EventExporterInputError
 from sqlbuild.runtime.event_exporting.main._invoke_lifecycle_event_sink import (
     invoke_lifecycle_event_sink,
 )
+from sqlbuild.runtime.output_capture.models import BoundCommandOutputSink
 from tests.unit.src.sqlbuild.runtime.event_exporting.classes._test_types import (
     EventExporterDispatcherTestCase,
     HealthIntervalTestCase,

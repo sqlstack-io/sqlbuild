@@ -10,11 +10,6 @@ from unittest.mock import Mock
 import pytest
 
 import sqlbuild.executor.auditing._helpers.result_projection as projection_module
-from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
-from dagnet.runtime.observability.exceptions import ObservabilityValidationError
-from dagnet.runtime.observability.main.dispatcher_scope import dispatcher_scope
-from dagnet.runtime.observability.main.identity_scope import identity_scope
-from dagnet.runtime.observability.models import ExecutionIdentity, LifecycleEvent
 from sqlbuild._native import CompiledRelationLocation, PlanOutput
 from sqlbuild.compiler.auditing.types import AuditOutcome
 from sqlbuild.executor.audit_results.exceptions import AuditResultStorageError
@@ -27,6 +22,11 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
+from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
+from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
+from sqlbuild.runtime.observability.main.dispatcher_scope import dispatcher_scope
+from sqlbuild.runtime.observability.main.identity_scope import identity_scope
+from sqlbuild.runtime.observability.models import ExecutionIdentity, LifecycleEvent
 from tests.unit.src.sqlbuild.executor.auditing.main._test_types import (
     AuditExecutionCase,
     IgnoredFailureProjectionCase,

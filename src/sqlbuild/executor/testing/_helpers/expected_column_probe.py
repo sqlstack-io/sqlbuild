@@ -6,14 +6,14 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-from dagnet.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
-from dagnet.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild._native import (
     SqlTestPlanEntry,
     describe_missing_expected_columns,
     render_sql_test_comparison_sql,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
+from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 

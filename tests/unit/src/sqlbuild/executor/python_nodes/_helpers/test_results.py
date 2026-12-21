@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import (
     PythonNodeKind,
@@ -25,6 +24,7 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeResult,
     PythonNodeSkipResult,
 )
+from sqlbuild.python_nodes.types import PythonCheckSeverity
 from tests.unit.src.sqlbuild.executor.python_nodes._helpers._test_types import (
     PythonCheckContextResultTestCase,
     PythonCheckReturnNormalizationErrorTestCase,

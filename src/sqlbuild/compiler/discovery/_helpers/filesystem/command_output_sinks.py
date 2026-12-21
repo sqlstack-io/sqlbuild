@@ -9,11 +9,6 @@ from types import ModuleType
 from typing import get_type_hints
 
 import sqlbuild._native as _native
-from dagnet.runtime.output_capture.constants import COMMAND_OUTPUT_SINK_RECORD_PARAMETER_NAME
-from dagnet.runtime.output_capture.models import (
-    CommandOutputEventSinkDefinition,
-    CommandOutputRecord,
-)
 from sqlbuild._native import (
     DiscoveredCommandOutputSink,
     DiscoveredCommandOutputSinkDeclaration,
@@ -30,6 +25,11 @@ from sqlbuild.compiler.discovery._helpers.filesystem.project_modules import (
 from sqlbuild.compiler.discovery._helpers.filesystem.recall_sinks import split_recall_sinks
 from sqlbuild.runtime.event_exporting.main.get_command_output_event_sink_definition import (
     get_command_output_event_sink_definition,
+)
+from sqlbuild.runtime.output_capture.constants import COMMAND_OUTPUT_SINK_RECORD_PARAMETER_NAME
+from sqlbuild.runtime.output_capture.models import (
+    CommandOutputEventSinkDefinition,
+    CommandOutputRecord,
 )
 
 

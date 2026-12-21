@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from dagnet.runtime.execution_limits._helpers.interrupted import interrupted_connections
+
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult

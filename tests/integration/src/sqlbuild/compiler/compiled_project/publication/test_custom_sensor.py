@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import sys
+from importlib.resources import files
 from pathlib import Path
 from typing import Any, cast
 
@@ -81,7 +82,9 @@ def test_given_a_custom_polling_sensor_when_a_callback_fails_or_times_out_then_a
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     context_module: ast.Module = ast.parse(
-        Path("src/dagnet/orchestration_declarations/models/sensor_context.py").read_text()
+        files("dagnet.orchestration_declarations.models")
+        .joinpath("sensor_context.py")
+        .read_text(encoding="utf-8")
     )
     assert [type(node).__name__ for node in context_module.body] == [
         "Expr",

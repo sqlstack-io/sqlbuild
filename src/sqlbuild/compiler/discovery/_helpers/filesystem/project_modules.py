@@ -12,9 +12,9 @@ from pathlib import Path
 from types import ModuleType, UnionType
 from typing import TYPE_CHECKING, Annotated, Literal, Union, get_args, get_origin, get_type_hints
 
-from dagnet.runtime.observability.models import LifecycleEvent
 from dagnet.runtime.user_code.main.register_user_code_root import register_user_code_root
 from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
+
 from sqlbuild._native import (
     PYTHON_INIT_MODULE_STEM,
     PYTHON_NODE_ROOT,
@@ -27,6 +27,7 @@ from sqlbuild._native import (
     project_relative_path,
 )
 from sqlbuild.runtime.event_exporting.constants import EVENT_EXPORTER_EVENT_PARAMETER_NAME
+from sqlbuild.runtime.observability.models import LifecycleEvent
 
 if TYPE_CHECKING:
     from pydantic.fields import FieldInfo

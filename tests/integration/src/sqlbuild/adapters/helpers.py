@@ -8,9 +8,9 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from dagnet.runtime.observability.main.run_scope import run_scope
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import RunStatementsCancellation
+from sqlbuild.runtime.observability.main.run_scope import run_scope
 
 _FIND_SECONDS: float = 60.0
 

@@ -20,10 +20,10 @@ use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::_helpers::safety::future_safety::resolve_future_cursor_safety;
 use crate::planner_strategy::main::model_entries::resolve_microbatch_lookback::resolve_microbatch_lookback;
 use dagnet_cursor::algebra::main::compare::compare;
+use dagnet_cursor::algebra::main::parse_duration::parse_duration;
 use dagnet_cursor::algebra::models::{DurationSpan, Scalar, ScalarValue, Timestamp, ZoneOffset};
 use dagnet_cursor::planner::main::cursor_end_clamp::cursor_end_clamp;
 use dagnet_cursor::planner::main::exclusive_end_override::exclusive_end_override;
-use dagnet_cursor::planner::main::is_zero_duration::is_zero_duration;
 use dagnet_cursor::planner::main::rolling_window::rolling_window;
 use dagnet_cursor::planner::models::CursorEndClamp;
 use pyo3::prelude::Bound;
@@ -179,6 +179,12 @@ fn timestamp_value<'py>(clock: &Bound<'py, PyAny>, scalar: &Scalar) -> PyResult<
         RecordId::TimestampValue,
         &[("value", replaced(clock, &timestamp.local, timestamp.fold)?)],
     )
+}
+
+/// Whether `value` is a duration whose units are all zero, such as `0d`, which `parse_duration`
+/// returns as `None`: it does not parse, but parses once each zero digit reads one.
+fn is_zero_duration(value: &str) -> bool {
+    parse_duration(value).is_none() && parse_duration(&value.replace('0', "1")).is_some()
 }
 
 /// The invocation-anchored rolling microbatch window, or `None` without a grain or lookback.

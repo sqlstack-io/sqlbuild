@@ -5,8 +5,8 @@ from typing import Any
 import mssql_python
 import pytest
 
-from dagnet.runtime.observability.main.run_scope import run_scope
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
+from sqlbuild.runtime.observability.main.run_scope import run_scope
 from tests.unit.src.sqlbuild.adapters.sqlserver._test_types import SqlServerProgramNameTestCase
 
 
