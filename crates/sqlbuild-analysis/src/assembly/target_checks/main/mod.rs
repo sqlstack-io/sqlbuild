@@ -1,3 +1,5 @@
+pub mod clashing_catalog;
+pub mod duckdb_catalogs;
 pub mod explicit_write_schema;
 pub mod first_duplicate_relation;
 pub mod first_shared_namespace;

@@ -1,14 +1,18 @@
 use crate::assembly::target_checks::errors::TargetError;
+use crate::assembly::target_checks::main::clashing_catalog::clashing_catalog;
+use crate::assembly::target_checks::main::duckdb_catalogs::duckdb_catalogs;
 use crate::assembly::target_checks::main::explicit_write_schema::explicit_write_schema;
 use crate::assembly::target_checks::main::first_duplicate_relation::first_duplicate_relation;
 use crate::assembly::target_checks::main::first_shared_namespace::first_shared_namespace;
 use crate::assembly::target_checks::main::target_error_message::target_error_message;
 use crate::assembly::target_checks::models::{
-    DuplicateRelation, LoaderCollision, MissingParts, WrittenRelation,
+    AttachedDatabase, Catalog, CatalogOrigin, CatalogSchemaClash, DuplicateRelation,
+    LoaderCollision, MissingParts, WrittenRelation,
 };
 use crate::assembly::target_checks::tests::helpers::owned;
 use crate::assembly::target_checks::tests::test_types::{
-    DuplicateRelationTestCase, MessageTestCase, NamespaceTestCase, SchemaTestCase,
+    CatalogNamesTestCase, ClashingCatalogTestCase, DuplicateRelationTestCase, MessageTestCase,
+    NamespaceTestCase, SchemaTestCase,
 };
 
 #[test]
@@ -50,6 +54,71 @@ fn given_target_error_when_formatting_then_matches_python_message() {
             description: "a managed write without a schema",
             error: TargetError::ManagedWriteSchema("Model 'orders'".to_owned()),
             expected_message: "Model 'orders' has no explicitly resolved physical write schema. Set schema on the resource or its defaults, the selected target or its loader_schema, or the project's only top-level [connection].",
+        },
+        MessageTestCase {
+            description: "a model schema named like the connection's database file",
+            error: TargetError::CatalogSchemaClash(CatalogSchemaClash {
+                resource: "model 'orders'".to_owned(),
+                schema: "shop".to_owned(),
+                catalog: Catalog {
+                    name: "Shop".to_owned(),
+                    origin: CatalogOrigin::File,
+                },
+                writer: None,
+            }),
+            expected_message: "The model 'orders' uses schema 'shop', which has the name of the DuckDB database 'Shop' (case is ignored), so DuckDB cannot tell whether 'shop.<name>' means the schema or the database. Rename the schema, or rename the database file so its name up to the first dot differs.",
+        },
+        MessageTestCase {
+            description: "a source schema named like an attached database, which a seed writes",
+            error: TargetError::CatalogSchemaClash(CatalogSchemaClash {
+                resource: "source 'raw_orders'".to_owned(),
+                schema: "raw".to_owned(),
+                catalog: Catalog {
+                    name: "raw".to_owned(),
+                    origin: CatalogOrigin::Attached,
+                },
+                writer: Some("seed 'order_codes'".to_owned()),
+            }),
+            expected_message: "The source 'raw_orders' reads schema 'raw', which seed 'order_codes' writes and which has the name of the DuckDB database 'raw' (case is ignored), so DuckDB cannot tell whether 'raw.<name>' means the schema or the database. Rename the schema, or set a different alias on the attached database. Or set database on the source to the database that holds it.",
+        },
+        MessageTestCase {
+            description: "a seed schema named like a MotherDuck database",
+            error: TargetError::CatalogSchemaClash(CatalogSchemaClash {
+                resource: "seed 'products'".to_owned(),
+                schema: "analytics".to_owned(),
+                catalog: Catalog {
+                    name: "analytics".to_owned(),
+                    origin: CatalogOrigin::MotherDuck,
+                },
+                writer: None,
+            }),
+            expected_message: "The seed 'products' uses schema 'analytics', which has the name of the DuckDB database 'analytics' (case is ignored), so DuckDB cannot tell whether 'analytics.<name>' means the schema or the database. Rename the schema, or connect to a MotherDuck database with a different name.",
+        },
+        MessageTestCase {
+            description: "a model schema named like a built-in database",
+            error: TargetError::CatalogSchemaClash(CatalogSchemaClash {
+                resource: "model 'events'".to_owned(),
+                schema: "Temp".to_owned(),
+                catalog: Catalog {
+                    name: "temp".to_owned(),
+                    origin: CatalogOrigin::Builtin,
+                },
+                writer: None,
+            }),
+            expected_message: "The model 'events' uses schema 'Temp', which has the name of the DuckDB database 'temp' (case is ignored), so DuckDB cannot tell whether 'Temp.<name>' means the schema or the database. DuckDB reserves this name, so rename the schema.",
+        },
+        MessageTestCase {
+            description: "a model schema named like an in-memory database",
+            error: TargetError::CatalogSchemaClash(CatalogSchemaClash {
+                resource: "model 'events'".to_owned(),
+                schema: "memory".to_owned(),
+                catalog: Catalog {
+                    name: "memory".to_owned(),
+                    origin: CatalogOrigin::Memory,
+                },
+                writer: None,
+            }),
+            expected_message: "The model 'events' uses schema 'memory', which has the name of the DuckDB database 'memory' (case is ignored), so DuckDB cannot tell whether 'memory.<name>' means the schema or the database. DuckDB calls an in-memory database memory, so rename the schema.",
         },
         MessageTestCase {
             description: "a named target without a schema",
@@ -269,5 +338,135 @@ fn given_written_relations_when_finding_a_duplicate_then_names_the_first_pair_th
             .map(|(first, second)| (first.resource.as_str(), second.resource.as_str()));
 
         assert_eq!(pair, test_case.expected_pair, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_duckdb_connection_when_naming_catalogs_then_matches_duckdb_names() {
+    let test_cases = [
+        CatalogNamesTestCase {
+            description: "a database file is named up to its first dot, keeping its case",
+            motherduck: false,
+            database: Some("data/Shop.v2.DuckDB"),
+            attached: &[],
+            expected_names: &["Shop", "system", "temp"],
+        },
+        CatalogNamesTestCase {
+            description: "leading dots of a file name are skipped",
+            motherduck: false,
+            database: Some("~/data/.shop.duckdb"),
+            attached: &[],
+            expected_names: &["shop", "system", "temp"],
+        },
+        CatalogNamesTestCase {
+            description: "a file without an extension keeps its whole name",
+            motherduck: false,
+            database: Some("shop"),
+            attached: &[],
+            expected_names: &["shop", "system", "temp"],
+        },
+        CatalogNamesTestCase {
+            description: "a named in-memory database is called memory",
+            motherduck: false,
+            database: Some(":memory:orders"),
+            attached: &[],
+            expected_names: &["memory", "system", "temp"],
+        },
+        CatalogNamesTestCase {
+            description: "attached databases use their alias, else a DuckDB or SQLite file's first-dot name",
+            motherduck: false,
+            database: Some("shop.duckdb"),
+            attached: &[
+                (Some("Raw"), "lake/raw.duckdb", None),
+                (None, "lake/archive.2025.duckdb", Some("DUCKDB")),
+                (None, "legacy.v1.db", Some("sqlite")),
+                (None, "dbname=crm host=localhost", Some("postgres")),
+            ],
+            expected_names: &["shop", "Raw", "archive", "legacy", "system", "temp"],
+        },
+        CatalogNamesTestCase {
+            description: "a MotherDuck database drops its prefix and query",
+            motherduck: true,
+            database: Some("md:analytics?saas_mode=true"),
+            attached: &[],
+            expected_names: &["analytics", "system", "temp"],
+        },
+        CatalogNamesTestCase {
+            description: "a MotherDuck connection without a database name has no known catalog",
+            motherduck: true,
+            database: Some("md:"),
+            attached: &[],
+            expected_names: &["system", "temp"],
+        },
+    ];
+
+    for test_case in test_cases {
+        let attached: Vec<AttachedDatabase> = test_case
+            .attached
+            .iter()
+            .map(|(alias, path, kind)| AttachedDatabase {
+                alias: owned(*alias),
+                path: (*path).to_owned(),
+                kind: owned(*kind),
+            })
+            .collect();
+
+        let catalogs: Vec<Catalog> =
+            duckdb_catalogs(test_case.motherduck, test_case.database, &attached);
+
+        let names: Vec<&str> = catalogs
+            .iter()
+            .map(|catalog| catalog.name.as_str())
+            .collect();
+        assert_eq!(names, test_case.expected_names, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_schema_when_finding_clashing_catalog_then_ignores_case() {
+    let test_cases = [
+        ClashingCatalogTestCase {
+            description: "a schema with the file's first-dot name in another case clashes",
+            database: "SHOP.v2.duckdb",
+            schema: "shop",
+            expected_catalog: Some(("SHOP", CatalogOrigin::File)),
+        },
+        ClashingCatalogTestCase {
+            description: "a schema named like the whole file name does not clash",
+            database: "shop.v2.duckdb",
+            schema: "shop_v2",
+            expected_catalog: None,
+        },
+        ClashingCatalogTestCase {
+            description: "a built-in database name clashes in any case",
+            database: "shop.duckdb",
+            schema: "System",
+            expected_catalog: Some(("system", CatalogOrigin::Builtin)),
+        },
+        ClashingCatalogTestCase {
+            description: "memory does not clash on a connection to a database file",
+            database: "shop.duckdb",
+            schema: "memory",
+            expected_catalog: None,
+        },
+        ClashingCatalogTestCase {
+            description: "DuckDB's default schema does not clash",
+            database: "shop.duckdb",
+            schema: "main",
+            expected_catalog: None,
+        },
+    ];
+
+    for test_case in test_cases {
+        let catalogs: Vec<Catalog> = duckdb_catalogs(false, Some(test_case.database), &[]);
+
+        let catalog: Option<(&str, CatalogOrigin)> = clashing_catalog(test_case.schema, &catalogs)
+            .map(|catalog| (catalog.name.as_str(), catalog.origin));
+
+        assert_eq!(
+            catalog, test_case.expected_catalog,
+            "{}",
+            test_case.description
+        );
     }
 }

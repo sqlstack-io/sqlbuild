@@ -1,0 +1,7 @@
+seeds:
+  - name: order_codes
+    description: Order codes loaded into a schema named like the attached raw database.
+    schema: raw
+    columns:
+      - name: order_code
+        type: VARCHAR
