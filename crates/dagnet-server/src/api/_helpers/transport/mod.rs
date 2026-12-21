@@ -8,4 +8,5 @@ pub(crate) mod republish;
 pub(crate) mod server_health;
 pub(crate) mod service_keys;
 pub(crate) mod settings;
+pub(crate) mod trigger_history;
 pub(crate) mod ui_assets;

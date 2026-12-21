@@ -4,7 +4,6 @@ pub(crate) mod drain_server_requests;
 pub mod failing_forwarding;
 pub mod health_details;
 pub mod health_report;
-pub mod monitor_sessions;
 pub mod note_request;
 pub mod probe_control_database;
 pub mod read_installation;

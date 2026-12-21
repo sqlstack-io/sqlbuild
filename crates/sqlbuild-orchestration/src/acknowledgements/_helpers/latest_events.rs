@@ -8,8 +8,8 @@ use uuid::Uuid;
 use crate::acknowledgements::models::{
     AcknowledgementEvents, AcknowledgementListing, LatestAcknowledgement,
 };
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -41,7 +41,7 @@ pub(crate) async fn latest_acknowledgements(
         events,
         window,
     } = listing;
-    let (transaction, _) = authorize_listing(
+    let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),

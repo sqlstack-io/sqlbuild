@@ -12,6 +12,7 @@ pub mod generic_server_errors;
 pub mod guard_listener;
 pub mod health_routes;
 pub mod identify_request;
+pub mod not_found;
 pub mod openapi_document;
 pub mod parse_origin_with;
 pub mod person_routes;

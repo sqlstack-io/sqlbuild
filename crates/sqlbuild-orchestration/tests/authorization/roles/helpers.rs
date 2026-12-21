@@ -8,9 +8,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::test_types::RoleFixture;
 use crate::authorization::types::PermissionScope;
 use crate::declarations::main::triggers::change_person_trigger::change_person_trigger;
-use crate::declarations::main::triggers::list_person_trigger_changes::list_person_trigger_changes;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::declarations::models::PersonTriggerChange;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::types::RunsListing;
@@ -30,6 +28,8 @@ use dagnet_auth::credentials::models::{
     AuditContext, IssuedSession, PasswordAuthority, PasswordLogin,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::scheduler::main::list_person_trigger_changes::list_person_trigger_changes;
+use dagnet_server::scheduler::models::PersonTriggerChange;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -276,11 +276,14 @@ pub(crate) async fn member_trigger_changes(
     fixture: &RoleFixture,
     trigger_id: Uuid,
 ) -> Result<Option<Vec<PersonTriggerChange>>, String> {
-    list_person_trigger_changes(
+    list_person_trigger_changes::<crate::authorization::models::Action>(
         store,
         (&fixture.context, credentials(&fixture.member)),
         ((fixture.location_id, "development"), (trigger_id, 100)),
-        DefaultRole::None,
+        (
+            DefaultRole::None,
+            sqlbuild_core::redaction::main::redact_text::redact_text,
+        ),
     )
     .await
     .map_err(denial)

@@ -9,10 +9,10 @@ use crate::acknowledgements::constants::{
 };
 use crate::acknowledgements::models::PriorAttention;
 use crate::acknowledgements::models::{AttentionAcknowledgementRequest, AttentionSnooze};
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::changes::models::Change;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -63,7 +63,7 @@ pub async fn acknowledge_person_attention(
     (location_id, target, request): (Uuid, &str, &AttentionAcknowledgementRequest),
     (default_role, snooze): (DefaultRole, AttentionSnooze),
 ) -> Result<bool, ControlError> {
-    let (transaction, context) = authorize_listing(
+    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Write).await?,
         (context, credentials),
         (location_id, target),

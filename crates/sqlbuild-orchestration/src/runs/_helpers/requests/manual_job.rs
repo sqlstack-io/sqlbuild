@@ -3,7 +3,6 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
@@ -21,6 +20,7 @@ use crate::snapshots::models::SnapshotNode;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -49,7 +49,7 @@ pub(crate) async fn request_job_run_in(
         )
         .await?;
         if !request.select.is_empty() || !request.exclude.is_empty() {
-            (transaction, _) = authorize_listing(
+            (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
                 transaction,
                 (&context, credentials),
                 (request.location_id, &request.target),

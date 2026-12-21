@@ -2,19 +2,22 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
+use crate::access::main::authorize_listed_nodes::authorize_listed_nodes;
+use crate::api::models::DefaultRole;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
-pub(crate) async fn authorize_listing(
+pub async fn authorize_listing<A: dagnet_auth::access::types::AccessAction + Send + Sync>(
     transaction: ControlTransaction,
     credentials: (&AuditContext, Uuid),
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
-) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    let (transaction, context, _) = authorize_listed_nodes(
+) -> Result<(ControlTransaction, AuditContext), ControlError>
+where
+    DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
+    let (transaction, context, _) = authorize_listed_nodes::<A>(
         transaction,
         credentials,
         (location_id, target),

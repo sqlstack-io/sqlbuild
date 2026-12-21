@@ -25,13 +25,6 @@ pub struct PersonAccess {
     pub locations: Vec<LocationAccess>,
 }
 
-/// A row whose location and target decide whether a person's target-scoped read may name it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum TargetRow {
-    Run(Uuid),
-    Trigger(Uuid),
-}
-
 /// Closed permission vocabulary; unknown actions fail deserialization.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,

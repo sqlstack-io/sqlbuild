@@ -6,22 +6,20 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use dagnet_server::api::main::transport::not_found::not_found;
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::_helpers::resources::runs::no_output_store;
 use crate::api::models::{
     CostQuery, PlatformEventsQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
-    RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery, TargetTicksQuery,
+    RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery,
 };
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::main::jobs::read_person_providers::read_person_providers;
-use crate::declarations::main::triggers::list_person_trigger_changes::list_person_trigger_changes;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
-use crate::declarations::models::{
-    JobDetailRecord, JobRecord, PersonTriggerChange, PersonTriggerRecord, ProvidersRead,
-};
+use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord, ProvidersRead};
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::lost_runs::models::LostRunBlocks;
 use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
@@ -52,8 +50,6 @@ use crate::runs::models::{
     RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
     RunNodeRecord,
 };
-use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
-use crate::scheduler::main::list_person_ticks::list_person_ticks;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
 use crate::sensors::models::{PersonSensorState, SensorEventChoice, SensorTrialEvents};
@@ -76,7 +72,6 @@ use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
-use dagnet_control::scheduler::models::TickRecord;
 use dagnet_server::api::main::transport::cached_json::cached_json;
 use dagnet_server::api::models::BrowserOrigin;
 use dagnet_server::api::models::DefaultRole;
@@ -918,95 +913,6 @@ pub(crate) async fn triggers(
     ))
 }
 
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks", operation_id = "listPersonTicks",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
-        ("limit" = Option<u32>, Query, description = "Maximum recent ticks; defaults to 100, capped at 1000")),
-    responses((status = 200, body = Vec<TickRecord>), (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
-        (status = 404, description = "Trigger not found for a person who may view the whole target")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn ticks(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, trigger_id)), Query(options)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<ReadQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<TickRecord>>, ApiError> {
-    list_person_ticks(
-        &store,
-        (&context, principal),
-        (
-            (location_id, &target),
-            (trigger_id, options.limit.unwrap_or(100)),
-        ),
-        default_role,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("trigger not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/ticks", operation_id = "listPersonTargetTicks",
-    params(("location_id" = Uuid, Path), ("target" = String, Path),
-        ("since" = chrono::DateTime<chrono::Utc>, Query, description = "Earliest scheduled time"),
-        ("limit" = Option<u32>, Query, description = "Maximum ticks per trigger; defaults to 200, capped at 1000")),
-    responses((status = 200, body = Vec<TickRecord>, description = "Each current trigger's newest ticks, newest first"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn target_ticks(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<TargetTicksQuery>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<TickRecord>>, ApiError> {
-    Ok(Json(
-        list_person_target_ticks(
-            &store,
-            (&context, principal),
-            (
-                (location_id, &target),
-                (options.since, options.limit.unwrap_or(200)),
-            ),
-            default_role,
-        )
-        .await?,
-    ))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes", operation_id = "listPersonTriggerChanges",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
-        ("limit" = Option<u32>, Query, description = "Maximum recent changes; defaults to 100, capped at 1000")),
-    responses((status = 200, body = Vec<PersonTriggerChange>, description = "Operator changes, newest first"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
-        (status = 404, description = "Trigger not found for a person who may view the whole target")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn trigger_changes(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, trigger_id)), Query(options)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<ReadQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<PersonTriggerChange>>, ApiError> {
-    list_person_trigger_changes(
-        &store,
-        (&context, principal),
-        (
-            (location_id, &target),
-            (trigger_id, options.limit.unwrap_or(100)),
-        ),
-        default_role,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("trigger not found"))
-}
-
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/sensor", operation_id = "readPersonSensorState",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
         ("limit" = Option<u32>, Query, description = "Maximum recent checks and run requests; defaults to 100, capped at 1000")),
@@ -1180,18 +1086,6 @@ pub(crate) async fn platform_events(
         )
         .await?,
     ))
-}
-
-/// A 404 with `message`.
-pub(crate) fn not_found(message: &str) -> ApiError {
-    ApiError {
-        status: StatusCode::NOT_FOUND,
-        message: message.into(),
-        decision_id: None,
-        code: None,
-        field: None,
-        cause: None,
-    }
 }
 
 /// The event types a comma-separated list names; none, meaning every type, when it is empty.

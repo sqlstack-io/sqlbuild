@@ -30,7 +30,6 @@ use crate::runs::models::{AdhocCheckRequest, JobRunRequest, RunKind, RunRecord, 
 use crate::runs::tests::helpers::{request, request_runs, rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::runs::types::RunsListing;
-use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
@@ -40,6 +39,7 @@ use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -128,7 +128,7 @@ pub(crate) async fn production_target(
     let snooze = AttentionSnooze::parse("24h").expect("snooze");
     let first_tick = seed_ticks(store, scope).await;
     // The target's ticks since a time are every schedule's, newest first.
-    let recent = list_person_target_ticks(
+    let recent = list_person_target_ticks::<crate::authorization::models::Action>(
         store,
         person,
         (
@@ -150,7 +150,7 @@ pub(crate) async fn production_target(
             .all(|pair| pair[0].scheduled_for >= pair[1].scheduled_for)
     );
     // The limit is per schedule: a shared cap would return 50 ticks of a few schedules instead.
-    let capped = list_person_target_ticks(
+    let capped = list_person_target_ticks::<crate::authorization::models::Action>(
         store,
         person,
         (scope, (first_tick - chrono::Duration::days(1), 50)),
@@ -527,7 +527,7 @@ pub(crate) async fn timeline(
         .await
         .expect("triggers");
     let since = chrono::Utc::now() - chrono::Duration::days(2);
-    let ticks = list_person_target_ticks(
+    let ticks = list_person_target_ticks::<crate::authorization::models::Action>(
         store,
         person,
         ((location, target), (since, 200)),

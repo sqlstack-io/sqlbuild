@@ -4,9 +4,9 @@ use std::future::Future;
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::row_in_target::row_in_target;
-use crate::authorization::models::TargetRow;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::row_in_target::row_in_target;
+use dagnet_server::access::models::TargetRow;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
@@ -23,7 +23,7 @@ where
     Read: FnOnce(ControlTransaction, Uuid) -> Reading,
     Reading: Future<Output = Result<(ControlTransaction, T), ControlError>>,
 {
-    let Some(transaction) = row_in_target(
+    let Some(transaction) = row_in_target::<crate::authorization::models::Action>(
         store,
         person,
         ((location_id, target), TargetRow::Run(run_id)),

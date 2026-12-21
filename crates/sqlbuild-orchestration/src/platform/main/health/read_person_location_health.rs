@@ -3,7 +3,6 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::declarations::main::jobs::current_jobs::current_jobs;
 use crate::declarations::models::{JobRecord, ServerPoolCaps};
 use crate::platform::_helpers::health::failed_deploy::failed_deploy;
@@ -22,6 +21,7 @@ use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::models::SnapshotRecord;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
 use dagnet_store::store::errors::ControlError;
@@ -38,7 +38,7 @@ pub async fn read_person_location_health(
     (location_id, target): (Uuid, &str),
     (default_role, caps, retention): (DefaultRole, &ServerPoolCaps, RunLogRetention),
 ) -> Result<PersonLocationHealth, ControlError> {
-    let (transaction, _) = authorize_listing(
+    let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),

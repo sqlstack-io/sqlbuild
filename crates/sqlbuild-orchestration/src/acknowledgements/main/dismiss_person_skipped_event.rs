@@ -5,11 +5,11 @@ use uuid::Uuid;
 
 use crate::acknowledgements::constants::SKIP_DISMISSED;
 use crate::acknowledgements::models::SkippedEventDismissalRequest;
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::changes::models::Change;
 use crate::platform::main::health::recorded_skip::recorded_skip;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -24,7 +24,7 @@ pub async fn dismiss_person_skipped_event(
     (location_id, target, request): (Uuid, &str, &SkippedEventDismissalRequest),
     default_role: DefaultRole,
 ) -> Result<bool, ControlError> {
-    let (transaction, context) = authorize_listing(
+    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Write).await?,
         (context, credentials),
         (location_id, target),

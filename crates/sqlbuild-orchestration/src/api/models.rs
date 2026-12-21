@@ -58,9 +58,6 @@ use crate::api::_helpers::resources::{
         person_reads::job,
         person_reads::providers,
         person_reads::triggers,
-        person_reads::ticks,
-        person_reads::target_ticks,
-        person_reads::trigger_changes,
         person_reads::sensor_state,
         person_reads::sensor_events,
         person_reads::snapshots,
@@ -183,14 +180,6 @@ pub struct PersonPreviewRequest {
     /// Read unbuilt upstreams from this target instead of the target's `defer_preview_to`.
     #[serde(default)]
     pub defer_to: Option<String>,
-}
-
-/// A target's ticks scheduled at or after `since`, at most `limit`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct TargetTicksQuery {
-    pub(crate) since: chrono::DateTime<chrono::Utc>,
-    pub(crate) limit: Option<u32>,
 }
 
 /// A cost read's window in days (default 7, at most 90) and, for history, its row limit.

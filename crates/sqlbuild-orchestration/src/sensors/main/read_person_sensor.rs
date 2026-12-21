@@ -3,7 +3,6 @@
 use sqlbuild_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
 use crate::authorization::models::Action;
 use crate::sensors::_helpers::ticks::facts::definition_fingerprint;
@@ -15,6 +14,7 @@ use crate::sensors::models::{
     StoredRunRequest, StoredSensor,
 };
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 
 use dagnet_store::store::errors::ControlError;
@@ -30,7 +30,7 @@ pub async fn read_person_sensor(
     ((location_id, target), (trigger_id, limit)): ((Uuid, &str), (Uuid, u32)),
     default_role: DefaultRole,
 ) -> Result<Option<PersonSensorState>, ControlError> {
-    let (transaction, _) = authorize_listing(
+    let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),

@@ -2,7 +2,6 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
@@ -11,6 +10,7 @@ use crate::warehouse_metadata::_helpers::catalog_nodes::{
 };
 use crate::warehouse_metadata::models::ColumnLineageRead;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -24,7 +24,7 @@ pub async fn read_person_column_lineage(
     (location_id, target, node_key): (Uuid, &str, &str),
     default_role: DefaultRole,
 ) -> Result<ColumnLineageRead, ControlError> {
-    let (transaction, _) = authorize_listing(
+    let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         credentials,
         (location_id, target),

@@ -8,7 +8,7 @@ use dagnet_server::api::constants::PASSWORD_BODY_BYTES;
 use dagnet_store::store::models::ControlStore;
 /// Person operations; the caller layers the authentication that identifies the person.
 pub(crate) fn person_routes() -> Router<ControlStore> {
-    dagnet_server::api::main::transport::person_routes::person_routes::<Action,crate::api::models::ServerFacts,crate::node_states::models::NodeStatesWatch>(SERVICE_KEY_PREFIX)
+    dagnet_server::api::main::transport::person_routes::person_routes::<Action,crate::api::models::ServerFacts,crate::node_states::models::NodeStatesWatch>(SERVICE_KEY_PREFIX,sqlbuild_core::redaction::main::redact_text::redact_text)
         .route(
             "/api/control/bootstrap",
             get(crate::api::_helpers::resources::person_bootstrap::read),
@@ -171,18 +171,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/triggers",
             get(crate::api::_helpers::resources::person_reads::triggers),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
-            get(crate::api::_helpers::resources::person_reads::ticks),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/ticks",
-            get(crate::api::_helpers::resources::person_reads::target_ticks),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes",
-            get(crate::api::_helpers::resources::person_reads::trigger_changes),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/sensor",

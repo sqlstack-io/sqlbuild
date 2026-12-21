@@ -2,13 +2,13 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
 use crate::authorization::models::Action;
 use crate::changes::models::ChangeTopic;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};
@@ -34,7 +34,13 @@ impl dagnet_server::api::types::ChangeWatch for crate::node_states::models::Node
         scope: (Uuid, &str),
         role: DefaultRole,
     ) -> Result<ControlTransaction, ControlError> {
-        let (transaction, _) = authorize_listing(transaction, credentials, scope, role).await?;
+        let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
+            transaction,
+            credentials,
+            scope,
+            role,
+        )
+        .await?;
         Ok(transaction)
     }
     fn visible_topic(topic: ChangeTopic, location_id: Uuid, person: bool) -> Option<String> {

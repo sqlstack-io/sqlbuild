@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use serde_json::from_value;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
@@ -18,6 +17,7 @@ use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -101,7 +101,7 @@ async fn freeze(
             ));
         }
         if let Some(credentials) = credentials {
-            (transaction, _) = authorize_listing(
+            (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
                 transaction,
                 (context, credentials),
                 (frozen.location_id, &frozen.target),

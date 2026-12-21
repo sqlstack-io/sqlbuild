@@ -19,7 +19,6 @@ use sqlbuild_recall::records::constants::{
 };
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::runs::constants::{
@@ -39,6 +38,7 @@ use crate::warehouse_history::types::RunEventPage;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -150,7 +150,7 @@ pub(crate) async fn begin_run_recall(
     (location_id, target, run_id): (Uuid, &str, Uuid),
     (default_role, sensitive): (DefaultRole, Option<Action>),
 ) -> Result<Option<RunRecallRead>, ControlError> {
-    let (transaction, context) = authorize_listing(
+    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),

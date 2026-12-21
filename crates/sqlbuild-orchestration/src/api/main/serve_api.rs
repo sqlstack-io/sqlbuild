@@ -91,7 +91,7 @@ fn background_roles(
     );
     let mut roles = tokio::task::JoinSet::new();
     roles.spawn(
-        dagnet_server::health::main::monitor_sessions::monitor_sessions(
+        dagnet_server::process::main::monitor_sessions::monitor_sessions(
             store.clone(),
             health,
             stopped,

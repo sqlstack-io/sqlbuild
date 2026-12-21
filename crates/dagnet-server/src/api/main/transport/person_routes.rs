@@ -17,8 +17,25 @@ pub fn person_routes<
     W: crate::api::types::ChangeWatch,
 >(
     key_prefix: &'static str,
-) -> Router<ControlStore> {
+    redact: crate::api::types::RedactText,
+) -> Router<ControlStore>
+where
+    crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
     access_routes::<A>(key_prefix)
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
+            get(crate::api::_helpers::transport::trigger_history::ticks::<A>),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/ticks",
+            get(crate::api::_helpers::transport::trigger_history::target_ticks::<A>),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes",
+            get(crate::api::_helpers::transport::trigger_history::trigger_changes::<A>)
+                .layer(axum::Extension(redact)),
+        )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/changes",
             get(crate::api::_helpers::transport::changes::subscribe_person::<W>),

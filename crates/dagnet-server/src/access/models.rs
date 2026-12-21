@@ -39,3 +39,9 @@ pub struct RoleOverviewGrant<A> {
     pub permissions: Vec<A>,
     pub matched: std::collections::BTreeMap<String, Vec<String>>,
 }
+/// A row whose location and target decide whether a person's target-scoped read may name it.
+#[derive(Clone, Copy, Debug)]
+pub enum TargetRow {
+    Run(Uuid),
+    Trigger(Uuid),
+}

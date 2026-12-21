@@ -4,7 +4,6 @@ use chrono::Duration;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::platform::constants::{LOCATION_SILENCE_SECONDS, PLAN_EXPIRY_SECONDS, PLAN_QUEUE_LIMIT};
@@ -23,6 +22,7 @@ use crate::runs::models::{PlanAccepted, PlanRequest};
 use crate::runs::types::CommandPlanner;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -34,7 +34,7 @@ pub(in crate::runs) async fn request_plan_in(
     (context, principal_id, planner): (&AuditContext, Uuid, &dyn CommandPlanner),
     (location_id, target, request): (Uuid, &str, &PlanRequest),
 ) -> Result<(ControlTransaction, PlanAccepted), ControlError> {
-    let (transaction, context) = authorize_listing(
+    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
         transaction,
         (context, principal_id),
         (location_id, target),
@@ -249,7 +249,7 @@ pub(crate) async fn own_unfinished_plan(
     credentials: (&AuditContext, Uuid),
     (location_id, target, request_id): (Uuid, &str, Uuid),
 ) -> Result<(ControlTransaction, Option<(Uuid, Option<Uuid>)>), ControlError> {
-    let (transaction, context) = authorize_listing(
+    let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
         transaction,
         credentials,
         (location_id, target),

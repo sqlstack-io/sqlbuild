@@ -3,7 +3,6 @@
 use chrono::TimeDelta;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::models::Action;
 use crate::platform::_helpers::location::work_stall::fence_stall;
 use crate::platform::_helpers::plans::plan_members::plans_mut;
@@ -12,6 +11,7 @@ use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{LocationWork, LocationWorkOutcome, LocationWorkRecord};
 use crate::snapshots::main::write_sets::holds_on_current_nodes::holds_on_current_nodes;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -30,7 +30,7 @@ pub(crate) async fn read_person_plan_with_sql(
     (location_id, target, request_id): (Uuid, &str, Uuid),
 ) -> Result<Option<(LocationWorkRecord, bool)>, ControlError> {
     loop {
-        let (transaction, context) = authorize_listing(
+        let (transaction, context) = authorize_listing::<crate::authorization::models::Action>(
             begin(store, TransactionMode::Read).await?,
             (context, principal_id),
             (location_id, target),

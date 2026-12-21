@@ -473,6 +473,9 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::republish::read,
     crate::api::_helpers::transport::server_health::livez,
     crate::api::_helpers::transport::server_health::health,
+    crate::api::_helpers::transport::trigger_history::ticks,
+    crate::api::_helpers::transport::trigger_history::target_ticks,
+    crate::api::_helpers::transport::trigger_history::trigger_changes,
     crate::api::_helpers::transport::audit::read,
     crate::api::_helpers::transport::settings::server,
     crate::api::_helpers::transport::changes::subscribe,
@@ -662,4 +665,11 @@ pub struct ChangeNotice<N> {
 #[serde(deny_unknown_fields)]
 pub(crate) struct RepublishWaitQuery {
     pub(crate) wait: Option<u64>,
+}
+/// A target's ticks scheduled at or after `since`, at most `limit`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TargetTicksQuery {
+    pub(crate) since: chrono::DateTime<chrono::Utc>,
+    pub(crate) limit: Option<u32>,
 }

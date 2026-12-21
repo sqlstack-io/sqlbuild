@@ -1,6 +1,5 @@
 //! Resolved, serializable declarations; Python objects never enter scheduler state.
 
-use dagnet_server::scheduler::models::TriggerChange;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
@@ -690,23 +689,6 @@ pub struct PersonTriggerRecord {
     /// The trigger's source in the current snapshot; absent for snapshots published without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declaration: Option<DeclarationSource>,
-}
-
-/// One operator change of a trigger, as a person reads it: what changed, who changed it, when and why.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonTriggerChange {
-    /// The change's own ID, as recorded in the security audit.
-    pub event_id: uuid::Uuid,
-    pub change: TriggerChange,
-    /// The audited actor, such as `principal:<id>` for a person.
-    pub actor: String,
-    /// The person's name when the actor is a person who still exists.
-    pub actor_name: Option<String>,
-    /// The operator's reason, with credential-shaped text redacted.
-    pub reason: String,
-    pub occurred_at: DateTime<Utc>,
-    /// The publication that was current when the change was made.
-    pub snapshot_id: uuid::Uuid,
 }
 
 #[derive(Clone, Debug, Deserialize)]
