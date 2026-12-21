@@ -14,8 +14,7 @@ pub(crate) const PATCHED_MATERIALIZATIONS: [&str; 2] = ["view", "table"];
 pub(crate) const MATERIALIZED_KEY: &str = "materialized";
 /// Header keys that attach audits to a model, so a change to either can change its audit nodes.
 pub const AUDIT_KEYS: [&str; 2] = ["audits", "columns"];
-/// Header keys that decide what `ctx.columns(ref=...)` returns: the declared columns, and
-/// `contract`, which chooses between declared and inferred columns.
+/// Header keys that decide which columns `ctx.columns(ref=...)` returns.
 pub const COLUMN_KEYS: [&str; 3] = ["columns", "model_schema", "contract"];
 /// Plain `--` comments, which every adapter's SQL reads as comments.
 pub(crate) const LINE_COMMENT: &str = "--";
