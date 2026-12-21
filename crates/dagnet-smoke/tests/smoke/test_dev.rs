@@ -17,10 +17,10 @@ fn given_a_changed_job_when_restarting_dev_then_the_api_reads_the_new_snapshot()
                 "-S",
                 "-B",
                 "tests/smoke/publication.py",
-                env!("CARGO_BIN_EXE_dgn"),
+                env!("CARGO_BIN_EXE_fixture-host"),
             ])
             .output()
-            .expect("exercise the standalone API");
+            .expect("exercise the fixture API");
         assert!(
             output.status.success(),
             "{}: {}",
