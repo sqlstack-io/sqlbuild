@@ -337,6 +337,21 @@ class PostgresLoaderConnectionE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresLoadTableE2ETestCase:
+    """A `load:` built twice into a Postgres table a reader's view and grant depend on."""
+
+    description: str
+    setup: str
+    first_rows: str
+    second_rows: str
+    write_strategy: str
+    build_args: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class PostgresWarehouseCommentsE2ETestCase:
     """An incremental model's edited description, and the comments after each build."""
 
@@ -439,6 +454,15 @@ class PostgresSinkE2ETestCase:
     builds: tuple[tuple[str, ...], ...]
     expected_exit_codes: tuple[int, ...]
     expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresWidenedSinkE2ETestCase:
+    """A Postgres sink built again after its model gained a column, and what that leaves."""
+
+    description: str
+    command: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
 
 

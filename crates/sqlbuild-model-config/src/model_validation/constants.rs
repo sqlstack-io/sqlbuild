@@ -155,10 +155,11 @@ pub const SQL_WILDCARD: &str = "*";
 pub const PLACEHOLDER_SIGIL: &str = "@@@";
 
 /// Keys that only incremental models may set.
-pub const INCREMENTAL_ONLY_KEYS: [&str; 6] = [
+pub const INCREMENTAL_ONLY_KEYS: [&str; 7] = [
     "on_schema_change",
     "replay_on_change",
     "append_cursor_inclusive",
+    "allow_partial_period",
     "merge_exclude_columns",
     "full_refresh",
     "replace_key",
