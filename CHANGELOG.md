@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.397.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.396.0...v0.397.0) (2026-12-21)
+
+
+### Features
+
+* add sqb metrics schema, compile and query over SQLMetric ([#2650](https://github.com/sqlstack-io/sqlbuild/issues/2650)) ([69e3d73](https://github.com/sqlstack-io/sqlbuild/commit/69e3d738deabb1b8ed6fc5bfba0916b87d1febda))
+* **sinks:** deliver model sinks into DuckDB files ([#2648](https://github.com/sqlstack-io/sqlbuild/issues/2648)) ([9dbe4e4](https://github.com/sqlstack-io/sqlbuild/commit/9dbe4e411d6f45d2aa8621152afc66a5b574df13))
+
 ## [0.396.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.395.0...v0.396.0) (2026-12-20)
 
 
