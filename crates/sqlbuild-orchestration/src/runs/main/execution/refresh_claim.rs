@@ -8,7 +8,7 @@ use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::worker::models::HeartbeatResponse;
-use dagnet_server::runs::main::waiting_nodes::waiting_nodes;
+use dagnet_server::runs::main::claims::waiting_nodes::waiting_nodes;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;
@@ -23,13 +23,14 @@ pub(crate) async fn refresh_claim(
     let received = dagnet_store::store::testing::database_clock();
     #[cfg(not(test))]
     let received = None;
-    let (mut transaction, cancelled) = dagnet_server::runs::main::refresh_claim::refresh_claim(
-        (store, reads),
-        (run_id, claim_id),
-        received,
-        recovered,
-    )
-    .await?;
+    let (mut transaction, cancelled) =
+        dagnet_server::runs::main::liveness::refresh_claim::refresh_claim(
+            (store, reads),
+            (run_id, claim_id),
+            received,
+            recovered,
+        )
+        .await?;
     let waiting;
     (transaction, waiting) = waiting_nodes(transaction, run_id).await?;
     let takeovers;

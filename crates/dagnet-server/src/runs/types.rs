@@ -6,5 +6,12 @@ pub trait StopEvent: serde::de::DeserializeOwned {
 }
 
 pub trait AdmissionRequest: serde::de::DeserializeOwned {
+    fn ready_at(&self, now: chrono::DateTime<chrono::Utc>) -> bool;
     fn admission(&self) -> crate::runs::models::Admission<'_>;
 }
+
+/// Queued candidates with their local database file and whether their parent still awaits admission, plus records that failed to decode.
+pub type QueuedPage<R> = (
+    Vec<(crate::runs::models::QueueCandidate<R>, Option<String>, bool)>,
+    Option<(Uuid, String)>,
+);

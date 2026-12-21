@@ -14,7 +14,8 @@ pub async fn monitor_runs(
     store: &ControlStore,
     lease: &SchedulerLease,
 ) -> Result<usize, ControlError> {
-    dagnet_server::runs::main::monitor_runs::monitor_runs(store, lease, mark_unresponsive).await
+    dagnet_server::runs::main::liveness::monitor_runs::monitor_runs(store, lease, mark_unresponsive)
+        .await
 }
 async fn mark_unresponsive(
     transaction: ControlTransaction,

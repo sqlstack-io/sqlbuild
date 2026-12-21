@@ -7,5 +7,6 @@ pub async fn observe_run(
     store: &ControlStore,
     run_id: Uuid,
 ) -> Result<RunObservation, ControlError> {
-    dagnet_server::runs::main::observe_run::observe_run::<RunChangeRequest>(store, run_id).await
+    dagnet_server::runs::main::liveness::observe_run::observe_run::<RunChangeRequest>(store, run_id)
+        .await
 }

@@ -13,5 +13,5 @@ pub async fn list_run_claims(
     scope: (Uuid, &str),
     after: Option<Uuid>,
 ) -> Result<Vec<RunClaim>, ControlError> {
-    dagnet_server::runs::main::list_run_claims::list_run_claims(store, scope, after).await
+    dagnet_server::runs::main::claims::list_run_claims::list_run_claims(store, scope, after).await
 }

@@ -11,7 +11,7 @@ use crate::runs::constants::{STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KE
 use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::runs::main::claim_id::claim_id;
+use dagnet_server::runs::main::claims::claim_id::claim_id;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

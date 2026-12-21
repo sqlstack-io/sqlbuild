@@ -152,3 +152,6 @@ pub(crate) enum GroupVerdict {
 
 /// One scheduler event of a listed run, read once for the listing: its type, its run and its payload.
 pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
+
+pub(crate) type QueueCandidate =
+    dagnet_server::runs::models::QueueCandidate<crate::runs::models::RunRequest>;

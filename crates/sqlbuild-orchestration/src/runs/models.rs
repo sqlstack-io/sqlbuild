@@ -1405,12 +1405,6 @@ pub(crate) struct RunningJob {
     pub(crate) job_key: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct QueueCandidate {
-    pub(crate) request_json: RunRequest,
-    pub(crate) queued_at: DateTime<Utc>,
-}
-
 /// Fairness covers runnable launcher scopes, not queues the installation cannot dispatch.
 #[derive(Clone, Copy, Debug)]
 pub struct RunDispatch<'a> {
@@ -1450,14 +1444,6 @@ pub(crate) struct JobGroupRun {
     pub(crate) queued_at: DateTime<Utc>,
     #[serde(flatten)]
     pub(crate) state: ChangingRun,
-}
-
-/// A queued top-level run and the limits it takes when admitted, in queue order.
-#[derive(Debug)]
-pub(crate) struct LimitWaiter {
-    pub(crate) rank: (std::cmp::Reverse<i64>, DateTime<Utc>, Uuid),
-    pub(crate) run_id: Uuid,
-    pub(crate) limits: BTreeSet<String>,
 }
 
 /// A group member whose stored request no longer decodes, as its own columns say: it counts with the group's other members by its job and status, and runs, retries and admits nothing.
@@ -1905,12 +1891,18 @@ pub struct PlanJob {
 }
 
 impl dagnet_server::runs::types::AdmissionRequest for RunRequest {
+    fn ready_at(&self, now: DateTime<Utc>) -> bool {
+        self.due(now)
+    }
     fn admission(&self) -> dagnet_server::runs::models::Admission<'_> {
         dagnet_server::runs::models::Admission {
             run_id: self.run_id,
             location_id: self.location_id,
             target: &self.target,
             parent_run_id: self.parent_run_id,
+            priority: self.priority,
+            snapshot_id: self.snapshot_id,
+            group: self.kind == RunKind::JobGroup,
             exclusive_job: self
                 .job_key
                 .as_deref()

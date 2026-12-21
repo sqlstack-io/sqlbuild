@@ -1,5 +1,5 @@
 use crate::declarations::models::PoolSlots;
-use crate::runs::main::{file_slot_key::file_slot_key, slot_key::slot_key};
+use crate::runs::_helpers::slots::{file_slot_key, slot_key};
 use crate::runs::types::AdmissionRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

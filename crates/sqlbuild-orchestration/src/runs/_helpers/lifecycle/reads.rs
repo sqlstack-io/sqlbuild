@@ -12,9 +12,9 @@ use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_events};
 use crate::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
-use crate::runs::_helpers::lifecycle::unreadable::decode_failure;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 use crate::runs::_helpers::lifecycle::worker_stops::worker_stops;
+use dagnet_server::runs::main::queue::decode_failure::decode_failure;
 
 use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{

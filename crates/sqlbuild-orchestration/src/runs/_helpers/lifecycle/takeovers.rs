@@ -16,7 +16,7 @@ use crate::runs::constants::{
 use crate::runs::models::{RunChange, RunRequest};
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 use dagnet_server::runs::constants::NODES_PER_STATEMENT;
-use dagnet_server::runs::main::claim_id::claim_id;
+use dagnet_server::runs::main::claims::claim_id::claim_id;
 use dagnet_server::runs::models::NodeWait;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

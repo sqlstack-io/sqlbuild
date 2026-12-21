@@ -1,4 +1,4 @@
-use crate::runs::main::stopping_steps::stopping_steps;
+use crate::runs::main::liveness::stopping_steps::stopping_steps;
 use crate::runs::types::StopEvent;
 use chrono::{DateTime, Utc};
 use dagnet_store::store::errors::ControlError;

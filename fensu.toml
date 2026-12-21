@@ -2193,20 +2193,20 @@ reason = "A run row the store can't read is returned to the caller as a marker, 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
-symbols = ["logged_unreadable_records", "unreadable_run_id"]
-reason = "A queued run whose stored record the scheduler can't read is failed, or skipped when even its run ID can't be read, inside the scheduler's claim loop, which has no caller to return it to; the server log is where an operator finds which row to repair. Each is logged once."
+symbols = ["logged_unreadable_records"]
+reason = "The scheduler reports the unreadable run to the operator after committing its failure."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-server/src/runs/main/queue/unreadable_run_id.rs"
+symbols = ["unreadable_run_id"]
+reason = "The scheduler cannot fail a row with no readable run ID, so it logs the row once for the operator to repair."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_server_line.rs"
 symbols = ["log_server_line"]
 reason = "It writes SQLBuild's server log, for events with no caller left to tell: a request that reached the slow-request limit, already answered or abandoned, and a scheduler lease renewal waiting near the lease's end, a step close to it or a lease lost, inside the scheduler's own loop. Operators read there which route was slow and where its time went, and what a renewal waited on and how late it came. Callers log route templates or paths without query strings, step names, run IDs and milliseconds, never a secret or SQL."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSS130"
-path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
-symbols = ["unreadable_run_id"]
-reason = "A queued row whose run ID can't be read can't be failed, so it stays queued and every claim pass meets it again; this process-wide set of the rows already logged keeps the server log to one line per row."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"

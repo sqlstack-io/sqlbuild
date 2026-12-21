@@ -37,6 +37,9 @@ pub struct NodeWait {
 /// Scheduling fields borrowed from a fully decoded host request.
 #[derive(Debug)]
 pub struct Admission<'a> {
+    pub priority: i64,
+    pub snapshot_id: Uuid,
+    pub group: bool,
     pub run_id: Uuid,
     pub location_id: Uuid,
     pub target: &'a str,
@@ -45,4 +48,43 @@ pub struct Admission<'a> {
     pub exclusive_job: Option<&'a str>,
     pub pools: &'a BTreeMap<String, PoolSlots>,
     pub write_set: &'a BTreeSet<String>,
+}
+
+use chrono::{DateTime, Utc};
+#[derive(Clone, Debug, Deserialize)]
+pub struct QueueCandidate<R> {
+    pub request_json: R,
+    pub queued_at: DateTime<Utc>,
+}
+
+/// A queued top-level run and the limits it takes when admitted, in queue order.
+#[derive(Debug)]
+pub struct LimitWaiter {
+    pub rank: (std::cmp::Reverse<i64>, DateTime<Utc>, Uuid),
+    pub run_id: Uuid,
+    pub limits: BTreeSet<String>,
+}
+
+use std::cmp::Reverse;
+impl<R: crate::runs::types::AdmissionRequest> QueueCandidate<R> {
+    pub fn rank(&self) -> (Reverse<i64>, chrono::DateTime<chrono::Utc>, Uuid) {
+        (
+            Reverse(self.request_json.admission().priority),
+            self.queued_at,
+            self.request_json.admission().run_id,
+        )
+    }
+}
+impl LimitWaiter {
+    /// The first of `limits` the waiter shares when it ranks ahead of the candidate.
+    pub(crate) fn ahead_on<'a>(
+        &self,
+        position: (Reverse<i64>, DateTime<Utc>, Uuid),
+        limits: &'a BTreeSet<String>,
+    ) -> Option<&'a String> {
+        if self.run_id == position.2 || self.rank >= position {
+            return None;
+        }
+        limits.iter().find(|limit| self.limits.contains(*limit))
+    }
 }

@@ -1,6 +1,6 @@
 use crate::runs::models::{RunChange, RunChangeRequest, RunRecord};
-use dagnet_server::runs::main::cancellations::cancellations;
-use dagnet_server::runs::main::stopping_until::stopping_until;
+use dagnet_server::runs::main::liveness::cancellations::cancellations;
+use dagnet_server::runs::main::liveness::stopping_until::stopping_until;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
