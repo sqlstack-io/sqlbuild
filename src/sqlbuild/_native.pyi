@@ -4183,6 +4183,7 @@ def run_sqlload_loader(
     sessions: dict[str, dict[str, object]],
     on_rows: Callable[[int], None] | None = None,
 ) -> str: ...
+def sqlload_memory_budget() -> dict[str, int] | None: ...
 def plan_sqlload_project(
     *,
     project: str,

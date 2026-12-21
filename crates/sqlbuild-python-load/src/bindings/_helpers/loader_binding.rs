@@ -11,6 +11,7 @@ use sqlload::python_sources::models::PythonSource;
 use sqlload::python_sources::types::PythonHost;
 
 use crate::bindings::_helpers::run_binding::{committed_rows, run_report, session_connections};
+use crate::bindings::_helpers::shared_memory::shared_memory;
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::LoaderHost;
 
@@ -37,6 +38,7 @@ pub(crate) fn run_sqlload_loader(
             start_int: text("start_cursor_int")?,
             end_int: text("end_cursor_int")?,
         },
+        shared_budget: shared_memory().map_err(PyRuntimeError::new_err)?,
         ..PlanOptions::default()
     };
     let project: String = loader.getattr("project")?.extract()?;

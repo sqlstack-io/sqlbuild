@@ -9,7 +9,12 @@ from typing import Any, cast
 
 import pytest
 
-from sqlbuild._native import plan_sqlload_project, resolve_adapter, run_sqlload_project
+from sqlbuild._native import (
+    plan_sqlload_project,
+    resolve_adapter,
+    run_sqlload_project,
+    sqlload_memory_budget,
+)
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
 from sqlbuild.adapter.contract.models import QueryResult
@@ -28,6 +33,7 @@ from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     InPlaceLoadTestCase,
     LoadSessionTagsTestCase,
     SessionLoadTestCase,
+    SharedMemoryTestCase,
     TableDoneTestCase,
     UnsupportedAdapterTestCase,
 )
@@ -36,6 +42,7 @@ from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
     RecordingSnowflake,
     committed_totals,
     load_errors,
+    reserved_while_loading,
     stub_bucket,
     table_outcomes,
 )
@@ -196,6 +203,50 @@ def test_given_a_load_of_several_tables_when_rows_commit_then_on_rows_hears_its_
     assert totals == sorted(totals), totals
     assert totals[-1] == test_case.expected_final_total, totals
     assert threading.get_ident() not in threads
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SharedMemoryTestCase(
+            description="two loads running at once reserve twice what one reserves alone, "
+            "from one budget, and release it all",
+            loads=2,
+            expected_reserved_multiple=2,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_loads_running_at_once_when_they_reserve_memory_then_they_share_one_process_budget(
+    test_case: SharedMemoryTestCase, tmp_path: Path
+) -> None:
+    project: str = _PROJECT_HEAD.format(root="landing") + _APPEND_SOURCE.format(name="orders")
+    alone: list[int] = reserved_while_loading(
+        project=project, folder=tmp_path / "alone", barrier=threading.Barrier(1)
+    )
+    barrier: threading.Barrier = threading.Barrier(test_case.loads, timeout=60)
+    together: list[list[int]] = [[] for _ in range(test_case.loads)]
+
+    def load(index: int) -> None:
+        together[index] = reserved_while_loading(
+            project=project, folder=tmp_path / f"at_once_{index}", barrier=barrier
+        )
+
+    threads: list[threading.Thread] = [
+        threading.Thread(target=load, args=(index,)) for index in range(test_case.loads)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    budget: dict[str, int] | None = sqlload_memory_budget()
+
+    assert budget is not None
+    assert alone and alone == [alone[0]] * len(alone) and alone[0] > 0, alone
+    expected: int = alone[0] * test_case.expected_reserved_multiple
+    assert together == [[expected] * len(alone)] * test_case.loads, (alone, together)
+    assert expected <= budget["bytes"], (alone, budget)
+    assert budget["reserved"] == 0, budget
 
 
 @pytest.mark.parametrize(

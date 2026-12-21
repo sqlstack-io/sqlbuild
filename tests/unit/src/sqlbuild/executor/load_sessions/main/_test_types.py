@@ -26,6 +26,15 @@ class CommittedRowsTestCase:
 
 
 @dataclass(frozen=True)
+class SharedMemoryTestCase:
+    description: str
+    # How many loads run at once, each holding its reservation until all have read the budget.
+    loads: int
+    # What the loads at once reserve together, as a multiple of what one reserves alone.
+    expected_reserved_multiple: int
+
+
+@dataclass(frozen=True)
 class TableDoneTestCase:
     description: str
     # Each source's one CSV file, as (source name, file text).

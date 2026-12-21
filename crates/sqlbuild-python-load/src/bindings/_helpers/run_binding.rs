@@ -10,6 +10,7 @@ use sqlload::adapters::session::models::SessionConnection;
 use sqlload::committed_rows::types::CommittedRows;
 use sqlload::loader::models::PlanOptions;
 
+use crate::bindings::_helpers::shared_memory::shared_memory;
 use crate::bindings::constants::{ADAPTER, DATABASE, DESCRIPTION, OPENER, OPTIONS, SUPPORTS};
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::{LoadedTable, ProjectRun};
@@ -111,6 +112,7 @@ pub(crate) fn detached_load<T: Send>(
     let options = PlanOptions {
         select,
         reload,
+        shared_budget: shared_memory().map_err(PyRuntimeError::new_err)?,
         ..PlanOptions::default()
     };
     let request: LoadRequest = (session_connections(sessions)?, options, require);

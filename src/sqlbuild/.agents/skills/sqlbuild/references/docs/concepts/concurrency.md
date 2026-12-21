@@ -71,6 +71,17 @@ warehouse connection. Discovered items also stay within their set's `max_paralle
   torn down if an asset is still running then.
 - On an in-memory DuckDB, MotherDuck or SQLite database, Python assets run one at a time.
 
+### Loads, loaders and sinks in a run
+
+Each `load:` node, Python loader and sink takes one `concurrency` slot, but SQLLoad loads up to
+four of its tables at once, each on its own warehouse connection. A run of `concurrency = 2` with
+two loads running can therefore hold eight load connections.
+
+Every load, loader and sink a process runs shares one memory budget: 80% of a container's memory
+limit, else half the machine's memory. Each reserves what it plans to use from that budget before
+it loads, and waits while the others hold too much, so loads running at once never plan past it
+together. A load that would need more than the whole budget on its own fails before it starts.
+
 ## Runs at once on a server: `max_workers`
 
 Each launcher in `server.toml` runs at most `max_workers` runs of its location and target at once.

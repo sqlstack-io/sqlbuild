@@ -6,10 +6,11 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-from sqlbuild._native import run_sqlload_project
+from sqlbuild._native import resolve_adapter, run_sqlload_project, sqlload_memory_budget
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import QueryResult
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
@@ -114,6 +115,43 @@ def table_outcomes(
         )
     )
     return heard, [(table["table"], table["rows"], table["error"]) for table in report["tables"]]
+
+
+def reserved_while_loading(*, project: str, folder: Path, barrier: threading.Barrier) -> list[int]:
+    """Load `project`, whose files connection's `root = "landing"` is under `folder`, into a DuckDB
+    file there: the bytes the process's shared budget had reserved at each commit, read once every
+    load waiting at `barrier` got there, and before any of them goes on."""
+
+    adapter: BaseAdapter = resolve_adapter(adapter_name="duckdb")
+    (folder / "landing" / "orders").mkdir(parents=True)
+    (folder / "landing" / "orders" / "1.csv").write_text("id,name\n1,a\n2,b\n")
+    connection: Any = adapter.connect({"database": str(folder / "warehouse.duckdb")})
+    reserved: list[int] = []
+
+    def on_rows(total: int) -> None:
+        del total
+        _ = barrier.wait()
+        reserved.append((sqlload_memory_budget() or {}).get("reserved", -1))
+        _ = barrier.wait()
+
+    _ = run_sqlload_project(
+        project=project.replace('root = "landing"', f'root = "{(folder / "landing").as_posix()}"'),
+        sessions={
+            "warehouse": {
+                "adapter": "duckdb",
+                "database": None,
+                "opener": lambda: open_load_session(
+                    adapter=adapter, connection_config={}, base_connection=connection
+                ),
+                "description": "a DuckDB file",
+                "supports": ["execute_bound"],
+                "options": "{}",
+            }
+        },
+        plan=([], [], False),
+        callbacks=(on_rows, None),
+    )
+    return reserved
 
 
 class RecordingSnowflake:
