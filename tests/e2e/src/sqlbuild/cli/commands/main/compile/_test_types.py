@@ -1635,6 +1635,8 @@ class CatalogSchemaTestCase:
     expected_error: str
     expected_rows: dict[str, list[tuple[object, ...]]] = field(default_factory=dict)
     replacements: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # Statements run before the build, each on its database file in the project directory.
+    warehouse_setup: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

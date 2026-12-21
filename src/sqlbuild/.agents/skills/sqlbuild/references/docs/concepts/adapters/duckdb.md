@@ -104,20 +104,23 @@ attachment.
 ## Schema names
 
 DuckDB names the database it opens after the file name up to its first dot, so
-`my_project.duckdb` and `my_project.v2.duckdb` are both `my_project`. An attached database takes
-its `alias`, or its file name up to the first dot. Every connection also has the databases
-`system`, `temp` and `memory`.
+`my_project.duckdb` and `my_project.v2.duckdb` are both `my_project`, and an in-memory database is
+`memory`. An attached DuckDB or SQLite file takes its `alias`, or its file name up to the first
+dot. Every connection also has the databases `system` and `temp`.
 
-A schema of a model, seed or source cannot have the name of one of those databases, in any case:
-DuckDB cannot tell whether `my_project.orders` means the schema `my_project` or the database
-`my_project`, so the build would fail partway through. `sqb compile` and `sqb build` stop with
-`S107` before they connect. To fix it, do one of these:
+A model or seed schema cannot have the name of one of those databases, in any case: DuckDB cannot
+tell whether `my_project.orders` means the schema `my_project` or the database `my_project`, so the
+build would fail partway through. A source that sets no `database` cannot read such a schema
+either when a model or seed writes it. `sqb compile` and `sqb build` stop with `S107` before they
+connect. To fix it, do one of these:
 
 - Rename the schema.
 - Rename the database file, or set a different `alias` on the attached database.
 - For a source, set `database` to the database that holds it.
 
-A model or seed that sets `database` is not checked, because SQLBuild writes its full name.
+A model or seed that sets `database` is not checked, because SQLBuild writes its full name. A
+source whose schema no model or seed writes reads that database's `main` schema, for example
+`schema: external` for a table in the attached database `external`.
 
 ## Functions in unit tests
 

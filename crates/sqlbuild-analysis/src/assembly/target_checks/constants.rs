@@ -16,12 +16,14 @@ pub const PRESERVED_NODE_RESULTS_CODE: &str = "S105";
 pub const DUPLICATE_RELATION_CODE: &str = "S106";
 /// A DuckDB schema that has the name of a database the connection can see.
 pub const CATALOG_SCHEMA_CLASH_CODE: &str = "S107";
-/// The databases every DuckDB connection has, whatever it attaches.
-pub const DUCKDB_BUILTIN_CATALOGS: [&str; 3] = ["system", "temp", "memory"];
+/// The databases every DuckDB connection has, whatever it opens or attaches.
+pub const DUCKDB_BUILTIN_CATALOGS: [&str; 2] = ["system", "temp"];
+/// The name DuckDB gives an in-memory database.
+pub const DUCKDB_MEMORY_CATALOG: &str = "memory";
 /// The DuckDB connection value that opens an in-memory database.
 pub const DUCKDB_MEMORY_DATABASE: &str = ":memory:";
-/// The `type` of an attach entry that names a DuckDB file.
-pub const DUCKDB_ATTACH_TYPE: &str = "duckdb";
+/// The attach `type`s whose database DuckDB names after its file, like a DuckDB file.
+pub const DUCKDB_FILE_ATTACH_TYPES: [&str; 2] = ["duckdb", "sqlite"];
 /// The prefix of a MotherDuck connection's database.
 pub const MOTHERDUCK_DATABASE_PREFIX: &str = "md:";
 pub(crate) const DATABASE_PART: &str = "database";

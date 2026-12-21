@@ -45,6 +45,8 @@ pub enum CatalogOrigin {
     File,
     /// The connection's MotherDuck database.
     MotherDuck,
+    /// The connection's in-memory database.
+    Memory,
     /// A database the connection attaches.
     Attached,
     /// A database every DuckDB connection has.
@@ -65,8 +67,8 @@ pub struct CatalogSchemaClash {
     pub resource: String,
     pub schema: String,
     pub catalog: Catalog,
-    /// Whether the resource is a source, which can name its database instead.
-    pub source: bool,
+    /// For a source, the model or seed that writes its schema into the connection's database.
+    pub writer: Option<String>,
 }
 
 /// One `attach` entry of a DuckDB connection.

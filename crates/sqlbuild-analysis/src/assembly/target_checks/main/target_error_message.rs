@@ -25,18 +25,21 @@ fn catalog_schema_clash_message(clash: &CatalogSchemaClash) -> String {
         CatalogOrigin::Attached => {
             "Rename the schema, or set a different alias on the attached database."
         }
-        CatalogOrigin::Builtin => "DuckDB always has this database, so rename the schema.",
+        CatalogOrigin::Memory => "DuckDB calls an in-memory database memory, so rename the schema.",
+        CatalogOrigin::Builtin => "DuckDB reserves this name, so rename the schema.",
     };
-    let source_fix: &str = if clash.source {
-        " Or set database on the source to the database that holds it."
-    } else {
-        ""
+    let (usage, source_fix): (String, &str) = match &clash.writer {
+        Some(writer) => (
+            format!("reads schema '{}', which {writer} writes and", clash.schema),
+            " Or set database on the source to the database that holds it.",
+        ),
+        None => (format!("uses schema '{}',", clash.schema), ""),
     };
     format!(
-        "The {} uses schema '{}', which has the name of the DuckDB database '{catalog}' (case is \
-         ignored), so DuckDB cannot tell whether '{}.<name>' means the schema or the database. \
+        "The {} {usage} which has the name of the DuckDB database '{catalog}' (case is ignored), \
+         so DuckDB cannot tell whether '{}.<name>' means the schema or the database. \
          {fix}{source_fix}",
-        clash.resource, clash.schema, clash.schema,
+        clash.resource, clash.schema,
     )
 }
 

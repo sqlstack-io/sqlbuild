@@ -10,6 +10,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import CatalogSchemaTestCase
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     REPO_ROOT,
+    execute_duckdb,
     prepare_inline_project,
     query_duckdb,
     run_sqb,
@@ -82,17 +83,61 @@ _FILE_FIX: str = (
             ),
         ),
         CatalogSchemaTestCase(
-            description="a source schema named like the database file, with no database",
+            description="a source without a database reads the schema a model writes",
+            connection_toml='database = "shop.duckdb"\n',
+            database_file="shop.duckdb",
+            fixture_files=(_SHOP_ORDERS, _CUSTOMER_COUNT, _SHOP_SOURCE),
+            expected_exit_code=1,
+            expected_error=(
+                "error[S107]: The source 'shop_customers' reads schema 'shop', which model "
+                "'shop_orders' writes and which has the name of the DuckDB database 'shop' (case "
+                "is ignored), so DuckDB cannot tell whether 'shop.<name>' means the schema or the "
+                f"database. {_FILE_FIX} Or set database on the source to the database that holds "
+                "it."
+            ),
+        ),
+        CatalogSchemaTestCase(
+            description="a model that names the connection's database still makes a source ambiguous",
+            connection_toml='database = "shop.duckdb"\n',
+            database_file="shop.duckdb",
+            fixture_files=(_SHOP_ORDERS, _CUSTOMER_COUNT, _SHOP_SOURCE),
+            replacements={_SHOP_ORDERS: ("schema shop", "database SHOP, schema shop")},
+            expected_exit_code=1,
+            expected_error=(
+                "error[S107]: The source 'shop_customers' reads schema 'shop', which model "
+                "'shop_orders' writes"
+            ),
+        ),
+        CatalogSchemaTestCase(
+            description="a source reads the database's main schema when no model writes its schema",
             connection_toml='database = "shop.duckdb"\n',
             database_file="shop.duckdb",
             fixture_files=(_CUSTOMER_COUNT, _SHOP_SOURCE),
-            expected_exit_code=1,
-            expected_error=(
-                "error[S107]: The source 'shop_customers' uses schema 'shop', which has the name "
-                "of the DuckDB database 'shop' (case is ignored), so DuckDB cannot tell whether "
-                f"'shop.<name>' means the schema or the database. {_FILE_FIX} Or set database on "
-                "the source to the database that holds it."
+            warehouse_setup=(
+                ("shop.duckdb", "CREATE TABLE main.customers AS SELECT 1 AS customer_id"),
             ),
+            expected_exit_code=0,
+            expected_error="",
+            expected_rows={"SELECT customers FROM orders.customer_count": [(1,)]},
+        ),
+        CatalogSchemaTestCase(
+            description="a source reads an attached database through its alias",
+            connection_toml=(
+                'database = "shop.duckdb"\n\n'
+                '[[connection.attach]]\npath = "lake.duckdb"\nalias = "raw"\n'
+            ),
+            database_file="shop.duckdb",
+            fixture_files=(_CUSTOMER_COUNT, _SHOP_SOURCE),
+            replacements={_SHOP_SOURCE: ("schema: shop", "schema: raw")},
+            warehouse_setup=(
+                (
+                    "lake.duckdb",
+                    "CREATE TABLE main.customers AS SELECT * FROM range(2) AS t(customer_id)",
+                ),
+            ),
+            expected_exit_code=0,
+            expected_error="",
+            expected_rows={"SELECT customers FROM orders.customer_count": [(2,)]},
         ),
         CatalogSchemaTestCase(
             description="a model schema named like a database every DuckDB connection has",
@@ -104,9 +149,19 @@ _FILE_FIX: str = (
             expected_error=(
                 "error[S107]: The model 'shop_orders' uses schema 'Temp', which has the name of "
                 "the DuckDB database 'temp' (case is ignored), so DuckDB cannot tell whether "
-                "'Temp.<name>' means the schema or the database. DuckDB always has this "
-                "database, so rename the schema."
+                "'Temp.<name>' means the schema or the database. DuckDB reserves this name, so "
+                "rename the schema."
             ),
+        ),
+        CatalogSchemaTestCase(
+            description="a schema named memory builds on a connection to a database file",
+            connection_toml='database = "warehouse.duckdb"\n',
+            database_file="warehouse.duckdb",
+            fixture_files=(_SHOP_ORDERS,),
+            replacements={_SHOP_ORDERS: ("schema shop", "schema memory")},
+            expected_exit_code=0,
+            expected_error="",
+            expected_rows={"SELECT order_id FROM memory.shop_orders": [(1,)]},
         ),
         CatalogSchemaTestCase(
             description="other schemas build, and a source that names its database is left alone",
@@ -139,6 +194,8 @@ def test_given_schema_named_like_a_database_when_building_then_compile_refuses_i
             **files,
         },
     )
+    for database_file, sql in test_case.warehouse_setup:
+        execute_duckdb(db_path=project_dir / database_file, sql=sql)
 
     compiled: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "compile"), project_dir=project_dir

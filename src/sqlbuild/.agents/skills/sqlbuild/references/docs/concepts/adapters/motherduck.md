@@ -40,8 +40,8 @@ schema = "dev"
 MotherDuck sessions run in UTC, as DuckDB sessions do. See
 [Time zone](duckdb.md#time-zone).
 
-A schema of a model, seed or source cannot have the name of the connection's MotherDuck database,
-in any case. See [Schema names](duckdb.md#schema-names).
+A model or seed schema cannot have the name of the connection's MotherDuck database, in any case.
+See [Schema names](duckdb.md#schema-names).
 
 ## Authentication
 

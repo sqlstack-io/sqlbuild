@@ -1,4 +1,4 @@
-//! Raise when a DuckDB model, seed or source schema has the name of a database the connection sees.
+//! Raise when a DuckDB schema has the name of a database the connection sees.
 
 use crate::compile_driver::_helpers::setup::duplicate_relations::written_resources;
 use crate::compile_driver::_helpers::setup::targets::planner_error;
@@ -10,7 +10,7 @@ use sqlbuild_analysis::assembly::target_checks::main::clashing_catalog::clashing
 use sqlbuild_analysis::assembly::target_checks::main::duckdb_catalogs::duckdb_catalogs;
 use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
 use sqlbuild_analysis::assembly::target_checks::models::{
-    AttachedDatabase, Catalog, CatalogSchemaClash,
+    AttachedDatabase, Catalog, CatalogOrigin, CatalogSchemaClash,
 };
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -21,7 +21,10 @@ const DUCKDB_ADAPTER: &str = "duckdb";
 /// The MotherDuck adapter, whose connection names a MotherDuck database.
 const MOTHERDUCK_ADAPTER: &str = "motherduck";
 
-/// Raise for the first resource whose two-part names DuckDB could read as another database's.
+/// A model or seed as messages name it, with the database and schema it writes.
+type WrittenSchema = (String, Option<String>, String);
+
+/// Raise for a model, seed, or source that reads a written schema, whose two-part names DuckDB could misread.
 pub(crate) fn catalog_schemas(
     adapter_name: &Bound<'_, PyAny>,
     project: &Bound<'_, PyAny>,
@@ -49,38 +52,60 @@ pub(crate) fn catalog_schemas(
         optional_text(&mapping_get(&connection, "database")?)?.as_deref(),
         &attached,
     );
+    let own_catalog: Option<String> = catalogs
+        .first()
+        .filter(|catalog| {
+            !matches!(
+                catalog.origin,
+                CatalogOrigin::Attached | CatalogOrigin::Builtin
+            )
+        })
+        .map(|catalog| catalog.name.to_lowercase());
+    let mut written: Vec<WrittenSchema> = Vec::new();
     for (resource, destination) in written_resources(project)? {
-        if optional_text(&native_field(&destination, "database")?)?.is_some() {
-            continue;
+        if let Some(schema) = optional_text(&native_field(&destination, "schema")?)? {
+            let database: Option<String> =
+                optional_text(&native_field(&destination, "database")?)?;
+            written.push((resource, database, schema));
         }
-        let schema: Option<String> = optional_text(&native_field(&destination, "schema")?)?;
-        clash(project, (resource, false), schema, &catalogs)?;
     }
     for source in native_field(project, "sources")?.try_iter()? {
         let entry: Bound<'_, PyAny> = native_field(&source?, "source_entry")?;
         if optional_text(&native_field(&entry, "database")?)?.is_some() {
             continue;
         }
-        let resource: String = format!(
-            "source '{}'",
-            native_field(&entry, "name")?.str()?.to_cow()?
-        );
-        let schema: Option<String> = optional_text(&native_field(&entry, "schema")?)?;
-        clash(project, (resource, true), schema, &catalogs)?;
+        let Some(schema) = optional_text(&native_field(&entry, "schema")?)? else {
+            continue;
+        };
+        let writer: Option<&String> = written.iter().find_map(|(resource, database, written)| {
+            let own: bool = database
+                .as_ref()
+                .is_none_or(|database| Some(database.to_lowercase()) == own_catalog);
+            (own && written.to_lowercase() == schema.to_lowercase()).then_some(resource)
+        });
+        if let Some(writer) = writer {
+            let resource: String = format!(
+                "source '{}'",
+                native_field(&entry, "name")?.str()?.to_cow()?
+            );
+            clash(project, (resource, Some(writer.clone())), schema, &catalogs)?;
+        }
+    }
+    for (resource, database, schema) in written {
+        if database.is_none() {
+            clash(project, (resource, None), schema, &catalogs)?;
+        }
     }
     Ok(())
 }
 
-/// Raise when `schema`, which `resource` writes or reads, has the name of one of `catalogs`.
+/// Raise when `schema` of `resource`, written by `writer` for a source, has a name in `catalogs`.
 fn clash(
     project: &Bound<'_, PyAny>,
-    (resource, source): (String, bool),
-    schema: Option<String>,
+    (resource, writer): (String, Option<String>),
+    schema: String,
     catalogs: &[Catalog],
 ) -> PyResult<()> {
-    let Some(schema) = schema else {
-        return Ok(());
-    };
     let Some(catalog) = clashing_catalog(&schema, catalogs) else {
         return Ok(());
     };
@@ -90,7 +115,7 @@ fn clash(
             resource,
             schema,
             catalog: catalog.clone(),
-            source,
+            writer,
         })),
         CATALOG_SCHEMA_CLASH_CODE,
         None,
