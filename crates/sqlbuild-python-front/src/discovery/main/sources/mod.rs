@@ -12,5 +12,6 @@ pub mod register_yaml_entries;
 pub mod require_used_secrets;
 pub mod secret_places;
 pub mod semantic_document;
+pub mod semantic_export_models;
 pub mod sink_uses;
 pub mod target_allowed_missing_secrets;

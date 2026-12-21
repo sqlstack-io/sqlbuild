@@ -5,6 +5,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
 
 use crate::bindings::_helpers::format_command::files::write_file_atomically;
+use sqlbuild_core::constants::SEMANTIC_EXPORT_PATH_MARK;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -53,6 +54,12 @@ pub(crate) fn write_contracts<'py>(
             continue;
         }
         let name: Bound<'py, PyAny> = native_field(&evidence, "resource_name")?;
+        if native_field(&evidence, "resource_type")?.eq(&model_type)?
+            && generated_export(&models, &name)?
+        {
+            updated_evidence.append(evidence)?;
+            continue;
+        }
         let (path, edited): (Bound<'py, PyAny>, Bound<'py, PyAny>) =
             if native_field(&evidence, "resource_type")?.eq(&model_type)? {
                 let model: Bound<'py, PyAny> = models.as_any().get_item(&name)?;
@@ -196,4 +203,13 @@ fn replaced<'py>(
         keywords.set_item(*name, field)?;
     }
     replaced_keywords(value, &keywords)
+}
+
+/// Whether `name` is a model SQLMetric generated from a semantic view's export, which has no file to write a contract into.
+fn generated_export(models: &Bound<'_, PyDict>, name: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let Some(model) = models.get_item(name)? else {
+        return Ok(false);
+    };
+    let path: String = native_field(&model, "relative_path")?.str()?.extract()?;
+    Ok(path.replace('\\', "/").contains(SEMANTIC_EXPORT_PATH_MARK))
 }

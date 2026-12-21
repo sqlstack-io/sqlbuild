@@ -3,8 +3,10 @@
 use crate::discovery::_helpers::failures::raised::{
     failure_error, relative_read_error, stage_error,
 };
+use crate::discovery::constants::{UNWRITTEN_NOTE_PREFIX, UNWRITTEN_NOTE_SUFFIX};
 use crate::discovery::models::NativeModelFile;
 use dagnet_discovery::tree::models::ProjectTree;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::missing_files::main::unless_missing::unless_missing;
@@ -13,9 +15,12 @@ use sqlbuild_discovery::semantic_files::main::semantic_files::semantic_files;
 use sqlbuild_discovery::semantic_files::models::{SemanticFailure, SemanticFiles};
 use sqlbuild_discovery::semantic_layer::main::check_semantic_layer::check_semantic_layer;
 use sqlbuild_discovery::semantic_layer::main::layer_models::layer_models;
+use sqlbuild_discovery::semantic_layer::main::semantic_json::semantic_json;
 use sqlbuild_discovery::semantic_layer::main::time_spine_setting::time_spine_setting;
+use sqlbuild_discovery::semantic_layer::models::SemanticDocumentInput;
 use sqlbuild_discovery::semantic_layer::models::{LayerModel, ModelSource, TimeSpineSetting};
 use sqlbuild_python_base::native_host::main::write_console::write_console;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 /// The note `sqb compile` prints when a schema-bound model stops the semantic reference checks.
@@ -109,4 +114,57 @@ pub(crate) fn reject_unknown_semantic_references(
     let models: &[LayerModel] = &models;
     check_semantic_layer(models, files, (setting.as_ref(), &names))
         .map_err(|failure| failure_error(project_dir.py(), failure))
+}
+
+/// Each semantic file that declares a metric or view, with its text, in path order.
+fn file_texts(declared: &SemanticFiles) -> Vec<(String, String)> {
+    let paths: BTreeSet<&str> = declared
+        .metrics
+        .iter()
+        .map(|metric| metric.path.as_str())
+        .chain(declared.views.iter().map(|view| view.path.as_str()))
+        .collect();
+    declared
+        .texts
+        .iter()
+        .filter(|(path, _)| paths.contains(path.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// The `target/semantic.json` text of the project at `project_dir` with `model_files`, each model's relation read from `relations`; `None` when the project declares no semantics, or a model header's semantics don't read, which it notes on stderr.
+pub(crate) fn semantic_text(
+    project_dir: &Bound<'_, PyAny>,
+    extra_paths: &[String],
+    model_files: &[pyo3::Py<NativeModelFile>],
+    relations: &HashMap<String, String>,
+) -> PyResult<Option<String>> {
+    let declared = semantic_declarations(project_dir, extra_paths)?;
+    let sources: Vec<ModelSource> = model_sources(model_files);
+    let models: Vec<LayerModel> = match layer_models(&sources) {
+        Ok(models) => models,
+        Err(unread) => {
+            let note: String = format!(
+                "{UNWRITTEN_NOTE_PREFIX}'{}'{UNWRITTEN_NOTE_SUFFIX}\n",
+                unread.name
+            );
+            write_console(project_dir.py(), "stderr", &note)?;
+            return Ok(None);
+        }
+    };
+    let root: PathBuf = project_dir.extract()?;
+    let spine: Option<TimeSpineSetting> =
+        time_spine_setting((PROJECT_CONFIG_FILENAME, &project_text(&root)?), &sources);
+    let files: Vec<(String, String)> = file_texts(&declared);
+    if models.is_empty() && files.is_empty() && spine.is_none() {
+        return Ok(None);
+    }
+    semantic_json(SemanticDocumentInput {
+        models: &models,
+        relations,
+        files: &files,
+        spine: spine.as_ref(),
+    })
+    .map(Some)
+    .map_err(PyValueError::new_err)
 }
