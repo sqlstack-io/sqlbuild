@@ -16,7 +16,7 @@ DOCS_ROW_PATTERN: re.Pattern[str] = re.compile(r"^\|\s*`(?P<code>[A-Z]\d{3})`\s*
 FENCE: str = "```"
 NEWLINE: str = "\n"
 
-PYTHON_ROOTS: tuple[str, ...] = ("src/sqlbuild", "src/dagnet")
+PYTHON_ROOTS: tuple[str, ...] = ("src/sqlbuild",)
 RUST_ROOT: str = "crates"
 DOCS_ROOT: str = "website/src/content/docs"
 DOCS_SUFFIXES: tuple[str, ...] = (".md", ".mdx")
@@ -64,7 +64,6 @@ SHARED_CODES: dict[str, SharedCode] = {
         names=frozenset(
             {
                 "ITEM_TIMEOUT_CODE",
-                "ItemTimeoutError.code",
                 "SnowflakeCancellationError.code",
                 "TIMEOUT_CODE",
             }
@@ -146,14 +145,11 @@ SHARED_CODES: dict[str, SharedCode] = {
     ),
     "S002": SharedCode(
         kind=SharedCodeKind.CLASH,
-        names=frozenset({"MISPLACED_MARKER_CODE", "SEED_ENTRY_MISSING_CODE", "UNQUALIFIED_TARGET"}),
-    ),
-    "S003": SharedCode(
-        kind=SharedCodeKind.CLASH, names=frozenset({"DUPLICATE_DECLARATION", "PATH_SELECTOR_CODE"})
+        names=frozenset({"SEED_ENTRY_MISSING_CODE", "UNQUALIFIED_TARGET"}),
     ),
     "S006": SharedCode(
-        kind=SharedCodeKind.CLASH,
-        names=frozenset({"EMPTY_VALUE_CODE", "INACCESSIBLE_CODE", "INACCESSIBLE_DECLARATION_CODE"}),
+        kind=SharedCodeKind.MIRROR,
+        names=frozenset({"INACCESSIBLE_CODE", "INACCESSIBLE_DECLARATION_CODE"}),
     ),
     "S007": SharedCode(
         kind=SharedCodeKind.MIRROR,

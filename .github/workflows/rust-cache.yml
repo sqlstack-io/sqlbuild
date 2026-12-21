@@ -150,7 +150,9 @@ jobs:
           shared-key: verify-windows-dev
       - name: Build the native discovery tests as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
-        run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery --no-run
+        run: |
+          bash scripts/test_dagnet.sh -p dagnet-discovery --no-run
+          cargo test --locked -p sqlbuild-discovery --no-run
       - name: Install Python
         if: steps.lookup.outputs.cache-hit != 'true'
         run: uv python install 3.12
@@ -248,7 +250,7 @@ jobs:
       - name: Build the scheduler recovery tests as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
         run: |
-          cargo test --locked -p dagnet-process --no-run
+          bash scripts/test_dagnet.sh -p dagnet-process --no-run
           cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --lib --test launcher --no-run
 
   # The repository's caches share a 10 GB budget, and GitHub evicts the least recently used once it

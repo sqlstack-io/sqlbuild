@@ -19,7 +19,7 @@ from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
 from dagnet.runtime.execution_limits.models import ExecutionDeadline
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
@@ -27,6 +27,7 @@ from sqlbuild.adapters.bigquery.constants import (
     PENDING_JOB_STATE,
     SELECT_STATEMENT_TYPE,
 )
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 
 

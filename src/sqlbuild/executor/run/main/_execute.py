@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild._native import (
     PROJECT_CONFIG_FILENAME,
     SETTINGS_SECTION,
@@ -19,6 +18,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo, RelationGrant
 from sqlbuild.adapter.contract.types import TablePromotionMode
+from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult

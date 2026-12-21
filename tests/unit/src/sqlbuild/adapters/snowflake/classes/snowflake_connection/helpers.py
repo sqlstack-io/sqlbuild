@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Event
 from typing import Any
 
-from dagnet.runtime.observability.models import LifecycleEvent
+from sqlbuild.runtime.observability.models import LifecycleEvent
 
 
 def read_ledger(path: Path) -> dict[str, Any]:

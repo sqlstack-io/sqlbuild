@@ -3,11 +3,10 @@
 The SQLBuild orchestration web UI: a SvelteKit single-page app built to static
 assets (`adapter-static`, SPA fallback, no SSR).
 
-This is an early, preliminary version. Pages read from a typed data layer in
-`src/lib/api/`; until the server API exists, that layer is backed by an
-in-memory mock client with neutral example data.
-
 ## Develop
+
+Use Node.js 24.24.0 with npm 11.21.3 or later. The UI installs two packages from
+subdirectories of the pinned Dagnet Git revision. npm 10 cannot resolve those paths.
 
 ```sh
 npm ci

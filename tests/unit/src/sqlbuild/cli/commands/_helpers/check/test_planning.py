@@ -6,8 +6,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from dagnet.python_nodes.models import SqlResourceRef
-from dagnet.python_nodes.types import SqlResourceRefKind
 from sqlbuild._native import (
     CliUserError,
     CompiledProject,
@@ -22,6 +20,8 @@ from sqlbuild.adapter.contract.models import RelationLookup
 from sqlbuild.adapter.relations.main import relation_lookup as relation_lookup_module
 from sqlbuild.executor.python_nodes.main import read_side as read_side_module
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
+from sqlbuild.python_nodes.models import SqlResourceRef
+from sqlbuild.python_nodes.types import SqlResourceRefKind
 from tests.unit.src.sqlbuild.cli.commands._helpers.check._test_types import (
     CheckPlanningTestCase,
 )

@@ -33,7 +33,6 @@ fn build(plan: &serde_json::Value) -> Result<(), Box<dyn Error>> {
     let mut child = Command::new("python")
         .args([
             "-I",
-            "-S",
             "-B",
             concat!(env!("CARGO_MANIFEST_DIR"), "/src/smoke/build_project.py"),
         ])

@@ -2,7 +2,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import PlanReason, SchemaDynamicColumnFamily
 from sqlbuild.adapter.contract.models import ColumnInfo, LifeCycleEvent
 from sqlbuild.executor.run.types import (
@@ -11,6 +10,7 @@ from sqlbuild.executor.run.types import (
     ExecutionPhase,
     RuntimeCursorWatermarkMode,
 )
+from sqlbuild.python_nodes.models import SqlResourceRef
 
 
 @dataclass(frozen=True)

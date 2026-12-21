@@ -47,7 +47,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     run_sqb,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duckshop_orchestration
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 RAW_DATA_SCRIPT: str = "seed_raw_data.sql"
 DECIMAL_WIDENING_MODEL_PATH: str = "sql/models/arrivals.sql"

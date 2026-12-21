@@ -1,10 +1,10 @@
 from collections.abc import Callable
 from typing import overload
 
-from dagnet.python_nodes.models import HookDefinition as HookDefinition
-from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild.executor.run.models import HookContext as HookContext
 from sqlbuild.executor.run.models import HookSkipResult as HookSkipResult
+from sqlbuild.python_nodes.models import HookDefinition as HookDefinition
+from sqlbuild.python_nodes.models import SqlResourceRef
 
 __all__ = ("HookContext", "HookDefinition", "HookSkipResult", "get_hook_definition", "hook")
 

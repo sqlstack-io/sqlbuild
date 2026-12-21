@@ -6,8 +6,8 @@ from collections import deque
 from typing import Any
 
 import pytest
-
 from dagnet.engine.models import SchedulerState
+
 from sqlbuild._native import BuildVerdicts, CompiledObjectKey, CompiledResourceType, NodeOutcome
 from sqlbuild.executor.build.models import BuildIndexes
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (

@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 
-from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import (
     HardCodedRelationOwnerKind,
     extract_relation_names,
@@ -18,6 +17,7 @@ from sqlbuild.compiler.references.models import (
     ProjectRelationIndex,
     RelationName,
 )
+from sqlbuild.python_nodes.models import SqlResourceRef
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 

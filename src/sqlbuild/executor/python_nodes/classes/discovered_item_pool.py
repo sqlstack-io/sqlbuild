@@ -13,9 +13,7 @@ from time import monotonic
 from typing import Any
 
 from dagnet.engine.constants import ABANDONABLE_THREAD_PREFIX, CANCEL_GRACE_SECONDS
-from dagnet.runtime.execution_limits.main.cancel_running_statements import (
-    cancel_running_statements,
-)
+
 from sqlbuild._native import BuildVerdicts, CommandTerminated, termination_requested
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import PythonNodeStatus
@@ -38,6 +36,9 @@ from sqlbuild.executor.python_nodes.models import (
     RunningItem,
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+)
 
 
 class DiscoveredItemPool:

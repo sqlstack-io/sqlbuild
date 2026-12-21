@@ -33,7 +33,7 @@ const CONSOLE: RouteOptions = RouteOptions {
 };
 
 #[test]
-fn given_logger_names_when_classifying_then_only_sqlbuild_family_is_internal() {
+fn given_logger_names_when_classifying_then_only_sqlbuild_and_its_recovery_worker_are_internal() {
     let test_cases = [
         InternalLoggerTestCase {
             description: "root",
@@ -44,6 +44,16 @@ fn given_logger_names_when_classifying_then_only_sqlbuild_family_is_internal() {
             description: "child",
             name: "sqlbuild.sql",
             expected_internal: true,
+        },
+        InternalLoggerTestCase {
+            description: "connection recovery",
+            name: "dagnet.execution",
+            expected_internal: true,
+        },
+        InternalLoggerTestCase {
+            description: "unrelated Dagnet logger",
+            name: "dagnet.other",
+            expected_internal: false,
         },
         InternalLoggerTestCase {
             description: "shared prefix without separator",

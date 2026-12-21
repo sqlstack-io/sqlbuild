@@ -30,7 +30,7 @@ const line = (source: string, index: number) => source.slice(0, index).split('\n
 
 function scan(): string[] {
 	const found: string[] = [];
-	for (const path of [...svelteFiles(SRC), ...svelteFiles(join(SRC, '../packages/dagnet-ui/src'))]) {
+	for (const path of [...svelteFiles(SRC), ...svelteFiles(join(SRC, '../node_modules/@sqlstack/dagnet-ui/src'))]) {
 		const file = relative(SRC, path);
 		const source = readFileSync(path, 'utf8');
 		for (const match of source.matchAll(/<table[\s>]/g)) {

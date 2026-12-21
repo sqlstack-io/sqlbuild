@@ -11,8 +11,6 @@ from typing import Any, cast
 
 import pytest
 
-from dagnet.runtime.observability.exceptions import ObservabilityValidationError
-from dagnet.runtime.observability.models import LifecycleEvent
 from sqlbuild._native import (
     ExecutionEventWriter,
     FutureCursorAction,
@@ -27,7 +25,8 @@ from sqlbuild._native import (
 from sqlbuild.executor.clone.types import CloneAction
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from tests.unit.src.dagnet.runtime.observability.helpers import lifecycle_event
+from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
+from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.unit.src.sqlbuild.cli.output.classes._test_types import (
     CheckSeverityDecodingTestCase,
     EnvelopeFieldValidationTestCase,
@@ -42,6 +41,7 @@ from tests.unit.src.sqlbuild.cli.output.classes.helpers import (
     build_valid_integration_payload,
     decode_asset,
 )
+from tests.unit.src.sqlbuild.runtime.observability.helpers import lifecycle_event
 
 MAX_INTEGRATION_STRING_CHARS: int = 2_048
 MAX_INTEGRATION_NESTING_DEPTH: int = 6
