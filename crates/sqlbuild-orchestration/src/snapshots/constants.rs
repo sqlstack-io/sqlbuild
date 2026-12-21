@@ -35,8 +35,10 @@ pub const JANITOR_DOCUMENT: &str = "janitor";
 pub const VARIABLES_DOCUMENT: &str = "variables";
 /// Each job's, group's and trigger's source as written, a `PublishedDeclarations`.
 pub const DECLARATIONS_DOCUMENT: &str = "declarations";
+/// The project's compiled semantic layer, the document `sqb compile --manifest` writes to `target/semantic.json`.
+pub const SEMANTIC_DOCUMENT: &str = "semantic";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
-pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 13] = [
+pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 14] = [
     JOBS_DOCUMENT,
     JANITOR_DOCUMENT,
     VARIABLES_DOCUMENT,
@@ -50,6 +52,7 @@ pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 13] = [
     CONNECTION_DOCUMENT,
     DISCOVERED_DOCUMENT,
     DISCOVERED_ASSETS_DOCUMENT,
+    SEMANTIC_DOCUMENT,
 ];
 /// Connection keys that may name the signed-in user, in preference order.
 pub(crate) const USER_KEYS: [&str; 3] = ["user", "username", "login"];
