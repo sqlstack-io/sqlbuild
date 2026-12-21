@@ -12,6 +12,25 @@ test('a running run’s nodes that haven’t started read as waiting', async ({ 
 	await expect(page.locator('[data-testid="run-tree"] .line.node .note', { hasText: /Pending|Not run/ })).toHaveCount(0);
 });
 
+// The timeline draws its now line only inside the time window. Past the window's end the line would widen the rows,
+// which then scroll sideways off their names: hours past, for a run that ended long ago.
+test('the timeline never scrolls sideways, for a run that ended long ago or a running one zoomed in before now', async ({ page }) => {
+	const rows = page.locator('[data-testid="run-tree"] .rows');
+	const overflow = () => rows.evaluate((el) => el.scrollWidth - el.clientWidth);
+
+	await page.goto('/runs/run-2b70?mock');
+	await expect(rows.getByRole('treeitem').first()).toBeVisible({ timeout: 20_000 });
+	expect(await overflow(), 'a run that ended long ago').toBe(0);
+
+	await page.goto('/runs/run-9d21?mock');
+	await expect(rows.locator('.now')).toBeVisible({ timeout: 20_000 });
+	expect(await overflow(), 'a running run').toBe(0);
+	// Zooming in keeps the middle of the window, so now, near its end, leaves it.
+	for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
+	await expect(rows.locator('.now')).toHaveCount(0);
+	expect(await overflow(), 'a running run zoomed in before now').toBe(0);
+});
+
 // A command that failed before any node started: its own error and advice lead, its code and the nodes it left are the
 // supporting facts, and no node that never ran is named as the cause. A server that sends only the code, or an older one
 // whose reason only names a node that never ran, still says where the run stopped and points to its output.
