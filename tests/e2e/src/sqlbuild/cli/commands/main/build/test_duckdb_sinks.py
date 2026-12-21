@@ -332,7 +332,7 @@ def test_given_an_empty_model_when_its_sink_replaces_a_table_with_rows_then_only
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_sink_with_checks_when_the_model_fails_one_then_the_table_keeps_its_rows(
+def test_given_a_sink_with_checks_when_building_then_only_a_delivery_within_them_replaces_the_table(
     tmp_path: Path, test_case: DuckDbCheckedSinkE2ETestCase
 ) -> None:
     project_dir: Path = sink_delivery_project(

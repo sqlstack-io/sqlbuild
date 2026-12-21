@@ -141,7 +141,10 @@ MODEL (sinks ((to serving, table orders, write_strategy replace, checks (unique 
 
 A failed check fails the sink with SQLLoad's message, such as
 `checks.unique failed: 1 value of (order_id) appears in more than one row, such as (4); nothing was published`,
-and the destination keeps the rows it held.
+and nothing from the failed commit reaches the destination. A `replace` commits once, so its
+destination keeps the rows it held; `append`, `merge` and `delete_insert` commit batch by batch, so
+batches before the failing one stay, as
+[SQLLoad describes](https://sqlload.io/docs/concepts/checks/#when-a-check-fails).
 
 `sqb plan` and `sqb build` check, before any node runs, that the sink's connection can write its
 destination, as they [check loads](../python-nodes/loaders.md#checked-before-the-run).
