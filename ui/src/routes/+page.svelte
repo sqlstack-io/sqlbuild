@@ -12,7 +12,8 @@
 	import { errorMessage, requestedLabel } from '$lib/platform/labels';
 	import ActionStatus from '$lib/components/platform/action-status.svelte';
 	import OverviewView from '$lib/shared/overview.svelte';
-	import type { FolderRows, HealthFact, MetricCard } from '$lib/shared/overview';
+	import type { FolderRows } from '$lib/shared/overview';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import { readTimeline } from '$lib/operate/timeline';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -259,68 +260,6 @@
 		}
 	}
 	const FAILING_CHECKS_HREF = '/checks?outcome=failing';
-	// The out-of-date alert already counts the changed and behind nodes.
-	const facts = $derived<HealthFact[] | null>(
-		m
-			? [
-					...(m.stale?.changed && !staleListed ? [{ dot: 'stale' as const, count: m.stale.changed, label: 'changed' }] : []),
-					...(m.stale?.behind && !staleListed ? [{ dot: 'behind' as const, count: m.stale.behind, label: 'behind' }] : []),
-					...(m.checks.failing ? [{ dot: 'error' as const, count: m.checks.failing, label: `failing ${noun(m.checks.failing, 'check')}`, href: FAILING_CHECKS_HREF }] : [])
-				]
-			: null
-	);
-	const cards = $derived.by((): MetricCard[] | null => {
-		if (!m) return null;
-		const out: MetricCard[] = [
-			{
-				label: 'Models',
-				value: m.models.total,
-				small: 'deployed',
-				note: {
-					parts: [m.models.addedThisWeek || m.models.removedThisWeek ? `+${m.models.addedThisWeek} / −${m.models.removedThisWeek} this week` : 'No changes this week'],
-					tone: m.models.addedThisWeek > 0 ? 'success' : undefined
-				}
-			},
-			{
-				label: 'Runs · 24h',
-				value: m.runs24h.total,
-				small: successRate === null ? 'none finished' : `${successRate}% succeeded`,
-				note: { parts: [`${m.runs24h.failed} failed · ${m.runs24h.active} active`], tone: m.runs24h.failed > 0 ? 'warning' : undefined }
-			},
-			{
-				label: 'Checks passing',
-				value: m.checks.passing,
-				small: `of ${m.checks.total}`,
-				note: {
-					parts: [m.checks.failing ? { text: `${m.checks.failing} failing`, href: FAILING_CHECKS_HREF } : '0 failing', ` · ${m.checks.warning} warning`],
-					tone: m.checks.warning + m.checks.failing > 0 ? 'warning' : undefined
-				}
-			}
-		];
-		if (m.stale) {
-			out.push({
-				label: 'Stale',
-				value: m.stale.nodes,
-				tone: 'stale',
-				small: 'nodes',
-				// No space before the dot, as the page has always shown this line.
-				note: { parts: [`${m.stale.changed} changed · ${m.stale.behind} behind${m.stale.sources !== null ? `· ${plural(m.stale.sources, 'source')} late` : ''}`] }
-			});
-		}
-		if (weekCost) {
-			out.push({
-				label: 'Cost · 7 days',
-				help: weekCost.usd === null ? { text: CREDIT_PRICE_HINT, label: 'Why credits' } : undefined,
-				value: formatQueryCost(weekCost),
-				title: costTitle(weekCost),
-				note: { parts: [`${plural(weekCost.runs, 'run')} · `, { text: 'By job and folder', href: '/cost' }] },
-				// As on the Cost page: the demo's recording holds one day of real cost, and the days before it are samples.
-				sample: DEMO ? 'Days before today are sample data' : undefined,
-				testid: 'cost-card'
-			});
-		}
-		return out;
-	});
 	// The demo selects nothing, so a folder's row opens no catalog of it.
 	const folderRows = $derived<FolderRows | null>(
 		showGroups ? { ...folders, rows: folders.rows.map((g) => ({ ...g, href: DEMO ? undefined : folderCatalogHref(folderSelection.get(g.group) ?? '') })), allHref: ALL_FOLDERS_HREF } : null
@@ -346,7 +285,6 @@
 	{healthTone}
 	{latestText}
 	latestHref={latest ? `/runs/${latest.id}` : null}
-	{facts}
 	{canAck}
 	ackHelp={(item) => ('acknowledged' in item ? ACK_HELP.run : ACK_HELP.condition)}
 	lapsedOf={(item) => conditionFor(item)?.lapsed}
@@ -354,13 +292,57 @@
 	{acknowledging}
 	{acknowledgeError}
 	onacknowledge={acknowledge}
-	metrics={cards}
 	metricColumns={3 + (m?.stale ? 1 : 0) + (weekCost ? 1 : 0)}
 	folders={folderRows}
 	{deployRows}
 	changeLine={(change) => nodeChangeLine(change.nodes)}
 	timeline={showTimeline ? readTimeline : null}
 >
+	{#snippet facts()}
+		{#if m}
+			<div class="health-facts">
+				<!-- The out-of-date alert below already counts these. -->
+				{#if m.stale?.changed && !staleListed}<span><i class="status-dot stale"></i><b>{m.stale.changed}</b> changed</span>{/if}
+				{#if m.stale?.behind && !staleListed}<span><i class="status-dot behind"></i><b>{m.stale.behind}</b> behind</span>{/if}
+				{#if m.checks.failing}<a class="fact-link" href={to(FAILING_CHECKS_HREF)}><i class="status-dot error"></i><b>{m.checks.failing}</b> failing {noun(m.checks.failing, 'check')}</a>{/if}
+			</div>
+		{/if}
+	{/snippet}
+	{#snippet metrics()}
+		{#if m}
+			<div class="metric">
+				<span class="metric-label">Models</span>
+				<div><strong>{m.models.total}</strong><small>deployed</small></div>
+				<span class:success-note={m.models.addedThisWeek > 0}>{m.models.addedThisWeek || m.models.removedThisWeek ? `+${m.models.addedThisWeek} / −${m.models.removedThisWeek} this week` : 'No changes this week'}</span>
+			</div>
+			<div class="metric">
+				<span class="metric-label">Runs · 24h</span>
+				<div><strong>{m.runs24h.total}</strong><small>{successRate === null ? 'none finished' : `${successRate}% succeeded`}</small></div>
+				<span class:warning-note={m.runs24h.failed > 0}>{m.runs24h.failed} failed · {m.runs24h.active} active</span>
+			</div>
+			<div class="metric">
+				<span class="metric-label">Checks passing</span>
+				<div><strong>{m.checks.passing}</strong><small>of {m.checks.total}</small></div>
+				<span class:warning-note={m.checks.warning + m.checks.failing > 0}>{#if m.checks.failing}<a class="metric-link" href={to(FAILING_CHECKS_HREF)}>{m.checks.failing} failing</a>{:else}0 failing{/if} · {m.checks.warning} warning</span>
+			</div>
+			{#if m.stale}
+				<div class="metric">
+					<span class="metric-label">Stale</span>
+					<div><strong class="stale-value">{m.stale.nodes}</strong><small>nodes</small></div>
+					<span>{m.stale.changed} changed · {m.stale.behind} behind{#if m.stale.sources !== null} · {plural(m.stale.sources, 'source')} late{/if}</span>
+				</div>
+			{/if}
+			{#if weekCost}
+				<div class="metric" data-testid="cost-card">
+					<span class="metric-label">Cost · 7 days{#if weekCost.usd === null}<HelpTip text={CREDIT_PRICE_HINT} label="Why credits" />{/if}</span>
+					<div><strong title={costTitle(weekCost)}>{formatQueryCost(weekCost)}</strong></div>
+					<span>{plural(weekCost.runs, 'run')} · <a class="metric-link" href={to('/cost')}>By job and folder</a></span>
+					<!-- As on the Cost page: the demo's recording holds one day of real cost, and the days before it are samples. -->
+					{#if DEMO}<p class="sample-note">Days before today are sample data</p>{/if}
+				</div>
+			{/if}
+		{/if}
+	{/snippet}
 	{#snippet actions(item, view)}
 		{#if item.kind === 'platform_event' && item.event.kind === 'unreadable_event_skipped' && item.event.members?.length && canDismissSkips}
 			{@const storageIds = item.event.members.map(Number)}

@@ -15,7 +15,7 @@
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
-	import type { AttentionRow, AttentionTone, AttentionView, FolderRows, HealthFact, MetricCard, PartialView } from './overview';
+	import type { AttentionRow, AttentionTone, AttentionView, FolderRows, PartialView } from './overview';
 	import RunTimeline from './run-timeline.svelte';
 	import type { Timeline } from './runs';
 
@@ -42,8 +42,8 @@
 		healthTone: string;
 		latestText: string;
 		latestHref: string | null;
-		/** Null until the figures are read. */
-		facts: HealthFact[] | null;
+		/** Counts beside the panel's title: a `health-facts` box of spans, or `fact-link` links, each led by a `status-dot` of class `stale`, `behind`, `warning` or `error`. */
+		facts?: Snippet;
 		canAck: (item: I) => boolean;
 		/** What acknowledging this alert does, as the button's tooltip. */
 		ackHelp: (item: I) => string;
@@ -57,8 +57,11 @@
 		onacknowledge: (item: I, key: string, acknowledged: boolean) => void;
 		/** The host's own actions on an open alert, before its link. */
 		actions?: Snippet<[I, V]>;
-		/** Null until the figures are read. */
-		metrics: MetricCard[] | null;
+		/**
+		 * The strip's cards, each a `metric` box: a `metric-label`, a line holding a `strong` figure and a `small` word,
+		 * and a last `span` as its note (`success-note` or `warning-note` to colour it, `metric-link` for a link in it).
+		 */
+		metrics: Snippet;
 		/** How many cards share the strip's row, known before the figures are. */
 		metricColumns: number;
 		/** Null when there is no build status by folder to show. */
@@ -128,13 +131,7 @@
 							<strong>{name} needs attention</strong>
 							<span>{issues.length > 1 ? `${issues.length} items · ${latestText}` : latestText}</span>
 						</div>
-						{#if facts}
-							<div class="health-facts">
-								{#each facts as fact (fact.dot)}
-									{#if fact.href}<a class="fact-link" href={to(fact.href)}><i class="status-dot {fact.dot}"></i><b>{fact.count}</b> {fact.label}</a>{:else}<span><i class="status-dot {fact.dot}"></i><b>{fact.count}</b> {fact.label}</span>{/if}
-								{/each}
-							</div>
-						{/if}
+						{@render facts?.()}
 						{#if latestHref}<a href={to(latestHref)}>View latest run →</a>{/if}
 					</div>
 					{#if issues.length}
@@ -196,14 +193,7 @@
 			{/if}
 
 			<section class="metric-strip" style:--metrics={metricColumns}>
-				{#each metrics ?? [] as card (card.label)}
-					<div class="metric" data-testid={card.testid}>
-						<span class="metric-label">{card.label}{#if card.help}<HelpTip text={card.help.text} label={card.help.label} />{/if}</span>
-						<div><strong class:stale-value={card.tone === 'stale'} title={card.title}>{card.value}</strong>{#if card.small}<small>{card.small}</small>{/if}</div>
-						<span class:success-note={card.note.tone === 'success'} class:warning-note={card.note.tone === 'warning'}>{#each card.note.parts as part, i (i)}{#if typeof part === 'string'}{part}{:else}<a class="metric-link" href={to(part.href)}>{part.text}</a>{/if}{/each}</span>
-						{#if card.sample}<p class="sample-note">{card.sample}</p>{/if}
-					</div>
-				{/each}
+				{@render metrics()}
 			</section>
 
 			<div class="lower-grid" class:single={!folders}>
@@ -340,35 +330,36 @@
 	.health-copy strong, .health-copy span { display: block; }
 	.health-copy strong { font-size: 13px; }
 	.health-copy span { margin-top: 2px; color: var(--muted-foreground); font-size: 12px; }
-	.health-facts { display: flex; gap: 20px; margin-left: 44px; color: var(--muted-foreground); font: 12px var(--font-sans); }
-	.health-facts span, .health-facts .fact-link { display: flex; align-items: center; gap: 6px; }
-	.health-facts .fact-link:hover, .metric-link:hover { color: var(--foreground); text-decoration: underline; }
-	.health-facts b { color: var(--foreground); font-weight: 500; }
+	/* The host writes the facts and the cards, so their rules are global inside the panel's head and the strip. */
+	.health-head :global(.health-facts) { display: flex; gap: 20px; margin-left: 44px; color: var(--muted-foreground); font: 12px var(--font-sans); }
+	.health-head :global(.health-facts span), .health-head :global(.health-facts .fact-link) { display: flex; align-items: center; gap: 6px; }
+	.health-head :global(.health-facts .fact-link:hover), .metric-strip :global(.metric-link:hover) { color: var(--foreground); text-decoration: underline; }
+	.health-head :global(.health-facts b) { color: var(--foreground); font-weight: 500; }
 	.health-head > a, .panel-heading > a { margin-left: auto; color: var(--primary); font: 500 12.5px var(--font-sans); white-space: nowrap; }
 	.metric-strip { display: grid; min-height: 98px; grid-template-columns: repeat(var(--metrics), minmax(0, 1fr)); overflow: hidden; }
-	.metric { min-width: 0; padding: 15px 16px 14px; border-right: 1px solid var(--border); }
-	.metric:last-child { border-right: 0; }
-	.metric-label { display: block; color: var(--muted-foreground); font: 500 12px var(--font-sans); }
-	.metric > div { display: flex; align-items: baseline; gap: 8px; margin-top: 7px; }
-	.metric strong { font: 600 24px/1 var(--font-sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-	.metric small { color: var(--muted-foreground); font-size: 12px; }
-	.metric > span:last-of-type { display: block; margin-top: 9px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+	.metric-strip :global(.metric) { min-width: 0; padding: 15px 16px 14px; border-right: 1px solid var(--border); }
+	.metric-strip :global(.metric:last-child) { border-right: 0; }
+	.metric-strip :global(.metric-label) { display: block; color: var(--muted-foreground); font: 500 12px var(--font-sans); }
+	.metric-strip :global(.metric > div) { display: flex; align-items: baseline; gap: 8px; margin-top: 7px; }
+	.metric-strip :global(.metric strong) { font: 600 24px/1 var(--font-sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+	.metric-strip :global(.metric small) { color: var(--muted-foreground); font-size: 12px; }
+	.metric-strip :global(.metric > span:last-of-type) { display: block; margin-top: 9px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
 	/* It says the figures are partly samples, so it wraps rather than being cut off. */
-	.metric .sample-note { margin-top: 3px; color: var(--sb-text-faint); font: 12px var(--font-sans); }
-	.metric .success-note { color: var(--sb-success); }
-	.metric .warning-note { color: var(--sb-warning); }
-	.stale-value { color: var(--sb-stale); }
+	.metric-strip :global(.metric .sample-note) { margin-top: 3px; color: var(--sb-text-faint); font: 12px var(--font-sans); }
+	.metric-strip :global(.metric .success-note) { color: var(--sb-success); }
+	.metric-strip :global(.metric .warning-note) { color: var(--sb-warning); }
+	.metric-strip :global(.stale-value) { color: var(--sb-stale); }
 	.lower-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); gap: 14px; align-items: stretch; }
 	.lower-grid.single { grid-template-columns: minmax(0, 1fr); }
 	.panel-heading { display: flex; min-height: 53px; align-items: center; padding: 0 14px 0 16px; border-bottom: 1px solid var(--border); }
 	.panel-heading > div:first-child { margin-right: auto; }
 	.panel-heading h2 { margin: 0; font: 600 13.5px var(--font-sans); }
 	.panel-heading h2 + span { display: block; margin-top: 2px; color: var(--muted-foreground); font-size: 12px; }
-	.status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
-	.warning { background: var(--sb-warning); }
-	.error { background: var(--sb-error); }
-	.stale { background: var(--sb-stale); }
-	.behind { box-shadow: inset 0 0 0 1.5px var(--sb-stale); background: color-mix(in srgb, var(--sb-stale) 25%, transparent); }
+	.health-head :global(.status-dot) { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+	.warning, .health-head :global(.status-dot.warning) { background: var(--sb-warning); }
+	.error, .health-head :global(.status-dot.error) { background: var(--sb-error); }
+	.stale, .health-head :global(.status-dot.stale) { background: var(--sb-stale); }
+	.behind, .health-head :global(.status-dot.behind) { box-shadow: inset 0 0 0 1.5px var(--sb-stale); background: color-mix(in srgb, var(--sb-stale) 25%, transparent); }
 	.groups { padding: 6px 0 8px; }
 	.group-row { display: grid; grid-template-columns: 110px minmax(80px, 1fr) 60px 64px 56px 52px; align-items: center; gap: 12px; padding: 7px 16px; font-size: 12.5px; }
 	a.group-row[href]:hover { background: var(--sb-hover); }
@@ -394,17 +385,17 @@
 	@media (max-width: 1023px) {
 		/* Two cards a row; an odd last card takes the whole row. */
 		.metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-		.metric { border-bottom: 1px solid var(--border); }
-		.metric:nth-child(even) { border-right: 0; }
-		.metric:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
-		.metric:last-child, .metric:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
-		.metric > span:last-child { white-space: normal; }
+		.metric-strip :global(.metric) { border-bottom: 1px solid var(--border); }
+		.metric-strip :global(.metric:nth-child(even)) { border-right: 0; }
+		.metric-strip :global(.metric:last-child:nth-child(odd)) { grid-column: 1 / -1; border-right: 0; }
+		.metric-strip :global(.metric:last-child), .metric-strip :global(.metric:nth-last-child(2):nth-child(odd)) { border-bottom: 0; }
+		.metric-strip :global(.metric > span:last-child) { white-space: normal; }
 	}
 	@media (max-width: 1250px) {
 		/* One column no wider than the page: a plain 1fr grows to its widest row, past the cards above it. */
 		.lower-grid { grid-template-columns: minmax(0, 1fr); }
-		.health-facts { display: none; }
-		.metric { padding-right: 12px; padding-left: 12px; }
+		.health-head :global(.health-facts) { display: none; }
+		.metric-strip :global(.metric) { padding-right: 12px; padding-left: 12px; }
 	}
 	@media (max-width: 767px) {
 		.health-head { flex-wrap: wrap; gap: 6px 0; }

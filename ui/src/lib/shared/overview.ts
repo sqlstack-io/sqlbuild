@@ -21,24 +21,6 @@ export type AttentionView = {
 /** An alert with the item it shows, which the host's own actions read. */
 export type AttentionRow<I, V extends AttentionView = AttentionView> = { item: I; view: V };
 
-/** A count beside the attention panel's title, such as failing checks. */
-export type HealthFact = { dot: 'error' | 'warning' | 'stale' | 'behind'; count: number; label: string; href?: string };
-
-/** One figure of the strip: its value, the word after it, and a line under it that may hold links. */
-export type MetricCard = {
-	label: string;
-	help?: { text: string; label: string };
-	value: string | number;
-	/** The value's tooltip. */
-	title?: string;
-	tone?: 'stale';
-	small?: string;
-	note: { parts: (string | { text: string; href: string })[]; tone?: 'success' | 'warning' };
-	/** A caveat under the note, which wraps. */
-	sample?: string;
-	testid?: string;
-};
-
 /** Build status of a folder; `href` opens it, and a folder without one is not a link. */
 export type FolderRow = { group: string; total: number; current: number; changed: number; behind: number; failed: number; href?: string };
 
