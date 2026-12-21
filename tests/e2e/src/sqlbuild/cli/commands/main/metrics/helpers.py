@@ -19,6 +19,23 @@ VARS_DATABASE: tuple[str, str] = (
 )
 QA_TARGET: str = '[targets.qa]\nconnection = "local"\nschema = "qa"\n\n[semantic]'
 METRICS_FILE: str = "semantic/metrics.toml"
+EXPORTS_FILE: str = "semantic/views/exports.toml"
+# Two exports into schema `bi`: paid revenue and orders by country as a table, and paid revenue by
+# month as a view. The target keeps each model's own schema, so the exports land in `bi`.
+EXPORT_VIEWS: str = """[semantic_view.country_revenue]
+metrics = ["total_revenue", "order_count"]
+dimensions = ["dim_users__country"]
+export = { materialized = "table", schema = "bi" }
+
+[semantic_view.monthly_revenue]
+metrics = ["total_revenue"]
+dimensions = ["metric_time__month"]
+export = { materialized = "view", schema = "bi" }
+"""
+PRESERVED_SCHEMAS: tuple[str, str] = (
+    'schema = "main"\n',
+    'schema = "preserve"\n\n[defaults]\nschema = "main"\n',
+)
 COMPILE_QUERY: tuple[str, ...] = (
     "compile",
     "--metrics",
@@ -68,3 +85,38 @@ def parquet_rows(path: Path) -> list[tuple[object, ...]]:
 
     with duckdb.connect() as connection:
         return connection.execute("SELECT * FROM read_parquet(?)", [str(path)]).fetchall()
+
+
+def exporting_project(tmp_path: Path, views: str = EXPORT_VIEWS) -> Path:
+    """The semantic-layer fixture under `tmp_path` with `views` in a semantic file, on a target that
+    keeps each model's own schema."""
+
+    project_dir: Path = semantic_layer_project(tmp_path, PROJECT_FILE, PRESERVED_SCHEMAS)
+    (project_dir / EXPORTS_FILE).write_text(views, encoding="utf-8")
+    return project_dir
+
+
+def built(project_dir: Path, command: tuple[str, ...] = ("build",)) -> str:
+    """`sqb <command>` on `project_dir`, which must succeed; its stdout."""
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", *command), project_dir=project_dir
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
+
+
+def exported(project_dir: Path, relation: str) -> tuple[str, list[tuple[object, ...]]]:
+    """The table type of `bi.<relation>` in the project's database, and its rows in order."""
+
+    with duckdb.connect(str(project_dir / DATABASE_FILE), read_only=True) as connection:
+        kind: tuple[object, ...] | None = connection.execute(
+            "SELECT table_type FROM information_schema.tables "
+            "WHERE table_schema = 'bi' AND table_name = ?",
+            [relation],
+        ).fetchone()
+        assert kind is not None, f"bi.{relation} was not built"
+        rows: list[tuple[object, ...]] = connection.execute(
+            f'SELECT * FROM bi."{relation}" ORDER BY ALL'
+        ).fetchall()
+    return str(kind[0]), rows

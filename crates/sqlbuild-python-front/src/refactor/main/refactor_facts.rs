@@ -9,6 +9,7 @@ use crate::refactor::_helpers::refactor_facts::resource_columns;
 use crate::refactor::_helpers::refactor_facts::unit_tests;
 use crate::refactor::main::model_facts::model_facts;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use sqlbuild_core::constants::SEMANTIC_EXPORT_PATH_MARK;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_refactor::refactoring::models::{
     DiscoveredFile, ManualLocation, RefactorFacts, RefactorRequest,
@@ -42,7 +43,10 @@ pub fn refactor_facts(
         models: model_facts(project)?.unwrap_or_default(),
         sources: resource_columns(&native_field(&compiled, "sources")?, "source_entry")?,
         seeds: resource_columns(&native_field(&compiled, "seeds")?, "schema_entry")?,
-        model_files: discovered_files(&native_field(&discovered, "model_files")?)?,
+        model_files: discovered_files(&native_field(&discovered, "model_files")?)?
+            .into_iter()
+            .filter(|file| !file.path.contains(SEMANTIC_EXPORT_PATH_MARK))
+            .collect(),
         authored_files: authored_files(&discovered)?,
         yaml_files,
         unit_tests: unit_tests(&compiled)?,

@@ -57,3 +57,34 @@ class MetricsTargetTestCase:
     expected_returncode: int
     expected_stdout: str
     expected_stderr_fragment: str
+
+
+@dataclass(frozen=True)
+class MetricsExportTestCase:
+    description: str
+    view: str
+    expected_relation_type: str
+    expected_rows: list[tuple[object, ...]]
+
+
+@dataclass(frozen=True)
+class MetricsExportChangeTestCase:
+    description: str
+    changed_file: str
+    replacement: tuple[str, str]
+    expected_rows: list[tuple[object, ...]]
+
+
+@dataclass(frozen=True)
+class MetricsExportRefusalTestCase:
+    description: str
+    views: str
+    expected_stderr_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MetricsExportSelectionTestCase:
+    description: str
+    selector: str
+    expected_rows: tuple[str, ...]
+    expected_absent: str

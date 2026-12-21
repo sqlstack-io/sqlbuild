@@ -7245,6 +7245,7 @@ dependencies = [
  "sqlbuild-sqltext",
  "sqlbuild-state",
  "sqlload",
+ "sqlmetric",
  "stacker",
  "tokio",
  "toml",
