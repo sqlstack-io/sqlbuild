@@ -14,6 +14,7 @@ use crate::store_recall::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store_notes::models::SessionCutOff;
 
 /// A heartbeat is one fact per 30-second window; an alert is one fact per payload and `incident`.
 pub(crate) async fn observe(
@@ -106,4 +107,22 @@ pub(crate) async fn observe_batch<Episode: Serialize>(
     });
     let (transaction, _) = append_control_events(transaction, (&invocation_id, events)).await?;
     Ok(transaction)
+}
+pub(crate) fn observe_cut_off(
+    transaction: ControlTransaction,
+    installation_id: Uuid,
+    cut_off: &SessionCutOff,
+) -> impl Future<Output = Result<ControlTransaction, ControlError>> + use<> {
+    observe(
+        transaction,
+        installation_id,
+        (
+            PlatformEvent::ControlSessionCutOff {
+                idle: cut_off.idle,
+                cut_at: cut_off.at,
+                error: cut_off.error.clone(),
+            },
+            Some(cut_off.at),
+        ),
+    )
 }

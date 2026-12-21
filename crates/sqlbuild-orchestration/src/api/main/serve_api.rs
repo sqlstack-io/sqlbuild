@@ -90,29 +90,14 @@ fn background_roles(
         stopped.clone(),
     );
     let mut roles = tokio::task::JoinSet::new();
-    let reporting = store.clone();
-    roles.spawn(async move {
-        let mut stopped = stopped;
-        while !*stopped.borrow() {
-            if let Err(error) =
-                crate::platform::main::health::report_session_cut_offs::report_session_cut_offs(
-                    &reporting, &health,
-                )
-                .await
-                && let Some(cause) = dagnet_store::causes::main::control_cause::control_cause(
-                    &error,
-                    (&Default::default(), false),
-                )
-            {
-                dagnet_store::causes::main::log_cause::log_cause(None, &health.locate(cause));
-            }
-            tokio::select! {
-                () = tokio::time::sleep(dagnet_server::health::constants::HEALTH_PROBE_INTERVAL) => {},
-                changed = stopped.changed() => if changed.is_err() { break },
-            }
-        }
-        Ok(())
-    });
+    roles.spawn(
+        dagnet_server::health::main::monitor_sessions::monitor_sessions(
+            store.clone(),
+            health,
+            stopped,
+            crate::platform::_helpers::health::observations::observe_cut_off,
+        ),
+    );
     roles.spawn(relay_changes(
         store,
         (listener_changes, sender),
