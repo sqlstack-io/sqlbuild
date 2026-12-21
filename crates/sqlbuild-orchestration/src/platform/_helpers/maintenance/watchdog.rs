@@ -9,7 +9,7 @@ use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
-use crate::platform::constants::{RECALL_DELIVERY_REPLY_SECONDS, STALLED_WORK_PAGE};
+use crate::platform::constants::RECALL_DELIVERY_REPLY_SECONDS;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::{LocationFact, PlatformEvent};
 use crate::runs::models::RunLogRetention;
@@ -45,34 +45,16 @@ pub(crate) async fn scan_health(
         .await?;
     }
     commit(transaction).await?;
-    let mut location_after = None;
-    while !*shutdown.borrow() {
-        location_after = scan_location_page(store, health.installation_id, location_after).await?;
-        if location_after.is_none() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    if !*shutdown.borrow() {
-        observe_failing_locations(store, health.installation_id).await?;
-    }
-    while !*shutdown.borrow() {
-        let (transaction, failed) =
-            fail_stalled_work(begin(store, TransactionMode::Write).await?, None).await?;
-        commit(transaction).await?;
-        if i64::try_from(failed).unwrap_or(i64::MAX) < STALLED_WORK_PAGE {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    let mut after = None;
-    while !*shutdown.borrow() {
-        after = scan_trigger_page(store, health.installation_id, after).await?;
-        if after.is_none() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    dagnet_server::health::main::scan_health_pages::scan_health_pages(
+        (store, shutdown),
+        (
+            |after| scan_location_page(store, health.installation_id, after),
+            observe_failing_locations(store, health.installation_id),
+        ),
+        |transaction| fail_stalled_work(transaction, None),
+        |after| scan_trigger_page(store, health.installation_id, after),
+    )
+    .await?;
     if *shutdown.borrow() {
         return Ok(());
     }

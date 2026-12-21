@@ -76,8 +76,6 @@ pub(crate) const PLAN_REPLACED_CODE: &str = "plan_replaced";
 pub(crate) const PLAN_CANCELLED_CODE: &str = "plan_cancelled";
 /// A read records itself on an unfinished plan at most this often, unless the requester had left its page.
 pub(crate) const PLAN_READ_RECORD_SECONDS: i64 = 5;
-/// Stalled requests failed per write.
-pub(crate) const STALLED_WORK_PAGE: i64 = dagnet_server::platform::constants::STALLED_WORK_PAGE;
 
 /// How many rule findings a location's health report lists; the count covers the rest.
 pub const MAX_REPORTED_RULE_FINDINGS: usize = 50;
