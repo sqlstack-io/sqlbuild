@@ -1861,3 +1861,14 @@ class LatePidTestCase:
     description: str
     pid_after_seconds: float
     expected_reads_worker_pid: bool
+
+
+@dataclass(frozen=True)
+class SemanticPublicationTestCase:
+    """A project with semantics published from a location, the target it publishes, and the file
+    `sqb compile --manifest` writes that its snapshot's semantic document must equal."""
+
+    description: str
+    fixture: str
+    target: str
+    expected_document_file: str

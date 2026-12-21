@@ -6916,7 +6916,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.396.0"
+version = "0.397.0"
 dependencies = [
  "axum",
  "chrono",
@@ -7101,7 +7101,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.396.0"
+version = "0.397.0"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -7541,9 +7541,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.111.1"
+version = "0.112.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0f101dd611040ab3b3c02927215e40f00587e235cba139a0daecefdf2b29f71"
+checksum = "ec74163b16a0edd1a4894826afd2919bb3761a57f732caa8a3e01f1f07cb0981"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7615,9 +7615,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.111.1"
+version = "0.112.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e58b60e42612e9fd514454de913ac042a438641b043746bfff563987e21610f8"
+checksum = "4467cdf441519f4976b8172f22887d9599e821dbcea70c0474db052c3192b126"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7645,9 +7645,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.111.1"
+version = "0.112.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b10c0de84091b956e4ce30fe8a4d2024e93ca22fb4d68539fb1fa2eb36da924"
+checksum = "20e6e50c06a5f3f183d394ecab5552556c73a922abb3fd1b68704a1e9032cbf7"
 dependencies = [
  "arrow-array",
  "arrow-data",
