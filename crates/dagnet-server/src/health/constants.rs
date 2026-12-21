@@ -24,3 +24,13 @@ pub(crate) const SERVER_REQUEST_DRAIN: Duration = Duration::from_secs(10);
 pub const HEALTH_PROBE_ANSWER_LIMIT: Duration = Duration::from_secs(45);
 /// How long the probe's own connection waits to learn why the pool's wait ran out.
 pub(crate) const DIAGNOSIS_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// A SQLite WAL reset waits this long for readers while holding the write lock, then retries later.
+pub(crate) const CHECKPOINT_READER_WAIT_MS: u64 = 200;
+/// Free pages, as a share of the SQLite file, above which pruning returns the space to the disk.
+pub(crate) const SQLITE_RECLAIM_FREE_SHARE: f64 = 0.25;
+/// Free pages below this are not worth reclaiming, whatever their share.
+pub(crate) const SQLITE_RECLAIM_MIN_FREE_PAGES: i64 = 1024;
+/// Free pages one incremental vacuum step returns to the disk.
+pub(crate) const SQLITE_RECLAIM_STEP_PAGES: i64 = 4096;
+/// SQLite's `auto_vacuum` value for incremental mode.
+pub(crate) const SQLITE_AUTO_VACUUM_INCREMENTAL: i64 = 2;

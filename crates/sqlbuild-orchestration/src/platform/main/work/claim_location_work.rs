@@ -4,10 +4,10 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_lease::claim_lease;
 use crate::platform::_helpers::location::work_poll::{candidates, needs_writer};
-use crate::platform::main::installation::require_instance::require_instance;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWorkClaim, LocationWorkPoll};
+use dagnet_server::api::main::machine::require_instance::require_instance;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

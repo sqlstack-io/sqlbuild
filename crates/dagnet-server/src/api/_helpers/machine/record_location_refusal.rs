@@ -15,7 +15,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Appends refusal `action` of `location_id` with its `scope` and `after` facts, attributed to the location's token and the refused request (its ID and the caller's address), unless `skip`, a query given its parameters at the transaction's time, returns a row because the refusal needs no new record.
-pub async fn record_location_refusal(
+pub(crate) async fn record_location_refusal(
     store: &ControlStore,
     (skip, parameters): (&str, impl FnOnce(DateTime<Utc>) -> Vec<Parameter>),
     (location_id, (request_id, ip_address)): (Uuid, (Uuid, Option<IpAddr>)),

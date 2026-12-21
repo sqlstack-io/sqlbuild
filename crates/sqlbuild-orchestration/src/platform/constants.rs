@@ -102,8 +102,6 @@ pub(crate) const PLAN_READ_RECORD_SECONDS: i64 = 5;
 /// Stalled requests failed per write.
 pub(crate) const STALLED_WORK_PAGE: i64 = 100;
 
-/// A SQLite WAL reset waits this long for readers while holding the write lock, then retries later.
-pub(crate) const CHECKPOINT_READER_WAIT_MS: u64 = 200;
 /// How many rule findings a location's health report lists; the count covers the rest.
 pub const MAX_REPORTED_RULE_FINDINGS: usize = 50;
 /// The longest code, message or path of a reported rule finding, in characters.
@@ -163,12 +161,3 @@ pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
 
 /// How long maintenance waits between passes, and so before it retries a step that failed.
 pub(crate) const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// The audit action of a work request refused because the server doesn't know the asking location process for its target.
-pub(crate) const WORK_REFUSED: &str = "location.work_refused";
-/// A target refused work is audited at most once in this many seconds until it checks in again.
-pub(crate) const WORK_REFUSAL_REPEAT_SECONDS: i64 = 30;
-/// A target refused work since its last check-in is a problem once the refusals have lasted this long and still go on.
-pub(crate) const WORK_REFUSAL_GRACE_SECONDS: i64 = 60;
-/// How far back the problem scan reads work refusals; a refusal that lasts is audited again well within it.
-pub(crate) const WORK_REFUSAL_WINDOW_SECONDS: i64 = 300;

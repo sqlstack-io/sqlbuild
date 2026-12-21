@@ -1,16 +1,14 @@
 //! Every retention policy runs in one bounded pass; each part is safe to repeat.
 
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
-use rusqlite::config::DbConfig;
 use sqlbuild_recall::schema::constants::INVOCATION_TABLES;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 
 use crate::platform::_helpers::maintenance::lost_runs::record_lost_runs;
 use crate::platform::constants::{
-    CHECKPOINT_READER_WAIT_MS, HEARTBEAT_PAGE, HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS,
+    HEARTBEAT_PAGE, HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS,
     PLATFORM_ALERT_RETENTION_DAYS, SENSOR_EVALUATION_RETENTION_DAYS,
 };
 use crate::platform::models::{ExpiredClaim, RetentionPolicies};
@@ -18,10 +16,7 @@ use crate::run_output::main::prune_run_output::prune_run_output;
 use crate::runs::constants::{RUN_LOG_DIGEST_CHUNK, RUN_LOG_RETENTION_BATCH};
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
-use crate::warehouse_metadata::constants::{
-    MAX_HISTORY_RECORDS, SQLITE_AUTO_VACUUM_INCREMENTAL, SQLITE_RECLAIM_FREE_SHARE,
-    SQLITE_RECLAIM_MIN_FREE_PAGES, SQLITE_RECLAIM_STEP_PAGES,
-};
+use crate::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
 use crate::warehouse_metadata::main::ingest::prune_statistics::prune_statistics;
 use dagnet_auth::credentials::main::audit::prune_audit::prune_audit;
@@ -279,57 +274,4 @@ async fn delete_logs(
         .await?;
     }
     Ok(transaction)
-}
-
-/// Copy the WAL into the database and truncate it, or leave it for the next pass if readers stay.
-pub(crate) async fn wal_checkpoint(store: &ControlStore) -> Result<(), ControlError> {
-    let ControlStore::Sqlite(path) = store else {
-        return Ok(());
-    };
-    let path = path.clone();
-    tokio::task::spawn_blocking(move || {
-        let connection = rusqlite::Connection::open(&path)?;
-        connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-        connection.busy_timeout(Duration::from_millis(CHECKPOINT_READER_WAIT_MS))?;
-        connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        Ok(())
-    })
-    .await?
-}
-
-/// Return a SQLite store's free pages to the disk after pruning; returns whether pages were freed.
-pub(crate) async fn reclaim_sqlite_space(store: &ControlStore) -> Result<bool, ControlError> {
-    let ControlStore::Sqlite(path) = store else {
-        return Ok(false);
-    };
-    let path = path.clone();
-    tokio::task::spawn_blocking(move || {
-        let connection = rusqlite::Connection::open(&path)?;
-        connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-        connection.busy_timeout(Duration::from_millis(CHECKPOINT_READER_WAIT_MS))?;
-        let pragma = |name: &str| -> rusqlite::Result<i64> {
-            connection.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0))
-        };
-        let free = pragma("freelist_count")?;
-        if free == 0 {
-            return Ok(false);
-        }
-        if pragma("auto_vacuum")? == SQLITE_AUTO_VACUUM_INCREMENTAL {
-            let mut vacuum = connection.prepare(&format!(
-                "PRAGMA incremental_vacuum({SQLITE_RECLAIM_STEP_PAGES})"
-            ))?;
-            let mut steps = vacuum.raw_query();
-            while steps.next()?.is_some() {}
-            return Ok(true);
-        }
-        let pages = pragma("page_count")?;
-        if free < SQLITE_RECLAIM_MIN_FREE_PAGES
-            || (free as f64) < (pages as f64) * SQLITE_RECLAIM_FREE_SHARE
-        {
-            return Ok(false);
-        }
-        connection.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM")?;
-        Ok(true)
-    })
-    .await?
 }

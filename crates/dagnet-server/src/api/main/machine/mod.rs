@@ -1,7 +1,9 @@
 pub mod authenticate;
 pub mod bearer;
 pub mod history_routes;
-pub mod record_location_refusal;
+pub mod record_work_refusal;
+pub mod refused_targets;
+pub mod require_instance;
 pub mod require_location;
 pub mod require_resource;
 pub mod require_worker;

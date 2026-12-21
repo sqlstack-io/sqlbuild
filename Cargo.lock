@@ -1608,6 +1608,7 @@ dependencies = [
  "futures-util",
  "openidconnect",
  "reqwest 0.13.5",
+ "rusqlite",
  "serde",
  "serde_json",
  "sqlx-core",
