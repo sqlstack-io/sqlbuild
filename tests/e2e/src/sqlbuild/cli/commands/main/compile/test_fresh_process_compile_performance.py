@@ -46,7 +46,7 @@ _NATIVE_COLD_WALL_ALLOWANCE: float = 1.42
             expected_max_wall_seconds=9.9 * _NATIVE_COLD_WALL_ALLOWANCE,
             expected_max_rss_bytes=1088 * _MIB,
             expected_semantic_fingerprint=(
-                "5d8d4ea9cf91ad660e95fabf90f0e645bd90fc0fe0c6b82028e91fe82ea0ea1d"
+                "9ed36d8f9b21bc0ceef4efc1ff74ff7553a802a978443a7db5f8fe8f6d2d7eda"
             ),
         ),
         FreshProcessCompilePerformanceGuardTestCase(
@@ -62,7 +62,7 @@ _NATIVE_COLD_WALL_ALLOWANCE: float = 1.42
             expected_max_wall_seconds=15.4 * _NATIVE_COLD_WALL_ALLOWANCE,
             expected_max_rss_bytes=1664 * _MIB,
             expected_semantic_fingerprint=(
-                "4549894f456c85028882b142c98f63c2015df30c96bad18fe0148c3e9662e1f4"
+                "b3996b2aa8a47db0fafa35a6a10759038369a0c960e03a80d4242fe6f3851e0a"
             ),
         ),
         FreshProcessCompilePerformanceGuardTestCase(
@@ -78,7 +78,7 @@ _NATIVE_COLD_WALL_ALLOWANCE: float = 1.42
             expected_max_wall_seconds=28.8 * _NATIVE_COLD_WALL_ALLOWANCE,
             expected_max_rss_bytes=int(2.5 * _GIB),
             expected_semantic_fingerprint=(
-                "e45034fe50c3907e4669ed4cc00bfd44ac9b1544cda2fad6d4bb06f77502c12e"
+                "4cb1b0ca4bd722a599da24b048910d15277c8c9af0e00c8fe72f9a4abecc89ec"
             ),
         ),
     ],
