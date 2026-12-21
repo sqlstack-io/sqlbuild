@@ -12,12 +12,12 @@ use crate::api::_helpers::authentication::proxy_warnings::{
     warn_refused_host, warn_taken_username, warn_untrusted_overflow, warn_untrusted_source,
 };
 use crate::api::constants::{
-    HTTPS_SCHEME, LOOPBACK_PROXY_PEERS, PROXY_LOOPBACK_HOSTS, PROXY_NOTED_SOURCES,
-    PROXY_PROFILE_CHARS, PROXY_RESERVED_HEADER_PREFIX, PROXY_RESERVED_HEADERS, PROXY_USER_HEADER,
-    PROXY_USERNAME_CHARS,
+    LOOPBACK_PROXY_PEERS, PROXY_LOOPBACK_HOSTS, PROXY_NOTED_SOURCES, PROXY_PROFILE_CHARS,
+    PROXY_RESERVED_HEADER_PREFIX, PROXY_RESERVED_HEADERS, PROXY_USER_HEADER, PROXY_USERNAME_CHARS,
 };
 use crate::api::models::{ProxyProfile, TrustedProxyAuthentication, UnknownProxyUsers};
 use dagnet_api::api::constants::HTTP_SCHEME;
+use dagnet_server::api::constants::HTTPS_SCHEME;
 use dagnet_store::store::errors::ControlError;
 
 pub(crate) struct ProxySettings {

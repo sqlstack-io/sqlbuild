@@ -5,7 +5,7 @@ use dagnet_api::api::constants::HTTP_SCHEME;
 use dagnet_store::store::errors::ControlError;
 
 /// A bare `https://` origin, or with `allow_http` also an `http://` one, in its serialized form.
-pub(crate) fn parse_origin_with(
+pub fn parse_origin_with(
     value: &str,
     mechanism: &str,
     allow_http: bool,

@@ -2326,6 +2326,7 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
+    "dagnet-server",
     "dagnet-smoke",
     "sqlbuild-analysis",
     "sqlbuild-attachments",

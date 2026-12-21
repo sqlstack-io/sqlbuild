@@ -54,27 +54,10 @@ pub(crate) const OIDC_FLOW_COOKIE: &str = "__Host-sqb-oidc";
 pub(crate) const OIDC_RESPONSE_BYTES: usize = 1024 * 1024;
 #[cfg(unix)]
 pub(crate) const DOCKER_IMAGE_HEX_LENGTH: usize = 64;
-pub(crate) const HTTPS_SCHEME: &str = "https";
-/// The port a browser leaves out of an HTTP authority.
-pub(crate) const HTTP_PORT: u16 = 80;
-/// The port a browser leaves out of an HTTPS authority.
-pub(crate) const HTTPS_PORT: u16 = 443;
-pub(crate) const ROOT_PATH: &str = "/";
-pub(crate) const UI_INDEX_PATH: &str = "/index.html";
-pub(crate) const UI_IMMUTABLE_PREFIX: &str = "/_app/immutable/";
-/// The page's own meta policy carries every other directive; a meta tag cannot set frame-ancestors.
-pub(crate) const UI_FRAME_POLICY: &str = "frame-ancestors 'none'";
 /// The response header that names each request, as its error body and the server log do.
 pub(crate) const REQUEST_ID_HEADER: &str = "x-request-id";
-pub(crate) const API_PATH: &str = "/api";
-pub(crate) const API_PREFIX: &str = "/api/";
 /// The path prefix of the requests that address one run.
 pub(crate) const RUNS_PATH_PREFIX: &str = "/api/runs/";
-pub(crate) const AUTH_PREFIX: &str = "/auth/";
-/// Percent-encoded dot, slash and backslash: a UI path carrying one is refused, never decoded.
-pub(crate) const UI_REFUSED_ENCODINGS: [&str; 3] = ["%2e", "%2f", "%5c"];
-pub(crate) const UI_DOT_SEGMENTS: [&str; 2] = [".", ".."];
-pub(crate) const UI_DOUBLE_SLASH: &str = "//";
 
 /// How often the change relay notifies itself to check that its LISTEN session still receives.
 pub(crate) const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);

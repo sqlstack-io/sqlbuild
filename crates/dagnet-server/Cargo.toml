@@ -1,0 +1,17 @@
+[package]
+name = "dagnet-server"
+version.workspace = true
+description = "HTTP serving and browser access for a DagNet host."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+axum.workspace = true
+dagnet-api.workspace = true
+dagnet-store.workspace = true
+reqwest.workspace = true
+
+[lints]
+workspace = true

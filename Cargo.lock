@@ -1595,6 +1595,16 @@ version = "0.2.1"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=f81ccb69f9a90f4847eab95b363290bd4b1c2d92#f81ccb69f9a90f4847eab95b363290bd4b1c2d92"
 
 [[package]]
+name = "dagnet-server"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "dagnet-api",
+ "dagnet-store",
+ "reqwest 0.13.5",
+]
+
+[[package]]
 name = "dagnet-smoke"
 version = "0.0.0"
 dependencies = [
@@ -7042,6 +7052,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
+ "dagnet-server",
  "dagnet-store",
  "dagnet-worker",
  "futures-util",

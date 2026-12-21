@@ -2,6 +2,7 @@
 members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
+    "crates/dagnet-server",
     "crates/dagnet-smoke",
     "crates/sqlbuild-core",
     "crates/sqlbuild-state",
@@ -41,6 +42,7 @@ resolver = "2"
 # of product-prefix (SQLBuild) crates and features. See crates/README.md.
 [workspace.metadata.native-layers]
 order = [
+    "dagnet-server",
     "dagnet-smoke",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
@@ -207,6 +209,7 @@ dagnet-history = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "f81
 dagnet-store = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "f81ccb69f9a90f4847eab95b363290bd4b1c2d92" }
 dagnet-auth = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "f81ccb69f9a90f4847eab95b363290bd4b1c2d92" }
 dagnet-control = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "f81ccb69f9a90f4847eab95b363290bd4b1c2d92" }
+dagnet-server = { path = "crates/dagnet-server" }
 dagnet-api = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "f81ccb69f9a90f4847eab95b363290bd4b1c2d92" }
 dagnet-worker = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "f81ccb69f9a90f4847eab95b363290bd4b1c2d92" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }

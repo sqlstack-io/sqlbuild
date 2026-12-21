@@ -3,12 +3,12 @@
 use axum::Router;
 use axum::routing::get;
 
-use crate::api::_helpers::resources::ui_assets::serve_ui;
-use crate::api::models::UiAsset;
 use crate::api::tests::helpers::raw_get;
 use crate::api::tests::test_types::{UiAssetTestCase, UiPathTestCase};
 use crate::control_store::tests::store_helpers::run;
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_server::api::main::serve_ui::serve_ui;
+use dagnet_server::api::models::UiAsset;
 
 #[test]
 fn given_embedded_ui_when_requesting_pages_assets_and_api_paths_then_only_ui_paths_serve_ui_files()

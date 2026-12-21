@@ -509,13 +509,6 @@ pub struct DevelopmentScope {
     pub listens_beyond_loopback: bool,
 }
 
-/// What a development request's `Host` and `Origin` may say, in lower case.
-#[derive(Clone, Debug)]
-pub(crate) struct DevelopmentAuthorities {
-    pub(crate) hosts: Vec<String>,
-    pub(crate) origins: Vec<String>,
-}
-
 /// The one way people sign in to this server, if any.
 #[derive(Debug, Default)]
 pub enum HumanLogin {
@@ -849,13 +842,6 @@ pub(crate) struct ChangeStream {
     pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
     pub(crate) keepalive: tokio::time::Interval,
     pub(crate) initial: bool,
-}
-
-/// One file of the built web UI, embedded at compile time and served at `path`.
-#[derive(Debug)]
-pub(crate) struct UiAsset {
-    pub(crate) path: &'static str,
-    pub(crate) body: &'static [u8],
 }
 
 /// What the server was started with, reported by the settings read.
