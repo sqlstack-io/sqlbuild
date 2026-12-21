@@ -11,7 +11,7 @@ use sqlbuild_analysis::lineage::main::build_fast_lineage::build_fast_lineage;
 use sqlbuild_analysis::lineage::main::build_rich_lineage::build_rich_lineage;
 use sqlbuild_analysis::lineage::models::{
     DirectSemanticUse, FastLineageModel, FastLineageOutcome, FastLineageRequest, LineageColumn,
-    RichLineageOutcome, RichLineageRequest,
+    RichLineageModel, RichLineageOutcome, RichLineageRequest,
 };
 use sqlbuild_analysis::lineage_graph::main::analysis_dialect::analysis_dialect;
 use sqlbuild_analysis::lineage_graph::models::AnalysisDialect;
@@ -291,7 +291,12 @@ pub(crate) fn rich_lineage<'py>(
             schema: rich_schema(project)?,
             models: models
                 .iter()
-                .map(|model| native_field(model, "query_sql")?.extract())
+                .map(|model| {
+                    Ok(RichLineageModel {
+                        query_sql: native_field(model, "query_sql")?.extract()?,
+                        placeholders: placeholder_pairs(model)?,
+                    })
+                })
                 .collect::<PyResult<_>>()?,
         };
         py.compiler_detach(|| build_rich_lineage(&request))
@@ -313,7 +318,7 @@ pub(crate) fn rich_lineage<'py>(
             }
             RichLineageOutcome::Skipped(detail) => log_lineage_event(
                 py,
-                "rich column lineage analysis failed; skipping model",
+                "rich column lineage not built: the native parser cannot read the model",
                 &name,
                 Some(&detail),
             )?,
