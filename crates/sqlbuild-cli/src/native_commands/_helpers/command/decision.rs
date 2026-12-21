@@ -22,8 +22,8 @@ use serde_json::json;
 use sqlbuild_orchestration::acknowledgements::models::AttentionSnooze;
 
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::scheduler::models::TriggerChange;
 use sqlbuild_orchestration::api::models::ServerFacts;
-use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::lost_runs::models::StaleClaimTimeout;
 use sqlbuild_orchestration::platform::models::{LocationWork, LocationWorkRequest};
 use sqlbuild_orchestration::runs::models::RunLogRetention;

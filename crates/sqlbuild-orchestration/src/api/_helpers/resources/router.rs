@@ -111,14 +111,7 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             "/api/locations/{location_id}/targets/{target}/triggers",
             get(trigger_reads::current),
         )
-        .route(
-            "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/events",
-            get(trigger_reads::events),
-        )
-        .route(
-            "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
-            get(trigger_reads::ticks),
-        )
+        .merge(dagnet_server::api::main::machine::history_routes::history_routes())
         .route("/api/runs/{run_id}/execution", get(runs::execution))
         .route(
             dagnet_server::api::constants::RUN_EVENT_PATH,

@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::declarations::models::TriggerChangeRecord;
+use crate::scheduler::models::TriggerChangeRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -17,7 +17,7 @@ pub async fn list_trigger_events(
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, rows) = query(
         transaction,
-        "SELECT scope_json, occurred_at FROM sqb_security_audit WHERE action='trigger.changed' \
+        "SELECT scope_json, occurred_at FROM {prefix}security_audit WHERE action='trigger.changed' \
          AND scope_json ->> 'trigger_id'=$1 ORDER BY occurred_at, event_id LIMIT $2",
         vec![
             Parameter::Text(trigger_id.to_string()),

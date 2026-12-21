@@ -21,7 +21,8 @@ use std::time::Duration;
 
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};

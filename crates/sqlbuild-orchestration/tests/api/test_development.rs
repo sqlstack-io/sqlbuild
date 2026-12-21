@@ -8,7 +8,7 @@ use crate::declarations::main::{
     triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
     triggers::pause_development_triggers::pause_development_triggers,
 };
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest, TriggerStatus};
+use crate::declarations::models::TriggerStatus;
 use crate::snapshots::main::{
     publication::publish_snapshot::publish_snapshot, reads::current_snapshot::current_snapshot,
 };
@@ -17,6 +17,7 @@ use dagnet_auth::credentials::main::locations::development_location::development
 use dagnet_auth::credentials::main::locations::location_named::location_named;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::test_types::DevelopmentTestCase;

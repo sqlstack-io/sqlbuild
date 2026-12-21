@@ -1602,6 +1602,7 @@ dependencies = [
  "chrono",
  "dagnet-api",
  "dagnet-auth",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-store",
  "futures-util",

@@ -1,10 +1,10 @@
 //! Commands on runs, triggers and location requests, each with what to say about it.
 
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::scheduler::models::TriggerChangeRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::declarations::main::triggers::change_trigger::change_trigger;
-use sqlbuild_orchestration::declarations::models::TriggerChangeRequest;
 use sqlbuild_orchestration::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
 use sqlbuild_orchestration::platform::main::work::location_work::location_work;
 use sqlbuild_orchestration::platform::main::work::request_location_work::request_location_work;

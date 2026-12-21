@@ -5,3 +5,4 @@ pub mod access;
 pub mod api;
 pub mod health;
 pub mod process;
+pub mod scheduler;

@@ -15,9 +15,10 @@ use crate::sensors::constants::BACKLOG_COUNT_LIMIT;
 use crate::sensors::main::sensor_failing::sensor_failing;
 use crate::sensors::models::{
     AbandonReason, EventScope, PausedBacklog, PausedSensor, SensorCondition, SensorCursor,
-    SensorDefinition, SensorEvaluationOutcome, SensorFailing, SensorResume, StoredSensor,
+    SensorDefinition, SensorEvaluationOutcome, SensorFailing, StoredSensor,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::scheduler::models::SensorResume;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

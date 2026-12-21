@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountSummary};
 use dagnet_auth::credentials::models::{CredentialScope, IssuedToken};
+use dagnet_server::scheduler::models::TriggerChange;
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
-use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::platform::models::{
     LocationWorkRecord, LocationWorkRequest, WarehouseReadFailure,
 };

@@ -6,7 +6,7 @@ use axum::response::Response;
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::models::{CheckResultPath, ReadQuery};
+use crate::api::models::CheckResultPath;
 use crate::node_states::main::list_person_checks::list_person_checks;
 use crate::node_states::models::NodeStateCache;
 use crate::warehouse_history::main::checks::read_person_check::read_person_check;
@@ -17,6 +17,7 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::api::main::transport::cached_json::cached_json;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::api::models::ReadQuery;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks", operation_id = "listPersonChecks",

@@ -1,5 +1,6 @@
 //! Published conditions and immutable attempts share one sensor abstraction.
 
+use dagnet_server::scheduler::models::SensorResume;
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
@@ -255,16 +256,6 @@ pub struct SensorDefinition {
     pub declared_at: Option<DeclaredAt>,
 }
 
-/// What a sensor turned back on does with the events from while it was paused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SensorResume {
-    /// Deliver every event from the paused period, in order.
-    CatchUp,
-    /// Start from now; events from the paused period are never delivered.
-    Skip,
-}
-
 /// The events a paused sensor hasn't handled: what it catches up on, or skips, when it's turned on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -272,18 +263,6 @@ pub struct PausedBacklog {
     /// Counted up to 1,000.
     pub events: usize,
     /// Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0.
-    pub more: bool,
-}
-
-/// A paused sensor that a change would turn on with missed events and neither a `resume` nor an `on_resume` to say what to do with them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SensorChoiceNeeded {
-    pub trigger_id: Uuid,
-    pub name: String,
-    /// Counted up to 1,000.
-    pub events: usize,
-    /// Whether counting stopped early, so there may be more; `events` can then be 0.
     pub more: bool,
 }
 

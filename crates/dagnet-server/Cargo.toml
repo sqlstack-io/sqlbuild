@@ -20,6 +20,7 @@ tower-http.workspace = true
 dagnet-api.workspace = true
 dagnet-core.workspace = true
 dagnet-auth.workspace = true
+dagnet-control.workspace = true
 openidconnect.workspace = true
 serde.workspace = true
 serde_json.workspace = true

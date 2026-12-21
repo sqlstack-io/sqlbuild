@@ -2,13 +2,13 @@
 
 use uuid::Uuid;
 
-use crate::declarations::models::TriggerChangeRequest;
 use crate::sensors::_helpers::ticks::attempts::last_attempt;
 use crate::sensors::_helpers::ticks::facts::{append_evaluation, commit_cursor, record_delivery};
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::models::{
     AbandonReason, SensorCursor, SensorEvaluationOutcome, SensorEvaluationRequest,
 };
+use dagnet_server::scheduler::models::TriggerChangeRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

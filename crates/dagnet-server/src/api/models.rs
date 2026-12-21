@@ -470,6 +470,8 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::server_health::livez,
     crate::api::_helpers::transport::server_health::health,
     crate::api::_helpers::transport::audit::read,
+    crate::api::_helpers::machine::trigger_reads::events,
+    crate::api::_helpers::machine::trigger_reads::ticks,
     crate::api::_helpers::transport::server_health::details
 ))]
 pub struct ServerContract;
@@ -549,4 +551,9 @@ pub(crate) struct ChangeStream<W: crate::api::types::ChangeWatch> {
 pub struct CachedJson {
     pub etag: Option<String>,
     pub body: axum::body::Bytes,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadQuery {
+    pub limit: Option<u32>,
 }

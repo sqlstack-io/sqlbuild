@@ -128,8 +128,6 @@ use dagnet_server::api::models::LoginMode;
     run_reads::recall_deliveries,
     run_reads::recall_delivery_page,
     trigger_reads::current,
-    trigger_reads::events,
-    trigger_reads::ticks,
 ))]
 pub(crate) struct ControlApi;
 
@@ -192,12 +190,6 @@ pub struct PersonPreviewRequest {
 #[serde(deny_unknown_fields)]
 pub(crate) struct RepublishWaitQuery {
     pub(crate) wait: Option<u64>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ReadQuery {
-    pub(crate) limit: Option<u32>,
 }
 
 /// A target's ticks scheduled at or after `since`, at most `limit`.
@@ -397,7 +389,7 @@ pub struct TriggerBatchResponse {
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TriggerChoiceNeededBody {
     pub error: String,
-    pub sensors: Vec<crate::sensors::models::SensorChoiceNeeded>,
+    pub sensors: Vec<dagnet_server::scheduler::models::SensorChoiceNeeded>,
 }
 
 /// What the UI needs first: how people sign in, and what this person may see and do.

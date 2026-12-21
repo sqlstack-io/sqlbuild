@@ -1,5 +1,6 @@
 //! Resolved, serializable declarations; Python objects never enter scheduler state.
 
+use dagnet_server::scheduler::models::TriggerChange;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::runs::models::{RunCommand, RunWork};
-use crate::sensors::models::{SensorDefinition, SensorResume};
+use crate::sensors::models::SensorDefinition;
 use crate::snapshots::constants::UNREADABLE_WORDING;
 use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
 use dagnet_control::scheduler::models::Schedule;
@@ -705,75 +706,6 @@ pub struct PersonTriggerChange {
     pub reason: String,
     pub occurred_at: DateTime<Utc>,
     /// The publication that was current when the change was made.
-    pub snapshot_id: uuid::Uuid,
-}
-
-/// Operator changes are immutable facts; clearing an override restores the published code default.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum TriggerChange {
-    /// Turn the trigger on; for a sensor with events from while it was paused, `resume` says what to do with them, overriding its `on_resume`.
-    Enable {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        resume: Option<SensorResume>,
-    },
-    Pause,
-    /// Restore the published code default; when that turns a paused sensor on, `resume` applies as for `Enable`.
-    ResetDefault {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        resume: Option<SensorResume>,
-    },
-    SetCursor {
-        time: DateTime<Utc>,
-    },
-    /// A sensor reads every retained event again from the start.
-    ResetCursor,
-    /// A sensor's stuck `event` counts as delivered without calling the function again.
-    SkipEvent {
-        event: String,
-    },
-}
-
-/// Several trigger changes made together, all or nothing.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TriggerChangeBatch {
-    /// Only `enable`, `pause` and `reset_default`, each on its own trigger.
-    pub changes: Vec<TriggerChangeRequest>,
-}
-
-/// What a batch of trigger changes did: each change applied or already made, in order, or nothing because some sensors need a choice.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TriggerBatchOutcome {
-    Applied(Vec<bool>),
-    ChoiceNeeded(Vec<crate::sensors::models::SensorChoiceNeeded>),
-}
-
-impl TriggerChange {
-    /// What a change that turns a paused sensor on does with its missed events, when the operator chose.
-    #[must_use]
-    pub const fn resume(&self) -> Option<SensorResume> {
-        match self {
-            Self::Enable { resume } | Self::ResetDefault { resume } => *resume,
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TriggerChangeRequest {
-    pub event_id: uuid::Uuid,
-    pub trigger_id: uuid::Uuid,
-    pub actor: String,
-    pub reason: String,
-    pub change: TriggerChange,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct TriggerChangeRecord {
-    pub request_json: TriggerChangeRequest,
-    pub occurred_at: DateTime<Utc>,
     pub snapshot_id: uuid::Uuid,
 }
 

@@ -3,7 +3,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::declarations::main::triggers::change_trigger::change_trigger;
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+
 use crate::platform::models::PlatformEvent;
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
 use crate::runs::main::{
@@ -17,12 +18,12 @@ use crate::runs::models::{
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationFact, SensorEvaluationRequest, SensorFunctionOutcome,
-    SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
 use crate::store_recall::models::ControlEvent;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::scheduler::models::SensorResume;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

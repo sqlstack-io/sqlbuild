@@ -1,5 +1,6 @@
 pub mod authenticate;
 pub mod bearer;
+pub mod history_routes;
 pub mod record_location_refusal;
 pub mod require_location;
 pub mod require_resource;

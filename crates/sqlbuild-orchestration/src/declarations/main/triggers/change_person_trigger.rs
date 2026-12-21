@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::declarations::_helpers::operator_change::change_trigger_in;
 use crate::declarations::_helpers::trigger_scope::authorize_trigger_change;
-use crate::declarations::models::TriggerChangeRequest;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::scheduler::models::TriggerChangeRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
