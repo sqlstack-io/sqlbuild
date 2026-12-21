@@ -62,7 +62,7 @@ from tests.integration.src.sqlbuild.adapters.databricks.helpers import (
     build_databricks_connection_config,
     build_unique_schema_name,
 )
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 
 @pytest.mark.dbt

@@ -8,13 +8,6 @@ from dataclasses import replace
 from functools import partial
 from typing import Any
 
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
-from dagnet.runtime.observability.main.current_execution_identity import (
-    current_execution_identity,
-)
-from dagnet.runtime.observability.models import ExecutionIdentity
 from sqlbuild._native import (
     BuildVerdicts,
     CostContext,
@@ -72,6 +65,13 @@ from sqlbuild.executor.scheduling.models import (
 )
 from sqlbuild.executor.scheduling.types import ExecutionStatus, LifecycleNodeStatus
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
+from sqlbuild.runtime.observability.main.current_execution_identity import (
+    current_execution_identity,
+)
+from sqlbuild.runtime.observability.models import ExecutionIdentity
 
 
 def execute_ingress_python_loader_nodes(

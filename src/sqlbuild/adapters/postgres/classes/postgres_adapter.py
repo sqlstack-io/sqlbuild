@@ -12,10 +12,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar
 
-from dagnet.diagnostics.main.log_sql import log_sql
 from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
+
 from sqlbuild._native import (
     AUDIT_RESULTS_TABLE_NAME,
     COLUMN_MIGRATION_TABLE_NAME,
@@ -176,6 +176,7 @@ from sqlbuild.adapters.postgres.constants import (
     TEMPORARY_TEST_FUNCTIONS_KEY,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
+from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.query_tags.main.session_name import session_name
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 

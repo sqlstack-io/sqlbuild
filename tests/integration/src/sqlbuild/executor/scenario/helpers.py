@@ -6,9 +6,6 @@ from typing import Any
 
 import duckdb
 
-from dagnet.runtime.execution_limits.main.cancel_running_statements import (
-    cancel_running_statements,
-)
 from sqlbuild._native import (
     CompiledObjectKey,
     CompiledRelationLocation,
@@ -37,6 +34,9 @@ from sqlbuild.executor.run.models import HookContext
 from sqlbuild.executor.scenario.classes.running_scenarios import RunningScenarios
 from sqlbuild.executor.scenario.classes.scenario_interrupts import ScenarioInterrupts
 from sqlbuild.runtime.contracts.models import ConnectionHooks
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+)
 from tests.integration.src.sqlbuild.executor.build.snowflake_metadata.helpers import (
     SimulatedSnowflakeWarehouse,
 )

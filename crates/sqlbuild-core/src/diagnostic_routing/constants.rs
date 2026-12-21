@@ -4,6 +4,8 @@
 pub const LOGGER_ROOT_NAME: &str = "sqlbuild";
 /// The prefix of every SQLBuild child logger name.
 pub const LOGGER_PREFIX: &str = "sqlbuild.";
+/// Dagnet logs recovery of SQLBuild warehouse connections under this name.
+pub const RECOVERY_LOGGER: &str = "dagnet.execution";
 /// The prefix of every SQLBuild structured record field.
 pub const FIELD_PREFIX: &str = "sqlbuild_";
 /// The record field holding a SQL statement's digest.

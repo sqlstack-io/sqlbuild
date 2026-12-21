@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from dagnet.python_nodes.types import AuditSeverity as AuditSeverity
+from sqlbuild.python_nodes.types import AuditSeverity as AuditSeverity
 
 
 class AuditRunScope(StrEnum):

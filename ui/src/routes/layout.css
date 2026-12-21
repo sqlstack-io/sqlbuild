@@ -2,8 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
 @import "@sqlstack/ui-kit/layout.css";
-@source "../../packages/ui-kit/src";
-@source "../../packages/dagnet-ui/src";
+@source "../../node_modules/@sqlstack/ui-kit/src";
+@source "../../node_modules/@sqlstack/dagnet-ui/src";
 
 @custom-variant dark (&:is(.dark *));
 @plugin '@tailwindcss/typography';

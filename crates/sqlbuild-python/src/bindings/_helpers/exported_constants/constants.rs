@@ -1,10 +1,10 @@
 //! Native constants that stay-Python callers read from `sqlbuild._native`, each defined once in Rust.
 
-use dagnet_cli::compute_logs::constants::{
-    COMPUTE_LOG_FORMAT_VERSION, DEFAULT_RETENTION_COUNT, MAX_READ_BYTES,
-};
 use dagnet_core::command_output::constants::{
     COMMAND_OUTPUT_LOSS_RECORD_TYPE, COMMAND_OUTPUT_RECORD_TYPE, CURRENT_SCHEMA_VERSION,
+};
+use dagnet_core::compute_logs::constants::{
+    COMPUTE_LOG_FORMAT_VERSION, DEFAULT_RETENTION_COUNT, MAX_READ_BYTES,
 };
 use dagnet_history::execution_history::constants::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SCHEMA_VERSION,

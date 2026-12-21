@@ -6,23 +6,23 @@ use std::io::{Seek, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use dagnet_cli::compute_logs::constants::{
+use dagnet_core::compute_logs::constants::{
     DEFAULT_RETENTION_COUNT, MAX_READ_BYTES, STREAM_FILE_NAMES,
 };
-use dagnet_cli::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
-use dagnet_cli::compute_logs::main::capture_inventory::capture_inventory;
-use dagnet_cli::compute_logs::main::capture_is_complete::capture_is_complete;
-use dagnet_cli::compute_logs::main::check_completion::check_completion;
-use dagnet_cli::compute_logs::main::complete_capture::complete_capture;
-use dagnet_cli::compute_logs::main::delete_capture::delete_capture;
-use dagnet_cli::compute_logs::main::open_log_root::open_log_root;
-use dagnet_cli::compute_logs::main::prune_captures::prune_captures;
-use dagnet_cli::compute_logs::main::publish_capture::publish_capture;
-use dagnet_cli::compute_logs::main::read_capture_document::read_capture_document;
-use dagnet_cli::compute_logs::main::read_stream_chunk::read_stream_chunk;
-use dagnet_cli::compute_logs::main::stream_byte_counts::stream_byte_counts;
-use dagnet_cli::compute_logs::main::validate_capture_id::validate_capture_id;
-use dagnet_cli::compute_logs::models::CaptureDocument;
+use dagnet_core::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
+use dagnet_core::compute_logs::main::capture_inventory::capture_inventory;
+use dagnet_core::compute_logs::main::capture_is_complete::capture_is_complete;
+use dagnet_core::compute_logs::main::check_completion::check_completion;
+use dagnet_core::compute_logs::main::complete_capture::complete_capture;
+use dagnet_core::compute_logs::main::delete_capture::delete_capture;
+use dagnet_core::compute_logs::main::open_log_root::open_log_root;
+use dagnet_core::compute_logs::main::prune_captures::prune_captures;
+use dagnet_core::compute_logs::main::publish_capture::publish_capture;
+use dagnet_core::compute_logs::main::read_capture_document::read_capture_document;
+use dagnet_core::compute_logs::main::read_stream_chunk::read_stream_chunk;
+use dagnet_core::compute_logs::main::stream_byte_counts::stream_byte_counts;
+use dagnet_core::compute_logs::main::validate_capture_id::validate_capture_id;
+use dagnet_core::compute_logs::models::CaptureDocument;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyRef, PyResult, Python, pyclass, pymethods};

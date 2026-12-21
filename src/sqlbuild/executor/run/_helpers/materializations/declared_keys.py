@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild._native import IncrementalMode, MaterializationType, ModelPlanEntry
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import DeclaredTableKeys, ForeignKeyConstraint
+from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.executor.run.models import ModelMaterializationContext
 
 _UPSERTING_STRATEGIES: frozenset[str] = frozenset({"merge", "delete_insert"})

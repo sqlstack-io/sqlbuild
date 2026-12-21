@@ -1,11 +1,11 @@
 from collections.abc import Callable, Sequence
 from typing import overload
 
-from dagnet.python_nodes.models import LoaderDefinition as LoaderDefinition
-from dagnet.python_nodes.models import NodeSetRef
-from dagnet.python_nodes.types import LoaderColumnSpec
 from sqlbuild._native import SourceColumnEntry
 from sqlbuild.executor.load.classes.loader_context import LoaderContext as LoaderContext
+from sqlbuild.python_nodes.models import LoaderDefinition as LoaderDefinition
+from sqlbuild.python_nodes.models import NodeSetRef
+from sqlbuild.python_nodes.types import LoaderColumnSpec
 
 @overload
 def loader(function: Callable[..., object]) -> Callable[..., object]: ...

@@ -121,7 +121,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.integration.src.sqlbuild.executor.audit_results.main.helpers import build_record
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 
 class RejectedPublicationOutput(StringIO):

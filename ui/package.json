@@ -3,7 +3,6 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
-	"workspaces": ["packages/*"],
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -45,8 +44,8 @@
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
-		"@sqlstack/dagnet-ui": "0.0.1",
-		"@sqlstack/ui-kit": "0.0.1",
+		"@sqlstack/dagnet-ui": "git+https://github.com/sqlstack-io/dagnet.git#29f57e202701f46bee52a8170995b9034a64e803::path:ui/packages/dagnet-ui",
+		"@sqlstack/ui-kit": "git+https://github.com/sqlstack-io/dagnet.git#29f57e202701f46bee52a8170995b9034a64e803::path:ui/packages/ui-kit",
 		"@dagrejs/dagre": "3.0.0",
 		"@fontsource-variable/space-grotesk": "^5.2.10",
 		"@fontsource/ibm-plex-mono": "^5.2.7",

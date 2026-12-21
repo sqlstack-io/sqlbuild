@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import openapiTS, { astToString } from "openapi-typescript";
 
 const shared = process.argv.includes("--dagnet");
-const destination = new URL(shared ? "../../../ui/packages/dagnet-ui/src/schema.d.ts" : "../src/schema.d.ts", import.meta.url);
+const destination = new URL(shared ? "../../../ui/node_modules/@sqlstack/dagnet-ui/src/schema.d.ts" : "../src/schema.d.ts", import.meta.url);
 const executable = shared ? process.env.DGN_BIN ?? "dgn" : process.env.SQLBUILD_EXECUTABLE ?? "sqb";
 const document = execFileSync(executable, shared ? ["--openapi"] : ["server", "--openapi"], {
   encoding: "utf8",
@@ -12,11 +12,11 @@ const document = execFileSync(executable, shared ? ["--openapi"] : ["server", "-
 const contract = JSON.parse(document);
 // Shared views consume response models. Each host owns the routes and session headers.
 if (shared) contract.paths = {};
-const command = shared ? "npm run generate -- --dagnet" : "npm run generate";
+const command = "npm run generate";
 const source = shared ? "dgn --openapi" : "sqb server --openapi";
 const generated = `// Generated from ${source}. Run ${command}; do not edit.\n`
   + astToString(await openapiTS(contract));
-if (process.argv.includes("--check")) {
+if (shared || process.argv.includes("--check")) {
   if (await readFile(destination, "utf8") !== generated) {
     throw new Error(`Control types are stale; rebuild ${executable} and run ${command}.`);
   }

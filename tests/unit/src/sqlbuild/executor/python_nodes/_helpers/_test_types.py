@@ -1,12 +1,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild.compiler.python_nodes.types import (
     PythonNodeKind,
     PythonNodeStatus,
     SkipMode,
 )
+from sqlbuild.python_nodes.types import PythonCheckSeverity
 
 
 @dataclass(frozen=True)

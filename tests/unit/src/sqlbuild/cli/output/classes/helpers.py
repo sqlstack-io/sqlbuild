@@ -4,8 +4,8 @@ import json
 from collections.abc import Mapping
 from typing import cast
 
-from dagnet.runtime.observability.types import JSONValue
 from sqlbuild._native import IntegrationAssetResult, IntegrationResultEnvelope
+from sqlbuild.runtime.observability.types import JSONValue
 
 
 def build_valid_integration_payload() -> dict[str, object]:

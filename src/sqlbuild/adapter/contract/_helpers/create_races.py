@@ -3,13 +3,13 @@
 import time
 from collections.abc import Callable
 
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.adapter.contract.constants import (
     CREATE_RACE_ATTEMPTS,
     CREATE_RACE_PAUSE_SECONDS,
     IDEMPOTENT_CREATE_PATTERN,
     STATEMENT_SEPARATOR,
 )
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 
 def rerun_lost_create[T](*, run: Callable[[], T], sql: str, conflicts: tuple[str, ...]) -> T:

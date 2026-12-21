@@ -1,5 +1,5 @@
 // The committed WebAssembly parser reads every corpus selection as sqb's Rust parser does: the corpus is what
-// `cargo test -p dagnet-selector-syntax` checks the Rust parser against, so a stale .wasm fails here.
+// `make check-selector-corpus` and Dagnet CI check the Rust parser against, so a stale .wasm fails here.
 import { describe, expect, it } from 'vitest';
 import corpus from './selector-corpus.json';
 import { readSelection, SELECTOR_KINDS } from './selector-syntax';

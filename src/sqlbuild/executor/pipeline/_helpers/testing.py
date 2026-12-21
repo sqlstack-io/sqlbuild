@@ -14,11 +14,7 @@ from uuid import uuid4
 
 from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from dagnet.runtime.execution_limits.models import RunItemTimeouts
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
-from dagnet.runtime.observability.models import OperationAttributes
+
 from sqlbuild._native import (
     CompiledObjectKey,
     CompiledRelationLocation,
@@ -59,6 +55,11 @@ from sqlbuild.executor.testing.constants import SQL_TEST_EXECUTION_ERROR_CODE
 from sqlbuild.executor.testing.main._execute import execute_sql_test
 from sqlbuild.executor.testing.models import SqlTestExecutionResult, StepResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
+from sqlbuild.runtime.observability.models import OperationAttributes
 
 
 @dataclass

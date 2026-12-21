@@ -30,7 +30,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     query_duckdb,
     run_sqb,
 )
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 PROVIDER_FIRST_USE_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/provider_first_use"
 PROVIDER_FIRST_USE_FILES: tuple[str, ...] = (

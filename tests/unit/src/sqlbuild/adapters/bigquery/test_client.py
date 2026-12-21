@@ -7,9 +7,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from dagnet.runtime.execution_limits.main.cancel_running_statements import (
-    cancel_running_statements,
-)
 from sqlbuild._native import (
     CostContext,
     FunctionArgument,
@@ -47,6 +44,9 @@ from sqlbuild.observability import (
     LifecycleEvent,
     dispatcher_scope,
     invocation_scope,
+)
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
 )
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope,
