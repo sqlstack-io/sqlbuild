@@ -399,6 +399,8 @@
 	);
 	/** Only the versions published inside the window: one zoomed past would be drawn over the names. */
 	const shownMarks = $derived(marks.filter((m) => sec(m.at)! >= ui.v0 && sec(m.at)! <= ui.v0 + span));
+	/** Now, only inside the window: past its end the line would widen the rows, which then scroll sideways off their names. */
+	const nowShown = $derived(nowSec >= ui.v0 && nowSec <= ui.v0 + span);
 	function zoom(factor: number, at = ui.v0 + span / 2) {
 		const next = Math.min(fullSpan * 1.5, Math.max(10, span / factor));
 		ui.v0 = Math.max(0, at - ((at - ui.v0) / span) * next);
@@ -751,7 +753,7 @@
 			</div>
 			<!-- Inside the rows' full height, not the scroller's view, so the lines reach every row, scrolled or not. -->
 			{#if mode === 'timeline'}
-				<span class="now" style:--t={nowSec} aria-hidden="true"></span>
+				{#if nowShown}<span class="now" style:--t={nowSec} aria-hidden="true"></span>{/if}
 				{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
 			{/if}
 		</div>
@@ -1097,6 +1099,8 @@
 		top: 0;
 		bottom: 0;
 		left: calc(var(--name) + (var(--t) - var(--v0)) / var(--vspan) * (100% - var(--name)));
+		/* Its right edge is now, so at the window's end it stays inside the rows. */
+		margin-left: -1px;
 		width: 1px;
 		background: var(--sb-running);
 		opacity: 0.6;
