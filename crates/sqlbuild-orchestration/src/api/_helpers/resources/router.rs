@@ -20,11 +20,11 @@ pub(crate) fn router(
     let routes = Router::new()
         .route(
             "/api/locations/{location_id}/work/poll",
-            post(location_work::poll),
+            location_work::poll(),
         )
         .route(
             "/api/locations/{location_id}/work/{request_id}",
-            get(location_work::result).post(location_work::complete),
+            location_work::result().merge(location_work::complete()),
         )
         .route(
             "/api/locations/{location_id}/health",

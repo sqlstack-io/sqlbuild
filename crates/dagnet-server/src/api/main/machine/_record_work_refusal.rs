@@ -12,7 +12,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Records that `location_id` was refused work for `target` in request `refused` (its ID and the caller's address), unless a refusal since the target's newest check-in was recorded within the repeat window, so a location retrying every few seconds writes one record per window, or the target is one the location never published or checked in for, so a made-up target name writes nothing.
-pub async fn record_work_refusal(
+pub(in crate::api) async fn record_work_refusal(
     store: &ControlStore,
     (location_id, target): (Uuid, &str),
     refused: (Uuid, Option<IpAddr>),
