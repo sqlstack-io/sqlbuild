@@ -8,8 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "dgn"
-path = "src/bin/dgn.rs"
+name = "fixture-host"
+path = "src/bin/fixture-host.rs"
 
 [dependencies]
 axum.workspace = true
