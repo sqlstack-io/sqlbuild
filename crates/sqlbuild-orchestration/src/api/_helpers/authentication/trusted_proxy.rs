@@ -9,19 +9,22 @@ use axum::response::Response;
 use axum::{Extension, Router, middleware};
 
 use crate::api::_helpers::authentication::password_sessions;
-use crate::api::_helpers::authentication::password_transport::{self, deny, guard, single_header};
+use crate::api::_helpers::authentication::password_transport::{self, guard};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_origin;
-use crate::api::_helpers::authentication::service_keys;
 use crate::api::constants::{PASSWORD_CSRF_HEADER, PROXY_USER_HEADER};
 use crate::api::models::{BrowserLoginMethod, BrowserOrigin, ProxyLogoutUrl};
 use crate::authorization::constants::PROXY_PRINCIPAL_PREFIX;
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
 use dagnet_api::api::constants::HTTP_SCHEME;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::access::main::people::resolve_proxy_person::resolve_proxy_person;
 use dagnet_auth::access::models::ProxyPerson;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
 use dagnet_server::api::main::canonical_username::canonical_username;
+use dagnet_server::api::main::deny::deny;
 use dagnet_server::api::main::parse_origin_with::parse_origin_with;
+use dagnet_server::api::main::service_key_routes::service_key_routes;
+use dagnet_server::api::main::single_header::single_header;
 use dagnet_server::api::models::{ProxySettings, TrustedProxyAuthentication};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -40,10 +43,12 @@ pub(crate) fn router(
         warn_plain_http_origin(&origin.0);
     }
     let mut routes = Router::new()
-        .merge(service_keys::keyed(
+        .merge(service_key_routes(
             store,
             password_sessions::person_routes()
                 .route_layer(middleware::from_fn_with_state(store.clone(), authenticate)),
+            SERVICE_KEY_PREFIX,
+            false,
         ))
         .merge(password_sessions::session_routes(store))
         .merge(super::cli_login::router(BrowserLoginMethod::Proxy))

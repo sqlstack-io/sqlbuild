@@ -5,9 +5,9 @@ use std::future::Future;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::row_in_target::row_in_target;
-use crate::authorization::models::DefaultRole;
 use crate::authorization::models::TargetRow;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};

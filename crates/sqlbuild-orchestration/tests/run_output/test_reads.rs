@@ -3,7 +3,6 @@
 use futures_util::StreamExt;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::main::count_person_output_matches::count_person_output_matches;
@@ -24,6 +23,7 @@ use crate::run_output::tests::test_types::{
     OutputFoldTestCase, OutputNulTestCase, OutputReadTestCase, OutputSearchTestCase,
     OutputStoredReadTimeTestCase, PageRead, PageStart, SearchRead,
 };
+use dagnet_server::api::models::DefaultRole;
 
 const ORDERS: &str = "model:orders";
 const CUSTOMERS: &str = "model:customers";

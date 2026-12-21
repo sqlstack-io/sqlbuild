@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::platform::_helpers::maintenance::watchdog::store_bytes;
 use crate::platform::models::{
@@ -11,6 +11,7 @@ use crate::platform::models::{
 use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query_records::query_records;

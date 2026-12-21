@@ -3,10 +3,11 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::warehouse_history::_helpers::run_recall::{sensitive_run_read, statement_sql_in};
 use crate::warehouse_history::models::RunStatementSql;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

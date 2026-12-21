@@ -1,8 +1,11 @@
 use axum::http::HeaderName;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
+use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Instant;
 use uuid::Uuid;
 /// What a development request's `Host` and `Origin` may say, in lower case.
 #[derive(Clone, Debug)]
@@ -123,3 +126,19 @@ pub struct ProxySettings {
     /// Refused `Host` values already logged.
     pub(crate) noted_hosts: Mutex<BTreeSet<String>>,
 }
+/// Installation-owned ambient access; never permits an administrative or execution default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultRole {
+    #[default]
+    None,
+    Viewer,
+    /// A request without credentials that `[server.anonymous_run_reads]` let through: view, and view.evidence when `evidence`. Only the server's configuration grants it.
+    #[serde(skip)]
+    AnonymousRunReader {
+        evidence: bool,
+    },
+}
+/// When each service key's refusal was last audited, kept per router so the throttle stays local.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct KeyRefusals(pub(crate) Arc<Mutex<HashMap<uuid::Uuid, Instant>>>);

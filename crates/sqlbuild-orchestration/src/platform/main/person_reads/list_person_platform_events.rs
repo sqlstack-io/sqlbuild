@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::platform::_helpers::health::event_history::{Visibility, event_history};
 use crate::platform::models::{
     PersonPlatformEvent, PersonPlatformEventPage, UnreadablePlatformEvent,
 };
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

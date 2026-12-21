@@ -12,7 +12,6 @@ use sqlbuild_recall::writer::models::SessionConfig;
 
 use crate::api::tests::helpers::{audit_completed_event, ignored_audit_event, start_api, stop_api};
 use crate::api::tests::test_types::RunCheckEvidenceTestCase;
-use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::tests::helpers::{claimed_run, reader};
@@ -25,6 +24,7 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 
 #[test]

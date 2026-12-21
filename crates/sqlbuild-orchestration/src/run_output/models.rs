@@ -539,7 +539,7 @@ pub(crate) struct OutputDownload {
     pub(crate) view: OutputView,
     pub(crate) reader: (dagnet_auth::credentials::models::AuditContext, uuid::Uuid),
     pub(crate) run: (uuid::Uuid, String, uuid::Uuid),
-    pub(crate) default_role: crate::authorization::models::DefaultRole,
+    pub(crate) default_role: dagnet_server::api::models::DefaultRole,
 }
 
 /// One invocation's records; the server owns its claim namespace, start time and version.

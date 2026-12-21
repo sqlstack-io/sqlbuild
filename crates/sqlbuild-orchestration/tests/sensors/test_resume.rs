@@ -3,7 +3,6 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -24,6 +23,7 @@ use crate::sensors::tests::test_types::{
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::api::models::DefaultRole;
 
 const BEFORE_PAUSE: &str = "platform:00000000-0000-0000-0000-0000000003e8";
 const PAUSED: [&str; 3] = [

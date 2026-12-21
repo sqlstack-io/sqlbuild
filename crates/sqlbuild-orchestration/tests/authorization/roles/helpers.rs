@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::test_types::RoleFixture;
 use crate::authorization::types::PermissionScope;
@@ -29,6 +29,7 @@ use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{
     AuditContext, IssuedSession, PasswordAuthority, PasswordLogin,
 };
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

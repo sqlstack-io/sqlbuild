@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
-use crate::authorization::models::DefaultRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

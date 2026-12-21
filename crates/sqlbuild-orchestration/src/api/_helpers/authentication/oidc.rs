@@ -12,7 +12,7 @@ use openidconnect::{CsrfToken, Nonce, PkceCodeChallenge};
 
 use crate::api::_helpers::authentication::password_sessions;
 use crate::api::_helpers::authentication::password_transport::{
-    browser_cookie, deny, external_session, guard, set_cookie,
+    browser_cookie, external_session, guard, set_cookie,
 };
 use crate::api::constants::OIDC_FLOW_COOKIE;
 use crate::api::models::{
@@ -26,6 +26,7 @@ use dagnet_auth::credentials::main::sessions::authenticate_bound_person::authent
 use dagnet_auth::credentials::main::sessions::claim_oidc_flow::claim_oidc_flow;
 use dagnet_auth::credentials::main::sessions::create_oidc_flow::create_oidc_flow;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticationAttempt, OidcFlowStart};
+use dagnet_server::api::main::deny::deny;
 use dagnet_server::api::models::OidcAuthentication;
 use dagnet_server::api::{
     main::{

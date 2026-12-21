@@ -4,7 +4,6 @@ use crate::authorization::models::Action;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::models::DefaultRole;
 use crate::snapshots::_helpers::change_details::changed_definitions;
 use crate::snapshots::_helpers::published_listing::{
     job_warehouses, published_changes, published_connections, published_snapshots,
@@ -13,6 +12,7 @@ use crate::snapshots::constants::{CONNECTION_DOCUMENT, JOBS_DOCUMENT};
 use crate::snapshots::models::PublishedSnapshot;
 use dagnet_auth::access::main::administrators::person_assigns_roles::person_assigns_roles;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

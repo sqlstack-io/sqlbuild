@@ -3,12 +3,12 @@
 use crate::runs::types::RunsListing;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_runs;
 use crate::runs::models::RunListing;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

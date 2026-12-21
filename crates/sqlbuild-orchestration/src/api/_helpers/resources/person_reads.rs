@@ -16,7 +16,6 @@ use crate::api::models::{
     CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
     RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery, TargetTicksQuery,
 };
-use crate::authorization::models::DefaultRole;
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::main::jobs::read_person_providers::read_person_providers;
@@ -81,6 +80,7 @@ use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCost
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_control::scheduler::models::TickRecord;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use futures_util::StreamExt;

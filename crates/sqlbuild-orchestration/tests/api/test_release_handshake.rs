@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::ReleaseHandshakeTestCase;
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -27,6 +26,7 @@ use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::models::Parameter;
 
 /// The release unit tests run as, on both sides.

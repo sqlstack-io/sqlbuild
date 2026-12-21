@@ -9,16 +9,16 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::service_keys::presented_key;
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use dagnet_server::api::main::{
+    deny::deny, presented_key::presented_key, private_cache_control::private_cache_control,
+    single_header::single_header,
+};
 use dagnet_server::api::models::ProxySettings;
 
-use crate::api::constants::{
-    EVENT_STREAM_MEDIA_TYPE, PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE, PASSWORD_CSRF_HEADER,
-    STREAM_BUFFERING_HEADER, STREAM_CACHE_CONTROL,
-};
+use crate::api::constants::{PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE, PASSWORD_CSRF_HEADER};
 use crate::api::models::{BrowserOrigin, ExternalIdentityResponse};
 use dagnet_api::api::errors::ApiError;
-use dagnet_api::api::models::AuthenticationDenial;
 use dagnet_auth::credentials::constants::PASSWORD_SESSION_SECONDS;
 use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
 use dagnet_auth::credentials::models::{
@@ -99,7 +99,8 @@ pub(crate) async fn guard(
 
 /// A keyed script outside sign-in routes; no page sends a key cross-site, as the server never grants CORS.
 fn keyed_caller(request: &Request) -> bool {
-    presented_key(request.headers()).is_some() && !request.uri().path().starts_with(SIGN_IN_ROUTES)
+    presented_key(request.headers(), SERVICE_KEY_PREFIX).is_some()
+        && !request.uri().path().starts_with(SIGN_IN_ROUTES)
 }
 
 /// A browser request for this origin's host whose write, if any, comes from the origin itself.
@@ -121,28 +122,6 @@ fn origin_allows(request: &Request, origin: &BrowserOrigin) -> bool {
     match single_header(request.headers(), header::ORIGIN.as_str()) {
         Some(value) => value == origin.0,
         None => request.method().is_safe() && !request.headers().contains_key(header::ORIGIN),
-    }
-}
-
-/// Never store authenticated responses; let no proxy cache, compress or buffer an event stream.
-pub(crate) fn private_cache_control(response: &mut Response) {
-    let streamed = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .is_some_and(|value| {
-            value
-                .as_bytes()
-                .starts_with(EVENT_STREAM_MEDIA_TYPE.as_bytes())
-        });
-    let headers = response.headers_mut();
-    if streamed {
-        headers.insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static(STREAM_CACHE_CONTROL),
-        );
-        headers.insert(STREAM_BUFFERING_HEADER, HeaderValue::from_static("no"));
-    } else {
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
 }
 
@@ -195,14 +174,6 @@ pub(crate) async fn authenticate(
     });
     request.extensions_mut().insert(identity);
     Ok(next.run(request).await)
-}
-
-pub(crate) fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    let mut values = headers.get_all(name).iter();
-    let Ok(value) = values.next()?.to_str() else {
-        return None;
-    };
-    values.next().is_none().then_some(value)
 }
 
 /// A CLI session header; other `Authorization` schemes, such as a proxy's own, are not sessions.
@@ -293,16 +264,4 @@ pub(crate) fn set_cookie(
     cookie.set_sensitive(true);
     response.headers_mut().append(header::SET_COOKIE, cookie);
     Ok(())
-}
-
-/// Anonymous denials are not durably audited; the response names the request.
-pub(crate) fn deny(context: &AuditContext) -> Result<Response, ApiError> {
-    Ok((
-        StatusCode::UNAUTHORIZED,
-        Json(AuthenticationDenial {
-            error: "authentication rejected".into(),
-            request_id: context.request_id,
-        }),
-    )
-        .into_response())
 }

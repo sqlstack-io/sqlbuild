@@ -1,8 +1,9 @@
 //! SQLBuild's action vocabulary for the grant decision: every action, what each built-in role allows, and what a request holds without a grant.
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
+use dagnet_server::api::models::DefaultRole;
 
 const ACTIONS: [Action; 22] = [
     Action::View,

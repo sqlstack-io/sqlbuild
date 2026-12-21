@@ -10,10 +10,6 @@ pub(crate) const PASSWORD_COOKIE: &str = "__Host-sqb-session";
 pub(crate) const PASSWORD_CSRF_COOKIE: &str = "__Host-sqb-csrf";
 pub(crate) const PASSWORD_CSRF_HEADER: &str = "x-sqb-csrf";
 pub(crate) const PROXY_USER_HEADER: &str = "x-sqb-user";
-/// What a streamed response sends so a proxy neither caches, compresses nor buffers it.
-pub(crate) const STREAM_CACHE_CONTROL: &str = "no-cache, no-transform";
-pub(crate) const STREAM_BUFFERING_HEADER: &str = "x-accel-buffering";
-pub(crate) const EVENT_STREAM_MEDIA_TYPE: &str = "text/event-stream";
 pub(crate) const OIDC_FLOW_COOKIE: &str = "__Host-sqb-oidc";
 #[cfg(unix)]
 pub(crate) const DOCKER_IMAGE_HEX_LENGTH: usize = 64;

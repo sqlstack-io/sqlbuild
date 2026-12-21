@@ -51,3 +51,7 @@ pub(crate) const PROXY_USERNAME_CHARS: usize = 128;
 pub(crate) const PROXY_PROFILE_CHARS: usize = 256;
 /// How many untrusted header-carrying peers are logged before the rest go unlogged.
 pub(crate) const PROXY_NOTED_SOURCES: usize = 32;
+/// What a streamed response sends so a proxy neither caches, compresses nor buffers it.
+pub const STREAM_CACHE_CONTROL: &str = "no-cache, no-transform";
+pub const STREAM_BUFFERING_HEADER: &str = "x-accel-buffering";
+pub(crate) const EVENT_STREAM_MEDIA_TYPE: &str = "text/event-stream";

@@ -4,7 +4,6 @@ use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::models::DefaultRole;
 use crate::declarations::main::jobs::current_jobs::current_jobs;
 use crate::declarations::models::{JobRecord, ServerPoolCaps};
 use crate::platform::_helpers::health::failed_deploy::failed_deploy;
@@ -24,6 +23,7 @@ use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::models::SnapshotRecord;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

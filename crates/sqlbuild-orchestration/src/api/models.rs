@@ -1,9 +1,5 @@
 //! Typed HTTP responses shared with the generated OpenAPI contract.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -537,7 +533,7 @@ impl HumanLogin {
 #[derive(Debug, Default)]
 pub struct ApiAuthentication {
     pub login: HumanLogin,
-    pub default_role: crate::authorization::models::DefaultRole,
+    pub default_role: dagnet_server::api::models::DefaultRole,
 }
 
 /// Only the server's installation configuration selects the daemon and container to inspect.
@@ -730,7 +726,7 @@ pub(crate) enum ChangeSubscriber {
     Person {
         principal_id: uuid::Uuid,
         session: Option<axum::http::HeaderValue>,
-        default_role: crate::authorization::models::DefaultRole,
+        default_role: dagnet_server::api::models::DefaultRole,
     },
 }
 
@@ -818,10 +814,6 @@ pub struct ServerRetention {
     pub location_health_days: i64,
     pub sensor_evaluation_days: i64,
 }
-
-/// When each service key's refusal was last audited, kept per router so the throttle stays local.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct KeyRefusals(pub(crate) Arc<Mutex<HashMap<uuid::Uuid, Instant>>>);
 
 /// A request without credentials that the server's anonymous republish setting let through to a republish route.
 #[derive(Clone, Copy, Debug)]

@@ -139,17 +139,3 @@ pub(crate) struct RolesFile {
     #[serde(default)]
     pub(crate) roles: std::collections::BTreeMap<String, RoleDefinition>,
 }
-
-/// Installation-owned ambient access; never permits an administrative or execution default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DefaultRole {
-    #[default]
-    None,
-    Viewer,
-    /// A request without credentials that `[server.anonymous_run_reads]` let through: view, and view.evidence when `evidence`. Only the server's configuration grants it.
-    #[serde(skip)]
-    AnonymousRunReader {
-        evidence: bool,
-    },
-}

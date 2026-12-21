@@ -8,9 +8,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router, middleware};
 use dagnet_api::api::main::access_routes::access_routes;
+use dagnet_server::api::main::service_key_routes::service_key_routes;
 
 use crate::api::_helpers::authentication::password_transport::{
-    authenticate, deny, guard, session_cookies, set_cookie,
+    authenticate, guard, session_cookies, set_cookie,
 };
 use crate::api::constants::{PASSWORD_BODY_BYTES, PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE};
 use crate::api::main::parse_origin::parse_origin;
@@ -30,6 +31,7 @@ use dagnet_auth::credentials::main::sessions::verify_password::verify_password;
 use dagnet_auth::credentials::models::{
     AuditContext, AuthenticationAttempt, PasswordAuthority, PasswordLogin, SessionIdentity,
 };
+use dagnet_server::api::main::deny::deny;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -37,9 +39,11 @@ use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Session-authenticated person routes, plus routes acting on the caller's own session.
 pub(crate) fn protected(store: &ControlStore) -> Router<ControlStore> {
-    super::service_keys::keyed(
+    service_key_routes(
         store,
         person_routes().route_layer(middleware::from_fn_with_state(store.clone(), authenticate)),
+        SERVICE_KEY_PREFIX,
+        false,
     )
     .merge(session_routes(store))
 }

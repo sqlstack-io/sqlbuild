@@ -3,7 +3,6 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::close_test_store;
 use crate::control_store::tests::store_helpers::open_test_store;
@@ -17,6 +16,7 @@ use crate::snapshots::tests::test_types::ChangeDetailTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 
 #[test]
 fn given_a_second_publication_when_people_list_publications_then_each_changed_node_says_what_changed()

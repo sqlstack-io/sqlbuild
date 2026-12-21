@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::declarations::models::TriggerStatus;
 use crate::sensors::_helpers::events::conditions::pending_events;
 use crate::sensors::_helpers::events::sources::deliver_current_source_events;
@@ -17,6 +17,7 @@ use crate::sensors::models::{
     AbandonReason, EventScope, PausedBacklog, PausedSensor, SensorCondition, SensorCursor,
     SensorDefinition, SensorEvaluationOutcome, SensorFailing, SensorResume, StoredSensor,
 };
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

@@ -4,13 +4,13 @@ use chrono::{Duration, Timelike, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::warehouse_metadata::main::{
     ingest::ingest_statistics::ingest_statistics,
     person_reads::read_person_statistics::read_person_statistics,
 };
 use crate::warehouse_metadata::models::{MetadataBatch, StatisticsQuery};
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

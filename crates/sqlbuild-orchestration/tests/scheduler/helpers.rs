@@ -351,7 +351,7 @@ pub(crate) async fn problems(
         store,
         principal_id,
         (
-            crate::authorization::models::DefaultRole::None,
+            dagnet_server::api::models::DefaultRole::None,
             crate::runs::models::RunLogRetention::default(),
         ),
     )

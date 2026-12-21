@@ -6,7 +6,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 
-use crate::api::_helpers::authentication::password_transport::{deny, session_header};
+use crate::api::_helpers::authentication::password_transport::session_header;
 use crate::api::constants::PASSWORD_BODY_BYTES;
 use crate::api::models::{
     BrowserLoginMethod, CliLoginApprovalRequest, CliLoginClaimRequest, CliLoginSessionResponse,
@@ -22,6 +22,7 @@ use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, AuthenticationAttempt, ClaimedLogin, ServiceKeyIdentity,
     StartedLogin,
 };
+use dagnet_server::api::main::deny::deny;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) fn router(method: BrowserLoginMethod) -> Router<ControlStore> {

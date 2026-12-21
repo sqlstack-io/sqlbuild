@@ -6,12 +6,13 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::platform::models::{
     EventScope, PayloadScope, PersonPlatformEvent, PersonPlatformEventPage, PlatformEvent,
     PlatformEventEnvelope, PlatformEventPayload, StoredPlatformEvent, UnreadablePlatformEvent,
     UnreadableRow,
 };
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

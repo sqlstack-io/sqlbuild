@@ -7,7 +7,7 @@ pub(crate) type PersonRunRead<'a> = (
         uuid::Uuid,
     ),
     (uuid::Uuid, &'a str, uuid::Uuid),
-    crate::authorization::models::DefaultRole,
+    dagnet_server::api::models::DefaultRole,
 );
 
 /// Reports one run change under its event key: `Ok` once the server acknowledged it, else why it didn't.

@@ -9,7 +9,7 @@ use crate::acknowledgements::constants::{
     ATTENTION_LISTING_SNOOZES, DEFAULT_ATTENTION_SNOOZE_SECONDS, MAX_ATTENTION_SNOOZE_DAYS,
     NO_TIME_LIMIT,
 };
-use crate::authorization::models::DefaultRole;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 
 /// Marks a run as handled for everyone who can see it, or withdraws the mark; retried with the same event ID it applies once.

@@ -7,8 +7,8 @@ use crate::acknowledgements::constants::ATTENTION_EVENTS;
 use crate::acknowledgements::models::{
     AcknowledgementListing, AttentionAcknowledgement, AttentionAcknowledgements, AttentionSnooze,
 };
-use crate::authorization::models::DefaultRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

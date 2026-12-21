@@ -1,9 +1,15 @@
 pub mod authenticate_development;
 pub mod canonical_username;
 pub mod configure_oidc;
+pub mod context_of;
+pub mod deny;
 pub mod development_authorities;
 pub mod oidc_client;
 pub mod parse_origin_with;
+pub mod presented_key;
+pub mod private_cache_control;
 pub mod serve_ui;
+pub mod service_key_routes;
+pub mod single_header;
 pub mod ui_response;
 pub mod verify_oidc_code;

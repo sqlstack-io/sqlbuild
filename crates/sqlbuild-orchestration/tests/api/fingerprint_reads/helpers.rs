@@ -3,7 +3,6 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::warehouse_metadata::main::{
@@ -12,6 +11,7 @@ use crate::warehouse_metadata::main::{
 };
 use crate::warehouse_metadata::models::{FingerprintQuery, MetadataBatch};
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

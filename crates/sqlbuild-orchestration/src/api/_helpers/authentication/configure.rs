@@ -1,5 +1,7 @@
 //! Build the configured sign-in routes and group mapping before migrations or HTTP startup.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use dagnet_server::api::main::service_key_routes::service_key_routes;
 use std::net::SocketAddr;
 
 use axum::routing::get;
@@ -62,8 +64,13 @@ pub(crate) async fn configure(
     let (development, routes, proxy) = match login {
         HumanLogin::None => (
             None,
-            service_keys::key_only(store, password_sessions::person_routes())
-                .route("/api/auth/login-mode", get(service_keys::keys_only_mode)),
+            service_key_routes(
+                store,
+                password_sessions::person_routes(),
+                SERVICE_KEY_PREFIX,
+                true,
+            )
+            .route("/api/auth/login-mode", get(service_keys::keys_only_mode)),
             None,
         ),
         HumanLogin::Development(scope) => {

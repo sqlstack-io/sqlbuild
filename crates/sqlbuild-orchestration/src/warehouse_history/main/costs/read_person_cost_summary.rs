@@ -6,12 +6,12 @@ use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::models::DefaultRole;
 use crate::warehouse_history::_helpers::costs::{
     Accumulator, CostGroups, PENDING_STATUSES, TOTAL_RESOURCE_TYPE, latest_costs_in, ranked,
 };
 use crate::warehouse_history::models::{CostGroup, CostSummaryRecord};
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

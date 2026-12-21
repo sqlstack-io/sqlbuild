@@ -1599,6 +1599,7 @@ name = "dagnet-server"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "chrono",
  "dagnet-api",
  "dagnet-auth",
  "dagnet-core",
