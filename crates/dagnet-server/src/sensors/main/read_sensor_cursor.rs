@@ -7,13 +7,13 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-pub(crate) async fn read_sensor_cursor(
+pub async fn read_sensor_cursor(
     transaction: ControlTransaction,
     trigger_id: Uuid,
 ) -> Result<(ControlTransaction, SensorCursor), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT cursor_json FROM sqb_trigger_state WHERE trigger_id=$1 AND cursor_json IS NOT NULL",
+        "SELECT cursor_json FROM {prefix}trigger_state WHERE trigger_id=$1 AND cursor_json IS NOT NULL",
         vec![Parameter::Id(trigger_id)],
     )
     .await?;

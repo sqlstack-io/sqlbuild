@@ -7145,6 +7145,7 @@ dependencies = [
  "dagnet-history",
  "dagnet-python",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "fensu-policy",
  "pyo3",
  "rayon",

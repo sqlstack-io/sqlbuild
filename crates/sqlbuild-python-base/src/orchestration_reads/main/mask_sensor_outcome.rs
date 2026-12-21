@@ -1,8 +1,8 @@
 //! A tick's text with the providers' secret values masked and credential-shaped text redacted, before the location returns it.
 
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_core::redaction::main::redact_masked_text::redact_masked_text;
-use sqlbuild_orchestration::sensors::models::SensorFunctionOutcome;
 
 use crate::orchestration_reads::_helpers::instance_secrets::instance_secret_values;
 use crate::orchestration_reads::_helpers::secret_forms::secret_forms;

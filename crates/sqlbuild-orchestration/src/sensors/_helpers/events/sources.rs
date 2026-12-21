@@ -9,10 +9,12 @@ use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use crate::sensors::constants::{
     RECENT_EVENT_PAGES, SOURCE_BASELINE_BATCH_SIZE, TIMESTAMP_VALUE_KIND,
 };
-use crate::sensors::models::{EventScope, NextEvent, SensorCondition, SensorCursor, SensorEvent};
+use crate::sensors::models::{SensorCondition, SensorEvent};
+use crate::sensors::types::NextEvent;
 use crate::sensors::types::SourcePage;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::warehouse_metadata::models::WarehouseFreshnessRecord;
+use dagnet_server::sensors::models::{EventScope, SensorCursor};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

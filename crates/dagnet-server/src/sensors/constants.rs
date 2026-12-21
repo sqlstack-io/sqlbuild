@@ -1,0 +1,1 @@
+pub(crate) const SENSOR_RESULT_RECHECK_SECONDS: i64 = 1;

@@ -2,26 +2,26 @@
 
 use serde_json::{Value, json};
 
-use crate::sensors::_helpers::ticks::resume::{
-    abandon_in_flight, paused_at, paused_backlog, skip_to_now,
-};
-use crate::sensors::models::{EventScope, PausedBacklog, SensorCursor, SensorDefinition};
-use dagnet_server::scheduler::models::SensorResume;
+use crate::scheduler::models::SensorResume;
+use crate::sensors::_helpers::resume::{abandon_in_flight, skip_to_now};
+use crate::sensors::main::paused_at::paused_at;
+use crate::sensors::models::{EventScope, PausedBacklog, SensorCursor};
+use crate::sensors::types::Sensor;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 /// Catch up on or skip the sensor's backlog, refusing when it has one and neither `choice` nor its `on_resume` says which; what it did, for the change's audit record, and the cursor a skip moved to.
-pub(crate) async fn resume_sensor(
+pub async fn resume_sensor<D: Sensor>(
     transaction: ControlTransaction,
     scope: EventScope<'_>,
-    (name, definition, cursor): (&str, &SensorDefinition, &SensorCursor),
+    (name, definition, cursor): (&str, &D, &SensorCursor),
     choice: Option<SensorResume>,
 ) -> Result<(ControlTransaction, (Value, Option<SensorCursor>)), ControlError> {
-    let (transaction, backlog) = paused_backlog(transaction, scope, (definition, cursor)).await?;
+    let (transaction, backlog) = definition.backlog(transaction, scope, cursor).await?;
     if backlog == PausedBacklog::default() {
         return Ok((transaction, (json!({"backlog": backlog}), None)));
     }
-    let Some(resume) = choice.or(definition.on_resume) else {
+    let Some(resume) = choice.or(definition.on_resume()) else {
         let (_, since) = paused_at(transaction, scope.trigger_id).await?;
         return Err(ControlError::Invalid(refusal(name, backlog, since)));
     };
@@ -29,7 +29,7 @@ pub(crate) async fn resume_sensor(
     match resume {
         SensorResume::CatchUp => Ok((transaction, (record, None))),
         SensorResume::Skip => {
-            let transaction = abandon_in_flight(transaction, scope.trigger_id).await?;
+            let transaction = abandon_in_flight::<D>(transaction, scope.trigger_id).await?;
             let (transaction, after) =
                 skip_to_now(transaction, scope, (definition, cursor)).await?;
             Ok((transaction, (record, Some(after))))

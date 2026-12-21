@@ -12,9 +12,9 @@ use crate::sensors::constants::{
     CHECK_KEY_PREFIXES, CHECK_ROW_KIND, EVENT_PAGE_SIZE, EXECUTION_NODE_BATCH_SIZE,
 };
 use crate::sensors::models::{
-    Direction, EventScope, RunScope, RunWatch, Scanned, ScopedRequest, SensorEvent,
-    TerminalSensorRun,
+    Direction, RunScope, RunWatch, Scanned, ScopedRequest, SensorEvent, TerminalSensorRun,
 };
+use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

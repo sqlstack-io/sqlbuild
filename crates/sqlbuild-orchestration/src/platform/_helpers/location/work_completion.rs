@@ -6,7 +6,7 @@ use crate::platform::models::{
     LocationWork, LocationWorkOutcome, LocationWorkRecord, LocationWorkResult,
 };
 use crate::sensors::constants::MAX_SENSOR_RUN_REQUESTS;
-use crate::sensors::models::SensorFunctionOutcome;
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;

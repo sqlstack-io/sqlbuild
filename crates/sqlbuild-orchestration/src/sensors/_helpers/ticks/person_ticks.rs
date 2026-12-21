@@ -8,9 +8,10 @@ use uuid::Uuid;
 use crate::sensors::_helpers::ticks::unreadable::with_unreadable;
 use crate::sensors::constants::{TICK_HANDLED, TICK_RUNNING, TICK_SKIPPED, TICK_STARTED};
 use crate::sensors::models::{
-    PersonSensorCursor, PersonSensorEvaluation, SensorCursor, SensorEvaluationFact,
-    SensorEvaluationOutcome, SensorEvent, StoredEvaluationEvent,
+    PersonSensorCursor, PersonSensorEvaluation, SensorEvent, StoredEvaluationEvent,
 };
+use crate::sensors::types::SensorEvaluationFact;
+use dagnet_server::sensors::models::{SensorCursor, SensorEvaluationOutcome};
 
 /// Ticks projected from their recorded phases, newest first; one that no longer decodes loses only its own details.
 pub(crate) fn projected(

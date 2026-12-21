@@ -13,7 +13,6 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
-use crate::sensors::models::SensorFunctionOutcome;
 use crate::sensors::tests::helpers::{
     answer_sensor, append_events, change, complete_starting_job, snapshot,
 };
@@ -25,6 +24,7 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

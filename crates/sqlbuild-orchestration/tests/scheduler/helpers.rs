@@ -478,7 +478,7 @@ pub(crate) async fn answer_sensor_work(store: &ControlStore) {
     )
     .await;
     for row in pending {
-        let evaluation: crate::sensors::models::SensorEvaluationRequest = serde_json::from_value(
+        let evaluation: crate::sensors::types::SensorEvaluationRequest = serde_json::from_value(
             crate::runs::tests::helpers::json_column(&row["request_json"])["work"]["evaluation"]
                 .clone(),
         )

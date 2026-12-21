@@ -7,8 +7,9 @@ use crate::sensors::_helpers::events::conditions::{page_clause, run_url};
 use crate::sensors::_helpers::ticks::transitions::matching_transition;
 use crate::sensors::constants::{CHECK_EVENT_ROWS, EVENT_PAGE_SIZE, NODE_EVENT_ROWS};
 use crate::sensors::models::{
-    CheckEventKind, Direction, EventScope, NodeEventKind, NodeSensorEvent, Scanned, SensorEvent,
+    CheckEventKind, Direction, NodeEventKind, NodeSensorEvent, Scanned, SensorEvent,
 };
+use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

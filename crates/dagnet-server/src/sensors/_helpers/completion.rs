@@ -1,23 +1,24 @@
 //! Every tick's result uses the same lease, snapshot, cursor and terminal boundary; a delivered event makes the sensor due again at once.
 
-use chrono::TimeDelta;
-
-use crate::sensors::_helpers::ticks::attempts::{defer_sensor, last_attempt, read_sensor};
-use crate::sensors::_helpers::ticks::facts::{append_evaluation, commit_cursor, record_delivery};
+use crate::scheduler::models::TriggerStatus;
+use crate::sensors::_helpers::attempts::{defer_sensor, read_sensor};
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
-use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome, SensorEvaluationRequest};
+use crate::sensors::main::{
+    append_evaluation::append_evaluation, commit_cursor::commit_cursor, last_attempt::last_attempt,
+};
+use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome};
+use crate::sensors::types::{Evaluation, Sensor};
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
-use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, ControlTransaction, LeaseStep, TransactionMode};
 
-pub(crate) async fn pending_evaluation(
+pub(in crate::sensors) async fn pending_evaluation<D: Sensor>(
     store: &ControlStore,
     lease: &SchedulerLease,
-    evaluation: &SensorEvaluationRequest,
+    evaluation: &Evaluation<D>,
 ) -> Result<Option<ControlTransaction>, ControlError> {
     let transaction = check_lease(
         begin(store, TransactionMode::Write).await?,
@@ -31,7 +32,7 @@ pub(crate) async fn pending_evaluation(
     if evaluation.epoch != lease.epoch {
         return Err(ControlError::Fenced(None));
     }
-    let (transaction, previous) = last_attempt(transaction, evaluation.trigger_id).await?;
+    let (transaction, previous) = last_attempt::<D>(transaction, evaluation.trigger_id).await?;
     let Some(Ok((previous, terminal))) = previous else {
         return Err(ControlError::Fenced(None));
     };
@@ -42,7 +43,7 @@ pub(crate) async fn pending_evaluation(
         commit(transaction).await?;
         return Ok(None);
     }
-    let (transaction, sensor) = read_sensor(transaction, evaluation.trigger_id).await?;
+    let (transaction, sensor) = read_sensor::<D>(transaction, evaluation.trigger_id).await?;
     let (transaction, cursor) = read_sensor_cursor(transaction, evaluation.trigger_id).await?;
     let reason = match sensor {
         None => Some(AbandonReason::Republished),
@@ -66,10 +67,10 @@ pub(crate) async fn pending_evaluation(
     Ok(Some(transaction))
 }
 
-pub(crate) async fn finish_evaluation(
+pub(in crate::sensors) async fn finish_evaluation<D: Sensor>(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
-    evaluation: &SensorEvaluationRequest,
+    evaluation: &Evaluation<D>,
     outcome: SensorEvaluationOutcome,
 ) -> Result<(), ControlError> {
     let cursor = match &outcome {
@@ -80,15 +81,12 @@ pub(crate) async fn finish_evaluation(
     let delivered = cursor.is_some() && evaluation.event.is_some();
     if let Some(cursor) = cursor {
         transaction = commit_cursor(transaction, evaluation.trigger_id, &cursor).await?;
-        transaction = record_delivery(transaction, evaluation).await?;
+        transaction = D::delivered(transaction, evaluation).await?;
     }
     let next = if delivered {
         transaction.now
     } else {
-        evaluation.requested_at
-            + TimeDelta::seconds(i64::from(
-                evaluation.definition.minimum_interval_seconds.get(),
-            ))
+        evaluation.requested_at + evaluation.definition.interval()
     };
     let transaction = defer_sensor(transaction, evaluation.trigger_id, next).await?;
     commit(

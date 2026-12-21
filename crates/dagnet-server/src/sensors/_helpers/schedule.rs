@@ -2,25 +2,24 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 
-use crate::sensors::_helpers::events::conditions::next_event;
-use crate::sensors::_helpers::ticks::attempts::defer_sensor;
-use crate::sensors::_helpers::ticks::facts::{append_evaluation, commit_cursor};
+use crate::sensors::_helpers::attempts::defer_sensor;
+use crate::sensors::main::{append_evaluation::append_evaluation, commit_cursor::commit_cursor};
 use crate::sensors::models::{
     AbandonReason, DueSensor, EventScope, NextEvent, PreviousTick, SensorCursor,
-    SensorEvaluationOutcome, SensorEvent,
+    SensorEvaluationOutcome,
 };
-use crate::sensors::types::LastAttempt;
+use crate::sensors::types::{LastAttempt, Sensor};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 /// What the newest tick leaves for this one; an in-flight tick that no longer fits is recorded as abandoned.
-pub(crate) async fn previous_tick(
+pub(in crate::sensors) async fn previous_tick<D: Sensor>(
     mut transaction: ControlTransaction,
     lease: &SchedulerLease,
-    (sensor, cursor): (&DueSensor, &SensorCursor),
-    (interval, previous): (TimeDelta, Option<LastAttempt>),
-) -> Result<(ControlTransaction, PreviousTick), ControlError> {
+    (sensor, cursor): (&DueSensor<D>, &SensorCursor),
+    (interval, previous): (TimeDelta, Option<LastAttempt<D>>),
+) -> Result<(ControlTransaction, PreviousTick<D, D::Event>), ControlError> {
     let (previous, terminal) = match previous {
         None => return Ok((transaction, PreviousTick::Proceed)),
         Some(Err(_)) => return Ok((transaction, PreviousTick::Recheck)),
@@ -64,23 +63,25 @@ pub(crate) async fn previous_tick(
 }
 
 /// The event the tick is for and the cursor past it, `(None, None)` for a polling sensor; `None` defers a sensor with nothing to deliver.
-pub(crate) async fn tick_event(
-    mut transaction: ControlTransaction,
+pub(in crate::sensors) async fn tick_event<D: Sensor>(
+    transaction: ControlTransaction,
     scope: EventScope<'_>,
-    (sensor, cursor): (&DueSensor, &SensorCursor),
+    (sensor, cursor): (&DueSensor<D>, &SensorCursor),
     interval: TimeDelta,
 ) -> Result<
     (
         ControlTransaction,
-        Option<(Option<SensorEvent>, Option<SensorCursor>)>,
+        Option<(Option<D::Event>, Option<SensorCursor>)>,
     ),
     ControlError,
 > {
-    let Some(condition) = &sensor.definition_json.when else {
+    let (mut transaction, found) = sensor
+        .definition_json
+        .next(transaction, scope, cursor)
+        .await?;
+    let Some(found) = found else {
         return Ok((transaction, Some((None, None))));
     };
-    let found;
-    (transaction, found) = next_event(transaction, scope, (condition, cursor)).await?;
     match found {
         NextEvent::Found {
             event,

@@ -8,9 +8,9 @@ use crate::sensors::_helpers::events::sources::{
     next_source_event, pending_source_events, recent_source_events,
 };
 use crate::sensors::constants::{BACKLOG_PAGES, RECENT_EVENT_PAGES};
-use crate::sensors::models::{
-    Direction, EventScope, NextEvent, RunWatch, Scanned, SensorCondition, SensorCursor, SensorEvent,
-};
+use crate::sensors::models::{Direction, RunWatch, Scanned, SensorCondition, SensorEvent};
+use crate::sensors::types::NextEvent;
+use dagnet_server::sensors::models::{EventScope, SensorCursor};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 

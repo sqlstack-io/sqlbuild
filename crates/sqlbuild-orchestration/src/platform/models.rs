@@ -9,7 +9,7 @@ use crate::runs::models::{
     PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
     RunOutcome, RunTrigger,
 };
-use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
+use crate::sensors::types::SensorEvaluationRequest;
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
 use crate::warehouse_metadata::models::{
     StateHistoryRetention, StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
@@ -20,6 +20,7 @@ use dagnet_auth::credentials::models::AuditRetention;
 use dagnet_server::acknowledgements::models::{ProblemTier, SkippedEvent};
 use dagnet_server::events::models::ServerCheckIn;
 use dagnet_server::platform::models::WorkProgress;
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
