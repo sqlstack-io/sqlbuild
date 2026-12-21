@@ -77,7 +77,7 @@ pub(crate) async fn stalled_rows(
     transaction: ControlTransaction,
     scope: Option<(Uuid, &str)>,
 ) -> Result<(ControlTransaction, Vec<StalledRow<LocationWorkRecord>>), ControlError> {
-    dagnet_server::platform::main::stalled_rows::stalled_rows(transaction, scope).await
+    dagnet_server::platform::main::work::stalled_rows::stalled_rows(transaction, scope).await
 }
 /// Recheck a newly observed stall under the writer before showing a terminal result.
 pub(in crate::platform) async fn fence_stall(

@@ -13,8 +13,8 @@ use crate::platform::models::{LocationWork, LocationWorkRequest};
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
-use dagnet_server::platform::main::require_checking_in::require_checking_in;
-use dagnet_server::platform::main::{
+use dagnet_server::platform::main::maintenance::require_checking_in::require_checking_in;
+use dagnet_server::platform::main::republish::{
     join_republish::join_republish, joined_republish::joined_republish,
     waiting_republish::waiting_republish,
 };

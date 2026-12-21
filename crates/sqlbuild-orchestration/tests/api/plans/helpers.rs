@@ -4,7 +4,7 @@ use crate::authorization::models::Action;
 use dagnet_server::platform::models::LocationWorkScope;
 
 use crate::platform::models::LocationWorkRecord;
-use dagnet_server::platform::main::record_progress::record_progress;
+use dagnet_server::platform::main::work::record_progress::record_progress;
 use futures_util::future::OptionFuture;
 use serde_json::{Value, json};
 use uuid::Uuid;

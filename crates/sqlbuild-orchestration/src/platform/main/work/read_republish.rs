@@ -11,7 +11,9 @@ use crate::platform::_helpers::location::work_stall::fence_stall;
 use crate::platform::constants::{MAX_REPUBLISH_WAIT_SECONDS, REPUBLISH_POLL_MILLISECONDS};
 use crate::platform::main::work::_read_target_work::read_target_work;
 use dagnet_server::platform::models::{RepublishState, RepublishStatus};
-use dagnet_server::platform::{main::joined_republish::joined_republish, models::JoinedRequest};
+use dagnet_server::platform::{
+    main::republish::joined_republish::joined_republish, models::JoinedRequest,
+};
 
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;

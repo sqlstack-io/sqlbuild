@@ -37,3 +37,22 @@ pub trait WorkRecord: serde::de::DeserializeOwned + Send {
         scope: (Uuid, &str),
     ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
 }
+
+/// Hosts validate redacted outcomes and persist any accompanying data in the same transaction.
+pub trait WorkCompletion: WorkRecord + Sync {
+    type Outcome: serde::Serialize + Eq + Sync;
+    type Attachments: Sync;
+    fn target(&self) -> &str;
+    fn previous(&self) -> Option<&Self::Outcome>;
+    fn claim(result: &Self::Outcome) -> (Uuid, Uuid);
+    fn accepts(
+        &self,
+        transaction: ControlTransaction,
+        result: &Self::Outcome,
+    ) -> impl Future<Output = Result<(ControlTransaction, bool), ControlError>> + Send;
+    fn store_attachments(
+        transaction: ControlTransaction,
+        request_id: Uuid,
+        attachments: &Self::Attachments,
+    ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+}

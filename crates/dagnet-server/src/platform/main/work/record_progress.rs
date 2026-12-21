@@ -1,6 +1,6 @@
 //! Fence a stale report before it can extend a claim's progress window.
 use crate::api::main::machine::require_instance::require_instance;
-use crate::platform::main::read_location_work::read_location_work;
+use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::StoredLocationWork;
 use crate::platform::types::WorkRecord;
 use crate::platform::{constants::MAX_PROGRESS_STEP_CHARS, models::LocationWorkProgress};

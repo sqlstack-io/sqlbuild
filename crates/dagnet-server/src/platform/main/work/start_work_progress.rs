@@ -81,7 +81,7 @@ async fn progress_loop(
             _ = stop.changed() => return,
             result = tokio::time::timeout(
                 WORK_PROGRESS_REQUEST_TIMEOUT,
-                crate::platform::main::post_work::post_work(&client.0.client,&client.1,&path,&progress),
+                crate::platform::main::work::post_work::post_work(&client.0.client,&client.1,&path,&progress),
             ) => result,
         };
         match result {

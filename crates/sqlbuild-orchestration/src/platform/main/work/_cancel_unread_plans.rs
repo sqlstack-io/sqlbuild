@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::platform::main::work::cancel_plans::cancel_plans;
-use dagnet_server::platform::main::unread_plans::unread_plans;
+use dagnet_server::platform::main::work::unread_plans::unread_plans;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

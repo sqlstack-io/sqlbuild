@@ -30,7 +30,7 @@ impl LocationWorkClient {
         target: &str,
         wake: impl Fn(),
     ) -> Result<(), ClientError> {
-        dagnet_server::platform::main::follow_work_wakes::follow_work_wakes::<
+        dagnet_server::platform::main::work::follow_work_wakes::follow_work_wakes::<
             crate::node_states::models::NodeState,
         >(&self.connection, self.location_id, target, wake)
         .await
@@ -265,7 +265,7 @@ impl LocationWorkClient {
         request_id: Uuid,
         progress: &LocationWorkProgress,
     ) -> Result<bool, ClientError> {
-        dagnet_server::platform::main::post_work::post_work(
+        dagnet_server::platform::main::work::post_work::post_work(
             &self.connection.client,
             &self.work_url,
             &format!("{request_id}/progress"),
@@ -280,7 +280,7 @@ impl LocationWorkClient {
         request_id: Uuid,
         result: &LocationWorkResult,
     ) -> Result<bool, ClientError> {
-        dagnet_server::platform::main::post_work::post_work(
+        dagnet_server::platform::main::work::post_work::post_work(
             &self.connection.client,
             &self.work_url,
             &request_id.to_string(),

@@ -19,7 +19,11 @@ pub(crate) async fn scan_location_page(
 ) -> Result<Option<(Uuid, String)>, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
     let (transaction, locations) =
-        dagnet_server::platform::main::silent_targets::silent_targets(transaction, after).await?;
+        dagnet_server::platform::main::maintenance::silent_targets::silent_targets(
+            transaction,
+            after,
+        )
+        .await?;
     let next = locations
         .last()
         .map(|row| (row.location_id, row.target.clone()));

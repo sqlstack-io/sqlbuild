@@ -8,7 +8,7 @@ use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRequest};
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::platform::main::require_checking_in::require_checking_in;
+use dagnet_server::platform::main::maintenance::require_checking_in::require_checking_in;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

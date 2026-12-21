@@ -10,6 +10,9 @@ pub(crate) async fn read_location_work(
     transaction: ControlTransaction,
     request_id: Uuid,
 ) -> Result<(ControlTransaction, Option<StoredLocationWork>), ControlError> {
-    dagnet_server::platform::main::read_location_work::read_location_work(transaction, request_id)
-        .await
+    dagnet_server::platform::main::work::read_location_work::read_location_work(
+        transaction,
+        request_id,
+    )
+    .await
 }

@@ -2,7 +2,7 @@
 
 use std::io::Error;
 
-use dagnet_server::platform::main::call_remote_republish::call_remote_republish;
+use dagnet_server::platform::main::republish::call_remote_republish::call_remote_republish;
 use dagnet_server::platform::models::{RepublishCall, RepublishStatus};
 use sqlbuild_orchestration::releases::main::client_release::client_release;
 

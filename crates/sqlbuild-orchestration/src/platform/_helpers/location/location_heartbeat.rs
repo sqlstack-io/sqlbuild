@@ -19,7 +19,7 @@ pub(crate) async fn location_heartbeat(
     let clock = dagnet_store::store::testing::database_clock;
     #[cfg(not(test))]
     let clock = || None;
-    dagnet_server::platform::main::location_heartbeat::location_heartbeat(
+    dagnet_server::platform::main::maintenance::location_heartbeat::location_heartbeat(
         store,
         location_id,
         report,

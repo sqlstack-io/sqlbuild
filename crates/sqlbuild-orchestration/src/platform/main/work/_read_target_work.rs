@@ -7,7 +7,7 @@ use crate::platform::_helpers::location::work_stall::stalled_result;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRecord};
 use crate::platform::types::StoredLocationWork;
-use dagnet_server::platform::main::plans_ahead::plans_ahead;
+use dagnet_server::platform::main::work::plans_ahead::plans_ahead;
 use dagnet_server::platform::models::WorkProgress;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;

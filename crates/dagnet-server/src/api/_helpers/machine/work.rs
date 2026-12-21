@@ -1,5 +1,5 @@
 use crate::api::main::machine::require_location::require_location;
-use crate::platform::main::record_progress::record_progress;
+use crate::platform::main::work::record_progress::record_progress;
 use crate::platform::models::LocationWorkProgress;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};

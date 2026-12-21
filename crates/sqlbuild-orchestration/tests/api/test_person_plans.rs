@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::platform::models::LocationWorkRecord;
-use dagnet_server::platform::main::record_progress::record_progress;
+use dagnet_server::platform::main::work::record_progress::record_progress;
 use serde_json::json;
 use sqlbuild_core::plan_display::main::detach_model_diffs::detach_model_diffs;
 use uuid::Uuid;

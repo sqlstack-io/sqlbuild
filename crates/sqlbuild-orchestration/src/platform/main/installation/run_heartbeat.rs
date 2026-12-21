@@ -13,7 +13,7 @@ pub async fn run_heartbeat(
     server: &ServerHealth,
     shutdown: watch::Receiver<bool>,
 ) -> Result<(), ControlError> {
-    dagnet_server::platform::main::run_heartbeat::run_heartbeat(
+    dagnet_server::platform::main::maintenance::run_heartbeat::run_heartbeat(
         store,
         |transaction, installation| heartbeat(transaction, installation, server),
         crate::health::main::log_server_line::log_server_line,

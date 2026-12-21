@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::api::main::machine::require_instance::require_instance;
 use crate::platform::_helpers::work_lease::claim_lease;
 use crate::platform::_helpers::{candidates::candidates, needs_writer::needs_writer};
-use crate::platform::main::read_location_work::read_location_work;
+use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWorkPoll, StoredLocationWork};
 use crate::platform::types::WorkRecord;
 use dagnet_store::store::errors::ControlError;

@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use chrono::TimeDelta;
 use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
-use dagnet_server::platform::main::drain::drain;
-use dagnet_server::platform::main::prune_location_history::prune_location_history;
+use dagnet_server::platform::main::maintenance::drain::drain;
+use dagnet_server::platform::main::maintenance::prune_location_history::prune_location_history;
 use sqlbuild_recall::schema::constants::INVOCATION_TABLES;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 

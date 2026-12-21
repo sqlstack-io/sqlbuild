@@ -1,4 +1,4 @@
-use crate::platform::main::read_location_work::read_location_work;
+use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{StoredLocationWork, WaitingRow};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;

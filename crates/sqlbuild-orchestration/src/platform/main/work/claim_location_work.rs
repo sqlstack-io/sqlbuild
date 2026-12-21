@@ -8,7 +8,7 @@ pub async fn claim_location_work(
     location_id: Uuid,
     poll: &LocationWorkPoll,
 ) -> Result<Option<LocationWorkClaim>, ControlError> {
-    let claim = dagnet_server::platform::main::claim_location_work::claim_location_work::<
+    let claim = dagnet_server::platform::main::work::claim_location_work::claim_location_work::<
         LocationWorkRecord,
     >(store, location_id, poll)
     .await?;

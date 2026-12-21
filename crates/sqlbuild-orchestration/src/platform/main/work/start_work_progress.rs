@@ -13,7 +13,7 @@ pub fn start_work_progress(
     step: &str,
 ) -> Result<WorkProgressPings, ClientError> {
     let stop_marker = std::env::temp_dir().join(format!("sqb-work-stop-{request_id}"));
-    dagnet_server::platform::main::start_work_progress::start_work_progress(
+    dagnet_server::platform::main::work::start_work_progress::start_work_progress(
         (&client.connection, &client.work_url),
         (request_id, claim_id, session_id),
         step,
