@@ -11,7 +11,6 @@ pub(crate) mod read_location_work;
 pub mod read_person_action_work;
 pub mod read_republish;
 pub(crate) mod replace_plans;
-pub mod report_work_progress;
 pub mod request_location_work;
 pub mod request_preview;
 pub mod request_republish;

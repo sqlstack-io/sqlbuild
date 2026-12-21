@@ -2,6 +2,7 @@ use crate::platform::models::StoredLocationWork;
 use crate::platform::types::WorkRecord;
 use chrono::{DateTime, Duration, Utc};
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
 /// The claim id and lease expiry `session_id` holds on `stored` once it claims it at `now`.
@@ -26,7 +27,21 @@ pub(crate) fn claim_lease<R: WorkRecord>(
     }
 }
 impl<R: WorkRecord> StoredLocationWork<R> {
-    pub fn require_lease(
+    /// A later writer hold can excuse temporary silence, but cannot revive a claim already rejected for stalling.
+    pub async fn require_claim(
+        &self,
+        transaction: ControlTransaction,
+        (claim_id, session_id): (Uuid, Uuid),
+    ) -> Result<ControlTransaction, ControlError> {
+        self.require_lease(claim_id, session_id, transaction.now)?;
+        if self.stalled == 1 {
+            dagnet_store::store::main::commit::commit(R::close_stalled(transaction, self).await?)
+                .await?;
+            return Err(ControlError::Fenced(None));
+        }
+        Ok(transaction)
+    }
+    fn require_lease(
         &self,
         claim_id: Uuid,
         session_id: Uuid,

@@ -3,6 +3,8 @@
 use crate::authorization::models::Action;
 use dagnet_server::platform::models::LocationWorkScope;
 
+use crate::platform::models::LocationWorkRecord;
+use dagnet_server::platform::main::record_progress::record_progress;
 use futures_util::future::OptionFuture;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -10,7 +12,6 @@ use uuid::Uuid;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
-use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClaim, LocationWorkOutcome,
     LocationWorkResult,
@@ -201,9 +202,9 @@ pub(crate) async fn drive_location(
         .await;
         let reporting: Option<&LocationWorkProgress> =
             progress.filter(|_| progress_until.is_some_and(|until| second <= until));
-        let reported = OptionFuture::from(
-            reporting.map(|progress| report_work_progress(store, (location, request_id), progress)),
-        )
+        let reported = OptionFuture::from(reporting.map(|progress| {
+            record_progress::<LocationWorkRecord>(store, (location, request_id), progress)
+        }))
         .await;
         assert!(
             reported.is_none_or(|reported| reported.ok() == Some(true)),
@@ -240,7 +241,7 @@ pub(crate) async fn late_reports_fenced(
         },
     };
     let result = complete_location_work(store, (location, request_id), &late).await;
-    let ping = report_work_progress(store, (location, request_id), progress).await;
+    let ping = record_progress::<LocationWorkRecord>(store, (location, request_id), progress).await;
     Some(
         matches!(result, Err(ControlError::Fenced(_)))
             && matches!(ping, Err(ControlError::Fenced(_))),

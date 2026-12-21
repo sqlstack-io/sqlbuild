@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::platform::models::LocationWorkRecord;
+use dagnet_server::platform::main::record_progress::record_progress;
 use serde_json::json;
 use sqlbuild_core::plan_display::main::detach_model_diffs::detach_model_diffs;
 use uuid::Uuid;
@@ -35,7 +37,6 @@ use crate::platform::main::person_reads::read_person_plan_summary::read_person_p
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkRequest,
@@ -1583,7 +1584,11 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
                 tokio::time::sleep(hold - std::time::Duration::from_millis(600)).await;
                 let waiting = read(40).await.expect("read").expect("plan");
                 let pinged = futures_util::future::OptionFuture::from(pinging.map(|progress| {
-                    report_work_progress(server, (location, asked.request_id), progress)
+                    record_progress::<LocationWorkRecord>(
+                        server,
+                        (location, asked.request_id),
+                        progress,
+                    )
                 }))
                 .await;
                 (waiting.outcome, pinged.map(|pinged| pinged.ok()))

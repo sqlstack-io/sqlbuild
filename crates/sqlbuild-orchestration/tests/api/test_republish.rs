@@ -4,6 +4,8 @@ use crate::api::tests::anonymous_republish_helpers::queued_republishes;
 use crate::api::tests::helpers::check_in;
 use std::collections::BTreeMap;
 
+use crate::platform::models::LocationWorkRecord;
+use dagnet_server::platform::main::record_progress::record_progress;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -19,8 +21,8 @@ use crate::discovered_sets::models::DiscoveredNodeReadback;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::{
     claim_location_work::claim_location_work, complete_location_work::complete_location_work,
-    read_republish::read_republish, report_work_progress::report_work_progress,
-    request_location_work::request_location_work, request_republish::request_republish,
+    read_republish::read_republish, request_location_work::request_location_work,
+    request_republish::request_republish,
 };
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, LocationWorkRequest, LocationWorkResult,
@@ -386,9 +388,13 @@ fn given_a_claimed_republish_whose_location_stops_reporting_when_read_then_it_fa
                 step: test_case.expected_step.into(),
             };
             assert_eq!(
-                report_work_progress(store, (location, asked.request_id), &progress)
-                    .await
-                    .ok(),
+                record_progress::<LocationWorkRecord>(
+                    store,
+                    (location, asked.request_id),
+                    &progress
+                )
+                .await
+                .ok(),
                 Some(true),
                 "{}: progress is recorded",
                 test_case.description

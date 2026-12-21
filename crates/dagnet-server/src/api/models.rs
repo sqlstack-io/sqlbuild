@@ -487,6 +487,7 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::settings::server,
     crate::api::_helpers::transport::changes::subscribe,
     crate::api::_helpers::transport::changes::subscribe_person,
+    crate::api::_helpers::machine::work::progress,
     crate::api::_helpers::machine::trigger_reads::events,
     crate::api::_helpers::machine::trigger_reads::ticks,
     crate::api::_helpers::transport::server_health::details

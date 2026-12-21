@@ -27,10 +27,6 @@ pub(crate) fn router(
             get(location_work::result).post(location_work::complete),
         )
         .route(
-            "/api/locations/{location_id}/work/{request_id}/progress",
-            post(location_work::progress),
-        )
-        .route(
             "/api/locations/{location_id}/health",
             get(location_health::recent).post(location_health::report),
         )
@@ -129,10 +125,10 @@ pub(crate) fn router(
             post(runs::output_batch),
         )
         .route("/api/runs/{run_id}/recall", post(runs::recall));
-    machine_routes::<Liveness, crate::node_states::models::NodeStatesWatch>(
-        store,
-        MACHINE_RELEASE,
-        routes,
-    )
+    machine_routes::<
+        Liveness,
+        crate::node_states::models::NodeStatesWatch,
+        crate::platform::models::LocationWorkRecord,
+    >(store, MACHINE_RELEASE, routes)
     .layer(Extension(feed))
 }
