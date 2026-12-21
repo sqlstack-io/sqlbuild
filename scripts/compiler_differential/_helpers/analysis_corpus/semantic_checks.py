@@ -27,7 +27,6 @@ _POSTGRES_CONFIG: str = (
     'name = "failure_corpus"\nadapter = "postgres"\n\n'
     '[connection]\nhost = "localhost"\ndbname = "failure"\n\n[defaults]\nschema = "public"\n'
 )
-# Statements each dialect rejects, as a model body: (case name, code, project config, body).
 _DIALECT_RULES: tuple[tuple[str, str, str, str], ...] = (
     (
         "sqlite-function-arity",
