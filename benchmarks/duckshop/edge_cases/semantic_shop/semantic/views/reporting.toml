@@ -11,3 +11,9 @@ dimensions = ["metric_time", "products__category", "products__brand"]
 [semantic_view.web_funnel]
 metrics = ["conversion_rate", "sessions.session_count", "sessions.visitors"]
 dimensions = ["metric_time"]
+
+[semantic_view.regional_sales]
+description = "Order revenue for the caller's own sales region"
+metrics = ["orders.revenue", "orders.order_count"]
+dimensions = ["metric_time", "orders__channel", "customers__regions__region_name"]
+rls = ["customers__regions__region_name = @@CTX:region"]

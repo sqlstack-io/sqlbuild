@@ -46,8 +46,6 @@ MODEL (
       revenue_ytd (metric revenue, time_shift ytd),
       revenue_rolling_28d (metric revenue, time_shift "rolling 28 days"),
       revenue_to_date (metric revenue, time_shift cumulative),
-      revenue_at_month_start (metric revenue, time_shift "start of month"),
-      revenue_since_month_start (expr "revenue - revenue_at_month_start", description "Each day's revenue less the revenue of its month's first day"),
     ),
   ),
 );
