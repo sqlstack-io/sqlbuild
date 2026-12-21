@@ -1,6 +1,7 @@
 use crate::api::{
     main::{
-        browser::session_credentials::session_credentials, transport::_single_header::single_header,
+        browser::_session_credentials::session_credentials,
+        transport::_single_header::single_header,
     },
     models::BrowserNames,
 };

@@ -17,15 +17,6 @@ pub(crate) const SERVER_LISTED_SECONDS: i64 = 300;
 /// Platform alerts older than this are pruned; a condition still present then is recorded again.
 pub(crate) const PLATFORM_ALERT_RETENTION_DAYS: i64 = 30;
 
-/// Location work past its expiry, and instances unseen for this long, are pruned.
-pub(crate) const LOCATION_RETENTION_DAYS: i64 = 7;
-
-/// Sensor evaluations older than this are pruned, except each sensor's latest attempt.
-pub(crate) const SENSOR_EVALUATION_RETENTION_DAYS: i64 = 7;
-
-/// Bounded retention deletions per transaction.
-pub(crate) const HEARTBEAT_PAGE: usize = 1000;
-
 /// A plan document larger than this is refused by the server and replaced by an error on the location.
 pub const PLAN_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 /// The most rows one preview a person requests reads.

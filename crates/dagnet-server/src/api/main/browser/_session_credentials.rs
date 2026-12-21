@@ -3,7 +3,10 @@ use crate::api::{
     models::BrowserNames,
 };
 use axum::http::{HeaderMap, header};
-pub fn session_credentials(headers: &HeaderMap, names: BrowserNames) -> (&str, &str) {
+pub(in crate::api) fn session_credentials(
+    headers: &HeaderMap,
+    names: BrowserNames,
+) -> (&str, &str) {
     let cookie = browser_cookie(headers, names.session_cookie);
     let authorization = if headers.contains_key(header::AUTHORIZATION) {
         if headers.contains_key(header::COOKIE) {

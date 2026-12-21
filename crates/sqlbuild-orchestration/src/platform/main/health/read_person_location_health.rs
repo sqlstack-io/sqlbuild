@@ -14,7 +14,6 @@ use crate::platform::_helpers::health::pool_cap_warnings::{
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::health::recent_health::recent_health;
 use crate::platform::_helpers::health::release_refusal::release_refusal;
-use crate::platform::constants::LOCATION_RETENTION_DAYS;
 use crate::platform::models::{
     FailedDeploy, LocationHealthObservation, LocationState, LocationVerdict, PersonLocationHealth,
     TestedAt,
@@ -24,6 +23,7 @@ use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::models::SnapshotRecord;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

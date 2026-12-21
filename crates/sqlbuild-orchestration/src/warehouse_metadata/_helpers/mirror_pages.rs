@@ -8,7 +8,6 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::platform::constants::LOCATION_RETENTION_DAYS;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::warehouse_metadata::constants::{PREVIEW_REQUIRED_TABLES, RECORD_HASH_CHARS};
 use crate::warehouse_metadata::models::{
@@ -18,6 +17,7 @@ use crate::warehouse_metadata::models::{
     WarehouseScanToken, WarehouseScanTokenState, WarehouseStateLocation,
 };
 use dagnet_server::access::models::CurrentSnapshotId;
+use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::decompress::decompress;

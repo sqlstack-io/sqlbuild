@@ -1,6 +1,6 @@
 //! Scoped invalidations, not a replayable event log or a second source of application data.
 
-use crate::api::main::machine::bearer::bearer;
+use crate::api::main::machine::_bearer::bearer;
 use crate::api::main::machine::require_location::require_location;
 
 use axum::Extension;
@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, HeaderValue};
 use axum::response::Response;
 use uuid::Uuid;
 
-use crate::api::main::browser::session_credentials::session_credentials;
+use crate::api::main::browser::_session_credentials::session_credentials;
 use crate::api::models::ChangeFeed;
 use crate::api::models::ChangeSubscriber;
 use crate::api::models::DefaultRole;
@@ -99,10 +99,12 @@ async fn stream_changes<W: ChangeWatch>(
 ) -> Result<Response, ApiError> {
     let receiver = feed.sender.subscribe();
     let (updates, watch) = W::watch(&cache, (location_id, &target)).await?;
-    Ok(crate::api::main::transport::stream_changes::stream_changes(
-        (store, subscriber),
-        (location_id, target),
-        (receiver, feed.stopped),
-        (updates, watch),
-    ))
+    Ok(
+        crate::api::main::transport::_stream_changes::stream_changes(
+            (store, subscriber),
+            (location_id, target),
+            (receiver, feed.stopped),
+            (updates, watch),
+        ),
+    )
 }

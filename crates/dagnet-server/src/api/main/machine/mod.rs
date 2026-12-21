@@ -1,5 +1,5 @@
 pub(in crate::api) mod _authenticate;
-pub mod bearer;
+pub(in crate::api) mod _bearer;
 pub mod machine_routes;
 pub mod record_work_refusal;
 pub mod refused_targets;

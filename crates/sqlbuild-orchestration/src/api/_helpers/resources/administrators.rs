@@ -7,16 +7,16 @@ use uuid::Uuid;
 use crate::api::models::ServerFacts;
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::types::RoleOverview;
-use crate::platform::constants::{
-    HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS,
-    SENSOR_EVALUATION_RETENTION_DAYS,
-};
+use crate::platform::constants::{HEARTBEAT_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_server::api::models::LoginMode;
 use dagnet_server::api::models::{ServerRetention, ServerSettings};
 use dagnet_server::health::models::InstallationRecord;
+use dagnet_server::platform::constants::{
+    LOCATION_RETENTION_DAYS, SENSOR_EVALUATION_RETENTION_DAYS,
+};
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/admin/locations/{location_id}/targets/{target}/roles", operation_id = "listRoleDefinitions",

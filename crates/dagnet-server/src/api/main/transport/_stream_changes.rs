@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
-pub fn stream_changes<W: ChangeWatch>(
+pub(in crate::api) fn stream_changes<W: ChangeWatch>(
     (store, subscriber): (ControlStore, ChangeSubscriber),
     (location_id, target): (Uuid, String),
     (receiver, stopped): (

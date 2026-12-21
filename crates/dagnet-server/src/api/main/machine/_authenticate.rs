@@ -8,7 +8,7 @@ use crate::api::{
         record_release_refusal::record_release_refusal,
         release::{client_release, release_refusal, same_release},
     },
-    main::machine::bearer::bearer,
+    main::machine::_bearer::bearer,
     models::MachineRelease,
 };
 use axum::extract::{Request, State};

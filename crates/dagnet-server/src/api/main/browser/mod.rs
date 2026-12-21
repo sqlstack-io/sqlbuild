@@ -7,7 +7,7 @@ pub(in crate::api) mod _password_routes;
 pub(in crate::api) mod _protected;
 pub(in crate::api) mod _proxy_routes;
 pub(in crate::api) mod _session_cookies;
+pub(in crate::api) mod _session_credentials;
 pub(in crate::api) mod _session_header;
 pub(in crate::api) mod _session_routes;
 pub(in crate::api) mod _set_cookie;
-pub mod session_credentials;

@@ -22,7 +22,7 @@ pub async fn run_maintenance(
         .map(|sink| sink.sink_id.clone())
         .collect();
     let stop = shutdown.clone();
-    dagnet_server::health::main::run_maintenance::run_maintenance(
+    dagnet_server::platform::main::run_maintenance::run_maintenance(
         store,
         || scan_health(store, (server, retention.run_logs), &stop),
         || retain(store, retention.clone(), &sinks),

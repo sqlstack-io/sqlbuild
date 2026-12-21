@@ -8,8 +8,6 @@ pub mod note_request;
 pub mod probe_control_database;
 pub mod read_installation;
 pub mod reclaim_sqlite_space;
-pub mod run_heartbeat;
-pub mod run_maintenance;
 pub mod store_bytes;
 pub mod wal_checkpoint;
 pub mod within_request;

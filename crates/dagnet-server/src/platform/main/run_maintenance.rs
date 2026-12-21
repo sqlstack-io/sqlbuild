@@ -11,7 +11,7 @@ use dagnet_store::causes::main::log_statement_timeout::log_statement_timeout;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
-use crate::health::constants::MAINTENANCE_INTERVAL;
+use crate::platform::constants::MAINTENANCE_INTERVAL;
 /// Run the host scans between checkpoints, retrying transient outages on the next pass.
 pub async fn run_maintenance<
     S: Future<Output = Result<(), ControlError>>,

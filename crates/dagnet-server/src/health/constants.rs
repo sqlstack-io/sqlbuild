@@ -34,5 +34,3 @@ pub(crate) const SQLITE_RECLAIM_MIN_FREE_PAGES: i64 = 1024;
 pub(crate) const SQLITE_RECLAIM_STEP_PAGES: i64 = 4096;
 /// SQLite's `auto_vacuum` value for incremental mode.
 pub(crate) const SQLITE_AUTO_VACUUM_INCREMENTAL: i64 = 2;
-/// How long maintenance waits between passes, and so before it retries a step that failed.
-pub(crate) const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
