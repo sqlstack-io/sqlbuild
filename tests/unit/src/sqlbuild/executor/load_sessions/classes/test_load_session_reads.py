@@ -64,9 +64,10 @@ def test_given_a_databricks_query_when_read_as_arrow_then_one_ipc_file_holds_its
     connection: FakeDatabricksConnection = FakeDatabricksConnection(cursor=cursor)
     session: LoadSession = LoadSession(adapter=DatabricksAdapter(), connection=connection)
 
-    session.query_arrow(query=_QUERY, folder=str(tmp_path))
+    count: int | None = session.query_arrow(query=_QUERY, folder=str(tmp_path))
 
     names, table = written_arrow(tmp_path)
+    assert count is None
     assert connection.executed == [_QUERY]
     assert names == ["part-0.arrow"]
     assert table.schema == _SCHEMA
@@ -81,18 +82,30 @@ def test_given_a_databricks_query_when_read_as_arrow_then_one_ipc_file_holds_its
         BigQueryArrowTestCase(
             description="every batch is written, in order",
             batches=[[5], [4, 6]],
+            total_rows=3,
             expected_schema=_SCHEMA,
             expected_rows=[
                 {"id": 5, "label": "row-5"},
                 {"id": 4, "label": "row-4"},
                 {"id": 6, "label": "row-6"},
             ],
+            expected_count=3,
         ),
         BigQueryArrowTestCase(
             description="a result with no batches writes an empty file",
             batches=[],
+            total_rows=0,
             expected_schema=pyarrow.schema([]),
             expected_rows=[],
+            expected_count=0,
+        ),
+        BigQueryArrowTestCase(
+            description="the count is the result's total_rows, not the rows written, so SQLLoad catches a read cut short",
+            batches=[[5]],
+            total_rows=2,
+            expected_schema=_SCHEMA,
+            expected_rows=[{"id": 5, "label": "row-5"}],
+            expected_count=2,
         ),
     ],
     ids=lambda case: case.description,
@@ -110,16 +123,18 @@ def test_given_a_bigquery_query_when_read_as_arrow_then_it_reads_through_the_sto
 
     monkeypatch.setattr(bigquery_storage, "BigQueryReadClient", storage_client)
     rows: FakeArrowRows = FakeArrowRows(
-        batches=[arrow_batch(ids=ids, schema=_SCHEMA) for ids in test_case.batches]
+        batches=[arrow_batch(ids=ids, schema=_SCHEMA) for ids in test_case.batches],
+        total_rows=test_case.total_rows,
     )
     client: FakeArrowBigQueryClient = FakeArrowBigQueryClient(rows=rows)
     session: LoadSession = LoadSession(
         adapter=BigQueryAdapter(), connection=FakeBigQueryConnection(client=client)
     )
 
-    session.query_arrow(query=_QUERY, folder=str(tmp_path))
+    count: int | None = session.query_arrow(query=_QUERY, folder=str(tmp_path))
 
     names, table = written_arrow(tmp_path)
+    assert count == test_case.expected_count
     assert client.queries == [_QUERY]
     (storage,) = opened
     assert storage.credentials is client._credentials

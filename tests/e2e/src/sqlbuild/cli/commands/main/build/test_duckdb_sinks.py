@@ -9,10 +9,13 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    DuckDbEmptySinkE2ETestCase,
+    DuckDbExportedSinkE2ETestCase,
     DuckDbOwnFileSinkE2ETestCase,
     DuckDbSinkE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    execute_duckdb,
     query_duckdb,
     run_sqb,
     sink_delivery_project,
@@ -29,6 +32,16 @@ _DELIVERED: str = "orders.serving OK"
 _BUILD: tuple[str, ...] = ("build",)
 _FULL_REFRESH: tuple[str, ...] = ("build", "--full-refresh")
 _ONCE: tuple[tuple[object, ...], ...] = ((1,), (2,))
+_EXPORTED: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders{entry})),\n);\n\n"
+    "SELECT 1 AS order_id UNION ALL SELECT 7 AS order_id\n"
+)
+_EMPTY: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders, write_strategy replace{entry})),\n);\n\n"
+    "SELECT 1 AS order_id WHERE false\n"
+)
 _TWICE: tuple[tuple[object, ...], ...] = ((1,), (1,), (2,), (2,))
 
 
@@ -158,3 +171,127 @@ def test_given_a_sink_into_the_builds_own_file_when_building_then_it_is_refused_
     assert test_case.expected_fragment in output, output
     assert tuple(tables) == test_case.expected_tables, output
     assert tuple(customers) == ((10,), (20,)), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbExportedSinkE2ETestCase(
+            description="an append adds the model's rows beside the exporter's",
+            sink_entry=", write_strategy append",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (7,), (7,)),
+        ),
+        DuckDbExportedSinkE2ETestCase(
+            description="a merge updates key 7 in place and adds key 1",
+            sink_entry=", write_strategy merge, unique_key [order_id]",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (7,)),
+        ),
+        DuckDbExportedSinkE2ETestCase(
+            description="a keyed delete_insert replaces key 7's rows and adds key 1",
+            sink_entry=", write_strategy delete_insert, replace_key [order_id]",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (7,)),
+        ),
+        DuckDbExportedSinkE2ETestCase(
+            description="with full_refresh false, a full refresh appends as a build does",
+            sink_entry=", write_strategy append, full_refresh false",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (7,), (7,)),
+            command=_FULL_REFRESH,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_exporter_made_duckdb_table_when_a_sink_delivers_then_it_keeps_the_exporters_columns(
+    tmp_path: Path, test_case: DuckDbExportedSinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_EXPORTED.format(entry=test_case.sink_entry),
+    )
+    execute_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql=(
+            "CREATE SCHEMA serving; "
+            "CREATE TABLE serving.orders (order_id INTEGER, note VARCHAR DEFAULT 'exported'); "
+            "INSERT INTO serving.orders (order_id) VALUES (7)"
+        ),
+    )
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+    columns: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema = 'serving' AND table_name = 'orders' ORDER BY ordinal_position",
+    )
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
+    assert ("note",) in columns, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbEmptySinkE2ETestCase(
+            description="an empty model doesn't wipe the table",
+            sink_entry="",
+            expected_exit_code=1,
+            expected_fragment="Set allow_empty = true on the table if an empty result is real",
+            expected_rows=((7,),),
+        ),
+        DuckDbEmptySinkE2ETestCase(
+            description="allow_empty lets an empty model empty the table",
+            sink_entry=", allow_empty true",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_empty_model_when_its_sink_replaces_a_table_with_rows_then_only_allow_empty_empties_it(
+    tmp_path: Path, test_case: DuckDbEmptySinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_EMPTY.format(entry=test_case.sink_entry),
+    )
+    execute_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql=(
+            "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id INTEGER); "
+            "INSERT INTO serving.orders VALUES (7)"
+        ),
+    )
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output

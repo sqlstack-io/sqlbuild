@@ -2145,10 +2145,20 @@ class RollingWindowBuildTestCase:
     """A rolling-window model's rows after a first build and a rebuild, by days before today."""
 
     description: str
+    lookback: str
     cursor_start_line: str
     cursor_start_days_ago: int
     expected_first_build: dict[int, int]
     expected_second_build: dict[int, int]
+
+
+@dataclass(frozen=True)
+class RollingWindowPlanFailureTestCase:
+    """A rolling-window model whose range the planner cannot resolve, and its build error."""
+
+    description: str
+    lookback: str
+    expected_error: str
 
 
 @dataclass(frozen=True)
@@ -2649,6 +2659,30 @@ class JobRetryBuildE2ETestCase:
     """Whether `flaky_orders` and `order_totals` exist after the build."""
     hooks: str = "pre_hooks"
     """The model's hook list the failing hook is in."""
+
+
+@dataclass(frozen=True)
+class DuckDbEmptySinkE2ETestCase:
+    """An empty model's sink replacing a DuckDB table that holds rows, and what it leaves."""
+
+    description: str
+    sink_entry: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DuckDbExportedSinkE2ETestCase:
+    """A sink delivering into a DuckDB table an exporter made, and what it leaves."""
+
+    description: str
+    sink_entry: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    # The build's arguments after `sqb`.
+    command: tuple[str, ...] = ("build",)
 
 
 @dataclass(frozen=True)

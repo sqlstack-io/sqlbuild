@@ -118,10 +118,11 @@ class FakeDatabricksConnection:
 
 
 class FakeArrowRows:
-    """A query job's result: `to_arrow_iterable` yields `batches` and records its Storage client."""
+    """A query result of `total_rows` whose `to_arrow_iterable` yields `batches`."""
 
-    def __init__(self, *, batches: list[Any]) -> None:
+    def __init__(self, *, batches: list[Any], total_rows: int) -> None:
         self._batches: list[Any] = batches
+        self.total_rows: int = total_rows
         self.storage_clients: list[Any] = []
 
     def result(self) -> FakeArrowRows:

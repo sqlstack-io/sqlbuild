@@ -1,6 +1,8 @@
 use dagnet_discovery::orchestration_modules::models::AuthoringModule;
 
 pub const SQL_WILDCARD: &str = "*";
+/// What the path of a model SQLMetric generates from a semantic view's export holds, and no file of the project does: the view's semantic file, as a directory (`semantic/views/sales.toml/sales.sql`).
+pub const SEMANTIC_EXPORT_PATH_MARK: &str = ".toml/";
 pub const TIMESTAMP_TYPE: &str = "TIMESTAMP";
 /// The date, time and UTC offset groups of a date, timestamp or timestamptz constant's ISO text.
 pub const DATETIME_SHAPE: &str = r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[T ]([0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?)(?: ?(Z|[+-][0-9]{2}(?::?[0-9]{2})?))?)?$";

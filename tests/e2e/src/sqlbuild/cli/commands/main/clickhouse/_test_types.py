@@ -512,6 +512,15 @@ class ClickHouseLoadSettingsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ClickHouseExportedSinkE2ETestCase:
+    """A sink delivering into a ClickHouse table an exporter made, and what it leaves."""
+
+    description: str
+    write_strategy: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class ClickHouseSinkE2ETestCase:
     """Builds of a DuckDB model whose sink delivers into ClickHouse, and the rows they leave."""
 

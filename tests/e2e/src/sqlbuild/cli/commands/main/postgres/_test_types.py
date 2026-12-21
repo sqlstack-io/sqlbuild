@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 import pytest
 
@@ -439,6 +440,31 @@ class PostgresSinkE2ETestCase:
     expected_exit_codes: tuple[int, ...]
     expected_fragment: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresExportedSinkE2ETestCase:
+    """A sink delivering into a table an exporter made that a BI role reads, and what it leaves."""
+
+    description: str
+    sink_entry: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    # The exporter's `order_id` column; a merge upserts on a unique index over it.
+    order_id_column: str = "order_id INTEGER"
+    # The build's arguments after `sqb`.
+    command: tuple[str, ...] = ("build",)
+
+
+class PostgresExportedDelivery(NamedTuple):
+    """What a build delivering into an exporter-made table leaves."""
+
+    output: str
+    exit_code: int
+    rows: tuple[tuple[object, ...], ...]
+    metadata_columns: tuple[tuple[object, ...], ...]
+    # Whether the BI role can still read the table, and whether it is still the exporter's table.
+    bi_reads: bool
+    same_table: bool
 
 
 @dataclass(frozen=True)
