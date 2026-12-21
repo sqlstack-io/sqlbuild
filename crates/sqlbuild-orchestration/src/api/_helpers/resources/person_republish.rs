@@ -5,7 +5,6 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::models::RepublishWaitQuery;
-use crate::api::models::Republisher;
 use crate::discovered_sets::models::DiscoveredReadback;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::read_republish::read_republish;
@@ -14,6 +13,7 @@ use crate::platform::models::{PersonWorkRequest, RepublishStatus};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::api::models::Republisher;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

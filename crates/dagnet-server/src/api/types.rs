@@ -45,3 +45,13 @@ pub trait WorkerTokenRead: Clone + Send + Sync + 'static {
         >,
     > + Send;
 }
+
+/// The host supplies the running version, scheduler mode and its retention policies.
+pub trait ServerConfiguration: Clone + Send + Sync + 'static {
+    fn settings(
+        self,
+        store: &dagnet_store::store::models::ControlStore,
+        login_mode: crate::api::models::LoginMode,
+        installation: crate::health::models::InstallationRecord,
+    ) -> crate::api::models::ServerSettings;
+}

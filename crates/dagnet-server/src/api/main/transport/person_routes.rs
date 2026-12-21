@@ -11,8 +11,14 @@ use axum::{
 use dagnet_api::api::main::access_routes::access_routes;
 use dagnet_store::store::models::ControlStore;
 
-pub fn person_routes<A: AuditAccess>(key_prefix: &'static str) -> Router<ControlStore> {
+pub fn person_routes<A: AuditAccess, F: crate::api::types::ServerConfiguration>(
+    key_prefix: &'static str,
+) -> Router<ControlStore> {
     access_routes::<A>(key_prefix)
+        .route(
+            "/api/admin/server",
+            get(crate::api::_helpers::transport::settings::server::<A, F>),
+        )
         .route("/api/auth/cli/approve", post(approve))
         .route("/api/health/details", get(details::<A>))
         .route("/api/control/audit", get(read::<A>))

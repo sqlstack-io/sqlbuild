@@ -1,4 +1,5 @@
 use axum::http::HeaderName;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet};
@@ -470,6 +471,7 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::server_health::livez,
     crate::api::_helpers::transport::server_health::health,
     crate::api::_helpers::transport::audit::read,
+    crate::api::_helpers::transport::settings::server,
     crate::api::_helpers::machine::trigger_reads::events,
     crate::api::_helpers::machine::trigger_reads::ticks,
     crate::api::_helpers::transport::server_health::details
@@ -556,4 +558,55 @@ pub struct CachedJson {
 #[serde(deny_unknown_fields)]
 pub struct ReadQuery {
     pub limit: Option<u32>,
+}
+/// The server's version, storage, sign-in and retention, for administrators.
+#[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
+pub struct ServerSettings {
+    pub version: String,
+    pub login_mode: LoginMode,
+    /// Whether this server runs the scheduler; another server may hold the lease.
+    pub scheduler: bool,
+    pub installation: crate::health::models::InstallationRecord,
+    pub retention: ServerRetention,
+}
+
+/// How long the server keeps each kind of record.
+#[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
+pub struct ServerRetention {
+    pub audit_days: i64,
+    pub statistics_days: i64,
+    /// Publications kept per location target.
+    pub snapshots_kept: i64,
+    /// Days a finished run keeps its log of events, statements and output.
+    pub run_log_days: i64,
+    /// Finished runs per location target that keep their logs.
+    pub run_logs_kept: i64,
+    /// Builds of each node, and results of each check, the store mirrors from the warehouse.
+    pub state_history_versions: i64,
+    pub platform_alert_days: i64,
+    pub heartbeat_days: i64,
+    pub location_health_days: i64,
+    pub sensor_evaluation_days: i64,
+}
+
+/// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.
+#[derive(Clone, Copy, Debug)]
+pub struct Republisher(pub Option<Uuid>);
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Republisher {
+    type Rejection = axum::http::StatusCode;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        match (
+            parts.extensions.get::<AuthenticatedPerson>(),
+            parts.extensions.get::<AnonymousRepublisher>(),
+        ) {
+            (Some(AuthenticatedPerson(principal, _)), _) => Ok(Self(Some(*principal))),
+            (None, Some(AnonymousRepublisher)) => Ok(Self(None)),
+            (None, None) => Err(axum::http::StatusCode::UNAUTHORIZED),
+        }
+    }
 }
