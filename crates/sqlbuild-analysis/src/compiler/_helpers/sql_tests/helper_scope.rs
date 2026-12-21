@@ -15,10 +15,12 @@ use crate::compiler::_helpers::sql_tests::helper_names::{
 };
 use crate::compiler::_helpers::sql_tests::markers::{in_protected_range, protected_ranges};
 use crate::compiler::_helpers::sql_tests::planning::{
-    DBT_REF_PREFIX, REF_PREFIX, SEED_PREFIX, SOURCE_PREFIX, SqlTestPatterns, TABLE_FUNCTION_PREFIX,
-    TestFixtures, compile_error,
+    SqlTestPatterns, TestFixtures, compile_error,
 };
 use crate::compiler::_helpers::sql_tests::reader_references::calls_reference;
+use crate::compiler::constants::{
+    DBT_REF_PREFIX, REF_PREFIX, SEED_PREFIX, SOURCE_PREFIX, TABLE_FUNCTION_PREFIX,
+};
 use crate::constants::{
     QUOTED_IDENTIFIER_DELIMITER_BYTES, SQL_TEST_ACTUAL_CTE, SQL_TEST_ACTUAL_CTE_PREFIX,
     SQL_TEST_EXPECTED_CTE,

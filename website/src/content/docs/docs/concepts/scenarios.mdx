@@ -62,7 +62,7 @@ least one fixture CTE and at least one `__expected__` or `__assert__` CTE.
 | `__source__<name>` | Fixture source input. Use double underscores for two-part names (`__source__raw__orders`). |
 | `__ref__<model>` | Fixture model boundary; stops upstream graph building at that model. |
 | `__seed__<seed>` | Fixture seed override. Seeds without one load from their CSV files. |
-| `__expected__<model>` | Expected output, compared order-insensitively on the listed columns. |
+| `__expected__<model>` | Expected output, compared order-insensitively on the listed columns; each row must appear as often as expected. |
 | `__assert__<name>` | Zero-row assertion. Fails with any returned rows as diagnostics. |
 | any other name | Helper CTE, readable by fixtures, expected CTEs, assertions, and other helpers. |
 

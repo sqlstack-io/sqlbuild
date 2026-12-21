@@ -1,6 +1,6 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
-	import { createCopyState } from '$lib/browser/copy-state.svelte';
+	import { createCopyState } from '$lib/shared/copy-state.svelte';
 	import { noun, plural } from '$lib/format/plural';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
@@ -57,7 +57,7 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { adhocErrorText, changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
-	import CopyButton from '$lib/components/copy-button.svelte';
+	import CopyButton from '$lib/shared/copy-button.svelte';
 	import SpinnerCard from '@sqlstack/ui-kit/spinner-card.svelte';
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';

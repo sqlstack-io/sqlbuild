@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
 import duckdb
 import pytest
+from dagnet.runtime.execution_limits._helpers.running import running_steps
 
 from sqlbuild._native import run_cli, run_sqlload_project
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     SinkBuildJsonTestCase,
     SinkBuildTestCase,
+    SinkCancelTestCase,
     SinkHistoryTestCase,
     SinkIntegrationTestCase,
     SinkReloadTestCase,
@@ -458,6 +461,48 @@ def test_given_a_model_full_refresh_when_delivering_its_sink_then_only_sinks_tak
     assert (exit_code, re.search(_DELIVERED_SINK, output) is not None) == (0, True), output
     assert tuple(reloads) == test_case.expected_reloads, output
     assert stages == [False], output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkCancelTestCase(
+            description="a full refresh cancelled as it starts leaves the destination as it was",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            argv=("--full-refresh", "--select", "orders"),
+            expected_fragment="cancelled after 0 rows",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_delivered_sink_when_the_build_is_cancelled_as_it_delivers_then_it_stops_unchanged(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    test_case: SinkCancelTestCase,
+) -> None:
+    write_sink_project(project_dir=tmp_path, models=test_case.models, root="delivered")
+    first_code, first_output = run_build(
+        project_dir=tmp_path, flags=("--select", "orders"), capsys=capsys
+    )
+    delivered: Path = tmp_path / "delivered" / "orders" / "orders"
+    before: dict[str, bytes] = {path.name: path.read_bytes() for path in delivered.glob("[!_]*")}
+
+    def cancelled(**kwargs: Any) -> str:
+        running_steps.cancel()
+        deadline: float = time.monotonic() + 5
+        while not kwargs["hooks"][2].cancelled and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return run_sqlload_project(**kwargs)
+
+    monkeypatch.setattr(_SINK_DELIVERY, cancelled)
+
+    exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
+    after: dict[str, bytes] = {path.name: path.read_bytes() for path in delivered.glob("[!_]*")}
+
+    assert first_code == 0, first_output
+    assert (exit_code != 0, test_case.expected_fragment in output) == (True, True), output
+    assert after == before, output
 
 
 @pytest.mark.parametrize(

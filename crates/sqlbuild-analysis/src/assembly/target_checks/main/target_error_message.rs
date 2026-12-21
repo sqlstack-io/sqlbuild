@@ -5,10 +5,42 @@ use dagnet_core::text::main::python_str_repr::python_str_repr;
 use crate::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
 use crate::assembly::target_checks::errors::TargetError;
 use crate::assembly::target_checks::main::missing_target_parts::missing_target_parts;
+use crate::assembly::target_checks::models::{CatalogOrigin, CatalogSchemaClash};
 
 /// Python's `repr` of an optional string.
 fn optional_repr(value: Option<&String>) -> String {
     value.map_or_else(|| "None".to_owned(), |text| python_str_repr(text))
+}
+
+/// The message of a DuckDB schema that has the name of a database, with its fixes.
+fn catalog_schema_clash_message(clash: &CatalogSchemaClash) -> String {
+    let catalog: &str = &clash.catalog.name;
+    let fix: &str = match clash.catalog.origin {
+        CatalogOrigin::File => {
+            "Rename the schema, or rename the database file so its name up to the first dot differs."
+        }
+        CatalogOrigin::MotherDuck => {
+            "Rename the schema, or connect to a MotherDuck database with a different name."
+        }
+        CatalogOrigin::Attached => {
+            "Rename the schema, or set a different alias on the attached database."
+        }
+        CatalogOrigin::Memory => "DuckDB calls an in-memory database memory, so rename the schema.",
+        CatalogOrigin::Builtin => "DuckDB reserves this name, so rename the schema.",
+    };
+    let (usage, source_fix): (String, &str) = match &clash.writer {
+        Some(writer) => (
+            format!("reads schema '{}', which {writer} writes and", clash.schema),
+            " Or set database on the source to the database that holds it.",
+        ),
+        None => (format!("uses schema '{}',", clash.schema), ""),
+    };
+    format!(
+        "The {} {usage} which has the name of the DuckDB database '{catalog}' (case is ignored), \
+         so DuckDB cannot tell whether '{}.<name>' means the schema or the database. \
+         {fix}{source_fix}",
+        clash.resource, clash.schema,
+    )
 }
 
 /// The `PlannerInputError` message of `error`.
@@ -98,5 +130,6 @@ pub fn target_error_message(error: &TargetError) -> String {
             duplicate.second,
             duplicate.relation,
         ),
+        TargetError::CatalogSchemaClash(clash) => catalog_schema_clash_message(clash),
     }
 }

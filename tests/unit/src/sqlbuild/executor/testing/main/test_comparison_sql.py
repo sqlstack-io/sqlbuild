@@ -24,46 +24,50 @@ from tests.unit.src.sqlbuild.executor.testing.main.helpers import (
     "test_case",
     [
         BuildComparisonSqlTestCase(
-            description="duckdb comparison sql uses EXCEPT",
+            description="duckdb comparison sql counts each row on both sides",
             adapter_name="duckdb",
             expected_fragments=(
                 "FROM __actual__orders",
                 "FROM __expected__orders",
-                "EXCEPT",
+                "GROUP BY order_id",
             ),
+            expected_absent_fragments=("EXCEPT",),
         ),
         BuildComparisonSqlTestCase(
-            description="snowflake comparison sql uses EXCEPT",
+            description="snowflake comparison sql counts each row on both sides",
             adapter_name="snowflake",
             expected_fragments=(
                 "FROM __actual__orders",
                 "FROM __expected__orders",
-                "EXCEPT",
+                "GROUP BY order_id",
             ),
+            expected_absent_fragments=("EXCEPT",),
         ),
         BuildComparisonSqlTestCase(
-            description="bigquery comparison sql preserves EXCEPT DISTINCT formatting",
+            description="bigquery comparison sql counts each row on both sides",
             adapter_name="bigquery",
             expected_fragments=(
                 "FROM __actual__orders",
                 "FROM __expected__orders",
-                "EXCEPT DISTINCT",
+                "GROUP BY order_id",
             ),
+            expected_absent_fragments=("EXCEPT",),
         ),
         BuildComparisonSqlTestCase(
-            description="sqlserver comparison aliases the set difference derived table",
+            description="sqlserver comparison aliases the counted derived table",
             adapter_name="sqlserver",
             expected_fragments=(
                 "FROM __actual__orders",
                 "FROM __expected__orders",
-                "EXCEPT",
+                "GROUP BY order_id",
                 ") AS __sqlbuild_mismatch",
             ),
+            expected_absent_fragments=("EXCEPT",),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_adapter_when_building_comparison_sql_then_it_uses_expected_set_difference(
+def test_given_adapter_when_building_comparison_sql_then_it_counts_expected_rows(
     test_case: BuildComparisonSqlTestCase,
 ) -> None:
     adapter: BaseAdapter = build_comparison_test_adapter(test_case.adapter_name)

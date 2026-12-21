@@ -1,0 +1,37 @@
+// Words for a run's kind and origin, and a selection as one short line.
+import { plural } from '@sqlstack/ui-kit/counts';
+import type { RunKind, RunOrigin } from './runs';
+
+export const runKindLabel: Record<RunKind, string> = {
+	job: 'Job',
+	job_group: 'Job group',
+	adhoc: 'Ad hoc'
+};
+
+export const runOriginLabel: Record<RunOrigin, string> = {
+	manual: 'Manual',
+	schedule: 'Schedule',
+	sensor: 'Sensor',
+	rerun: 'Rerun',
+	backfill: 'Backfill'
+};
+
+/** One-line "what · why" label, e.g. "Job group · Schedule". */
+export function runKindOriginLabel(run: { kind: RunKind; origin: RunOrigin }): string {
+	return `${runKindLabel[run.kind]} · ${runOriginLabel[run.origin]}`;
+}
+
+/** At most this many selectors, and this many characters of them, show in a run's title; longer selections show as a count. */
+const INLINE_SELECTORS = 3;
+const INLINE_SELECTION_CHARS = 60;
+
+/**
+ * A selection as one short line for a title: the selectors themselves when they are few and short, otherwise their
+ * count, such as `101 nodes`, with the whole list in `full` for a tooltip or a copy button. An empty one is the whole project.
+ */
+export function selectionSummary(selectors: readonly string[], one = 'node', many = `${one}s`): { text: string; full: string | null } {
+	const joined = selectors.join(' ');
+	if (!selectors.length) return { text: 'whole project', full: null };
+	if (selectors.length <= INLINE_SELECTORS && joined.length <= INLINE_SELECTION_CHARS) return { text: joined, full: null };
+	return { text: plural(selectors.length, one, many), full: joined };
+}

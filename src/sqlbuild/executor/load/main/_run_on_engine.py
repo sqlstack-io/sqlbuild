@@ -13,6 +13,7 @@ from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
 from sqlbuild.executor.load.constants import LOADER_SESSION, NOT_CALLED
 from sqlbuild.executor.load.models import LoaderRunState, LoadExecutionResult, LoadRuntimeParams
 from sqlbuild.executor.load_sessions.constants import PYTHON_TABLE_LOADS
+from sqlbuild.executor.loads.main._cancellable_load import cancellable_load
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
 
@@ -37,8 +38,11 @@ def run_on_engine(
         sqlbuild=sqlbuild,
         returned=returned,
     )
-    with CostContext.resource_scope(
-        resource_type="loader", resource_name=loader_function.name, phase="load"
+    with (
+        CostContext.resource_scope(
+            resource_type="loader", resource_name=loader_function.name, phase="load"
+        ),
+        cancellable_load(node=f"source:{source_entry.name}") as cancel,
     ):
         report: dict[str, Any] = json.loads(
             run_sqlload_loader(
@@ -59,6 +63,7 @@ def run_on_engine(
                 on_rows=rows_reporter(
                     on_rows_written=runtime.on_rows_written, label=f"source:{source_entry.name}"
                 ),
+                cancel=cancel,
             )
         )
     result: LoadExecutionResult = engine_result(

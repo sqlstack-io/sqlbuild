@@ -1,7 +1,7 @@
 // Plain one-line summaries of run events; the raw type stays available as a tooltip.
 
 import type { RunCommand, RunEdge, RunEvent, RunEventLevel, RunEventPhase, RunFailure, RunNode, RunOutputLine } from '$lib/api';
-import { failureMessage } from '$lib/run/failure';
+import { failureMessage } from '$lib/shared/run-failure';
 import { describeNodeWaits, eventTone, nodeActionLabel, shortRunId } from '$lib/operate/labels';
 import { fullStamp } from './stamps';
 import { CHECK_FAILED_CODE } from './failures';

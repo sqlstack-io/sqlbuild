@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createCopyState } from '$lib/browser/copy-state.svelte';
+	import { createCopyState } from './copy-state.svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 

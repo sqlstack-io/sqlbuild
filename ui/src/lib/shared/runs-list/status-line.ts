@@ -1,11 +1,11 @@
 // The plain second line under a run's status: what is happening, in words.
 
-import type { RunRow } from '$lib/api';
+import { waitTechnical, waitText } from '@sqlstack/dagnet-ui/queue';
+import { plural } from '@sqlstack/ui-kit/counts';
 import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-import { outcomeCounts, waitTechnical, waitText } from '$lib/operate/labels';
-import type { StatusLine } from '../types';
-import { plural } from '$lib/format/plural';
-import { failureDetail, failureWords } from '$lib/run/failure';
+import { failureDetail, failureWords, outcomeCounts } from '../run-failure';
+import type { RunRow } from '../runs';
+import type { StatusLine } from './types';
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 

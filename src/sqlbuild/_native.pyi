@@ -4157,15 +4157,25 @@ def project_relative_path(*, path: Path, project_dir: Path) -> Path: ...
 def resolve_target_config(
     *, project_config: ProjectConfig, local_config: LocalConfig, target_name: str
 ) -> TargetConfig: ...
+
+class SqlloadCancel:
+    """Cancels the SQLLoad run it is passed to as `cancel`, from any thread."""
+
+    def __init__(self) -> None: ...
+    def cancel(self) -> None: ...
+    @property
+    def cancelled(self) -> bool: ...
+
 def run_sqlload_project(
     *,
     project: str,
     sessions: dict[str, dict[str, object]],
     plan: tuple[list[str], list[str], bool],
-    callbacks: tuple[
+    hooks: tuple[
         Callable[[int], None] | None,
         TableHeard | None,
-    ] = (None, None),
+        SqlloadCancel | None,
+    ] = (None, None, None),
 ) -> str: ...
 def loader_projects(
     *,
@@ -4182,7 +4192,12 @@ def run_sqlload_loader(
     loader: object,
     sessions: dict[str, dict[str, object]],
     on_rows: Callable[[int], None] | None = None,
+    cancel: SqlloadCancel | None = None,
 ) -> str: ...
+def sqlload_sink_collisions(
+    *,
+    sinks: list[tuple[tuple[str, str | None], str, dict[str, dict[str, object]]]],
+) -> list[tuple[str, str, str]]: ...
 def plan_sqlload_project(
     *,
     project: str,
@@ -4638,6 +4653,8 @@ def build_scenario_expected_comparison_sql(
     expected_sql: str,
     set_difference_operator: str,
     compared_columns: tuple[str, ...] | None = None,
+    compared_names: tuple[str, ...] | None = None,
+    sql_analysis_dialect: str | None = None,
 ) -> str: ...
 def sql_test_resource_id(
     *, test_name: str, source_path: PurePath | None, block_index: int | None, case_name: str | None

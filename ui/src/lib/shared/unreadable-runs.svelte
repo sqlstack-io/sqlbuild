@@ -1,6 +1,6 @@
 <script lang="ts">
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import type { UnreadableRun } from '$lib/api/types/operate';
+	import type { UnreadableRun } from './runs';
 
 	/** Runs whose stored record the server couldn't read; the line names each with why, and shows nothing when there are none. */
 	let { runs }: { runs: UnreadableRun[] } = $props();

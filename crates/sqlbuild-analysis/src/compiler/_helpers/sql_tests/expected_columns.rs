@@ -12,6 +12,7 @@ use crate::analysis_route::types::NativeDialect;
 use crate::compiler::_helpers::sql_tests::extraction::{
     empty_fixture_marker_matches, generic_syntax,
 };
+use crate::compiler::models::SqlTestCte;
 use crate::sql_tree::main::parseable_sql::parseable_sql;
 
 /// Prefix of the planner error for an expected CTE whose output columns can't be read.
@@ -103,8 +104,31 @@ pub(crate) fn mock_table_function_columns(
 /// The columns one `(test, file, model)` step lists, none for an empty fixture; unreadable ones are an error.
 pub(crate) fn step_expected_columns(
     sql: &str,
-    (parser, lexical): (&dyn NativeDialect, &LexicalSyntax),
+    parsers: (&dyn NativeDialect, &LexicalSyntax),
     (test_name, file_label, model): (&str, &str, &str),
+) -> Result<Option<Vec<String>>, String> {
+    let cte = format!("__expected__{model}");
+    let compared = format!("model '{model}' by name");
+    labelled_columns(sql, parsers, (test_name, file_label, &cte), &compared)
+}
+
+/// The columns a macro, UDF or table function test's expected CTE lists, compared by position with its actual CTE.
+pub(crate) fn direct_expected_columns(
+    (test_name, file_label): (&str, &str),
+    (expected, actual): (&SqlTestCte, &SqlTestCte),
+    parsers: (&dyn NativeDialect, &LexicalSyntax),
+) -> Result<Option<Vec<String>>, String> {
+    let compared = format!("{} by position", actual.name);
+    let label = (test_name, file_label, &*expected.name);
+    labelled_columns(&expected.sql_body, parsers, label, &compared)
+}
+
+/// The columns `sql` lists, none for an empty fixture; unreadable ones are an error naming the `(test, file, CTE)` and what its rows are `compared` with.
+fn labelled_columns(
+    sql: &str,
+    (parser, lexical): (&dyn NativeDialect, &LexicalSyntax),
+    (test_name, file_label, cte): (&str, &str, &str),
+    compared: &str,
 ) -> Result<Option<Vec<String>>, String> {
     if empty_fixture_marker_matches(sql, &generic_syntax())? {
         return Ok(None);
@@ -112,7 +136,6 @@ pub(crate) fn step_expected_columns(
     expected_columns(sql, parser, lexical)
         .map(Some)
         .map_err(|unreadable| {
-            let cte = format!("__expected__{model}");
             let (message, help) = match unreadable {
                 UnreadableColumns::Unparsed {
                     reason,
@@ -125,16 +148,14 @@ pub(crate) fn step_expected_columns(
                         parser.name()
                     ),
                     format!(
-                        "write {cte} in {} SQL, so its columns can be compared with model \
-                         '{model}' by name",
+                        "write {cte} in {} SQL, so its columns can be compared with {compared}",
                         parser.name()
                     ),
                 ),
                 UnreadableColumns::Unnamed(why) => (
                     format!(
                         "SQL test '{test_name}' in '{file_label}': the columns of {cte} can't be \
-                         read, because {why}, so its rows can't be compared with model '{model}' \
-                         by name"
+                         read, because {why}, so its rows can't be compared with {compared}"
                     ),
                     "give every column one distinct name, as a bare column or an alias".to_owned(),
                 ),

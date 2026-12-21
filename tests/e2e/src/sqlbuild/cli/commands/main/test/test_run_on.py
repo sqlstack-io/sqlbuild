@@ -190,12 +190,12 @@ def test_given_waffle_shop_when_testing_locally_then_unit_tests_run_in_duckdb_wi
                 "test_event_times": (
                     "error",
                     "local",
-                    "outside a rule's type conditions: node:except",
+                    "outside a rule's type conditions: node:union",
                 ),
             },
-            expected_refusals=(("node:except", "tests/unit/test_event_times.sql", None, True),),
+            expected_refusals=(("node:union", "tests/unit/test_event_times.sql", None, True),),
             expected_text=(
-                "SQLBuild problem: SQLBabel can't convert EXCEPT",
+                "SQLBuild problem: SQLBabel can't convert UNION",
                 "--> tests/unit/test_event_times.sql\n",
             ),
             unexpected_text="target/run/tests",

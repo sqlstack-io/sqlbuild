@@ -20,3 +20,22 @@ pub(crate) const SQL_TEST_IDENTIFIER_QUOTES: [(char, char); 3] =
 
 /// The SQL-analysis dialect whose VARIANT, OBJECT and ARRAY test columns compare by `TO_JSON`.
 pub(crate) const JSON_COMPARED_DIALECT: &str = "snowflake";
+
+pub(crate) const REF_PREFIX: &str = "__ref__";
+pub(crate) const SOURCE_PREFIX: &str = "__source__";
+pub(crate) const SEED_PREFIX: &str = "__seed__";
+pub(crate) const DBT_REF_PREFIX: &str = "__dbt_ref__";
+pub(crate) const TABLE_FUNCTION_PREFIX: &str = "__table_fn__";
+pub(crate) const MOCK_CTE_PREFIXES: [&str; 5] = [
+    REF_PREFIX,
+    SOURCE_PREFIX,
+    SEED_PREFIX,
+    DBT_REF_PREFIX,
+    TABLE_FUNCTION_PREFIX,
+];
+pub(crate) const EXPECTED_PREFIX: &str = "__expected__";
+pub(crate) const ASSERT_PREFIX: &str = "__assert__";
+pub(crate) const REF_FUNCTION: &str = "__ref";
+pub(crate) const SOURCE_FUNCTION: &str = "__source";
+pub(crate) const SEED_FUNCTION: &str = "__seed";
+pub(crate) const DBT_REF_FUNCTION: &str = "__dbt_ref";

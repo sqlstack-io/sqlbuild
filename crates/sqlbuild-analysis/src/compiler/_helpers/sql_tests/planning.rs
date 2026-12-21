@@ -1,6 +1,10 @@
 //! Coarse project-level planning for SQL-native test artifacts.
 
-use crate::compiler::constants::JSON_COMPARED_DIALECT;
+use crate::compiler::constants::{
+    ASSERT_PREFIX, DBT_REF_FUNCTION, DBT_REF_PREFIX, EXPECTED_PREFIX, JSON_COMPARED_DIALECT,
+    MOCK_CTE_PREFIXES, REF_FUNCTION, REF_PREFIX, SEED_FUNCTION, SEED_PREFIX, SOURCE_FUNCTION,
+    SOURCE_PREFIX, TABLE_FUNCTION_PREFIX,
+};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -21,7 +25,9 @@ use crate::compiler::_helpers::sql_tests::cte_sql::{
     cte_definition_sql, leading_with_prefix_end, with_leading_ctes, with_unique_ctes,
 };
 use crate::compiler::_helpers::sql_tests::expected_columns::mock_table_function_columns;
-use crate::compiler::_helpers::sql_tests::expected_columns::step_expected_columns;
+use crate::compiler::_helpers::sql_tests::expected_columns::{
+    direct_expected_columns, step_expected_columns,
+};
 use crate::compiler::_helpers::sql_tests::helper_names::HELPER_PREFIX;
 use crate::compiler::_helpers::sql_tests::helper_scope::{
     ResolvedHelper, ScopeGraph, ScopeRequest, helper_scope_ctes, merged_scoped_ctes,
@@ -62,24 +68,6 @@ use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
 const MAX_WORKERS: usize = 4;
 const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
-pub(crate) const REF_PREFIX: &str = "__ref__";
-pub(crate) const SOURCE_PREFIX: &str = "__source__";
-pub(crate) const SEED_PREFIX: &str = "__seed__";
-pub(crate) const DBT_REF_PREFIX: &str = "__dbt_ref__";
-pub(crate) const TABLE_FUNCTION_PREFIX: &str = "__table_fn__";
-pub(crate) const MOCK_CTE_PREFIXES: [&str; 5] = [
-    REF_PREFIX,
-    SOURCE_PREFIX,
-    SEED_PREFIX,
-    DBT_REF_PREFIX,
-    TABLE_FUNCTION_PREFIX,
-];
-pub(crate) const EXPECTED_PREFIX: &str = "__expected__";
-pub(crate) const ASSERT_PREFIX: &str = "__assert__";
-pub(crate) const REF_FUNCTION: &str = "__ref";
-pub(crate) const SOURCE_FUNCTION: &str = "__source";
-pub(crate) const SEED_FUNCTION: &str = "__seed";
-pub(crate) const DBT_REF_FUNCTION: &str = "__dbt_ref";
 const UDF_FUNCTION: &str = "__udf";
 const TABLE_FUNCTION: &str = "__table_fn";
 
@@ -200,6 +188,7 @@ pub(crate) struct TestFixtures {
 
 struct DirectTestPlan {
     name: String,
+    file_label: String,
     mode: String,
     actual_cte: SqlTestCte,
     expected_cte: SqlTestCte,
@@ -670,6 +659,7 @@ fn plan_test(test: SqlTestPlanTest, context: &ProjectContext) -> Result<PlannedR
         } => plan_direct_test(
             DirectTestPlan {
                 name: test.name,
+                file_label: test.file_label,
                 mode,
                 actual_cte,
                 expected_cte,
@@ -712,6 +702,11 @@ fn plan_direct_test(
     plan: DirectTestPlan,
     context: &ProjectContext,
 ) -> Result<PlannedResponse, String> {
+    direct_expected_columns(
+        (&plan.name, &plan.file_label),
+        (&plan.expected_cte, &plan.actual_cte),
+        (context.parser, &context.patterns.lexical),
+    )?;
     let mut actual_sql = plan.actual_cte.sql_body;
     if plan.mode == UDF_TEST_MODE {
         actual_sql =

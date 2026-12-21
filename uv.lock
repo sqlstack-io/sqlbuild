@@ -3882,7 +3882,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.401.0"
+version = "0.401.1"
 source = { editable = "." }
 dependencies = [
     { name = "dagnet" },
@@ -3973,7 +3973,7 @@ requires-dist = [
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
     { name = "sqlbabel", specifier = "==0.121.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
-    { name = "sqlload-api", specifier = "==0.113.1" },
+    { name = "sqlload-api", specifier = "==0.114.0" },
 ]
 provides-extras = ["dbt", "snowflake", "bigquery", "databricks", "dagster", "postgres", "sqlserver", "clickhouse", "rivers"]
 
@@ -4006,11 +4006,11 @@ source = { directory = "crates/sqlbuild-cli" }
 
 [[package]]
 name = "sqlload-api"
-version = "0.113.1"
+version = "0.114.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/55/a3/611b2187bff0c3bf9f5dba94a0acfc6c073f4766b80b39b3a1e41a85ff21/sqlload_api-0.113.1.tar.gz", hash = "sha256:5f82672dd43a466ac927effe61cfdcd63e0a512e067a0ef38e4cdf33fe1709c7", size = 32028, upload-time = "2026-12-21T07:57:10.287Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/27/6e/834de022e7c75898d71ab7e6ccf702899855e8ffccedc9edf6b415af120b/sqlload_api-0.114.0.tar.gz", hash = "sha256:24333903a7c35353ca6a6502fe2144fd134661b1d63dc1cdab998565d9092271", size = 32031, upload-time = "2026-12-21T14:53:03.491Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1a/97/f598cfca55f960445e5e81787a8a703d616090cf42ab9667647d9e83d481/sqlload_api-0.113.1-py3-none-any.whl", hash = "sha256:7b8155cb3f671f2548310b59a57bb1ad2b2860a8eaf93c91103b0ba1e6c22528", size = 38357, upload-time = "2026-12-21T07:57:09.366Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/87/cbebe82f72c053aa3b4009f4bf5636b3d0f2e4c11e57797fc50fb74789f8/sqlload_api-0.114.0-py3-none-any.whl", hash = "sha256:f7bc085ebfb4c3d39df655e8077ad8ee79805d589bd71264e6125927c5168780", size = 38359, upload-time = "2026-12-21T14:53:02.475Z" },
 ]
 
 [[package]]

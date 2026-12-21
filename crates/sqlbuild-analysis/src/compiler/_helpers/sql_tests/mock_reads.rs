@@ -15,7 +15,7 @@ use sqlbuild_sqltext::sql_references::models::{ReferenceExtraction, SqlReference
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
 use crate::analysis_route::types::NativeDialect;
-use crate::compiler::_helpers::sql_tests::planning::MOCK_CTE_PREFIXES;
+use crate::compiler::constants::MOCK_CTE_PREFIXES;
 use crate::compiler::models::{
     SqlTestAssemblyFailure, SqlTestAssemblyModel, SqlTestAssemblyModelPayload,
     SqlTestAssemblyReference, SqlTestAssemblyTest, SqlTestCte, SqlTestHelperDiagnostic,

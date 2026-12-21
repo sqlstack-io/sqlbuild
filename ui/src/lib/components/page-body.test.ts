@@ -4,7 +4,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const ROUTES = new URL('../../routes/', import.meta.url).pathname;
+const SRC = new URL('../../', import.meta.url).pathname;
+// Pages, and the views pages are made of that wait in `lib/shared` to move into dagnet-ui.
+const PAGES = ['routes', 'lib/shared'].map((dir) => join(SRC, dir));
 
 function svelteFiles(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
@@ -18,9 +20,9 @@ const HAND_SCROLLER = /class="[^"]*\bflex-1\b[^"]*\boverflow-(?:y-)?auto\b|class
 
 describe('page bodies', () => {
 	it('are the shared PageBody, not a hand-built scroller', () => {
-		const found = svelteFiles(ROUTES).flatMap((path) => {
+		const found = PAGES.flatMap(svelteFiles).flatMap((path) => {
 			const source = readFileSync(path, 'utf8');
-			return source.split('\n').flatMap((text, i) => (HAND_SCROLLER.test(text) ? [`${relative(ROUTES, path)}:${i + 1}`] : []));
+			return source.split('\n').flatMap((text, i) => (HAND_SCROLLER.test(text) ? [`${relative(SRC, path)}:${i + 1}`] : []));
 		});
 		expect(found, 'Use PageBody from @sqlstack/ui-kit/page-body.svelte').toEqual([]);
 	});

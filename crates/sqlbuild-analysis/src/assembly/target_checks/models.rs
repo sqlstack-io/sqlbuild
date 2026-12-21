@@ -37,3 +37,45 @@ pub struct DuplicateRelation {
     pub first: String,
     pub second: String,
 }
+
+/// Where a DuckDB connection's database gets its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogOrigin {
+    /// The connection's database file, named up to the first dot.
+    File,
+    /// The connection's MotherDuck database.
+    MotherDuck,
+    /// The connection's in-memory database.
+    Memory,
+    /// A database the connection attaches.
+    Attached,
+    /// A database every DuckDB connection has.
+    Builtin,
+}
+
+/// A database a DuckDB connection can see, by name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Catalog {
+    pub name: String,
+    pub origin: CatalogOrigin,
+}
+
+/// A resource whose schema has the name of a database, so two-part names are ambiguous.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogSchemaClash {
+    /// The resource as a message names it, such as `model 'orders'`.
+    pub resource: String,
+    pub schema: String,
+    pub catalog: Catalog,
+    /// For a source, the model or seed that writes its schema into the connection's database.
+    pub writer: Option<String>,
+}
+
+/// One `attach` entry of a DuckDB connection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachedDatabase {
+    pub alias: Option<String>,
+    pub path: String,
+    /// The entry's `type`, or `None` for a DuckDB file.
+    pub kind: Option<String>,
+}

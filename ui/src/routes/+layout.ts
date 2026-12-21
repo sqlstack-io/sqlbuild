@@ -4,7 +4,7 @@ import { prefetch } from '$lib/state/prefetch';
 import { catalogNodes } from '$lib/state/catalog.svelte';
 import { sharedChecks } from '$lib/state/checks.svelte';
 import { appPath } from '$lib/paths';
-import { readParams, toQuery } from './runs/utils';
+import { readParams, toQuery } from '$lib/shared/runs-list';
 import type { LayoutLoad } from './$types';
 
 // SPA mode: no SSR, no prerender. All data is fetched client-side, so the build

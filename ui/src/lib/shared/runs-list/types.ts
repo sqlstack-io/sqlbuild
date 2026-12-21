@@ -1,4 +1,4 @@
-import type { RunRow, RunTab } from '$lib/api';
+import type { RunRow, RunTab } from '../runs';
 
 export type RunsView = 'list' | 'timeline' | 'queue';
 

@@ -1,8 +1,9 @@
 // Which selected runs each bulk action applies to. Pure.
 
-import type { Capability, RunRow } from '$lib/api';
-import { isActiveRun } from '$lib/status';
-import type { BulkAction } from '../types';
+import { isActiveRun } from '@sqlstack/dagnet-ui/run-status';
+import type { RunRow } from '../runs';
+import type { RunsCapability } from './host';
+import type { BulkAction } from './types';
 
 export const bulkLabel: Record<BulkAction, string> = {
 	cancel: 'Cancel',
@@ -20,11 +21,11 @@ export function eligible(action: BulkAction, row: RunRow): boolean {
 
 /** The permission this principal lacks for `action` on any run, or null. A rerun opens the plan page on a plain build,
  * which run.rerun covers within the runs it names and run.adhoc covers whole. */
-export function missingFor(action: BulkAction, can: (c: Capability) => boolean): Capability | null {
+export function missingFor(action: BulkAction, can: (c: RunsCapability) => boolean): RunsCapability | null {
 	if (action === 'cancel') return can('run.cancel') ? null : 'run.cancel';
 	return can('run.rerun') || can('run.adhoc') ? null : 'run.rerun';
 }
 
-export function eligibleIds(action: BulkAction, rows: readonly RunRow[], can: (c: Capability) => boolean): string[] {
+export function eligibleIds(action: BulkAction, rows: readonly RunRow[], can: (c: RunsCapability) => boolean): string[] {
 	return missingFor(action, can) ? [] : rows.filter((r) => eligible(action, r)).map((r) => r.run.id);
 }

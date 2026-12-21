@@ -13,6 +13,7 @@ Online: https://sqlbuild.com/docs/concepts/adapters/duckdb/
 - Extensions and settings
 - Time zone
 - Attaching additional databases
+- Schema names
 - Functions in unit tests
 - Upgrading from DuckDB 1.x
 
@@ -99,6 +100,27 @@ entries that come from a dbt profile: they resolve from the SQLBuild project dir
 the dbt project or the working directory.
 Every connection of a command attaches it once: connections to the same project database share the
 attachment.
+
+## Schema names
+
+DuckDB names the database it opens after the file name up to its first dot, so
+`my_project.duckdb` and `my_project.v2.duckdb` are both `my_project`, and an in-memory database is
+`memory`. An attached DuckDB or SQLite file takes its `alias`, or its file name up to the first
+dot. Every connection also has the databases `system` and `temp`.
+
+A model or seed schema cannot have the name of one of those databases, in any case: DuckDB cannot
+tell whether `my_project.orders` means the schema `my_project` or the database `my_project`, so the
+build would fail partway through. A source that sets no `database` cannot read such a schema
+either when a model or seed writes it into the connection's own database. `sqb compile` and
+`sqb build` stop with `S107` before they connect. To fix it, do one of these:
+
+- Rename the schema.
+- Rename the database file, or set a different `alias` on the attached database.
+- For a source, set `database` to the database that holds it.
+
+A model or seed that sets `database` is not checked, because SQLBuild writes its full name. A
+source whose schema no model or seed writes reads that database's `main` schema, for example
+`schema: external` for a table in the attached database `external`.
 
 ## Functions in unit tests
 

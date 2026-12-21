@@ -322,7 +322,7 @@
    "__expected__labelled_stg_support_1 AS (SELECT 1 AS id, LOWER(TRIM('placed')) AS status",
    "  UNION ALL",
    "  SELECT 2 AS id, 'placed' AS status)",
-   "SELECT 1 AS step_index, 'labelled_stg_support_1' AS model_name, (SELECT COUNT(*) FROM __actual__labelled_stg_support_1) AS actual_count, (SELECT COUNT(*) FROM __expected__labelled_stg_support_1) AS expected_count, (SELECT COUNT(*) FROM (SELECT id, status FROM __actual__labelled_stg_support_1 EXCEPT SELECT id, status FROM __expected__labelled_stg_support_1) AS __sqlbuild_mismatch) AS unexpected_count, (SELECT COUNT(*) FROM (SELECT id, status FROM __expected__labelled_stg_support_1 EXCEPT SELECT id, status FROM __actual__labelled_stg_support_1) AS __sqlbuild_missing) AS missing_count",
+   "SELECT 1 AS step_index, 'labelled_stg_support_1' AS model_name, (SELECT COUNT(*) FROM __actual__labelled_stg_support_1) AS actual_count, (SELECT COUNT(*) FROM __expected__labelled_stg_support_1) AS expected_count, (SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM (SELECT id, status, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, status, -1 AS __sqlbuild_side FROM __expected__labelled_stg_support_1 UNION ALL SELECT id, status, 1 AS __sqlbuild_side FROM __actual__labelled_stg_support_1) AS __sqlbuild_sides GROUP BY id, status) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM (SELECT id, status, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, status, -1 AS __sqlbuild_side FROM __expected__labelled_stg_support_1 UNION ALL SELECT id, status, 1 AS __sqlbuild_side FROM __actual__labelled_stg_support_1) AS __sqlbuild_sides GROUP BY id, status) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count",
    ""
   ],
   "tests/stg_support_0/test_stg_support_0.sql": [
@@ -338,7 +338,7 @@
    "FROM __source__raw_events_0 t),",
    "__actual__stg_support_0 AS (SELECT * FROM __ref__stg_support_0),",
    "__expected__stg_support_0 AS (SELECT 1 AS id, 'placed' AS status)",
-   "SELECT 0 AS step_index, 'stg_support_0' AS model_name, (SELECT COUNT(*) FROM __actual__stg_support_0) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_support_0) AS expected_count, (SELECT COUNT(*) FROM (SELECT id, status FROM __actual__stg_support_0 EXCEPT SELECT id, status FROM __expected__stg_support_0) AS __sqlbuild_mismatch) AS unexpected_count, (SELECT COUNT(*) FROM (SELECT id, status FROM __expected__stg_support_0 EXCEPT SELECT id, status FROM __actual__stg_support_0) AS __sqlbuild_missing) AS missing_count",
+   "SELECT 0 AS step_index, 'stg_support_0' AS model_name, (SELECT COUNT(*) FROM __actual__stg_support_0) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_support_0) AS expected_count, (SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM (SELECT id, status, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, status, -1 AS __sqlbuild_side FROM __expected__stg_support_0 UNION ALL SELECT id, status, 1 AS __sqlbuild_side FROM __actual__stg_support_0) AS __sqlbuild_sides GROUP BY id, status) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM (SELECT id, status, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, status, -1 AS __sqlbuild_side FROM __expected__stg_support_0 UNION ALL SELECT id, status, 1 AS __sqlbuild_side FROM __actual__stg_support_0) AS __sqlbuild_sides GROUP BY id, status) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count",
    ""
   ],
   "tests/tests/unit/test_stg_support_0_cases/block_1__labelled.sql": [
@@ -355,7 +355,7 @@
    "FROM __source__raw_events_0 t),",
    "__actual__stg_support_0 AS (SELECT * FROM __ref__stg_support_0),",
    "__expected__stg_support_0 AS (SELECT 1 AS id)",
-   "SELECT 0 AS step_index, 'stg_support_0' AS model_name, (SELECT COUNT(*) FROM __actual__stg_support_0) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_support_0) AS expected_count, (SELECT COUNT(*) FROM (SELECT id FROM __actual__stg_support_0 EXCEPT SELECT id FROM __expected__stg_support_0) AS __sqlbuild_mismatch) AS unexpected_count, (SELECT COUNT(*) FROM (SELECT id FROM __expected__stg_support_0 EXCEPT SELECT id FROM __actual__stg_support_0) AS __sqlbuild_missing) AS missing_count",
+   "SELECT 0 AS step_index, 'stg_support_0' AS model_name, (SELECT COUNT(*) FROM __actual__stg_support_0) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_support_0) AS expected_count, (SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM (SELECT id, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, -1 AS __sqlbuild_side FROM __expected__stg_support_0 UNION ALL SELECT id, 1 AS __sqlbuild_side FROM __actual__stg_support_0) AS __sqlbuild_sides GROUP BY id) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM (SELECT id, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, -1 AS __sqlbuild_side FROM __expected__stg_support_0 UNION ALL SELECT id, 1 AS __sqlbuild_side FROM __actual__stg_support_0) AS __sqlbuild_sides GROUP BY id) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count",
    ""
   ],
   "tests/tests/unit/test_stg_support_0_cases/block_1__placed.sql": [
@@ -372,7 +372,7 @@
    "FROM __source__raw_events_0 t),",
    "__actual__stg_support_0 AS (SELECT * FROM __ref__stg_support_0),",
    "__expected__stg_support_0 AS (SELECT 1 AS id)",
-   "SELECT 0 AS step_index, 'stg_support_0' AS model_name, (SELECT COUNT(*) FROM __actual__stg_support_0) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_support_0) AS expected_count, (SELECT COUNT(*) FROM (SELECT id FROM __actual__stg_support_0 EXCEPT SELECT id FROM __expected__stg_support_0) AS __sqlbuild_mismatch) AS unexpected_count, (SELECT COUNT(*) FROM (SELECT id FROM __expected__stg_support_0 EXCEPT SELECT id FROM __actual__stg_support_0) AS __sqlbuild_missing) AS missing_count",
+   "SELECT 0 AS step_index, 'stg_support_0' AS model_name, (SELECT COUNT(*) FROM __actual__stg_support_0) AS actual_count, (SELECT COUNT(*) FROM __expected__stg_support_0) AS expected_count, (SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM (SELECT id, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, -1 AS __sqlbuild_side FROM __expected__stg_support_0 UNION ALL SELECT id, 1 AS __sqlbuild_side FROM __actual__stg_support_0) AS __sqlbuild_sides GROUP BY id) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM (SELECT id, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT id, -1 AS __sqlbuild_side FROM __expected__stg_support_0 UNION ALL SELECT id, 1 AS __sqlbuild_side FROM __actual__stg_support_0) AS __sqlbuild_sides GROUP BY id) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count",
    ""
   ],
   "tests/udf detects_placed_events/detects_placed_events.sql": [
@@ -380,7 +380,7 @@
    "__actual__udf_detects_placed_events AS (SELECT event_status, ci_checks.is_placed(event_status) AS is_placed",
    "  FROM input_values),",
    "__expected__udf_detects_placed_events AS (SELECT 'placed' AS event_status, TRUE AS is_placed)",
-   "SELECT 0 AS step_index, 'udf detects_placed_events' AS model_name, (SELECT COUNT(*) FROM __actual__udf_detects_placed_events) AS actual_count, (SELECT COUNT(*) FROM __expected__udf_detects_placed_events) AS expected_count, (SELECT COUNT(*) FROM (SELECT * FROM __actual__udf_detects_placed_events EXCEPT SELECT * FROM __expected__udf_detects_placed_events) AS __sqlbuild_mismatch) AS unexpected_count, (SELECT COUNT(*) FROM (SELECT * FROM __expected__udf_detects_placed_events EXCEPT SELECT * FROM __actual__udf_detects_placed_events) AS __sqlbuild_missing) AS missing_count",
+   "SELECT 0 AS step_index, 'udf detects_placed_events' AS model_name, (SELECT COUNT(*) FROM __actual__udf_detects_placed_events) AS actual_count, (SELECT COUNT(*) FROM __expected__udf_detects_placed_events) AS expected_count, (SELECT COALESCE(SUM(__sqlbuild_delta), 0) FROM (SELECT event_status, is_placed, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT event_status, is_placed, -1 AS __sqlbuild_side FROM __expected__udf_detects_placed_events UNION ALL SELECT *, 1 AS __sqlbuild_side FROM __actual__udf_detects_placed_events) AS __sqlbuild_sides GROUP BY event_status, is_placed) AS __sqlbuild_mismatch WHERE __sqlbuild_delta > 0) AS unexpected_count, (SELECT COALESCE(0 - SUM(__sqlbuild_delta), 0) FROM (SELECT event_status, is_placed, SUM(__sqlbuild_side) AS __sqlbuild_delta FROM (SELECT event_status, is_placed, -1 AS __sqlbuild_side FROM __expected__udf_detects_placed_events UNION ALL SELECT *, 1 AS __sqlbuild_side FROM __actual__udf_detects_placed_events) AS __sqlbuild_sides GROUP BY event_status, is_placed) AS __sqlbuild_missing WHERE __sqlbuild_delta < 0) AS missing_count",
    ""
   ]
  },

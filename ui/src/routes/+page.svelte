@@ -20,7 +20,8 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { errorMessage, requestedLabel } from '$lib/platform/labels';
 	import ActionStatus from '$lib/components/platform/action-status.svelte';
-	import RunTimeline from '$lib/components/timeline/run-timeline.svelte';
+	import RunTimeline from '$lib/shared/run-timeline.svelte';
+	import { readTimeline } from '$lib/operate/timeline';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { catalogNodes, useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -521,7 +522,7 @@
 						<div><h2>Activity <HelpTip text="Past runs and the next scheduled times" /></h2><span>Past and upcoming</span></div>
 						<a href={to(`/runs?view=timeline`)}>Open full timeline →</a>
 					</div>
-					<RunTimeline scroll={false} stickyTop={0} foldIdle />
+					<RunTimeline read={readTimeline} {to} scroll={false} stickyTop={0} foldIdle />
 				</section>
 			{/if}
 

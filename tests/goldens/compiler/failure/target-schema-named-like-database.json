@@ -1,0 +1,18 @@
+{
+ "commands": [
+  {
+   "label": "compile",
+   "exit_code": 1,
+   "diagnostics": [
+    {
+     "phase": "compile",
+     "severity": "error",
+     "code": "S107",
+     "message": "The model 'failure_orders' uses schema 'failure', which has the name of the DuckDB database 'failure' (case is ignored), so DuckDB cannot tell whether 'failure.<name>' means the schema or the database. Rename the schema, or rename the database file so its name up to the first dot differs."
+    }
+   ]
+  }
+ ],
+ "compiled": {},
+ "manifest": null
+}

@@ -1,16 +1,12 @@
-import { goto } from '$app/navigation';
-import { page } from '$app/state';
+import { isRefusal } from '@sqlstack/dagnet-ui/api-errors';
+import { isActiveRun } from '@sqlstack/dagnet-ui/run-status';
+import { plural } from '@sqlstack/ui-kit/counts';
 import { untrack } from 'svelte';
-import { channelMatches, isRefusal, type RunRow, type RunTabCounts } from '$lib/api';
-import type { UnreadableRun } from '$lib/api/types/operate';
-import { to } from '$lib/paths';
-import { selectionHref } from '$lib/run/command';
-import { withinRun } from './[id]/utils/rerun-rows';
-import { app } from '$lib/state/app.svelte';
+import { channelMatches } from '../change-channels';
+import { withinRun, type RunRow, type RunTabCounts, type UnreadableRun } from '../runs';
+import type { RunsCapability, RunsHost } from './host';
+import { eligibleIds, readParams, toQuery, writeParams } from './index';
 import type { BulkAction, DisplayRow, Freshness, ListParams } from './types';
-import { eligibleIds, readParams, toQuery, writeParams } from './utils';
-import { plural } from '$lib/format/plural';
-import { isActiveRun } from '$lib/status';
 
 const PAGE = 50;
 /** Live signals refetch at most this often: the first immediately, then one trailing. */
@@ -28,8 +24,8 @@ function message(error: unknown): string {
 }
 
 /** Runs list state: URL-backed filters, cursor-paged rows, tab counts, selection and bulk actions. */
-export function createRunsState() {
-	const params = $derived(readParams(page.url.searchParams));
+export function createRunsState(host: RunsHost) {
+	const params = $derived(readParams(host.url.searchParams));
 	/** Changes when the rows need reloading from the start (the view switch doesn't count). */
 	const key = $derived(JSON.stringify({ ...params, view: undefined }));
 
@@ -49,14 +45,14 @@ export function createRunsState() {
 	let children = $state<Record<string, RunRow[]>>({});
 	let request = 0;
 
-	const memoryKey = (locationId: string) => `${app.user?.name ?? ''}|${locationId}|${key}`;
+	const memoryKey = (locationId: string) => `${host.userName ?? ''}|${locationId}|${key}`;
 
 	function update(patch: Partial<ListParams>) {
-		void goto(writeParams(page.url, { ...params, ...patch }), { replaceState: true, noScroll: true, keepFocus: true });
+		host.replaceUrl(writeParams(host.url, { ...params, ...patch }));
 	}
 
 	async function loadRows(mode: 'reset' | 'refresh' | 'more') {
-		const scope = app.scope;
+		const scope = host.scope;
 		if (!scope) return;
 		const id = ++request;
 		const query = toQuery(params, Date.now());
@@ -68,7 +64,7 @@ export function createRunsState() {
 			if (mode === 'reset') resetting = true;
 		}
 		try {
-			const result = await app.client.listRunRows(scope, {
+			const result = await host.client.listRunRows(scope, {
 				...query,
 				cursor: mode === 'more' ? nextCursor : null,
 				limit: mode === 'refresh' ? Math.max(PAGE, rows.length) : PAGE
@@ -101,10 +97,10 @@ export function createRunsState() {
 	}
 
 	async function loadCounts() {
-		const scope = app.scope;
+		const scope = host.scope;
 		if (!scope) return;
 		try {
-			counts = await app.client.runTabCounts(scope, toQuery(params, Date.now(), 'all'));
+			counts = await host.client.runTabCounts(scope, toQuery(params, Date.now(), 'all'));
 			countsError = false;
 			const kept = remembered.get(memoryKey(scope.locationId));
 			if (kept) kept.counts = counts;
@@ -114,10 +110,10 @@ export function createRunsState() {
 	}
 
 	async function loadChildren(parentId: string) {
-		const scope = app.scope;
+		const scope = host.scope;
 		if (!scope) return;
 		try {
-			const result = await app.client.listRunRows(scope, { parentRunId: parentId, includeChildren: true, limit: 200 });
+			const result = await host.client.listRunRows(scope, { parentRunId: parentId, includeChildren: true, limit: 200 });
 			children = { ...children, [parentId]: [...result.rows].sort((a, b) => a.run.queuedAt.localeCompare(b.run.queuedAt) || a.run.id.localeCompare(b.run.id)) };
 		} catch {
 			children = { ...children, [parentId]: [] };
@@ -133,9 +129,9 @@ export function createRunsState() {
 	// Reload from the start whenever the scope or the filters change.
 	$effect(() => {
 		void key;
-		if (!app.scope) return;
+		if (!host.scope) return;
 		untrack(() => {
-			const kept = remembered.get(memoryKey(app.scope!.locationId));
+			const kept = remembered.get(memoryKey(host.scope!.locationId));
 			rows = kept?.rows ?? [];
 			nextCursor = kept?.nextCursor ?? null;
 			if (kept?.counts) counts = kept.counts;
@@ -171,9 +167,9 @@ export function createRunsState() {
 		};
 		// Runs change state under `runs`; a shown run under way also moves on under its own topic.
 		const shownActive = (id: string) => [...rows, ...[...expanded].flatMap((parent) => children[parent] ?? [])].some((r) => r.run.id === id && isActiveRun(r.run.status));
-		const off = app.client.changes.subscribe((signal) => {
-			if (channelMatches(signal.channel, ['runs'])) onSignal(SIGNAL_GAP_MS);
-			else if (signal.channel.startsWith('run:') && shownActive(signal.channel.slice(4))) onSignal(PROGRESS_GAP_MS);
+		const off = host.onChange((channel) => {
+			if (channelMatches(channel, ['runs'])) onSignal(SIGNAL_GAP_MS);
+			else if (channel.startsWith('run:') && shownActive(channel.slice(4))) onSignal(PROGRESS_GAP_MS);
 		});
 		const onVisible = () => {
 			if (!document.hidden && missed) {
@@ -212,10 +208,10 @@ export function createRunsState() {
 
 	// ---- live indicator ----
 	const freshness = $derived.by((): Freshness => {
-		if (app.connection === 'offline') return 'stale';
-		if (updatedAt != null && app.now - updatedAt > SAFETY_MS + 30_000) return 'stale';
-		if (app.connection === 'live') return 'live';
-		return app.connection === 'connecting' ? 'connecting' : 'reconnecting';
+		if (host.connection === 'offline') return 'stale';
+		if (updatedAt != null && host.now - updatedAt > SAFETY_MS + 30_000) return 'stale';
+		if (host.connection === 'live') return 'live';
+		return host.connection === 'connecting' ? 'connecting' : 'reconnecting';
 	});
 
 	// ---- selection and bulk actions ----
@@ -226,7 +222,7 @@ export function createRunsState() {
 
 	const known = $derived(new Map([...rows, ...Object.values(children).flat()].map((r) => [r.run.id, r])));
 	const selectedRows = $derived([...selected].map((id) => known.get(id)).filter((r): r is RunRow => !!r));
-	const can = (c: Parameters<typeof app.can>[0]) => app.can(c);
+	const can = (c: RunsCapability) => host.can(c);
 	const eligibleFor = $derived({
 		cancel: eligibleIds('cancel', selectedRows, can),
 		rerun: eligibleIds('rerun', selectedRows, can),
@@ -256,21 +252,21 @@ export function createRunsState() {
 		if (action !== 'cancel') {
 			// Several runs rerun as one selection: each whole run, or what didn't succeed in each.
 			const select = eligibleFor[action].map((id) => (action === 'rerun' ? `run:${id}` : withinRun(id))).join(' ');
-			void goto(to(selectionHref({ select, exclude: '' })));
+			host.open(host.selectionHref({ select, exclude: '' }));
 			return;
 		}
 		if (armed !== action) {
 			armed = action;
 			return;
 		}
-		const scope = app.scope;
+		const scope = host.scope;
 		const ids = eligibleFor[action];
 		if (!scope || !ids.length) return;
 		armed = null;
 		busy = action;
 		result = null;
 		const outcomes = await Promise.allSettled(
-			ids.map((id) => app.client.cancelRun(scope, id))
+			ids.map((id) => host.client.cancelRun(scope, id))
 		);
 		const failed = ids.filter((_, i) => outcomes[i].status === 'rejected');
 		const firstError = outcomes.find((o): o is PromiseRejectedResult => o.status === 'rejected');
@@ -289,13 +285,13 @@ export function createRunsState() {
 			armed = 'cancel_all';
 			return;
 		}
-		const scope = app.scope;
+		const scope = host.scope;
 		if (!scope) return;
 		armed = null;
 		busy = 'cancel_all';
 		result = null;
 		try {
-			const res = await app.client.cancelMatchingRuns(scope, toQuery(params, Date.now()));
+			const res = await host.client.cancelMatchingRuns(scope, toQuery(params, Date.now()));
 			result = res.failed.length
 				? { text: `Cancel requested for ${res.done.length} runs; ${res.failed.length} failed: ${res.failed[0].error}`, failed: true }
 				: { text: `Cancel requested for ${plural(res.done.length, 'run')}.`, failed: false };
@@ -309,6 +305,7 @@ export function createRunsState() {
 	}
 
 	return {
+		host,
 		get params() {
 			return params;
 		},

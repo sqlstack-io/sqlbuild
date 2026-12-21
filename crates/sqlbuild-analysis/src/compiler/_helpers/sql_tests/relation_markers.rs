@@ -3,7 +3,7 @@
 use sqlbabel_syntax::expressions::queries::models::{From, Join};
 use sqlbabel_syntax::{Expression, ExpressionWalk};
 
-use crate::compiler::_helpers::sql_tests::planning::DBT_REF_FUNCTION;
+use crate::compiler::constants::DBT_REF_FUNCTION;
 use crate::relation_markers::constants::MARKER_NAME_PREFIX;
 use crate::relation_markers::types::MarkerCall;
 

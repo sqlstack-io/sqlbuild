@@ -2088,6 +2088,16 @@ class SinkReloadTestCase:
 
 
 @dataclass(frozen=True)
+class SinkCancelTestCase:
+    """A sink delivered once, then cancelled as the next build starts delivering it."""
+
+    description: str
+    models: dict[str, str]
+    argv: tuple[str, ...]
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
 class SinkHistoryTestCase:
     """One build delivering a sink: its node result row and the rows its destination holds."""
 

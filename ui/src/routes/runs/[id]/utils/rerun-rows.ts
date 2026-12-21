@@ -5,6 +5,7 @@ import type { RunNode, RunNodeStatus } from '$lib/api';
 import type { RunFailure } from './run-failures';
 import { groupedCount } from '$lib/format/plural';
 import { selectorOf } from '$lib/run/command';
+import { withinRun } from '$lib/shared/runs';
 
 export type RerunRow = {
 	key: string;
@@ -20,8 +21,7 @@ export type RerunRow = {
 	exclude?: string[];
 };
 
-/** What didn't succeed in a run and what depends on it, within the run: what run.rerun covers. */
-export const withinRun = (runId: string) => `failed:${runId}+,run:${runId}`;
+export { withinRun };
 
 /**
  * The selection a row reruns, as the plan page's command selects it: the whole run, what didn't succeed, or its
