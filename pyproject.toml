@@ -21,7 +21,7 @@ dependencies = [
   "sqlbuild-cli==0.401.1",  # x-release-please-version
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
   "dagnet==0.2.1",
-  "sqlload-api==0.114.0",
+  "sqlload-api==0.115.0",
   "sqlbabel==0.121.0",
 ]
 
