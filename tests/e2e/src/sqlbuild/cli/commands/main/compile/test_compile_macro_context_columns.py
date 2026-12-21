@@ -81,6 +81,7 @@ _PARTLY_TYPED: tuple[str, str] = (
     "sql/models/partly_typed.sql",
     "MODEL (\n"
     '  description "Orders that describe their columns",\n'
+    "  contract enforced,\n"
     '  columns (amount (description "The amount"), order_id (type INT)),\n'
     ");\n\n"
     'SELECT order_id, amount\nFROM __ref("stg_orders")\n',
@@ -98,6 +99,19 @@ _TYPES_FUNCTION: tuple[str, str] = (
     "  returns VARCHAR,\n"
     ");\n\n"
     "x || @py.column_types('partly_typed')\n",
+)
+_OPEN_ORDERS: tuple[str, str] = (
+    "sql/models/open_orders.sql",
+    "MODEL (\n"
+    '  description "Orders that declare one column",\n'
+    '  columns (order_id (type INT, description "The order")),\n'
+    ");\n\n"
+    'SELECT order_id, amount, currency_code\nFROM __ref("stg_orders")\n',
+)
+_COUNT_MACRO: tuple[str, str] = (
+    "sql/macros/python/count.py",
+    'def column_count(ctx, name: str) -> str:\n    """How many columns."""\n'
+    "    return str(len(ctx.columns(ref=name)))\n",
 )
 _GUARDED_READ: str = (
     'MODEL (description "The copied orders, guarded");\n\n'
@@ -322,7 +336,7 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
             expected_lines=(
                 "probe.sql': model 'opaque' declares no columns, and its columns cannot be"
                 " inferred: it selects `*` from a relation whose columns are not known",
-                "= help: declare the model's columns as a literal `columns (...)` list in its"
+                "= help: declare every column of the model under `contract enforced` in its"
                 " MODEL header",
             ),
             files=(
@@ -330,6 +344,51 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
                     "sql/models/opaque.sql",
                     'MODEL (description "Every column of a bare source");\n\n'
                     'SELECT *\nFROM __source("raw_bare")\n',
+                ),
+            ),
+        ),
+        MacroColumnsRefusalTestCase(
+            description="open_model_whose_columns_cannot_be_inferred",
+            call="ctx.columns(ref='opaque')",
+            expected_lines=(
+                "probe.sql': model 'opaque' declares columns without `contract enforced`, so"
+                " ctx.columns returns its inferred columns, and they cannot be inferred: it"
+                " selects `*` from a relation whose columns are not known",
+                "= help: declare every column of the model under `contract enforced` in its"
+                " MODEL header",
+            ),
+            files=(
+                (
+                    "sql/models/opaque.sql",
+                    "MODEL (\n"
+                    '  description "Every column of a bare source",\n'
+                    "  columns (id (type INTEGER)),\n"
+                    ");\n\n"
+                    'SELECT *\nFROM __source("raw_bare")\n',
+                ),
+            ),
+        ),
+        MacroColumnsRefusalTestCase(
+            description="function_body_reads_an_open_model",
+            call="ctx.columns(source='raw_regions')",
+            expected_lines=(
+                "plus_count.sql': model 'open_orders' declares columns without `contract"
+                " enforced`, so ctx.columns returns its inferred columns, and they are not"
+                " available here",
+                "= help: declare every column of the model under `contract enforced` in its"
+                " MODEL header",
+            ),
+            files=(
+                _OPEN_ORDERS,
+                _COUNT_MACRO,
+                (
+                    "sql/functions/sql/plus_count.sql",
+                    "FUNCTION (\n"
+                    '  description "x plus the column count",\n'
+                    "  arguments (x INTEGER),\n"
+                    "  returns INTEGER,\n"
+                    ");\n\n"
+                    "x + @py.column_count('open_orders')\n",
                 ),
             ),
         ),
@@ -466,9 +525,42 @@ def test_given_a_ctx_columns_call_without_columns_to_return_when_compiled_then_i
                 ),
             ),
             call="tuple((name, kind or '-') for name, kind in ctx.columns(ref='partly_typed'))",
+            expected_probe="SELECT (('order_id', 'INT'), ('amount', 'DECIMAL(18, 2)')) AS probe",
+        ),
+        MacroColumnsInferenceTestCase(
+            description="enforced_declared_columns_with_and_without_types",
+            files=(
+                (
+                    "sqlbuild_project.toml",
+                    'name = "columns_demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+                    '[connection]\ndatabase = "columns.duckdb"\n\n'
+                    '[targets.dev]\nschema = "analytics"\n\n'
+                    "[scopes]\nenforce_placement = false\n\n"
+                    "[settings]\ncheck_declared_columns = false\n",
+                ),
+                (
+                    "sql/models/partly_typed.sql",
+                    "MODEL (\n"
+                    '  description "Orders that describe their columns",\n'
+                    "  contract enforced,\n"
+                    "  columns (\n"
+                    '    amount (description "The amount"),\n'
+                    "    order_id (type INT),\n"
+                    "  ),\n"
+                    ");\n\n"
+                    'SELECT order_id, amount\nFROM __ref("order_columns")\n',
+                ),
+            ),
+            call="tuple((name, kind or '-') for name, kind in ctx.columns(ref='partly_typed'))",
+            expected_probe="SELECT (('amount', 'DECIMAL(18, 2)'), ('order_id', 'INT')) AS probe",
+        ),
+        MacroColumnsInferenceTestCase(
+            description="open_model_returns_every_output_column_with_declared_types",
+            files=(_OPEN_ORDERS,),
+            call="ctx.columns(ref='open_orders')",
             expected_probe=(
-                "SELECT (('amount', 'DECIMAL(18, 2)'), ('refunded', '-'), ('order_id', 'INT'))"
-                " AS probe"
+                "SELECT (('order_id', 'INT'), ('amount', 'DECIMAL(18, 2)'),"
+                " ('currency_code', 'VARCHAR')) AS probe"
             ),
         ),
     ],
@@ -498,6 +590,24 @@ def test_given_models_without_full_declarations_when_macros_read_them_then_infer
     [
         MacroColumnsInferredEditTestCase(
             description="read_model_edit",
+            edits=(("sql/models/orders_copy.sql", "SELECT *\n", "SELECT *, 1 AS extra\n"),),
+            expected_stderr_line=(
+                "Full compile: model orders_copy decides the inferred columns a macro reads"
+            ),
+            expected_sql="CAST(extra AS INTEGER) AS extra",
+        ),
+        MacroColumnsInferredEditTestCase(
+            description="open_read_model_gains_a_column",
+            files=(
+                (
+                    "sql/models/orders_copy.sql",
+                    "MODEL (\n"
+                    '  description "Every staged order column",\n'
+                    "  columns (order_id (type INT)),\n"
+                    ");\n\n"
+                    'SELECT *\nFROM __ref("stg_orders")\n',
+                ),
+            ),
             edits=(("sql/models/orders_copy.sql", "SELECT *\n", "SELECT *, 1 AS extra\n"),),
             expected_stderr_line=(
                 "Full compile: model orders_copy decides the inferred columns a macro reads"
@@ -593,6 +703,7 @@ def test_given_a_stored_compile_when_models_deciding_inferred_reads_change_then_
                     "sql/models/partly_typed.sql",
                     "MODEL (\n"
                     '  description "Orders that describe their columns",\n'
+                    "  contract enforced,\n"
                     '  columns (amount (description "The amount"), order_id (type INT)),\n'
                     ");\n\n"
                     'SELECT order_id, amount\nFROM __ref("stg_orders")\n',

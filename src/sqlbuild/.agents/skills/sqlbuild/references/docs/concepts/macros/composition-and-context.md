@@ -219,27 +219,27 @@ FROM __source("raw_orders")
 | Call | Returns |
 |------|---------|
 | `ctx.columns(source="raw_orders")` | The source's `columns` from its YAML, in declaration order |
-| `ctx.columns(ref="stg_orders")` on a model that declares columns | The model's `model_schema` columns, then the columns only its `MODEL` header lists |
-| `ctx.columns(ref="stg_orders")` on a model that declares none | The columns SQLBuild's SQL analysis infers from the model's SQL, in select order, with their inferred types |
+| `ctx.columns(ref="stg_orders")` on a model with `contract enforced` | The model's `model_schema` columns, then the columns only its `MODEL` header lists |
+| `ctx.columns(ref="stg_orders")` on any other model | Every column SQLBuild's SQL analysis infers from the model's SQL, in select order, with their inferred types |
 
-Declarations decide which columns a model has and their order. A declared column without a type
-takes the inferred type of the column with the same name:
+Without `contract enforced`, a declared column list only promises that those columns exist, so
+`ctx.columns` returns every column the model selects. A declared type replaces the inferred type
+of the column with the same name:
 
 ```sql
 MODEL (
   description "Orders in major units",
-  columns (
-    order_id (type INT),
-    amount (description "Order total in major units"),
-  ),
+  columns (order_id (type BIGINT, description "Order key")),
 );
 
 SELECT order_id, amount
 FROM __ref("stg_orders")
 ```
 
-Here `ctx.columns(ref="int_orders")` returns `order_id` as `INT` and `amount` with the type
-inferred from `stg_orders`.
+Here `ctx.columns(ref="int_orders")` returns `order_id` as `BIGINT` and `amount` with the type
+inferred from `stg_orders`. With `contract enforced`, the declaration decides which columns the
+model has and their order, and a declared column without a type takes the inferred type of the
+column with the same name.
 
 - A type is `None` when neither the declaration nor the SQL analysis gives one, such as a declared
   column the model's SQL doesn't select.
@@ -248,10 +248,12 @@ inferred from `stg_orders`.
   whose macros read them.
 - A source that declares no columns fails with `P029`. Add them with
   `sqb contract generate --from <target> --select source:raw_orders --write`.
-- A model that declares no columns fails with `P029` when its columns cannot be inferred: it selects
-  `*` from a relation whose columns aren't known, SQL analysis is off (`--no-sql-validation`), or
-  macros read each other's inferred columns in a cycle. Declare the model's columns as a literal
-  `columns (...)` list in its `MODEL` header.
+- A model without `contract enforced` fails with `P029` when its columns cannot be inferred: it
+  selects `*` from a relation whose columns aren't known, SQL analysis is off
+  (`--no-sql-validation`), or macros read each other's inferred columns in a cycle. Declare every
+  column under `contract enforced` in its `MODEL` header.
+- Function, source, audit and test macros can't read inferred columns, so there `ctx.columns(ref=...)`
+  needs a model with `contract enforced`, and any other model fails with `P029`.
 - An unknown name fails with `P029`, and so does a model whose `model_schema` names no public
   schema.
 - Pass exactly one keyword with a name as text. Any other call, such as `ctx.columns("raw_orders")`,

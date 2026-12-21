@@ -1,5 +1,6 @@
 pub mod column_migration_error;
 pub mod contract_classes;
+pub mod enforced_contract_models;
 pub mod externally_described_models;
 pub mod raised_config_error;
 pub mod register_model_config_builder;
