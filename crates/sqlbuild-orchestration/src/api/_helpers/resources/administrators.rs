@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::api::models::ServerFacts;
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
-use crate::authorization::models::RoleOverview;
+use crate::authorization::types::RoleOverview;
 use crate::platform::constants::{
     HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS,
     SENSOR_EVALUATION_RETENTION_DAYS,

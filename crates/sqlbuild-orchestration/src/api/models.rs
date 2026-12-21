@@ -124,7 +124,11 @@ use crate::api::_helpers::resources::{
         run_reads::recall_delivery_page,
         trigger_reads::current,
     ),
-    components(schemas(crate::authorization::models::PersonAccess, ChangeNotice))
+    components(schemas(
+        crate::authorization::models::PersonAccess,
+        crate::authorization::types::RoleOverviewGrant,
+        ChangeNotice
+    ))
 )]
 pub(crate) struct ControlApi;
 

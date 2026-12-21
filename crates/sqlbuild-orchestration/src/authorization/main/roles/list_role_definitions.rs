@@ -2,16 +2,14 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::role_overview::{read_role_facts, role_overviews};
-use crate::authorization::models::{Action, RoleOverview};
-use crate::authorization::types::PermissionScope;
-use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
+use crate::authorization::_helpers::custom_roles::decode_roles_descriptions;
+use crate::authorization::models::Action;
+use crate::authorization::types::RoleOverview;
+use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;
-use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Built-in roles first, then custom roles by key; requires `role.assign` everywhere.
 pub async fn list_role_definitions(
@@ -19,14 +17,30 @@ pub async fn list_role_definitions(
     (context, credentials): (&AuditContext, Uuid),
     (location_id, target): (Uuid, &str),
 ) -> Result<Vec<RoleOverview>, ControlError> {
-    let (transaction, _) = begin_authorized(
-        (store, TransactionMode::Read),
+    dagnet_server::access::main::list_role_definitions::list_role_definitions::<Action>(
+        store,
         (context, credentials),
-        &PermissionScope::action(Action::RoleAssign, None),
-        DefaultRole::None,
+        (location_id, target),
     )
-    .await?;
-    let (transaction, facts) = read_role_facts(transaction, (location_id, target)).await?;
-    commit(transaction).await?;
-    role_overviews(facts)
+    .await
+}
+
+impl dagnet_server::access::types::RoleDescriptions for Action {
+    async fn descriptions(
+        transaction: ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> Result<
+        (
+            ControlTransaction,
+            std::collections::BTreeMap<String, String>,
+        ),
+        ControlError,
+    > {
+        let (transaction, documents) =
+            read_snapshot_documents(transaction, snapshot_id, Some(&["roles"])).await?;
+        Ok((
+            transaction,
+            decode_roles_descriptions(documents.get("roles"))?,
+        ))
+    }
 }

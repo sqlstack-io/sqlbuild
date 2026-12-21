@@ -158,6 +158,3 @@ pub const SYNC_STALL_SECONDS: i64 = 600;
 
 /// The step unclaimed work reports.
 pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
-
-/// How long maintenance waits between passes, and so before it retries a step that failed.
-pub(crate) const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
