@@ -14,6 +14,7 @@ use pyo3::types::{PyBool, PyCFunction, PyDict, PyTuple};
 use sqlbuild_host::compile_context::main::record_compile_timing::record_compile_timing;
 use sqlbuild_python_project::graph::main::python_nodes::resolve_node_sets::resolve_node_sets;
 
+use crate::compile_driver::_helpers::setup::catalog_schemas::catalog_schemas;
 use crate::compile_driver::_helpers::setup::duplicate_relations::duplicate_relations;
 use crate::compile_driver::_helpers::setup::dynamic::dynamic_refresh;
 use crate::compile_driver::_helpers::setup::target_defaults::TargetDefaults;
@@ -261,6 +262,7 @@ fn targeted_project<'py>(
             defaults.render_qualified_name.clone(),
         ),
     )?;
+    catalog_schemas(&adapter_name, &project)?;
     dynamic_refresh(&adapter_name, &project)?;
     let promotion_key: Bound<'py, PyAny> =
         pyo3::types::PyString::new(py, TABLE_PROMOTION_MODE_SETTING_KEY).into_any();

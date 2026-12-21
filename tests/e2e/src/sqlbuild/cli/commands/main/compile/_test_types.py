@@ -1624,6 +1624,20 @@ class DuplicateRelationTestCase:
 
 
 @dataclass(frozen=True)
+class CatalogSchemaTestCase:
+    """DuckShop's catalog-schema files under one DuckDB connection, and what a build does."""
+
+    description: str
+    connection_toml: str
+    database_file: str
+    fixture_files: tuple[str, ...]
+    expected_exit_code: int
+    expected_error: str
+    expected_rows: dict[str, list[tuple[object, ...]]] = field(default_factory=dict)
+    replacements: dict[str, tuple[str, str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class SkippedTargetClashTestCase:
     """A clash only one target's vars or env file make, which the dev compile leaves to it."""
 

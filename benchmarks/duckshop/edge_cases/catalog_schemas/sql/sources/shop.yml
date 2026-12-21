@@ -1,0 +1,8 @@
+sources:
+  - name: shop_customers
+    description: Customers in a schema named like the shop.duckdb database.
+    schema: shop
+    table: customers
+    columns:
+      - name: customer_id
+        type: BIGINT

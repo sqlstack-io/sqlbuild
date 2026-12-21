@@ -1,4 +1,5 @@
 use crate::assembly::target_checks::errors::TargetError;
+use crate::assembly::target_checks::models::CatalogOrigin;
 
 pub(crate) struct MessageTestCase {
     pub(crate) description: &'static str,
@@ -23,4 +24,19 @@ pub(crate) struct DuplicateRelationTestCase {
     pub(crate) dialect: Option<&'static str>,
     pub(crate) relations: &'static [(&'static str, &'static str)],
     pub(crate) expected_pair: Option<(&'static str, &'static str)>,
+}
+
+pub(crate) struct CatalogNamesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) motherduck: bool,
+    pub(crate) database: Option<&'static str>,
+    pub(crate) attached: &'static [(Option<&'static str>, &'static str, Option<&'static str>)],
+    pub(crate) expected_names: &'static [&'static str],
+}
+
+pub(crate) struct ClashingCatalogTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) database: &'static str,
+    pub(crate) schema: &'static str,
+    pub(crate) expected_catalog: Option<(&'static str, CatalogOrigin)>,
 }

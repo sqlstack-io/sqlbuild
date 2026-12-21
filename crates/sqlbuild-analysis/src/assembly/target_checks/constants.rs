@@ -14,5 +14,15 @@ pub const NAMED_TARGET_SCHEMA_CODE: &str = "S104";
 pub const PRESERVED_NODE_RESULTS_CODE: &str = "S105";
 /// Two models, snapshots or seeds write one relation on a target.
 pub const DUPLICATE_RELATION_CODE: &str = "S106";
+/// A DuckDB schema that has the name of a database the connection can see.
+pub const CATALOG_SCHEMA_CLASH_CODE: &str = "S107";
+/// The databases every DuckDB connection has, whatever it attaches.
+pub const DUCKDB_BUILTIN_CATALOGS: [&str; 3] = ["system", "temp", "memory"];
+/// The DuckDB connection value that opens an in-memory database.
+pub const DUCKDB_MEMORY_DATABASE: &str = ":memory:";
+/// The `type` of an attach entry that names a DuckDB file.
+pub const DUCKDB_ATTACH_TYPE: &str = "duckdb";
+/// The prefix of a MotherDuck connection's database.
+pub const MOTHERDUCK_DATABASE_PREFIX: &str = "md:";
 pub(crate) const DATABASE_PART: &str = "database";
 pub(crate) const SCHEMA_PART: &str = "schema";
