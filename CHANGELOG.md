@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.403.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.402.0...v0.403.0) (2026-12-21)
+
+
+### Features
+
+* let watermark models load only ended periods ([#2684](https://github.com/sqlstack-io/sqlbuild/issues/2684)) ([2559c59](https://github.com/sqlstack-io/sqlbuild/commit/2559c598216cb302c3b35b81158a25106ce02bfc))
+
+
+### Bug Fixes
+
+* refuse a sink entry without write_strategy at compile ([#2683](https://github.com/sqlstack-io/sqlbuild/issues/2683)) ([7ae873d](https://github.com/sqlstack-io/sqlbuild/commit/7ae873d32e3dc5c945c4ae0fca9f0f08cc483ca5))
+* report the PostgreSQL and SQLite statement rules compile used to drop ([#2686](https://github.com/sqlstack-io/sqlbuild/issues/2686)) ([5d5f3b2](https://github.com/sqlstack-io/sqlbuild/commit/5d5f3b2f9f4a181bd0168624440ee8e24fbaae2e))
+
 ## [0.402.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.401.1...v0.402.0) (2026-12-21)
 
 
