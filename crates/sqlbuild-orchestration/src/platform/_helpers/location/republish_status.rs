@@ -3,9 +3,9 @@
 use chrono::{DateTime, Utc};
 
 use crate::platform::models::{
-    LocationWork, LocationWorkOutcome, LocationWorkRecord, LocationWorkRequest, RepublishState,
-    RepublishStatus,
+    LocationWork, LocationWorkOutcome, LocationWorkRecord, LocationWorkRequest,
 };
+use dagnet_server::platform::models::{RepublishState, RepublishStatus};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

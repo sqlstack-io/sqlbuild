@@ -6,12 +6,13 @@ use uuid::Uuid;
 
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
-use crate::platform::_helpers::location::republish_joins::{JoinedRequest, joined_republish};
 use crate::platform::_helpers::location::republish_status::republish_status;
 use crate::platform::_helpers::location::work_stall::fence_stall;
 use crate::platform::constants::{MAX_REPUBLISH_WAIT_SECONDS, REPUBLISH_POLL_MILLISECONDS};
 use crate::platform::main::work::_read_target_work::read_target_work;
-use crate::platform::models::{RepublishState, RepublishStatus};
+use dagnet_server::platform::models::{RepublishState, RepublishStatus};
+use dagnet_server::platform::{main::joined_republish::joined_republish, models::JoinedRequest};
+
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
@@ -57,7 +58,7 @@ pub async fn read_republish(
         }
         let status: Option<RepublishStatus> = record
             .and_then(|record| republish_status(&record, now))
-            .map(|status| as_asked(status, request_id, joined));
+            .map(|status| JoinedRequest::as_asked(status, request_id, joined));
         let pending: bool = status
             .as_ref()
             .is_some_and(|status| status.state == RepublishState::Pending);
@@ -66,22 +67,5 @@ pub async fn read_republish(
             return Ok(status);
         }
         tokio::time::sleep_until(next).await;
-    }
-}
-
-/// `status` as the request that joined it reads it: the republish's progress and outcome, under the caller's own ID, name and reason, so it shows nothing of whoever asked first.
-fn as_asked(
-    status: RepublishStatus,
-    request_id: Uuid,
-    joined: Option<JoinedRequest>,
-) -> RepublishStatus {
-    let Some(joined) = joined else {
-        return status;
-    };
-    RepublishStatus {
-        request_id,
-        requested_by: joined.requested_by,
-        reason: joined.reason,
-        ..status
     }
 }

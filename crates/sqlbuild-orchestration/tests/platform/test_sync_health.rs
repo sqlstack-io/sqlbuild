@@ -15,8 +15,7 @@ use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::main::work::request_republish::request_republish;
 use crate::platform::models::{
     LocationFact, LocationHealth, LocationHealthReport, LocationVerdict, LocationWork,
-    LocationWorkRequest, PersonWorkRequest, ProblemTier, WarehouseReadFailure,
-    WarehouseSyncFailure,
+    LocationWorkRequest, ProblemTier, WarehouseReadFailure, WarehouseSyncFailure,
 };
 use crate::platform::tests::helpers::{one_schedule_snapshot, sync};
 use crate::platform::tests::test_types::{
@@ -28,6 +27,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::models::PersonWorkRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

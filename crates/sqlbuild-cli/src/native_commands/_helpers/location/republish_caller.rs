@@ -2,8 +2,10 @@
 
 use std::io::Error;
 
-use sqlbuild_orchestration::platform::main::work::call_remote_republish::call_remote_republish;
-use sqlbuild_orchestration::platform::models::{RepublishCall, RepublishStatus};
+use dagnet_server::platform::main::call_remote_republish::call_remote_republish;
+use dagnet_server::platform::models::{RepublishCall, RepublishStatus};
+use sqlbuild_orchestration::releases::main::client_release::client_release;
+
 use uuid::Uuid;
 
 use crate::native_commands::constants::API_KEY_VARIABLE;
@@ -52,7 +54,11 @@ pub(crate) fn call_as(
         RepublishCaller::Key { server, key } => tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?
-            .block_on(call_remote_republish((server, key), scope, call))
+            .block_on(call_remote_republish(
+                (server, key, client_release()),
+                scope,
+                call,
+            ))
             .map_err(Error::other)?,
         RepublishCaller::Session { server, ca } => {
             call_republish((server, ca.as_deref()), scope, call)?

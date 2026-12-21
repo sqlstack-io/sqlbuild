@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::plans::plan_errors::finish_plans_with_error;
 use crate::platform::constants::PLAN_REPLACED_CODE;
-use crate::platform::models::StoredLocationWork;
+use crate::platform::types::StoredLocationWork;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

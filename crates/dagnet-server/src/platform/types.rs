@@ -19,3 +19,14 @@ pub trait HeartbeatReport: serde::Serialize + serde::de::DeserializeOwned + Eq +
 }
 /// A change feed's unread bytes, and the event and data of the frame under way.
 pub type FeedRead = (Vec<u8>, Vec<u8>, Vec<u8>);
+
+/// The host sets a lease length for each kind and records its terminal outcome on a stall.
+pub trait WorkRecord: serde::de::DeserializeOwned + Send {
+    const KINDS: &'static [&'static str];
+    fn expires_at(&self) -> chrono::DateTime<chrono::Utc>;
+    fn lease_seconds(&self) -> i64;
+    fn fail_stalled(
+        transaction: ControlTransaction,
+        scope: (Uuid, &str),
+    ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+}

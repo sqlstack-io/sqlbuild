@@ -156,7 +156,7 @@ pub(crate) struct RepublishTestCase {
     pub(crate) backend: Backend,
     pub(crate) publishes: bool,
     pub(crate) outcome: fn(uuid::Uuid) -> crate::platform::models::LocationWorkOutcome,
-    pub(crate) expected_state: crate::platform::models::RepublishState,
+    pub(crate) expected_state: dagnet_server::platform::models::RepublishState,
     pub(crate) expected_error: Option<&'static str>,
 }
 

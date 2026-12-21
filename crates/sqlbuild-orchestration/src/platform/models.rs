@@ -658,14 +658,6 @@ pub struct LocationWorkRequest {
     pub work: LocationWork,
 }
 
-/// A person asks a location for one named read-only operation, such as a connection test.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PersonWorkRequest {
-    pub request_id: Uuid,
-    pub reason: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LocationWorkClaim {
@@ -734,19 +726,6 @@ pub struct LocationWorkRecord {
     /// While the work waits: the step its location last reported and how long ago it was requested.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<WorkProgress>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredLocationWork {
-    #[serde(flatten)]
-    pub(crate) record: LocationWorkRecord,
-    pub(crate) claim_id: Option<Uuid>,
-    pub(crate) session_id: Option<Uuid>,
-    pub(crate) claimed_until: Option<DateTime<Utc>>,
-    pub(crate) last_progress_at: Option<DateTime<Utc>>,
-    pub(crate) progress_step: Option<String>,
-    /// 1 when the work stalled at the transaction's time.
-    pub(crate) stalled: i64,
 }
 
 #[derive(
@@ -1693,47 +1672,4 @@ pub struct LocationRuleFinding {
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
-}
-
-/// Where a republish request stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RepublishState {
-    /// Waiting for the location to take it, or to finish publishing.
-    Pending,
-    Published,
-    Failed,
-    /// No location took it before it expired.
-    Expired,
-}
-
-/// A republish request and its result once the location has one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RepublishStatus {
-    pub request_id: Uuid,
-    pub location_id: Uuid,
-    pub target: String,
-    pub state: RepublishState,
-    pub requested_by: String,
-    pub reason: String,
-    pub requested_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completed_at: Option<DateTime<Utc>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snapshot_id: Option<Uuid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub generation: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    /// While the republish waits: the step its location last reported and how long ago it was asked for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub progress: Option<WorkProgress>,
-}
-
-/// What a republish client sends: a new request, or a read of one that holds open while it is pending.
-#[derive(Clone, Copy, Debug)]
-pub enum RepublishCall<'a> {
-    Request(&'a PersonWorkRequest),
-    Read { request_id: Uuid, wait: u64 },
 }

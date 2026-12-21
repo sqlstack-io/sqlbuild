@@ -86,3 +86,113 @@ pub enum LocationWorkScope {
     /// Only republishes, while the location has no publication of its current files.
     RepublishOnly,
 }
+#[derive(Debug, Deserialize)]
+pub struct StoredLocationWork<R> {
+    #[serde(flatten)]
+    pub record: R,
+    pub claim_id: Option<Uuid>,
+    pub session_id: Option<Uuid>,
+    pub claimed_until: Option<chrono::DateTime<chrono::Utc>>,
+    pub last_progress_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub progress_step: Option<String>,
+    /// 1 when the work stalled at the transaction's time.
+    pub stalled: i64,
+}
+/// A person asks a location for one named read-only operation, such as a connection test.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PersonWorkRequest {
+    pub request_id: Uuid,
+    pub reason: String,
+}
+/// Where a republish request stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RepublishState {
+    /// Waiting for the location to take it, or to finish publishing.
+    Pending,
+    Published,
+    Failed,
+    /// No location took it before it expired.
+    Expired,
+}
+
+/// A republish request and its result once the location has one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RepublishStatus {
+    pub request_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub state: RepublishState,
+    pub requested_by: String,
+    pub reason: String,
+    pub requested_at: chrono::DateTime<chrono::Utc>,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// While the republish waits: the step its location last reported and how long ago it was asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<WorkProgress>,
+}
+
+/// What a republish client sends: a new request, or a read of one that holds open while it is pending.
+#[derive(Clone, Copy, Debug)]
+pub enum RepublishCall<'a> {
+    Request(&'a PersonWorkRequest),
+    Read { request_id: Uuid, wait: u64 },
+}
+#[derive(Debug, Deserialize)]
+pub(crate) struct JoinedRow {
+    pub(crate) actor: String,
+    pub(crate) joined: Uuid,
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) reason: String,
+    pub(crate) requested_by: String,
+}
+
+/// A request that joined another republish: the one it joined, where it asked, and who asked and why.
+#[derive(Debug)]
+pub struct JoinedRequest {
+    pub joined: Uuid,
+    pub scope: (Uuid, String),
+    pub actor: String,
+    pub requested_by: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct WaitingRow {
+    pub(crate) request_id: Uuid,
+}
+/// `status` as the request that joined it reads it: the republish's progress and outcome, under the caller's own ID, name and reason, so it shows nothing of whoever asked first.
+impl JoinedRequest {
+    pub fn as_asked(
+        status: RepublishStatus,
+        request_id: Uuid,
+        joined: Option<JoinedRequest>,
+    ) -> RepublishStatus {
+        let Some(joined) = joined else {
+            return status;
+        };
+        RepublishStatus {
+            request_id,
+            requested_by: joined.requested_by,
+            reason: joined.reason,
+            ..status
+        }
+    }
+}
+/// One stalled row `fail_stalled_work` finishes.
+#[derive(Debug, Deserialize)]
+pub struct StalledRow<R> {
+    pub request_id: Uuid,
+    #[serde(flatten)]
+    pub work: StoredLocationWork<R>,
+}

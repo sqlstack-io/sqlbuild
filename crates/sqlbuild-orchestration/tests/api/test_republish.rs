@@ -23,8 +23,7 @@ use crate::platform::main::work::{
     request_location_work::request_location_work, request_republish::request_republish,
 };
 use crate::platform::models::{
-    LocationWork, LocationWorkOutcome, LocationWorkRequest, LocationWorkResult, PersonWorkRequest,
-    RepublishState,
+    LocationWork, LocationWorkOutcome, LocationWorkRequest, LocationWorkResult,
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -35,6 +34,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::platform::models::LocationWorkScope;
 use dagnet_server::platform::models::{LocationWorkProgress, WorkProgress};
+use dagnet_server::platform::models::{PersonWorkRequest, RepublishState};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

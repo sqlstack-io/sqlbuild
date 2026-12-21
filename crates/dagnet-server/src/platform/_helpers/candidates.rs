@@ -45,7 +45,7 @@ fn poll_parameters(
     parameters.extend(poll.held.iter().copied().map(Parameter::Id));
     Ok((held, parameters))
 }
-pub async fn candidates(
+pub(crate) async fn candidates(
     kinds: &[&str],
     transaction: ControlTransaction,
     location_id: Uuid,

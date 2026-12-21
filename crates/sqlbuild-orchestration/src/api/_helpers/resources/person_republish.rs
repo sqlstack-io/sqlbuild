@@ -9,7 +9,8 @@ use crate::discovered_sets::models::DiscoveredReadback;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::read_republish::read_republish;
 use crate::platform::main::work::request_republish::request_republish;
-use crate::platform::models::{PersonWorkRequest, RepublishStatus};
+use dagnet_server::platform::models::{PersonWorkRequest, RepublishStatus};
+
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;

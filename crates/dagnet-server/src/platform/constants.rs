@@ -50,3 +50,5 @@ pub const HELD_PLAN_LIMIT: usize = 32;
 pub(crate) const PLAN_UNREAD_SECONDS: i64 = 90;
 /// An unfinished plan whose requester left its page this long ago, and has not read it since, is cancelled.
 pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;
+/// The step unclaimed work reports.
+pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";

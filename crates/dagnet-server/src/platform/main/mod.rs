@@ -1,8 +1,11 @@
-pub mod candidates;
+pub mod call_remote_republish;
+pub mod claim_location_work;
 pub mod drain;
 pub mod follow_work_wakes;
+pub mod join_republish;
+pub mod joined_republish;
 pub mod location_heartbeat;
-pub mod needs_writer;
+pub mod plans_ahead;
 pub mod post_work;
 pub mod prune_location_history;
 pub mod read_location_work;
@@ -14,3 +17,4 @@ pub mod silent_targets;
 pub mod stalled_rows;
 pub mod start_work_progress;
 pub mod unread_plans;
+pub mod waiting_republish;

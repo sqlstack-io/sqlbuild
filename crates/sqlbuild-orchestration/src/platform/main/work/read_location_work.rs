@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::platform::models::StoredLocationWork;
+use crate::platform::types::StoredLocationWork;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
