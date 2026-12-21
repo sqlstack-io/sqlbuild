@@ -20,7 +20,6 @@ pub(crate) mod person_selection;
 pub(crate) mod router;
 pub(crate) mod run_reads;
 pub(crate) mod runs;
-pub(crate) mod slow_requests;
 pub(crate) mod snapshots;
 pub(crate) mod trigger_reads;
 pub(crate) mod ui_assets;

@@ -4,7 +4,6 @@ use sqlbuild_recall::records::models::ServerRequestFacts;
 
 use crate::api::_helpers::authentication::configure::configure;
 use crate::api::_helpers::resources::application::{application_router, development_application};
-use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
 use crate::api::models::ServerFacts;
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
 use crate::changes::types::ChangeMessage;
@@ -15,9 +14,9 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::ApiAuthentication;
 use dagnet_server::api::models::GroupRole;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::process::main::background_roles::background_roles;
 use dagnet_server::process::main::serve::serve;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::relay_changes::relay_changes;
 use dagnet_store::store::main::subscribe_changes::subscribe_changes;
 use dagnet_store::store::models::ControlStore;
 
@@ -61,60 +60,13 @@ pub async fn serve_api(
         || {
             background_roles(
                 (store.clone(), listener_changes, sender),
-                (refresh_node_states, probing),
+                probing,
+                refresh_node_states,
+                crate::platform::_helpers::health::observations::observe_cut_off,
             )
         },
     )
     .await
-}
-
-/// The change relay, the node-states refresh and the database probe, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
-fn background_roles(
-    (store, listener_changes, sender): (
-        ControlStore,
-        Option<sqlx_postgres::PgListener>,
-        tokio::sync::broadcast::Sender<crate::changes::types::ChangeMessage>,
-    ),
-    (refresh_node_states, (health, stopped, liveness)): (
-        impl Future<Output = ()> + Send + 'static,
-        (
-            ServerHealth,
-            tokio::sync::watch::Receiver<bool>,
-            crate::liveness::models::Liveness,
-        ),
-    ),
-) -> tokio::task::JoinSet<Result<(), ControlError>> {
-    let probe = dagnet_server::health::main::probe_control_database::probe_control_database(
-        liveness,
-        health.clone(),
-        stopped.clone(),
-    );
-    let mut roles = tokio::task::JoinSet::new();
-    roles.spawn(
-        dagnet_server::process::main::monitor_sessions::monitor_sessions(
-            store.clone(),
-            health,
-            stopped,
-            crate::platform::_helpers::health::observations::observe_cut_off,
-        ),
-    );
-    roles.spawn(relay_changes(
-        store,
-        (listener_changes, sender),
-        (
-            (CHANGE_PROBE_INTERVAL, CHANGE_PROBE_DEADLINE),
-            ChangeMessage::Resync,
-        ),
-    ));
-    roles.spawn(async move {
-        refresh_node_states.await;
-        Ok(())
-    });
-    roles.spawn(async move {
-        probe.await;
-        Ok(())
-    });
-    roles
 }
 
 /// Migrate `store` and publish the group roles, then attach it to health, which records the server's requests into it through the returned queue, writer and the writer's stop switch.

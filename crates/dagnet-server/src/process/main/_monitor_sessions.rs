@@ -9,7 +9,9 @@ use dagnet_store::store::models::{ControlStore, ControlTransaction};
 use dagnet_store::store_notes::models::SessionCutOff;
 use uuid::Uuid;
 
-pub async fn monitor_sessions<F: Future<Output = Result<ControlTransaction, ControlError>>>(
+pub(in crate::process) async fn monitor_sessions<
+    F: Future<Output = Result<ControlTransaction, ControlError>>,
+>(
     store: ControlStore,
     health: ServerHealth,
     mut stopped: tokio::sync::watch::Receiver<bool>,

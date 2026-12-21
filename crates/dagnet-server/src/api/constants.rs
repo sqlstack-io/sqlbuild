@@ -81,3 +81,7 @@ pub(crate) const WORK_REFUSAL_REPEAT_SECONDS: i64 = 30;
 pub(crate) const WORK_REFUSAL_GRACE_SECONDS: i64 = 60;
 /// How far back the problem scan reads work refusals; a refusal that lasts is audited again well within it.
 pub(crate) const WORK_REFUSAL_WINDOW_SECONDS: i64 = 300;
+/// How often the change relay notifies itself to check that its LISTEN session still receives.
+pub(crate) const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long the change relay waits for its own notification before it replaces the LISTEN session.
+pub(crate) const CHANGE_PROBE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);

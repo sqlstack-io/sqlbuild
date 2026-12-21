@@ -528,3 +528,23 @@ pub(crate) struct StoredSchemaComponent {
     pub(crate) checksum: String,
     pub(crate) applied_at: DateTime<Utc>,
 }
+/// One routed request, recorded even if its client leaves before the response.
+#[derive(Debug)]
+pub struct TimedRequest<R: crate::health::types::RequestRecorder> {
+    pub recording: R,
+    pub started: std::time::Instant,
+    pub requested_at: DateTime<Utc>,
+    /// The request's method, path without query string, and ID.
+    pub asked: (String, String, Option<Uuid>),
+    pub timings: std::sync::Arc<RequestTimings>,
+    /// The response's status and exact body size, once the request is answered.
+    pub answered: Option<(u16, Option<u64>)>,
+}
+impl<R: crate::health::types::RequestRecorder> Drop for TimedRequest<R> {
+    fn drop(&mut self) {
+        let took = self.started.elapsed();
+        if !std::thread::panicking() {
+            R::finish(self, took);
+        }
+    }
+}

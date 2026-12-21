@@ -8,10 +8,6 @@ pub(crate) const OIDC_FLOW_COOKIE: &str = "__Host-sqb-oidc";
 #[cfg(unix)]
 pub(crate) const DOCKER_IMAGE_HEX_LENGTH: usize = 64;
 
-/// How often the change relay notifies itself to check that its LISTEN session still receives.
-pub(crate) const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
-/// How long the change relay waits for its own notification before it replaces the LISTEN session.
-pub(crate) const CHANGE_PROBE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 pub(crate) const BROWSER_NAMES: dagnet_server::api::models::BrowserNames =
     dagnet_server::api::models::BrowserNames {
         session_cookie: PASSWORD_COOKIE,

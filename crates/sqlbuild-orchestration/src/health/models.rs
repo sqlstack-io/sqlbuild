@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use dagnet_server::health::models::RequestTimings;
+use dagnet_server::health::models::TimedRequest;
 use std::sync::Arc;
 use uuid::Uuid;
 /// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.
@@ -62,32 +62,19 @@ pub(crate) struct RequestRecording {
     pub(crate) dropped: Arc<std::sync::atomic::AtomicU64>,
 }
 
-/// One API request being timed. Dropping it logs the request if it took the server's slow-request limit or longer, and records it in Recall if it took the Recall threshold or longer, so a request that ends unanswered, such as when its client goes away, is kept too; nothing is kept while a panic unwinds.
-#[derive(Debug)]
-pub(crate) struct TimedRequest {
-    pub(crate) recording: RequestRecording,
-    pub(crate) started: std::time::Instant,
-    pub(crate) requested_at: DateTime<Utc>,
-    /// The request's method, path without query string, and ID.
-    pub(crate) asked: (String, String, Option<Uuid>),
-    pub(crate) timings: std::sync::Arc<RequestTimings>,
-    /// The response's status and exact body size, once the request is answered.
-    pub(crate) answered: Option<(u16, Option<u64>)>,
-}
-
-impl Drop for TimedRequest {
-    fn drop(&mut self) {
-        let took = self.started.elapsed();
-        let RequestRecording { slow, recall, .. } = self.recording;
-        if (took < slow && took < recall) || std::thread::panicking() {
+impl dagnet_server::health::types::RequestRecorder for RequestRecording {
+    fn finish(timed: &TimedRequest<Self>, took: std::time::Duration) {
+        let RequestRecording { slow, recall, .. } = timed.recording;
+        if took < slow && took < recall {
             return;
         }
-        let request = crate::health::main::_request_facts::request_facts(self, took);
+        let request = crate::health::main::_request_facts::request_facts(timed, took);
         if took >= slow {
-            crate::health::main::_log_slow_request::log_slow_request(&request, &self.timings);
+            crate::health::main::_log_slow_request::log_slow_request(&request, &timed.timings);
         }
-        if took >= recall && self.recording.queue.try_send(request).is_err() {
-            self.recording
+        if took >= recall && timed.recording.queue.try_send(request).is_err() {
+            timed
+                .recording
                 .dropped
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }

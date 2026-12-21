@@ -9,3 +9,8 @@ pub trait ControlProbe: Send + Sync {
     ) -> impl Future<Output = Result<Vec<StoredLocationReport>, ControlError>> + Send;
     fn diagnose(&self, health: &ServerHealth) -> impl Future<Output = ()> + Send;
 }
+
+/// The host decides which requests to log or retain, including interrupted responses.
+pub trait RequestRecorder: Clone + Send + Sync + 'static {
+    fn finish(timed: &crate::health::models::TimedRequest<Self>, took: std::time::Duration);
+}
