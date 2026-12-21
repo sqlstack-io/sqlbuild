@@ -10,8 +10,9 @@ use dagnet_server::platform::models::{PersonWorkRequest, RepublishCall, Republis
 use reqwest::header::{AUTHORIZATION, HeaderValue};
 use sqlbuild_orchestration::api::main::parse_origin::parse_origin;
 
+use dagnet_server::scheduler::models::SensorEventChoice;
 use sqlbuild_orchestration::runs::models::PastRunsRead;
-use sqlbuild_orchestration::sensors::models::{SensorEventChoice, SensorTrialEvents};
+use sqlbuild_orchestration::sensors::models::SensorTrialEvents;
 use sqlbuild_orchestration::snapshots::models::NodeSql;
 use uuid::Uuid;
 
@@ -248,14 +249,8 @@ pub(crate) async fn sensor_events(
     choice: &SensorEventChoice,
 ) -> Result<SensorTrialEvents, std::io::Error> {
     let path = target_path(client, (location, target), &["sensors", name, "events"])?;
-    let query: [(&str, String); 1] = match choice {
-        SensorEventChoice::Recent { limit } => [("limit", limit.to_string())],
-        SensorEventChoice::Latest => [("latest", "true".to_owned())],
-        SensorEventChoice::Event { event_id } => [("event", event_id.clone())],
-        SensorEventChoice::Run { run_id } => [("run", run_id.to_string())],
-    };
     let response = authorized(client, reqwest::Method::GET, &path, credential)?
-        .query(&query)
+        .query(&choice.query())
         .send()
         .await
         .map_err(|_| std::io::Error::other("could not read sensor events from the server"))?;

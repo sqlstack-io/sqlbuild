@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use dagnet_server::api::main::transport::not_found::not_found;
-use serde::Deserialize;
+use dagnet_server::scheduler::models::SensorEventsQuery;
 use uuid::Uuid;
 
 use crate::api::models::{
@@ -51,7 +51,7 @@ use crate::runs::models::{
 };
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
-use crate::sensors::models::{PersonSensorState, SensorEventChoice, SensorTrialEvents};
+use crate::sensors::models::{PersonSensorState, SensorTrialEvents};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
 use crate::snapshots::models::{EffectiveWarehouse, PublishedSnapshot};
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
@@ -77,6 +77,7 @@ use dagnet_server::api::models::BrowserOrigin;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::api::models::ReadQuery;
 use dagnet_server::health::main::failing_forwarding::failing_forwarding;
+use dagnet_server::scheduler::models::SensorEventChoice;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use futures_util::StreamExt;
@@ -944,16 +945,6 @@ pub(crate) async fn sensor_state(
     .ok_or_else(|| not_found("sensor not found"))
 }
 
-/// How `sqb sensor try` chooses events: at most one of `latest`, `event` and `run`, else the newest `limit`.
-#[derive(Debug, Deserialize, utoipa::IntoParams)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SensorEventsQuery {
-    limit: Option<u32>,
-    latest: Option<bool>,
-    event: Option<String>,
-    run: Option<Uuid>,
-}
-
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events", operation_id = "readPersonSensorEvents",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path), SensorEventsQuery),
     responses((status = 200, body = SensorTrialEvents, description = "The published sensor and the chosen events, newest first; reading them changes nothing"),
@@ -971,24 +962,7 @@ pub(crate) async fn sensor_events(
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<SensorTrialEvents>, ApiError> {
-    let choice = match (options.latest.unwrap_or(false), options.event, options.run) {
-        (false, None, None) => SensorEventChoice::Recent {
-            limit: options.limit.unwrap_or(10),
-        },
-        (true, None, None) => SensorEventChoice::Latest,
-        (false, Some(event_id), None) => SensorEventChoice::Event { event_id },
-        (false, None, Some(run_id)) => SensorEventChoice::Run { run_id },
-        _ => {
-            return Err(ApiError {
-                status: StatusCode::BAD_REQUEST,
-                message: "choose at most one of latest, event and run".into(),
-                decision_id: None,
-                code: None,
-                field: None,
-                cause: None,
-            });
-        }
-    };
+    let choice = SensorEventChoice::try_from(options)?;
     let origin = origin.map(|Extension(BrowserOrigin(origin))| origin);
     read_person_sensor_events(
         &store,

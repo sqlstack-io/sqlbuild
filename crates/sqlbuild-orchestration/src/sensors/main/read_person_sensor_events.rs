@@ -3,10 +3,11 @@
 use uuid::Uuid;
 
 use crate::sensors::_helpers::events::trial::sensor_events;
-use crate::sensors::models::{SensorEventChoice, SensorTrialEvents};
+use crate::sensors::models::SensorTrialEvents;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::scheduler::models::SensorEventChoice;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

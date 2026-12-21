@@ -697,16 +697,6 @@ pub struct SensorTrial {
     pub event: Option<SensorEvent>,
 }
 
-/// Which event `sqb sensor try` calls a sensor with, or `Recent` to list the ones it could.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "choice", rename_all = "snake_case", deny_unknown_fields)]
-pub enum SensorEventChoice {
-    Recent { limit: u32 },
-    Latest,
-    Event { event_id: String },
-    Run { run_id: Uuid },
-}
-
 /// A published sensor and the events a trial chose for it, newest first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SensorTrialEvents {
