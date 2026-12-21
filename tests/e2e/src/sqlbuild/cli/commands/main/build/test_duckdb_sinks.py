@@ -47,7 +47,8 @@ _EMPTY: str = (
 _TWICE: tuple[tuple[object, ...], ...] = ((1,), (1,), (2,), (2,))
 _TWO_SINKS: str = (
     "MODEL (\n  description 'One row per order',\n  materialized table,\n"
-    "  sinks ((to serving, table DailyOrders), (to backup, table dailyorders)),\n);\n\n"
+    "  sinks ((to serving, table DailyOrders, write_strategy replace),\n"
+    "    (to backup, table dailyorders, write_strategy replace)),\n);\n\n"
     "SELECT 1 AS order_id\n"
 )
 _BACKUP_SINK: str = (
