@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::api::_helpers::resources::{
-    administrators, changed_builds, changes, location_health, location_work, person_bootstrap,
+    administrators, changed_builds, location_health, location_work, person_bootstrap,
     person_checks, person_cost, person_location_work, person_maintenance, person_node_sql,
     person_operations, person_plans, person_reads, person_republish, person_run_follow,
     person_selection, run_reads, runs, snapshots, trigger_reads, warehouse_metadata,
@@ -100,8 +100,6 @@ use crate::api::_helpers::resources::{
         person_selection::variables,
         person_selection::past_runs,
         person_node_sql::read,
-        changes::subscribe,
-        changes::subscribe_person,
         location_health::report,
         location_health::recent,
         location_work::poll,
@@ -126,7 +124,7 @@ use crate::api::_helpers::resources::{
         run_reads::recall_delivery_page,
         trigger_reads::current,
     ),
-    components(schemas(crate::authorization::models::PersonAccess))
+    components(schemas(crate::authorization::models::PersonAccess, ChangeNotice))
 )]
 pub(crate) struct ControlApi;
 
@@ -416,12 +414,6 @@ pub struct DockerImageSource {
     pub target: String,
     pub socket: std::path::PathBuf,
     pub container: String,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct ChangeFeed {
-    pub(crate) sender: tokio::sync::broadcast::Sender<crate::changes::types::ChangeMessage>,
-    pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
 }
 
 /// What the server was started with, reported by the settings read.

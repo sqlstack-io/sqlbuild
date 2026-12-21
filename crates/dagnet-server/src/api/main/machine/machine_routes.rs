@@ -8,12 +8,16 @@ use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_store::store::models::ControlStore;
 
 /// Apply the same body limit, bearer and release checks to shared and host endpoints.
-pub fn machine_routes<W: WorkerTokenRead>(
+pub fn machine_routes<W: WorkerTokenRead, C: crate::api::types::ChangeWatch>(
     store: &ControlStore,
     host: MachineRelease,
     routes: Router<ControlStore>,
 ) -> Router<ControlStore> {
     routes
+        .route(
+            "/api/locations/{location_id}/targets/{target}/changes",
+            get(crate::api::_helpers::transport::changes::subscribe::<C>),
+        )
         .route(
             "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/events",
             get(trigger_reads::events),

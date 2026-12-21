@@ -22,8 +22,32 @@ pub type OidcIdToken = openidconnect::IdToken<
 pub type RedactText = fn(&str) -> String;
 
 /// A host holds the target watched until the stream drops. It owns the topic names and the view grant over its current nodes.
-pub trait ChangeWatch: Send + Sync + 'static {
+pub trait ChangeWatch: Sized + Send + Sync + 'static {
     type Topic: std::fmt::Debug + Clone + Send + Sync + 'static;
+    type Cache: Clone + Send + Sync + 'static;
+    fn watch(
+        cache: &Self::Cache,
+        scope: (uuid::Uuid, &str),
+    ) -> impl Future<
+        Output = Result<
+            (
+                tokio::sync::broadcast::Receiver<crate::api::models::NodeStatusUpdate>,
+                Self,
+            ),
+            dagnet_store::store::errors::ControlError,
+        >,
+    > + Send;
+    fn authorize_listing(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, uuid::Uuid),
+        scope: (uuid::Uuid, &str),
+        role: crate::api::models::DefaultRole,
+    ) -> impl Future<
+        Output = Result<
+            dagnet_store::store::models::ControlTransaction,
+            dagnet_store::store::errors::ControlError,
+        >,
+    > + Send;
     fn visible_topic(topic: Self::Topic, location_id: uuid::Uuid, person: bool) -> Option<String>;
     fn holds_view(
         store: &dagnet_store::store::models::ControlStore,

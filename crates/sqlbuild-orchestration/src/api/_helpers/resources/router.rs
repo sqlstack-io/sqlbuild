@@ -4,21 +4,20 @@ use axum::routing::{get, post};
 use axum::{Extension, Router};
 
 use crate::api::_helpers::resources::{
-    changed_builds, changes, location_health, location_work, run_reads, runs, snapshots,
-    trigger_reads, warehouse_metadata,
+    changed_builds, location_health, location_work, run_reads, runs, snapshots, trigger_reads,
+    warehouse_metadata,
 };
 use crate::api::constants::MACHINE_RELEASE;
-use crate::api::models::ChangeFeed;
 use crate::liveness::models::Liveness;
 use dagnet_server::api::main::machine::machine_routes::machine_routes;
+use dagnet_server::api::models::ChangeFeed;
 use dagnet_store::store::models::ControlStore;
 
-pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlStore> {
+pub(crate) fn router(
+    store: &ControlStore,
+    feed: ChangeFeed<crate::changes::models::ChangeTopic>,
+) -> Router<ControlStore> {
     let routes = Router::new()
-        .route(
-            "/api/locations/{location_id}/targets/{target}/changes",
-            get(changes::subscribe),
-        )
         .route(
             "/api/locations/{location_id}/work/poll",
             post(location_work::poll),
@@ -129,7 +128,11 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             "/api/runs/{run_id}/output/batches",
             post(runs::output_batch),
         )
-        .route("/api/runs/{run_id}/recall", post(runs::recall))
-        .layer(Extension(feed));
-    machine_routes::<Liveness>(store, MACHINE_RELEASE, routes)
+        .route("/api/runs/{run_id}/recall", post(runs::recall));
+    machine_routes::<Liveness, crate::node_states::models::NodeStatesWatch>(
+        store,
+        MACHINE_RELEASE,
+        routes,
+    )
+    .layer(Extension(feed))
 }

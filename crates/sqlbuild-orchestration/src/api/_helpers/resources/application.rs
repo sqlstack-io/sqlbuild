@@ -10,13 +10,14 @@ use crate::api::_helpers::resources::router::router;
 use crate::api::_helpers::resources::slow_requests::time_request;
 use crate::api::_helpers::resources::ui_assets::UI_ASSETS;
 use crate::api::main::openapi_document::openapi_document;
-use crate::api::models::{ChangeFeed, ServerFacts};
+use crate::api::models::ServerFacts;
 use crate::changes::types::ChangeMessage;
 use crate::health::models::RequestRecording;
 use crate::liveness::models::Liveness;
 use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
 use dagnet_server::api::main::transport::health_routes::health_routes;
+use dagnet_server::api::models::ChangeFeed;
 use dagnet_server::api::models::DevelopmentScope;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::models::ControlStore;
@@ -28,7 +29,11 @@ pub(crate) fn application_router(
     (authentication_routes, recorded): (Router<ControlStore>, mpsc::Sender<ServerRequestFacts>),
     (node_states, (images, planner), facts): (NodeStateCache, RunHandoff, ServerFacts),
 ) -> (Router, Liveness) {
-    let feed = ChangeFeed { sender, stopped };
+    let feed = ChangeFeed {
+        sender,
+        stopped,
+        browser: crate::api::constants::BROWSER_NAMES,
+    };
     let recording = RequestRecording {
         slow: facts.slow_request.0,
         recall: facts.server_request_threshold.0,

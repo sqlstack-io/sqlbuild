@@ -472,6 +472,8 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::server_health::health,
     crate::api::_helpers::transport::audit::read,
     crate::api::_helpers::transport::settings::server,
+    crate::api::_helpers::transport::changes::subscribe,
+    crate::api::_helpers::transport::changes::subscribe_person,
     crate::api::_helpers::machine::trigger_reads::events,
     crate::api::_helpers::machine::trigger_reads::ticks,
     crate::api::_helpers::transport::server_health::details
@@ -628,4 +630,10 @@ pub struct ControlBootstrap<T> {
     pub logout_url: Option<String>,
     /// The signed-in person's own UI preferences.
     pub preferences: dagnet_control::preferences::models::PersonPreferences,
+}
+#[derive(Clone, Debug)]
+pub struct ChangeFeed<T> {
+    pub sender: tokio::sync::broadcast::Sender<ChangeMessage<T>>,
+    pub stopped: tokio::sync::watch::Receiver<bool>,
+    pub browser: BrowserNames,
 }
