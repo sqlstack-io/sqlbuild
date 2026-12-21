@@ -12,7 +12,7 @@ use dagnet_api::api::main::access_routes::access_routes;
 use dagnet_store::store::models::ControlStore;
 
 pub fn person_routes<
-    A: AuditAccess,
+    A: AuditAccess + crate::scheduler::types::TriggerOperator,
     F: crate::api::types::ServerConfiguration,
     W: crate::api::types::ChangeWatch,
 >(
@@ -23,6 +23,14 @@ where
     crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
 {
     access_routes::<A>(key_prefix)
+        .route(
+            "/api/control/triggers",
+            post(crate::api::_helpers::transport::trigger_writes::change_trigger::<A>),
+        )
+        .route(
+            "/api/control/triggers/batch",
+            post(crate::api::_helpers::transport::trigger_writes::change_triggers::<A>),
+        )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
             get(crate::api::_helpers::transport::trigger_history::ticks::<A>),

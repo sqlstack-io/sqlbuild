@@ -628,7 +628,9 @@ pub(crate) async fn member_sensor_change(
     trigger_id: Uuid,
     change: TriggerChange,
 ) -> Result<bool, String> {
-    crate::declarations::main::triggers::change_person_trigger::change_person_trigger(
+    dagnet_server::scheduler::main::change_person_trigger::change_person_trigger::<
+        crate::authorization::models::Action,
+    >(
         store,
         who,
         &TriggerChangeRequest {

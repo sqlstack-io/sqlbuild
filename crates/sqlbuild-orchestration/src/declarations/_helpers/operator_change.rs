@@ -1,7 +1,5 @@
 //! Apply an operator change and its audit record in one transaction, with retry-safe request identity.
 
-use std::collections::BTreeSet;
-
 use serde_json::json;
 use uuid::Uuid;
 
@@ -13,7 +11,7 @@ use crate::sensors::models::EventScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::scheduler::models::SensorChoiceNeeded;
-use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+use dagnet_server::scheduler::models::TriggerChangeRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -62,64 +60,6 @@ pub(crate) async fn change_trigger_in(
     Ok((transaction, true))
 }
 
-/// The sensor `request` would turn on with missed events and no choice of what to do with them; none for a retry of a change already recorded, which applies nothing. Changes nothing.
-pub(crate) async fn choice_needed(
-    transaction: ControlTransaction,
-    request: &TriggerChangeRequest,
-) -> Result<(ControlTransaction, Option<SensorChoiceNeeded>), ControlError> {
-    if request.change.resume().is_some() {
-        return Ok((transaction, None));
-    }
-    let (transaction, recorded) = query(
-        transaction,
-        "SELECT 1 AS recorded FROM sqb_security_audit WHERE event_id=$1 AND action='trigger.changed'",
-        vec![Parameter::Id(request.event_id)],
-    )
-    .await?;
-    if !recorded.is_empty() {
-        return Ok((transaction, None));
-    }
-    let (transaction, state) = editable_state(transaction, request.trigger_id).await?;
-    let Some(definition) = sensor_turned_on(&state, &request.change) else {
-        return Ok((transaction, None));
-    };
-    let (transaction, cursor) = read_sensor_cursor(transaction, request.trigger_id).await?;
-    let scope = EventScope {
-        trigger_id: request.trigger_id,
-        location_id: state.location_id,
-        target: &state.target,
-        snapshot_id: state.snapshot_id,
-        origin: None,
-    };
-    sensor_choice_needed(transaction, scope, (&state.name, definition, &cursor)).await
-}
-
-/// Refuse a batch with a change other than enable, pause or reset_default, or two changes to one trigger.
-pub(crate) fn check_batch(requests: &[TriggerChangeRequest]) -> Result<(), ControlError> {
-    if requests.iter().any(|request| {
-        !matches!(
-            request.change,
-            TriggerChange::Enable { .. }
-                | TriggerChange::Pause
-                | TriggerChange::ResetDefault { .. }
-        )
-    }) {
-        return Err(ControlError::Invalid(
-            "only enable, pause and reset_default change several triggers at once".into(),
-        ));
-    }
-    let mut triggers: BTreeSet<Uuid> = BTreeSet::new();
-    if !requests
-        .iter()
-        .all(|request| triggers.insert(request.trigger_id))
-    {
-        return Err(ControlError::Invalid(
-            "a batch changes each trigger at most once".into(),
-        ));
-    }
-    Ok(())
-}
-
 /// The trigger's current definition and operator state.
 async fn editable_state(
     transaction: ControlTransaction,
@@ -137,4 +77,56 @@ async fn editable_state(
         ControlError::Invalid("trigger does not exist in the current snapshot".into())
     })?)?;
     Ok((transaction, state))
+}
+impl dagnet_server::scheduler::types::TriggerOperator for crate::authorization::models::Action {
+    async fn authorize(
+        transaction: ControlTransaction,
+        who: (&AuditContext, Uuid),
+        request: &TriggerChangeRequest,
+    ) -> Result<(ControlTransaction, (AuditContext, TriggerChangeRequest)), ControlError> {
+        crate::declarations::_helpers::trigger_scope::authorize_trigger_change(
+            transaction,
+            who,
+            request,
+        )
+        .await
+    }
+    async fn apply(
+        transaction: ControlTransaction,
+        context: &AuditContext,
+        request: &TriggerChangeRequest,
+    ) -> Result<(ControlTransaction, bool), ControlError> {
+        change_trigger_in(transaction, context, request).await
+    }
+    /// Retried changes need no choice because their effects are already recorded.
+    async fn choice_needed(
+        transaction: ControlTransaction,
+        request: &TriggerChangeRequest,
+    ) -> Result<(ControlTransaction, Option<SensorChoiceNeeded>), ControlError> {
+        if request.change.resume().is_some() {
+            return Ok((transaction, None));
+        }
+        let (transaction, recorded) = query(
+        transaction,
+        "SELECT 1 AS recorded FROM sqb_security_audit WHERE event_id=$1 AND action='trigger.changed'",
+        vec![Parameter::Id(request.event_id)],
+    )
+    .await?;
+        if !recorded.is_empty() {
+            return Ok((transaction, None));
+        }
+        let (transaction, state) = editable_state(transaction, request.trigger_id).await?;
+        let Some(definition) = sensor_turned_on(&state, &request.change) else {
+            return Ok((transaction, None));
+        };
+        let (transaction, cursor) = read_sensor_cursor(transaction, request.trigger_id).await?;
+        let scope = EventScope {
+            trigger_id: request.trigger_id,
+            location_id: state.location_id,
+            target: &state.target,
+            snapshot_id: state.snapshot_id,
+            origin: None,
+        };
+        sensor_choice_needed(transaction, scope, (&state.name, definition, &cursor)).await
+    }
 }

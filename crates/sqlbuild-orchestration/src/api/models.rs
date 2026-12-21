@@ -22,8 +22,6 @@ use crate::api::_helpers::resources::{
         person_operations::retry_member,
         person_operations::cancel_member,
         person_operations::confirm_stopped,
-        person_operations::change_trigger,
-        person_operations::change_triggers,
         person_operations::recent_runs,
         person_operations::acknowledge,
         person_operations::acknowledgements,
@@ -359,19 +357,6 @@ pub(crate) struct RunRecallPath {
     pub(crate) target: String,
     pub(crate) run_id: uuid::Uuid,
     pub(crate) view: String,
-}
-
-/// Each change of a trigger batch, in order: applied, or already made by an earlier request with the same event ID.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct TriggerBatchResponse {
-    pub applied: Vec<bool>,
-}
-
-/// A trigger batch that changed nothing, because these sensors would turn on with missed events and neither a `resume` nor an `on_resume`.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct TriggerChoiceNeededBody {
-    pub error: String,
-    pub sensors: Vec<dagnet_server::scheduler::models::SensorChoiceNeeded>,
 }
 
 /// Only the server's installation configuration selects the daemon and container to inspect.

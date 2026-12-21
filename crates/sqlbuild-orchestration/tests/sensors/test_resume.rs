@@ -6,8 +6,8 @@ use uuid::Uuid;
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::change_person_triggers::change_person_triggers;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
+use dagnet_server::scheduler::main::change_person_triggers::change_person_triggers;
 use dagnet_server::scheduler::models::{TriggerBatchOutcome, TriggerChange, TriggerChangeRequest};
 
 use crate::runs::main::listings::list_runs::list_runs;
@@ -355,17 +355,24 @@ fn given_a_batch_turning_on_paused_sensors_when_one_in_the_middle_needs_a_choice
                     .collect()
             };
             let administrator = (&roles.context, credentials(&roles.administrator));
-            let refused =
-                change_person_triggers(store, administrator, &batch(test_case.middle.clone()))
-                    .await
-                    .expect("batch");
+            let refused = change_person_triggers::<crate::authorization::models::Action>(
+                store,
+                administrator,
+                &batch(test_case.middle.clone()),
+            )
+            .await
+            .expect("batch");
             let statuses_after_refusal = statuses(store, roles.location_id).await;
             let chosen = TriggerChange::Enable {
                 resume: Some(SensorResume::CatchUp),
             };
-            let applied = change_person_triggers(store, administrator, &batch(chosen))
-                .await
-                .expect("batch");
+            let applied = change_person_triggers::<crate::authorization::models::Action>(
+                store,
+                administrator,
+                &batch(chosen),
+            )
+            .await
+            .expect("batch");
             assert_eq!(
                 (
                     refused,

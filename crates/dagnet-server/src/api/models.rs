@@ -476,6 +476,8 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::trigger_history::ticks,
     crate::api::_helpers::transport::trigger_history::target_ticks,
     crate::api::_helpers::transport::trigger_history::trigger_changes,
+    crate::api::_helpers::transport::trigger_writes::change_trigger,
+    crate::api::_helpers::transport::trigger_writes::change_triggers,
     crate::api::_helpers::transport::audit::read,
     crate::api::_helpers::transport::settings::server,
     crate::api::_helpers::transport::changes::subscribe,
@@ -672,4 +674,16 @@ pub(crate) struct RepublishWaitQuery {
 pub(crate) struct TargetTicksQuery {
     pub(crate) since: chrono::DateTime<chrono::Utc>,
     pub(crate) limit: Option<u32>,
+}
+/// Each change of a trigger batch, in order: applied, or already made by an earlier request with the same event ID.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TriggerBatchResponse {
+    pub applied: Vec<bool>,
+}
+
+/// A trigger batch that changed nothing, because these sensors would turn on with missed events and neither a `resume` nor an `on_resume`.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TriggerChoiceNeededBody {
+    pub error: String,
+    pub sensors: Vec<crate::scheduler::models::SensorChoiceNeeded>,
 }

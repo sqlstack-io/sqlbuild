@@ -7,7 +7,6 @@ use crate::authorization::models::Action;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::test_types::RoleFixture;
 use crate::authorization::types::PermissionScope;
-use crate::declarations::main::triggers::change_person_trigger::change_person_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::tests::helpers::snapshot;
@@ -28,6 +27,7 @@ use dagnet_auth::credentials::models::{
     AuditContext, IssuedSession, PasswordAuthority, PasswordLogin,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::scheduler::main::change_person_trigger::change_person_trigger;
 use dagnet_server::scheduler::main::list_person_trigger_changes::list_person_trigger_changes;
 use dagnet_server::scheduler::models::PersonTriggerChange;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
@@ -227,7 +227,7 @@ pub(crate) async fn member_trigger_change(
         .await
         .expect("triggers")[0]
         .trigger_id;
-    change_person_trigger(
+    change_person_trigger::<crate::authorization::models::Action>(
         store,
         (&fixture.context, credentials(&fixture.member)),
         &TriggerChangeRequest {
@@ -253,7 +253,7 @@ pub(crate) async fn administrator_trigger_change(
         .expect("triggers")[0]
         .trigger_id;
     assert!(
-        change_person_trigger(
+        change_person_trigger::<crate::authorization::models::Action>(
             store,
             (&fixture.context, credentials(&fixture.administrator)),
             &TriggerChangeRequest {
