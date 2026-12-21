@@ -10,6 +10,7 @@ from pathlib import Path
 from types import ModuleType
 
 from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
+
 from sqlbuild._native import PYTHON_INIT_MODULE_STEM, Rule, RulesError
 from sqlbuild.rule_engine._helpers.engine.definition import (
     resolve_rule_signature,

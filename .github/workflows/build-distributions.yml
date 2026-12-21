@@ -221,6 +221,7 @@ jobs:
       - uses: ./.github/actions/setup-node
         if: inputs.prebuilt-run-id == ''
         with:
+          node-version: "24.24.0"
           lockfiles: ui/package-lock.json
       - name: Build the web UI that sqb server embeds
         if: inputs.prebuilt-run-id == ''
@@ -426,6 +427,10 @@ jobs:
         if: matrix.platform.name == 'linux-x86_64'
         run: |
           wheel="$(ls dist/sqlbuild-[0-9]*.whl)"
+          if unzip -Z1 "${wheel}" | grep '^dagnet/'; then
+            echo "The SQLBuild wheel must not overwrite the installed Dagnet package"
+            exit 1
+          fi
           if unzip -l "${wheel}" | grep -E '(__pycache__/|\.pyc$|\.tmp$)'; then
             echo "Wheel contains generated or temporary script files"
             exit 1
@@ -454,6 +459,50 @@ jobs:
           curl -sf http://127.0.0.1:8765/runs | grep -q '/_app/immutable/'
           curl -sfI http://127.0.0.1:8765/theme.js | grep -qi '^content-type: text/javascript'
           kill "${server_pid}"
+      - uses: ./.github/actions/setup-uv
+        if: inputs.prebuilt-run-id == '' && matrix.platform.name == 'linux-x86_64'
+        with:
+          version: "0.12.3"
+      - name: Upgrade from bundled DagNet and repair pip's overlapping files
+        if: inputs.prebuilt-run-id == '' && matrix.platform.name == 'linux-x86_64'
+        shell: bash
+        run: |
+          for installer in pip uv; do
+            env_dir="${RUNNER_TEMP}/upgrade-${installer}"
+            python -m venv "${env_dir}"
+            py="${env_dir}/bin/python"
+            install=("${py}" -m pip install)
+            if [[ "${installer}" == uv ]]; then
+              install=(uv pip install --python "${py}")
+            fi
+            "${install[@]}" --only-binary=:all: sqlbuild==0.397.0
+            "${py}" -I -c 'from importlib.metadata import files; assert any(p.parts[0] == "dagnet" for p in files("sqlbuild"))'
+            # A pull request can still have the same version as the published wheels.
+            "${install[@]}" --force-reinstall dist/*.whl
+            if [[ "${installer}" == pip ]]; then
+              # Test the release-note command against the version this wheel requires.
+              "${py}" -I -c 'from importlib.metadata import version; print("dagnet==" + version("dagnet"))' > "${env_dir}/pin.txt"
+              PIP_CONSTRAINT="${env_dir}/pin.txt" "${py}" -m pip install --force-reinstall dagnet
+            fi
+            "${py}" -I - <<'PY'
+          from importlib import import_module
+          from importlib.metadata import files
+          from pathlib import Path
+          from dagnet.provider.classes.provider import Provider
+          from sqlbuild.providers import Provider as HostProvider
+
+          assert HostProvider is Provider
+          assert not any(p.parts[0] == "dagnet" for p in files("sqlbuild"))
+          # Walk the wheel manifest: discovery on disk would miss files pip removed.
+          sources = [p for p in files("dagnet") if p.parts[0] == "dagnet" and p.suffix == ".py"]
+          assert sources
+          for path in sources:
+              name = ".".join(path.with_suffix("").parts).removesuffix(".__init__")
+              assert Path(import_module(name).__file__).resolve() == path.locate().resolve()
+          print(f"Imported all {len(sources)} DagNet sources")
+          PY
+            "${env_dir}/bin/sqb" --project-dir "${RUNNER_TEMP}/sqlbuild-scope-smoke" scope model:orders --json
+          done
       # A transient network error in the upload would otherwise cost the whole build, so it retries
       # once, replacing any artifact the failed attempt left behind.
       - id: upload

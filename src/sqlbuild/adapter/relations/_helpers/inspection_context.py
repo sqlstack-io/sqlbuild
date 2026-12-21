@@ -7,9 +7,9 @@ from collections.abc import Callable
 from contextvars import ContextVar, Token
 from typing import TYPE_CHECKING, Any
 
-from dagnet.diagnostics.main.log_debug_event import log_debug_event
-from dagnet.diagnostics.main.log_sql import log_sql
 from sqlbuild.adapter.relations.models import InspectionQueryRecord
+from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
+from sqlbuild.diagnostics.main.log_sql import log_sql
 
 if TYPE_CHECKING:
     from sqlbuild.adapter.relations.classes.inspection_catalog import InspectionCatalog

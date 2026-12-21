@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild.compiler.references.models import RelationName
+from sqlbuild.python_nodes.models import SqlResourceRef
 
 
 @dataclass(frozen=True)

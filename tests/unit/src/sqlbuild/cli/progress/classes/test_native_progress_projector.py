@@ -8,7 +8,6 @@ from typing import cast
 
 import pytest
 
-from dagnet.runtime.observability.classes.operation_lifecycle import publish_retry_scheduled
 from sqlbuild._native import NativeProgressProjector, shared_transient_line_coordinator
 from sqlbuild.observability import (
     EventDispatcher,
@@ -19,7 +18,7 @@ from sqlbuild.observability import (
     invocation_scope,
     run_scope,
 )
-from tests.unit.src.dagnet.runtime.observability.helpers import lifecycle_event
+from sqlbuild.runtime.observability.classes.operation_lifecycle import publish_retry_scheduled
 from tests.unit.src.sqlbuild.cli.progress.classes._test_types import (
     CursorCleanupCase,
     FreshnessMetadataProjectionCase,
@@ -28,6 +27,7 @@ from tests.unit.src.sqlbuild.cli.progress.classes._test_types import (
     RetryProjectionCase,
     StartFlushCase,
 )
+from tests.unit.src.sqlbuild.runtime.observability.helpers import lifecycle_event
 
 
 class _FlushRecordingStream(StringIO):

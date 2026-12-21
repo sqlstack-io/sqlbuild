@@ -8,9 +8,6 @@ from functools import partial
 from threading import Lock
 from typing import Any
 
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
 from sqlbuild._native import (
     BuildVerdicts,
     CostContext,
@@ -38,6 +35,9 @@ from sqlbuild.executor.python_nodes.models import (
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode, PythonIdentityRecorder
 from sqlbuild.executor.scheduling.classes.session_warehouses import SessionWarehouses
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 
 
 class ReadSidePythonExecutionTracker:

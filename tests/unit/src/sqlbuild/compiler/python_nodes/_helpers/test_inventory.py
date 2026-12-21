@@ -10,8 +10,6 @@ from typing import cast
 
 import pytest
 
-from dagnet.python_nodes.models import RetryPolicy
-from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild._native import (
     DiscoveredAssetFunction,
     DiscoveredCheckFunction,
@@ -27,6 +25,8 @@ from sqlbuild._native import (
     build_python_node_graph,
 )
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
+from sqlbuild.python_nodes.models import RetryPolicy
+from sqlbuild.python_nodes.types import PythonCheckSeverity
 from tests.unit.src.sqlbuild.compiler.python_nodes._helpers._test_types import (
     PythonNodeGraphInventoryTestCase,
     PythonNodeIdentityConfigTestCase,

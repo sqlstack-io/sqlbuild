@@ -8,12 +8,12 @@ from contextvars import ContextVar, Token
 from types import MappingProxyType
 from typing import cast
 
-from dagnet.runtime.observability.main.current_execution_identity import (
-    current_execution_identity,
-)
-from dagnet.runtime.observability.models import ExecutionIdentity
 from sqlbuild._native import SQLBUILD_QUERY_TAG_APP, CostContext
 from sqlbuild.cost.models import CostResourceContext
+from sqlbuild.runtime.observability.main.current_execution_identity import (
+    current_execution_identity,
+)
+from sqlbuild.runtime.observability.models import ExecutionIdentity
 
 _SESSION_NAME_PREFIX: str = "sqlbuild"
 _PRINTABLE_ASCII_FIRST: str = " "

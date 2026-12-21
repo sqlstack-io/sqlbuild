@@ -1,7 +1,7 @@
 //! Compute log metadata models and errors across the Python boundary.
 
-use dagnet_cli::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
-use dagnet_cli::compute_logs::models::{
+use dagnet_core::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
+use dagnet_core::compute_logs::models::{
     CaptureCompletion, CaptureDocument, CaptureInstant, InventoryEntry,
 };
 use pyo3::IntoPyObjectExt;

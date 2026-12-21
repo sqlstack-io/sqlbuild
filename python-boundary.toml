@@ -1,8 +1,7 @@
-# Python that stays once Rust hosts SQLBuild. Every other Python file under src/sqlbuild and
-# src/dagnet is migration work that moves to Rust. `remaining_lines` must equal the current count
+# Python that stays once Rust hosts SQLBuild. Every other Python file under src/sqlbuild
+# is migration work that moves to Rust. `remaining_lines` must equal the current count
 # of that work: a PR that moves code lowers it, and adding movable Python fails the check.
 # Each `[[stays]]` entry names the one rule that keeps it Python and a note with the evidence;
-# `package = "dagnet"` places its path under src/dagnet instead of src/sqlbuild:
 # 1 = executor or adapter runtime and the shapes it consumes; 2 = thin shim that invokes user
 # Python; 3 = public facade (facade only); 4 = glue around a Python-only third-party library.
 # Native failures must surface as errors; `handled_native_errors` lists the reviewed exceptions.
@@ -24,57 +23,9 @@ rule = 3
 note = "Public orchestration facade: re-exports only."
 
 [[stays]]
-package = "dagnet"
-path = "orchestration_declarations/models/authoring.py"
-rule = 3
-note = "Public calendar and sensor authoring records only; jobs, job groups and schedules are TOML read natively, and selection, validation and scheduling stay native."
-
-[[stays]]
-package = "dagnet"
-path = "orchestration_declarations/models/sensor_context.py"
-rule = 3
-note = "Only the mutable SensorContext authoring declaration: ctx.event and ctx.cursor assignment; no Python runtime allowance. Native fenced completion validates and commits proposed progress."
-
-[[stays]]
-package = "dagnet"
-path = "orchestration_declarations/models/sensor_events.py"
-rule = 3
-note = "Public event records a sensor's function receives as ctx.event, one per condition; native code finds, builds and delivers the events, and this file holds fields only."
-
-[[stays]]
-package = "dagnet"
-path = "orchestration_declarations/types.py"
-rule = 3
-note = "Public PlatformEventKind, RunEventKind, NodeEventKind and CheckEventKind enums only, placed in types.py to satisfy enum ownership while retaining a zero implementation budget; no Python event processing allowance."
-
-[[stays]]
 path = "orchestration_declarations/main/compile_snapshot.py"
 rule = 3
 note = "Public declaration compiler: one-line delegation to build_orchestration_snapshot; no Python discovery, validation or snapshot logic."
-
-[[stays]]
-package = "dagnet"
-path = "__init__.py"
-rule = 3
-note = "The dagnet package docstring only."
-
-[[stays]]
-package = "dagnet"
-path = "orchestration_declarations/__init__.py"
-rule = 3
-note = "The orchestration declaration package docstring only."
-
-[[stays]]
-package = "dagnet"
-path = "engine"
-rule = 1
-note = "Executor runtime: the ready-queue loop that dispatches a run's nodes to the runners its host registers, within slot, job and claim limits; the planner, verdicts and claims it consults are native."
-
-[[stays]]
-package = "dagnet"
-path = "_native.py"
-rule = 1
-note = "Re-exports the native functions the dagnet runtime calls from the one extension the wheel ships; names only, no logic."
 
 [[stays]]
 path = "executor"
@@ -107,13 +58,11 @@ rule = 1
 note = "Type normalisation and the public nullability rule callables adapters import and register (profile_inputs.rs recognises them by path); normalisation and the first_arg, conditional_result and safe_cast rules are native."
 
 [[stays]]
-package = "dagnet"
 path = "provider"
 rule = 2
-note = "Provider base class users subclass, and injection into user functions."
+note = "Provider sessions and injection into user functions."
 
 [[stays]]
-package = "dagnet"
 path = "python_nodes"
 rule = 3
 note = "Public decorators and authoring shapes re-exported by assets.py, loaders.py, hooks.py and retries.py, run when user modules are imported; RetryPolicy and AuditCase validation, retry delays and hook-read normalization are native (validate_retry_policy, retry_delay_seconds, validate_audit_case, normalize_hook_reads)."
@@ -129,49 +78,41 @@ rule = 3
 note = "Public custom-rule API and test helper."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/_helpers/logging.py"
 rule = 4
 note = "Installs SQLBuild's handlers on Python's logging and owns the diagnostics context variables; SQL digests and record field sets are native (sql_log_record, debug_event_record_fields)."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/classes/diagnostic_record_redactor.py"
 rule = 4
 note = "Redaction entry points that Python logging handlers call per record; text, value and extra-field redaction are native."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/classes/diagnostics_console_formatter.py"
 rule = 4
 note = "Rule 4 glue: the logging.Formatter subclass for the console stream; the line text is native (format_diagnostics_console_record) and only stdlib exception formatting stays here."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/classes/dynamic_stderr_handler.py"
 rule = 4
 note = "A logging.Handler that follows the current sys.stderr."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/classes/invocation_diagnostic_routing.py"
 rule = 4
 note = "Attaches and removes per-invocation logging handlers."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/classes/log_record_route_filter.py"
 rule = 4
 note = "A logging.Filter subclass; routing and SQL redaction of the record copy are native (route_diagnostic_log_record)."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/main"
 rule = 1
 note = "Diagnostics entry points built on Python logging: configuration, context, debug and SQL logging."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/_helpers/process_resources.py"
 rule = 4
 note = "Samples process resources for debug logging through Python's resource module."
@@ -267,7 +208,6 @@ rule = 2
 note = "Records the fact-view reads of one user rule evaluation."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/observability"
 rule = 1
 note = "Documented observability API used throughout the executor: lifecycle emitters, dispatcher, scopes and envelope shapes. The event catalogue, envelope, diagnostic log, run bound, operation metadata, hook and producer validation and JSON freezing are native (sqlbuild-core lifecycle_events)."
@@ -293,16 +233,9 @@ rule = 3
 note = "Rule 3 shapes: public storage errors re-exported by sqlbuild.execution_history and raised by the native backends."
 
 [[stays]]
-package = "dagnet"
-path = "runtime/user_code"
-rule = 2
-note = "Import machinery that loads project Python from current source, never from cached bytecode."
-
-[[stays]]
-package = "dagnet"
 path = "runtime/execution_limits"
 rule = 1
-note = "Deadline the executor scheduler and warehouse cursors enforce."
+note = "Connect the host termination signal to Dagnet statement cancellation."
 
 [[stays]]
 path = "runtime/query_tags"
@@ -310,43 +243,36 @@ rule = 1
 note = "Statement tag scopes the executor sets and warehouse cursors read."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/compute_logs/classes"
 rule = 1
 note = "Rule 1 capture shim: sys.stdout/sys.stderr tees and a logging.Handler that record Python output from user code, adapters and the executor (_dispatch_with_compute_logs.py, compile_command/reuse_attempt.rs); record retention, SQL redaction, identity and severity are native (compute_diagnostic_log_fields) and storage is native LocalFilesystemComputeLogStorage."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/compute_logs/main"
 rule = 1
 note = "Rule 1 capture shim entry: installs the stream tees around the CLI command (_dispatch_with_compute_logs.py)."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/compute_logs/_helpers"
 rule = 1
 note = "Rule 1 tee shim: how much of a write the wrapped Python stream accepted (text_tee.py, binary_tee.py)."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/compute_logs/__init__.py"
 rule = 3
 note = "Package marker of the public compute log shapes below."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/compute_logs/models.py"
 rule = 3
 note = "Rule 3 shapes: capture metadata and result dataclasses re-exported by sqlbuild.compute_logs."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/compute_logs/types.py"
 rule = 3
 note = "Rule 3 shapes: ComputeLogStream and the ComputeLogStorage protocol re-exported by sqlbuild.compute_logs."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/compute_logs/exceptions.py"
 rule = 3
 note = "Rule 3 shapes: public storage errors re-exported by sqlbuild.compute_logs and raised by the native storage."
@@ -417,43 +343,36 @@ rule = 3
 note = "Rule 3 shapes: decorator attribute names, sink kinds and severities the public decorators and discovery read."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/output_capture/classes"
 rule = 1
 note = "Rule 1 capture shim: sys.stdout/sys.stderr tees forwarding accepted writes from user code, adapters and the executor to the native OutputCaptureDispatcher."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/output_capture/main"
 rule = 1
 note = "Rule 1 capture shim entry: swaps sys.stdout/sys.stderr for the tees around one CLI command (Rust cli/observability.rs)."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/output_capture/__init__.py"
 rule = 3
 note = "Package marker of the public command-output shapes below."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/output_capture/models.py"
 rule = 3
 note = "Rule 3 shapes: CommandOutputRecord and sink definitions re-exported by sqlbuild.event_sinks; validation is native validate_command_output_record."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/output_capture/types.py"
 rule = 3
 note = "Rule 3 shapes: CommandOutputStream re-exported by sqlbuild.event_sinks, priorities and the exporter protocol."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/output_capture/exceptions.py"
 rule = 3
 note = "Rule 3 shapes: CommandOutputValidationError re-exported by sqlbuild.event_sinks and raised by the native records."
 
 [[stays]]
-package = "dagnet"
 path = "runtime/output_capture/constants.py"
 rule = 3
 note = "Rule 3 shapes: the command-output sink parameter name and the installed producer version, no logic."
@@ -804,7 +723,6 @@ rule = 1
 note = "Shape rule: Python-only node type names (NODE_TYPE_HOOK, NODE_TYPE_QUERY_DIFF_ARTIFACT), no logic; table and column names are native (sqlbuild._native)."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/models.py"
 rule = 4
 note = "Shape rule: data records only (ProcessResourceUsage, DiagnosticRoutingOptions), no logic; consumed by cli/commands/main/entrypoint/_dispatch_with_compute_logs.py, diagnostics/classes/invocation_diagnostic_routing.py, diagnostics/main/_log_process_resources.py and 3 more."
@@ -840,7 +758,6 @@ rule = 4
 note = "Shape rule: data exceptions only (DbtProfileError, and DbtMacroReturn, which carries dbt's return value out of a template), no logic; consumed by integrations/dbt/_helpers/profile/load.py, integrations/dbt/_helpers/profile/render.py and integrations/dbt/main/render_jinja.py."
 
 [[stays]]
-package = "dagnet"
 path = "diagnostics/constants.py"
 rule = 4
 note = "Shape rule: the SQL_PRIVATE_RECORD_MARKER object() sentinel only, no logic; its identity marks trusted private SQL records for the native compute log handler; the record field names are native (sqlbuild._native); consumed by diagnostics/classes/invocation_diagnostic_routing.py."

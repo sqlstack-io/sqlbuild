@@ -45,7 +45,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     statement_started,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
-from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
+from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 SIGN_IN_ADAPTER: str = (
     "import getpass, os, sys\nfrom pathlib import Path\n"

@@ -2,23 +2,8 @@
 members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
-    "crates/dagnet-cli",
-    "crates/dagnet-core",
-    "crates/dagnet-discovery",
-    "crates/dagnet-planner",
-    "crates/dagnet-engine",
-    "crates/dagnet-python",
     "crates/dagnet-smoke",
-    "crates/dagnet-history",
-    "crates/dagnet-store",
-    "crates/dagnet-auth",
-    "crates/dagnet-control",
-    "crates/dagnet-api",
-    "crates/dagnet-worker",
     "crates/sqlbuild-core",
-    "crates/dagnet-selector-syntax",
-    "crates/dagnet-cursor",
-    "crates/dagnet-process",
     "crates/sqlbuild-state",
     "crates/sqlbuild-pysource",
     "crates/sqlbuild-cache",
@@ -56,20 +41,6 @@ resolver = "2"
 # of product-prefix (SQLBuild) crates and features. See crates/README.md.
 [workspace.metadata.native-layers]
 order = [
-    "dagnet-core",
-    "dagnet-selector-syntax",
-    "dagnet-process",
-    "dagnet-cursor",
-    "dagnet-history",
-    "dagnet-store",
-    "dagnet-auth",
-    "dagnet-control",
-    "dagnet-api",
-    "dagnet-worker",
-    "dagnet-discovery",
-    "dagnet-engine",
-    "dagnet-planner",
-    "dagnet-cli",
     "dagnet-smoke",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
@@ -93,7 +64,6 @@ order = [
     "sqlbuild-project",
     "sqlbuild-cli",
     "sqlbuild-load",
-    "dagnet-python",
     "sqlbuild-python-entry",
     "sqlbuild-python-base",
     "sqlbuild-python-front",
@@ -104,7 +74,7 @@ order = [
     "sqlbuild-python-load",
     "sqlbuild-python",
 ]
-python-boundary = ["dagnet-python", "sqlbuild-python-entry", "sqlbuild-python-base", "sqlbuild-python-front", "sqlbuild-python-project", "sqlbuild-python-planner", "sqlbuild-python-compile", "sqlbuild-python-output", "sqlbuild-python-load", "sqlbuild-python"]
+python-boundary = ["sqlbuild-python-entry", "sqlbuild-python-base", "sqlbuild-python-front", "sqlbuild-python-project", "sqlbuild-python-planner", "sqlbuild-python-compile", "sqlbuild-python-output", "sqlbuild-python-load", "sqlbuild-python"]
 polyglot-floor = "sqlbuild-analysis"
 core-prefix = "dagnet-"
 product-prefix = "sqlbuild-"
@@ -140,9 +110,6 @@ getrandom = "0.4"
 globset = "0.4"
 # Gitignore matching for the project layout check.
 ignore = "0.4"
-# Windows only: tells NTFS junctions, which Python walks as directories, from symbolic links.
-junction = { version = "2.1.0", default-features = false }
-keyring = { version = "3.6.3", default-features = false }
 # Python loads the extension with dlopen, so mimalloc must not use initial-exec TLS.
 # no_thp: mimalloc otherwise asks for transparent huge pages on its 1 GiB arenas, and each
 # partly used 2 MiB page then stays resident in full, which raises peak memory.
@@ -171,10 +138,6 @@ regex-automata = { version = "0.4", default-features = false, features = ["dfa-s
 syn-v2-macro-features = { package = "syn", version = "2", default-features = false, features = ["extra-traits", "fold", "visit-mut"] }
 syn-v3-macro-features = { package = "syn", version = "3", default-features = false, features = ["extra-traits", "full"] }
 thiserror = "2"
-# Windows only: `sqb` ignores Ctrl+C while the Python CLI it started handles it.
-ctrlc = "3"
-command-fds = "0.3"
-libc = "0.2"
 quote = "1"
 rayon = "1"
 # Static reading of project Python source; the parser fensu uses.
@@ -194,7 +157,6 @@ windows-sys = { version = "0.61", default-features = false, features = ["Win32_S
 # Recall's local store: SQLite compiled in, so every build has the same engine version.
 rusqlite = { version = "0.37", features = ["bundled", "column_decltype"] }
 rustix = { version = "1.1.4", default-features = false, features = ["event", "fs", "process", "pty", "std", "stdio", "termios"] }
-saphyr-parser = "0.1"
 regex = "1"
 # aws-base and ring, not aws: object_store's aws feature, like reqwest's rustls feature, compiles in
 # aws-lc-rs beside ring, after which rustls no longer picks its provider by itself. SQLLoad uses ring.
@@ -217,7 +179,6 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
-croner = "=3.0.1"
 flate2 = "1"
 zstd = { version = "0.13", default-features = false }
 proptest = "1"
@@ -236,21 +197,21 @@ sqlbuild-build-identity = { path = "crates/sqlbuild-build-identity" }
 sqlbuild-cache = { path = "crates/sqlbuild-cache" }
 sqlbuild-cli = { path = "crates/sqlbuild-cli" }
 sqlbuild-config = { path = "crates/sqlbuild-config" }
-dagnet-cli = { path = "crates/dagnet-cli" }
-dagnet-core = { path = "crates/dagnet-core" }
-dagnet-discovery = { path = "crates/dagnet-discovery" }
-dagnet-planner = { path = "crates/dagnet-planner" }
-dagnet-engine = { path = "crates/dagnet-engine" }
-dagnet-python = { path = "crates/dagnet-python" }
-dagnet-history = { path = "crates/dagnet-history" }
-dagnet-store = { path = "crates/dagnet-store" }
-dagnet-auth = { path = "crates/dagnet-auth" }
-dagnet-control = { path = "crates/dagnet-control" }
-dagnet-api = { path = "crates/dagnet-api" }
-dagnet-worker = { path = "crates/dagnet-worker" }
+dagnet-cli = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-core = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-discovery = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-planner = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-engine = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-python = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-history = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-store = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-auth = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-control = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-api = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-worker = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
-dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
-dagnet-cursor = { path = "crates/dagnet-cursor" }
+dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
+dagnet-cursor = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
 sqlbuild-discovery = { path = "crates/sqlbuild-discovery" }
 sqlbuild-load = { path = "crates/sqlbuild-load" }
 sqlbuild-python-load = { path = "crates/sqlbuild-python-load" }
@@ -260,7 +221,7 @@ sqlbuild-refactor = { path = "crates/sqlbuild-refactor" }
 sqlbuild-rules = { path = "crates/sqlbuild-rules" }
 sqlbuild-model-config = { path = "crates/sqlbuild-model-config" }
 sqlbuild-orchestration = { path = "crates/sqlbuild-orchestration" }
-dagnet-process = { path = "crates/dagnet-process" }
+dagnet-process = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "29f57e202701f46bee52a8170995b9034a64e803" }
 sqlbuild-project = { path = "crates/sqlbuild-project" }
 sqlbuild-python-base = { path = "crates/sqlbuild-python-base" }
 sqlbuild-python-entry = { path = "crates/sqlbuild-python-entry" }
@@ -305,7 +266,6 @@ subtle = "2"
 tempfile = "3"
 toml = "0.9"
 toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
-toml_parser = "1"
 walkdir = "2"
 
 # Named only by sqlbuild-build-features, which enables in the sqb build the features the extension

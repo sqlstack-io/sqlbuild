@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pytest
 
-from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild.compiler.dag.types import NodeKind
 from sqlbuild.executor.node_results.types import NodeResultStatus
 from sqlbuild.executor.scheduling.types import ExecutionStatus
@@ -32,6 +31,7 @@ from sqlbuild.integrations.dagster.constants import (
     WARNING_CHECK_SEVERITY_EXCLUSIONS,
     WARNING_CHECK_SEVERITY_MEMBERS,
 )
+from sqlbuild.python_nodes.types import PythonCheckSeverity
 from tests.unit.src.sqlbuild.integrations.dagster._test_types import (
     DagsterConstantGuardTestCase,
     DagsterInsufficientStatusTestCase,

@@ -6,7 +6,6 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 
-from dagnet.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild._native import (
     CursorBounds,
     FutureCursorSafetyEvidence,
@@ -18,6 +17,7 @@ from sqlbuild._native import (
     format_waiting_on_empty_inputs,
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run.constants import (
