@@ -146,7 +146,12 @@ fn model_columns(
     let open: bool = match &declared {
         Ok(_) => !catalog
             .enforced
-            .get_or_try_init(|| enforced_index(catalog.discovered.bind(py).as_any()))?
+            .get_or_try_init(|| {
+                enforced_index(
+                    catalog.discovered.bind(py).as_any(),
+                    expansion.macro_context.bind(py),
+                )
+            })?
             .contains(name),
         Err(_) => false,
     };
@@ -367,8 +372,17 @@ fn model_index(
 }
 
 /// The names of the discovered models whose layered config sets `contract enforced`.
-fn enforced_index(discovered: &Bound<'_, PyAny>) -> PyResult<HashSet<String>> {
-    let paths: HashSet<String> = enforced_contract_models(discovered)?;
+fn enforced_index(
+    discovered: &Bound<'_, PyAny>,
+    macro_context: &Bound<'_, PyAny>,
+) -> PyResult<HashSet<String>> {
+    let paths: HashSet<String> = enforced_contract_models(
+        discovered,
+        (
+            &native_field(macro_context, "vars")?,
+            &native_field(macro_context, "target_name")?,
+        ),
+    )?;
     let mut names: HashSet<String> = HashSet::new();
     for file in native_field(discovered, "model_files")?.try_iter()? {
         let file: Bound<'_, NativeModelFile> = file?.cast_into()?;

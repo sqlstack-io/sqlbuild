@@ -15,6 +15,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     MacroColumnsReaderTestCase,
     MacroColumnsReadTestCase,
     MacroColumnsRefusalTestCase,
+    MacroColumnsTemplatedContractTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     MacroCallStoreRun,
@@ -632,6 +633,54 @@ def test_given_models_without_full_declarations_when_macros_read_them_then_infer
     for relative_path, content in test_case.files:
         write_project_file(project_dir, relative_path, content)
     write_macro_columns_probe(project_dir=project_dir, call=test_case.call)
+
+    result: subprocess.CompletedProcess[str] = run_reuse_text_compile(
+        project_dir=project_dir, args=()
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    probe: Path = project_dir / "target" / "compiled" / "sql" / "models" / "probe.sql"
+    assert probe.read_text(encoding="utf-8").strip() == test_case.expected_probe
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MacroColumnsTemplatedContractTestCase(
+            description="templated_contract_expanding_to_enforced_keeps_declared_order",
+            contract="enforced",
+            expected_probe="SELECT ('amount', 'order_id') AS probe",
+        ),
+        MacroColumnsTemplatedContractTestCase(
+            description="templated_contract_expanding_to_none_keeps_select_order",
+            contract="none",
+            expected_probe="SELECT ('order_id', 'amount') AS probe",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_templated_contract_when_a_macro_reads_the_model_then_the_expanded_contract_decides(
+    test_case: MacroColumnsTemplatedContractTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A `${ENV:...}` contract is read as it expands, so positional column lists keep their order."""
+    monkeypatch.setenv("ORDERED_CONTRACT", test_case.contract)
+    project_dir: Path = tmp_path / "project"
+    prepare_macro_columns_project(project_dir=project_dir)
+    write_project_file(
+        project_dir,
+        "sql/models/ordered.sql",
+        "MODEL (\n"
+        '  description "Orders declared out of select order",\n'
+        '  contract "${ENV:ORDERED_CONTRACT}",\n'
+        "  columns (amount (type DECIMAL(18, 2)), order_id (type INTEGER)),\n"
+        ");\n\n"
+        'SELECT order_id, amount\nFROM __ref("stg_orders")\n',
+    )
+    write_macro_columns_probe(
+        project_dir=project_dir, call="tuple(name for name, _ in ctx.columns(ref='ordered'))"
+    )
 
     result: subprocess.CompletedProcess[str] = run_reuse_text_compile(
         project_dir=project_dir, args=()
