@@ -1719,6 +1719,16 @@ class MacroColumnsInferenceTestCase:
 
 
 @dataclass(frozen=True)
+class MacroColumnsTemplatedContractTestCase:
+    """A model whose `contract` is an environment template, and the column order a macro reads."""
+
+    description: str
+    contract: str
+    """The value the `contract` template expands to."""
+    expected_probe: str
+
+
+@dataclass(frozen=True)
 class MacroColumnsInferredEditTestCase:
     """An edit after a stored compile whose macro read a model's inferred columns."""
 

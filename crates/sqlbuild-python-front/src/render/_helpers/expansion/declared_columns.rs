@@ -1,6 +1,6 @@
 //! The declared columns `ctx.columns` returns for one source or model.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use once_cell::sync::OnceCell;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -22,12 +22,16 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_render::macro_calls::models::MacroCallEvent;
 
 use crate::discovery::models::NativeModelFile;
+use crate::model_config::main::model_nodes::enforced_contract_models::enforced_contract_models;
 use crate::render::main::declarations::public_model_schema_index::public_model_schema_index;
 use crate::render::models::{
     ColumnInference, ColumnsRefusal, DeclaredColumnCatalog, NativeMacroExpansion,
 };
 use crate::render::types::{DeclaredColumn, InferredColumns};
 
+/// How to give `ctx.columns` a model's columns without inferring them.
+const ENFORCED_COLUMNS_HELP: &str =
+    "declare every column of the model under `contract enforced` in its MODEL header";
 /// The macro context field holding the project's `DeclaredColumnCatalog`, or `None`.
 pub(crate) const COLUMN_CATALOG_FIELD: &str = "_column_catalog";
 
@@ -130,7 +134,7 @@ fn source_columns(
     })
 }
 
-/// The model's declared columns, typed or replaced by inferred ones; a later wave's never replay.
+/// The model's columns: declared, inferred with declared types, or refused; a later wave's never replay.
 fn model_columns(
     expansion: &NativeMacroExpansion,
     catalog: &DeclaredColumnCatalog,
@@ -139,8 +143,20 @@ fn model_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let declared: Result<Vec<DeclaredColumn>, ColumnsRefusal> =
         declared_model_columns(catalog, py, name)?;
+    let open: bool = match &declared {
+        Ok(_) => !catalog
+            .enforced
+            .get_or_try_init(|| {
+                enforced_index(
+                    catalog.discovered.bind(py).as_any(),
+                    expansion.macro_context.bind(py),
+                )
+            })?
+            .contains(name),
+        Err(_) => false,
+    };
     let wants_inference: bool = match &declared {
-        Ok(columns) => columns.iter().any(|(_, column_type)| column_type.is_none()),
+        Ok(columns) => open || columns.iter().any(|(_, column_type)| column_type.is_none()),
         Err(refused) => refused.inferable,
     };
     if !wants_inference {
@@ -151,6 +167,7 @@ fn model_columns(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let (inferred, settled): (Option<&InferredColumns>, bool) = match &*inference {
+        ColumnInference::Off if open => return Ok(Err(open_refusal(name, None))),
         ColumnInference::Off => return Ok(declared),
         ColumnInference::Holding(_) if injection().is_some() => {
             return Err(delta_unsupported(FullCompile {
@@ -174,20 +191,64 @@ fn model_columns(
             declared.and_then(|_| {
                 Err(refusal(
                     format!("model '{name}' has no inferred columns yet"),
-                    "declare the model's columns in its MODEL header",
+                    if open {
+                        ENFORCED_COLUMNS_HELP
+                    } else {
+                        "declare the model's columns in its MODEL header"
+                    },
                 ))
             })
         }
+        (Ok(_), None) if open => Err(open_refusal(name, None)),
+        (Ok(_), Some(Err(reason))) if open => Err(open_refusal(name, Some(reason))),
+        (Ok(columns), Some(Ok(inferred))) if open => Ok(overlaid(&columns, inferred)),
         (Ok(columns), Some(Ok(inferred))) => Ok(typed_from(columns, inferred)),
         (Err(refused), Some(Ok(inferred))) if refused.inferable => Ok(inferred.clone()),
         (Err(refused), Some(Err(reason))) if refused.inferable => Err(refusal(
             format!(
                 "model '{name}' declares no columns, and its columns cannot be inferred: {reason}"
             ),
-            "declare the model's columns as a literal `columns (...)` list in its MODEL header",
+            ENFORCED_COLUMNS_HELP,
         )),
         (declared, _) => declared,
     })
+}
+
+/// Why a model that declares columns without `contract enforced` has no columns to return.
+fn open_refusal(name: &str, reason: Option<&String>) -> ColumnsRefusal {
+    refusal(
+        match reason {
+            Some(reason) => format!(
+                "model '{name}' declares columns without `contract enforced`, so ctx.columns \
+                 returns its inferred columns, and they cannot be inferred: {reason}"
+            ),
+            None => format!(
+                "model '{name}' declares columns without `contract enforced`, so ctx.columns \
+                 returns its inferred columns, and they are not available here"
+            ),
+        },
+        ENFORCED_COLUMNS_HELP,
+    )
+}
+
+/// `inferred` in select order, each column taking the declared type of the same name when it has one.
+fn overlaid(declared: &[DeclaredColumn], inferred: &[DeclaredColumn]) -> Vec<DeclaredColumn> {
+    let types: HashMap<String, &String> = declared.iter().filter_map(typed_column).collect();
+    inferred
+        .iter()
+        .map(|(column, column_type)| {
+            let overlaid_type: Option<String> = match types.get(&column.to_lowercase()) {
+                Some(declared_type) => Some((*declared_type).clone()),
+                None => column_type.clone(),
+            };
+            (column.clone(), overlaid_type)
+        })
+        .collect()
+}
+
+/// A declared column's lowercased name and its type, when it declares one.
+fn typed_column((column, column_type): &DeclaredColumn) -> Option<(String, &String)> {
+    Some((column.to_lowercase(), column_type.as_ref()?))
 }
 
 /// `declared` with each untyped column taking the type `inferred` gives the same name.
@@ -310,6 +371,30 @@ fn model_index(
     Ok(index)
 }
 
+/// The names of the discovered models whose layered config sets `contract enforced`.
+fn enforced_index(
+    discovered: &Bound<'_, PyAny>,
+    macro_context: &Bound<'_, PyAny>,
+) -> PyResult<HashSet<String>> {
+    let paths: HashSet<String> = enforced_contract_models(
+        discovered,
+        (
+            &native_field(macro_context, "vars")?,
+            &native_field(macro_context, "target_name")?,
+        ),
+    )?;
+    let mut names: HashSet<String> = HashSet::new();
+    for file in native_field(discovered, "model_files")?.try_iter()? {
+        let file: Bound<'_, NativeModelFile> = file?.cast_into()?;
+        if let Some(texts) = file.get().paths.texts.as_ref()
+            && paths.contains(&texts.relative_path)
+        {
+            names.insert(texts.name.clone());
+        }
+    }
+    Ok(names)
+}
+
 /// Each public model schema's columns by schema name, inherited columns first.
 fn schema_index(discovered: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Vec<DeclaredColumn>>> {
     let mut index: HashMap<String, Vec<DeclaredColumn>> = HashMap::new();
@@ -364,6 +449,7 @@ pub(crate) fn catalog(discovered: Py<NativeRecord>) -> DeclaredColumnCatalog {
         sources: OnceCell::new(),
         models: OnceCell::new(),
         schemas: OnceCell::new(),
+        enforced: OnceCell::new(),
         inference: std::sync::Mutex::new(ColumnInference::Off),
         pending: std::sync::Mutex::new(None),
     }

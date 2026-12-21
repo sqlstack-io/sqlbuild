@@ -2,22 +2,15 @@
 
 use crate::model_config::main::config::config_node::config_node;
 use crate::model_config::main::config::config_object::config_object;
-use crate::model_config::main::model_nodes::raised_config_error::raised_config_error;
-use std::collections::HashMap;
 
 use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyStringMethods};
+use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_model_config::config_values::main::config_entry::config_entry;
-use sqlbuild_model_config::config_values::main::layered_config::layered_config;
-use sqlbuild_model_config::path_defaults::main::select_path_default::select_path_default;
-use sqlbuild_model_config::path_defaults::models::PathDefaultChoice;
 use sqlbuild_model_config::types::AuthoredNode;
 
-use crate::model_config::_helpers::config::config_nodes::{
-    PyConfigEntries, config_entries, is_text_node,
-};
-use crate::model_config::_helpers::model_nodes::project_defaults::project_defaults_mapping;
+use crate::model_config::_helpers::config::config_nodes::is_text_node;
+use crate::model_config::_helpers::model_nodes::layered_models::each_layered_model;
 use crate::model_config::types::PyConfigNode;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
@@ -38,47 +31,9 @@ pub(crate) fn externally_described_models<'py>(
     model_schemas: Bound<'py, PyDict>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py = inputs.py();
-    let project_config: Bound<'py, PyAny> = native_field(&inputs, "project_config")?;
-    let defaults: PyConfigEntries = config_entries(&project_defaults_mapping(&native_field(
-        &project_config,
-        "defaults",
-    )?)?)?;
-    let path_defaults: Bound<'py, PyDict> =
-        native_field(&project_config, "path_defaults")?.cast_into()?;
-    let path_keys: Vec<String> = path_defaults
-        .keys()
-        .iter()
-        .map(|key| key.extract::<String>())
-        .collect::<PyResult<_>>()?;
-    let text = |item: &PyConfigNode| -> PyResult<String> {
-        Ok(config_object(py, item)?
-            .str()?
-            .to_string_lossy()
-            .into_owned())
-    };
-    let mut layers: HashMap<String, PyConfigEntries> = HashMap::new();
     let mut described: Vec<Bound<'py, PyAny>> = Vec::new();
-    for model_file in native_field(&inputs, "model_files")?.try_iter()? {
-        let model_file: Bound<'py, PyAny> = model_file?;
-        let relative_path: String = native_field(&model_file, "relative_path")?
-            .str()?
-            .extract()?;
-        let mut values: PyConfigEntries = defaults.clone();
-        match select_path_default(&relative_path, &path_keys) {
-            PathDefaultChoice::Selected(Some(key)) => {
-                if !layers.contains_key(&key) {
-                    let layer: Bound<'py, PyDict> =
-                        path_defaults.as_any().get_item(&key)?.cast_into()?;
-                    layers.insert(key.clone(), config_entries(&layer)?);
-                }
-                values = layered_config(&values, &layers[&key], &text)?.entries;
-            }
-            PathDefaultChoice::Selected(None) => {}
-            PathDefaultChoice::Conflict(error) => return Err(raised_config_error(py, error)),
-        }
-        let header: Bound<'py, PyDict> = native_field(&model_file, "header_values")?.cast_into()?;
-        values = layered_config(&values, &config_entries(&header)?, &text)?.entries;
-        let schema_description: Option<PyConfigNode> = match config_entry(&values, MODEL_SCHEMA_KEY)
+    each_layered_model(&inputs, &mut |model_file, values| {
+        let schema_description: Option<PyConfigNode> = match config_entry(values, MODEL_SCHEMA_KEY)
         {
             Some(name) if is_text_node(name) => model_schemas
                 .get_item(config_object(py, name)?)?
@@ -88,11 +43,12 @@ pub(crate) fn externally_described_models<'py>(
                 .transpose()?,
             _ => None,
         };
-        if non_empty_text(config_entry(&values, DESCRIPTION_KEY))
+        if non_empty_text(config_entry(values, DESCRIPTION_KEY))
             || non_empty_text(schema_description.as_ref())
         {
-            described.push(native_field(&model_file, "file_path")?);
+            described.push(native_field(model_file, "file_path")?);
         }
-    }
+        Ok(())
+    })?;
     Ok(described)
 }

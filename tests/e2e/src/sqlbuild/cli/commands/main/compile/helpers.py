@@ -5203,6 +5203,7 @@ MACRO_COLUMNS_PROJECT_FILES: dict[str, str] = {
         "MODEL (\n"
         '  description "One row per order, staged",\n'
         "  model_schema money,\n"
+        "  contract enforced,\n"
         "  columns (\n"
         "    order_id (type INTEGER),\n"
         "    amount (audits [not_null]),\n"
