@@ -1600,8 +1600,14 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "dagnet-api",
+ "dagnet-auth",
+ "dagnet-core",
  "dagnet-store",
+ "openidconnect",
  "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -6939,6 +6945,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-process",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "dagnet-store",
  "futures-util",
  "getrandom 0.4.3",

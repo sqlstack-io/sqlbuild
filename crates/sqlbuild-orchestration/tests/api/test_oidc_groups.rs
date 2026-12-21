@@ -5,8 +5,6 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::oidc_provider::configure;
-use crate::api::models::{GroupRole, OidcAuthentication};
 use crate::api::tests::helpers::stop_api;
 use crate::api::tests::oidc_helpers::{
     authorize_in, sign_in, start_oidc_api, start_provider, stop_provider,
@@ -19,6 +17,8 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::main::configure_oidc::configure_oidc as configure;
+use dagnet_server::api::models::{GroupRole, OidcAuthentication};
 
 #[test]
 fn given_oidc_group_claims_when_mapped_then_roles_follow_the_live_mapping_and_bad_claims_grant_nothing()

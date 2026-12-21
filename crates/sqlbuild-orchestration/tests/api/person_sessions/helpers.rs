@@ -7,13 +7,13 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::models::{
-    ApiAuthentication, HumanLogin, OidcAuthentication, TrustedProxyAuthentication,
-    UnknownProxyUsers,
+    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
 };
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::oidc_helpers::{callback, login};
 use crate::api::tests::oidc_test_types::TestProvider;
 use crate::api::tests::person_sessions_test_types::BrowserSession;
+use dagnet_server::api::models::OidcAuthentication;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

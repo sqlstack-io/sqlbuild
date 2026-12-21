@@ -10,14 +10,13 @@ use axum::{Extension, Router, middleware};
 use openidconnect::core::CoreAuthenticationFlow;
 use openidconnect::{CsrfToken, Nonce, PkceCodeChallenge};
 
+use crate::api::_helpers::authentication::password_sessions;
 use crate::api::_helpers::authentication::password_transport::{
     browser_cookie, deny, external_session, guard, set_cookie,
 };
-use crate::api::_helpers::authentication::{oidc_provider, password_sessions};
 use crate::api::constants::OIDC_FLOW_COOKIE;
 use crate::api::models::{
-    BrowserLoginMethod, BrowserOrigin, ExternalIdentityResponse, OidcAuthentication, OidcCallback,
-    OidcRuntime,
+    BrowserLoginMethod, BrowserOrigin, ExternalIdentityResponse, OidcCallback,
 };
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::AuthenticationDenial;
@@ -27,6 +26,14 @@ use dagnet_auth::credentials::main::sessions::authenticate_bound_person::authent
 use dagnet_auth::credentials::main::sessions::claim_oidc_flow::claim_oidc_flow;
 use dagnet_auth::credentials::main::sessions::create_oidc_flow::create_oidc_flow;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticationAttempt, OidcFlowStart};
+use dagnet_server::api::models::OidcAuthentication;
+use dagnet_server::api::{
+    main::{
+        configure_oidc::configure_oidc, oidc_client::oidc_client,
+        verify_oidc_code::verify_oidc_code,
+    },
+    models::OidcRuntime,
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -34,8 +41,8 @@ pub(crate) async fn router(
     store: &ControlStore,
     settings: OidcAuthentication,
 ) -> Result<Router<ControlStore>, ControlError> {
-    let runtime = oidc_provider::configure(settings)?;
-    oidc_provider::client(&runtime).await?;
+    let runtime = configure_oidc(settings)?;
+    oidc_client(&runtime).await?;
     Ok(Router::new()
         .route("/api/auth/oidc/login", get(login))
         .route("/api/auth/oidc/callback", get(callback))
@@ -62,7 +69,7 @@ pub(crate) async fn login(
         *response.status_mut() = StatusCode::TOO_MANY_REQUESTS;
         return Ok(response);
     }
-    let client = match oidc_provider::client(&runtime).await {
+    let client = match oidc_client(&runtime).await {
         Ok(client) => client,
         Err(_) => return deny(&context),
     };
@@ -118,7 +125,7 @@ pub(crate) async fn callback(
         return deny(&context);
     };
     let identity = match request.code {
-        Some(code) => oidc_provider::verify_code(&runtime, code, flow).await,
+        Some(code) => verify_oidc_code(&runtime, code, flow).await,
         None => Err(ControlError::Invalid(
             "OIDC authorization was not completed".into(),
         )),

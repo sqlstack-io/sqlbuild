@@ -51,7 +51,6 @@ pub(crate) const STREAM_CACHE_CONTROL: &str = "no-cache, no-transform";
 pub(crate) const STREAM_BUFFERING_HEADER: &str = "x-accel-buffering";
 pub(crate) const EVENT_STREAM_MEDIA_TYPE: &str = "text/event-stream";
 pub(crate) const OIDC_FLOW_COOKIE: &str = "__Host-sqb-oidc";
-pub(crate) const OIDC_RESPONSE_BYTES: usize = 1024 * 1024;
 #[cfg(unix)]
 pub(crate) const DOCKER_IMAGE_HEX_LENGTH: usize = 64;
 /// The response header that names each request, as its error body and the server log do.

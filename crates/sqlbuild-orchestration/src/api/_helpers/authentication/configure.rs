@@ -11,8 +11,9 @@ use crate::api::_helpers::authentication::{
     development, oidc, password_sessions, service_keys, trusted_proxy,
 };
 use crate::api::models::AnonymousRunReads;
-use crate::api::models::{ApiAuthentication, DevelopmentScope, GroupRole, HumanLogin, LoginMode};
+use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, LoginMode};
 use dagnet_server::api::main::parse_origin_with::parse_origin_with;
+use dagnet_server::api::models::GroupRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

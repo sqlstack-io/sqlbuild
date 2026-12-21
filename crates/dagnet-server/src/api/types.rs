@@ -2,7 +2,7 @@
 
 use openidconnect::{EndpointMaybeSet, EndpointNotSet, EndpointSet};
 
-pub(crate) type OidcClient = openidconnect::core::CoreClient<
+pub type OidcClient = openidconnect::core::CoreClient<
     EndpointSet,
     EndpointNotSet,
     EndpointNotSet,
@@ -11,7 +11,7 @@ pub(crate) type OidcClient = openidconnect::core::CoreClient<
     EndpointMaybeSet,
 >;
 
-pub(crate) type OidcIdToken = openidconnect::IdToken<
+pub type OidcIdToken = openidconnect::IdToken<
     crate::api::models::OidcExtraClaims,
     openidconnect::core::CoreGenderClaim,
     openidconnect::core::CoreJweContentEncryptionAlgorithm,

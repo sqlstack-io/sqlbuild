@@ -2,7 +2,8 @@
 
 use dagnet_cli::server_config::models::{OutputSection, RetentionSection, ServerSection};
 
-use sqlbuild_orchestration::api::models::{OidcAuthentication, TrustedProxyAuthentication};
+use dagnet_server::api::models::OidcAuthentication;
+use sqlbuild_orchestration::api::models::TrustedProxyAuthentication;
 
 use crate::workers::models::Launchers;
 

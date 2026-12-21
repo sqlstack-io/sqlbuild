@@ -17,6 +17,7 @@ use crate::api::_helpers::resources::{
     warehouse_metadata,
 };
 use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_server::api::models::OidcAuthentication;
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
@@ -606,47 +607,6 @@ pub(crate) struct ProxyProfile {
 /// The proxy's sign-out URL, shown to people signed in through it.
 #[derive(Clone, Debug)]
 pub(crate) struct ProxyLogoutUrl(pub(crate) String);
-
-/// Exact issuer/subject bindings authenticate existing people; beta group mappings grant roles.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OidcAuthentication {
-    pub origin: String,
-    pub issuer: String,
-    pub client_id: String,
-    pub client_secret_env: Option<String>,
-    pub certificate_authority: Option<std::path::PathBuf>,
-    pub identities: std::collections::BTreeMap<String, uuid::Uuid>,
-    /// The ID-token claim that lists the person's groups; no claim means no groups.
-    #[serde(default)]
-    pub groups_claim: Option<String>,
-    #[serde(default)]
-    pub group_roles: Vec<GroupRole>,
-}
-
-/// The verified ID token's claims beyond the standard ones, read only for the groups claim.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct OidcExtraClaims(pub(crate) serde_json::Map<String, serde_json::Value>);
-
-impl openidconnect::AdditionalClaims for OidcExtraClaims {}
-
-/// Members of an identity-provider group get a role, optionally in one location and target.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GroupRole {
-    pub group: String,
-    pub role: dagnet_auth::access::models::RoleKey,
-    pub location_id: Option<uuid::Uuid>,
-    pub target: Option<String>,
-}
-
-#[derive(Debug)]
-pub(crate) struct OidcRuntime {
-    pub(crate) settings: OidcAuthentication,
-    pub(crate) client_secret: Option<openidconnect::ClientSecret>,
-    pub(crate) http: reqwest::Client,
-    pub(crate) configuration_id: String,
-}
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct OidcCallback {

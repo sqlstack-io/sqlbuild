@@ -18,16 +18,17 @@ use openidconnect::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::OidcExtraClaims;
-use crate::api::models::{ApiAuthentication, HumanLogin, OidcAuthentication};
+use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::oidc_test_types::{BrowserFlow, ProviderFault, ProviderState, TestProvider};
-use crate::api::types::OidcIdToken;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::types::PermissionScope;
 use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::OidcAuthentication;
+use dagnet_server::api::models::OidcExtraClaims;
+use dagnet_server::api::types::OidcIdToken;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};

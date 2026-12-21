@@ -15,3 +15,4 @@ pub const AUTH_PREFIX: &str = "/auth/";
 pub const UI_REFUSED_ENCODINGS: [&str; 3] = ["%2e", "%2f", "%5c"];
 pub const UI_DOT_SEGMENTS: [&str; 2] = [".", ".."];
 pub const UI_DOUBLE_SLASH: &str = "//";
+pub(crate) const OIDC_RESPONSE_BYTES: usize = 1024 * 1024;
