@@ -5,9 +5,6 @@ use std::time::Instant;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::constants::BATCH_TEXT_BYTES;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::main::read_person_output_page::read_person_output_page;
-use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{
     batch, batch_statements, claimed_run, output_store, page_query, reader, segment,
 };
@@ -15,6 +12,9 @@ use crate::run_output::tests::test_types::{
     OutputBatchStatementsTestCase, OutputLargeTestCase, PageStart,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::run_output::main::publish_output_batch::publish_output_batch;
+use dagnet_server::run_output::main::read_person_output_page::read_person_output_page;
+use dagnet_server::run_output::models::OutputStream;
 
 #[test]
 fn given_a_node_printing_a_gigabyte_when_it_is_stored_then_the_control_store_holds_only_the_index()
@@ -40,7 +40,7 @@ fn given_a_node_printing_a_gigabyte_when_it_is_stored_then_the_control_store_hol
             let batches: usize = test_case.printed_bytes.div_ceil(text.len());
             let started = Instant::now();
             for number in 0..batches {
-                publish_output_batch(
+                publish_output_batch::<crate::api::models::ServerFacts>(
                     store,
                     &output,
                     (claim.request.run_id, claim.claim_id),
@@ -71,7 +71,7 @@ fn given_a_node_printing_a_gigabyte_when_it_is_stored_then_the_control_store_hol
             );
             let lines_per_batch = (text.len() / line.len()) as i64;
             let (context, admin) = reader(store).await;
-            let page = read_person_output_page(
+            let page = read_person_output_page::<crate::authorization::models::Action>(
                 store,
                 &output,
                 (

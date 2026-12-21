@@ -6,15 +6,15 @@ use uuid::Uuid;
 
 use crate::api::_helpers::resources::person_reads::event_types;
 use crate::api::models::{FollowedOutput, RunFollowQuery, RunFollowRecord, ServerFacts};
-use crate::run_output::main::read_person_output_index::read_person_output_index;
-use crate::run_output::main::read_person_output_page::read_person_output_page;
-use crate::run_output::models::OutputPageQuery;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::api::main::transport::not_found::not_found;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
+use dagnet_server::run_output::main::read_person_output_page::read_person_output_page;
+use dagnet_server::run_output::models::OutputPageQuery;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -81,13 +81,19 @@ pub(crate) async fn follow_run(
                 ..OutputPageQuery::default()
             };
             let read = (person, run, default_role);
-            match read_person_output_index(&store, read, None).await {
+            match read_person_output_index::<crate::authorization::models::Action>(
+                &store, read, None,
+            )
+            .await
+            {
                 Err(ControlError::Denied { .. }) => FollowedOutput::Refused,
                 index => FollowedOutput::Read {
                     index: index?.ok_or_else(missing)?,
-                    page: read_person_output_page(&store, &output, read, &page)
-                        .await?
-                        .ok_or_else(missing)?,
+                    page: read_person_output_page::<crate::authorization::models::Action>(
+                        &store, &output, read, &page,
+                    )
+                    .await?
+                    .ok_or_else(missing)?,
                 },
             }
         }

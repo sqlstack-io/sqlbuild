@@ -3,22 +3,24 @@
 use futures_util::Stream;
 use serde_json::json;
 
-use crate::authorization::models::Action;
+use crate::evidence::main::sensitive_run_read::sensitive_run_read;
 use crate::run_output::_helpers::reads::pages::text_after;
 use crate::run_output::_helpers::reads::views::view_line_count;
 use crate::run_output::models::{OutputDownload, OutputDownloadQuery, OutputStore, OutputView};
+use crate::run_output::types::OutputAccess;
 use crate::run_output::types::PersonRunRead;
-use dagnet_server::evidence::main::sensitive_run_read::sensitive_run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 /// `None` when the run is not in this location and target.
-pub async fn download_person_output(
+pub async fn download_person_output<A: OutputAccess>(
     store: &ControlStore,
     output: &OutputStore,
     (credentials, run, default_role): PersonRunRead<'_>,
     query: &OutputDownloadQuery,
 ) -> Result<Option<impl Stream<Item = Result<String, ControlError>> + Send + 'static>, ControlError>
+where
+    crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
 {
     let view = OutputView {
         run_id: run.2,
@@ -28,7 +30,7 @@ pub async fn download_person_output(
     let Some((_, first)) = sensitive_run_read(
         store,
         credentials,
-        (run, default_role, Action::ViewEvidence),
+        (run, default_role, A::view_evidence()),
         (
             (
                 "output.download",
@@ -59,7 +61,7 @@ pub async fn download_person_output(
         async |(download, ready, after)| {
             let batch = match (ready, after) {
                 (Some(batch), _) => batch,
-                (None, Some(bound)) => download.batch_after(bound).await,
+                (None, Some(bound)) => download.batch_after::<A>(bound).await,
                 (None, None) => return None,
             };
             match batch {

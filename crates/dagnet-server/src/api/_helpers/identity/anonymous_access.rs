@@ -96,6 +96,12 @@ async fn anonymous_or_signed_in<F: Clone + Send + Sync + 'static>(
         }
         Opening::RunReads => {
             context.granting_role = "anonymous-run-reads".into();
+            if let Some(output) = parts
+                .extensions
+                .get::<Option<crate::run_output::models::OutputStore>>()
+            {
+                extensions.insert(output.clone());
+            }
             extensions.insert(AuthenticatedPerson(ANONYMOUS_PRINCIPAL, None));
             extensions.insert(DefaultRole::AnonymousRunReader {
                 evidence: settings.1.evidence,

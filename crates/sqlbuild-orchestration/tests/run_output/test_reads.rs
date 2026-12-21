@@ -5,16 +5,6 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_output::main::count_person_output_matches::count_person_output_matches;
-use crate::run_output::main::download_person_output::download_person_output;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::main::read_person_output_index::read_person_output_index;
-use crate::run_output::main::read_person_output_page::read_person_output_page;
-use crate::run_output::main::search_person_output::search_person_output;
-use crate::run_output::models::{
-    OutputDownloadQuery, OutputLevel, OutputLine, OutputMark, OutputMatches, OutputMatchesQuery,
-    OutputRow, OutputSearch, OutputSearchQuery, OutputSegment, OutputStream, SearchDirection,
-};
 use crate::run_output::tests::helpers::{
     batch, claimed_run, line, line_row, output_store, page_query, read_at, reader, segment,
     similar_row, timeless,
@@ -24,6 +14,16 @@ use crate::run_output::tests::test_types::{
     OutputStoredReadTimeTestCase, PageRead, PageStart, SearchRead,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::run_output::main::count_person_output_matches::count_person_output_matches;
+use dagnet_server::run_output::main::download_person_output::download_person_output;
+use dagnet_server::run_output::main::publish_output_batch::publish_output_batch;
+use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
+use dagnet_server::run_output::main::read_person_output_page::read_person_output_page;
+use dagnet_server::run_output::main::search_person_output::search_person_output;
+use dagnet_server::run_output::models::{
+    OutputDownloadQuery, OutputLevel, OutputLine, OutputMark, OutputMatches, OutputMatchesQuery,
+    OutputRow, OutputSearch, OutputSearchQuery, OutputSegment, OutputStream, SearchDirection,
+};
 
 const ORDERS: &str = "model:orders";
 const CUSTOMERS: &str = "model:customers";
@@ -204,11 +204,16 @@ fn given_worker_batches_when_a_person_reads_a_node_or_the_run_then_pages_streams
                 ),
             ];
             for sent in batches.iter().chain(&batches[1..]) {
-                publish_output_batch(store, &output, worker, sent.clone())
-                    .await
-                    .expect("batch");
+                publish_output_batch::<crate::api::models::ServerFacts>(
+                    store,
+                    &output,
+                    worker,
+                    sent.clone(),
+                )
+                .await
+                .expect("batch");
             }
-            let refused = publish_output_batch(
+            let refused = publish_output_batch::<crate::api::models::ServerFacts>(
                 store,
                 &output,
                 (claim.request.run_id, Uuid::now_v7()),
@@ -226,10 +231,14 @@ fn given_worker_batches_when_a_person_reads_a_node_or_the_run_then_pages_streams
                 (location, "development", claim.request.run_id),
                 DefaultRole::None,
             );
-            let index = read_person_output_index(store, person, Some(ORDERS))
-                .await
-                .expect("index")
-                .expect("run");
+            let index = read_person_output_index::<crate::authorization::models::Action>(
+                store,
+                person,
+                Some(ORDERS),
+            )
+            .await
+            .expect("index")
+            .expect("run");
             let nodes: Vec<(&str, i64, i64, i64)> = index
                 .nodes
                 .iter()
@@ -253,7 +262,7 @@ fn given_worker_batches_when_a_person_reads_a_node_or_the_run_then_pages_streams
                 test_case.description
             );
             for read in &test_case.pages {
-                let page = read_person_output_page(
+                let page = read_person_output_page::<crate::authorization::models::Action>(
                     store,
                     &output,
                     person,
@@ -278,21 +287,22 @@ fn given_worker_batches_when_a_person_reads_a_node_or_the_run_then_pages_streams
             }
             let mut downloads: Vec<String> = Vec::new();
             for stream in [None, Some(err)] {
-                let parts: Vec<String> = download_person_output(
-                    store,
-                    &output,
-                    person,
-                    &OutputDownloadQuery {
-                        node: ORDERS.into(),
-                        stream,
-                    },
-                )
-                .await
-                .expect("download")
-                .expect("run")
-                .map(|part| part.expect("chunk"))
-                .collect()
-                .await;
+                let parts: Vec<String> =
+                    download_person_output::<crate::authorization::models::Action>(
+                        store,
+                        &output,
+                        person,
+                        &OutputDownloadQuery {
+                            node: ORDERS.into(),
+                            stream,
+                        },
+                    )
+                    .await
+                    .expect("download")
+                    .expect("run")
+                    .map(|part| part.expect("chunk"))
+                    .collect()
+                    .await;
                 downloads.push(parts.concat());
             }
             assert_eq!(
@@ -348,9 +358,11 @@ fn given_a_marked_line_with_a_nul_when_published_then_its_batch_and_the_lines_af
             let worker = (claim.request.run_id, claim.claim_id);
             for (number, text) in (0_u64..).zip(test_case.printed) {
                 let sent = batch(number, vec![segment(Some(ORDERS), out, text)]);
-                publish_output_batch(store, &output, worker, sent)
-                    .await
-                    .expect("batch");
+                publish_output_batch::<crate::api::models::ServerFacts>(
+                    store, &output, worker, sent,
+                )
+                .await
+                .expect("batch");
             }
             let (context, admin) = reader(store).await;
             let person = (
@@ -358,19 +370,25 @@ fn given_a_marked_line_with_a_nul_when_published_then_its_batch_and_the_lines_af
                 (location, "development", claim.request.run_id),
                 DefaultRole::None,
             );
-            let index = read_person_output_index(store, person, Some(ORDERS))
-                .await
-                .expect("index")
-                .expect("run");
+            let index = read_person_output_index::<crate::authorization::models::Action>(
+                store,
+                person,
+                Some(ORDERS),
+            )
+            .await
+            .expect("index")
+            .expect("run");
             let start = PageStart {
                 from: Some(1),
                 ..PageStart::default()
             };
             let query = page_query((Some(ORDERS), None), start, (10, false, None));
-            let page = read_person_output_page(store, &output, person, &query)
-                .await
-                .expect("page")
-                .expect("run");
+            let page = read_person_output_page::<crate::authorization::models::Action>(
+                store, &output, person, &query,
+            )
+            .await
+            .expect("page")
+            .expect("run");
             let marks: Vec<&str> = index.marks.iter().map(|mark| mark.text.as_str()).collect();
             let expected_rows: Vec<OutputRow> = (1_i64..)
                 .zip(test_case.expected_lines)
@@ -472,7 +490,7 @@ fn given_runs_of_similar_lines_when_a_folding_page_is_read_then_four_or_more_fol
             let folder = tempfile::tempdir().expect("output folder");
             let output = output_store(store, folder.path(), None);
             let (location, claim) = claimed_run(store).await;
-            publish_output_batch(
+            publish_output_batch::<crate::api::models::ServerFacts>(
                 store,
                 &output,
                 (claim.request.run_id, claim.claim_id),
@@ -481,7 +499,7 @@ fn given_runs_of_similar_lines_when_a_folding_page_is_read_then_four_or_more_fol
             .await
             .expect("batch");
             let (context, admin) = reader(store).await;
-            let page = read_person_output_page(
+            let page = read_person_output_page::<crate::authorization::models::Action>(
                 store,
                 &output,
                 (
@@ -601,7 +619,7 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
             let (location, claim) = claimed_run(store).await;
             let worker = (claim.request.run_id, claim.claim_id);
             for number in 0..test_case.filler_batches {
-                publish_output_batch(
+                publish_output_batch::<crate::api::models::ServerFacts>(
                     store,
                     &output,
                     worker,
@@ -639,9 +657,11 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
                     )],
                 ),
             ] {
-                publish_output_batch(store, &output, worker, sent)
-                    .await
-                    .expect("batch");
+                publish_output_batch::<crate::api::models::ServerFacts>(
+                    store, &output, worker, sent,
+                )
+                .await
+                .expect("batch");
             }
             let (context, admin) = reader(store).await;
             let person = (
@@ -651,7 +671,7 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
             );
             let mut results: Vec<OutputSearch> = Vec::new();
             for read in &test_case.searches {
-                let result = search_person_output(
+                let result = search_person_output::<crate::authorization::models::Action>(
                     store,
                     &output,
                     person,
@@ -675,7 +695,7 @@ fn given_a_node_output_when_searched_either_way_then_small_output_counts_and_wra
             );
             let mut counts: Vec<OutputMatches> = Vec::new();
             for (text, from) in &test_case.counts {
-                let result = count_person_output_matches(
+                let result = count_person_output_matches::<crate::authorization::models::Action>(
                     store,
                     &output,
                     person,
@@ -730,9 +750,14 @@ fn given_lines_read_at_different_times_when_a_page_is_read_then_each_line_has_it
                 ..segment(Some(ORDERS), out, "loaded\n")
             };
             let sent = batch(0, vec![segment(Some(ORDERS), out, "one\ntwo\n"), later]);
-            publish_output_batch(store, &output, (claim.request.run_id, claim.claim_id), sent)
-                .await
-                .expect("batch");
+            publish_output_batch::<crate::api::models::ServerFacts>(
+                store,
+                &output,
+                (claim.request.run_id, claim.claim_id),
+                sent,
+            )
+            .await
+            .expect("batch");
             let (context, admin) = reader(store).await;
             let person = (
                 (&context, admin),
@@ -744,10 +769,12 @@ fn given_lines_read_at_different_times_when_a_page_is_read_then_each_line_has_it
                 ..PageStart::default()
             };
             let query = page_query((Some(ORDERS), None), start, (10, false, None));
-            let page = read_person_output_page(store, &output, person, &query)
-                .await
-                .expect("page")
-                .expect("run");
+            let page = read_person_output_page::<crate::authorization::models::Action>(
+                store, &output, person, &query,
+            )
+            .await
+            .expect("page")
+            .expect("run");
             assert_eq!(
                 page.rows,
                 (1_i64..)

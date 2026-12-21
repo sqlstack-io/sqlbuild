@@ -14,6 +14,7 @@ pub mod health_routes;
 pub mod identify_request;
 pub mod not_found;
 pub mod openapi_document;
+pub mod output_lines_route;
 pub mod parse_origin_with;
 pub mod person_routes;
 pub mod republish_routes;

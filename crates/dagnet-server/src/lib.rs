@@ -9,4 +9,5 @@ pub mod evidence;
 pub mod health;
 pub mod platform;
 pub mod process;
+pub mod run_output;
 pub mod scheduler;

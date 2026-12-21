@@ -4,9 +4,6 @@ use crate::run_output::constants::{MARK_TEXT_BYTES, ZSTD_LEVEL};
 use crate::run_output::models::OutputLevel;
 use dagnet_store::store::errors::ControlError;
 
-const ERROR_WORDS: [&str; 4] = ["error", "exception", "traceback", "fatal"];
-const WARNING_WORDS: [&str; 1] = ["warn"];
-
 /// How many lines `text` holds; every line ends in a newline.
 pub(crate) fn line_count(text: &str) -> i64 {
     i64::try_from(text.bytes().filter(|byte| *byte == b'\n').count()).unwrap_or(i64::MAX)
@@ -17,18 +14,6 @@ pub(crate) fn lines(text: &str) -> Vec<&str> {
     text.split_terminator('\n').collect()
 }
 
-/// Whether `line` reads as an error or a warning; error words win.
-pub(crate) fn level_of(line: &str) -> Option<OutputLevel> {
-    let lower: String = line.to_lowercase();
-    if ERROR_WORDS.iter().any(|word| lower.contains(word)) {
-        Some(OutputLevel::Error)
-    } else if WARNING_WORDS.iter().any(|word| lower.contains(word)) {
-        Some(OutputLevel::Warning)
-    } else {
-        None
-    }
-}
-
 /// The first `room` of `text`'s lines that read as errors or warnings: each one's offset within `text`, level and text.
 pub(crate) fn marked_lines(text: &str, room: usize) -> Vec<(i64, OutputLevel, String)> {
     let mut marks: Vec<(i64, OutputLevel, String)> = Vec::new();
@@ -36,7 +21,7 @@ pub(crate) fn marked_lines(text: &str, room: usize) -> Vec<(i64, OutputLevel, St
         if marks.len() == room {
             break;
         }
-        if let Some(level) = level_of(line) {
+        if let Some(level) = crate::run_output::models::OutputLevel::of_line(line) {
             marks.push((offset, level, mark_text(line)));
         }
     }

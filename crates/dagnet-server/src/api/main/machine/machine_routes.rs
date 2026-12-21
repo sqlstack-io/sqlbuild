@@ -9,6 +9,7 @@ use dagnet_store::store::models::ControlStore;
 
 /// Apply the same body limit, bearer and release checks to shared and host endpoints.
 pub fn machine_routes<
+    P: crate::run_output::types::OutputProgress + 'static,
     W: WorkerTokenRead,
     C: crate::api::types::ChangeWatch,
     R: crate::platform::types::WorkRecord + Sync + 'static,
@@ -18,6 +19,10 @@ pub fn machine_routes<
     routes: Router<ControlStore>,
 ) -> Router<ControlStore> {
     routes
+        .route(
+            "/api/runs/{run_id}/output/batches",
+            axum::routing::post(crate::api::_helpers::machine::output::output_batch::<P>),
+        )
         .route(
             "/api/locations/{location_id}/work/{request_id}/progress",
             axum::routing::post(crate::api::_helpers::machine::work::progress::<R>),

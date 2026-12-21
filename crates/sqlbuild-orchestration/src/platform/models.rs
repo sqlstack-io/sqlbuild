@@ -33,7 +33,7 @@ pub struct RetentionPolicies {
     pub state_history: StateHistoryRetention,
     pub server_requests: crate::health::models::ServerRequestRetention,
     /// The output store and how many days a finished run's output stays in it; `None` keeps no output.
-    pub run_output: Option<(crate::run_output::models::OutputStore, u16)>,
+    pub run_output: Option<(dagnet_server::run_output::models::OutputStore, u16)>,
 }
 
 /// One pooled outbound connection; the location never receives a store handle.

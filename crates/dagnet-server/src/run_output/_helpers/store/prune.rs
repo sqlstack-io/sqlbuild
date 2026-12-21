@@ -15,7 +15,7 @@ use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::{ControlStore, Parameter};
 
-/// Index first (all but the `sqb_run_output` row), then objects, then that row, so a failure is retried and nothing points at a deleted object.
+/// Index first (all but the `{prefix}run_output` row), then objects, then that row, so a failure is retried and nothing points at a deleted object.
 pub(crate) async fn prune_run(
     store: &ControlStore,
     output: &OutputStore,
@@ -25,10 +25,10 @@ pub(crate) async fn prune_run(
         store,
         run_id,
         &[
-            "DELETE FROM sqb_run_output_marks WHERE run_id=$1",
-            "DELETE FROM sqb_run_output_segments WHERE run_id=$1",
-            "DELETE FROM sqb_run_output_chunks WHERE run_id=$1",
-            "DELETE FROM sqb_run_output_streams WHERE run_id=$1",
+            "DELETE FROM {prefix}run_output_marks WHERE run_id=$1",
+            "DELETE FROM {prefix}run_output_segments WHERE run_id=$1",
+            "DELETE FROM {prefix}run_output_chunks WHERE run_id=$1",
+            "DELETE FROM {prefix}run_output_streams WHERE run_id=$1",
         ],
     )
     .await?;
@@ -44,7 +44,7 @@ pub(crate) async fn prune_run(
     delete_index(
         store,
         run_id,
-        &["DELETE FROM sqb_run_output WHERE run_id=$1"],
+        &["DELETE FROM {prefix}run_output WHERE run_id=$1"],
     )
     .await
 }
@@ -72,7 +72,7 @@ pub(crate) async fn expired_runs(
         let cutoff = transaction.now - TimeDelta::days(i64::from(days));
         query_records(
             transaction,
-            "SELECT o.run_id FROM sqb_run_output o JOIN sqb_runs r ON r.run_id=o.run_id \
+            "SELECT o.run_id FROM {prefix}run_output o JOIN {prefix}runs r ON r.run_id=o.run_id \
              WHERE r.ended_at IS NOT NULL AND r.ended_at<$1 ORDER BY r.ended_at LIMIT $2",
             vec![Parameter::Time(cutoff), Parameter::Integer(PRUNE_RUNS)],
         )

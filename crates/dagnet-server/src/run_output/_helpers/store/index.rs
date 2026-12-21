@@ -6,8 +6,6 @@ use chrono::SecondsFormat;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::changes::models::Change;
-use crate::control_store::constants::PROGRESS_NOTIFICATIONS;
 use crate::run_output::constants::{HEAD_PART, MARKED_LINES, MARKS_PER_STATEMENT, TAIL_PART};
 use crate::run_output::models::{
     PreparedChunk, PreparedSegment, StoredStream, StoredTotals, TailChunk,
@@ -65,10 +63,10 @@ pub(crate) async fn batch_position(
         "SELECT c.chunk, COALESCE(o.next_chunk,0) AS next_chunk, COALESCE(o.line_count,0) AS line_count, \
          COALESCE(o.head_bytes,0) AS head_bytes, COALESCE(o.tail_bytes,0) AS tail_bytes, \
          t.node_key, t.stream, t.line_count AS stream_lines, t.mark_count \
-         FROM sqb_runs r JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id \
-         LEFT JOIN sqb_run_output o ON o.run_id=r.run_id \
-         LEFT JOIN sqb_run_output_chunks c ON c.run_id=r.run_id AND c.claim_id=$2 AND c.batch=$3 \
-         LEFT JOIN sqb_run_output_streams t ON t.run_id=r.run_id AND t.node_key IN ({listed}) \
+         FROM {{prefix}}runs r JOIN {{prefix}}snapshots s ON s.snapshot_id=r.snapshot_id \
+         LEFT JOIN {{prefix}}run_output o ON o.run_id=r.run_id \
+         LEFT JOIN {{prefix}}run_output_chunks c ON c.run_id=r.run_id AND c.claim_id=$2 AND c.batch=$3 \
+         LEFT JOIN {{prefix}}run_output_streams t ON t.run_id=r.run_id AND t.node_key IN ({listed}) \
          WHERE r.run_id=$1 AND r.worker_instance=$2"),
         vec![
             Parameter::Id(run_id),
@@ -93,7 +91,7 @@ pub(crate) async fn batch_position(
 }
 
 /// Index one chunk, numbering each segment's lines after the run's last and after its node's last; past `half` of a capped run's bytes the oldest later chunks go, and their object keys come back for deletion.
-pub(crate) async fn record_chunk(
+pub(crate) async fn record_chunk<P: crate::run_output::types::OutputProgress>(
     mut transaction: ControlTransaction,
     (chunk, totals): (&PreparedChunk, StoredTotals),
     half: Option<i64>,
@@ -115,10 +113,10 @@ pub(crate) async fn record_chunk(
         .iter()
         .map(|segment| segment.line_count)
         .sum::<i64>();
-    let totals_sql = "INSERT INTO sqb_run_output (run_id, next_chunk, line_count, head_bytes, tail_bytes, stored_bytes, omitted_bytes, omitted_lines, dropped_bytes) \
-         VALUES ($1,1,$6,$2,$3,$4,0,0,$5) ON CONFLICT (run_id) DO UPDATE SET next_chunk=sqb_run_output.next_chunk+1, \
-         head_bytes=sqb_run_output.head_bytes+$2, tail_bytes=sqb_run_output.tail_bytes+$3, stored_bytes=sqb_run_output.stored_bytes+$4, \
-         dropped_bytes=sqb_run_output.dropped_bytes+$5, line_count=sqb_run_output.line_count+$6";
+    let totals_sql = "INSERT INTO {prefix}run_output (run_id, next_chunk, line_count, head_bytes, tail_bytes, stored_bytes, omitted_bytes, omitted_lines, dropped_bytes) \
+         VALUES ($1,1,$6,$2,$3,$4,0,0,$5) ON CONFLICT (run_id) DO UPDATE SET next_chunk={prefix}run_output.next_chunk+1, \
+         head_bytes={prefix}run_output.head_bytes+$2, tail_bytes={prefix}run_output.tail_bytes+$3, stored_bytes={prefix}run_output.stored_bytes+$4, \
+         dropped_bytes={prefix}run_output.dropped_bytes+$5, line_count={prefix}run_output.line_count+$6";
     let mut parameters = vec![
         Parameter::Id(chunk.run_id),
         Parameter::Integer(if part == HEAD_PART {
@@ -135,7 +133,7 @@ pub(crate) async fn record_chunk(
         Parameter::Integer(chunk.dropped_bytes),
         Parameter::Integer(lines),
     ];
-    let insert = "INSERT INTO sqb_run_output_chunks (run_id, chunk, claim_id, batch, object_key, text_bytes, received_at, part)";
+    let insert = "INSERT INTO {prefix}run_output_chunks (run_id, chunk, claim_id, batch, object_key, text_bytes, received_at, part)";
     let postgres = transaction.is_postgres();
     let sql = if postgres {
         format!(
@@ -161,15 +159,15 @@ pub(crate) async fn record_chunk(
     let stream_table = transaction.json_rows(if postgres { "$15" } else { "$2" }, STREAM_COLUMNS);
     let number_parameter = if postgres { "$7" } else { "$2" };
     let segments = format!(
-        "INSERT INTO sqb_run_output_segments (run_id, chunk, node_key, stream, run_line, node_line, line_count, text_offset, text_bytes, read_at) \
+        "INSERT INTO {{prefix}}run_output_segments (run_id, chunk, node_key, stream, run_line, node_line, line_count, text_offset, text_bytes, read_at) \
          SELECT $1, {number_parameter}, j.node_key, j.stream, j.run_line, j.node_line, j.line_count, j.text_offset, j.text_bytes, j.read_at FROM {segment_table}"
     );
     let streams = format!(
-        "INSERT INTO sqb_run_output_streams (run_id, node_key, stream, line_count, text_bytes, mark_count) \
+        "INSERT INTO {{prefix}}run_output_streams (run_id, node_key, stream, line_count, text_bytes, mark_count) \
          SELECT $1, j.node_key, j.stream, j.line_count, j.text_bytes, j.mark_count FROM {stream_table} WHERE true \
          ON CONFLICT (run_id, node_key, stream) DO UPDATE SET \
-         line_count=sqb_run_output_streams.line_count+excluded.line_count, text_bytes=sqb_run_output_streams.text_bytes+excluded.text_bytes, \
-         mark_count=sqb_run_output_streams.mark_count+excluded.mark_count"
+         line_count={{prefix}}run_output_streams.line_count+excluded.line_count, text_bytes={{prefix}}run_output_streams.text_bytes+excluded.text_bytes, \
+         mark_count={{prefix}}run_output_streams.mark_count+excluded.mark_count"
     );
     let segment_data = Parameter::Json(Value::Array(segment_rows));
     let stream_data = Parameter::Json(Value::Array(stream_rows));
@@ -178,7 +176,8 @@ pub(crate) async fn record_chunk(
         (transaction, _) = query(
             transaction,
             &format!(
-                "{sql}, segments AS ({segments}), streams AS ({streams}) {PROGRESS_NOTIFICATIONS}"
+                "{sql}, segments AS ({segments}), streams AS ({streams}) {}",
+                P::NOTIFICATIONS
             ),
             parameters,
         )
@@ -207,14 +206,12 @@ pub(crate) async fn record_chunk(
     let mark_table = transaction.json_rows("$2", MARK_COLUMNS);
     for slice in mark_rows.chunks(MARKS_PER_STATEMENT) {
         (transaction, _) = query(transaction, &format!(
-            "INSERT INTO sqb_run_output_marks (run_id, node_key, node_line, stream, level, text) \
+            "INSERT INTO {{prefix}}run_output_marks (run_id, node_key, node_line, stream, level, text) \
              SELECT $1, j.node_key, j.node_line, j.stream, j.level, j.text FROM {mark_table}"),
             vec![Parameter::Id(run_id), Parameter::Json(Value::Array(slice.to_vec()))]).await?;
     }
     if !postgres {
-        transaction
-            .changes
-            .insert(Change::RunProgress(chunk.run_id));
+        transaction.changes.insert(P::progress(chunk.run_id));
     }
     match half {
         Some(half) if part == TAIL_PART => {
@@ -291,8 +288,8 @@ async fn drop_oldest_tail(
     loop {
         let rows: Vec<TailChunk>;
         (transaction, rows) = query_records(transaction,
-            "SELECT c.chunk, c.text_bytes, c.object_key, CAST(COALESCE((SELECT SUM(s.line_count) FROM sqb_run_output_segments s \
-             WHERE s.run_id=c.run_id AND s.chunk=c.chunk), 0) AS BIGINT) AS lines FROM sqb_run_output_chunks c JOIN sqb_run_output o ON o.run_id=c.run_id \
+            "SELECT c.chunk, c.text_bytes, c.object_key, CAST(COALESCE((SELECT SUM(s.line_count) FROM {prefix}run_output_segments s \
+             WHERE s.run_id=c.run_id AND s.chunk=c.chunk), 0) AS BIGINT) AS lines FROM {prefix}run_output_chunks c JOIN {prefix}run_output o ON o.run_id=c.run_id \
              WHERE c.run_id=$1 AND c.part='tail' AND c.chunk<$2 AND o.tail_bytes>$3 ORDER BY c.chunk LIMIT 1",
             vec![Parameter::Id(run_id), Parameter::Integer(newest), Parameter::Integer(half)]).await?;
         let Some(TailChunk {
@@ -305,11 +302,11 @@ async fn drop_oldest_tail(
             return Ok((transaction, dropped));
         };
         for sql in [
-            "DELETE FROM sqb_run_output_marks WHERE run_id=$1 AND EXISTS (SELECT 1 FROM sqb_run_output_segments s \
-             WHERE s.run_id=$1 AND s.chunk=$2 AND s.node_key=sqb_run_output_marks.node_key \
-             AND sqb_run_output_marks.node_line>=s.node_line AND sqb_run_output_marks.node_line<s.node_line+s.line_count)",
-            "DELETE FROM sqb_run_output_segments WHERE run_id=$1 AND chunk=$2",
-            "DELETE FROM sqb_run_output_chunks WHERE run_id=$1 AND chunk=$2",
+            "DELETE FROM {prefix}run_output_marks WHERE run_id=$1 AND EXISTS (SELECT 1 FROM {prefix}run_output_segments s \
+             WHERE s.run_id=$1 AND s.chunk=$2 AND s.node_key={prefix}run_output_marks.node_key \
+             AND {prefix}run_output_marks.node_line>=s.node_line AND {prefix}run_output_marks.node_line<s.node_line+s.line_count)",
+            "DELETE FROM {prefix}run_output_segments WHERE run_id=$1 AND chunk=$2",
+            "DELETE FROM {prefix}run_output_chunks WHERE run_id=$1 AND chunk=$2",
         ] {
             (transaction, _) = query(
                 transaction,
@@ -319,7 +316,7 @@ async fn drop_oldest_tail(
             .await?;
         }
         (transaction, _) = query(transaction,
-            "UPDATE sqb_run_output SET tail_bytes=tail_bytes-$2, omitted_bytes=omitted_bytes+$2, omitted_lines=omitted_lines+$3 WHERE run_id=$1",
+            "UPDATE {prefix}run_output SET tail_bytes=tail_bytes-$2, omitted_bytes=omitted_bytes+$2, omitted_lines=omitted_lines+$3 WHERE run_id=$1",
             vec![Parameter::Id(run_id), Parameter::Integer(bytes), Parameter::Integer(lines)]).await?;
         dropped.push(key);
     }

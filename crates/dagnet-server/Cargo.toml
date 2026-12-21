@@ -9,6 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 axum.workspace = true
+object_store.workspace = true
+zstd.workspace = true
 rusqlite.workspace = true
 chrono.workspace = true
 sqlx-core.workspace = true

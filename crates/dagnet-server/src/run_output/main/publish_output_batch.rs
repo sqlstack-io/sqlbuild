@@ -12,7 +12,7 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// The chunk is written before its index, so a failed index leaves only an object retention removes; a retried batch is stored once.
-pub async fn publish_output_batch(
+pub async fn publish_output_batch<P: crate::run_output::types::OutputProgress>(
     store: &ControlStore,
     output: &OutputStore,
     (run_id, claim_id): (Uuid, Uuid),
@@ -46,7 +46,7 @@ pub async fn publish_output_batch(
         commit(transaction).await?;
         return Ok(OutputBatchReceipt { stored: false });
     };
-    let (transaction, dropped) = record_chunk(transaction, (&chunk, position), half).await?;
+    let (transaction, dropped) = record_chunk::<P>(transaction, (&chunk, position), half).await?;
     commit(transaction).await?;
     delete_chunks(output, &dropped).await?;
     Ok(OutputBatchReceipt { stored: true })

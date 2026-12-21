@@ -27,15 +27,6 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::work::read_republish::read_republish;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
-use crate::run_output::constants::SEGMENT_BATCH;
-use crate::run_output::main::count_person_output_matches::count_person_output_matches;
-use crate::run_output::main::download_person_output::download_person_output;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::main::read_person_output_page::read_person_output_page;
-use crate::run_output::main::search_person_output::search_person_output;
-use crate::run_output::models::{
-    OutputDownloadQuery, OutputMatchesQuery, OutputSearchQuery, OutputStream,
-};
 use crate::run_output::tests::helpers::{
     batch, claimed_run, output_store, page_query, reader, segment,
 };
@@ -59,6 +50,15 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::run_output::constants::SEGMENT_BATCH;
+use dagnet_server::run_output::main::count_person_output_matches::count_person_output_matches;
+use dagnet_server::run_output::main::download_person_output::download_person_output;
+use dagnet_server::run_output::main::publish_output_batch::publish_output_batch;
+use dagnet_server::run_output::main::read_person_output_page::read_person_output_page;
+use dagnet_server::run_output::main::search_person_output::search_person_output;
+use dagnet_server::run_output::models::{
+    OutputDownloadQuery, OutputMatchesQuery, OutputSearchQuery, OutputStream,
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -317,7 +317,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
             let (location, claim) = claimed_run(store).await;
             let worker = (claim.request.run_id, claim.claim_id);
             let printed = "loading orders\nloaded 4 orders\n";
-            publish_output_batch(
+            publish_output_batch::<crate::api::models::ServerFacts>(
                 store,
                 &output,
                 worker,
@@ -355,7 +355,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 (location, "development", claim.request.run_id),
                 DefaultRole::None,
             );
-            let unaudited = read_person_output_page(
+            let unaudited = read_person_output_page::<crate::authorization::models::Action>(
                 store,
                 &output,
                 other,
@@ -374,8 +374,10 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 page_start(),
                 (100, false, None),
             );
-            let (page, modes) =
-                begun(read_person_output_page(store, &output, person, &query)).await;
+            let (page, modes) = begun(read_person_output_page::<
+                crate::authorization::models::Action,
+            >(store, &output, person, &query))
+            .await;
             let page = page.expect("page").expect("run");
             assert_eq!(
                 page.rows.len(),
@@ -396,7 +398,12 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 from: None,
                 direction: None,
             };
-            let (found, modes) = begun(search_person_output(store, &output, person, &search)).await;
+            let (found, modes) = begun(
+                search_person_output::<crate::authorization::models::Action>(
+                    store, &output, person, &search,
+                ),
+            )
+            .await;
             assert_eq!(
                 found.expect("search").expect("run").line,
                 Some(2),
@@ -415,9 +422,9 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 text: "LOADED".into(),
                 from: None,
             };
-            let (counted, modes) = begun(count_person_output_matches(
-                store, &output, person, &matches,
-            ))
+            let (counted, modes) = begun(count_person_output_matches::<
+                crate::authorization::models::Action,
+            >(store, &output, person, &matches))
             .await;
             assert_eq!(
                 counted.expect("count").expect("run").count,
@@ -436,14 +443,16 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 stream: None,
             };
             let (text, modes) = begun(async {
-                download_person_output(store, &output, person, &download)
-                    .await
-                    .expect("download")
-                    .expect("run")
-                    .map(|part| part.expect("batch"))
-                    .collect::<Vec<String>>()
-                    .await
-                    .concat()
+                download_person_output::<crate::authorization::models::Action>(
+                    store, &output, person, &download,
+                )
+                .await
+                .expect("download")
+                .expect("run")
+                .map(|part| part.expect("batch"))
+                .collect::<Vec<String>>()
+                .await
+                .concat()
             })
             .await;
             assert_eq!(
@@ -460,7 +469,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
             // A download longer than one batch whose reader loses their role after the first: the
             // next batch is refused, its denial is on record, and nothing follows it.
             for number in 1..=SEGMENT_BATCH {
-                publish_output_batch(
+                publish_output_batch::<crate::api::models::ServerFacts>(
                     store,
                     &output,
                     worker,
@@ -501,10 +510,15 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 DefaultRole::None,
             );
             let mut parts = Box::pin(
-                download_person_output(store, &output, downloading, &download)
-                    .await
-                    .expect("download")
-                    .expect("run"),
+                download_person_output::<crate::authorization::models::Action>(
+                    store,
+                    &output,
+                    downloading,
+                    &download,
+                )
+                .await
+                .expect("download")
+                .expect("run"),
             );
             let first = parts.next().await.expect("a first batch").expect("first");
             assert!(

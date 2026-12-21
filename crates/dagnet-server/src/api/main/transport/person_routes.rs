@@ -13,6 +13,7 @@ use dagnet_store::store::models::ControlStore;
 
 pub fn person_routes<
     A: AuditAccess
+        + crate::run_output::types::OutputAccess
         + crate::acknowledgements::types::AcknowledgementHost
         + crate::scheduler::types::TriggerOperator,
     F: crate::api::types::ServerConfiguration,
@@ -25,6 +26,23 @@ where
     crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
 {
     access_routes::<A>(key_prefix)
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/index",
+            get(crate::api::_helpers::transport::output::run_output_index::<A>),
+        )
+        .merge(crate::api::main::transport::output_lines_route::output_lines_route::<A>())
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/search",
+            get(crate::api::_helpers::transport::output::run_output_search::<A>),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches",
+            get(crate::api::_helpers::transport::output::run_output_matches::<A>),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/download",
+            get(crate::api::_helpers::transport::output::run_output_download::<A>),
+        )
         .route(
             "/api/control/platform/events",
             get(crate::api::_helpers::transport::events::platform_events::<F, W>),

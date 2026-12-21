@@ -1,8 +1,8 @@
 pub(in crate::api) mod _authenticate;
 pub(in crate::api) mod _bearer;
+pub(in crate::api) mod _no_output_store;
 pub mod admit_snapshot;
 pub mod machine_routes;
-pub mod no_output_store;
 pub mod record_work_refusal;
 pub mod refused_targets;
 pub mod require_instance;

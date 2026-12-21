@@ -10,8 +10,6 @@ use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::authorization::tests::role_helpers::{assign, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{batch, claimed_run_in, output_store, segment};
 use crate::run_output::tests::test_types::OutputFollowTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -20,6 +18,8 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::models::IssuedSession;
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::run_output::main::publish_output_batch::publish_output_batch;
+use dagnet_server::run_output::models::OutputStream;
 
 #[test]
 fn given_a_printing_run_when_its_page_follows_it_then_one_read_brings_events_statements_and_output_the_person_may_see()
@@ -60,7 +60,7 @@ fn given_a_printing_run_when_its_page_follows_it_then_one_read_brings_events_sta
             .await;
             let folder = tempfile::tempdir().expect("output folder");
             let output = output_store(store, folder.path(), None);
-            publish_output_batch(
+            publish_output_batch::<crate::api::models::ServerFacts>(
                 store,
                 &output,
                 (claim.request.run_id, claim.claim_id),

@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use axum::{Extension, Json};
 use dagnet_server::api::main::transport::not_found::not_found;
 use dagnet_server::scheduler::models::SensorEventsQuery;
@@ -27,15 +27,6 @@ use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{PersonLocationHealth, PlatformProblems};
-use crate::run_output::main::count_person_output_matches::count_person_output_matches;
-use crate::run_output::main::download_person_output::download_person_output;
-use crate::run_output::main::read_person_output_index::read_person_output_index;
-use crate::run_output::main::read_person_output_page::read_person_output_page;
-use crate::run_output::main::search_person_output::search_person_output;
-use crate::run_output::models::{
-    OutputDownloadQuery, OutputIndexQuery, OutputMatches, OutputMatchesQuery, OutputPage,
-    OutputPageQuery, OutputSearch, OutputSearchQuery, OutputStream, RunOutputIndex,
-};
 use crate::runs::main::listings::list_person_node_changes::list_person_node_changes;
 use crate::runs::main::listings::list_person_root_failures::list_person_root_failures;
 use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
@@ -70,7 +61,7 @@ use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
-use dagnet_server::api::main::machine::no_output_store::no_output_store;
+
 use dagnet_server::api::main::transport::cached_json::cached_json;
 use dagnet_server::api::models::BrowserOrigin;
 use dagnet_server::api::models::DefaultRole;
@@ -79,7 +70,6 @@ use dagnet_server::health::main::failing_forwarding::failing_forwarding;
 use dagnet_server::scheduler::models::SensorEventChoice;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use futures_util::StreamExt;
 
 /// Default and largest cost window, in days.
 const COST_DAYS: (u32, u32) = (7, 90);
@@ -631,200 +621,6 @@ pub(crate) async fn run_output(
     .await?
     .map(Json)
     .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/index", operation_id = "readPersonRunOutputIndex",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputIndexQuery),
-    responses((status = 200, body = RunOutputIndex), (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_index(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputIndexQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunOutputIndex>, ApiError> {
-    read_person_output_index(
-        &store,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        query.node.as_deref(),
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/lines", operation_id = "readPersonRunOutputLines",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputPageQuery),
-    responses((status = 200, body = OutputPage), (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_lines(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputPageQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<OutputPage>, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    read_person_output_page(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/search", operation_id = "searchPersonRunOutput",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputSearchQuery),
-    responses((status = 200, body = OutputSearch), (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Empty search text"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_search(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputSearchQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<OutputSearch>, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    search_person_output(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches", operation_id = "countPersonRunOutputMatches",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputMatchesQuery),
-    responses((status = 200, body = OutputMatches), (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Empty search text"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_matches(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputMatchesQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<OutputMatches>, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    count_person_output_matches(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/download", operation_id = "downloadPersonRunOutput",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputDownloadQuery),
-    responses((status = 200, content_type = "text/plain", body = String, description = "The node's whole stream"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_download(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputDownloadQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Response, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    let text = download_person_output(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .ok_or_else(|| not_found("run not found"))?;
-    let file = format!(
-        "attachment; filename=\"{run_id}-{}-{}.txt\"",
-        query
-            .node
-            .replace(|character: char| !character.is_ascii_alphanumeric(), "_"),
-        query.stream.map_or("output", OutputStream::as_str)
-    );
-    let mut response =
-        axum::body::Body::from_stream(text.map(|chunk| chunk.map_err(std::io::Error::other)))
-            .into_response();
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    response.headers_mut().insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_str(&file).map_err(|_| not_found("run not found"))?,
-    );
-    Ok(response)
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/jobs/{job_key}", operation_id = "readPersonJob",

@@ -2,25 +2,28 @@
 
 use serde_json::json;
 
-use crate::authorization::models::Action;
+use crate::evidence::main::sensitive_run_read::sensitive_run_read;
 use crate::run_output::_helpers::reads::pages::{search_part, search_whole};
 use crate::run_output::_helpers::reads::views::{searched_view, view_chunk_count};
 use crate::run_output::constants::SEARCH_CHUNKS;
 use crate::run_output::models::{
     OutputSearch, OutputSearchQuery, OutputStore, OutputView, SearchDirection, ViewReader,
 };
+use crate::run_output::types::OutputAccess;
 use crate::run_output::types::PersonRunRead;
-use dagnet_server::evidence::main::sensitive_run_read::sensitive_run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 /// `None` when the run is not in this location and target; output small enough is searched whole, with a count, and a larger one a bounded part at a time.
-pub async fn search_person_output(
+pub async fn search_person_output<A: OutputAccess>(
     store: &ControlStore,
     output: &OutputStore,
     (credentials, run, default_role): PersonRunRead<'_>,
     query: &OutputSearchQuery,
-) -> Result<Option<OutputSearch>, ControlError> {
+) -> Result<Option<OutputSearch>, ControlError>
+where
+    crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
     let (needle, view): (String, OutputView) =
         searched_view(run.2, (&query.node, query.stream), &query.text)?;
     let (from, direction) = (
@@ -30,7 +33,7 @@ pub async fn search_person_output(
     sensitive_run_read(
         store,
         credentials,
-        (run, default_role, Action::ViewEvidence),
+        (run, default_role, A::view_evidence()),
         (
             (
                 "output.search",

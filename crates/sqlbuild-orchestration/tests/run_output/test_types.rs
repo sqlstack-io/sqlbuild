@@ -1,5 +1,5 @@
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_output::models::{
+use dagnet_server::run_output::models::{
     OutputMark, OutputMatches, OutputRow, OutputSearch, SearchDirection,
 };
 
@@ -14,7 +14,7 @@ pub(crate) struct PageStart {
 /// A page to read: node (or the run) and stream, where it starts, and its limit.
 pub(crate) struct PageRead {
     pub(crate) node: Option<&'static str>,
-    pub(crate) stream: Option<crate::run_output::models::OutputStream>,
+    pub(crate) stream: Option<dagnet_server::run_output::models::OutputStream>,
     pub(crate) start: PageStart,
     pub(crate) limit: u32,
     pub(crate) expected_rows: Vec<OutputRow>,
@@ -137,7 +137,7 @@ pub(crate) struct OutputRetentionFailureTestCase {
 pub(crate) struct OutputUploadTestCase {
     pub(crate) description: &'static str,
     /// Each write: the stream and its bytes.
-    pub(crate) writes: Vec<(crate::run_output::models::OutputStream, Vec<u8>)>,
+    pub(crate) writes: Vec<(dagnet_server::run_output::models::OutputStream, Vec<u8>)>,
     /// Whether the sender has already had a batch refused.
     pub(crate) refused_before: bool,
     /// Batches queued, the text bytes they hold, and how many replacement characters that text has.

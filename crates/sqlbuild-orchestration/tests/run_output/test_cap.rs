@@ -2,15 +2,15 @@
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::main::read_person_output_index::read_person_output_index;
-use crate::run_output::main::read_person_output_page::read_person_output_page;
-use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{
     batch, claimed_run, object_count, output_store, page_query, reader, segment,
 };
 use crate::run_output::tests::test_types::{OutputCapTestCase, PageStart};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::run_output::main::publish_output_batch::publish_output_batch;
+use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
+use dagnet_server::run_output::main::read_person_output_page::read_person_output_page;
+use dagnet_server::run_output::models::OutputStream;
 
 #[test]
 fn given_a_run_past_its_byte_cap_when_its_output_is_read_then_the_first_and_last_parts_remain_with_a_gap()
@@ -59,7 +59,7 @@ fn given_a_run_past_its_byte_cap_when_its_output_is_read_then_the_first_and_last
             for number in 0..test_case.batches {
                 let word: &str = ["ok   ", "error"][usize::from([2, 3, 5].contains(&number))];
                 let text = format!("batch {number:02} {word}\n");
-                publish_output_batch(
+                publish_output_batch::<crate::api::models::ServerFacts>(
                     store,
                     &output,
                     (claim.request.run_id, claim.claim_id),
@@ -77,7 +77,7 @@ fn given_a_run_past_its_byte_cap_when_its_output_is_read_then_the_first_and_last
                 (location, "development", claim.request.run_id),
                 DefaultRole::None,
             );
-            let page = read_person_output_page(
+            let page = read_person_output_page::<crate::authorization::models::Action>(
                 store,
                 &output,
                 person,
@@ -106,10 +106,14 @@ fn given_a_run_past_its_byte_cap_when_its_output_is_read_then_the_first_and_last
                 })
                 .collect();
             assert_eq!(lines, test_case.expected_lines, "{}", test_case.description);
-            let index = read_person_output_index(store, person, Some("model:orders"))
-                .await
-                .expect("index")
-                .expect("run");
+            let index = read_person_output_index::<crate::authorization::models::Action>(
+                store,
+                person,
+                Some("model:orders"),
+            )
+            .await
+            .expect("index")
+            .expect("run");
             let mark_lines: Vec<i64> = index.marks.iter().map(|mark| mark.line).collect();
             assert_eq!(
                 ((index.omitted_bytes, index.omitted_lines), mark_lines),

@@ -120,12 +120,9 @@ pub(crate) fn router(
             post(runs::heartbeat),
         )
         .route("/api/runs/{run_id}/output", post(runs::output))
-        .route(
-            "/api/runs/{run_id}/output/batches",
-            post(runs::output_batch),
-        )
         .route("/api/runs/{run_id}/recall", post(runs::recall));
     machine_routes::<
+        crate::api::models::ServerFacts,
         Liveness,
         crate::node_states::models::NodeStatesWatch,
         crate::platform::models::LocationWorkRecord,

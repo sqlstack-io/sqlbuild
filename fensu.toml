@@ -2238,7 +2238,7 @@ reason = "Everyone following a large run polls the same page of its statements; 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/run_output/_helpers/store/prune.rs"
+path = "crates/dagnet-server/src/run_output/_helpers/store/prune.rs"
 symbols = ["report_retention_failure"]
 reason = "Output retention runs in the server's maintenance role, which has no caller to return a failure to without stopping the other retention policies; the operator reads on stderr which run's output could not be removed, and it is retried on the next pass."
 
@@ -4180,11 +4180,11 @@ paths = ["crates/sqlbuild-python-compile/src/rules/_helpers/sql/sql_test_objects
 reason = "Each parses one closed string set into its own enum: SQL test modes, directly tested resource kinds, and Python node kinds. Only the match-or-ValueError shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/run_output/_helpers/store/index.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs"]
+paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/dagnet-server/src/run_output/_helpers/store/index.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs"]
 reason = "Each reads at most one row of its own table by its own key: a published job, one stream of a run's output, the current snapshot record. Only the query-then-take-the-first shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/run_output/_helpers/store/index.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs"]
+paths = ["crates/dagnet-server/src/run_output/_helpers/store/index.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs"]
 reason = "Each lists its own rows for one run: the output segments holding a line range, check results, node runs. Only the keyed query_records call is alike."
 
 [[dupes.allowlist]]
@@ -4208,11 +4208,11 @@ symbols = ["attached"]
 reason = "A worker process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the worker; the uploader is attached once when the run starts and taken once when it finishes."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-analysis/src/sql_tokens/main/normalized_query_text.rs", "crates/sqlbuild-cache/src/digest/_helpers/distributions.rs", "crates/sqlbuild-cli/src/argv/_helpers/text_wrap.rs", "crates/sqlbuild-orchestration/src/run_output/_helpers/store/chunks.rs"]
+paths = ["crates/sqlbuild-analysis/src/sql_tokens/main/normalized_query_text.rs", "crates/sqlbuild-cache/src/digest/_helpers/distributions.rs", "crates/sqlbuild-cli/src/argv/_helpers/text_wrap.rs", "crates/dagnet-server/src/run_output/_helpers/store/chunks.rs"]
 reason = "Each collapses runs of one character class into a single marker for its own purpose: whitespace in query text, distribution keys and wrapped help text, digits in printed lines so similar lines fold. They live in crates that do not depend on each other; only the run-collapsing loop is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/run_output/_helpers/reads/views.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs"]
+paths = ["crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/dagnet-server/src/run_output/_helpers/reads/views.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs"]
 reason = "Each lists its own rows by its own key: triggers, latest ticks, a node's output marks and latest check results. Only the keyed query_records call is alike."
 
 [[dupes.allowlist]]

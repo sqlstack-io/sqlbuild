@@ -20,7 +20,6 @@ use crate::control_store::models::ControlPool;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::releases::constants::TEST_RELEASE;
-use crate::run_output::models::{OutputBatch, OutputStream};
 use crate::run_output::tests::helpers::{output_store, segment};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::observe_run::observe_run;
@@ -51,6 +50,7 @@ use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::api::models::ApiAuthentication;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::run_output::models::{OutputBatch, OutputStream};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

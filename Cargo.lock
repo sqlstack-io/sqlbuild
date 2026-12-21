@@ -1607,6 +1607,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-store",
  "futures-util",
+ "object_store",
  "openidconnect",
  "reqwest 0.13.5",
  "rusqlite",
@@ -1619,6 +1620,7 @@ dependencies = [
  "tower-http",
  "utoipa",
  "uuid",
+ "zstd 0.13.5",
 ]
 
 [[package]]
@@ -7101,7 +7103,6 @@ dependencies = [
  "tower",
  "utoipa",
  "uuid",
- "zstd 0.13.5",
 ]
 
 [[package]]
@@ -7318,6 +7319,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-python",
+ "dagnet-server",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -7377,6 +7379,7 @@ dependencies = [
  "dagnet-engine",
  "dagnet-planner",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "dagnet-store",
  "getrandom 0.4.3",
  "pyo3",

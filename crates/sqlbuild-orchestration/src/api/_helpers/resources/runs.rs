@@ -1,8 +1,6 @@
 //! Worker resource reports bind to the authenticated run and claim, never a caller-supplied actor.
 
 use crate::api::models::ServerFacts;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::models::{OutputBatch, OutputBatchReceipt};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -26,7 +24,7 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
-use dagnet_server::api::main::machine::no_output_store::no_output_store;
+
 use dagnet_server::api::main::machine::require_reports::require_reports;
 use dagnet_server::api::main::machine::require_worker::require_worker;
 use dagnet_store::store::models::ControlStore;
@@ -146,25 +144,6 @@ pub(crate) async fn output(
     ))
 }
 
-#[utoipa::path(post, path = "/api/runs/{run_id}/output/batches", params(("run_id" = Uuid, Path)),
-    request_body = OutputBatch,
-    responses((status = 200, body = OutputBatchReceipt), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
-        (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("bearer" = [])))]
-pub(crate) async fn output_batch(
-    (State(store), Extension(facts)): (State<ControlStore>, Extension<ServerFacts>),
-    Extension(identity): Extension<TokenIdentity>,
-    Path(run_id): Path<Uuid>,
-    JsonBody(batch): JsonBody<OutputBatch>,
-) -> Result<Json<OutputBatchReceipt>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
-    let output = facts.output.ok_or_else(no_output_store)?;
-    Ok(Json(
-        publish_output_batch(&store, &output, (run_id, claim_id), batch).await?,
-    ))
-}
-
 #[utoipa::path(post, path = "/api/runs/{run_id}/recall", params(("run_id" = Uuid, Path)),
     request_body = RecallBatch,
     responses((status = 200, body = InsertOutcome), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
@@ -180,4 +159,16 @@ pub(crate) async fn recall(
     Ok(Json(
         publish_run_recall(&store, (run_id, claim_id), &batch).await?,
     ))
+}
+
+impl dagnet_server::run_output::types::OutputAccess for crate::authorization::models::Action {
+    fn view_evidence() -> Self {
+        Self::ViewEvidence
+    }
+}
+impl dagnet_server::run_output::types::OutputProgress for ServerFacts {
+    const NOTIFICATIONS: &'static str = crate::control_store::constants::PROGRESS_NOTIFICATIONS;
+    fn progress(run_id: Uuid) -> dagnet_store::store::models::ChangeKey {
+        crate::changes::models::Change::RunProgress(run_id).into()
+    }
 }

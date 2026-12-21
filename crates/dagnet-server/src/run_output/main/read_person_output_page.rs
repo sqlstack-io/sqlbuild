@@ -2,24 +2,27 @@
 
 use serde_json::json;
 
-use crate::authorization::models::Action;
+use crate::evidence::constants::REPEATED_READ_AUDIT;
+use crate::evidence::main::sensitive_run_read::sensitive_run_read;
 use crate::run_output::_helpers::reads::pages::{page_neighbours, page_rows, page_start};
 use crate::run_output::_helpers::reads::views::view_line_count;
 use crate::run_output::constants::{DEFAULT_PAGE_ROWS, MAX_PAGE_ROWS};
 use crate::run_output::models::{OutputPage, OutputPageQuery, OutputStore, OutputView, ViewReader};
+use crate::run_output::types::OutputAccess;
 use crate::run_output::types::PersonRunRead;
-use dagnet_server::evidence::constants::REPEATED_READ_AUDIT;
-use dagnet_server::evidence::main::sensitive_run_read::sensitive_run_read;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 /// `None` when the run is not in this location and target; output nobody printed is an empty page.
-pub async fn read_person_output_page(
+pub async fn read_person_output_page<A: OutputAccess>(
     store: &ControlStore,
     output: &OutputStore,
     (credentials, run, default_role): PersonRunRead<'_>,
     query: &OutputPageQuery,
-) -> Result<Option<OutputPage>, ControlError> {
+) -> Result<Option<OutputPage>, ControlError>
+where
+    crate::api::models::DefaultRole: dagnet_auth::access::types::AmbientGrant<A>,
+{
     let view = OutputView {
         run_id: run.2,
         node: query.node.clone(),
@@ -35,7 +38,7 @@ pub async fn read_person_output_page(
     let Some(page) = sensitive_run_read(
         store,
         credentials,
-        (run, default_role, Action::ViewEvidence),
+        (run, default_role, A::view_evidence()),
         ((
             "output.page",
             async |transaction, _| {

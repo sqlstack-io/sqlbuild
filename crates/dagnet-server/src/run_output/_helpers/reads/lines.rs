@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::run_output::_helpers::reads::views::{view_gap, view_segments};
-use crate::run_output::_helpers::store::chunks::{level_of, lines};
+use crate::run_output::_helpers::store::chunks::lines;
 use crate::run_output::_helpers::store::objects::read_chunk;
 use crate::run_output::constants::SEGMENT_BATCH;
 use crate::run_output::models::{
@@ -89,7 +89,7 @@ impl<'a> ViewReader<'a> {
                 node_key: segment.node_key.clone(),
                 stream: segment.stream,
                 at: segment.read_at,
-                level: level_of(text),
+                level: crate::run_output::models::OutputLevel::of_line(text),
                 text: text.to_owned(),
                 omitted_before: match self.gap {
                     Some((first, left_out)) if first == number => left_out,

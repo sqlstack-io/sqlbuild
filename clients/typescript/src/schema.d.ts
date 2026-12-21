@@ -4460,7 +4460,7 @@ export interface components {
             text: string;
         };
         /**
-         * @description One process stream.
+         * @description A process output stream.
          * @enum {string}
          */
         OutputStream: "stdout" | "stderr";

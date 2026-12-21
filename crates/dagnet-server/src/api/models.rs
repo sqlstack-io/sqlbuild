@@ -469,6 +469,11 @@ impl DevelopmentScope {
 }
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
+    crate::api::_helpers::transport::output::run_output_index,
+    crate::api::_helpers::transport::output::run_output_lines,
+    crate::api::_helpers::transport::output::run_output_search,
+    crate::api::_helpers::transport::output::run_output_matches,
+    crate::api::_helpers::transport::output::run_output_download,
     crate::api::_helpers::transport::events::platform_events,
     crate::api::_helpers::transport::republish::request,
     crate::api::_helpers::transport::republish::read,
@@ -488,6 +493,7 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::settings::server,
     crate::api::_helpers::transport::changes::subscribe,
     crate::api::_helpers::transport::changes::subscribe_person,
+    crate::api::_helpers::machine::output::output_batch,
     crate::api::_helpers::machine::work::progress,
     crate::api::_helpers::machine::trigger_reads::events,
     crate::api::_helpers::machine::trigger_reads::ticks,

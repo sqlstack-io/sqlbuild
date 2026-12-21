@@ -40,11 +40,6 @@ use crate::api::_helpers::resources::{
         person_reads::run_statement_sql,
         person_reads::run_check_evidence,
         person_reads::run_output,
-        person_reads::run_output_index,
-        person_reads::run_output_lines,
-        person_reads::run_output_search,
-        person_reads::run_output_matches,
-        person_reads::run_output_download,
         person_reads::run_node_error,
         person_reads::run_node_errors,
         person_reads::jobs,
@@ -100,7 +95,6 @@ use crate::api::_helpers::resources::{
         runs::report_batch,
         runs::heartbeat,
         runs::output,
-        runs::output_batch,
         runs::recall,
         run_reads::recent,
         run_reads::nodes,
@@ -282,8 +276,8 @@ pub(crate) enum FollowedOutput {
     Refused,
     /// The run's output index and the page of lines asked for.
     Read {
-        index: crate::run_output::models::RunOutputIndex,
-        page: crate::run_output::models::OutputPage,
+        index: dagnet_server::run_output::models::RunOutputIndex,
+        page: dagnet_server::run_output::models::OutputPage,
     },
 }
 
@@ -389,7 +383,7 @@ pub struct ServerFacts {
     /// The address people reach the server at, which sensor events link runs under; `None` without a sign-in origin.
     pub origin: Option<String>,
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.
-    pub output: Option<crate::run_output::models::OutputStore>,
+    pub output: Option<dagnet_server::run_output::models::OutputStore>,
     /// The server's health, kept in memory and shared with its scheduler.
     pub health: dagnet_server::health::models::ServerHealth,
 }
