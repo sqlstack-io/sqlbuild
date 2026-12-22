@@ -6848,6 +6848,7 @@ dependencies = [
  "sqlbuild-model-config",
  "sqlbuild-render",
  "sqlbuild-scopes",
+ "sqlbuild-sql-walk",
  "sqlbuild-sqltext",
  "stacker",
 ]
@@ -7529,6 +7530,14 @@ dependencies = [
  "sqlbuild-discovery",
  "sqlbuild-render",
  "sqlbuild-sqltext",
+]
+
+[[package]]
+name = "sqlbuild-sql-walk"
+version = "0.0.0"
+dependencies = [
+ "sqlbabel-semantics",
+ "sqlbabel-syntax",
 ]
 
 [[package]]
