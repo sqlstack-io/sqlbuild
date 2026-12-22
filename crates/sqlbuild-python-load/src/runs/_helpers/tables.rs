@@ -35,9 +35,7 @@ pub(crate) fn planned_tables(plan: &ProjectPlan) -> Vec<String> {
 pub(crate) fn table_routes(plan: &ProjectPlan) -> HashMap<String, &'static str> {
     plan.tables
         .iter()
-        .filter_map(|table| {
-            Some((table.outcome_name(), route_label(table.route.as_ref()?)?))
-        })
+        .filter_map(|table| Some((table.outcome_name(), route_label(table.route.as_ref()?)?)))
         .collect()
 }
 
