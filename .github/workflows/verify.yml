@@ -243,7 +243,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              crates/dagnet-server/*|scripts/dagnet_cargo.sh|crates/sqlbuild-orchestration/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
+              crates/dagnet-server/*|scripts/dagnet_cargo.sh|scripts/test_dagnet_ui.sh|crates/sqlbuild-orchestration/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
                 ui_faults=true
                 ;;
@@ -754,11 +754,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx svelte-kit sync
-          export DAGNET_FIXTURE_HOST="$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)/debug/fixture-host"
-          test -f node_modules/@sqlstack/dagnet-ui/smoke.test.ts
-          npx vitest run --config vitest.dagnet.config.ts
-          npm --prefix ../clients/typescript ci --ignore-scripts
-          npm --prefix ../clients/typescript run generate -- --dagnet --check
+          bash ../scripts/test_dagnet_ui.sh
       - name: Install native test dependencies without rebuilding the packages
         run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
       - name: Run native checks
@@ -1872,11 +1868,7 @@ jobs:
         if: needs.changes.outputs.standalone_ui == 'true'
         run: |
           bash ../scripts/dagnet_cargo.sh build -p dagnet-smoke --bin fixture-host
-          export DAGNET_FIXTURE_HOST="$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)/debug/fixture-host"
-          test -f node_modules/@sqlstack/dagnet-ui/smoke.test.ts
-          npx vitest run --config vitest.dagnet.config.ts
-          npm --prefix ../clients/typescript ci --ignore-scripts
-          npm --prefix ../clients/typescript run generate -- --dagnet --check
+          bash ../scripts/test_dagnet_ui.sh
       - name: The selector parser's WebAssembly shim builds (unit tests check the committed build against sqb's corpus)
         run: cargo build --release --locked --target wasm32-unknown-unknown --manifest-path wasm/selector-syntax/Cargo.toml --target-dir ../target/selector-wasm
       - name: Check the UI fixture against the pinned selector parser
