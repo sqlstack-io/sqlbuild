@@ -287,7 +287,7 @@ pub(crate) fn rich_lineage<'py>(
         Vec::new()
     } else {
         let request = RichLineageRequest {
-            dialect: polyglot_dialect(classes, dialect)?,
+            dialect: rich_dialect(dialect)?,
             schema: rich_schema(project)?,
             models: models
                 .iter()
@@ -353,11 +353,8 @@ pub(crate) fn rich_lineage<'py>(
     lineage.call((), Some(&fields))
 }
 
-/// Python's `_polyglot_dialect(dialect).value`.
-fn polyglot_dialect(
-    classes: &LineageClasses<'_>,
-    dialect: Option<&Bound<'_, PyAny>>,
-) -> PyResult<String> {
+/// The analysis dialect name rich lineage routes on: `dialect` trimmed and lower-cased, a known alias as its dialect, no dialect as generic.
+fn rich_dialect(dialect: Option<&Bound<'_, PyAny>>) -> PyResult<String> {
     let Some(dialect) = dialect else {
         return Ok(GENERIC_DIALECT.to_owned());
     };
@@ -365,10 +362,8 @@ fn polyglot_dialect(
         .call_method0("strip")?
         .call_method0("lower")?
         .extract()?;
-    match analysis_dialect(&normalized) {
-        AnalysisDialect::Alias(value) => Ok(value.to_owned()),
-        AnalysisDialect::Named(name) => {
-            native_field(&classes.analysis_dialect.call1((name,))?, "value")?.extract()
-        }
-    }
+    Ok(match analysis_dialect(&normalized) {
+        AnalysisDialect::Alias(value) => value.to_owned(),
+        AnalysisDialect::Named(name) => name.to_owned(),
+    })
 }
