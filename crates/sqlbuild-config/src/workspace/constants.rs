@@ -1,7 +1,7 @@
 //! Playground templates, skill install locations and generated-file markers.
 
 /// The code of a project file rejected by the loader's top-level key check, as compile reports it.
-pub(crate) const PROJECT_KEYS_CODE: &str = "D001";
+pub(crate) const CONFIG_ERROR_CODE: &str = "D001";
 
 pub(crate) const PLAYGROUND_TEMPLATES: [&str; 5] = [
     "waffle_shop",

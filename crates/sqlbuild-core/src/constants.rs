@@ -178,8 +178,15 @@ pub const SPINNER_FRAMES: [&str; 10] = [
     "\u{2807}", "\u{280f}",
 ];
 
-/// The module SQLBuild's orchestration authoring API is imported from.
+/// The module SQLBuild's orchestration authoring API is imported from, and the authoring names TOML declarations replaced.
 pub const ORCHESTRATION_AUTHORING: AuthoringModule = AuthoringModule {
     name: "sqlbuild.orchestration",
-    removed_names: &[],
+    removed_names: &[
+        "job",
+        "job_group",
+        "schedule",
+        "calendar_schedule",
+        "on_failure",
+        "resources",
+    ],
 };

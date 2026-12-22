@@ -7,7 +7,7 @@ use crate::project::main::check_project_keys::check_project_keys;
 use crate::project::models::ConfigPaths;
 use crate::workspace::_helpers::files::read_text;
 use crate::workspace::constants::{
-    CLAUDE_TARGET, DEFAULT_SKILL_TARGETS, GIT_MARKER, OPENCODE_TARGET, PROJECT_KEYS_CODE,
+    CLAUDE_TARGET, CONFIG_ERROR_CODE, DEFAULT_SKILL_TARGETS, GIT_MARKER, OPENCODE_TARGET,
     SKILL_ENTRY_FILE, SKILL_NAME, UTF8_BYTE_ORDER_MARK, VALID_SKILL_TARGETS,
 };
 use crate::workspace::errors::WorkspaceError;
@@ -110,7 +110,7 @@ pub(crate) fn load_settings(project_dir: &Path) -> Result<SkillSettings, Workspa
         .and_then(|failure| failure.into_config_failure())
     {
         return Err(WorkspaceError::user(
-            PROJECT_KEYS_CODE,
+            CONFIG_ERROR_CODE,
             failure.render(|_| shown.clone()),
             failure.help.as_deref(),
         ));

@@ -77,7 +77,7 @@ _ASSET_MODULE: str = (
             ),
         ),
         PythonProjectLayoutCompileTestCase(
-            description="a sensor importing the removed job API fails its import",
+            description="a sensor importing the removed job API points to the TOML layout",
             repo_files={
                 "sqlbuild_project.toml": 'name = "python_layout"\nadapter = "duckdb"\n',
                 "orchestration/sensors/orders_sensor.py": (
@@ -88,9 +88,10 @@ _ASSET_MODULE: str = (
             },
             expected_exit_code=1,
             expected_stderr_fragments=(
-                "error[D011]",
-                "orchestration/sensors/orders_sensor.py",
-                "cannot import name 'job' from 'sqlbuild.orchestration'",
+                "error[D017]",
+                "orchestration/sensors/orders_sensor.py:1:",
+                "`job` was removed from sqlbuild.orchestration",
+                "https://sqlbuild.com/docs/concepts/orchestration/",
             ),
         ),
         PythonProjectLayoutCompileTestCase(
