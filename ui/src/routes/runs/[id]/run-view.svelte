@@ -51,7 +51,8 @@
 	import RunTabs from './run-tabs.svelte';
 	import { plural } from '$lib/format/plural';
 	import SelectionActions from './selection-actions.svelte';
-	import NodeMenu from './node-menu.svelte';
+	import NodeMenu from '$lib/shared/run-menus/node-menu.svelte';
+	import { NODE_MENU } from './utils/node-menu';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
@@ -489,7 +490,7 @@
 	{#snippet where()}{#if view.detail}<RunWarehouses runId={view.detail.run.id} members={view.detail.children.map((c) => c.id).join(',')} />{/if}{/snippet}
 	{#snippet queue()}{#if view.cost && view.cost.status !== 'none'}<dt class="detail-term">Cost</dt><dd class="detail-fact"><Button variant="link" size="inline" onclick={() => (view.tab = 'cost')}>{costSummary(view.cost).text}</Button></dd>{/if}{/snippet}
 </DetailsDrawer>
-{#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
+{#if detail}<NodeMenu bind:this={nodeMenu} host={NODE_MENU} {view} tree={shownTree} />{/if}
 </div>
 
 <style>
