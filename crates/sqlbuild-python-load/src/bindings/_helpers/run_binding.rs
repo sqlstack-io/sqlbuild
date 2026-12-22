@@ -59,6 +59,7 @@ pub(crate) fn run_report(run: ProjectRun) -> String {
                 "changes": table.changes,
                 "warnings": table.warnings,
                 "retryable": table.retryable,
+                "route": table.route,
             })
         })
         .collect();

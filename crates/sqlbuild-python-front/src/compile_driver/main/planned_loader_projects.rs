@@ -9,7 +9,7 @@ use sqlbuild_load::loads::models::LoadTarget;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::compile_driver::_helpers::load_projects::{
-    WAREHOUSE_SESSION, load_connections, stage_connection,
+    LOAD_METHOD_KEY, WAREHOUSE_SESSION, load_connections, stage_connection,
 };
 use crate::compile_driver::_helpers::loaders::loader_declaration;
 use crate::compile_driver::constants::{LOADER_SCHEMA, LOADER_TARGET};
@@ -42,7 +42,10 @@ pub fn planned_loader_projects<'py>(
     };
     let source_files: Bound<'py, PyAny> = native_field(discovered, "source_files")?;
     let warehouse = project_load_warehouse(&config)?.map_err(PyValueError::new_err)?;
-    let stage: Option<String> = stage_connection((connection_config, loader_connection_config))?;
+    let stages: [Option<String>; 1] = [stage_connection(
+        (connection_config, loader_connection_config),
+        LOAD_METHOD_KEY,
+    )?];
     let sqlbuild_target: Option<&str> = target;
     let target = LoadTarget {
         name: target.unwrap_or(LOADER_TARGET).to_owned(),
@@ -54,7 +57,7 @@ pub fn planned_loader_projects<'py>(
         let connections = load_connections(
             &config,
             effective_vars.cast()?,
-            (declaration.connection.as_deref(), stage.as_deref()),
+            (declaration.connection.as_deref(), &stages),
             sqlbuild_target,
         )?;
         let text: String =
