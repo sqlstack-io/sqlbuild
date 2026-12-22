@@ -2,7 +2,6 @@
 
 use serde_json::Value;
 
-use crate::api::models::AnonymousRunReads;
 use crate::api::models::ServerFacts;
 use crate::api::tests::anonymous_republish_helpers::{anonymous_statuses, served_location};
 use crate::api::tests::anonymous_run_reads_helpers::{
@@ -15,11 +14,12 @@ use crate::api::tests::test_types::{
 use crate::authorization::tests::role_helpers::role_fixture;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{batch, claimed_run_in, output_store, segment};
 use crate::runs::tests::helpers::rows;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::api::models::AnonymousRunReads;
+use dagnet_server::run_output::main::publish_output_batch::publish_output_batch;
+use dagnet_server::run_output::models::OutputStream;
 
 const OPENED: AnonymousRunReads = AnonymousRunReads {
     enabled: true,
@@ -68,7 +68,7 @@ fn given_the_anonymous_run_reads_setting_when_runs_and_logs_are_read_then_each_r
             let claim = claimed_run_in(store, (roles.location_id, 2)).await;
             let folder = tempfile::tempdir().expect("output folder");
             let output = output_store(store, folder.path(), None);
-            publish_output_batch(
+            publish_output_batch::<crate::api::models::ServerFacts>(
                 store,
                 &output,
                 (claim.request.run_id, claim.claim_id),

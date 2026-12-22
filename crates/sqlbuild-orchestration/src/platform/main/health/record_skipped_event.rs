@@ -1,10 +1,9 @@
 //! Webhook delivery and platform sensors record a stored event they skip because it can't be read, once per event.
 
-use uuid::Uuid;
-
-use crate::platform::_helpers::health::event_history::{scoped, scopes_of};
 use crate::platform::main::health::record_trigger_problem::record_trigger_problem;
-use crate::platform::models::{PlatformEvent, UnreadableRow};
+use crate::platform::types::PlatformEvent;
+use dagnet_server::events::main::scope_skipped_event::scope_skipped_event;
+use dagnet_server::events::models::UnreadableRow;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
@@ -13,12 +12,7 @@ pub(crate) async fn record_skipped_event(
     transaction: ControlTransaction,
     row: UnreadableRow,
 ) -> Result<ControlTransaction, ControlError> {
-    let ids: Vec<Uuid> = row.scope.into_iter().collect();
-    let (transaction, mut scopes) =
-        scopes_of(transaction, ("sqb_triggers", "trigger_id"), &ids).await?;
-    let (transaction, runs) = scopes_of(transaction, ("sqb_runs", "run_id"), &ids).await?;
-    scopes.extend(runs);
-    let item = scoped(row, &scopes);
+    let (transaction, item) = scope_skipped_event(transaction, row).await?;
     let episode = PlatformEvent::UnreadableEventSkipped {
         storage_id: item.storage_id,
         event_id: item.event_id,

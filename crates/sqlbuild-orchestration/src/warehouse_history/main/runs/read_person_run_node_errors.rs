@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::runs::models::{RunNodeErrorKey, RunNodeErrorRead};
 use crate::warehouse_history::_helpers::run_failures::{
@@ -16,6 +16,7 @@ use dagnet_auth::access::main::decisions::decide_person_grants::decide_person_gr
 use dagnet_auth::access::main::decisions::deny_authorization::deny;
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

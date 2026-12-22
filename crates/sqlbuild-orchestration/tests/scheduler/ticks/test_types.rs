@@ -155,7 +155,7 @@ impl crate::scheduler::types::RunLauncher for FencingLauncher<'_> {
 /// Stops its first poll under a lease at PostgreSQL's statement limit, in a transaction of `mode`, as a busy control database does; at each poll it records whether the server's health shows a scheduler failure, and at its second it stops the loop.
 pub(crate) struct TimingOutLauncher<'a> {
     pub(crate) mode: dagnet_store::store::models::TransactionMode,
-    pub(crate) health: crate::health::models::ServerHealth,
+    pub(crate) health: dagnet_server::health::models::ServerHealth,
     pub(crate) polls: &'a mut Vec<Option<bool>>,
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
@@ -169,14 +169,16 @@ impl crate::scheduler::types::RunLauncher for TimingOutLauncher<'_> {
         let Some(_) = lease else {
             return Ok(());
         };
-        let scheduler =
-            crate::health::main::health_report::health_report(&self.health, chrono::Utc::now())
-                .components
-                .into_iter()
-                .find(|component| {
-                    component.component == crate::health::models::HealthComponent::Scheduler
-                })
-                .map(|component| component.last_failure.is_some());
+        let scheduler = dagnet_server::health::main::health_report::health_report(
+            &self.health,
+            chrono::Utc::now(),
+        )
+        .components
+        .into_iter()
+        .find(|component| {
+            component.component == dagnet_server::health::models::HealthComponent::Scheduler
+        })
+        .map(|component| component.last_failure.is_some());
         self.polls.push(scheduler);
         if self.polls.len() > 1 {
             self.stop.send_replace(true);
@@ -313,14 +315,14 @@ pub(crate) struct SchedulerWakeTestCase {
 /// What the Scheduler row of server health said when a poll began, and when it began.
 pub(crate) struct SchedulerRowAtPoll {
     pub(crate) at: std::time::Instant,
-    pub(crate) status: crate::health::models::HealthStatus,
+    pub(crate) status: dagnet_server::health::models::HealthStatus,
     pub(crate) reason: Option<String>,
 }
 
 /// Loses the lease while renewing it on each of its first `fences` polls, then polls without trouble until it has recorded `fences + 2` polls.
 pub(crate) struct RepeatedFenceLauncher<'a> {
     pub(crate) fences: usize,
-    pub(crate) health: crate::health::models::ServerHealth,
+    pub(crate) health: dagnet_server::health::models::ServerHealth,
     pub(crate) polls: &'a mut Vec<SchedulerRowAtPoll>,
     pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
 }
@@ -334,12 +336,14 @@ impl crate::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
         let Some(lease) = lease else {
             return Ok(());
         };
-        let report =
-            crate::health::main::health_report::health_report(&self.health, chrono::Utc::now());
+        let report = dagnet_server::health::main::health_report::health_report(
+            &self.health,
+            chrono::Utc::now(),
+        );
         let row = report
             .components
             .into_iter()
-            .find(|row| row.component == crate::health::models::HealthComponent::Scheduler)
+            .find(|row| row.component == dagnet_server::health::models::HealthComponent::Scheduler)
             .expect("the scheduler's row");
         self.polls.push(SchedulerRowAtPoll {
             at: std::time::Instant::now(),
@@ -370,7 +374,7 @@ impl crate::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
 pub(crate) struct RepeatedFenceTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) expected_statuses: [crate::health::models::HealthStatus; 5],
+    pub(crate) expected_statuses: [dagnet_server::health::models::HealthStatus; 5],
     pub(crate) expected_reason: &'static str,
     pub(crate) expected_backoff: Duration,
 }

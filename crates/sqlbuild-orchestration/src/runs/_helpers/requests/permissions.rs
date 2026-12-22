@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::denial_detail::with_denial_detail;
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{
     applied_settings, applying_jobs, gives_build_settings,
@@ -16,6 +16,7 @@ use crate::runs::models::{RunCommand, RunKind, RunRequest};
 use crate::runs::types::ExecutionScope;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

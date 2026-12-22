@@ -4,7 +4,7 @@ use std::io::Error;
 use std::path::Path;
 use std::time::Duration;
 
-use sqlbuild_orchestration::run_output::models::{OutputPage, OutputRow};
+use dagnet_server::run_output::models::{OutputPage, OutputRow};
 use sqlbuild_orchestration::runs::models::RunFamily;
 use uuid::Uuid;
 

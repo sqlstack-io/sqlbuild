@@ -7,7 +7,8 @@ use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::changes::models::{ChangeMessage, ChangeTopic};
+use crate::changes::models::ChangeTopic;
+use crate::changes::types::ChangeMessage;
 use crate::node_states::_helpers::checks::drop_checks;
 use crate::node_states::_helpers::views::schedule_refresh;
 use crate::node_states::constants::NODE_STATE_UPDATES;

@@ -4,25 +4,27 @@ use chrono::TimeDelta;
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::health::models::ServerHealth;
 use crate::platform::_helpers::health::observations::{observe, observe_batch, observe_episode};
-use crate::platform::_helpers::health::problems::calendar_low;
 use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
-use crate::platform::constants::{RECALL_DELIVERY_REPLY_SECONDS, STALLED_WORK_PAGE};
+use crate::platform::constants::RECALL_DELIVERY_REPLY_SECONDS;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
-use crate::platform::models::{InstallationHealth, LocationFact, PlatformEvent, WatchdogTrigger};
+use crate::platform::models::LocationFact;
+use crate::platform::types::PlatformEvent;
 use crate::runs::models::RunLogRetention;
+use dagnet_server::health::main::store_bytes::store_bytes;
+use dagnet_server::health::main::{
+    calendar_low::calendar_low, installation_health::installation_health,
+    overdue_before::overdue_before, running_schedules::running_schedules,
+};
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
-use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{
-    Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
-};
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// A prune warning for the target recorded after its oldest waiting run ended, with time to spare for a pass's reply. A delivery report vouches only for runs that ended `RECALL_DELIVERY_REPLY_SECONDS` before it, so while such a warning stands no pass has emptied the backlog it warned about. Only warnings are read, through the events type index.
 const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events WHERE event_type='platform_recall_prune_soon' \
@@ -34,17 +36,7 @@ pub(crate) async fn scan_health(
     shutdown: &watch::Receiver<bool>,
 ) -> Result<(), ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
-    let now = transaction.now;
-    let (transaction, rows) = query(transaction,
-        "SELECT i.installation_id, l.expires_at AS lease_expires_at, CASE WHEN l.expires_at>$1 THEN 1 ELSE 0 END AS leader \
-         FROM sqb_installation i LEFT JOIN sqb_scheduler_lease l ON l.name='scheduler' WHERE i.singleton=1",
-        vec![Parameter::Time(now)]).await?;
-    let health: InstallationHealth = decode_row(
-        rows.into_iter()
-            .next()
-            .ok_or_else(|| ControlError::Invalid("control store has no installation".into()))?,
-    )?;
-    let mut transaction = transaction;
+    let (mut transaction, health) = installation_health(transaction).await?;
     if health.leader == 0 {
         transaction = observe(
             transaction,
@@ -54,34 +46,16 @@ pub(crate) async fn scan_health(
         .await?;
     }
     commit(transaction).await?;
-    let mut location_after = None;
-    while !*shutdown.borrow() {
-        location_after = scan_location_page(store, health.installation_id, location_after).await?;
-        if location_after.is_none() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    if !*shutdown.borrow() {
-        observe_failing_locations(store, health.installation_id).await?;
-    }
-    while !*shutdown.borrow() {
-        let (transaction, failed) =
-            fail_stalled_work(begin(store, TransactionMode::Write).await?, None).await?;
-        commit(transaction).await?;
-        if i64::try_from(failed).unwrap_or(i64::MAX) < STALLED_WORK_PAGE {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    let mut after = None;
-    while !*shutdown.borrow() {
-        after = scan_trigger_page(store, health.installation_id, after).await?;
-        if after.is_none() {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    dagnet_server::health::main::scan_health_pages::scan_health_pages(
+        (store, shutdown),
+        (
+            |after| scan_location_page(store, health.installation_id, after),
+            observe_failing_locations(store, health.installation_id),
+        ),
+        |transaction| fail_stalled_work(transaction, None),
+        |after| scan_trigger_page(store, health.installation_id, after),
+    )
+    .await?;
     if *shutdown.borrow() {
         return Ok(());
     }
@@ -97,14 +71,14 @@ pub(crate) async fn heartbeat(
     installation_id: Uuid,
     server: &ServerHealth,
 ) -> Result<ControlTransaction, ControlError> {
-    let scheduler = server.state().scheduler.is_some();
+    let scheduler = server.scheduler_enabled();
     let (transaction, store_bytes) = store_bytes(transaction).await?;
     observe(
         transaction,
         installation_id,
         (
             PlatformEvent::Heartbeat {
-                replica_id: server.server_id,
+                replica_id: server.server_id(),
                 store_bytes,
                 scheduler: Some(scheduler),
                 version: Some(server.version.clone()),
@@ -168,28 +142,16 @@ async fn scan_trigger_page(
     installation_id: Uuid,
     after: Option<Uuid>,
 ) -> Result<Option<Uuid>, ControlError> {
-    let cursor = after.map_or("", |_| "AND t.trigger_id>$1");
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT t.trigger_id, t.definition_json, s.next_due_at \
-         FROM sqb_triggers t JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id \
-         JOIN sqb_locations l ON l.location_id=t.location_id \
-         WHERE t.kind='schedule' AND s.status='running' AND t.removed_in_snapshot_id IS NULL AND l.archived_at IS NULL \
-         {cursor} ORDER BY t.trigger_id LIMIT 100"
-        ),
-        after.into_iter().map(Parameter::Id).collect(),
-    )
-    .await?;
-    let triggers: Vec<WatchdogTrigger> =
-        rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
+    let (transaction, triggers) =
+        running_schedules::<crate::declarations::models::TriggerDefinition>(transaction, after)
+            .await?;
     let next = triggers.last().map(|trigger| trigger.trigger_id);
     let mut reports: Vec<_> = Vec::new();
     for trigger in triggers {
         if let Some(scheduled_for) = trigger.next_due_at
-            && scheduled_for < now - TimeDelta::seconds(30)
+            && scheduled_for < overdue_before(now)
         {
             reports.push((
                 PlatformEvent::TickOverdue {
@@ -216,21 +178,4 @@ async fn scan_trigger_page(
     }
     commit(observe_batch(transaction, installation_id, reports).await?).await?;
     Ok(next)
-}
-
-/// SQLite's main file without its write-ahead log, or the whole PostgreSQL database.
-pub(crate) async fn store_bytes(
-    transaction: ControlTransaction,
-) -> Result<(ControlTransaction, i64), ControlError> {
-    let sql = if matches!(transaction.connection, Some(Connection::Postgres(_))) {
-        "SELECT pg_database_size(current_database()) AS bytes"
-    } else {
-        "SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()"
-    };
-    let (transaction, rows) = query(transaction, sql, Vec::new()).await?;
-    let bytes = rows
-        .first()
-        .and_then(|row| row["bytes"].as_i64())
-        .ok_or_else(|| ControlError::Invalid("control store size is unavailable".into()))?;
-    Ok((transaction, bytes))
 }

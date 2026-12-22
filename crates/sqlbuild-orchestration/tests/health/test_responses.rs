@@ -4,13 +4,13 @@ use axum::routing::get;
 use axum::{Router, middleware};
 use tower::ServiceExt;
 
-use crate::api::_helpers::resources::request_ids::identify_request;
 use crate::control_store::tests::store_helpers::run;
-use crate::health::_helpers::details::health_details;
-use crate::health::models::ServerHealth;
 use crate::health::tests::helpers::{coded, io, read_timed_out, sqlite_busy, target};
 use crate::health::tests::test_types::CauseResponseTestCase;
 use dagnet_api::api::errors::ApiError;
+use dagnet_server::api::main::transport::identify_request::identify_request;
+use dagnet_server::health::main::health_details::health_details;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::errors::ControlError;
 
@@ -161,7 +161,11 @@ fn given_each_control_database_failure_when_a_request_meets_it_then_the_response
                     get(move || async move { Err::<(), ApiError>(error().into()) }),
                 )
                 .layer(middleware::from_fn_with_state(
-                    health.clone(),
+                    (
+                        health.clone(),
+                        sqlbuild_core::redaction::main::redact_text::redact_text
+                            as dagnet_server::api::types::RedactText,
+                    ),
                     identify_request,
                 ));
             let response = application

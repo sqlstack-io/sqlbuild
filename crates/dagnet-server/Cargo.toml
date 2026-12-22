@@ -1,0 +1,36 @@
+[package]
+name = "dagnet-server"
+version.workspace = true
+description = "HTTP serving and browser access for a DagNet host."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+axum.workspace = true
+object_store.workspace = true
+zstd.workspace = true
+rusqlite.workspace = true
+chrono.workspace = true
+sqlx-core.workspace = true
+sqlx-postgres.workspace = true
+futures-util.workspace = true
+utoipa.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+dagnet-api.workspace = true
+dagnet-core.workspace = true
+dagnet-cursor.workspace = true
+dagnet-auth.workspace = true
+dagnet-control.workspace = true
+openidconnect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+dagnet-store.workspace = true
+reqwest.workspace = true
+
+[lints]
+workspace = true

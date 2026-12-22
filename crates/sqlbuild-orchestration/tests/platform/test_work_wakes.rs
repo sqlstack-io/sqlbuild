@@ -1,5 +1,6 @@
-use crate::platform::_helpers::location::work_client::{FeedRead, work_woken};
 use crate::platform::tests::test_types::WorkWakeTestCase;
+use dagnet_server::api::main::transport::work_woken::work_woken;
+use dagnet_server::platform::types::FeedRead;
 
 #[test]
 fn given_a_location_change_feed_when_frames_arrive_then_only_work_notices_wake_its_plan_slots() {
@@ -57,7 +58,7 @@ fn given_a_location_change_feed_when_frames_arrive_then_only_work_notices_wake_i
         let mut wakes: Vec<bool> = Vec::new();
         for chunk in test_case.chunks {
             feed.0.extend_from_slice(chunk);
-            let (read, woken) = work_woken(feed);
+            let (read, woken) = work_woken::<crate::node_states::models::NodeState>(feed);
             feed = read;
             wakes.push(woken);
         }

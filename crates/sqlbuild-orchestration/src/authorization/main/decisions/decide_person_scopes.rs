@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::types::PermissionScope;
 use dagnet_auth::access::main::decisions::decide_person_grants::decide_person_grants;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

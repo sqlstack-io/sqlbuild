@@ -1,5 +1,6 @@
 //! Published conditions and immutable attempts share one sensor abstraction.
 
+use dagnet_server::scheduler::models::SensorResume;
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
@@ -9,8 +10,8 @@ use uuid::Uuid;
 
 use crate::declarations::models::{DeclaredAt, TriggerStatus};
 use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::platform::models::PlatformEventKind;
 use crate::runs::models::{NodeOutcome, RunNarrowing, RunOutcome};
+use dagnet_server::events::models::PlatformEventKind;
 
 /// What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -255,16 +256,6 @@ pub struct SensorDefinition {
     pub declared_at: Option<DeclaredAt>,
 }
 
-/// What a sensor turned back on does with the events from while it was paused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SensorResume {
-    /// Deliver every event from the paused period, in order.
-    CatchUp,
-    /// Start from now; events from the paused period are never delivered.
-    Skip,
-}
-
 /// The events a paused sensor hasn't handled: what it catches up on, or skips, when it's turned on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -272,18 +263,6 @@ pub struct PausedBacklog {
     /// Counted up to 1,000.
     pub events: usize,
     /// Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0.
-    pub more: bool,
-}
-
-/// A paused sensor that a change would turn on with missed events and neither a `resume` nor an `on_resume` to say what to do with them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SensorChoiceNeeded {
-    pub trigger_id: Uuid,
-    pub name: String,
-    /// Counted up to 1,000.
-    pub events: usize,
-    /// Whether counting stopped early, so there may be more; `events` can then be 0.
     pub more: bool,
 }
 
@@ -718,16 +697,6 @@ pub struct SensorTrial {
     pub event: Option<SensorEvent>,
 }
 
-/// Which event `sqb sensor try` calls a sensor with, or `Recent` to list the ones it could.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "choice", rename_all = "snake_case", deny_unknown_fields)]
-pub enum SensorEventChoice {
-    Recent { limit: u32 },
-    Latest,
-    Event { event_id: String },
-    Run { run_id: Uuid },
-}
-
 /// A published sensor and the events a trial chose for it, newest first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SensorTrialEvents {
@@ -809,7 +778,7 @@ pub(crate) struct Scanned {
     /// Whether the page was full, so more may follow.
     pub(crate) full: bool,
     /// Rows of a kind the sensor watches that can't be read, passed over in reading order.
-    pub(crate) unreadable: Vec<crate::platform::models::UnreadableRow>,
+    pub(crate) unreadable: Vec<dagnet_server::events::models::UnreadableRow>,
 }
 
 /// The oldest event a sensor has not handled, or how far its cursor may move without one.

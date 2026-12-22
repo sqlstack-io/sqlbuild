@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::node_states::_helpers::views::current_view;
 use crate::node_states::models::{NodeStateCache, TargetView};
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 
 pub(crate) async fn authorized_view(

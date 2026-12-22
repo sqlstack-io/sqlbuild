@@ -1,7 +1,7 @@
 //! Append many new facts of one invocation in a fixed number of statements, however many there are.
 
 use crate::store_recall::_helpers::recall_rows::append_events;
-use crate::store_recall::models::ControlEvent;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

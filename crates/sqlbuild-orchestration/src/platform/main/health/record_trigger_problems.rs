@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::platform::_helpers::health::observations::observe_batch;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlTransaction;

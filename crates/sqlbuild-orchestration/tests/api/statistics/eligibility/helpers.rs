@@ -4,7 +4,6 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::warehouse_metadata::main::{
     ingest::ingest_statistics::ingest_statistics,
     location_reads::read_statistics_due::read_statistics_due,
@@ -14,6 +13,7 @@ use crate::warehouse_metadata::models::{
     MetadataBatch, StatisticsDueRead, StatisticsQuery, WarehouseStateLocation,
 };
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn statistics_eligibility(

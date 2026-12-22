@@ -1,13 +1,9 @@
 use crate::authorization::models::Action;
-use crate::authorization::models::DefaultRole;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
-use crate::platform::main::person_reads::list_person_platform_events::list_person_platform_events;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
-use crate::platform::models::{
-    LocationHealth, LocationHealthReport, PersonPlatformEvent, PersonPlatformEventPage,
-    PlatformEvent, PlatformEventKind,
-};
+use crate::platform::models::{LocationHealth, LocationHealthReport};
+use crate::platform::types::{PersonPlatformEvent, PersonPlatformEventPage, PlatformEvent};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -18,6 +14,9 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
+use dagnet_server::events::main::list_person_platform_events::list_person_platform_events;
+use dagnet_server::events::models::PlatformEventKind;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -244,7 +243,11 @@ fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_lis
             }
             commit(transaction).await.expect("observed");
             let history = |principal: Uuid, page: (Option<i64>, u32)| {
-                list_person_platform_events(store, principal, page, DefaultRole::None)
+                list_person_platform_events::<
+                    crate::platform::models::LocationState,
+                    crate::platform::models::RunFailureEvent,
+                    crate::node_states::models::NodeStatesWatch,
+                >(store, principal, page, DefaultRole::None)
             };
             let kinds = |events: &[PersonPlatformEvent]| {
                 events

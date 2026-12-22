@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::declarations::models::TriggerStatus;
 use crate::platform::main::health::record_trigger_problem::record_trigger_problem;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::sensors::_helpers::ticks::attempts::defer_sensor;
 use crate::sensors::_helpers::ticks::attempts::tick_state;
 use crate::sensors::_helpers::ticks::facts::{append_evaluation, definition_fingerprint};

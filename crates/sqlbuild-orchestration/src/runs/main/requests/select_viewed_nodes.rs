@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::runs::_helpers::lifecycle::publications::viewed_publication;
 use crate::runs::_helpers::requests::past_runs::read_selected_past_runs;
 use crate::runs::models::{SelectionProblem, ViewedSelection};
 use crate::runs::types::CommandPlanner;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

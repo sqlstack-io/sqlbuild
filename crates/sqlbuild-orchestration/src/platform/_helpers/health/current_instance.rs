@@ -3,8 +3,9 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::platform::constants::{LOCATION_RETENTION_DAYS, RECENT_HEALTH_LIMIT};
+use crate::platform::constants::RECENT_HEALTH_LIMIT;
 use crate::platform::models::{LocationHealth, LocationHealthObservation};
+use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
 
 /// Where the newest live instance of a target stands.
 pub(crate) enum CurrentInstance {

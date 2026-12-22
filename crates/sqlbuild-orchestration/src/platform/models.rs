@@ -17,6 +17,9 @@ use crate::warehouse_metadata::models::{
 use chrono::{DateTime, Utc};
 use dagnet_api::api::models::ControlClient;
 use dagnet_auth::credentials::models::AuditRetention;
+use dagnet_server::acknowledgements::models::{ProblemTier, SkippedEvent};
+use dagnet_server::events::models::ServerCheckIn;
+use dagnet_server::platform::models::WorkProgress;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -31,41 +34,7 @@ pub struct RetentionPolicies {
     pub state_history: StateHistoryRetention,
     pub server_requests: crate::health::models::ServerRequestRetention,
     /// The output store and how many days a finished run's output stays in it; `None` keeps no output.
-    pub run_output: Option<(crate::run_output::models::OutputStore, u16)>,
-}
-
-/// Progress reports on one claimed plan or republish, sent from their own thread until dropped; `stop_marker` appears once the server fences the work, so a plan in another process stops at its next step, and is removed on drop.
-#[derive(Debug)]
-pub struct WorkProgressPings {
-    pub(crate) step: std::sync::Arc<std::sync::Mutex<String>>,
-    pub(crate) fenced: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    pub stop_marker: std::path::PathBuf,
-    pub(crate) stop: tokio::sync::watch::Sender<bool>,
-    pub(crate) thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl WorkProgressPings {
-    /// Report `step` from the next ping on.
-    pub fn set_step(&self, step: &str) {
-        let mut current = self
-            .step
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        step.clone_into(&mut current);
-    }
-
-    /// Whether the server refused a ping because the claim ended or the work stalled.
-    pub fn fenced(&self) -> bool {
-        self.fenced.load(std::sync::atomic::Ordering::Acquire)
-    }
-}
-
-impl Drop for WorkProgressPings {
-    fn drop(&mut self) {
-        let _ = self.stop.send(true);
-        let _ = self.thread.take().map(std::thread::JoinHandle::join);
-        let _ = std::fs::remove_file(&self.stop_marker);
-    }
+    pub run_output: Option<(dagnet_server::run_output::models::OutputStore, u16)>,
 }
 
 /// One pooled outbound connection; the location never receives a store handle.
@@ -300,18 +269,6 @@ pub struct FailedDeploy {
     pub attempted_at: DateTime<Utc>,
     pub error: Option<String>,
     pub rules: Option<LocationRuleFailure>,
-}
-
-/// How serious a location's open problem is: whether its runs can happen at all.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum ProblemTier {
-    /// Runs can't happen: the location isn't checking in, can't connect, or has no version to run.
-    StopsRuns,
-    /// It works, but needs a look.
-    NeedsAttention,
 }
 
 /// A location target's open fact, worst first: its health names the worst wherever it is shown.
@@ -691,40 +648,6 @@ pub struct LocationWorkRequest {
     pub work: LocationWork,
 }
 
-/// A person asks a location for one named read-only operation, such as a connection test.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PersonWorkRequest {
-    pub request_id: Uuid,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LocationWorkPoll {
-    pub session_id: Uuid,
-    pub target: String,
-    /// Which work this poll takes.
-    pub scope: LocationWorkScope,
-    /// Plans this session's other plan slots are working on, which this poll leaves to them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub held: Vec<Uuid>,
-}
-
-/// Which work a location takes in one poll.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum LocationWorkScope {
-    /// Every kind of work, while the location serves a publication of its current files.
-    All,
-    /// Every kind of work but plans and previews, which the location's plan slots take.
-    Work,
-    /// Only plans and previews, taken by one of the location's plan slots.
-    Plans,
-    /// Only republishes, while the location has no publication of its current files.
-    RepublishOnly,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LocationWorkClaim {
@@ -795,209 +718,6 @@ pub struct LocationWorkRecord {
     pub progress: Option<WorkProgress>,
 }
 
-/// Unfinished work's last reported step, absent until its location reports one, and its age.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct WorkProgress {
-    pub step: Option<String>,
-    pub elapsed_seconds: i64,
-}
-
-/// A location's report that it is still working on a claimed plan or republish.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct LocationWorkProgress {
-    pub claim_id: Uuid,
-    pub session_id: Uuid,
-    pub step: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredLocationWork {
-    #[serde(flatten)]
-    pub(crate) record: LocationWorkRecord,
-    pub(crate) claim_id: Option<Uuid>,
-    pub(crate) session_id: Option<Uuid>,
-    pub(crate) claimed_until: Option<DateTime<Utc>>,
-    pub(crate) last_progress_at: Option<DateTime<Utc>>,
-    pub(crate) progress_step: Option<String>,
-    /// 1 when the work stalled at the transaction's time.
-    pub(crate) stalled: i64,
-}
-
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum PlatformEventKind {
-    Heartbeat,
-    SchedulerNoLeader,
-    TickOverdue,
-    CalendarHorizonLow,
-    LocationBroken,
-    LocationFailing,
-    LaunchFailed,
-    RunFailed,
-    /// A group member ended blocked; only `platform_event` sensors that list it receive it, never webhooks.
-    RunBlocked,
-    TriggerSkipped,
-    SensorRechecked,
-    CalendarTimesDropped,
-    UnreadableEventSkipped,
-    ControlSessionCutOff,
-    RecallRunLost,
-    RecallPruneSoon,
-    VersionSkipped,
-}
-
-impl PlatformEventKind {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Heartbeat => "heartbeat",
-            Self::SchedulerNoLeader => "scheduler_no_leader",
-            Self::TickOverdue => "tick_overdue",
-            Self::CalendarHorizonLow => "calendar_horizon_low",
-            Self::LocationBroken => "location_broken",
-            Self::LocationFailing => "location_failing",
-            Self::LaunchFailed => "launch_failed",
-            Self::RunFailed => "run_failed",
-            Self::RunBlocked => "run_blocked",
-            Self::TriggerSkipped => "trigger_skipped",
-            Self::SensorRechecked => "sensor_rechecked",
-            Self::CalendarTimesDropped => "calendar_times_dropped",
-            Self::UnreadableEventSkipped => "unreadable_event_skipped",
-            Self::ControlSessionCutOff => "control_session_cut_off",
-            Self::RecallRunLost => "recall_run_lost",
-            Self::RecallPruneSoon => "recall_prune_soon",
-            Self::VersionSkipped => "version_skipped",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum PlatformEvent {
-    Heartbeat {
-        /// This server's ID, which it also holds the scheduler lease under.
-        replica_id: Uuid,
-        /// The control store's database size on disk when the replica checked in.
-        store_bytes: i64,
-        /// Whether this server runs a scheduler; absent from servers that predate it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        scheduler: Option<bool>,
-        /// The server's SQLBuild version; absent from servers that predate it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        version: Option<String>,
-    },
-    SchedulerNoLeader,
-    TickOverdue {
-        trigger_id: Uuid,
-        scheduled_for: DateTime<Utc>,
-    },
-    CalendarHorizonLow {
-        trigger_id: Uuid,
-        refresh_at: DateTime<Utc>,
-        horizon_end: Option<DateTime<Utc>>,
-    },
-    /// All observed instances of this location/target have missed three heartbeats.
-    LocationBroken {
-        location_id: Uuid,
-        target: String,
-        last_seen_at: DateTime<Utc>,
-    },
-    /// A checking-in location's latest load, plan of what changed, discovery or connection check failed; `serving_generation` is what runs use instead.
-    LocationFailing {
-        location_id: Uuid,
-        target: String,
-        state: LocationState,
-        failed_at: DateTime<Utc>,
-        error: Option<String>,
-        serving_generation: Option<i64>,
-    },
-    /// A launch attempt or its response failed; the worker may still start or finish.
-    LaunchFailed {
-        run_id: Uuid,
-        claim_id: Uuid,
-        code: String,
-    },
-    /// A job, group or ad-hoc run ended failed; only the webhook and platform sensors receive it, never person reads.
-    RunFailed(Box<RunFailureEvent>),
-    /// A group member ended blocked: nothing of its own failed, and nodes were skipped because another member's failed; `root_failures` names those. Only `platform_event` sensors that list it receive it, never webhooks.
-    RunBlocked(Box<RunFailureEvent>),
-    /// A trigger was skipped because its stored job or pinned snapshot can't be read, or a sensor because its check failed; `reason` says which.
-    TriggerSkipped {
-        trigger_id: Uuid,
-        snapshot_id: Uuid,
-        reason: String,
-    },
-    /// A sensor's last check was recorded by an earlier release in a form that can't be read, so evaluation `evaluation_id` checked it again from scratch; withdrawn once a check completes.
-    SensorRechecked {
-        trigger_id: Uuid,
-        snapshot_id: Uuid,
-        evaluation_id: Uuid,
-    },
-    /// A republish dropped a calendar's pending past-due `times`, because its previous definition, published by an earlier release, can't be read; withdrawn at the trigger's next successful tick.
-    CalendarTimesDropped {
-        trigger_id: Uuid,
-        snapshot_id: Uuid,
-        times: Vec<DateTime<Utc>>,
-    },
-    /// Webhook delivery or a platform sensor skipped stored event `storage_id`, which this server can't read, and carried on; listed as a problem while the event is kept and still can't be read.
-    UnreadableEventSkipped {
-        storage_id: i64,
-        event_id: Uuid,
-        /// The stored type, such as `platform_run_failed`.
-        event_type: String,
-        /// The location target the event concerns, when it names or leads to one.
-        location_id: Option<Uuid>,
-        target: Option<String>,
-        /// Why the event couldn't be read.
-        reason: String,
-    },
-    /// The control database cut off one of this server's sessions: a statement ran past its limit, or a transaction sat idle past its own, and was rolled back.
-    ControlSessionCutOff {
-        /// The transaction sat idle past its limit, rather than a statement running past its own.
-        idle: bool,
-        cut_at: DateTime<Utc>,
-        error: String,
-    },
-    /// Retention deleted a finished run's log before the target's Recall store held it, so the store will never have that run. Recorded once per run.
-    RecallRunLost {
-        location_id: Uuid,
-        target: String,
-        run_id: Uuid,
-        job_key: Option<String>,
-        ended_at: DateTime<Utc>,
-    },
-    /// The oldest finished run waiting for the target's Recall store is halfway to the date the server deletes its log. Recorded once per outage: runs already waiting when it was recorded don't record it again.
-    RecallPruneSoon {
-        location_id: Uuid,
-        target: String,
-        /// Run invocations the store lacked when a pass last counted them.
-        missing: Option<u64>,
-        oldest_missing_at: DateTime<Utc>,
-        prunes_at: DateTime<Utc>,
-    },
-    /// A member of a group run started on an older version than one published since, because that version can't serve it, so a fix it carries is not in this run. Recorded once per job and skipped version in a group run, as the member starts.
-    VersionSkipped {
-        location_id: Uuid,
-        target: String,
-        /// Stored events written before the rename say `group_run_id`, which still reads.
-        #[serde(alias = "group_run_id")]
-        job_group_run_id: Uuid,
-        /// The member's run that first passed over the version.
-        run_id: Uuid,
-        job_key: String,
-        /// The version passed over, and the version the member started on.
-        skipped_generation: i64,
-        started_generation: i64,
-        /// Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history`, `database_file_changed` or `unreadable`.
-        reason_code: String,
-        /// The reason as one plain sentence, such as `makes marts_job also write udf:order_bonus`.
-        message: String,
-    },
-}
-
 /// What a `run_failed` event says: the run, what started it, when, what failed and why, with UI links.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunFailureEvent {
@@ -1038,171 +758,6 @@ pub struct RunFailureEvent {
     pub skipped_versions: Vec<crate::runs::models::SkippedVersion>,
 }
 
-impl PlatformEvent {
-    #[must_use]
-    pub const fn kind(&self) -> PlatformEventKind {
-        match self {
-            Self::Heartbeat { .. } => PlatformEventKind::Heartbeat,
-            Self::SchedulerNoLeader => PlatformEventKind::SchedulerNoLeader,
-            Self::TickOverdue { .. } => PlatformEventKind::TickOverdue,
-            Self::CalendarHorizonLow { .. } => PlatformEventKind::CalendarHorizonLow,
-            Self::LocationBroken { .. } => PlatformEventKind::LocationBroken,
-            Self::LocationFailing { .. } => PlatformEventKind::LocationFailing,
-            Self::LaunchFailed { .. } => PlatformEventKind::LaunchFailed,
-            Self::RunFailed(_) => PlatformEventKind::RunFailed,
-            Self::RunBlocked(_) => PlatformEventKind::RunBlocked,
-            Self::TriggerSkipped { .. } => PlatformEventKind::TriggerSkipped,
-            Self::SensorRechecked { .. } => PlatformEventKind::SensorRechecked,
-            Self::CalendarTimesDropped { .. } => PlatformEventKind::CalendarTimesDropped,
-            Self::UnreadableEventSkipped { .. } => PlatformEventKind::UnreadableEventSkipped,
-            Self::ControlSessionCutOff { .. } => PlatformEventKind::ControlSessionCutOff,
-            Self::RecallRunLost { .. } => PlatformEventKind::RecallRunLost,
-            Self::RecallPruneSoon { .. } => PlatformEventKind::RecallPruneSoon,
-            Self::VersionSkipped { .. } => PlatformEventKind::VersionSkipped,
-        }
-    }
-
-    #[must_use]
-    pub const fn event_type(&self) -> &'static str {
-        match self {
-            Self::Heartbeat { .. } => "platform_heartbeat",
-            Self::SchedulerNoLeader => "platform_scheduler_no_leader",
-            Self::TickOverdue { .. } => "platform_tick_overdue",
-            Self::CalendarHorizonLow { .. } => "platform_calendar_horizon_low",
-            Self::LocationBroken { .. } => "platform_location_broken",
-            Self::LocationFailing { .. } => "platform_location_failing",
-            Self::LaunchFailed { .. } => "platform_launch_failed",
-            Self::RunFailed(_) => "platform_run_failed",
-            Self::RunBlocked(_) => "platform_run_blocked",
-            Self::TriggerSkipped { .. } => "platform_trigger_skipped",
-            Self::SensorRechecked { .. } => "platform_sensor_rechecked",
-            Self::CalendarTimesDropped { .. } => "platform_calendar_times_dropped",
-            Self::UnreadableEventSkipped { .. } => "platform_unreadable_event_skipped",
-            Self::ControlSessionCutOff { .. } => "platform_control_session_cut_off",
-            Self::RecallRunLost { .. } => "platform_recall_run_lost",
-            Self::RecallPruneSoon { .. } => "platform_recall_prune_soon",
-            Self::VersionSkipped { .. } => "platform_version_skipped",
-        }
-    }
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct InstallationHealth {
-    pub(crate) installation_id: Uuid,
-    /// Distinguishes one leaderless outage from the next.
-    pub(crate) lease_expires_at: Option<DateTime<Utc>>,
-    pub(crate) leader: i64,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct WatchdogTrigger {
-    pub(crate) trigger_id: Uuid,
-    pub(crate) definition_json: TriggerDefinition,
-    pub(crate) next_due_at: Option<DateTime<Utc>>,
-}
-
-/// A target's newest check-in across its instances; absent before its first.
-#[derive(Debug, Deserialize)]
-pub(crate) struct LastCheckIn {
-    pub(crate) last_seen_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct WatchdogLocation {
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
-    pub(crate) last_seen_at: DateTime<Utc>,
-}
-
-/// A stored platform event a person may see; the location target is absent for server-wide events.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonPlatformEvent {
-    pub storage_id: i64,
-    pub event_id: Uuid,
-    pub occurred_at: DateTime<Utc>,
-    pub event: PlatformEvent,
-    pub location_id: Option<Uuid>,
-    pub target: Option<String>,
-}
-
-/// One scan of stored platform events, keeping those the person may see.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonPlatformEventPage {
-    pub events: Vec<PersonPlatformEvent>,
-    /// The `before` that continues the scan, absent once no older events remain; a page can be empty and still continue.
-    pub before: Option<i64>,
-    /// Stored events of this scan that this server can't read, such as a kind or shape from another release; each is listed, never dropped.
-    #[serde(default)]
-    pub unreadable: Vec<UnreadablePlatformEvent>,
-}
-
-/// A stored platform event this server can't read: what is known about it and why reading it failed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct UnreadablePlatformEvent {
-    pub storage_id: i64,
-    pub event_id: Uuid,
-    pub occurred_at: DateTime<Utc>,
-    /// The stored type, such as `platform_location_failing`.
-    pub event_type: String,
-    /// Why the event couldn't be read.
-    pub error: String,
-    /// The location target the event names, when it names one that can be read.
-    pub location_id: Option<Uuid>,
-    pub target: Option<String>,
-}
-
-/// The location target, trigger or run an unreadable event's payload names, each absent when it can't be read.
-#[derive(Debug, Default, Deserialize)]
-pub(crate) struct PayloadScope {
-    #[serde(default)]
-    pub(crate) location_id: Option<Uuid>,
-    #[serde(default)]
-    pub(crate) target: Option<String>,
-    #[serde(default)]
-    pub(crate) trigger_id: Option<Uuid>,
-    #[serde(default)]
-    pub(crate) run_id: Option<Uuid>,
-}
-
-/// An unreadable stored event and the trigger or run its payload names, whose location target scopes it.
-#[derive(Debug)]
-pub(crate) struct UnreadableRow {
-    pub(crate) event: UnreadablePlatformEvent,
-    pub(crate) scope: Option<Uuid>,
-}
-
-/// A stored platform event row with its payload not yet read, so one row that can't be read never fails the rest.
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredPlatformEvent {
-    pub(crate) storage_id: i64,
-    pub(crate) event_id: Uuid,
-    pub(crate) occurred_at: DateTime<Utc>,
-    pub(crate) event_type: String,
-    pub(crate) payload: serde_json::Value,
-}
-
-/// The location target a trigger or run belongs to.
-#[derive(Debug, Deserialize)]
-pub(crate) struct EventScope {
-    pub(crate) id: Uuid,
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
-}
-
-/// Stable event identity permits receiver-side deduplication after uncertain acknowledgements.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlatformEventEnvelope {
-    pub storage_id: i64,
-    pub event_id: Uuid,
-    pub occurred_at: DateTime<Utc>,
-    pub payload: PlatformEventPayload,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlatformEventPayload {
-    pub platform: PlatformEvent,
-}
-
 /// Problems derived from live state when read; nothing here is stored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PlatformProblems {
@@ -1239,7 +794,7 @@ pub struct PlatformProblems {
     pub recall_losses: Vec<RecallLoss>,
     /// This server's event webhooks that can't deliver, until one delivers again.
     #[serde(default)]
-    pub failing_forwarding: Vec<FailingForwarding>,
+    pub failing_forwarding: Vec<dagnet_server::health::models::FailingForwarding>,
     pub overdue_ticks: Vec<OverdueTick>,
     /// Running calendar schedules whose dates run out within a day.
     #[serde(default)]
@@ -1349,31 +904,6 @@ pub struct RecheckedSensor {
     pub tier: ProblemTier,
 }
 
-/// A stored event webhook delivery or a platform sensor skipped because this server can't read it; it clears once the event can be read or is pruned.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SkippedEvent {
-    pub storage_id: i64,
-    pub event_id: Uuid,
-    /// The stored type, such as `platform_run_failed`.
-    pub event_type: String,
-    /// The location target the event concerns; absent when it names none that can be read.
-    pub location_id: Option<Uuid>,
-    pub location_name: Option<String>,
-    pub target: Option<String>,
-    /// When it was first skipped.
-    pub skipped_at: DateTime<Utc>,
-    /// Why the event couldn't be read.
-    pub reason: String,
-    /// Always `needs_attention`, by `LocationFact::problem_tier`.
-    pub tier: ProblemTier,
-}
-
-/// The stored event a dismissal of its skip names, read from the audit event's scope.
-#[derive(Debug, Deserialize)]
-pub(crate) struct DismissedSkip {
-    pub(crate) storage_id: i64,
-}
-
 /// A trigger the scheduler skips because its stored job or pinned snapshot can't be read, or a sensor whose check failed; it clears once its location publishes again or, for a sensor, a later check completes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SkippedTrigger {
@@ -1387,17 +917,6 @@ pub struct SkippedTrigger {
     pub reason: String,
     /// Always `needs_attention`, by `LocationFact::problem_tier`.
     pub tier: ProblemTier,
-}
-
-/// A live trigger and the snapshot it was published in.
-#[derive(Debug, Deserialize)]
-pub(crate) struct PublishedTrigger {
-    pub(crate) trigger_id: Uuid,
-    pub(crate) name: String,
-    pub(crate) location_id: Uuid,
-    pub(crate) location_name: String,
-    pub(crate) target: String,
-    pub(crate) snapshot_id: Uuid,
 }
 
 /// A running calendar schedule whose last date is at most a day away, or which has none left.
@@ -1500,16 +1019,6 @@ pub struct FailingSync {
     pub last_success_at: Option<DateTime<Utc>>,
     /// Always `needs_attention`, by `LocationFact::tier`.
     pub tier: ProblemTier,
-}
-
-/// An event webhook this server can't deliver to: since when, and why; its events stay queued.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct FailingForwarding {
-    /// Such as `Platform event forwarding`.
-    pub name: String,
-    pub since: DateTime<Utc>,
-    pub reason: String,
-    pub last_success_at: Option<DateTime<Utc>>,
 }
 
 /// A lifecycle event sink whose runs lose events: since its first lossy run in a row, and why.
@@ -1629,13 +1138,6 @@ pub(crate) struct LocationSinkPayload {
     pub(crate) report: LocationHealthReport,
 }
 
-/// An active location's ID and name.
-#[derive(Debug, Deserialize)]
-pub(crate) struct ActiveLocation {
-    pub(crate) location_id: Uuid,
-    pub(crate) name: String,
-}
-
 /// A location interpreter's reply to `sink_deliveries`: each sink's totals since the interpreter started.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SinkDeliveryTotals {
@@ -1676,20 +1178,6 @@ pub(crate) struct SchedulerLease {
     pub(crate) expires_at: DateTime<Utc>,
 }
 
-/// A server as its newest heartbeat describes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ServerCheckIn {
-    /// The ID it checks in and holds the scheduler lease under.
-    pub server_id: Uuid,
-    pub last_seen_at: DateTime<Utc>,
-    /// Whether it runs a scheduler; absent for servers that predate reporting it.
-    #[serde(default)]
-    pub scheduler: Option<bool>,
-    /// Its SQLBuild version; absent for servers that predate reporting it.
-    #[serde(default)]
-    pub version: Option<String>,
-}
-
 /// A location target a problem query found.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ProblemTarget {
@@ -1716,40 +1204,6 @@ pub(crate) struct ProblemScan {
     pub(crate) rechecked_sensors: Vec<RecheckedSensor>,
     pub(crate) dropped_calendar_times: Vec<DroppedCalendarTimes>,
     pub(crate) skipped_events: Vec<SkippedEvent>,
-}
-
-/// Where the control store keeps its data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum StorageKind {
-    Sqlite,
-    Postgresql,
-}
-
-/// The control store's installation and schema, as recorded when it was created.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct InstallationRecord {
-    pub storage: StorageKind,
-    pub installed_at: DateTime<Utc>,
-    /// Digest of the schema; a server starts only on the exact schema it creates.
-    pub schema_checksum: String,
-    pub schema_applied_at: DateTime<Utc>,
-    /// The database's size on disk now: SQLite's main file, or the whole PostgreSQL database.
-    pub store_bytes: i64,
-}
-
-/// The stored installation row.
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredInstallation {
-    pub(crate) installed_at: DateTime<Utc>,
-}
-
-/// One schema component's stored checksum and when it was last applied.
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredSchemaComponent {
-    pub(crate) component: String,
-    pub(crate) checksum: String,
-    pub(crate) applied_at: DateTime<Utc>,
 }
 
 /// A job or group asking for more of a pool than this server's cap, so it runs alone in that pool.
@@ -1825,47 +1279,4 @@ pub struct LocationRuleFinding {
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
-}
-
-/// Where a republish request stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RepublishState {
-    /// Waiting for the location to take it, or to finish publishing.
-    Pending,
-    Published,
-    Failed,
-    /// No location took it before it expired.
-    Expired,
-}
-
-/// A republish request and its result once the location has one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RepublishStatus {
-    pub request_id: Uuid,
-    pub location_id: Uuid,
-    pub target: String,
-    pub state: RepublishState,
-    pub requested_by: String,
-    pub reason: String,
-    pub requested_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub completed_at: Option<DateTime<Utc>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snapshot_id: Option<Uuid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub generation: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    /// While the republish waits: the step its location last reported and how long ago it was asked for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub progress: Option<WorkProgress>,
-}
-
-/// What a republish client sends: a new request, or a read of one that holds open while it is pending.
-#[derive(Clone, Copy, Debug)]
-pub enum RepublishCall<'a> {
-    Request(&'a PersonWorkRequest),
-    Read { request_id: Uuid, wait: u64 },
 }

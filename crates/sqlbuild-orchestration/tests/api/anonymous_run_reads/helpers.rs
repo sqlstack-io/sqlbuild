@@ -2,7 +2,8 @@
 
 use reqwest::header;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::credentials::models::IssuedSession;
 

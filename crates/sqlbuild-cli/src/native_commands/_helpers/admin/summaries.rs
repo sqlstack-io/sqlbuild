@@ -3,8 +3,8 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::ServiceAccountSummary;
-use sqlbuild_orchestration::declarations::models::TriggerChange;
-use sqlbuild_orchestration::sensors::models::SensorResume;
+use dagnet_server::scheduler::models::SensorResume;
+use dagnet_server::scheduler::models::TriggerChange;
 
 use crate::native_commands::constants::NO_VALUE;
 use crate::native_commands::models::AdminDone;

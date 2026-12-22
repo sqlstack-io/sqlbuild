@@ -2,14 +2,14 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::row_in_target::row_in_target;
-use crate::authorization::models::DefaultRole;
-use crate::authorization::models::TargetRow;
 use crate::runs::_helpers::lifecycle::warehouses::requests_warehouses;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{RunKind, RunRequest};
 use crate::snapshots::models::EffectiveWarehouse;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::row_in_target::row_in_target;
+use dagnet_server::access::models::TargetRow;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -28,7 +28,7 @@ pub async fn list_person_run_warehouses(
     (location_id, target, run_id): (Uuid, &str, Uuid),
     default_role: DefaultRole,
 ) -> Result<Option<Vec<EffectiveWarehouse>>, ControlError> {
-    let Some(transaction) = row_in_target(
+    let Some(transaction) = row_in_target::<crate::authorization::models::Action>(
         store,
         (context, credentials),
         ((location_id, target), TargetRow::Run(run_id)),

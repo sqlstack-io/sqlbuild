@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use crate::platform::main::installation::read_stored_event::read_stored_event;
-use crate::platform::models::{PlatformEventKind, StoredPlatformEvent};
 use crate::sensors::_helpers::events::conditions::page_clause;
 use crate::sensors::constants::EVENT_PAGE_SIZE;
 use crate::sensors::models::{Direction, Scanned, SensorEvent};
+use dagnet_server::events::main::read_stored_event::read_stored_event;
+use dagnet_server::events::models::{PlatformEventKind, StoredPlatformEvent};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::ControlTransaction;
@@ -32,7 +32,7 @@ pub(crate) async fn scan_platform_events(
     };
     for row in rows {
         scanned.last = Some(row.storage_id);
-        let event = match read_stored_event(row) {
+        let event = match read_stored_event::<crate::platform::types::PlatformEvent>(row) {
             Ok(event) => event,
             Err(row) => {
                 let watched = kinds

@@ -1,6 +1,6 @@
 //! A person's retry of a failed member, sent to the server's API while another member of the group is still running and reporting, is accepted: the group changing under the plan doesn't refuse it.
 
-use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
+use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -11,6 +11,7 @@ use crate::runs::tests::retry_helpers::{
 };
 use crate::runs::tests::test_types::BusyGroupMemberRetryTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 use dagnet_store::store::models::Parameter;
 
 #[test]

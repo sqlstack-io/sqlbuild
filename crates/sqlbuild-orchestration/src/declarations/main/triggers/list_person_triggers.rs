@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::declarations::_helpers::documents::decode_declarations;
 use crate::declarations::_helpers::reads::{latest_ticks_in, triggers_in};
 use crate::declarations::_helpers::trigger_state::upcoming_times;
@@ -18,6 +17,8 @@ use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listed_nodes::authorize_listed_nodes;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -29,7 +30,7 @@ pub async fn list_person_triggers(
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<Vec<PersonTriggerRecord>, ControlError> {
-    let (transaction, _, current) = authorize_listed_nodes(
+    let (transaction, _, current) = authorize_listed_nodes::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
