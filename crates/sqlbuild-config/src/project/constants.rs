@@ -407,6 +407,47 @@ pub(crate) const MICROBATCH_CONCURRENCY_KEY: &str = "microbatch_concurrency";
 pub(crate) const REFERENCES_SECTION: &str = "references";
 pub(crate) const ENFORCE_EXPLICIT_KEY: &str = "enforce_explicit";
 pub(crate) const MICROBATCH_CONCURRENCY_PURPOSE: &str = "to run microbatches concurrently";
+/// The keys `sqlbuild_project.toml` may set at its top level. `rules`, `format` and `skills` are read by the rules engine, the formatter and `sqb skills`.
+pub(crate) const PROJECT_TOP_LEVEL_KEYS: [&str; 38] = [
+    "name",
+    "adapter",
+    "default_target",
+    "connection",
+    "connections",
+    "targets",
+    sqlbuild_core::constants::SETTINGS_SECTION,
+    "defaults",
+    "constants",
+    "cost",
+    "cursors",
+    "diff",
+    "materialization_defaults",
+    "microbatches",
+    "path_defaults",
+    "references",
+    "scopes",
+    "testing",
+    "vars",
+    "janitor",
+    "migrations",
+    "snapshots",
+    "scenario",
+    "dbt",
+    "event_sinks",
+    "git",
+    "review",
+    "dynamic",
+    "control",
+    "changes",
+    "semantic",
+    crate::recall::constants::RECALL_SECTION,
+    POOLS_KEY,
+    ENV_FILE_KEY,
+    EXTRA_PATHS_KEY,
+    "rules",
+    "format",
+    "skills",
+];
 /// Top-level sections an earlier release read, and what replaced each.
 pub(crate) const RENAMED_SECTIONS: [(&str, &str); 2] = [
     ("event_exporters", "was replaced by event_sinks.lifecycle"),
