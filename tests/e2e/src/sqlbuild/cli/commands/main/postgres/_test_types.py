@@ -543,5 +543,6 @@ class LockedLoadInterruptE2ETestCase:
     description: str
     prepare: Callable[..., Path]
     release_after_seconds: float
-    loaded_rows: Callable[..., int]
-    expected_rows: int
+    # What the build left: the sink table's row count, or the load's tables in DuckDB.
+    left: Callable[..., object]
+    expected_left: object
