@@ -4,13 +4,16 @@ import base64
 import json
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from dagnet.runtime.execution_limits._helpers.running import running_steps
 
 import sqlbuild.executor.build._helpers.load_node as load_node_module
 import sqlbuild.executor.build.classes.build_scheduler as build_scheduler_module
+import sqlbuild.executor.loads.main._run_load as run_load_module
 import sqlbuild.executor.loads.main.plan_loads as plan_loads_module
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR, run_cli
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -18,6 +21,7 @@ from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapt
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     AssetDependencyBuildTestCase,
+    CancelledPlanTestCase,
     DeltaCompileTestCase,
     DependsOnEdgeTestCase,
     DependsOnRefusalTestCase,
@@ -958,6 +962,45 @@ def test_given_a_load_failing_after_its_table_loaded_when_building_then_the_tabl
     assert started_early == [test_case.expected_started_early], run.output
     assert rows == [(1, "a")], run.output
     assert results == [("shop", "failed")], run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CancelledPlanTestCase(
+            description="a plan that fails once the build is cancelled reports its table cancelled, not the failure",
+            expected_fragment="not started: the load was cancelled",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_cancelled_as_a_load_plans_when_building_then_its_table_reads_as_cancelled(
+    test_case: CancelledPlanTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=_SOURCES, models={"order_names": _ORDER_NAMES}
+    )
+    # A row with an extra field fails the plan, as a source read the cancel stopped would.
+    land_file(root=tmp_path, name="a.csv", text="id,name\n1,a,extra\n")
+    planned: Any = run_load_module.run_sqlload_project
+
+    def cancelled(**kwargs: Any) -> str:
+        running_steps.cancel()
+        deadline: float = time.monotonic() + 5
+        while not kwargs["hooks"][2].cancelled and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return planned(**kwargs)
+
+    monkeypatch.setattr(run_load_module, "run_sqlload_project", cancelled)
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+
+    assert (run.exit_code != 0, test_case.expected_fragment in run.output) == (True, True), (
+        run.output
+    )
 
 
 @pytest.mark.parametrize(

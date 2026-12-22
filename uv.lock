@@ -3973,7 +3973,7 @@ requires-dist = [
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
     { name = "sqlbabel", specifier = "==0.121.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
-    { name = "sqlload-api", specifier = "==0.116.0" },
+    { name = "sqlload-api", specifier = "==0.117.0" },
 ]
 provides-extras = ["dbt", "snowflake", "bigquery", "databricks", "dagster", "postgres", "sqlserver", "clickhouse", "rivers"]
 
@@ -4006,11 +4006,11 @@ source = { directory = "crates/sqlbuild-cli" }
 
 [[package]]
 name = "sqlload-api"
-version = "0.116.0"
+version = "0.117.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6c/6c/2e111919cad6121f210076c10f04058796612fedb66f151f5165bea30f9e/sqlload_api-0.116.0.tar.gz", hash = "sha256:749588d5edb6afca768ecbbe5e348f413544d69fa1cdde17bd3d770d516d07e3", size = 32035, upload-time = "2026-12-22T01:08:47.995Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/5a/46c90a5aa36f115a7eae6f5e1aee045ec8475918f71d740c13d0539022e4/sqlload_api-0.117.0.tar.gz", hash = "sha256:42ced8af0a34ab29616654e8959a8af135c529c0833a4848f79eccd25109f0ae", size = 32032, upload-time = "2026-12-22T06:48:36.356Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/b6/97980933b7557c7020ecb55cf54b1c60d942cecdf3367c618eaa900167c3/sqlload_api-0.116.0-py3-none-any.whl", hash = "sha256:491f4bd3e44e2e0ee30614377ecfeb009f76dafeaee41ff28bdc2307a73f26ef", size = 38360, upload-time = "2026-12-22T01:08:46.954Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/50/d9ace8ac299f94e12193096320b159e20b9470e22cbfa810074564720362/sqlload_api-0.117.0-py3-none-any.whl", hash = "sha256:19f98f5905ea8871ec809507a5b91d66479c238526907fad812b4884b862eeaa", size = 38358, upload-time = "2026-12-22T06:48:35.259Z" },
 ]
 
 [[package]]

@@ -192,6 +192,14 @@ class TableReadersTestCase:
 
 
 @dataclass(frozen=True)
+class CancelledPlanTestCase:
+    """A build cancelled as its load plans, the plan then failing, and what the build reports."""
+
+    description: str
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
 class InterruptedLoadTestCase:
     """A Ctrl+C right after a load finished its table, and the readers that start anyway."""
 
