@@ -14,3 +14,5 @@ pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 pub(super) const SLOW_SCHEDULER_CYCLE: std::time::Duration = std::time::Duration::from_secs(
     dagnet_control::scheduler::constants::LEASE_TTL_SECONDS.unsigned_abs() / 2,
 );
+/// How long a local launcher's executable may take to name its version when the server opens.
+pub(super) const VERSION_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);

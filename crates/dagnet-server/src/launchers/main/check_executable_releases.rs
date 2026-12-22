@@ -1,12 +1,12 @@
-use crate::workers::constants::VERSION_CHECK_TIMEOUT;
+use crate::launchers::constants::VERSION_CHECK_TIMEOUT;
 
-use dagnet_server::launchers::models::Launchers;
+use crate::launchers::models::Launchers;
 use dagnet_store::store::errors::ControlError;
-/// Each local launcher's executable runs this server's SQLBuild release, so its workers are never refused mid-run; Docker launchers' executables are in images, which publication checks.
-pub(in crate::workers) async fn check_executable_releases(
+/// Each local launcher's executable runs this server's release, so its workers are never refused mid-run; Docker launchers' executables are in images, which publication checks.
+pub async fn check_executable_releases(
     configuration: &Launchers,
+    (product, prefix, server): (&str, &str, &str),
 ) -> Result<(), ControlError> {
-    let server: &str = env!("CARGO_PKG_VERSION");
     for launcher in &configuration.local {
         let path = launcher.executable.display();
         let output = tokio::time::timeout(
@@ -19,7 +19,7 @@ pub(in crate::workers) async fn check_executable_releases(
         .await
         .map_err(|_| {
             ControlError::Invalid(format!(
-                "local launcher executable {path} didn't name its SQLBuild version within {}s",
+                "local launcher executable {path} didn't name its {product} version within {}s",
                 VERSION_CHECK_TIMEOUT.as_secs()
             ))
         })??;
@@ -27,15 +27,15 @@ pub(in crate::workers) async fn check_executable_releases(
         let version: &str = shown
             .lines()
             .next()
-            .and_then(|line| line.trim().strip_prefix("sqb "))
+            .and_then(|line| line.trim().strip_prefix(prefix))
             .unwrap_or_default();
         if !output.status.success() || version != server {
             return Err(ControlError::Invalid(format!(
-                "local launcher executable {path} runs {} and the server runs SQLBuild {server}; point the launcher at the same SQLBuild version",
+                "local launcher executable {path} runs {} and the server runs {product} {server}; point the launcher at the same {product} version",
                 if version.is_empty() {
-                    "an unknown SQLBuild version".to_owned()
+                    format!("an unknown {product} version")
                 } else {
-                    format!("SQLBuild {version}")
+                    format!("{product} {version}")
                 }
             )));
         }

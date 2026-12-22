@@ -8,6 +8,3 @@ pub(super) const WORKER_NAMES: WorkerNames = WorkerNames {
     job_prefix: "Local\\sqlbuild-worker-",
     lock_directory: ".sqlbuild/workers",
 };
-
-/// How long a local launcher's executable may take to name its version when the server opens.
-pub(super) const VERSION_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);

@@ -231,7 +231,7 @@ pub(crate) async fn run_development_roles(
                         drop(api_ready.send(ScreenMessage::Exposed(opened_to)));
                     }
                 },
-                development_stopped(shutdown.clone()),
+                crate::native_commands::_helpers::location::api_start::stopped(shutdown.clone()),
             ),
         ),
     );
@@ -330,14 +330,6 @@ pub(crate) async fn run_development_roles(
     .await)
 }
 
-async fn development_stopped(mut shutdown: watch::Receiver<bool>) {
-    while !*shutdown.borrow_and_update() {
-        if shutdown.changed().await.is_err() {
-            break;
-        }
-    }
-}
-
 /// Hand off only the local file and output folder exclusions, never control-store connection credentials.
 fn development_location_role(
     (project, executable): (&Path, &Path),
@@ -406,7 +398,7 @@ fn development_location_role(
                     let status = result?;
                     Err(ControlError::Invalid(format!("the code location stopped unexpectedly ({status})")))
                 },
-                () = development_stopped(shutdown) => {
+                () = crate::native_commands::_helpers::location::api_start::stopped(shutdown) => {
                     stop_switch().terminate_groups();
                     terminate_child(&mut child, false)?;
                     match tokio::time::timeout(Duration::from_secs(10), child.wait()).await {

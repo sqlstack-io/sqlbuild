@@ -24,7 +24,7 @@ use dagnet_commands::argv::models::Stream;
 use dagnet_commands::roles::models::ApiStandby;
 
 /// Resolve once `shutdown` turns true or its sender is gone.
-async fn stopped(mut shutdown: watch::Receiver<bool>) {
+pub(super) async fn stopped(mut shutdown: watch::Receiver<bool>) {
     while !*shutdown.borrow_and_update() {
         if shutdown.changed().await.is_err() {
             break;
