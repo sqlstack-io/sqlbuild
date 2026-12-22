@@ -1,7 +1,7 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
-	import VariableValues from '$lib/components/operate/variable-values.svelte';
+	import VariableValues from '$lib/shared/variable-values.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { pickNode } from '$lib/selection/graph-pick';
@@ -442,7 +442,7 @@
 								{/if}
 								{#if def.variables.length}
 									<p class="label">Variables</p>
-									<VariableValues variables={def.variables} testid="job-variables" />
+									<VariableValues withheld="Needs view.sql" variables={def.variables} testid="job-variables" />
 								{/if}
 							</InspectorSection>
 						{/if}

@@ -1,29 +1,39 @@
-<script lang="ts">
-	import CopyButton from '$lib/shared/copy-button.svelte';
-	import CommandText from '$lib/shared/command-text.svelte';
-	import InspectorSection from '$lib/shared/inspector-section.svelte';
-	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import type { Run } from '$lib/api';
-	import VariableValues from '$lib/components/operate/variable-values.svelte';
+<script lang="ts" generics="R extends Run, P extends DetailsProvenance">
+	import CopyButton from '../copy-button.svelte';
+	import CommandText from '../command-text.svelte';
+	import InspectorSection from '../inspector-section.svelte';
+	import type { Run } from '../runs';
+	import VariableValues from '../variable-values.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import { shortRunId } from '$lib/operate/labels';
-	import { to } from '$lib/paths';
-	import { commandUnits } from '$lib/run/command';
-	import { shortImage } from '$lib/platform/labels';
-	import { app } from '$lib/state/app.svelte';
-	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import RunDrawer from '$lib/shared/run-drawers/run-drawer.svelte';
-	import RunWarehouses from './run-warehouses.svelte';
-	import type { RunDetailState } from './state.svelte';
-	import { attemptLabel, costSummary } from './utils';
+	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
+	import { runStatusLabel, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
+	import type { Snippet } from 'svelte';
+	import { shortImage } from '../location-detail';
+	import { attemptLabel } from '../run-tree/members';
+	import type { DetailsDrawerHost, DetailsDrawerView, DetailsProvenance } from './details-drawer';
+	import RunDrawer from './run-drawer.svelte';
 
 	// The run's details in the right-side panel, in three short sections: what ran, where it ran, and its
 	// cost and place in the queue. Mono only for what is copied (commands, IDs); copy shows on hover.
-	let { view }: { view: RunDetailState } = $props();
+	let {
+		host,
+		view,
+		where,
+		queue
+	}: {
+		/** What the app adds: its links, its clock, its command grammar and its tool's name and version. */
+		host: DetailsDrawerHost<P>;
+		/** The run page's state, as far as this panel reads it. */
+		view: DetailsDrawerView<R, P>;
+		/** The app's own rows of Where, after the worker's: each a `dt` and a `dd`. */
+		where?: Snippet;
+		/** The app's own rows at the head of the last section: each a `dt` and a `dd`. */
+		queue?: Snippet;
+	} = $props();
 
 	const d = $derived(view.detail);
 	const p = $derived(d?.provenance ?? null);
-	type Related = { role: string; run: Run };
+	type Related = { role: string; run: R };
 	const related = $derived.by((): Related[] => {
 		if (!d) return [];
 		return [
@@ -51,7 +61,7 @@
 
 		<InspectorSection title="What ran">
 			<dl>
-				{#if p?.command}<dt>Command</dt><dd><span class="copyable"><code title={p.command}><CommandText units={commandUnits(p.command)} /></code><CopyButton value={p.command} label="Copy command" showValue={false} /></span></dd>{/if}
+				{#if p?.command}<dt>Command</dt><dd><span class="copyable"><code title={p.command}><CommandText units={host.units(p.command)} /></code><CopyButton value={p.command} label="Copy command" showValue={false} /></span></dd>{/if}
 				{#if selection.length}
 					<dt>Selection</dt>
 					<dd>
@@ -67,7 +77,7 @@
 				{/if}
 				{#if d?.run.variables.length}
 					<dt>Variables</dt>
-					<dd><VariableValues variables={d.run.variables} testid="run-variables" /></dd>
+					<dd><VariableValues variables={d.run.variables} withheld={host.withheld} testid="run-variables" /></dd>
 				{/if}
 				{#if p}
 					<dt>Project</dt>
@@ -81,15 +91,15 @@
 
 		<InspectorSection title="Where">
 			<dl>
-				{#if d.run.lastHeartbeatAt}<dt>Worker</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, app.now)}</dd>{/if}
-				<RunWarehouses runId={d.run.id} members={d.children.map((c) => c.id).join(',')} />
-				{#if p}<dt>{p.imageId ? 'Image' : 'sqb'}</dt><dd>{#if p.imageId}{@render copyable(p.imageId, 'Copy image', shortImage(p.imageId))}<div class="muted">sqb {p.sqbVersion}</div>{:else}{p.sqbVersion}{/if}</dd>{/if}
+				{#if d.run.lastHeartbeatAt}<dt>Worker</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, host.now())}</dd>{/if}
+				{@render where?.()}
+				{#if p}<dt>{p.imageId ? 'Image' : host.binary}</dt><dd>{#if p.imageId}{@render copyable(p.imageId, 'Copy image', shortImage(p.imageId))}<div class="muted">{host.binary} {host.version(p)}</div>{:else}{host.version(p)}{/if}</dd>{/if}
 			</dl>
 		</InspectorSection>
 
-		<InspectorSection title="Cost & queue">
+		<InspectorSection title={host.queueTitle}>
 			<dl>
-				{#if view.cost && view.cost.status !== 'none'}<dt>Cost</dt><dd><Button variant="link" size="inline" onclick={() => (view.tab = 'cost')}>{costSummary(view.cost).text}</Button></dd>{/if}
+				{@render queue?.()}
 				<dt>Priority</dt><dd>{d.run.priority}</dd>
 				<dt>Rebuilds history</dt><dd title={d.run.rewriteHistory ? 'Full refresh or a set window; rerunning needs run.rewrite_history' : undefined}>{d.run.rewriteHistory ? 'Yes' : 'No'}</dd>
 				<dt>Queued</dt><dd>{formatStamp(d.run.queuedAt)}</dd>
@@ -100,7 +110,7 @@
 						<ul>
 							{#each related as r (`${r.role}-${r.run.id}`)}
 								<li>
-									<a href={to(`/runs/${r.run.id}`)} title="{r.role} {r.run.id} · {runStatusLabel[r.run.status]}">
+									<a href={host.to(`/runs/${r.run.id}`)} title="{r.role} {r.run.id} · {runStatusLabel[r.run.status]}">
 										<span class="muted">{r.role}</span>
 										<i style:background={runStatusTone[r.run.status]}></i>
 										{shortRunId(r.run.id)}{#if r.role === 'Job run' && r.run.jobKey} · {r.run.jobKey}{/if}

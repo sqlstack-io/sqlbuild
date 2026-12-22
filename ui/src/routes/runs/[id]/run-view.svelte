@@ -31,7 +31,10 @@
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
-	import DetailsDrawer from './details-drawer.svelte';
+	import DetailsDrawer from '$lib/shared/run-drawers/details-drawer.svelte';
+	import { DETAILS_DRAWER } from './utils/details-drawer';
+	import RunWarehouses from './run-warehouses.svelte';
+	import { costSummary } from './utils';
 	import RunBanners from './run-banners.svelte';
 	import LostRunBlocks from './lost-run-blocks.svelte';
 	import RunGantt from '$lib/shared/run-tree/run-gantt.svelte';
@@ -475,7 +478,10 @@
 </PageBody>
 <NodeDrawer {view} />
 {#if jobRow && !view.drawer && !view.showDetails}<JobDrawer host={JOB_DRAWER} {view} job={jobRow} outcome={jobRow.finishing === undefined ? (outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? '') : 'finishing'} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} resumes={jobRow.run?.jobKey ? resumesLine(resumedBy([jobRow.run.jobKey], view.detail?.rootFailures ?? [], view.detail?.children ?? [])) : null} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
-<DetailsDrawer {view} />
+<DetailsDrawer host={DETAILS_DRAWER} {view}>
+	{#snippet where()}{#if view.detail}<RunWarehouses runId={view.detail.run.id} members={view.detail.children.map((c) => c.id).join(',')} />{/if}{/snippet}
+	{#snippet queue()}{#if view.cost && view.cost.status !== 'none'}<dt class="detail-term">Cost</dt><dd class="detail-fact"><Button variant="link" size="inline" onclick={() => (view.tab = 'cost')}>{costSummary(view.cost).text}</Button></dd>{/if}{/snippet}
+</DetailsDrawer>
 {#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>
 
@@ -607,5 +613,14 @@
 		color: var(--sb-text-faint);
 		font-size: 12.5px;
 		text-align: center;
+	}
+	/* The Details panel's own rows read as the panel's: a quiet term, a fact that wraps. */
+	.detail-term {
+		color: var(--muted-foreground);
+	}
+	.detail-fact {
+		min-width: 0;
+		margin: 0;
+		overflow-wrap: anywhere;
 	}
 </style>
