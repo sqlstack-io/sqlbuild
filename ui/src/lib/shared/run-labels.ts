@@ -35,3 +35,8 @@ export function selectionSummary(selectors: readonly string[], one = 'node', man
 	if (selectors.length <= INLINE_SELECTORS && joined.length <= INLINE_SELECTION_CHARS) return { text: joined, full: null };
 	return { text: plural(selectors.length, one, many), full: joined };
 }
+
+/** A node key as a run shows it: `asset:countries` reads `countries`; the kind shows elsewhere, and the full key on hover. */
+export function nodeLabel(key: string): string {
+	return key.replace(/^[a-z_]+:(?=.)/, '');
+}

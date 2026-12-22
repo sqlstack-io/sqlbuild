@@ -6,11 +6,10 @@ use sqlbuild_core::process_environment::main::env_file_marker::env_file_marker;
 use sqlbuild_core::process_environment::main::passed_down_env_file_marker::passed_down_env_file_marker;
 
 use crate::env_file::_helpers::choice::env_file_choice;
-use crate::env_file::_helpers::overlay::{
-    chosen_pairs, marker_for, overlay_with_marker, taken_variables,
-};
-use crate::env_file::errors::EnvFileError;
+use crate::env_file::_helpers::overlay::{marker_for, overlay_with_marker, taken_variables};
 use crate::env_file::models::EnvFileLoad;
+use dagnet_project::env_file::errors::EnvFileError;
+use dagnet_project::env_file::main::chosen_pairs::chosen_pairs;
 
 /// The overlay giving every process the env file's variables; `None` without a valid project.
 pub fn load_env_file(

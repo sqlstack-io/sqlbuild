@@ -1,14 +1,14 @@
 //! Builders for `sqb debug` reports and stored runs, and plain text for what the session sends.
 
+use dagnet_commands::screen_text::models::WarehouseState;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::UnreadableRun;
 use serde_json::{Value, json};
-use sqlbuild_core::screen_text::models::WarehouseState;
 use sqlbuild_orchestration::runs::models::{RunListing, RunRecord};
 use uuid::Uuid;
 
-use crate::dev_screen::models::ScreenMessage;
 use crate::dev_session::types::SeenRuns;
+use dagnet_commands::dev_screen::models::ScreenMessage;
 
 /// A `sqb debug --json` report with these configuration and connection rows.
 pub(super) fn report(configuration: Value, connection: Value) -> String {

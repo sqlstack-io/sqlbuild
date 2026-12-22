@@ -25,7 +25,7 @@
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import LogFilter, { type FilterOption } from './log-filter.svelte';
-	import type { MenuGroup } from './suggest-menu.svelte';
+	import type { MenuGroup } from '$lib/shared/suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ActiveFilter from './active-filter.svelte';

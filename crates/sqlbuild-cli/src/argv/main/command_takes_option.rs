@@ -1,7 +1,7 @@
 //! Whether one command's parser defines an option.
 
 use crate::argv::_helpers::table::command_parser;
-use crate::argv::models::ParserSpec;
+use dagnet_commands::argv::models::ParserSpec;
 
 /// Whether the command at `path`, such as `["rules", "run"]`, defines an option written to `dest`.
 #[must_use]

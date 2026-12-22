@@ -7,11 +7,12 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::plan_reads::models::PlanModelDiff;
 
-use crate::argv::models::Stream;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::constants::{REUSED_PLAN_AGE, REUSED_PLAN_BYTES, REUSED_PLANS};
 use crate::native_commands::models::{PlanKey, PlanReuse, PlanToKeep, ReusedPlan};
 use crate::native_commands::types::LocationPlan;
+use dagnet_commands::argv::models::Stream;
 
 /// The location's kept plans; one location serves one target.
 pub(crate) static PLAN_REUSE: Mutex<Option<PlanReuse>> = Mutex::new(None);

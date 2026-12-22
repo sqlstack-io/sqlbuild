@@ -44,6 +44,16 @@ pub(super) type RoundTripNodeSpec = (
     &'static [(&'static str, &'static str)],
 );
 
+pub(super) struct LoadRoundTripTestCase {
+    pub(super) description: &'static str,
+    /// `(name, kind, upstream Python nodes, SQL reads)` of each Python node.
+    pub(super) nodes: &'static [RoundTripNodeSpec],
+    /// The Python nodes the load `orders_file` depends on.
+    pub(super) load_deps: &'static [&'static str],
+    pub(super) allow_warehouse_round_trips: bool,
+    pub(super) expected_error: Option<&'static str>,
+}
+
 pub(super) struct CycleTestCase {
     pub(super) description: &'static str,
     /// `(name, kind, upstream Python nodes, SQL reads)` of each Python node.

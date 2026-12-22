@@ -107,8 +107,6 @@ pub(crate) const DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 1_800;
 pub(crate) const MIN_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 900;
 /// How long after its warehouse deadline a lost run's statements are taken to have stopped.
 pub(crate) const WAREHOUSE_DEADLINE_MARGIN_SECONDS: i64 = 300;
-/// The keys the scheduler ends a run under, after its worker stopped or was stopped without ending it, taking the end's event ID from them under the run's claim.
-pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 /// The group run event recorded when a retried member succeeds.
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.

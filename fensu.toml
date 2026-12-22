@@ -1911,6 +1911,18 @@ exceptions = [
 ]
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH010"
+path = "crates/dagnet-commands/src/argv/_helpers/table.rs"
+symbols = ["shared_action"]
+reason = "Only embedded command tables reach this lookup. Malformed JSON or a non-string reference is a broken binary and must stop parser construction."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH003"
+path = "crates/dagnet-commands/src/argv/_helpers/table.rs"
+symbols = ["shared_action"]
+reason = "An unresolved embedded action would silently drop a flag. Fail at startup with its name, before parsing any user arguments."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
 path = "crates/sqlbuild-python-base/src/compile_context/models.rs"
 symbols = ["PythonProcessClock"]
@@ -2088,7 +2100,7 @@ reason = "CompactAnalysisJob holds a prepared analysis closure, which cannot imp
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
-path = "crates/sqlbuild-cli/src/person_login/models.rs"
+path = "crates/dagnet-commands/src/person_login/models.rs"
 symbols = ["PersonCredential", "LoginFlow"]
 reason = "Person credential and handoff models implement Debug manually to redact bearer, CSRF and approval secrets."
 
@@ -2147,7 +2159,7 @@ reason = "NullabilityCallback implements Debug manually because it holds the ada
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/sqlbuild-core/src/screen_text/main/render_tree_group.rs"
+path = "crates/dagnet-commands/src/screen_text/main/render_tree_group.rs"
 reason = "Tree groups are the shared layout the compile, plan and build screens adopt next; the `sqb dev` screen ships them first so those screens reuse one renderer. Remove this exception when the first of them imports it."
 
 [[targets.rust.rule_exceptions]]
@@ -2180,11 +2192,6 @@ path = "crates/sqlbuild-python-base/src/native_threads/_helpers/exit_signal.rs"
 symbols = ["signal_interpreter_exit"]
 reason = "The existing interpreter-exit signal is process-wide and monotonic: every native daemon wait must observe any exit hook before Python finalization. The atomic replaces the same global threading.Event, not per-command lifecycle state."
 
-[[targets.rust.rule_exceptions]]
-rule = "FPRSS130"
-path = "crates/sqlbuild-cli/src/native_commands/_helpers/command/terminal.rs"
-symbols = ["share_terminal"]
-reason = "Whether a location's interpreter shares the terminal is process-wide and monotonic: once the supervisor starts it, every later write from any location task must first clear its spinner line."
 
 [targets.rust.rule_options.FPRSR311]
 allowed_entries = [
@@ -2212,6 +2219,8 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
+    "dagnet-commands",
+    "dagnet-project",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
     "sqlbuild-build-features",
@@ -4086,7 +4095,7 @@ symbols = ["count_copy"]
 reason = "Test-only (cfg(test)): the republish load test counts the whole-snapshot copies the API server makes while it serves readers, and the server's request tasks have no handle to the test and inherit no task-local; the measurement runs alone in its own process, so the process-wide count is the test's own."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-analysis/src/sql_tokens/main/normalized_query_text.rs", "crates/sqlbuild-cache/src/digest/_helpers/distributions.rs", "crates/sqlbuild-cli/src/argv/_helpers/text_wrap.rs"]
+paths = ["crates/sqlbuild-analysis/src/sql_tokens/main/normalized_query_text.rs", "crates/sqlbuild-cache/src/digest/_helpers/distributions.rs", "crates/dagnet-commands/src/argv/_helpers/text_wrap.rs"]
 reason = "Each collapses runs of one character class into a single marker for its own purpose: whitespace in query text, distribution keys and wrapped help text, digits in printed lines so similar lines fold. They live in crates that do not depend on each other; only the run-collapsing loop is alike."
 
 [[dupes.allowlist]]
@@ -4128,3 +4137,7 @@ reason = "promoted_comments_failure rewrites a promoted table's comments and _sn
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-analysis/src/lineage/_helpers/rich_lineage.rs", "crates/sqlbuild-python/src/bindings/_helpers/format_command/stages.rs"]
 reason = "outcomes_in_order turns a parser panic in any model into the request's error, in request order; each_file runs a fallible format step. Only the ordered parallel collect is alike, and the analysis crate cannot depend on the Python bindings."
+
+[[dupes.allowlist]]
+paths = ["crates/dagnet-commands/src/argv/_helpers/namespace.rs", "crates/sqlbuild-analysis/src/lineage/_helpers/projections.rs"]
+reason = "Command attributes and SQL lineage aliases independently keep insertion order when overwriting a value. They share no types or domain rules."

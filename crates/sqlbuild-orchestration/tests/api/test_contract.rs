@@ -7,10 +7,9 @@ use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest, RunExecution};
 use crate::runs::tests::helpers::request_run;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::snapshots::main::publication::next_remote_generation::next_remote_generation;
 use crate::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use crate::snapshots::main::publication::verify_execution::verify_execution;
-use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
+use crate::snapshots::models::SnapshotInput;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::Utc;
 use dagnet_api::api::errors::ClientError;
@@ -18,6 +17,7 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::platform::main::publication::next_remote_generation::next_remote_generation;
 use dagnet_server::runs::models::RunAuthority;
 use reqwest::StatusCode;
 use serde_json::json;
@@ -135,8 +135,11 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             assert!(openapi["components"]["schemas"]["RunExecution"].is_object());
             assert_eq!(
                 next_remote_generation(
-                    &api.url,
-                    &location_token.bearer,
+                    (
+                        &api.url,
+                        &location_token.bearer,
+                        crate::releases::main::client_release::client_release()
+                    ),
                     location_id,
                     "development"
                 )
@@ -164,8 +167,11 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             assert_eq!(metadata, published);
             assert_eq!(
                 next_remote_generation(
-                    &api.url,
-                    &location_token.bearer,
+                    (
+                        &api.url,
+                        &location_token.bearer,
+                        crate::releases::main::client_release::client_release()
+                    ),
                     location_id,
                     "development"
                 )
@@ -174,8 +180,16 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 2
             );
             assert!(matches!(
-                next_remote_generation(&api.url, &location_token.bearer, other, "development")
-                    .await,
+                next_remote_generation(
+                    (
+                        &api.url,
+                        &location_token.bearer,
+                        crate::releases::main::client_release::client_release()
+                    ),
+                    other,
+                    "development"
+                )
+                .await,
                 Err(ClientError::Rejected(StatusCode::FORBIDDEN))
             ));
             let response = client
@@ -726,3 +740,5 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
         });
     }
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

@@ -1,39 +1,7 @@
 //! `sqb debug` report lines and the facts they are built from.
 
-use crate::process_environment::models::EnvFileMarker;
-use std::path::PathBuf;
-
-/// The outcome a diagnostic line reports (`DebugCheckStatus`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DebugStatus {
-    Ok,
-    /// Worth fixing, but the report still succeeds, such as a provider secret this machine lacks.
-    Warn,
-    Error,
-    Skip,
-}
-
-impl DebugStatus {
-    /// The status value shown in text and JSON output.
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Ok => "OK",
-            Self::Warn => "WARN",
-            Self::Error => "ERROR",
-            Self::Skip => "SKIP",
-        }
-    }
-}
-
-/// One diagnostic line: a label, a message and an optional check status.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DebugLine {
-    pub label: String,
-    pub message: String,
-    pub status: Option<DebugStatus>,
-    pub status_message: Option<String>,
-}
+use dagnet_project::debug_report::models::EnvFileMarker;
+use dagnet_project::debug_report::models::{DebugLine, DebugStatus};
 
 /// Every section of the `sqb debug` report.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -64,23 +32,6 @@ impl DebugReport {
         .flatten()
         .all(|line| line.status != Some(DebugStatus::Error))
     }
-}
-
-/// The interpreter and platform SQLBuild runs on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DebugRuntime {
-    pub sqlbuild_version: Option<String>,
-    pub python_version: String,
-    pub python_path: String,
-    pub os_info: String,
-}
-
-/// The project configuration files `sqb debug` reports.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DebugConfigFiles {
-    pub project_file: PathBuf,
-    /// The local config file, when it exists.
-    pub local_file: Option<PathBuf>,
 }
 
 /// The resolved project, adapter, target and namespace.
@@ -128,18 +79,6 @@ pub enum WarehouseCheck {
     },
 }
 
-/// One discovered provider.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DebugProvider {
-    pub name: String,
-    pub relative_path: String,
-    pub class_name: String,
-    /// Each secret setting's environment variable and whether the environment sets it.
-    pub secrets: Vec<(String, bool)>,
-    /// The secret variables the project env file set, by name.
-    pub from_env_file: Vec<String>,
-}
-
 /// One connection setting value, as Python would print it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnectionValue {
@@ -160,34 +99,6 @@ pub enum ConnectionCheck {
     ConnectFailed(String),
     /// Connected; the query raised this message when it failed.
     Connected { query_error: Option<String> },
-}
-
-impl DebugLine {
-    /// A line without a check status.
-    #[must_use]
-    pub fn plain(label: &str, message: &str) -> Self {
-        Self {
-            label: label.to_owned(),
-            message: message.to_owned(),
-            status: None,
-            status_message: None,
-        }
-    }
-
-    /// A line with a check status and an optional status message.
-    #[must_use]
-    pub fn checked(
-        label: &str,
-        message: &str,
-        (status, status_message): (DebugStatus, Option<&str>),
-    ) -> Self {
-        Self {
-            label: label.to_owned(),
-            message: message.to_owned(),
-            status: Some(status),
-            status_message: status_message.map(str::to_owned),
-        }
-    }
 }
 
 /// Why `sqb debug` failed: the first failed check as an error type, code and message.

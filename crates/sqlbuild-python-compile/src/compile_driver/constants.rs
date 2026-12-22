@@ -33,3 +33,6 @@ pub(crate) const SKIP_ACTION: &str = "skip";
 pub(crate) const RELOAD_ACTION: &str = "reload";
 /// The action of a sink whose selected model the plan skips, so it has no fresh table to deliver.
 pub(crate) const SKIPPED_ACTION: &str = "skipped";
+
+/// The phase of a Python node that runs after the SQL it reads.
+pub(crate) const READ_SIDE_PHASE: &str = "read_side";

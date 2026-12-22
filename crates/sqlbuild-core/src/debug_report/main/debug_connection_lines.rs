@@ -4,7 +4,8 @@ use crate::debug_report::constants::{
     CONNECTION_TEST_LABEL, MASKED_VALUE, PREVIEW_CHARACTER_LIMIT, PREVIEW_EDGE_CHARACTERS,
     QUERY_TEST_LABEL, SECRET_CONNECTION_KEYS,
 };
-use crate::debug_report::models::{ConnectionCheck, ConnectionValue, DebugLine, DebugStatus};
+use crate::debug_report::models::{ConnectionCheck, ConnectionValue};
+use dagnet_project::debug_report::models::{DebugLine, DebugStatus};
 
 fn displayed_value(key: &str, value: &ConnectionValue) -> String {
     if SECRET_CONNECTION_KEYS.contains(&key.to_lowercase().as_str()) {

@@ -13,7 +13,7 @@ use crate::declarations::models::{Definitions, StoredTriggerState};
 use crate::platform::main::health::record_trigger_problems::record_trigger_problems;
 use crate::platform::types::PlatformEvent;
 use crate::sensors::main::publish_sensors::publish_sensors;
-use crate::snapshots::models::SnapshotRecord;
+use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

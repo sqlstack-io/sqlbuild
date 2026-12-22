@@ -140,9 +140,4 @@ export function narrowingTag(narrowing: { select: string[]; exclude: string[] },
 		: { text: 'partial', title: `Ran part of ${job}: ${command}. Sensors and schedules don’t count it as a run of ${job}` };
 }
 
-export { selectionSummary } from '$lib/shared/run-labels';
-
-/** A node key as a run shows it: `seed:countries` reads `countries`; the kind shows elsewhere, and the full key on hover. */
-export function nodeLabel(key: string): string {
-	return key.replace(/^[a-z_]+:(?=.)/, '');
-}
+export { nodeLabel, selectionSummary } from '$lib/shared/run-labels';

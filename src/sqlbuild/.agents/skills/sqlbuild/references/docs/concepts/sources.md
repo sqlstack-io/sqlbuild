@@ -261,10 +261,8 @@ A `job:` or `tag:` entry runs the load after every node of the job or tag. Each 
 least one node, or compiling fails at its line. `depends_on` only orders the build: it doesn't
 change what the load loads, and editing it doesn't make the load a `--changed` node.
 
-An asset or loader a load depends on runs before the SQL, with the Python upstream selected with it,
-so the load reads what it writes. It can't read SQL, itself or upstream, even with
-`allow_warehouse_round_trips`; compiling fails. `load:shop` selects the load alone, `+load:shop`
-adds what it runs after, and `asset:export_orders+` reaches the load and what reads it.
+An asset or loader a load depends on runs before the SQL, so the load reads what it writes. One reading SQL is a [warehouse round trip](python-nodes/overview.md#warehouse-round-trips): compiling fails unless `allow_warehouse_round_trips` is set, and the build then runs that SQL, the Python, the load and its readers in order; `sqb plan` lists the load's files only once that Python has run, so its folder can start empty.
+`load:shop` selects the load alone, `+load:shop` adds what it runs after, and `asset:export_orders+` reaches the load and what reads it.
 
 **When it fails.** A failed asset or loader skips the load and the models reading its tables. A
 failed table skips only the models reading it, which name the load as what failed. The load then

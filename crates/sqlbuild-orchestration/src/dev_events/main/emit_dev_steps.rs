@@ -1,7 +1,7 @@
 //! Send step events to a `sqb dev` parent.
 
 use crate::dev_events::main::emit_dev_event::emit_dev_event;
-use crate::dev_events::models::{DevEvent, DevPhase, DevStepState};
+use dagnet_server::dev_events::models::{DevEvent, DevPhase, DevStepState};
 
 /// Tell a `sqb dev` parent that each phase reached its state, all with `detail`.
 pub fn emit_dev_steps(

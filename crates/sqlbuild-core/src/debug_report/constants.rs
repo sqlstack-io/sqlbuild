@@ -16,7 +16,6 @@ pub(crate) const MASKED_VALUE: &str = "****";
 pub(crate) const PREVIEW_CHARACTER_LIMIT: usize = 32;
 pub(crate) const PREVIEW_EDGE_CHARACTERS: usize = 4;
 pub(crate) const NOT_CONFIGURED: &str = "not configured";
-pub(crate) const NOT_PRESENT: &str = "not present";
 pub(crate) const HEADER: &str = "SQLBuild Diagnostics";
 pub(crate) const CONNECTION_TEST_LABEL: &str = "connection test";
 pub(crate) const QUERY_TEST_LABEL: &str = "query test";

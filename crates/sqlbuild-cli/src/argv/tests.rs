@@ -12,7 +12,7 @@ mod job_setting_table;
 mod parse_cli_arguments;
 #[path = "tests/test_parse_dbt_execution_arguments.rs"]
 mod parse_dbt_execution_arguments;
+#[path = "tests/test_shared_actions.rs"]
+mod shared_actions;
 #[path = "tests/test_types.rs"]
 mod test_types;
-#[path = "tests/test_text_wrap.rs"]
-mod text_wrap;
