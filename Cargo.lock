@@ -1492,6 +1492,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-commands"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "dagnet-api",
+ "dagnet-auth",
+ "dagnet-cli",
+ "dagnet-core",
+ "dagnet-process",
+ "dagnet-server",
+ "dagnet-store",
+ "getrandom 0.4.3",
+ "reqwest 0.13.5",
+ "rpassword",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-control"
 version = "0.6.0"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=9f339f9966b58b1eb180d390c680bc28652cf651#9f339f9966b58b1eb180d390c680bc28652cf651"
@@ -1578,6 +1600,14 @@ dependencies = [
  "rustix",
  "uuid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "dagnet-project"
+version = "0.0.0"
+dependencies = [
+ "dotenvy",
+ "serde_json",
 ]
 
 [[package]]
@@ -6934,25 +6964,25 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.403.2"
+version = "0.404.0"
 dependencies = [
  "axum",
  "chrono",
  "dagnet-api",
  "dagnet-auth",
  "dagnet-cli",
+ "dagnet-commands",
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-process",
+ "dagnet-project",
  "dagnet-selector-syntax",
  "dagnet-server",
  "dagnet-store",
  "futures-util",
- "getrandom 0.4.3",
  "reqwest 0.13.5",
- "rpassword",
  "rusqlite",
  "rustix",
  "same-file",
@@ -6980,7 +7010,7 @@ dependencies = [
  "chrono",
  "dagnet-core",
  "dagnet-discovery",
- "dotenvy",
+ "dagnet-project",
  "sqlbuild-core",
  "tempfile",
 ]
@@ -6991,6 +7021,7 @@ version = "0.0.0"
 dependencies = [
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-project",
  "regex",
  "serde_json",
  "sha2 0.10.9",
@@ -7117,16 +7148,18 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.403.2"
+version = "0.404.0"
 dependencies = [
  "chrono",
  "dagnet-api",
  "dagnet-cli",
+ "dagnet-commands",
  "dagnet-control",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-server",
@@ -7172,6 +7205,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-selector-syntax",
  "dagnet-server",
  "mimalloc",
@@ -7252,6 +7286,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-server",
@@ -7563,9 +7598,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.118.0"
+version = "0.117.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0086f1d25c0fa83778b18279dca043a65d6b49ab0f6757e543127bd087ea3852"
+checksum = "4f631cac4da35597355628f36e45a8c7628def8c8b0095aa3695a9cf62f89974"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7637,9 +7672,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.118.0"
+version = "0.117.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47e5e73533f8ac6429e41b23feefa6079f0e26f1ec3c83b5d910fd6bfb37c94a"
+checksum = "af5f278bb413484f26c41f844c2f0bfb6daae7064f516ce74fbd6309e86a7c46"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7667,9 +7702,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.118.0"
+version = "0.117.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "64877b3c5a60dc290beb8ceb6eec3cb5243dfd797204a090e907331aaa69bba9"
+checksum = "e765ae568d00b3f0bfc9e309f8e3d56fe01fa3e0ede2af44fa2c8343120bfced"
 dependencies = [
  "arrow-array",
  "arrow-data",

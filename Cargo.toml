@@ -2,6 +2,8 @@
 members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
+    "crates/dagnet-project",
+    "crates/dagnet-commands",
     "crates/sqlbuild-core",
     "crates/sqlbuild-state",
     "crates/sqlbuild-pysource",
@@ -40,6 +42,8 @@ resolver = "2"
 # of product-prefix (SQLBuild) crates and features. See crates/README.md.
 [workspace.metadata.native-layers]
 order = [
+    "dagnet-project",
+    "dagnet-commands",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
     "sqlbuild-core",
@@ -163,8 +167,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.118.0", default-features = false }
-sqlload-python-host = { version = "=0.118.0", default-features = false }
+sqlload = { version = "=0.119.0", default-features = false }
+sqlload-python-host = { version = "=0.119.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -201,6 +205,8 @@ dagnet-store = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "9f339
 dagnet-auth = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "9f339f9966b58b1eb180d390c680bc28652cf651" }
 dagnet-control = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "9f339f9966b58b1eb180d390c680bc28652cf651" }
 dagnet-server = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "9f339f9966b58b1eb180d390c680bc28652cf651" }
+dagnet-project = { path = "crates/dagnet-project" }
+dagnet-commands = { path = "crates/dagnet-commands" }
 dagnet-api = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "9f339f9966b58b1eb180d390c680bc28652cf651" }
 dagnet-worker = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "9f339f9966b58b1eb180d390c680bc28652cf651" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }

@@ -13,7 +13,6 @@ use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
-use crate::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
 use crate::snapshots::models::{SnapshotNode, SnapshotRetention};
 use crate::snapshots::tests::helpers::{
     collection_turn_steps, retained_snapshot_state, retention_counts,
@@ -25,6 +24,7 @@ use crate::snapshots::tests::test_types::{
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
 use crate::warehouse_metadata::models::StateHistoryRetention;
+use dagnet_server::runs::main::history::snapshot_files_kept::snapshot_files_kept;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::Parameter;

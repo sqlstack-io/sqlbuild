@@ -12,17 +12,7 @@ pub(crate) const DBT_EXECUTION_TABLE: &str = include_str!("dbt_execution_table.j
 pub(crate) const DBT_COMMAND_PLACEHOLDER: &str = "{command}";
 /// `sqb dbt` execution arguments after this separator go to dbt verbatim.
 pub(crate) const DBT_EXECUTION_SEPARATOR: &str = "--";
-/// `argparse.SUPPRESS` as a destination.
-pub(crate) const SUPPRESS_DEST: &str = "==SUPPRESS==";
-/// The placeholder of the installed version in the `--version` text.
-pub(crate) const VERSION_PLACEHOLDER: &str = "{version}";
-pub(crate) const PREFIX_CHARS: char = '-';
 pub(crate) const OPTIONS_TERMINATOR: &str = "--";
-pub(crate) const USAGE_PREFIX: &str = "usage: ";
-/// `SqlbuildArgumentParser.error`'s coded prefix and its `CliStyle.error_strong` colours.
-pub(crate) const ERROR_PREFIX: &str = "error[C900]:";
-pub(crate) const ERROR_STRONG_STYLE: &str = "\u{1b}[38;5;167m\u{1b}[1m";
-pub(crate) const STYLE_RESET: &str = "\u{1b}[0m";
 pub(crate) const PARSER_ERROR_EXIT: i64 = 2;
 /// The parser `prog` of `sqb review`, and the option that makes it print a JSON document.
 pub(crate) const REVIEW_PROG: &str = "sqb review";
@@ -37,12 +27,6 @@ pub(crate) const USAGE_ERROR_EXITS: [(&str, i64); 5] = [
 ];
 /// `sqb metrics` exits as the standalone `sqlmetric` CLI does, where 2 means its semantics could not be read.
 pub(crate) const METRICS_USAGE_EXIT: i64 = 64;
-pub(crate) const HELP_EXIT: i64 = 0;
-pub(crate) const INDENT_INCREMENT: i64 = 2;
-pub(crate) const MAX_HELP_POSITION: i64 = 24;
-pub(crate) const MINIMUM_TEXT_WIDTH: i64 = 11;
-/// `_long_break_matcher` folds longer runs of newlines into this many.
-pub(crate) const MAXIMUM_BLANK_RUN: usize = 2;
 
 /// `CliNamespace` attributes the post-parse rules read and write.
 pub(crate) const COMMAND_DEST: &str = "command";
@@ -81,8 +65,6 @@ pub(crate) const IGNORE_AUDIT_FAILURES_DEST: &str = "ignore_audit_failures";
 /// `false` with `--no-audits`.
 pub(crate) const RUN_AUDITS_DEST: &str = "run_audits";
 pub(crate) const INT_CONVERTER: &str = "int";
-/// The `type=pathlib.Path` converter, which never rejects a string.
-pub(crate) const PATH_CONVERTER: &str = "Path";
 
 /// Every `CliNamespace` attribute with a default, in declaration order.
 pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 205] = [

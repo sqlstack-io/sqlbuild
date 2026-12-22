@@ -5,9 +5,9 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::path::Path;
 
-use sqlbuild_config::env_file::errors::EnvFileError;
+use dagnet_project::env_file::errors::EnvFileError;
+use dagnet_project::env_file::models::EnvFileChoice;
 use sqlbuild_config::env_file::main::load_env_file::load_env_file;
-use sqlbuild_config::env_file::models::EnvFileChoice;
 use sqlbuild_core::process_environment::constants::{ENV_FILE_ERROR_VARIABLE, RUN_TOKEN_VARIABLE};
 use sqlbuild_core::process_environment::main::env_file_marker::env_file_marker;
 use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
@@ -126,7 +126,7 @@ pub(crate) fn load_project_env_file(arguments: &[OsString]) -> Result<(), i32> {
                 std::io::stderr(),
                 "error: {}\n  = help: {}",
                 error.message(),
-                error.help()
+                error.help(sqlbuild_core::constants::PROJECT_CONFIG_FILENAME)
             );
             if backend == Some(WAREHOUSE_BACKEND) {
                 let _ = writeln!(

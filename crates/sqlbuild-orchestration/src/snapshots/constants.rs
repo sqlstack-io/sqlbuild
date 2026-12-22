@@ -23,8 +23,6 @@ pub(crate) const SNAPSHOT_CACHE_SUMMARY_SECONDS: u64 = 300;
 pub(crate) const COLUMNS_DOCUMENT: &str = "columns";
 /// The `columns` document key holding each model's own description; node keys have a kind prefix, so none is named this.
 pub const DESCRIPTIONS_KEY: &str = "descriptions";
-/// How long a publication waits for the server, which stores a large snapshot well past 30 s.
-pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
 /// The target's non-secret connection settings, a `ConnectionDetails`.
 pub const CONNECTION_DOCUMENT: &str = "connection";
 /// Each published job's definition, by name.

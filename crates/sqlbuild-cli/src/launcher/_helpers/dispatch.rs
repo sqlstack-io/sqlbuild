@@ -21,12 +21,12 @@ use crate::launcher::constants::{
 use crate::native_commands::main::parse_native_invocation::parse_native_invocation;
 use crate::native_commands::main::run_control_invocation::run_control_invocation;
 use crate::native_commands::main::run_location_invocation::run_location_invocation;
-use crate::native_commands::main::run_login_invocation::run_login_invocation;
 use crate::native_commands::main::run_native_invocation::run_native_invocation;
 use crate::native_commands::main::run_person_invocation::run_person_invocation;
 use crate::native_commands::main::run_sensor_invocation::run_sensor_invocation;
 use crate::native_commands::models::NativeParse;
 use crate::replay::main::serve_reused_compile::serve_reused_compile;
+use dagnet_commands::person_login::main::run_login_invocation::run_login_invocation;
 
 /// The launch record path and key for these arguments, when the directory is known.
 fn launch_record(
@@ -91,7 +91,8 @@ pub(crate) fn launch(arguments: Vec<OsString>, started: (Instant, SystemTime)) -
         return *code;
     }
     if let Ok(NativeParse::Invocation { namespace, .. }) = &native
-        && let Some(code) = run_login_invocation(namespace)
+        && let Some(code) =
+            run_login_invocation(crate::person_login::constants::LOGIN_HOST, namespace)
     {
         return code;
     }

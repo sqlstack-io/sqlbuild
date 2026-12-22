@@ -1,12 +1,12 @@
 //! The ready card's trigger summary.
 
+use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::declarations::models::TriggerRecord;
-use sqlbuild_orchestration::dev_events::models::DevEvent;
 
-use crate::dev_screen::models::ScreenMessage;
 use crate::dev_session::constants::TRIGGERS_UNREADABLE;
+use dagnet_commands::dev_screen::models::ScreenMessage;
 
 /// One read of the triggers after a publication: the ready card's summary, or a warning, and whether the read is failing after it. A failed read keeps the last summary and warns once until a read succeeds again, so a read the store refuses never stops `sqb dev`.
 pub(crate) fn feed_triggers(

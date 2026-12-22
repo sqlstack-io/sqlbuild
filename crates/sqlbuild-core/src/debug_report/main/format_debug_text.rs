@@ -2,7 +2,8 @@
 
 use crate::cli_text::models::CliStyle;
 use crate::debug_report::constants::HEADER;
-use crate::debug_report::models::{DebugLine, DebugReport};
+use crate::debug_report::models::DebugReport;
+use dagnet_project::debug_report::models::DebugLine;
 
 fn section(name: &str, (entries, style): (&[DebugLine], CliStyle)) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();

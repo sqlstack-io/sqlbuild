@@ -1,6 +1,6 @@
 //! Table rows for the `sqb dev` event and control lines.
 
-use crate::dev_events::models::{DevControl, DevEvent, SourcePosition};
+use dagnet_server::dev_events::models::{DevControl, DevEvent, SourcePosition};
 
 /// An event and whether its encoded line reads back as itself.
 pub(super) struct RoundTripTestCase {

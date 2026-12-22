@@ -5,16 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
-use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountSummary};
-use dagnet_auth::credentials::models::{CredentialScope, IssuedToken};
-use dagnet_server::runs::models::RerunRequest;
-use dagnet_server::scheduler::models::SensorEventChoice;
-use dagnet_server::scheduler::models::TriggerChange;
+
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
-use sqlbuild_orchestration::platform::models::{
-    LocationWorkRecord, LocationWorkRequest, WarehouseReadFailure,
-};
-use sqlbuild_orchestration::runs::models::JobRunRequest;
+use sqlbuild_orchestration::platform::models::WarehouseReadFailure;
 
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
@@ -23,160 +16,11 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 };
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::argv::models::Namespace;
 use crate::native_commands::constants::{
     METADATA_BUSY_FIRST_WAIT, METADATA_BUSY_LONGEST_WAIT, METADATA_FAILURE_LIMIT,
     METADATA_SLOW_SERVER_FAILING_AFTER,
 };
-
-/// Privileged local operations require direct ownership of the control database.
-pub(crate) enum ControlAdmin {
-    CreateLocation(String),
-    CreatePrincipal(String),
-    BootstrapUser(String),
-    Token(TokenAdmin),
-    SetPassword(Uuid, String),
-    GrantAdmin(Uuid),
-    RequestJobRun(JobRunRequest),
-    Rerun(RerunRequest),
-    RequestLocationWork(LocationWorkRequest),
-    LocationWork(Uuid),
-    CancelRun {
-        event_id: Uuid,
-        run_id: Uuid,
-        reason: String,
-        force: bool,
-    },
-    /// A lost run's warehouse statements confirmed stopped, clearing the nodes it blocks.
-    ConfirmStopped {
-        run_id: Uuid,
-        reason: String,
-    },
-    ChangeTrigger {
-        event_id: Uuid,
-        trigger_id: Uuid,
-        change: TriggerChange,
-        reason: String,
-    },
-    ServiceAccount(ServiceAccountAdmin),
-}
-
-/// The location token commands.
-#[derive(Debug)]
-pub(crate) enum TokenAdmin {
-    Issue(CredentialScope, DateTime<Utc>),
-    Revoke(Uuid),
-    /// The token to replace, and the minutes it keeps working.
-    Rotate(Uuid, i64),
-}
-
-/// The service account commands, which name accounts rather than numbering them.
-pub(crate) enum ServiceAccountAdmin {
-    /// A new account, with the key read from `--key-from-env` when one is imported.
-    Create {
-        request: NewServiceAccount,
-        key: Option<String>,
-    },
-    Rotate {
-        name: String,
-        overlap_minutes: i64,
-    },
-    SetDisabled {
-        name: String,
-        disabled: bool,
-    },
-    List,
-}
-
-/// What an admin command did or read; it may hold a secret, so it has no `Debug`.
-pub(crate) enum AdminDone {
-    Bootstrapped {
-        id: Uuid,
-        name: String,
-    },
-    LocationCreated {
-        id: Uuid,
-        name: String,
-    },
-    PrincipalCreated {
-        id: Uuid,
-        name: String,
-    },
-    PasswordSet {
-        id: Uuid,
-        name: String,
-    },
-    AdminGranted {
-        id: Uuid,
-        name: String,
-    },
-    TokenIssued {
-        token: IssuedToken,
-        location: String,
-    },
-    TokenRotated {
-        replaced: Uuid,
-        token: IssuedToken,
-    },
-    TokenRevoked {
-        id: Uuid,
-        revoked: bool,
-    },
-    RunQueued {
-        run_id: Uuid,
-        job: String,
-        target: String,
-        applied: bool,
-    },
-    RerunQueued {
-        run_id: Uuid,
-        source: Uuid,
-        applied: bool,
-    },
-    CheckRequested {
-        request_id: Uuid,
-        location: String,
-        target: String,
-        applied: bool,
-    },
-    WorkRead {
-        request_id: Uuid,
-        record: Option<Box<LocationWorkRecord>>,
-        now: DateTime<Utc>,
-    },
-    CancelRequested {
-        event_id: Uuid,
-        run_id: Uuid,
-        applied: bool,
-        forced: bool,
-    },
-    /// The nodes a confirmation cleared; `applied` is false when the run was already confirmed.
-    StoppedConfirmed {
-        run_id: Uuid,
-        applied: bool,
-        node_keys: BTreeSet<String>,
-    },
-    TriggerChanged {
-        event_id: Uuid,
-        trigger_id: Uuid,
-        change: TriggerChange,
-        applied: bool,
-    },
-    /// `key` is absent when the operator imported their own.
-    AccountCreated {
-        account: ServiceAccountSummary,
-        key: Option<String>,
-    },
-    KeyRotated {
-        account: ServiceAccountSummary,
-        key: String,
-    },
-    AccountSwitched {
-        account: ServiceAccountSummary,
-        disabled: bool,
-    },
-    AccountsListed(Vec<ServiceAccountSummary>),
-}
+use dagnet_commands::argv::models::Namespace;
 
 /// Parsing can finish an invocation before package discovery or any Python handoff.
 #[derive(Debug)]
@@ -311,16 +155,6 @@ pub(crate) struct LocationServe {
     pub(crate) dev_events: bool,
     /// How many plans the location runs at once, each in its own interpreter.
     pub(crate) plan_slots: u32,
-}
-
-/// What `sqb dev` last asked its location: the foreground warehouse verdict and how many recompiles.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DevControlState {
-    /// `None` until `sqb dev` reports its foreground connection; outside `sqb dev`, always connected.
-    pub(crate) warehouse: Option<bool>,
-    pub(crate) recompiles: u64,
-    /// How many of those recompiles also call every discover function again, as `r` and the republish API do.
-    pub(crate) rediscovers: u64,
 }
 
 /// Retained source observations survive compilation; warehouse exclusions never replace them.
@@ -966,17 +800,6 @@ impl LocationMetadataSync {
     }
 }
 
-/// What Python's buffered stdout does with output its reader no longer takes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum LostStdout {
-    /// Kept until exit, whose failed flush Python reports with this exception and status 120.
-    AtExit(String),
-    /// Dropped by a failed flush; the command's own status stands.
-    Dropped,
-    /// Raised by the write: an uncaught exception, with this last line and status 1.
-    Raised(String),
-}
-
 /// One plan's command line, its selected names, every setting its command gives, and whether it shows what changed.
 #[derive(Debug)]
 pub(crate) struct MemberInput {
@@ -1058,153 +881,6 @@ impl Drop for PinnedCopy {
     }
 }
 
-/// SIGINT, SIGTERM and SIGHUP, listened for from the first request to stop until the process ends, so a second is never missed.
-#[derive(Debug)]
-pub(crate) struct ShutdownSignals {
-    #[cfg(unix)]
-    pub(crate) interrupt: tokio::signal::unix::Signal,
-    #[cfg(unix)]
-    pub(crate) terminate: tokio::signal::unix::Signal,
-    #[cfg(unix)]
-    pub(crate) hangup: tokio::signal::unix::Signal,
-}
-
-/// Where the events come from: a server through the saved session, or a local `sqb dev` store.
-#[derive(Clone, Debug)]
-pub(crate) enum EventSource {
-    Server {
-        origin: String,
-        ca: Option<PathBuf>,
-        location_id: uuid::Uuid,
-    },
-    Development {
-        store_url: String,
-    },
-}
-
-/// One trial: the sensor, the project and target its code runs for, and how the event is chosen.
-#[derive(Clone, Debug)]
-pub(crate) struct SensorTrialArguments {
-    pub(crate) sensor: String,
-    pub(crate) project_dir: PathBuf,
-    pub(crate) target: String,
-    pub(crate) choice: SensorEventChoice,
-    pub(crate) source: EventSource,
-}
-
-/// Never prints an imported key, so a debug log can't leak it.
-impl std::fmt::Debug for ServiceAccountAdmin {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Create { request, key } => formatter
-                .debug_struct("Create")
-                .field("request", request)
-                .field("key", &key.as_ref().map(|_| "[redacted]"))
-                .finish(),
-            Self::Rotate {
-                name,
-                overlap_minutes,
-            } => formatter
-                .debug_struct("Rotate")
-                .field("name", name)
-                .field("overlap_minutes", overlap_minutes)
-                .finish(),
-            Self::SetDisabled { name, disabled } => formatter
-                .debug_struct("SetDisabled")
-                .field("name", name)
-                .field("disabled", disabled)
-                .finish(),
-            Self::List => formatter.write_str("List"),
-        }
-    }
-}
-
-/// Who a republish is requested as; the key never appears in diagnostics. `Session` calls without credentials when nobody is signed in to `server`.
-pub(crate) enum RepublishCaller {
-    Key { server: String, key: String },
-    Session { server: String, ca: Option<PathBuf> },
-}
-
-impl std::fmt::Debug for RepublishCaller {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Key { server, .. } => formatter
-                .debug_struct("Key")
-                .field("server", server)
-                .finish_non_exhaustive(),
-            Self::Session { server, ca } => formatter
-                .debug_struct("Session")
-                .field("server", server)
-                .field("ca", ca)
-                .finish(),
-        }
-    }
-}
-
-/// The location's generation lookups: the last generation it got, and how many failed in a row since. It reports a failed load once per streak, at `LOOKUP_FAILURES_REPORTED`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct GenerationLookups {
-    failures: u32,
-    last: Option<i64>,
-}
-
-impl GenerationLookups {
-    /// Count one failed lookup; true for the one to report.
-    pub(crate) fn failed(&mut self) -> bool {
-        self.failures += 1;
-        self.failures == crate::native_commands::constants::LOOKUP_FAILURES_REPORTED
-    }
-
-    /// A lookup answered with `generation`: the streak ends.
-    pub(crate) fn answered(&mut self, generation: i64) {
-        self.failures = 0;
-        self.last = Some(generation);
-    }
-
-    /// The generation after the last one the location got, or the first: the one it can't load.
-    pub(crate) fn next(self) -> i64 {
-        self.last.map_or(1, |generation| generation + 1)
-    }
-}
-
-/// The location's failed work requests in a row: a hash of the reason it last logged and when the streak began. It logs each new reason once, and the end of the streak once.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct WorkRefusals {
-    reason: Option<u64>,
-    since: Option<tokio::time::Instant>,
-}
-
-impl WorkRefusals {
-    /// Count one failed request at `now` for `reason`; true when the reason differs from the one last logged.
-    pub(crate) fn failed(&mut self, reason: &str, now: tokio::time::Instant) -> bool {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        reason.hash(&mut hasher);
-        let reason: u64 = hasher.finish();
-        self.since.get_or_insert(now);
-        if self.reason == Some(reason) {
-            return false;
-        }
-        self.reason = Some(reason);
-        true
-    }
-
-    /// Count one accepted request at `now`; how long the streak it ends lasted, if one did.
-    pub(crate) fn accepted(&mut self, now: tokio::time::Instant) -> Option<std::time::Duration> {
-        self.reason = None;
-        self.since.take().map(|since| now - since)
-    }
-}
-
-/// The server's bound address while its standby answers there, until the control API takes it over.
-#[derive(Debug)]
-pub(crate) struct ApiStandby {
-    /// The API's own handle on the bound socket.
-    pub(crate) listener: tokio::net::TcpListener,
-    /// Ends the standby, which finishes its open requests first.
-    pub(crate) end: tokio::sync::oneshot::Sender<()>,
-}
-
 /// Deliveries in a row the control server was too slow to answer: since when by server time, how many, and the last answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SlowServer {
@@ -1227,3 +903,7 @@ pub(crate) struct SyncStreak {
     /// After a streak: when it began and the pages delivered since it ended, for the recovery line.
     pub(crate) recovering: Option<(DateTime<Utc>, u64)>,
 }
+
+use dagnet_commands::location::models::GenerationLookups;
+
+use dagnet_commands::location::models::WorkRefusals;

@@ -8,9 +8,9 @@ use crate::argv::_helpers::table::command_parser;
 use crate::argv::main::command_settings_arguments::command_settings_arguments;
 use crate::argv::main::job_run_arguments::job_run_arguments;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
-use crate::argv::models::{ActionKind, ActionSpec, Nargs};
-use crate::argv::models::{ArgvOutcome, ArgvSettings, Value};
 use crate::argv::tests::test_types::FakeHost;
+use dagnet_commands::argv::models::{ActionKind, ActionSpec, Nargs};
+use dagnet_commands::argv::models::{ArgvOutcome, ArgvSettings, Run, Value};
 
 /// Parse `argv` at the recorded 100-column width without colour.
 pub(super) fn parse(argv: &[&str]) -> ArgvOutcome {
@@ -19,7 +19,7 @@ pub(super) fn parse(argv: &[&str]) -> ArgvOutcome {
         columns: 100,
         use_color: false,
     };
-    parse_cli_arguments(&argv, Vec::new(), settings, &mut FakeHost)
+    parse_cli_arguments(&argv, Vec::new(), Run::new(&settings, &mut FakeHost))
 }
 
 /// A list of string values.

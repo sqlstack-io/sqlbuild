@@ -6,7 +6,6 @@ pub mod list_person_run_family;
 pub mod list_person_run_nodes;
 pub mod list_person_run_warehouses;
 pub mod list_person_runs;
-pub mod list_run_claims;
 pub mod list_run_nodes;
 pub mod list_runs;
 pub mod read_person_lost_run_blocks;

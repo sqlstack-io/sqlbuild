@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.404.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.403.2...v0.404.0) (2026-12-22)
+
+
+### Features
+
+* trace rich column lineage with the native parsers ([#2696](https://github.com/sqlstack-io/sqlbuild/issues/2696)) ([fe0f611](https://github.com/sqlstack-io/sqlbuild/commit/fe0f611c4dd66c0bdc5a7ca0403d164cdb1f00bf))
+
+
+### Bug Fixes
+
+* reject cyclic Python audit metadata instead of crashing ([#2707](https://github.com/sqlstack-io/sqlbuild/issues/2707)) ([7ac6880](https://github.com/sqlstack-io/sqlbuild/commit/7ac6880b4ee55b550b05f6059aaa5a6ed5d06762))
+
 ## [0.403.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.403.1...v0.403.2) (2026-12-22)
 
 

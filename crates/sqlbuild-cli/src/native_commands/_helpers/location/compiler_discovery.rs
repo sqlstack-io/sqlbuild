@@ -1,8 +1,8 @@
 //! The compiler task's discovered sets: `check_every` checks, and what a publication reports of them.
 
+use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
+use dagnet_server::dev_events::models::DevEvent;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
-use sqlbuild_orchestration::dev_events::models::DevEvent;
 use sqlbuild_orchestration::discovered_sets::main::discovery_health::discovery_health;
 use sqlbuild_orchestration::discovered_sets::main::discovery_summary::discovery_summary;
 use sqlbuild_orchestration::discovered_sets::models::{
@@ -13,16 +13,17 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
 use crate::native_commands::_helpers::location::execution::{
-    exchange_reply, report_location_health, request_republish, stop_location_runtime,
+    exchange_reply, report_location_health, stop_location_runtime,
 };
 use crate::native_commands::models::{
     LocationCompiler, LocationLoad, LocationRuntimeRequest, LocationServe,
 };
 use crate::native_commands::types::DiscoveryControls;
+use dagnet_commands::argv::models::Stream;
 
 /// How often a running check looks for shutdown or a waiting request.
 const REQUEST_POLL: std::time::Duration = std::time::Duration::from_millis(100);
@@ -155,3 +156,4 @@ pub(crate) async fn discovered(
     };
     report_location_health(options, bearer, session_id, health).await;
 }
+use dagnet_commands::location::main::request_republish::request_republish;

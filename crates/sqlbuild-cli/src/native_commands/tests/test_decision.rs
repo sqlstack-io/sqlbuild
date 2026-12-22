@@ -1,9 +1,9 @@
-use crate::argv::models::Namespace;
 use crate::native_commands::_helpers::command::decision::native_invocation;
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{NativeCommand, RulesAction, RulesOptions, SkillsOptions};
 use crate::native_commands::tests::helpers::parse;
 use crate::native_commands::tests::test_types::{DecisionTestCase, ParseTestCase};
+use dagnet_commands::argv::models::Namespace;
 
 #[test]
 fn given_parsed_command_when_deciding_then_only_python_free_commands_run_natively() {

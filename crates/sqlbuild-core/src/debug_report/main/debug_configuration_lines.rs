@@ -1,12 +1,9 @@
 //! The configuration section of `sqb debug`.
 
-use crate::debug_report::_helpers::env_file_line::env_file_line;
-use crate::debug_report::constants::{NOT_CONFIGURED, NOT_PRESENT};
-use crate::debug_report::models::{DebugLine, DebugProjectFacts, DebugStatus, WarehouseCheck};
-
-fn resolved(label: &str, message: &str, status_message: &str) -> DebugLine {
-    DebugLine::checked(label, message, (DebugStatus::Ok, Some(status_message)))
-}
+use crate::debug_report::constants::NOT_CONFIGURED;
+use crate::debug_report::models::{DebugProjectFacts, WarehouseCheck};
+use dagnet_project::debug_report::main::project_lines::project_lines;
+use dagnet_project::debug_report::models::{DebugLine, DebugStatus};
 
 fn warehouse_line(check: &WarehouseCheck) -> DebugLine {
     match check {
@@ -37,7 +34,7 @@ fn warehouse_line(check: &WarehouseCheck) -> DebugLine {
             group,
             warehouse,
             source,
-        } => resolved(
+        } => DebugLine::resolved(
             &format!("{group} warehouse"),
             warehouse.as_deref().unwrap_or("not set"),
             source,
@@ -51,39 +48,29 @@ pub fn debug_configuration_lines(
     facts: &DebugProjectFacts,
     warehouses: &[WarehouseCheck],
 ) -> Vec<DebugLine> {
-    let local_file: Option<&str> = facts.local_file.as_deref();
-    let mut lines: Vec<DebugLine> = vec![
-        resolved("project file", &facts.project_file, "found and valid"),
-        resolved(
-            "local config",
-            local_file.unwrap_or(NOT_PRESENT),
-            if local_file.is_some() {
-                "found"
-            } else {
-                NOT_PRESENT
-            },
-        ),
-    ];
-    lines.extend(facts.env_file.as_ref().map(env_file_line));
+    let mut lines = project_lines(
+        (&facts.project_file, facts.local_file.as_deref()),
+        facts.env_file.as_ref(),
+        &facts.project_name,
+    );
     lines.extend([
-        resolved("project", &facts.project_name, "loaded"),
-        resolved("adapter", &facts.adapter_name, "found"),
-        resolved(
+        DebugLine::resolved("adapter", &facts.adapter_name, "found"),
+        DebugLine::resolved(
             "target",
             facts.target_name.as_deref().unwrap_or("default"),
             "resolved",
         ),
-        resolved(
+        DebugLine::resolved(
             "connection",
             facts.connection_name.as_deref().unwrap_or("inline"),
             "resolved",
         ),
-        resolved(
+        DebugLine::resolved(
             "database",
             facts.database.as_deref().unwrap_or(NOT_CONFIGURED),
             "resolved",
         ),
-        resolved(
+        DebugLine::resolved(
             "schema",
             facts.schema.as_deref().unwrap_or(NOT_CONFIGURED),
             "resolved",

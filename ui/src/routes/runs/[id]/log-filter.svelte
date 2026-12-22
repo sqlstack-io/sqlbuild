@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import ClearInputButton from '@sqlstack/ui-kit/clear-input-button.svelte';
-	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
+	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from '$lib/shared/suggest-menu.svelte';
 	import { rankMatches } from '$lib/selection/suggest';
 
 	// The log's filter, read like the selector syntax: `node:`, `kind:`, `level:`, `job:`, `tag:` and

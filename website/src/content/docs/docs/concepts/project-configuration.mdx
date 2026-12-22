@@ -360,7 +360,7 @@ Global feature toggles under `[settings]`:
 | `test_run_on`, `scenario_run_on` | `"auto"` | `"auto"` (local DuckDB via SQLBabel when supported), `"local"`, or `"warehouse"` |
 | `delta_compile` | `true` | Incrementally recompile edited model/test SQL ([Compiling after an edit](/docs/cli/compile#compiling-after-an-edit)) |
 | `allow_missing_secrets` | `false` | `sqlbuild_local.toml` only; skip missing-secret errors in static commands |
-| `allow_warehouse_round_trips` | `false` | Project file only; allow loaders depending on SQL-reading assets ([Warehouse round trips](/docs/concepts/python-nodes/overview#warehouse-round-trips)) |
+| `allow_warehouse_round_trips` | `false` | Project file only; allow loaders and loads depending on SQL-reading assets ([Warehouse round trips](/docs/concepts/python-nodes/overview#warehouse-round-trips)) |
 | `ignore_audit_failures` | `false` | Continue past failing audits (recorded as `fail`) |
 | `run_tests` | `true` | Run SQL unit tests in builds ([Skipping SQL unit tests](/docs/cli/build#skipping-sql-unit-tests)) |
 | `build_functions` | `true` | Create functions in builds ([Building without functions](/docs/cli/build#building-without-functions)) |

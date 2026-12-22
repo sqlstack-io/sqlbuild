@@ -1,16 +1,22 @@
 //! Running a Python-free command: its checks, then its output with the observed services.
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
-use crate::argv::models::{Namespace, Stream, Value};
-use crate::dev_screen::models::ScreenSetup;
-use crate::dev_screen::models::{DevStep, ScreenMessage};
-use crate::dev_screen::types::DevScreenParts;
 use crate::dev_session::main::run_dev_session::run_dev_session;
-use crate::dev_session::models::{DevProject, LocationPipes};
+use crate::dev_session::models::DevProject;
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::native_commands::_helpers::command::decision::{
-    control_database, control_database_variable, control_url_file, flag, text,
+    control_database, control_database_variable,
 };
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+use dagnet_commands::dev_screen::models::ScreenSetup;
+use dagnet_commands::dev_screen::models::{DevStep, ScreenMessage};
+use dagnet_commands::dev_screen::types::DevScreenParts;
+use dagnet_commands::dev_session::models::LocationPipes;
+use dagnet_commands::server_config::main::control_url_file::control_url_file;
+use dagnet_commands::terminal::constants::UNCAUGHT_EXCEPTION_STATUS;
+use dagnet_commands::terminal::models::LostStdout;
+
 use crate::native_commands::_helpers::command::init::run_init;
 use crate::native_commands::_helpers::command::package::installed_package;
 use crate::native_commands::_helpers::command::paths::exclude_location_databases;
@@ -21,19 +27,22 @@ use crate::native_commands::_helpers::command::project_facts::{
 };
 use crate::native_commands::_helpers::command::rules::run_rules;
 use crate::native_commands::_helpers::command::skills::{run_skills, skill_freshness_notice};
-use crate::native_commands::_helpers::command::terminal::share_terminal;
-use crate::native_commands::_helpers::command::terminal::{
-    finish_lost_stdout, terminal_columns, write_output,
-};
+use dagnet_commands::terminal::main::share_terminal::share_terminal;
+
+use crate::native_commands::_helpers::command::terminal::terminal_columns;
+use dagnet_commands::terminal::main::finish_lost_stdout::finish_lost_stdout;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::command::terminal::{live_screen, screen_colour};
 use crate::native_commands::_helpers::location::api_start::start_platform_roles;
 use crate::native_commands::_helpers::location::dev_cancel::DevRuns;
+use crate::native_commands::_helpers::location::dev_cancel::cancel_active_runs;
 use crate::native_commands::_helpers::location::dev_exposure::{
     allowed_hosts, connect_address, exposure, listens_beyond_loopback,
 };
-use crate::native_commands::_helpers::location::dev_supervision::{
-    DevRoles, supervise_development_roles,
-};
+use dagnet_commands::dev_session::main::supervise_development_roles::supervise_development_roles;
+use dagnet_commands::dev_session::models::DevRoles;
+
 use crate::native_commands::_helpers::location::development_written::development_written;
 use crate::native_commands::_helpers::location::dynamic_resume::resume_expired_holds;
 use crate::native_commands::_helpers::location::env_reload::effective_environment;
@@ -47,29 +56,28 @@ use crate::native_commands::_helpers::location::sync_report::{
 use crate::native_commands::_helpers::location::sync_settings::{
     environment_text, plan_slots_setting, safety_sync_setting, sync_retry_setting,
 };
+use crate::native_commands::constants::MAX_LOAD_ERROR_CHARS;
 use crate::native_commands::constants::{
-    ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
-    METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
-    METADATA_RECONCILE_SECONDS, METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS,
-    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNCAUGHT_EXCEPTION_STATUS,
-    UNKNOWN_COMMAND,
+    COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS, METADATA_OVERLAP_SECONDS,
+    METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS, METADATA_RECONCILE_SECONDS,
+    METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS, PLAN_SLOTS_ENV, SAFETY_SYNC_ENV,
+    SYNC_RETRY_ENV, UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
 };
-use crate::native_commands::constants::{MAX_LOAD_ERROR_CHARS, OPENING_STORE, STORE_READY};
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::main::_run_admin::run_admin;
 use crate::native_commands::main::_run_control::run_control;
 use crate::native_commands::main::_run_cost::run_cost;
-use crate::native_commands::models::AdminDone;
 use crate::native_commands::models::{
-    CommandOutput, DevControlState, InstalledPackage, LocationCompileRequest, LocationCompiler,
-    LocationMetadataPage, LocationMetadataSync, LocationServe, LocationWatch, LostStdout,
-    NativeCommand, NativeInvocation, ProjectLocation, ScanToken, SinkTally, SyncStreak,
+    CommandOutput, InstalledPackage, LocationCompileRequest, LocationCompiler,
+    LocationMetadataPage, LocationMetadataSync, LocationServe, LocationWatch, NativeCommand,
+    NativeInvocation, ProjectLocation, ScanToken, SinkTally, SyncStreak,
 };
 use crate::native_commands::models::{LoadedGeneration, PendingRepublish};
 use crate::native_commands::models::{LocationLoad, LocationRuntimeRequest, SyncProgress};
+use crate::native_commands::types::AdminDone;
 use crate::native_commands::types::LoadOutcome;
 use crate::native_commands::types::{NextGeneration, Settled};
 use crate::snapshot_files::main::location_database_files::location_database_files;
@@ -77,7 +85,7 @@ use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::workers::main::docker_image_sources::docker_image_sources;
 use crate::workers::main::open_development_workers::open_development_workers;
 use crate::workers::main::open_workers::open_workers;
-use crate::workers::models::Workers;
+use crate::workers::types::Workers;
 use chrono::Utc;
 use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_api::api::errors::ClientError;
@@ -87,6 +95,10 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_cli::dev_screen::main::terminal_size::terminal_size;
 use dagnet_cli::dev_stop::models::DevEnd;
 use dagnet_cli::server_config::models::ServerSection;
+use dagnet_commands::argv::models::{Namespace, Stream};
+use dagnet_commands::roles::constants::{ADMIN_COMMAND, SCHEDULER_COMMAND};
+use dagnet_commands::roles::constants::{OPENING_STORE, STORE_READY};
+use dagnet_commands::screen_text::models::{DevHeader, ScreenFacts};
 use dagnet_core::compute_logs::constants::DEFAULT_RETENTION_COUNT;
 use dagnet_core::compute_logs::main::abandon_capture::abandon_capture;
 use dagnet_core::compute_logs::main::finish_capture::finish_capture;
@@ -94,6 +106,12 @@ use dagnet_core::compute_logs::main::open_log_root::open_log_root;
 use dagnet_core::compute_logs::main::start_capture::start_capture;
 use dagnet_core::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
+use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
+
+use dagnet_commands::location::main::location_generation::location_generation;
+use dagnet_commands::location::main::report_changed_inputs::report_changed_inputs;
+use dagnet_server::dev_events::main::parse_dev_event::parse_dev_event;
+use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_server::launchers::main::terminate_child::terminate_child;
 use dagnet_server::launchers::models::Launchers;
@@ -113,7 +131,6 @@ use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_core::process_environment::main::apply_environment_overlay::apply_environment_overlay;
 use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
-use sqlbuild_core::screen_text::models::{DevHeader, ScreenFacts};
 use sqlbuild_orchestration::api::main::serve_api::serve_api;
 use sqlbuild_orchestration::api::models::ServerFacts;
 use sqlbuild_orchestration::authorization::main::people::development_person::development_person;
@@ -121,12 +138,8 @@ use sqlbuild_orchestration::control_store::main::open_server_store::open_server_
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::declarations::main::triggers::pause_development_triggers::pause_development_triggers;
 use sqlbuild_orchestration::dev_events::constants::{DEV_EVENTS_ON, DEV_EVENTS_VARIABLE};
-use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
 use sqlbuild_orchestration::dev_events::main::dev_events_enabled::dev_events_enabled;
 use sqlbuild_orchestration::dev_events::main::emit_dev_event::emit_dev_event;
-use sqlbuild_orchestration::dev_events::main::parse_dev_control::parse_dev_control;
-use sqlbuild_orchestration::dev_events::main::parse_dev_event::parse_dev_event;
-use sqlbuild_orchestration::dev_events::models::{DevControl, DevEvent};
 use sqlbuild_orchestration::platform::main::health::report_remote_location_health::report_remote_location_health;
 use sqlbuild_orchestration::platform::models::ConnectionCheckTrigger;
 use sqlbuild_orchestration::platform::models::LocationRuleFailure;
@@ -138,7 +151,6 @@ use sqlbuild_orchestration::run_output::main::open_output_store::open_output_sto
 use sqlbuild_orchestration::run_output::models::OutputSettings;
 use sqlbuild_orchestration::runs::types::RunHandoff;
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
-use sqlbuild_orchestration::snapshots::main::publication::next_remote_generation::next_remote_generation;
 use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
@@ -149,7 +161,7 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 };
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -159,7 +171,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::time::{Instant, Interval, MissedTickBehavior};
+use tokio::time::{Instant, Interval};
 use uuid::Uuid;
 
 /// Own the API, scheduler and outbound location as one development process tree, drawn by `screen`, until a stop or a role ends it.
@@ -220,7 +232,7 @@ pub(crate) async fn run_development_roles(
                         drop(api_ready.send(ScreenMessage::Exposed(opened_to)));
                     }
                 },
-                development_stopped(shutdown.clone()),
+                crate::native_commands::_helpers::location::api_start::stopped(shutdown.clone()),
             ),
         ),
     );
@@ -256,12 +268,12 @@ pub(crate) async fn run_development_roles(
         step: DevStep::Scheduler,
         detail: String::new(),
     }));
+    let runs = scheduler.then(|| DevRuns {
+        store: store.clone(),
+        location_id,
+        target: target.clone(),
+    });
     if scheduler {
-        roles.runs = Some(DevRuns {
-            store: store.clone(),
-            location_id,
-            target: target.clone(),
-        });
         let scheduler_store = store.clone();
         let origin = Some(url.clone());
         roles.spawn(Some("scheduler"), async move {
@@ -287,15 +299,36 @@ pub(crate) async fn run_development_roles(
             .to_owned(),
         }),
     );
-    Ok(supervise_development_roles(roles, stop, &messages).await)
-}
-
-async fn development_stopped(mut shutdown: watch::Receiver<bool>) {
-    while !*shutdown.borrow_and_update() {
-        if shutdown.changed().await.is_err() {
-            break;
+    let cancel = async {
+        if let Some(runs) = runs {
+            cancel_active_runs(&runs, &messages).await;
         }
-    }
+    };
+    let not_started = |reason: String| {
+        use crate::dev_session::constants::WAREHOUSE_FAILED;
+        use dagnet_cli::dev_stop::models::DevEnd;
+        let explained: bool = reason == WAREHOUSE_FAILED;
+        let next: Vec<(String, String)> = if explained {
+            vec![(
+                "sqb debug".to_owned(),
+                "test the connection on its own".to_owned(),
+            )]
+        } else {
+            Vec::new()
+        };
+        DevEnd::NotStarted {
+            reason,
+            explained,
+            next,
+        }
+    };
+    Ok(supervise_development_roles(
+        roles,
+        (stop, stop_switch()),
+        (cancel, not_started),
+        &messages,
+    )
+    .await)
 }
 
 /// Hand off only the local file and output folder exclusions, never control-store connection credentials.
@@ -366,7 +399,7 @@ fn development_location_role(
                     let status = result?;
                     Err(ControlError::Invalid(format!("the code location stopped unexpectedly ({status})")))
                 },
-                () = development_stopped(shutdown) => {
+                () = crate::native_commands::_helpers::location::api_start::stopped(shutdown) => {
                     stop_switch().terminate_groups();
                     terminate_child(&mut child, false)?;
                     match tokio::time::timeout(Duration::from_secs(10), child.wait()).await {
@@ -948,43 +981,9 @@ pub(crate) async fn report_location_health(
     }
 }
 
-pub(crate) async fn location_heartbeats(
-    options: &LocationServe,
-    bearer: &str,
-    session_id: Uuid,
-) -> Result<(), ControlError> {
-    let mut clock = tokio::time::interval(Duration::from_secs(30));
-    clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    loop {
-        clock.tick().await;
-        report_location_health(options, bearer, session_id, LocationHealth::Heartbeat {}).await;
-    }
-}
-
 pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, ControlError> {
-    if namespace
-        .get("location_generation")
-        .is_some_and(|value| *value != Value::None)
-    {
-        return Err(ControlError::Invalid(
-            "serve derives --generation from the server; do not supply it".into(),
-        ));
-    }
-    let project_dir = text(namespace, "project_dir")
-        .map_or_else(std::env::current_dir, |directory| {
-            std::fs::canonicalize(directory)
-        })?;
-    if !project_dir.is_dir() {
-        return Err(ControlError::Invalid("project directory must exist".into()));
-    }
-    let location_id = text(namespace, "location_id")
-        .unwrap_or_default()
-        .parse()
-        .map_err(|_| ControlError::Invalid("location ID must be a UUID".into()))?;
-    let target = text(namespace, "target").unwrap_or_default();
-    if target.trim().is_empty() {
-        return Err(ControlError::Invalid("target must not be blank".into()));
-    }
+    let (project_dir, location_id, target) =
+        dagnet_commands::location::main::serve_scope::serve_scope(namespace)?;
     let metadata_reconcile_seconds = std::env::var("SQLBUILD_METADATA_RECONCILE_SECONDS")
         .map_or(Ok(METADATA_RECONCILE_SECONDS), |value| {
             value
@@ -1045,37 +1044,6 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
         dev_events: dev_events_enabled(),
         plan_slots,
     })
-}
-
-/// Reconcile from the server after restarts or lost acknowledgements; a transient outage is its error text, and retries.
-pub(crate) async fn location_generation(
-    options: &LocationServe,
-    bearer: &str,
-) -> Result<Result<i64, String>, ControlError> {
-    match next_remote_generation(
-        &options.server_url,
-        bearer,
-        options.location_id,
-        &options.target,
-    )
-    .await
-    {
-        Ok(generation) => Ok(Ok(generation)),
-        Err(error) => {
-            if matches!(&error, ClientError::Configuration(_))
-                || matches!(&error, ClientError::Rejected(status) if matches!(status.as_u16(), 401 | 403))
-            {
-                return Err(ControlError::Invalid(error.to_string()));
-            }
-            drop(write_output(&[(
-                Stream::Stderr,
-                &format!(
-                    "Location generation lookup failed; retaining last good snapshot and retrying: {error}\n"
-                ),
-            )]));
-            Ok(Err(error.to_string()))
-        }
-    }
 }
 
 /// The installed interpreter owns user imports; the supervisor never imports Python.
@@ -1496,92 +1464,6 @@ pub(crate) async fn next_turn(
     }
 }
 
-/// `sqb dev`'s control lines from stdin; outside `sqb dev`, a fixed connected state. `sqb dev` holds stdin open while it lives, so its end, even after `sqb dev` was killed, stops the location as SIGTERM does.
-pub(crate) fn dev_controls(
-    options: &LocationServe,
-) -> (
-    watch::Sender<DevControlState>,
-    watch::Receiver<DevControlState>,
-) {
-    let (sender, receiver) = watch::channel(DevControlState {
-        warehouse: (!options.dev_events).then_some(true),
-        recompiles: 0,
-        rediscovers: 0,
-    });
-    let republisher: watch::Sender<DevControlState> = sender.clone();
-    if options.dev_events {
-        tokio::task::spawn_blocking(move || {
-            for line in std::io::stdin().lines().map_while(Result::ok) {
-                match parse_dev_control(&line) {
-                    Some(DevControl::Warehouse { connected }) => {
-                        sender.send_modify(|state| state.warehouse = Some(connected));
-                    }
-                    Some(DevControl::Recompile) => request_republish(&sender, true),
-                    None => {}
-                }
-            }
-            #[cfg(unix)]
-            let _ = rustix::process::kill_process(
-                rustix::process::getpid(),
-                rustix::process::Signal::TERM,
-            );
-        });
-    }
-    (republisher, receiver)
-}
-
-/// Publish a new generation even when no input changed; `rediscover` calls every discover function again.
-pub(crate) fn request_republish(controls: &watch::Sender<DevControlState>, rediscover: bool) {
-    controls.send_modify(|state| {
-        state.recompiles += 1;
-        state.rediscovers += u64::from(rediscover);
-    });
-}
-
-/// Tell `sqb dev` which inputs changed since the last compile: the first few paths and how many more.
-pub(crate) fn report_changed_inputs(before: &[PathStamp], after: &[PathStamp]) {
-    let before: BTreeMap<&str, &PathStamp> = before
-        .iter()
-        .map(|stamp| (stamp.relative_path.as_str(), stamp))
-        .collect();
-    let after: BTreeMap<&str, &PathStamp> = after
-        .iter()
-        .map(|stamp| (stamp.relative_path.as_str(), stamp))
-        .collect();
-    let changed: Vec<&str> = after
-        .iter()
-        .filter(|(path, stamp)| before.get(*path) != Some(*stamp))
-        .map(|(path, _)| *path)
-        .chain(
-            before
-                .keys()
-                .copied()
-                .filter(|path| !after.contains_key(path)),
-        )
-        .collect();
-    if changed.is_empty() {
-        return;
-    }
-    let shown: usize = changed.len().min(CHANGED_PATHS_SHOWN);
-    drop(write_output(&[(
-        Stream::Stdout,
-        &dev_event_line(&DevEvent::Changed {
-            paths: changed[..shown]
-                .iter()
-                .map(|path| (*path).to_owned())
-                .collect(),
-            more: changed.len() - shown,
-        }),
-    )]));
-}
-
-/// The location's 250 ms turn; a slow turn skips missed ticks instead of bursting.
-pub(crate) fn location_clock() -> Interval {
-    let mut clock = tokio::time::interval(Duration::from_millis(250));
-    clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    clock
-}
-
 /// The inputs this compile saw; under `sqb dev`, each one changed since the last compile is reported first.
 pub(crate) fn note_compiled_inputs(
     options: &LocationServe,
@@ -1592,7 +1474,7 @@ pub(crate) fn note_compiled_inputs(
         return None;
     }
     if let Some(before) = &before {
-        report_changed_inputs(before, observed);
+        report_changed_inputs(before, observed, |stamp| &stamp.relative_path);
     }
     Some(observed.to_vec())
 }
@@ -1708,8 +1590,15 @@ pub(crate) fn screen_setup(
         facts: ScreenFacts {
             columns,
             rows,
-            style: CliStyle {
-                use_color: screen_colour(live),
+            program: "sqb",
+            style: if screen_colour(live) {
+                screen_style
+            } else {
+                |_, s| s.to_owned()
+            },
+            spinner: |frame| {
+                use sqlbuild_core::constants::SPINNER_FRAMES;
+                SPINNER_FRAMES[frame % SPINNER_FRAMES.len()]
             },
             links: live,
         },
@@ -1860,7 +1749,7 @@ pub(crate) async fn compile_next_generation(
     };
     let generation: Result<i64, String> = tokio::select! {
         result = &mut stopped => { result?; return Ok(None); },
-        generation = location_generation(options, bearer) => generation?,
+        generation = location_generation((&options.server_url,bearer,sqlbuild_orchestration::releases::main::client_release::client_release()),options.location_id,&options.target) => generation?,
     };
     let generation: i64 = match generation {
         Ok(generation) => generation,
@@ -1917,3 +1806,19 @@ pub(crate) fn plan_error(failed: &serde_json::Value) -> serde_json::Value {
         "help": text("help"),
     }})
 }
+
+fn screen_style(tone: dagnet_commands::screen_text::models::Tone, text: &str) -> String {
+    use dagnet_commands::screen_text::models::Tone;
+    let style = CliStyle { use_color: true };
+    match tone {
+        Tone::Plain => text.to_owned(),
+        Tone::Muted => style.muted(text),
+        Tone::Strong => style.section(text),
+        Tone::Success => style.success(text),
+        Tone::Warning => style.warning(text),
+        Tone::Error => style.error(text),
+        Tone::Change => style.value(text),
+        Tone::Link => style.link(text),
+    }
+}
+use dagnet_commands::location::models::DevControlState;

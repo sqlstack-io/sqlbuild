@@ -1,0 +1,7 @@
+sources:
+  - name: ready_orders
+    description: Orders the round-trip loader stages after the export
+    managed: true
+    columns:
+      - name: id
+        type: BIGINT

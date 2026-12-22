@@ -6,8 +6,8 @@ use sqlbuild_orchestration::sensors::models::SensorTrialEvents;
 use sqlbuild_orchestration::warehouse_metadata::main::location_reads::read_development_location::read_development_location;
 use uuid::Uuid;
 
-use crate::native_commands::models::{EventSource, SensorTrialArguments};
 use crate::person_login::main::read_sensor_events::read_sensor_events;
+use dagnet_commands::sensor::models::{EventSource, SensorTrialArguments};
 
 /// The location the events belong to, and the sensor with the events the trial chose.
 pub(crate) fn trial_events(

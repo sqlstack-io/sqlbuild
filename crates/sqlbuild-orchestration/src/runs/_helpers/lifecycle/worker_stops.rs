@@ -7,7 +7,8 @@ use uuid::Uuid;
 use crate::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
 use crate::runs::models::{RunChange, RunRecord};
 use crate::runs::types::SchedulerEvent;
-use crate::worker::models::{WorkerSignal, WorkerStop};
+use crate::worker::models::WorkerStop;
+use dagnet_server::worker::models::WorkerSignal;
 
 /// Each run whose worker the server signalled gets its newest SIGTERM with that one's grace, its newest SIGKILL, and the exit code of the end the server published.
 pub(crate) fn worker_stops(runs: &mut [RunRecord], events: &[SchedulerEvent]) {

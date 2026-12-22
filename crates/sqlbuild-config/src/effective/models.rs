@@ -1,6 +1,6 @@
 //! Configuration layers, with authored values kept as opaque handles of type `V`.
 
-use crate::effective::types::Entries;
+use dagnet_project::effective::types::Entries;
 
 /// How a target field combines the project layer with the local layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,10 +1,4 @@
 pub(crate) mod dbt_execution;
-pub(crate) mod formatting;
 pub(crate) mod job_settings;
-pub(crate) mod namespace;
 pub(crate) mod normalization;
-pub(crate) mod parsing;
-pub(crate) mod patterns;
 pub(crate) mod table;
-pub(crate) mod text_wrap;
-pub(crate) mod values;
