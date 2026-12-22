@@ -2,6 +2,7 @@ use crate::semantic_validation::main::diagnostics::binding_diagnostics;
 use crate::semantic_validation::main::located_type_spans::located_type_spans;
 use crate::semantic_validation::models::DiagnosticRow;
 use crate::semantic_validation::tests::test_types::TypeLocationTestCase;
+use crate::semantic_validation::types::SpannedFinding;
 
 #[test]
 fn given_position_less_type_findings_when_mapping_then_each_points_at_its_own_expression()
@@ -198,7 +199,7 @@ fn given_each_native_dialect_when_placing_type_findings_then_spans_follow_its_ow
         },
     ];
     for test_case in &test_cases {
-        let findings: Vec<(&str, &str, Option<(usize, usize)>)> = test_case
+        let findings: Vec<SpannedFinding<'_>> = test_case
             .findings
             .iter()
             .map(|(code, message)| (*code, *message, None))
