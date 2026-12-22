@@ -81,27 +81,6 @@ pub(crate) const INIT_COMMAND: &str = "init";
 
 pub(crate) const SKILLS_COMMAND: &str = "skills";
 
-pub(crate) const SERVER_COMMAND: &str = "server";
-
-pub(crate) const SCHEDULER_COMMAND: &str = "scheduler";
-
-pub(crate) const ADMIN_COMMAND: &str = "admin";
-
-/// How long `sqb admin` opens its store in silence; a migration or a busy store takes longer.
-pub(crate) const ADMIN_OPEN_NOTICE: std::time::Duration = std::time::Duration::from_secs(1);
-/// Printed when opening the control store starts.
-pub(crate) const OPENING_STORE: &str = "Opening control store...\n";
-/// Printed when the control store is open.
-pub(crate) const STORE_READY: &str = "Control store ready\n";
-/// The first wait before opening an unreachable control store again; each retry doubles it up to `STORE_RETRY_MAX`.
-pub(crate) const STORE_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
-pub(crate) const STORE_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(30);
-/// An admin command committed, and its result didn't reach stdout.
-pub(crate) const ADMIN_DELIVERY_FAILED: &str =
-    "Control administration result delivery failed; changes may already be committed\n";
-/// How a table shows a value that is absent.
-pub(crate) const NO_VALUE: &str = "-";
-
 pub(crate) const RULES_COMMAND: &str = "rules";
 
 pub(crate) const RULES_LIST_ACTION: &str = "list";
@@ -283,20 +262,12 @@ pub(crate) const SINK_KIND: &str = "sink";
 /// A model's node kind; a model's name has no `.`, so a sink key's model is its name before the first one.
 pub(crate) const MODEL_KIND: &str = "model";
 
-/// What a second signal during worker shutdown prints before it kills the workers.
-pub(crate) const FORCED_WORKER_STOP: &str =
-    "Stopping now: killing the workers' process groups instead of waiting for them\n";
-
 /// The command `sqb sensor` answers.
 pub(crate) const SENSOR_COMMAND: &str = "sensor";
 /// Exit status of a misused command, as for other usage errors.
 pub(crate) const SENSOR_USAGE_EXIT: i32 = 2;
 /// Exit status when the function failed, timed out, or there was nothing to call it with.
 pub(crate) const SENSOR_FAILED_EXIT: i32 = 1;
-
-/// The commands that read runs and their output from the control server.
-pub(crate) const RUNS_COMMAND: &str = "runs";
-pub(crate) const LOGS_COMMAND: &str = "logs";
 
 /// The environment variable `sqb location republish` reads an API key from; never an argument.
 pub(crate) const API_KEY_VARIABLE: &str = "SQLBUILD_API_KEY";
@@ -345,18 +316,7 @@ pub(crate) const REPUBLISH_WAITING_STEP: &str = "Waiting for the current compile
 /// The progress step a claimed republish reports while it compiles and publishes.
 pub(crate) const REPUBLISH_COMPILING_STEP: &str = "Compiling and publishing";
 
-/// The trigger changes that take `--cursor`, `--event`, and `--catch-up` or `--skip`, by their `kind`.
-pub(crate) const SET_CURSOR_CHANGE: &str = "set_cursor";
-
-pub(crate) const SKIP_EVENT_CHANGE: &str = "skip_event";
-
-pub(crate) const ENABLE_CHANGE: &str = "enable";
-
-pub(crate) const RESET_DEFAULT_CHANGE: &str = "reset_default";
 /// The variable holding the control database URL unless `database_env` or `--database-env` names another.
 pub(crate) const DEFAULT_CONTROL_DATABASE_VARIABLE: &str = "SQLBUILD_CONTROL_DATABASE_URL";
 /// Added to the control database variable's name, the variable naming a file that holds the URL instead.
 pub(crate) const CONTROL_URL_FILE_SUFFIX: &str = "_FILE";
-
-/// Each worker's stack on runtimes that run the scheduler loop, whose debug launch path needs 1.7 MiB.
-pub(crate) const SCHEDULER_THREAD_STACK: usize = 8 << 20;

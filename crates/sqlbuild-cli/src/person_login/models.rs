@@ -22,6 +22,12 @@ use sqlbuild_orchestration::runs::models::{RunNodeFailure, RunNodeRecord, RunRec
 #[derive(Debug)]
 pub(crate) struct RunViews;
 impl dagnet_commands::person_login::types::RunViews for RunViews {
+    fn render_runs(runs: &[Self::Run]) -> String {
+        crate::native_commands::_helpers::run_reads::render::runs_table(runs)
+    }
+    fn render_details(details: &dagnet_commands::person_login::types::DetailsFor<Self>) -> String {
+        crate::native_commands::_helpers::run_reads::render::run_details(details)
+    }
     type Run = RunRecord;
     type Node = RunNodeRecord;
     type Failure = RunNodeFailure;

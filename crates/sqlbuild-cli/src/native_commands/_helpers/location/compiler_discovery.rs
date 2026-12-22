@@ -1,8 +1,8 @@
 //! The compiler task's discovered sets: `check_every` checks, and what a publication reports of them.
 
+use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
+use dagnet_server::dev_events::models::DevEvent;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
-use sqlbuild_orchestration::dev_events::models::DevEvent;
 use sqlbuild_orchestration::discovered_sets::main::discovery_health::discovery_health;
 use sqlbuild_orchestration::discovered_sets::main::discovery_summary::discovery_summary;
 use sqlbuild_orchestration::discovered_sets::models::{

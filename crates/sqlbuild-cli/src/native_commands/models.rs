@@ -5,16 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
-use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountSummary};
-use dagnet_auth::credentials::models::{CredentialScope, IssuedToken};
-use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::scheduler::models::SensorEventChoice;
-use dagnet_server::scheduler::models::TriggerChange;
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
-use sqlbuild_orchestration::platform::models::{
-    LocationWorkRecord, LocationWorkRequest, WarehouseReadFailure,
-};
-use sqlbuild_orchestration::runs::models::JobRunRequest;
+use sqlbuild_orchestration::platform::models::WarehouseReadFailure;
 
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
@@ -28,155 +21,6 @@ use crate::native_commands::constants::{
     METADATA_SLOW_SERVER_FAILING_AFTER,
 };
 use dagnet_commands::argv::models::Namespace;
-
-/// Privileged local operations require direct ownership of the control database.
-pub(crate) enum ControlAdmin {
-    CreateLocation(String),
-    CreatePrincipal(String),
-    BootstrapUser(String),
-    Token(TokenAdmin),
-    SetPassword(Uuid, String),
-    GrantAdmin(Uuid),
-    RequestJobRun(JobRunRequest),
-    Rerun(RerunRequest),
-    RequestLocationWork(LocationWorkRequest),
-    LocationWork(Uuid),
-    CancelRun {
-        event_id: Uuid,
-        run_id: Uuid,
-        reason: String,
-        force: bool,
-    },
-    /// A lost run's warehouse statements confirmed stopped, clearing the nodes it blocks.
-    ConfirmStopped {
-        run_id: Uuid,
-        reason: String,
-    },
-    ChangeTrigger {
-        event_id: Uuid,
-        trigger_id: Uuid,
-        change: TriggerChange,
-        reason: String,
-    },
-    ServiceAccount(ServiceAccountAdmin),
-}
-
-/// The location token commands.
-#[derive(Debug)]
-pub(crate) enum TokenAdmin {
-    Issue(CredentialScope, DateTime<Utc>),
-    Revoke(Uuid),
-    /// The token to replace, and the minutes it keeps working.
-    Rotate(Uuid, i64),
-}
-
-/// The service account commands, which name accounts rather than numbering them.
-pub(crate) enum ServiceAccountAdmin {
-    /// A new account, with the key read from `--key-from-env` when one is imported.
-    Create {
-        request: NewServiceAccount,
-        key: Option<String>,
-    },
-    Rotate {
-        name: String,
-        overlap_minutes: i64,
-    },
-    SetDisabled {
-        name: String,
-        disabled: bool,
-    },
-    List,
-}
-
-/// What an admin command did or read; it may hold a secret, so it has no `Debug`.
-pub(crate) enum AdminDone {
-    Bootstrapped {
-        id: Uuid,
-        name: String,
-    },
-    LocationCreated {
-        id: Uuid,
-        name: String,
-    },
-    PrincipalCreated {
-        id: Uuid,
-        name: String,
-    },
-    PasswordSet {
-        id: Uuid,
-        name: String,
-    },
-    AdminGranted {
-        id: Uuid,
-        name: String,
-    },
-    TokenIssued {
-        token: IssuedToken,
-        location: String,
-    },
-    TokenRotated {
-        replaced: Uuid,
-        token: IssuedToken,
-    },
-    TokenRevoked {
-        id: Uuid,
-        revoked: bool,
-    },
-    RunQueued {
-        run_id: Uuid,
-        job: String,
-        target: String,
-        applied: bool,
-    },
-    RerunQueued {
-        run_id: Uuid,
-        source: Uuid,
-        applied: bool,
-    },
-    CheckRequested {
-        request_id: Uuid,
-        location: String,
-        target: String,
-        applied: bool,
-    },
-    WorkRead {
-        request_id: Uuid,
-        record: Option<Box<LocationWorkRecord>>,
-        now: DateTime<Utc>,
-    },
-    CancelRequested {
-        event_id: Uuid,
-        run_id: Uuid,
-        applied: bool,
-        forced: bool,
-    },
-    /// The nodes a confirmation cleared; `applied` is false when the run was already confirmed.
-    StoppedConfirmed {
-        run_id: Uuid,
-        applied: bool,
-        node_keys: BTreeSet<String>,
-    },
-    TriggerChanged {
-        event_id: Uuid,
-        trigger_id: Uuid,
-        change: TriggerChange,
-        applied: bool,
-    },
-    /// `key` is absent when the operator imported their own.
-    AccountCreated {
-        account: ServiceAccountSummary,
-        key: Option<String>,
-    },
-    KeyRotated {
-        account: ServiceAccountSummary,
-        key: String,
-    },
-    AccountSwitched {
-        account: ServiceAccountSummary,
-        disabled: bool,
-    },
-    AccountsListed(Vec<ServiceAccountSummary>),
-}
 
 /// Parsing can finish an invocation before package discovery or any Python handoff.
 #[derive(Debug)]
@@ -1047,17 +891,6 @@ impl Drop for PinnedCopy {
     }
 }
 
-/// SIGINT, SIGTERM and SIGHUP, listened for from the first request to stop until the process ends, so a second is never missed.
-#[derive(Debug)]
-pub(crate) struct ShutdownSignals {
-    #[cfg(unix)]
-    pub(crate) interrupt: tokio::signal::unix::Signal,
-    #[cfg(unix)]
-    pub(crate) terminate: tokio::signal::unix::Signal,
-    #[cfg(unix)]
-    pub(crate) hangup: tokio::signal::unix::Signal,
-}
-
 /// Where the events come from: a server through the saved session, or a local `sqb dev` store.
 #[derive(Clone, Debug)]
 pub(crate) enum EventSource {
@@ -1079,33 +912,6 @@ pub(crate) struct SensorTrialArguments {
     pub(crate) target: String,
     pub(crate) choice: SensorEventChoice,
     pub(crate) source: EventSource,
-}
-
-/// Never prints an imported key, so a debug log can't leak it.
-impl std::fmt::Debug for ServiceAccountAdmin {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Create { request, key } => formatter
-                .debug_struct("Create")
-                .field("request", request)
-                .field("key", &key.as_ref().map(|_| "[redacted]"))
-                .finish(),
-            Self::Rotate {
-                name,
-                overlap_minutes,
-            } => formatter
-                .debug_struct("Rotate")
-                .field("name", name)
-                .field("overlap_minutes", overlap_minutes)
-                .finish(),
-            Self::SetDisabled { name, disabled } => formatter
-                .debug_struct("SetDisabled")
-                .field("name", name)
-                .field("disabled", disabled)
-                .finish(),
-            Self::List => formatter.write_str("List"),
-        }
-    }
 }
 
 /// Who a republish is requested as; the key never appears in diagnostics. `Session` calls without credentials when nobody is signed in to `server`.
@@ -1183,15 +989,6 @@ impl WorkRefusals {
         self.reason = None;
         self.since.take().map(|since| now - since)
     }
-}
-
-/// The server's bound address while its standby answers there, until the control API takes it over.
-#[derive(Debug)]
-pub(crate) struct ApiStandby {
-    /// The API's own handle on the bound socket.
-    pub(crate) listener: tokio::net::TcpListener,
-    /// Ends the standby, which finishes its open requests first.
-    pub(crate) end: tokio::sync::oneshot::Sender<()>,
 }
 
 /// Deliveries in a row the control server was too slow to answer: since when by server time, how many, and the last answer.

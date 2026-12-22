@@ -16,44 +16,34 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
-use dagnet_auth::access::models::BuiltinRole;
-use dagnet_auth::access::models::NewServiceAccount;
-use dagnet_auth::credentials::models::{AuditRetention, CredentialScope};
+use dagnet_auth::credentials::models::AuditRetention;
 use dagnet_server::acknowledgements::models::AttentionSnooze;
 use dagnet_server::api::models::{AnonymousRepublish, AnonymousRunReads};
 use dagnet_store::store::errors::ControlError;
 use serde_json::json;
 
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
-use dagnet_server::runs::models::RerunRequest;
-use dagnet_server::scheduler::models::TriggerChange;
 use sqlbuild_orchestration::api::models::ServerFacts;
 use sqlbuild_orchestration::lost_runs::models::StaleClaimTimeout;
-use sqlbuild_orchestration::platform::models::{LocationWork, LocationWorkRequest};
 use sqlbuild_orchestration::runs::models::RunLogRetention;
-use sqlbuild_orchestration::runs::models::{JobRunRequest, RunWindow};
 use sqlbuild_orchestration::snapshots::models::SnapshotRetention;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     StateHistoryRetention, StatisticsRetention,
 };
-use uuid::Uuid;
 
 use crate::argv::constants::{JSON_OPTION, REVIEW_PROG};
 use crate::dispatch::main::invocation_policy::invocation_policy;
 use crate::dispatch::models::{CommandFacts, InvocationPolicy};
-use dagnet_commands::terminal::main::read_password::read_password;
 
 use dagnet_commands::terminal::main::write_output::write_output;
 
 use crate::native_commands::constants::{
-    CLEAN_COMMAND, ENABLE_CHANGE, INIT_COMMAND, RESET_DEFAULT_CHANGE, RULES_COMMAND,
-    RULES_LIST_ACTION, RULES_SHOW_ACTION, SET_CURSOR_CHANGE, SKILLS_COMMAND, SKIP_EVENT_CHANGE,
+    CLEAN_COMMAND, INIT_COMMAND, RULES_COMMAND, RULES_LIST_ACTION, RULES_SHOW_ACTION,
+    SKILLS_COMMAND,
 };
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{
-    ControlAdmin, CostOptions, NativeCommand, NativeInvocation, RulesAction, RulesOptions,
-    ServiceAccountAdmin, SkillsOptions, TokenAdmin,
+    CostOptions, NativeCommand, NativeInvocation, RulesAction, RulesOptions, SkillsOptions,
 };
 use crate::server_config::models::ServerConfig;
 use dagnet_cli::server_config::models::{
@@ -74,246 +64,6 @@ pub(crate) fn review_json_failure(arguments: &[String], outcome: &ArgvOutcome) -
             .usage_failure
             .as_ref()
             .is_some_and(|failure| failure.prog == REVIEW_PROG)
-}
-
-/// The `--reason` an admin command gives, refused when blank.
-fn admin_reason(namespace: &Namespace) -> Result<String, ControlError> {
-    let reason = text(namespace, "admin_reason").unwrap_or_default();
-    if reason.trim().is_empty() {
-        return Err(ControlError::Invalid("--reason must not be blank".into()));
-    }
-    Ok(reason)
-}
-
-pub(crate) fn control_admin(namespace: &Namespace) -> Result<ControlAdmin, ControlError> {
-    let value = text(namespace, "admin_subject").unwrap_or_default();
-    let action = text(namespace, "admin_command");
-    if action.as_deref() == Some("create-user") {
-        if value.trim().is_empty() {
-            return Err(ControlError::Invalid("user name is required".into()));
-        }
-        return Ok(ControlAdmin::BootstrapUser(value));
-    }
-    if action.as_deref() == Some("create-location") {
-        if value.trim().is_empty() {
-            return Err(ControlError::Invalid("location name is required".into()));
-        }
-        return Ok(ControlAdmin::CreateLocation(value));
-    }
-    if let Some(service) = service_account_admin(namespace, action.as_deref(), &value)? {
-        return Ok(service);
-    }
-    if action.as_deref() == Some("create-principal") {
-        if value.trim().is_empty() {
-            return Err(ControlError::Invalid("principal name is required".into()));
-        }
-        return Ok(ControlAdmin::CreatePrincipal(value));
-    }
-    let id = Uuid::parse_str(&value)
-        .map_err(|_| ControlError::Invalid("a valid subject UUID is required".into()))?;
-    match action.as_deref() {
-        Some("location-work") => Ok(ControlAdmin::LocationWork(id)),
-        Some("confirm-stopped") => Ok(ControlAdmin::ConfirmStopped {
-            run_id: id,
-            reason: admin_reason(namespace)?,
-        }),
-        Some("check-location") => {
-            let request_id =
-                Uuid::parse_str(&text(namespace, "admin_event_id").unwrap_or_default())
-                    .map_err(|_| ControlError::Invalid("--request-id must be a UUID".into()))?;
-            let target = text(namespace, "admin_target").unwrap_or_default();
-            let reason = text(namespace, "admin_reason").unwrap_or_default();
-            if target.trim().is_empty() || reason.trim().is_empty() {
-                return Err(ControlError::Invalid(
-                    "target and reason must not be blank".into(),
-                ));
-            }
-            Ok(ControlAdmin::RequestLocationWork(LocationWorkRequest {
-                request_id,
-                location_id: id,
-                target,
-                reason,
-                work: LocationWork::CheckConnection {},
-            }))
-        }
-        Some("change-trigger" | "cancel-run" | "request-run" | "rerun-run") => {
-            let identity_option = if matches!(action.as_deref(), Some("request-run" | "rerun-run"))
-            {
-                "--run-id"
-            } else {
-                "--event-id"
-            };
-            let event_id = Uuid::parse_str(&text(namespace, "admin_event_id").unwrap_or_default())
-                .map_err(|_| ControlError::Invalid(format!("{identity_option} must be a UUID")))?;
-            let reason = admin_reason(namespace)?;
-            if matches!(action.as_deref(), Some("request-run" | "rerun-run")) {
-                let priority = match namespace.get("admin_priority") {
-                    Some(Value::Int(value)) => value.parse::<i64>().map_err(|_| {
-                        ControlError::Invalid("--priority must fit a signed 64-bit integer".into())
-                    })?,
-                    _ => 0,
-                };
-                if action.as_deref() == Some("rerun-run") {
-                    return Ok(ControlAdmin::Rerun(RerunRequest {
-                        run_id: event_id,
-                        source_run_id: id,
-                        from_failure: flag(namespace, "admin_from_failure"),
-                        reason,
-                        priority,
-                        nodes: Vec::new(),
-                    }));
-                }
-                let target = text(namespace, "admin_target").unwrap_or_default();
-                let job_key = text(namespace, "admin_job").unwrap_or_default();
-                if target.trim().is_empty() || job_key.trim().is_empty() {
-                    return Err(ControlError::Invalid(
-                        "target and job must not be blank".into(),
-                    ));
-                }
-                let window = match (
-                    text(namespace, "admin_start_cursor_ts"),
-                    text(namespace, "admin_end_cursor_ts"),
-                    text(namespace, "admin_start_cursor_int"),
-                    text(namespace, "admin_end_cursor_int"),
-                ) {
-                    (None, None, None, None) => None,
-                    (Some(start), Some(end), None, None) => Some(RunWindow::Timestamp {
-                        start: DateTime::parse_from_rfc3339(&start)
-                            .map_err(|_| {
-                                ControlError::Invalid(
-                                    "backfill start must be an RFC3339 timestamp with timezone"
-                                        .into(),
-                                )
-                            })?
-                            .with_timezone(&Utc),
-                        end: DateTime::parse_from_rfc3339(&end)
-                            .map_err(|_| {
-                                ControlError::Invalid(
-                                    "backfill end must be an RFC3339 timestamp with timezone"
-                                        .into(),
-                                )
-                            })?
-                            .with_timezone(&Utc),
-                    }),
-                    (None, None, Some(start), Some(end)) => Some(RunWindow::Integer {
-                        start: start.parse().map_err(|_| {
-                            ControlError::Invalid(
-                                "backfill start must be a signed 64-bit integer".into(),
-                            )
-                        })?,
-                        end: end.parse().map_err(|_| {
-                            ControlError::Invalid(
-                                "backfill end must be a signed 64-bit integer".into(),
-                            )
-                        })?,
-                    }),
-                    _ => {
-                        return Err(ControlError::Invalid(
-                            "backfill requires both start and end of exactly one cursor type"
-                                .into(),
-                        ));
-                    }
-                };
-                return Ok(ControlAdmin::RequestJobRun(JobRunRequest {
-                    run_id: event_id,
-                    location_id: id,
-                    target,
-                    job_key,
-                    reason,
-                    priority,
-                    window,
-                    full_refresh: false,
-                    select: texts(namespace, "admin_select").unwrap_or_default(),
-                    exclude: texts(namespace, "admin_exclude").unwrap_or_default(),
-                }));
-            }
-            if action.as_deref() == Some("cancel-run") {
-                return Ok(ControlAdmin::CancelRun {
-                    event_id,
-                    run_id: id,
-                    reason,
-                    force: flag(namespace, "admin_force"),
-                });
-            }
-            let kind = text(namespace, "admin_trigger_change")
-                .unwrap_or_default()
-                .replace('-', "_");
-            let mut change = json!({ "kind": kind });
-            let cursor = text(namespace, "admin_cursor");
-            if let Some(cursor) = &cursor {
-                if kind != SET_CURSOR_CHANGE {
-                    return Err(ControlError::Invalid(
-                        "--cursor is only valid for set-cursor".into(),
-                    ));
-                }
-                change["time"] = json!(cursor);
-            }
-            let event = text(namespace, "admin_sensor_event");
-            if let Some(event) = &event {
-                if kind != SKIP_EVENT_CHANGE {
-                    return Err(ControlError::Invalid(
-                        "--event is only valid for skip-event".into(),
-                    ));
-                }
-                change["event"] = json!(event);
-            }
-            let resume = match (
-                flag(namespace, "admin_catch_up"),
-                flag(namespace, "admin_skip"),
-            ) {
-                (true, true) => {
-                    return Err(ControlError::Invalid(
-                        "choose one of --catch-up and --skip".into(),
-                    ));
-                }
-                (true, false) => Some("catch_up"),
-                (false, true) => Some("skip"),
-                (false, false) => None,
-            };
-            if let Some(resume) = resume {
-                if kind != ENABLE_CHANGE && kind != RESET_DEFAULT_CHANGE {
-                    return Err(ControlError::Invalid(
-                        "--catch-up and --skip are only valid for enable and reset-default".into(),
-                    ));
-                }
-                change["resume"] = json!(resume);
-            }
-            let change: TriggerChange = serde_json::from_value(change)
-                .map_err(|error| ControlError::Invalid(format!("trigger change: {error}")))?;
-            Ok(ControlAdmin::ChangeTrigger {
-                event_id,
-                trigger_id: id,
-                change,
-                reason,
-            })
-        }
-        Some("issue-location-token") => {
-            let expiry = DateTime::parse_from_rfc3339(
-                &text(namespace, "admin_expires_at").unwrap_or_default(),
-            )
-            .map_err(|_| ControlError::Invalid("--expires-at must be an RFC3339 timestamp".into()))?
-            .with_timezone(&Utc);
-            if expiry <= Utc::now() {
-                return Err(ControlError::Invalid(
-                    "token expiry must be in the future".into(),
-                ));
-            }
-            Ok(ControlAdmin::Token(TokenAdmin::Issue(
-                CredentialScope::Location { location_id: id },
-                expiry,
-            )))
-        }
-        Some("revoke-token") => Ok(ControlAdmin::Token(TokenAdmin::Revoke(id))),
-        Some("rotate-token") => Ok(ControlAdmin::Token(TokenAdmin::Rotate(
-            id,
-            overlap_minutes(namespace)?,
-        ))),
-        Some("set-password") => Ok(ControlAdmin::SetPassword(id, read_password()?)),
-        Some("grant-admin") => Ok(ControlAdmin::GrantAdmin(id)),
-        _ => Err(ControlError::Invalid(
-            "an administration command is required".into(),
-        )),
-    }
 }
 
 pub(crate) fn control_address(
@@ -578,80 +328,6 @@ pub(crate) fn control_database(
 /// The file `variable` with `_FILE` names, holding the control database URL.
 pub(crate) fn control_url_file(variable: &str) -> Option<PathBuf> {
     std::env::var_os(format!("{variable}{CONTROL_URL_FILE_SUFFIX}")).map(PathBuf::from)
-}
-
-/// The service account command `action` names, or none for the other admin commands.
-fn service_account_admin(
-    namespace: &Namespace,
-    action: Option<&str>,
-    name: &str,
-) -> Result<Option<ControlAdmin>, ControlError> {
-    let named = || {
-        if name.trim().is_empty() {
-            Err(ControlError::Invalid(
-                "service account name is required".into(),
-            ))
-        } else {
-            Ok(name.trim().to_owned())
-        }
-    };
-    let admin = match action {
-        Some("create-service-account") => ServiceAccountAdmin::Create {
-            request: NewServiceAccount {
-                name: named()?,
-                description: text(namespace, "admin_description"),
-                role: service_role(namespace)?,
-            },
-            key: imported_key(namespace)?,
-        },
-        Some("rotate-service-account") => ServiceAccountAdmin::Rotate {
-            name: named()?,
-            overlap_minutes: overlap_minutes(namespace)?,
-        },
-        Some("disable-service-account") => ServiceAccountAdmin::SetDisabled {
-            name: named()?,
-            disabled: true,
-        },
-        Some("enable-service-account") => ServiceAccountAdmin::SetDisabled {
-            name: named()?,
-            disabled: false,
-        },
-        Some("list-service-accounts") => ServiceAccountAdmin::List,
-        _ => return Ok(None),
-    };
-    Ok(Some(ControlAdmin::ServiceAccount(admin)))
-}
-
-/// `--overlap-minutes`, the minutes a rotated credential keeps working; 0 without it.
-fn overlap_minutes(namespace: &Namespace) -> Result<i64, ControlError> {
-    match namespace.get("admin_overlap_minutes") {
-        Some(Value::Int(minutes)) => minutes
-            .parse::<i64>()
-            .map_err(|_| ControlError::Invalid("--overlap-minutes must be a whole number".into())),
-        _ => Ok(0),
-    }
-}
-
-/// The built-in role `--role` names.
-fn service_role(namespace: &Namespace) -> Result<BuiltinRole, ControlError> {
-    serde_json::from_value(json!(text(namespace, "admin_role").unwrap_or_default()))
-        .map_err(|_| ControlError::Invalid("--role is viewer, operator, developer or admin".into()))
-}
-
-/// The key held in the variable `--key-from-env` names, when it names one.
-fn imported_key(namespace: &Namespace) -> Result<Option<String>, ControlError> {
-    let Some(variable) = text(namespace, "admin_key_env") else {
-        return Ok(None);
-    };
-    match std::env::var(&variable) {
-        Ok(key) if !key.is_empty() => Ok(Some(key)),
-        Ok(_) | Err(std::env::VarError::NotPresent) => Err(ControlError::Invalid(format!(
-            "--key-from-env names {variable}, which is not set"
-        ))),
-        Err(std::env::VarError::NotUnicode(_)) => Err(ControlError::Invalid(format!(
-            "--key-from-env names {variable}, which doesn't hold UTF-8 text"
-        ))),
-    }
 }
 
 fn rules_command(namespace: &Namespace) -> Result<NativeCommand, PythonNeeded> {

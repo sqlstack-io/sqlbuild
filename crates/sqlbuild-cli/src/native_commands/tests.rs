@@ -1,5 +1,3 @@
-#[path = "tests/test_admin_output.rs"]
-mod admin_output;
 #[path = "tests/test_argv_host.rs"]
 mod argv_host;
 #[path = "tests/test_changed_build.rs"]
@@ -31,8 +29,7 @@ mod project_facts;
 mod provider_secrets;
 #[path = "tests/test_rules.rs"]
 mod rules;
-#[path = "tests/test_scheduler_runtime.rs"]
-mod scheduler_runtime;
+
 #[cfg(unix)]
 #[path = "tests/test_sink_checks.rs"]
 mod sink_checks;

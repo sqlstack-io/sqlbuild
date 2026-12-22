@@ -22,7 +22,7 @@ use sqlbuild_core::git_revisions::main::head_commit::head_commit;
 use sqlbuild_orchestration::declarations::models::TriggerDeclaration;
 use sqlbuild_orchestration::dev_events::main::compile_summary::compile_summary;
 use sqlbuild_orchestration::dev_events::main::emit_dev_steps::emit_dev_steps;
-use sqlbuild_orchestration::dev_events::models::{DevPhase, DevStepState};
+use dagnet_server::dev_events::models::{DevPhase, DevStepState};
 use sqlbuild_orchestration::platform::constants::PUBLISH_PROGRESS_KEY;
 use sqlbuild_orchestration::platform::models::LocationRuleFailure;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;

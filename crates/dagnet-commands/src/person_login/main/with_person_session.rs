@@ -1,4 +1,4 @@
-use crate::person_login::_helpers::credentials;
+use crate::person_login::_helpers::session::credentials;
 use crate::person_login::main::connect::connect;
 use crate::person_login::models::LoginHost;
 use crate::person_login::models::{PersonClient, PersonCredential};

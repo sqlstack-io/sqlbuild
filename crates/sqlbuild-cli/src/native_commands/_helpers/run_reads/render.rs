@@ -1,7 +1,7 @@
 //! How `sqb runs` and `sqb logs` print runs and output for a person: one run a line, then a run's details, then output lines as printed.
 
 use chrono::{DateTime, Utc};
-use dagnet_server::run_output::models::OutputRow;
+
 use sqlbuild_orchestration::runs::models::{RunKind, RunRecord};
 
 use crate::person_login::constants::FAILED_NODE;
@@ -94,16 +94,6 @@ pub(crate) fn run_details(details: &DetailsFor<RunViews>) -> String {
     }
     text.push('\n');
     text
-}
-
-/// An output row as printed, a folded row as its sample and how many lines it stands for.
-pub(crate) fn output_row(row: &OutputRow) -> String {
-    match row {
-        OutputRow::Line { line } => format!("{}\n", line.text),
-        OutputRow::Similar { count, sample, .. } => {
-            format!("{}  ({count} similar lines)\n", sample.text)
-        }
-    }
 }
 
 /// The run's status as the API writes it, such as `failed`.

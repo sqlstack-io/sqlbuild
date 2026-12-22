@@ -20,8 +20,8 @@ use tokio::task::JoinSet;
 
 use dagnet_commands::terminal::main::write_output::write_output;
 
-use crate::native_commands::models::ApiStandby;
 use dagnet_commands::argv::models::Stream;
+use dagnet_commands::roles::models::ApiStandby;
 
 /// Resolve once `shutdown` turns true or its sender is gone.
 async fn stopped(mut shutdown: watch::Receiver<bool>) {

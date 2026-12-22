@@ -13,12 +13,12 @@ use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunKind,
 use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
 
-use crate::dev_screen::models::ScreenMessage;
 use crate::dev_stop::constants::{
     CANCEL_DEADLINE, CANCEL_POLL, CANCEL_REASON, DEV_ACTOR, DEV_GRANTING_ROLE, RUN_SCAN,
 };
 use crate::dev_stop::main::stop_switch::stop_switch;
 use dagnet_cli::dev_stop::constants::{STOP_DEADLINE, STOP_GRACE};
+use dagnet_commands::dev_screen::models::ScreenMessage;
 
 /// The dev target whose runs a stop cancels.
 pub(crate) struct DevRuns {

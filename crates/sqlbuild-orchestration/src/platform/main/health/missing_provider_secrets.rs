@@ -2,7 +2,8 @@
 
 use serde_json::Value;
 
-use crate::platform::models::{MissingProviderSecrets, MissingProviderSetting};
+use crate::platform::models::MissingProviderSecrets;
+use dagnet_server::dev_events::models::MissingProviderSetting;
 
 fn texts(value: &Value) -> Vec<String> {
     value

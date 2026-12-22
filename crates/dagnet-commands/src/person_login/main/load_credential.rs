@@ -3,5 +3,5 @@ pub fn load_credential(
     host: LoginHost,
     origin: &str,
 ) -> Result<Option<PersonCredential>, std::io::Error> {
-    crate::person_login::_helpers::credentials::load(host, origin)
+    crate::person_login::_helpers::session::credentials::load(host, origin)
 }

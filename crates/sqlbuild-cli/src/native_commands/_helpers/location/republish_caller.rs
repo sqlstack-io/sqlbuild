@@ -12,28 +12,13 @@ use crate::native_commands::constants::API_KEY_VARIABLE;
 use crate::native_commands::models::RepublishCaller;
 use dagnet_commands::person_login::main::call_republish::call_republish;
 
-/// `SQLBUILD_API_KEY`, when set; refused when it is blank or not UTF-8.
-pub(crate) fn environment_api_key() -> Result<Option<String>, Error> {
-    let Some(key) = std::env::var_os(API_KEY_VARIABLE) else {
-        return Ok(None);
-    };
-    let key: String = key
-        .into_string()
-        .map_err(|_| Error::other(format!("{API_KEY_VARIABLE} must be UTF-8")))?;
-    if key.trim().is_empty() {
-        return Err(Error::other(format!(
-            "{API_KEY_VARIABLE} must not be blank"
-        )));
-    }
-    Ok(Some(key))
-}
-
+use dagnet_commands::person_login::main::environment_api_key::environment_api_key;
 /// The environment's API key when there is one, otherwise the saved `sqb login` session, or no credentials without one.
 pub(crate) fn republish_caller(
     server: String,
     ca: Option<std::path::PathBuf>,
 ) -> Result<RepublishCaller, Error> {
-    let Some(key) = environment_api_key()? else {
+    let Some(key) = environment_api_key(API_KEY_VARIABLE)? else {
         return Ok(RepublishCaller::Session { server, ca });
     };
     if ca.is_some() {

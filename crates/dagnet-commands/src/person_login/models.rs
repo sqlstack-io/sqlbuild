@@ -113,3 +113,12 @@ pub(super) struct RunListing<R> {
     pub(super) runs: Vec<R>,
     pub(super) unreadable: Vec<dagnet_server::runs::models::UnreadableRun>,
 }
+
+/// The server, its extra CA, and the location target every run read names.
+#[derive(Debug)]
+pub(super) struct RunScope {
+    pub(super) server: String,
+    pub(super) ca: Option<std::path::PathBuf>,
+    pub(super) location: uuid::Uuid,
+    pub(super) target: String,
+}

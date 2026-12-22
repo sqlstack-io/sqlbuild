@@ -34,7 +34,6 @@ use crate::native_commands::_helpers::location::plan_slots::{
 };
 use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
-use crate::native_commands::_helpers::location::shutdown::shutdown_signal;
 use crate::native_commands::_helpers::location::sync_report::report_recovery;
 use crate::native_commands::_helpers::location::work::next_work_check;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
@@ -48,6 +47,7 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::types::{PlanInputsSender, WorkPolling};
 use dagnet_commands::argv::models::Stream;
+use dagnet_commands::roles::main::shutdown_signal::shutdown_signal;
 
 pub(super) async fn run_location(
     options: LocationServe,

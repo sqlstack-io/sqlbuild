@@ -7,7 +7,7 @@ use crate::terminal::main::finish_lost_stdout::finish_lost_stdout;
 use crate::terminal::main::write_output::write_output;
 
 use crate::argv::models::{Namespace, Stream};
-use crate::person_login::_helpers::run_login::run_login;
+use crate::person_login::_helpers::session::run_login::run_login;
 use crate::person_login::models::{LoginAction, LoginHost, LoginOptions};
 
 pub fn run_login_invocation(host: LoginHost, namespace: &Namespace) -> Option<i32> {

@@ -9,13 +9,13 @@ use tokio::sync::watch;
 use tokio::task::{Id, JoinError, JoinSet};
 use tokio::time::Instant;
 
-use crate::dev_screen::models::ScreenMessage;
 use crate::dev_session::constants::WAREHOUSE_FAILED;
 use crate::dev_stop::constants::ABORT_WAIT;
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::native_commands::_helpers::location::dev_cancel::{DevRuns, cancel_active_runs};
 use dagnet_cli::dev_stop::constants::STOP_GRACE;
 use dagnet_cli::dev_stop::models::DevEnd;
+use dagnet_commands::dev_screen::models::ScreenMessage;
 
 /// A role's end as `JoinSet::join_next_with_id` reports it; `None` when no role was left.
 type RoleEnd = Option<Result<(Id, Result<(), ControlError>), JoinError>>;

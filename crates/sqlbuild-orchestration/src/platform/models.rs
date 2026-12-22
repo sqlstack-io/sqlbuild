@@ -183,20 +183,11 @@ pub struct MissingProviderSecrets {
     pub provider: String,
     /// The provider's file, relative to the project directory.
     pub path: String,
-    pub settings: Vec<MissingProviderSetting>,
+    pub settings: Vec<dagnet_server::dev_events::models::MissingProviderSetting>,
     /// Snapshot node keys that run the provider, such as `source:raw_payments`.
     pub nodes: Vec<String>,
     /// The target's `allow_missing_secrets` lists the provider, so its location shows a note, not a problem.
     pub allowed: bool,
-}
-
-/// One unset required setting: the field, the variable it reads and the field's line in the provider file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct MissingProviderSetting {
-    pub field: String,
-    pub variable: String,
-    pub line: Option<u64>,
 }
 
 /// One discovered set as a location's health names it.

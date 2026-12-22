@@ -1,9 +1,6 @@
 //! Running a Python-free command: its checks, then its output with the observed services.
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
-use crate::dev_screen::models::ScreenSetup;
-use crate::dev_screen::models::{DevStep, ScreenMessage};
-use crate::dev_screen::types::DevScreenParts;
 use crate::dev_session::main::run_dev_session::run_dev_session;
 use crate::dev_session::models::{DevProject, LocationPipes};
 use crate::dev_stop::main::stop_switch::stop_switch;
@@ -12,6 +9,9 @@ use crate::native_commands::_helpers::command::decision::{
 };
 use dagnet_commands::argv::main::flag::flag;
 use dagnet_commands::argv::main::text::text;
+use dagnet_commands::dev_screen::models::ScreenSetup;
+use dagnet_commands::dev_screen::models::{DevStep, ScreenMessage};
+use dagnet_commands::dev_screen::types::DevScreenParts;
 use dagnet_commands::terminal::constants::UNCAUGHT_EXCEPTION_STATUS;
 use dagnet_commands::terminal::models::LostStdout;
 
@@ -53,21 +53,20 @@ use crate::native_commands::_helpers::location::sync_report::{
 use crate::native_commands::_helpers::location::sync_settings::{
     environment_text, plan_slots_setting, safety_sync_setting, sync_retry_setting,
 };
+use crate::native_commands::constants::MAX_LOAD_ERROR_CHARS;
 use crate::native_commands::constants::{
-    ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
+    CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
     METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
     METADATA_RECONCILE_SECONDS, METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS,
-    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNKNOWN_COMMAND,
+    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SYNC_RETRY_ENV, UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
 };
-use crate::native_commands::constants::{MAX_LOAD_ERROR_CHARS, OPENING_STORE, STORE_READY};
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::main::_run_admin::run_admin;
 use crate::native_commands::main::_run_control::run_control;
 use crate::native_commands::main::_run_cost::run_cost;
-use crate::native_commands::models::AdminDone;
 use crate::native_commands::models::{
     CommandOutput, DevControlState, InstalledPackage, LocationCompileRequest, LocationCompiler,
     LocationMetadataPage, LocationMetadataSync, LocationServe, LocationWatch, NativeCommand,
@@ -75,6 +74,7 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::models::{LoadedGeneration, PendingRepublish};
 use crate::native_commands::models::{LocationLoad, LocationRuntimeRequest, SyncProgress};
+use crate::native_commands::types::AdminDone;
 use crate::native_commands::types::LoadOutcome;
 use crate::native_commands::types::{NextGeneration, Settled};
 use crate::snapshot_files::main::location_database_files::location_database_files;
@@ -93,6 +93,9 @@ use dagnet_cli::dev_screen::main::terminal_size::terminal_size;
 use dagnet_cli::dev_stop::models::DevEnd;
 use dagnet_cli::server_config::models::ServerSection;
 use dagnet_commands::argv::models::{Namespace, Stream, Value};
+use dagnet_commands::roles::constants::{ADMIN_COMMAND, SCHEDULER_COMMAND};
+use dagnet_commands::roles::constants::{OPENING_STORE, STORE_READY};
+use dagnet_commands::screen_text::models::{DevHeader, ScreenFacts};
 use dagnet_core::compute_logs::constants::DEFAULT_RETENTION_COUNT;
 use dagnet_core::compute_logs::main::abandon_capture::abandon_capture;
 use dagnet_core::compute_logs::main::finish_capture::finish_capture;
@@ -100,6 +103,10 @@ use dagnet_core::compute_logs::main::open_log_root::open_log_root;
 use dagnet_core::compute_logs::main::start_capture::start_capture;
 use dagnet_core::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
+use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
+use dagnet_server::dev_events::main::parse_dev_control::parse_dev_control;
+use dagnet_server::dev_events::main::parse_dev_event::parse_dev_event;
+use dagnet_server::dev_events::models::{DevControl, DevEvent};
 use dagnet_server::health::models::ServerHealth;
 use dagnet_server::launchers::main::terminate_child::terminate_child;
 use dagnet_server::launchers::models::Launchers;
@@ -117,7 +124,6 @@ use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_core::process_environment::main::apply_environment_overlay::apply_environment_overlay;
 use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
-use sqlbuild_core::screen_text::models::{DevHeader, ScreenFacts};
 use sqlbuild_orchestration::api::main::serve_api::serve_api;
 use sqlbuild_orchestration::api::models::ServerFacts;
 use sqlbuild_orchestration::authorization::main::people::development_person::development_person;
@@ -126,12 +132,8 @@ use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::control_store::models::ControlPool;
 use sqlbuild_orchestration::declarations::main::triggers::pause_development_triggers::pause_development_triggers;
 use sqlbuild_orchestration::dev_events::constants::{DEV_EVENTS_ON, DEV_EVENTS_VARIABLE};
-use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
 use sqlbuild_orchestration::dev_events::main::dev_events_enabled::dev_events_enabled;
 use sqlbuild_orchestration::dev_events::main::emit_dev_event::emit_dev_event;
-use sqlbuild_orchestration::dev_events::main::parse_dev_control::parse_dev_control;
-use sqlbuild_orchestration::dev_events::main::parse_dev_event::parse_dev_event;
-use sqlbuild_orchestration::dev_events::models::{DevControl, DevEvent};
 use sqlbuild_orchestration::platform::main::health::report_remote_location_health::report_remote_location_health;
 use sqlbuild_orchestration::platform::models::ConnectionCheckTrigger;
 use sqlbuild_orchestration::platform::models::LocationRuleFailure;
@@ -1714,8 +1716,15 @@ pub(crate) fn screen_setup(
         facts: ScreenFacts {
             columns,
             rows,
-            style: CliStyle {
-                use_color: screen_colour(live),
+            program: "sqb",
+            style: if screen_colour(live) {
+                screen_style
+            } else {
+                |_, s| s.to_owned()
+            },
+            spinner: |frame| {
+                use sqlbuild_core::constants::SPINNER_FRAMES;
+                SPINNER_FRAMES[frame % SPINNER_FRAMES.len()]
             },
             links: live,
         },
@@ -1922,4 +1931,19 @@ pub(crate) fn plan_error(failed: &serde_json::Value) -> serde_json::Value {
         "message": text("message").unwrap_or_else(|| PLAN_NOT_PRODUCED.to_owned()),
         "help": text("help"),
     }})
+}
+
+fn screen_style(tone: dagnet_commands::screen_text::models::Tone, text: &str) -> String {
+    use dagnet_commands::screen_text::models::Tone;
+    let style = CliStyle { use_color: true };
+    match tone {
+        Tone::Plain => text.to_owned(),
+        Tone::Muted => style.muted(text),
+        Tone::Strong => style.section(text),
+        Tone::Success => style.success(text),
+        Tone::Warning => style.warning(text),
+        Tone::Error => style.error(text),
+        Tone::Change => style.value(text),
+        Tone::Link => style.link(text),
+    }
 }

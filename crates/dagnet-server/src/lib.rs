@@ -17,3 +17,5 @@ pub mod runs;
 pub mod scheduler;
 pub mod sensors;
 pub mod worker;
+
+pub mod dev_events;

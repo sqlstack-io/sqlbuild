@@ -14,3 +14,7 @@ pub(super) const NODE_ERRORS_SHOWN: usize = 10;
 pub(super) const OUTPUT_PAGE_ROWS: u32 = 2_000;
 /// How long `logs --follow` waits before reading new lines.
 pub(super) const FOLLOW_POLL_MILLIS: u64 = 1_000;
+
+/// The commands that read runs and their output from the control server.
+pub(crate) const RUNS_COMMAND: &str = "runs";
+pub(crate) const LOGS_COMMAND: &str = "logs";

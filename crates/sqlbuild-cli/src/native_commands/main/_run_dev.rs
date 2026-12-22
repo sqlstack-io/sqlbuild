@@ -3,16 +3,16 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use sqlbuild_core::screen_text::models::Problem;
+use dagnet_commands::screen_text::models::Problem;
 
-use crate::dev_screen::main::start_dev_screen::start_dev_screen;
-use crate::dev_screen::models::{DevScreenHandle, DevStep, ScreenMessage};
 use crate::dev_stop::constants::{RUNTIME_SHUTDOWN, START_FAILURE_STATUS};
 use crate::dev_stop::main::stop_switch::stop_switch;
 use dagnet_commands::argv::main::flag::flag;
 use dagnet_commands::argv::main::text::text;
+use dagnet_commands::dev_screen::main::start_dev_screen::start_dev_screen;
+use dagnet_commands::dev_screen::models::{DevScreenHandle, DevStep, ScreenMessage};
 
-use crate::native_commands::_helpers::command::runtime::scheduler_runtime;
+use dagnet_commands::roles::main::scheduler_runtime::scheduler_runtime;
 use dagnet_commands::terminal::main::write_output::write_output;
 
 use crate::native_commands::_helpers::location::dev_start::{
@@ -56,11 +56,14 @@ async fn run_dev(namespace: &Namespace) -> i32 {
         keys,
         finish,
         task,
-    } = start_dev_screen(screen_setup(
-        &project,
-        (&target, &adapter),
-        flag(namespace, "development_plain"),
-    ));
+    } = start_dev_screen(
+        screen_setup(
+            &project,
+            (&target, &adapter),
+            flag(namespace, "development_plain"),
+        ),
+        stop_switch(),
+    );
     let end: DevEnd = match config {
         Err(reason) => DevEnd::Stopped(reason),
         Ok(Err(problem)) => {

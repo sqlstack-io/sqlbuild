@@ -446,14 +446,6 @@ pub(super) struct UnsetProviderSecretsTestCase {
     pub(super) expected_unset: Vec<(&'static str, Vec<&'static str>)>,
 }
 
-/// One admin result and what it prints without `--json`.
-pub(crate) struct AdminTextTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) done: crate::native_commands::models::AdminDone,
-    pub(crate) expected_line: Option<&'static str>,
-    pub(crate) expected_stdout: &'static str,
-}
-
 /// A publication after a first one, and the discover functions the location calls again.
 pub(super) struct RediscoverTestCase {
     pub(super) description: &'static str,
@@ -818,10 +810,4 @@ pub(super) struct IdleSlotPollsTestCase {
     pub(super) intervals: u32,
     pub(super) changed_tenths: Option<u32>,
     pub(super) expected_polls: usize,
-}
-
-/// A task run on the scheduler runtime and the bytes of stack it should write.
-pub(super) struct SchedulerStackTestCase {
-    pub(super) description: &'static str,
-    pub(super) expected_written: usize,
 }

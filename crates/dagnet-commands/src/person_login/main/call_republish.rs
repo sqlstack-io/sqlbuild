@@ -1,5 +1,5 @@
 //! A saved person session, or no credentials where the server allows it, asks for a republish or reads one back; the server checks the permission.
-use crate::person_login::_helpers::with_optional_session::with_optional_session;
+use crate::person_login::_helpers::session::with_optional_session::with_optional_session;
 
 use std::path::Path;
 

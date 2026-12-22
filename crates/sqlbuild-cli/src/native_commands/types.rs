@@ -108,3 +108,7 @@ pub(crate) type WorkPolling<'a> = (
         &'a tokio::sync::watch::Sender<crate::native_commands::models::DevControlState>,
     ),
 );
+
+pub(crate) type AdminDone = dagnet_commands::admin::models::AdminDone<
+    sqlbuild_orchestration::platform::models::LocationWorkRecord,
+>;

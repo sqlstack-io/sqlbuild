@@ -19,9 +19,13 @@ tokio.workspace = true
 reqwest.workspace = true
 uuid.workspace = true
 dagnet-core.workspace = true
+dagnet-process.workspace = true
 dagnet-cli.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
