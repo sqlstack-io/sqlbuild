@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A badge on a suggestion: tinted in the colour of what set the thing it names, or blue for the choice the
 	// command uses when the option is left out.
-	import { FROM_COLOR, type Fact as FactData } from '../assist';
+	import { FROM_COLOR, type Fact as FactData } from '../command-assist';
 	import Fact from './fact.svelte';
 
 	let { fact, now = false }: { fact?: FactData; now?: boolean } = $props();

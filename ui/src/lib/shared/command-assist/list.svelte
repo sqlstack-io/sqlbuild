@@ -1,20 +1,21 @@
 <script lang="ts">
-	// The command's suggestions as one list: options, warehouses, selectors and values, a line each, with what each
+	// The command's suggestions as one list: options, selectors and values, a line each, with what each
 	// is and who set it.
 	import { untrack } from 'svelte';
-	import { groupedCount } from '$lib/format/plural';
-	import { revealRow, withinWindow } from '$lib/browser/menu';
-	import { marked } from '$lib/selection/suggest';
+	import { groupedCount } from '@sqlstack/ui-kit/counts';
+	import { revealRow, withinWindow } from '../suggestion-menu';
+	import { marked } from '../selector-suggest';
 	import FittingItems from '@sqlstack/ui-kit/list/fitting-items.svelte';
-	import SelectorLabel from '$lib/components/selection/selector-label.svelte';
-	import type { Assist, Item } from '../assist';
+	import SelectorLabel from '../selector-label.svelte';
+	import type { Assist, Item } from '../command-assist';
+	import type { SelectorIcons } from '../selector-suggest';
 	import Chip from './chip.svelte';
 	import Fact from './fact.svelte';
 	import Foot from './foot.svelte';
 	import Head from './head.svelte';
 
-	/** `room` is the command line's width: narrower than the list, the list hangs from its right edge instead. */
-	let { result, index, target, room, onpick, onhover }: { result: Assist; index: number; target: string; room: number; onpick: (item: Item) => void; onhover: (index: number) => void } = $props();
+	/** `room` is the command line's width: narrower than the list, the list hangs from its right edge instead. `icons` are the app's own selector types'. */
+	let { result, index, target, room, icons, onpick, onhover }: { result: Assist; index: number; target: string; room: number; icons?: SelectorIcons; onpick: (item: Item) => void; onhover: (index: number) => void } = $props();
 
 	let rowsEl = $state<HTMLElement>();
 	// The arrows' row stays in view, at either end of a wrap-round too; a new list starts at its top.
@@ -37,7 +38,7 @@
 				<!-- raw-button: an option in the command's autocomplete list -->
 				<button role="option" aria-selected={i === index} class:on={i === index} onpointermove={() => i !== index && onhover(i)} onclick={() => onpick(item)}>
 					{#if item.selector}
-						<SelectorLabel type={item.selector.type} label={item.selector.label} insert={item.insert} complete={item.selector.complete} {fragment} />
+						<SelectorLabel type={item.selector.type} label={item.selector.label} insert={item.insert} complete={item.selector.complete} {fragment} {icons} />
 					{:else}
 						{@const [a, m, b] = marked(item.label, fragment)}
 						<code class="name">{a}{#if m}<mark>{m}</mark>{/if}{b}</code>
@@ -136,7 +137,7 @@
 		margin: 0 5px;
 		font-style: normal;
 	}
-	/* Tags take at most 60% of the row, so a warehouse's name stays beside the jobs that use it. */
+	/* Tags take at most 60% of the row, so a value's name stays beside the jobs that use it. */
 	button > :global(.fit) {
 		max-width: 60%;
 		align-self: center;

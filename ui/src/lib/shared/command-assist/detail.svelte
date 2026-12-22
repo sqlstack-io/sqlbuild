@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Variables and their values: a list beside the details of the highlighted one, as an editor's completion shows docs.
 	import { untrack } from 'svelte';
-	import { revealRow, withinWindow } from '$lib/browser/menu';
-	import { marked } from '$lib/selection/suggest';
-	import type { Assist, Item } from '../assist';
+	import { revealRow, withinWindow } from '../suggestion-menu';
+	import { marked } from '../selector-suggest';
+	import type { Assist, Item } from '../command-assist';
 	import Chip from './chip.svelte';
 	import Fact from './fact.svelte';
 	import Foot from './foot.svelte';

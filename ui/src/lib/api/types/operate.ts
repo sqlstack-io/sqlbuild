@@ -11,6 +11,7 @@ import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
 import type { Run as SharedRun, RunRow as SharedRunRow } from '$lib/shared/runs';
+import type { VocabularyEntry } from '$lib/shared/selector-suggest';
 import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
 export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '$lib/shared/runs';
 
@@ -555,8 +556,7 @@ export type SelectionEvaluation = {
 	error: SelectionProblem | null;
 };
 
-/** One selector value and how many nodes it selects. */
-export type VocabularyEntry = { value: string; count: number };
+export type { VocabularyEntry } from '$lib/shared/selector-suggest';
 
 /** The values each selector type takes in the current publication, for autocomplete. */
 export type SelectionVocabulary = {
@@ -617,28 +617,7 @@ export type AdhocRunCheck = {
  */
 export type AdhocErrorLocation = { word: number; token: string; start: number; end: number };
 
-/**
- * A project variable as `--vars` sets it for one target: its declaration, every place that sets it, and how many SQL
- * nodes read it. Every value is a string; a value the person may not see reads WITHHELD.
- */
-export type SelectionVariable = {
-	name: string;
-	/** False for a name SQL reads that nothing declares. */
-	declared: boolean;
-	description: string | null;
-	/** The only values it takes, when declared with them. */
-	allowed: string[] | null;
-	projectDefault: string | null;
-	/** Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
-	targetValue: string | null;
-	/** Jobs whose settings set it, and to what. */
-	jobs: { job: string; value: string }[];
-	/** SQL nodes that read `@@name`. */
-	readBy: number;
-};
-
-/** The variables a target's commands can set. `anyReaders` counts the Python nodes that may read any variable. */
-export type SelectionVariables = { snapshotId: string | null; anyReaders: number; variables: SelectionVariable[] };
+export type { CommandVariable as SelectionVariable, CommandVariables as SelectionVariables } from '$lib/shared/command-assist';
 
 /** A run a selection names that is still under way, with what it had failed and skipped so far. */
 export type RunSoFar = {

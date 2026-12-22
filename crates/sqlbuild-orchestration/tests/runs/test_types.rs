@@ -1746,8 +1746,10 @@ pub(crate) struct GroupFinishCostTestCase {
     pub(crate) expected_group: RunStatus,
     /// The status every node of the wide member ends with.
     pub(crate) expected_wide_status: &'static str,
-    /// How many times the SQLite VM steps of its costliest writer turn may grow from 50 nodes to 5,000, 100 times as many: linear work grows about 100 times.
+    /// How many times the SQLite VM steps of its costliest writer turn, and PostgreSQL's median writer hold, may grow from 50 nodes to 5,000, 100 times as many: linear work grows about 100 times.
     pub(crate) expected_most_step_growth: u64,
+    /// How many times the group ends at each width, alternating widths; PostgreSQL's median writer hold is judged, so one slow round on a busy machine does not fail it.
+    pub(crate) rounds: usize,
 }
 
 /// What an ended group run stores of its nodes.
@@ -1770,11 +1772,16 @@ pub(crate) struct GroupFinishSummary {
 }
 
 /// How a wide group ended: its status, the statements and time the scheduler took to end it, and its wide member's counts and how many of its nodes were skipped with their cause, end time and stored finish.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct WideGroupEnd {
     pub(crate) status: RunStatus,
     pub(crate) statements: usize,
     /// The statements and SQLite VM steps of the costliest writer turn that ended it; PostgreSQL counts no steps.
     pub(crate) writer_turn: (usize, u64),
+    /// The longest a writer that ended it held the lock.
+    pub(crate) writer_held: std::time::Duration,
+    /// The most CPU time the process used while a writer that ended it held the lock; `None` where the platform reports none.
+    pub(crate) writer_cpu: Option<std::time::Duration>,
     pub(crate) wide_counts: BTreeMap<String, i64>,
     pub(crate) recorded_skips: usize,
 }

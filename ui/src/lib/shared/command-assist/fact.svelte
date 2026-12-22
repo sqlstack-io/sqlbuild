@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One fact about a suggestion, underlined in the colour of what set it: the project, the target, a job or this run.
-	import { FROM_COLOR, type From } from '../assist';
+	import { FROM_COLOR, type From } from '../command-assist';
 
 	/** `plain`: no underline, as inside a badge, which is tinted instead. */
 	let { text, code = false, from, title, plain = false }: { text: string; code?: boolean; from?: From; title?: string; plain?: boolean } = $props();

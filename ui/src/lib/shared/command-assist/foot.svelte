@@ -3,7 +3,7 @@
 	// colours in the list mean.
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import { FROMS, FROM_COLOR, fromLabel, fromTitle, type Assist, type From } from '../assist';
+	import { FROMS, FROM_COLOR, fromLabel, fromTitle, type Assist, type From } from '../command-assist';
 	import Said from './said.svelte';
 
 	let { result, target }: { result: Assist; target: string } = $props();
