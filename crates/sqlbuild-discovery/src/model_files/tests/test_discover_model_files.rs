@@ -71,7 +71,7 @@ fn given_model_files_when_parsing_then_values_locations_and_failures_match_pytho
             contents: "MODEL (run_despite_unchanged true, bogus 1);\nSELECT 1",
             expected_summary: failed(
                 "MODEL() in '/project/models/orders.sql:1' has unsupported keys: run_despite_unchanged, bogus",
-                None,
+                Some(SUPPORTED_KEYS_HELP),
             ),
         },
         ModelFileTestCase {
@@ -79,7 +79,7 @@ fn given_model_files_when_parsing_then_values_locations_and_failures_match_pytho
             contents: "MODEL (materialized table, order_by [id], engine 'MergeTree');\nSELECT 1",
             expected_summary: failed(
                 "MODEL() in '/project/models/orders.sql:1' has unsupported keys: order_by, engine",
-                None,
+                Some(SUPPORTED_KEYS_HELP),
             ),
         },
         ModelFileTestCase {

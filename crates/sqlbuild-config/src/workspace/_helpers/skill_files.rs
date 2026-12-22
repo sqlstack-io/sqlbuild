@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::workspace::_helpers::files::{read_text, walk, write_atomically};
 use crate::workspace::constants::{
-    FRONTMATTER_CLOSING, FRONTMATTER_OPENING, GENERATED_MARKER, SKILL_ENTRY_FILE, SKILL_FILE_SUFFIX,
-    SKIPPED_SKILL_PREFIXES,
+    FRONTMATTER_CLOSING, FRONTMATTER_OPENING, GENERATED_MARKER, SKILL_ENTRY_FILE,
+    SKILL_FILE_SUFFIX, SKIPPED_SKILL_PREFIXES,
 };
 use crate::workspace::errors::WorkspaceError;
 

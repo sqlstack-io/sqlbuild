@@ -99,7 +99,8 @@ pub(crate) fn module_declaration(
         .skip(ROLE_FOLDER_DEPTH)
         .find(|folder| folder.starts_with(PRIVATE_PREFIX));
     let start = SourcePosition { line: 1, column: 1 };
-    let Some(ModuleDeclarations { declarations, .. }) = orchestration_module_declarations(text, python_version, &ORCHESTRATION_AUTHORING)
+    let Some(ModuleDeclarations { declarations, .. }) =
+        orchestration_module_declarations(text, python_version, &ORCHESTRATION_AUTHORING)
     else {
         return Err(error(
             start,

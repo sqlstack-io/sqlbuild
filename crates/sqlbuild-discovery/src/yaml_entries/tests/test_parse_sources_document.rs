@@ -6,6 +6,13 @@ use crate::yaml_entries::tests::test_types::{
     FreshnessDurationTestCase, Node, SourcesDocumentTestCase, lines, parse_error,
 };
 
+/// The generic refusal of an unknown key on a source in `/project/sources/shop.yml`.
+fn unknown_source_key(key: &str) -> String {
+    format!(
+        "/project/sources/shop.yml source has unknown keys: {key}; allowed keys: audits, columns, contract, cursor_column, database, description, expression, final, freshness, load_batch_size, managed, meta, name, on_schema_change, schema, table, type_enforcement, unique_key, write_strategy"
+    )
+}
+
 #[test]
 fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors() {
     let test_cases = [
@@ -18,7 +25,9 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
                     Node::List(vec![map(vec![("name", text("orders"))])]),
                 ),
             ]),
-            expected_sources: parse_error("TBD"),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml sources file has unknown keys: dlt_sources; allowed keys: load, sources",
+            ),
         },
         SourcesDocumentTestCase {
             description: "an ingestr block on a source is an unknown key",
@@ -29,7 +38,7 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
                     map(vec![("source_table", text("public.orders"))]),
                 ),
             ]),
-            expected_sources: parse_error("TBD"),
+            expected_sources: parse_error(&unknown_source_key("ingestr")),
         },
         SourcesDocumentTestCase {
             description: "final reads a table through its deduplicating form",
@@ -90,7 +99,7 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
                 ("name", text("orders")),
                 ("loader", text("load_orders")),
             ]),
-            expected_sources: parse_error("TBD"),
+            expected_sources: parse_error(&unknown_source_key("loader")),
         },
         SourcesDocumentTestCase {
             description: "freshness type without column or query",

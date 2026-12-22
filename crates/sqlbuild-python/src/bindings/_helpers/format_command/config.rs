@@ -19,8 +19,7 @@ pub(crate) struct FormatConfig {
     pub(crate) settings: FormatSettings,
 }
 
-/// Resolve the settings, validating the top-level keys and rules configuration when the project
-/// file exists.
+/// Resolve the settings, validating top-level keys and Rules when the project file exists.
 pub(crate) fn format_config(
     py: Python<'_>,
     project_dir: &Bound<'_, PyAny>,

@@ -10,7 +10,7 @@ use sqlload::python_sources::models::PythonSource;
 use crate::loads::_helpers::settings::{column_types, refuse_warehouse_name};
 use crate::loads::constants::{
     COLUMNS, CONNECTION, LOADER_OWNED_KEYS, NAMING, ON_SCHEMA_CHANGE, SNAKE_CASE_NAMING,
-    SOURCE_NAMING, TABLE_NAME, TABLES,
+    SOURCE_NAMING, TABLE_NAME, TABLES, WRITE_STRATEGY,
 };
 use crate::loads::models::{LoadCheck, LoadProblem, LoaderDeclaration};
 

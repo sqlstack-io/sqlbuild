@@ -8,9 +8,7 @@ use crate::project::_helpers::fields::{
     optional_nullable_bool, optional_str, optional_strict_int, optional_text_allowing_empty,
     optional_text_field, string_sequence, text_or_none, value_or_none, variable_values,
 };
-use crate::project::_helpers::keys::{
-    Place, reject_unknown_mapping_keys, validate_allowed_keys,
-};
+use crate::project::_helpers::keys::{Place, reject_unknown_mapping_keys, validate_allowed_keys};
 use crate::project::_helpers::sections::{
     cancel_grace, fixed_duration_seconds, item_timeout, run_on,
 };
@@ -439,18 +437,14 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
         label: &label,
     };
     validate_allowed_keys(mapping, &TARGET_KEYS, place)?;
-    if matches!(target.file, ConfigFile::Local)
-        && get(mapping, POOLS_KEY).is_some()
-    {
+    if matches!(target.file, ConfigFile::Local) && get(mapping, POOLS_KEY).is_some() {
         return Err(ConfigFailure::at(
             target.file,
             format!("{label}.{POOLS_KEY} is project policy; set it in sqlbuild_project.toml"),
         ));
     }
     for key in [ENV_FILE_KEY, ALLOW_MISSING_SECRETS_KEY] {
-        if matches!(target.file, ConfigFile::Local)
-            && get(mapping, key).is_some()
-        {
+        if matches!(target.file, ConfigFile::Local) && get(mapping, key).is_some() {
             return Err(ConfigFailure::at(
                 target.file,
                 format!("{label}.{key} is project configuration; set it in sqlbuild_project.toml"),

@@ -24,10 +24,9 @@ use crate::project::_helpers::targets::{
 };
 use crate::project::_helpers::values::is_truthy;
 use crate::project::constants::{
-    ALLOW_MISSING_SECRETS_KEY, ENV_FILE_KEY, EXTRA_PATHS_KEY,
-    LOCAL_CONFIG_FILENAME, PARENT_SEGMENT, POOLS_KEY,
-    PROJECT_TOP_LEVEL_KEYS, QUERY_CHANGE_TRACKING_KEY, REQUIRE_SQL_ANALYSIS_KEY,
-    SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
+    ALLOW_MISSING_SECRETS_KEY, ENV_FILE_KEY, EXTRA_PATHS_KEY, LOCAL_CONFIG_FILENAME,
+    PARENT_SEGMENT, POOLS_KEY, PROJECT_TOP_LEVEL_KEYS, QUERY_CHANGE_TRACKING_KEY,
+    REQUIRE_SQL_ANALYSIS_KEY, SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
 };
 use crate::project::errors::{ConfigFailure, FailureClass, LoadFailure, MessagePiece};
 use crate::project::models::{

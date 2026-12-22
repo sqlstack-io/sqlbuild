@@ -105,4 +105,3 @@ pub(crate) fn reject_unknown_mapping_keys(
     )
     .with_help(unsupported_keys_help(&unknown, allowed)))
 }
-

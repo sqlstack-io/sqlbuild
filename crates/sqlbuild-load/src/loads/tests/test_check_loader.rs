@@ -39,7 +39,10 @@ fn given_loader_options_when_checking_them_then_sqlload_reads_them_as_a_python_t
             connection: None,
             on_schema_change: None,
             settings: "write_strategy = \"table\"\n",
-            expected_result: Err("TBD"),
+            expected_result: Err(
+                "unknown variant `table`, expected one of `append`, `merge`, `delete_insert`, `replace`\n\
+                 in `sources.raw_orders.tables.raw_orders`",
+            ),
         },
         CheckLoaderTestCase {
             description: "an option SQLLoad doesn't know",

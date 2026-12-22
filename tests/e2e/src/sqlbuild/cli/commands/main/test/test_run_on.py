@@ -1167,5 +1167,3 @@ def test_given_refused_tests_when_testing_locally_then_summarises_and_writes_the
     assert test_case.expected_report in report, report
     assert cleared.returncode == 0, cleared.stdout + cleared.stderr
     assert not report_file.exists()
-
-

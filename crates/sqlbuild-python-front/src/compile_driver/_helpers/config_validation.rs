@@ -101,9 +101,10 @@ fn reject_group(
             PROJECT_CONFIG_FILENAME
         };
         let file_path: String = project_dir
-            .call_method1("__truediv__", (file_name,))?
-            .str()?
-            .extract()?;
+            .extract::<std::path::PathBuf>()?
+            .join(file_name)
+            .display()
+            .to_string();
         let (message, help) = unsupported_target_warehouse(
             (&file_path, file_name),
             &adapter_name.extract::<String>()?,

@@ -61,6 +61,11 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             ("diff", "--allow-partial-diff"),
             "unrecognized arguments: --allow-partial-diff",
         ),
+        RemovedInterfaceTestCase(
+            "retired SQL validation flag",
+            ("compile", "--no-sql-validation"),
+            "unrecognized arguments: --no-sql-validation",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -125,6 +130,55 @@ def test_given_removed_interface_when_running_cli_then_reports_unknown_argument(
             expected_error="janitor contains unknown key(s): max_checkpoints",
         ),
         RemovedConfigTestCase(
+            description="retired exporter section",
+            content='[event_exporters]\nmin_severity = "info"\n',
+            expected_error="the top level contains unknown key(s): event_exporters",
+        ),
+        RemovedConfigTestCase(
+            description="retired concurrency setting",
+            content="[settings]\nmax_concurrency = 4\n",
+            expected_error="settings contains unknown key(s): max_concurrency",
+        ),
+        RemovedConfigTestCase(
+            description="retired SQL validation setting",
+            content="[settings]\nsql_validation = false\n",
+            expected_error="settings contains unknown key(s): sql_validation",
+        ),
+        RemovedConfigTestCase(
+            description="retired column contract setting",
+            content='[settings]\ncolumn_contract_mode = "explicit"\n',
+            expected_error="settings contains unknown key(s): column_contract_mode",
+        ),
+        RemovedConfigTestCase(
+            description="retired SQL validation MODEL field",
+            content="MODEL (description 'Test model.', materialized table, sql_validation false); SELECT 1 AS order_id",
+            expected_error="has unsupported keys: sql_validation",
+            filename="sql/models/orders.sql",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="retired scenario snapshot setting",
+            content="[scenario]\nsnapshot_limits = { rows = 10 }\n",
+            expected_error="scenario contains unknown key(s): snapshot_limits",
+        ),
+        RemovedConfigTestCase(
+            description="retired dbt replay setting",
+            content="[dbt]\nreplay_on_change = true\n",
+            expected_error="dbt contains unknown key(s): replay_on_change",
+        ),
+        RemovedConfigTestCase(
+            description="flat ClickHouse layout MODEL field",
+            content="MODEL (description 'Test model.', materialized table, engine 'MergeTree'); SELECT 1 AS order_id",
+            expected_error="has unsupported keys: engine",
+            filename="sql/models/orders.sql",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="retired recall connection",
+            content='[recall]\nconnection = "history"\n',
+            expected_error="recall contains unknown key(s): connection",
+        ),
+        RemovedConfigTestCase(
             description="local enabled virtual setting",
             content="[settings]\nvirtual_environments = true\n",
             expected_error="settings contains unknown key(s): virtual_environments",
@@ -180,6 +234,7 @@ def test_given_retired_config_when_running_cli_then_refuses_it_as_an_unknown_key
     assert result.returncode == test_case.expected_exit_code, output
     assert test_case.expected_error in output
     assert "were removed" not in output
+    assert "was replaced" not in output
 
 
 if __name__ == "__main__":

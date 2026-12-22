@@ -57,13 +57,14 @@ pub(crate) fn check_keys(text: &str, allowed: &[&str], kind: &str) -> Result<(),
         if allowed.contains(&name) {
             continue;
         }
-        let help: String = if let Some(nearest) = close_matches(name, allowed, 1, SUGGESTION_CUTOFF).first() {
-            format!("did you mean '{nearest}'?")
-        } else {
-            let mut sorted: Vec<&str> = allowed.to_vec();
-            sorted.sort_unstable();
-            format!("supported keys: {}", sorted.join(", "))
-        };
+        let help: String =
+            if let Some(nearest) = close_matches(name, allowed, 1, SUGGESTION_CUTOFF).first() {
+                format!("did you mean '{nearest}'?")
+            } else {
+                let mut sorted: Vec<&str> = allowed.to_vec();
+                sorted.sort_unstable();
+                format!("supported keys: {}", sorted.join(", "))
+            };
         return Err(FileError {
             help: Some(help),
             ..error_at(

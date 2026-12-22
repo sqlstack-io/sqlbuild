@@ -344,7 +344,7 @@ fn overridden<'py>(
 
 /// Replay the stored compile on a hit; the missed attempt when it cannot be replayed.
 fn replayed<'py>(
-    (native, project_dir): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    native: &Bound<'py, PyAny>,
     missed: Vec<(&'static str, Bound<'py, PyAny>)>,
     (started, json_output): (f64, bool),
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -460,11 +460,7 @@ pub(crate) fn attempt_compile_reuse<'py>(
     if checked != CHECKED_HIT {
         return reuse_attempt(py, &base);
     }
-    let attempt: Bound<'py, PyAny> = replayed(
-        (&native, &project_path),
-        base,
-        (started, json_output.is_truthy()?),
-    )?;
+    let attempt: Bound<'py, PyAny> = replayed(&native, base, (started, json_output.is_truthy()?))?;
     if native_field(&attempt, "outcome")?.eq(outcome(py, HIT)?)? {
         write_launch_record(&attempt)?;
     }

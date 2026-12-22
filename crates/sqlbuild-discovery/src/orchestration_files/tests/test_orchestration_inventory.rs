@@ -267,17 +267,6 @@ fn given_layout_and_reference_errors_when_inventorying_then_names_file_line_and_
                 "move the module out of _helpers/ into its domain folder, or move the sensor into a module there",
             ),
         },
-        InventoryErrorTestCase {
-            description: "removed Python job API",
-            files: with_file(
-                "orchestration/sensors/inventory/stock.py",
-                "from sqlbuild.orchestration import job, sensor\nstale = sensor(name=\"stock_stale_sensor\", description=\"d\", run=\"orders_export_job\")\n",
-            ),
-            expected_message: "orchestration/sensors/inventory/stock.py:1:36: `job` was removed from sqlbuild.orchestration; jobs, job groups and schedules are declared in TOML",
-            expected_help: Some(
-                "jobs, job groups and schedules are TOML files in orchestration/jobs/ and orchestration/job_groups/; see https://sqlbuild.com/docs/concepts/orchestration/",
-            ),
-        },
     ];
     for test_case in test_cases {
         assert_eq!(
