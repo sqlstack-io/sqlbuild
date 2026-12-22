@@ -9,40 +9,12 @@ use crate::worker::errors::WorkerError;
 use crate::worker::models::HeartbeatResponse;
 use crate::worker::models::WorkerClient;
 use dagnet_api::api::errors::ClientError;
-use dagnet_api::api::main::client_refusal::client_refusal;
-use dagnet_api::api::main::client_response::client_response;
-use dagnet_api::api::models::MutationResponse;
 
-/// Decode a run execution, refusing one with any part this release can't read: a field it would drop at any depth, or a field or variant it can't decode.
-pub(crate) fn read_execution(body: serde_json::Value) -> Result<RunExecution, WorkerError> {
-    let mut ignored: Option<String> = None;
-    let mut note = |path: serde_ignored::Path<'_>| {
-        ignored.get_or_insert_with(|| path.to_string());
-    };
-    let decoded = serde_path_to_error::deserialize::<_, RunExecution>(
-        serde_ignored::Deserializer::new(body, &mut note),
-    );
-    match (decoded, ignored) {
-        (Err(error), _) => Err(WorkerError::UnreadableExecution(unreadable_part(
-            &error.path().to_string(),
-            &error.inner().to_string(),
-        ))),
-        (Ok(_), Some(field)) => Err(WorkerError::UnreadableExecution(format!(
-            "unknown field `{field}`"
-        ))),
-        (Ok(execution), None) => Ok(execution),
+impl dagnet_server::worker::types::Execution for RunExecution {
+    fn identity(&self) -> (Uuid, Uuid) {
+        (self.claim.request.run_id, self.claim.claim_id)
     }
 }
-
-/// Serde's message without the list of what it expected, then where in the execution it failed, such as ``unknown variant `x` in `claim.request.command` ``.
-fn unreadable_part(path: &str, message: &str) -> String {
-    let head: &str = message.split(", expected").next().unwrap_or(message);
-    match path {
-        "" | "." => head.to_owned(),
-        path => format!("{head} in `{path}`"),
-    }
-}
-
 impl WorkerClient {
     /// Run `send` on a new thread named `name` with its own runtime and HTTP connection, so what it sends never queues behind the build's requests.
     pub(crate) fn sender_thread(
@@ -55,51 +27,26 @@ impl WorkerClient {
             .build()?;
         let independent = {
             let _entered = runtime.enter();
-            Self {
-                connection: self.connection.independent()?,
-                ..self.clone()
-            }
+            Self(self.0.independent()?)
         };
         Ok(std::thread::Builder::new()
             .name(name.into())
             .spawn(move || send(&independent, &runtime))?)
     }
 
-    /// Fetch the launcher's immutable request, not the location's latest deployment; a field this release can't read refuses it rather than run part of what was asked.
     pub async fn execution(&self) -> Result<RunExecution, WorkerError> {
-        let body: serde_json::Value = client_response(
-            self.connection
-                .client
-                .get(format!("{}execution", self.run_url)),
-        )
-        .await?;
-        let execution: RunExecution = read_execution(body)?;
-        if execution.claim.request.run_id != self.run_id
-            || execution.claim.claim_id != self.claim_id
-        {
-            return Err(WorkerError::Configuration(
-                "execution response does not match the worker's run and claim",
-            ));
-        }
-        Ok(execution)
+        self.0.execution(WorkerError::UnreadableExecution).await
     }
-
     /// Call with the same event ID and payload when retrying an uncertain response.
     pub async fn report(&self, event_id: Uuid, change: RunChange) -> Result<bool, WorkerError> {
+        let (run_id, claim_id) = self.0.identity();
         let request = RunChangeRequest {
             event_id,
-            run_id: self.run_id,
-            claim_id: Some(self.claim_id),
+            run_id,
+            claim_id: Some(claim_id),
             change,
         };
-        let result: MutationResponse = client_response(
-            self.connection
-                .client
-                .post(format!("{}events", self.run_url))
-                .json(&request),
-        )
-        .await
-        .map_err(|error| match error {
+        self.0.report(&request).await.map_err(|error| match error {
             ClientError::Rejected(reqwest::StatusCode::UNPROCESSABLE_ENTITY) => {
                 WorkerError::OlderServer(None)
             }
@@ -107,9 +54,8 @@ impl WorkerClient {
                 status: reqwest::StatusCode::UNPROCESSABLE_ENTITY,
                 ..
             } => WorkerError::OlderServer(Some(refused.to_string())),
-            other => other.into(),
-        })?;
-        Ok(result.applied)
+            other => WorkerError::from(other),
+        })
     }
 
     /// Send queued changes in order; a retried batch keeps its event IDs, so each change is stored once. A batch the server refuses as invalid or conflicting fails with the reason it gives.
@@ -117,55 +63,23 @@ impl WorkerClient {
         &self,
         changes: &[RunChangeRequest],
     ) -> Result<RunChangeBatchReceipt, ClientError> {
-        let response = self
-            .connection
-            .client
-            .post(format!("{}events/batches", self.run_url))
-            .json(&serde_json::json!({ "changes": changes }))
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-        if response.status().is_success() {
-            return Ok(response.json().await.map_err(reqwest::Error::without_url)?);
-        }
-        Err(client_refusal(response).await)
+        self.0.report_batch(changes).await
     }
-
     /// Retry the same chunks after an uncertain response; differing retries never overwrite bytes.
     pub async fn publish_output(
         &self,
         chunks: &[OutputChunk],
     ) -> Result<OutputPublication, WorkerError> {
-        Ok(client_response(
-            self.connection
-                .client
-                .post(format!("{}output", self.run_url))
-                .json(chunks),
-        )
-        .await?)
+        Ok(self.0.publish_output(chunks).await?)
     }
-
     /// Send one batch of run output; a retried batch is stored once.
     pub async fn publish_output_batch(
         &self,
         batch: &dagnet_server::run_output::models::OutputBatch,
     ) -> Result<dagnet_server::run_output::models::OutputBatchReceipt, ClientError> {
-        client_response(
-            self.connection
-                .client
-                .post(format!("{}output/batches", self.run_url))
-                .json(batch),
-        )
-        .await
+        self.0.publish_output_batch(batch).await
     }
-
-    /// Run independently from warehouse execution; cancellation is a cooperative request.
     pub async fn heartbeat(&self) -> Result<HeartbeatResponse, WorkerError> {
-        Ok(client_response(
-            self.connection
-                .client
-                .post(format!("{}heartbeat", self.run_url)),
-        )
-        .await?)
+        Ok(self.0.heartbeat().await?)
     }
 }

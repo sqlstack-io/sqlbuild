@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::declarations::models::JobDefinition;
+use crate::declarations::types::JobDefinition;
 use crate::snapshots::_helpers::change_details::with_detail;
 use crate::snapshots::constants::JOB_WAREHOUSE_SETTING;
 use crate::snapshots::main::reads::named_warehouse::named_warehouse;

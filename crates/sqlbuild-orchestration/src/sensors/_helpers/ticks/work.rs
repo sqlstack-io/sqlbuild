@@ -9,9 +9,9 @@ use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkOutcome, LocationWorkRequest};
 use crate::sensors::_helpers::ticks::requests::{queue_sensor_run, unknown_job};
 use crate::sensors::constants::SENSOR_WORK_GRACE_SECONDS;
-use crate::sensors::models::{
-    AbandonReason, RequestedRun, SensorEvaluationOutcome, SensorEvaluationRequest,
-    SensorFunctionOutcome, SensorRequests,
+use crate::sensors::types::SensorEvaluationRequest;
+use dagnet_server::sensors::models::{
+    AbandonReason, RequestedRun, SensorEvaluationOutcome, SensorFunctionOutcome, SensorRequests,
 };
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

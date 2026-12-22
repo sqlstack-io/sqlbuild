@@ -26,7 +26,7 @@ use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
-    RunReasonCode, RunStatus,
+    RunReasonCode,
 };
 use crate::runs::tests::group_finish_helpers::node_finished;
 use crate::runs::tests::helpers::{rows, snapshot};
@@ -37,7 +37,6 @@ use crate::runs::tests::location_sync_helpers::{
     build_history, location_client, sync_after, sync_history,
 };
 use crate::scheduler::main::run_scheduler::run_scheduler;
-use crate::scheduler::models::SchedulerState;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -49,8 +48,10 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::api::models::ApiAuthentication;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_server::run_output::models::{OutputBatch, OutputStream};
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

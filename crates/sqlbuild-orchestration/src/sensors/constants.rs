@@ -3,7 +3,6 @@
 pub(crate) const EXECUTION_NODE_BATCH_SIZE: usize = 500;
 /// Snapshot reads bind one variable per source plus the snapshot ID, below SQLite's 32,766 limit.
 pub(crate) const SOURCE_BASELINE_BATCH_SIZE: usize = 8192;
-pub(crate) const SENSOR_RESULT_RECHECK_SECONDS: i64 = 1;
 /// Runs, nodes, checks or sources one tick reads while it looks for an event.
 pub(crate) const EVENT_PAGE_SIZE: usize = 100;
 /// How long past its timeout a sensor's location work may wait to be claimed and answered.
@@ -13,10 +12,6 @@ pub(crate) const TIMESTAMP_VALUE_KIND: &str = "timestamp";
 pub const MAX_SENSOR_RUN_REQUESTS: usize = 100;
 /// The most events from while a sensor was paused that are counted; more show as that many and more.
 pub(crate) const BACKLOG_COUNT_LIMIT: usize = 1000;
-/// Pages a count of a paused sensor's events reads at most, so a long stretch of other events can't hold an operator's request.
-pub(crate) const BACKLOG_PAGES: usize = 100;
-/// Pages a person's look at recent events reads back at most.
-pub(crate) const RECENT_EVENT_PAGES: usize = 10;
 /// Events `sqb sensor try` lists at most.
 pub(crate) const MAX_TRIAL_EVENTS: usize = 100;
 /// The runtime request key of `sqb sensor try`: `{"try_sensor": SensorTrial}`.

@@ -16,14 +16,13 @@ use crate::runs::models::{
     RunOutcome, RunReasonCode, RunRequest,
 };
 use crate::sensors::main::complete_sensor::complete_sensor;
-use crate::sensors::models::{
-    RequestedRun, SensorEvaluationFact, SensorEvaluationRequest, SensorFunctionOutcome,
-};
+use crate::sensors::types::{SensorEvaluationFact, SensorEvaluationRequest};
 use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_server::scheduler::models::SensorResume;
+use dagnet_server::sensors::models::{RequestedRun, SensorFunctionOutcome};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -523,7 +522,7 @@ pub(crate) async fn record_tick(
     store: &ControlStore,
     like: &SensorEvaluationRequest,
     after: chrono::TimeDelta,
-    outcome: crate::sensors::models::SensorEvaluationOutcome,
+    outcome: dagnet_server::sensors::models::SensorEvaluationOutcome,
 ) -> SensorEvaluationRequest {
     let request = SensorEvaluationRequest {
         evaluation_id: Uuid::now_v7(),
@@ -531,17 +530,20 @@ pub(crate) async fn record_tick(
         ..like.clone()
     };
     let transaction = begin(store, TransactionMode::Write).await.expect("record");
-    let transaction = crate::sensors::_helpers::ticks::facts::append_evaluation(
+    let transaction = dagnet_server::sensors::main::append_evaluation::append_evaluation(
         transaction,
         &request,
-        crate::sensors::models::SensorEvaluationOutcome::Requested,
+        dagnet_server::sensors::models::SensorEvaluationOutcome::Requested,
     )
     .await
     .expect("requested");
-    let transaction =
-        crate::sensors::_helpers::ticks::facts::append_evaluation(transaction, &request, outcome)
-            .await
-            .expect("finished");
+    let transaction = dagnet_server::sensors::main::append_evaluation::append_evaluation(
+        transaction,
+        &request,
+        outcome,
+    )
+    .await
+    .expect("finished");
     commit(transaction).await.expect("commit tick");
     request
 }
@@ -654,8 +656,8 @@ pub(crate) async fn member_sensor_change(
 }
 
 /// A tick whose function returned `None`.
-pub(crate) fn completed_tick() -> crate::sensors::models::SensorEvaluationOutcome {
-    crate::sensors::models::SensorEvaluationOutcome::Completed {
+pub(crate) fn completed_tick() -> dagnet_server::sensors::models::SensorEvaluationOutcome {
+    dagnet_server::sensors::models::SensorEvaluationOutcome::Completed {
         cursor: Default::default(),
         run_ids: Vec::new(),
         skipped: Vec::new(),
@@ -665,37 +667,37 @@ pub(crate) fn completed_tick() -> crate::sensors::models::SensorEvaluationOutcom
 }
 
 /// A tick whose function raised.
-pub(crate) fn failed_tick() -> crate::sensors::models::SensorEvaluationOutcome {
-    crate::sensors::models::SensorEvaluationOutcome::Failed {
+pub(crate) fn failed_tick() -> dagnet_server::sensors::models::SensorEvaluationOutcome {
+    dagnet_server::sensors::models::SensorEvaluationOutcome::Failed {
         code: "sensor_function_failed".into(),
         error: Some("ValueError: orders feed is down".into()),
     }
 }
 
 fn abandoned_tick(
-    reason: crate::sensors::models::AbandonReason,
-) -> crate::sensors::models::SensorEvaluationOutcome {
-    crate::sensors::models::SensorEvaluationOutcome::Abandoned { reason }
+    reason: dagnet_server::sensors::models::AbandonReason,
+) -> dagnet_server::sensors::models::SensorEvaluationOutcome {
+    dagnet_server::sensors::models::SensorEvaluationOutcome::Abandoned { reason }
 }
 
 /// A tick the location never answered.
-pub(crate) fn unanswered_tick() -> crate::sensors::models::SensorEvaluationOutcome {
-    abandoned_tick(crate::sensors::models::AbandonReason::Unanswered)
+pub(crate) fn unanswered_tick() -> dagnet_server::sensors::models::SensorEvaluationOutcome {
+    abandoned_tick(dagnet_server::sensors::models::AbandonReason::Unanswered)
 }
 
 /// A tick cut short by a pause.
-pub(crate) fn paused_tick() -> crate::sensors::models::SensorEvaluationOutcome {
-    abandoned_tick(crate::sensors::models::AbandonReason::Paused)
+pub(crate) fn paused_tick() -> dagnet_server::sensors::models::SensorEvaluationOutcome {
+    abandoned_tick(dagnet_server::sensors::models::AbandonReason::Paused)
 }
 
 /// A tick cut short by a new publication.
-pub(crate) fn republished_tick() -> crate::sensors::models::SensorEvaluationOutcome {
-    abandoned_tick(crate::sensors::models::AbandonReason::Republished)
+pub(crate) fn republished_tick() -> dagnet_server::sensors::models::SensorEvaluationOutcome {
+    abandoned_tick(dagnet_server::sensors::models::AbandonReason::Republished)
 }
 
 /// A tick cut short by a cursor reset.
-pub(crate) fn cursor_reset_tick() -> crate::sensors::models::SensorEvaluationOutcome {
-    abandoned_tick(crate::sensors::models::AbandonReason::CursorReset)
+pub(crate) fn cursor_reset_tick() -> dagnet_server::sensors::models::SensorEvaluationOutcome {
+    abandoned_tick(dagnet_server::sensors::models::AbandonReason::CursorReset)
 }
 
 /// Make each named sensor of `snapshot` watch `kinds`, in its `triggers` document and its trigger row, bypassing validation.
@@ -828,7 +830,7 @@ pub(crate) async fn completed_events(store: &ControlStore) -> Vec<String> {
         .filter(|fact| {
             matches!(
                 fact.outcome,
-                crate::sensors::models::SensorEvaluationOutcome::Completed { .. }
+                dagnet_server::sensors::models::SensorEvaluationOutcome::Completed { .. }
             )
         })
         .filter_map(|fact| fact.request.event.map(|event| event.id().to_owned()))

@@ -150,7 +150,7 @@ fn given_reset_existing_ticks_when_re_evaluated_then_cursor_and_due_time_are_exa
                 .expect("causally latest paused trigger");
             assert_eq!(
                 expected[0].status,
-                crate::declarations::models::TriggerStatus::Paused
+                dagnet_server::scheduler::models::TriggerStatus::Paused
             );
             assert_eq!(
                 list_trigger_events(store, id, 100)

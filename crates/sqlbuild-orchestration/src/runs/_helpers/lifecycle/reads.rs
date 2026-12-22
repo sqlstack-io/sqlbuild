@@ -19,12 +19,13 @@ use crate::runs::_helpers::lifecycle::worker_stops::worker_stops;
 use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{
     RunEdgeRecord, RunFamily, RunKind, RunListing, RunNodeChanges, RunNodeRecord, RunNodesRecord,
-    RunRecord, RunStatus, UnreadableRun,
+    RunRecord, UnreadableRun,
 };
 use crate::runs::types::RunsListing;
 use crate::snapshots::constants::SOURCE_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

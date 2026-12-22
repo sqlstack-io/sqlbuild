@@ -375,7 +375,7 @@ pub struct ServerFacts {
     pub run_logs: crate::runs::models::RunLogRetention,
     pub state_history: crate::warehouse_metadata::models::StateHistoryRetention,
     /// Each launcher's `pool_caps`; empty where this server runs no launcher.
-    pub pool_caps: crate::declarations::models::ServerPoolCaps,
+    pub pool_caps: dagnet_server::declarations::models::ServerPoolCaps,
     /// How long an acknowledged attention condition stays hidden while unchanged.
     pub attention_snooze: dagnet_server::acknowledgements::models::AttentionSnooze,
     /// How long a lost run blocks the nodes it may still write when its statements can't be confirmed stopped.

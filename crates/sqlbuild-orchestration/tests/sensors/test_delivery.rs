@@ -19,7 +19,6 @@ use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::selected_nodes;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::models::SensorEvaluationOutcome;
 use crate::sensors::tests::helpers::{append_events, change, evaluations, snapshot};
 use crate::sensors::tests::helpers::{complete_starting_job, drain_sensor};
 use crate::sensors::tests::test_types::SensorTestCase;
@@ -27,6 +26,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::scheduler::models::TriggerChange;
+use dagnet_server::sensors::models::SensorEvaluationOutcome;
 use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 
 #[test]

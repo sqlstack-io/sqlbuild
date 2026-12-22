@@ -1,6 +1,5 @@
 //! Platform health is a typed stream of observations, independent of user code.
 
-use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::plan_reads::models::PlanModelDiff;
@@ -9,7 +8,7 @@ use crate::runs::models::{
     PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
     RunOutcome, RunTrigger,
 };
-use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
+use crate::sensors::types::SensorEvaluationRequest;
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
 use crate::warehouse_metadata::models::{
     StateHistoryRetention, StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
@@ -18,8 +17,10 @@ use chrono::{DateTime, Utc};
 use dagnet_api::api::models::ControlClient;
 use dagnet_auth::credentials::models::AuditRetention;
 use dagnet_server::acknowledgements::models::{ProblemTier, SkippedEvent};
+use dagnet_server::declarations::models::TriggerDefinition;
 use dagnet_server::events::models::ServerCheckIn;
 use dagnet_server::platform::models::WorkProgress;
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -629,13 +630,13 @@ pub struct PlanMember {
     pub not_waited_for: std::collections::BTreeSet<String>,
     /// Node by node, why it waits for, or reads without waiting for, each upstream member.
     #[serde(default)]
-    pub reasons: Vec<crate::declarations::models::WaitReason>,
+    pub reasons: Vec<dagnet_server::groups::models::WaitReason>,
     /// The earliest it starts in a run a schedule or sensor started; a plan, as a person's run, doesn't wait for it.
     #[serde(default)]
-    pub not_before: Option<crate::declarations::models::StartBy>,
+    pub not_before: Option<dagnet_server::groups::models::StartBy>,
     /// When it starts in such a run whether or not the members it waits for have ended.
     #[serde(default)]
-    pub start_by: Option<crate::declarations::models::StartBy>,
+    pub start_by: Option<dagnet_server::groups::models::StartBy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

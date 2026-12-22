@@ -1602,17 +1602,22 @@ dependencies = [
  "chrono",
  "dagnet-api",
  "dagnet-auth",
+ "dagnet-cli",
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-process",
  "dagnet-store",
  "futures-util",
  "object_store",
  "openidconnect",
  "reqwest 0.13.5",
  "rusqlite",
+ "rustix",
  "serde",
+ "serde_ignored",
  "serde_json",
+ "serde_path_to_error",
  "sqlx-core",
  "sqlx-postgres",
  "tokio",
@@ -6945,7 +6950,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.403.0"
+version = "0.403.1"
 dependencies = [
  "axum",
  "chrono",
@@ -7084,9 +7089,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rusqlite",
  "serde",
- "serde_ignored",
  "serde_json",
- "serde_path_to_error",
  "sqlbabel-fingerprint",
  "sqlbuild-core",
  "sqlbuild-model-config",
@@ -7130,7 +7133,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.403.0"
+version = "0.403.1"
 dependencies = [
  "chrono",
  "dagnet-api",
@@ -7142,6 +7145,7 @@ dependencies = [
  "dagnet-history",
  "dagnet-python",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "fensu-policy",
  "pyo3",
  "rayon",
@@ -7185,6 +7189,7 @@ dependencies = [
  "dagnet-engine",
  "dagnet-history",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "mimalloc",
  "nix 0.31.3",
  "pyo3",
@@ -7265,6 +7270,7 @@ dependencies = [
  "dagnet-history",
  "dagnet-python",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "dagnet-store",
  "once_cell",
  "pyo3",
@@ -7573,9 +7579,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.115.0"
+version = "0.116.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b474fb73c16b745da06cea5b5d890ad9b2e386222a69eb2e561ad763cee0b621"
+checksum = "128e01c47b0654cfff5ceb24b61e4716aeeb466ce4a599d41f1d719ab09b96fe"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7647,9 +7653,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.115.0"
+version = "0.116.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0adbda8f1f961ac28e6e85b27d67735d340cb9e2fd178bb8ed71d735ef009717"
+checksum = "e3d0f166f67c2f42a421f190fc4996cbfcc3b8906f7e708e88a3da9759fb72ee"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7677,9 +7683,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.115.0"
+version = "0.116.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d32012f2d8fcfc19bbefbb07e1b42a1b486995849deaf4d21ca8a14bc2a631fc"
+checksum = "bca6629d3d221ef261cfd7528801c19c4258482924a41527626049862a0b7aac"
 dependencies = [
  "arrow-array",
  "arrow-data",

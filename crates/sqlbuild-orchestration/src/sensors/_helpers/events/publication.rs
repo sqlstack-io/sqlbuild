@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::changes::models::Change;
-use crate::sensors::models::{AbandonReason, SensorEvaluationFact, SensorEvaluationOutcome};
+use crate::sensors::types::SensorEvaluationFact;
 use crate::snapshots::models::SnapshotRecord;
+use dagnet_server::sensors::models::{AbandonReason, SensorEvaluationOutcome};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlTransaction;

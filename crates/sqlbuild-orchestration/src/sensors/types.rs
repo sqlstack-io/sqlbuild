@@ -8,12 +8,15 @@ pub(crate) type SourcePage = (
     (Vec<(String, serde_json::Value)>, Option<String>),
 );
 
-/// A sensor's newest requested evaluation and its terminal phase (`None` while in flight), or why it no longer decodes.
-pub(crate) type LastAttempt =
-    Result<(crate::sensors::models::SensorEvaluationFact, Option<String>), String>;
-
+use crate::sensors::models::{SensorDefinition, SensorEvent};
+pub type SensorEvaluationRequest =
+    dagnet_server::sensors::models::SensorEvaluationRequest<SensorDefinition, SensorEvent>;
+pub(crate) type SensorEvaluationFact =
+    dagnet_server::sensors::models::SensorEvaluationFact<SensorDefinition, SensorEvent>;
+pub(crate) type NextEvent = dagnet_server::sensors::models::NextEvent<SensorEvent>;
 /// An end of a failing streak: when its tick started, then why it failed, its event and that event's summary.
 pub(crate) type StreakEnd = (
     chrono::DateTime<chrono::Utc>,
     (Option<String>, Option<String>, Option<String>),
 );
+pub(crate) type Scanned = dagnet_server::sensors::models::Scanned<SensorEvent>;

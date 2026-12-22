@@ -8,7 +8,6 @@ use crate::control_store::tests::store_helpers::close_test_store;
 use crate::control_store::tests::store_helpers::open_test_store;
 use crate::control_store::tests::store_helpers::run;
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::models::ServerPoolCaps;
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
@@ -20,6 +19,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::models::ServerPoolCaps;
 
 #[test]
 fn given_a_failed_load_after_a_publication_when_people_read_health_then_it_is_the_failed_deploy_until_a_later_publication()

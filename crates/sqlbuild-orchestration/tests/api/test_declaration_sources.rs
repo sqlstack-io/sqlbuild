@@ -11,7 +11,6 @@ use crate::control_store::tests::store_helpers::run;
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
-use crate::declarations::models::ServerPoolCaps;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -19,6 +18,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::models::ServerPoolCaps;
 
 #[test]
 fn given_a_published_declarations_document_when_people_read_the_job_and_triggers_then_each_carries_its_source_until_a_snapshot_without_one()

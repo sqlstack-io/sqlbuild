@@ -19,7 +19,7 @@ use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_st
 use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
 use sqlbuild_cli::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
-use sqlbuild_orchestration::declarations::models::{TriggerDeclaration, TriggerDefinition};
+use sqlbuild_orchestration::declarations::models::TriggerDeclaration;
 use sqlbuild_orchestration::dev_events::main::compile_summary::compile_summary;
 use sqlbuild_orchestration::dev_events::main::emit_dev_steps::emit_dev_steps;
 use sqlbuild_orchestration::dev_events::models::{DevPhase, DevStepState};
@@ -348,11 +348,11 @@ pub(super) fn publish_location<'py>(
     let refresh_at = triggers
         .values()
         .filter_map(|trigger| match trigger {
-            TriggerDeclaration::Schedule(TriggerDefinition {
-                schedule: Schedule::Calendar { refresh_at, .. },
-                ..
-            }) => Some(*refresh_at),
-            TriggerDeclaration::Schedule(_) | TriggerDeclaration::Sensor(_) => None,
+            TriggerDeclaration::Schedule(trigger) => match &trigger.schedule {
+                Schedule::Calendar { refresh_at, .. } => Some(*refresh_at),
+                Schedule::Cron { .. } => None,
+            },
+            TriggerDeclaration::Sensor(_) => None,
         })
         .min();
     let allowed: Vec<String> = target_allowed_missing_secrets(

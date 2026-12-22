@@ -135,7 +135,7 @@ pub(crate) type GroupNodeFacts =
 /// A queued member that ends skipped, with the job it depends on that ended without success, the root cause first.
 pub(crate) type MemberSkip<'a> = (
     &'a crate::runs::models::RunRequest,
-    crate::runs::models::JobGroupMember<'a>,
+    dagnet_server::groups::models::JobGroupMember<'a>,
 );
 
 /// How a group run whose members have all ended ends.

@@ -2,13 +2,15 @@
 
 use uuid::Uuid;
 
-use crate::sensors::_helpers::ticks::attempts::last_attempt;
-use crate::sensors::_helpers::ticks::facts::{append_evaluation, commit_cursor, record_delivery};
-use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
-use crate::sensors::models::{
-    AbandonReason, SensorCursor, SensorEvaluationOutcome, SensorEvaluationRequest,
-};
+use crate::sensors::_helpers::ticks::facts::record_delivery;
+use crate::sensors::types::SensorEvaluationRequest;
 use dagnet_server::scheduler::models::TriggerChangeRequest;
+use dagnet_server::sensors::main::last_attempt::last_attempt;
+use dagnet_server::sensors::main::read_sensor_cursor::read_sensor_cursor;
+use dagnet_server::sensors::main::{
+    append_evaluation::append_evaluation, commit_cursor::commit_cursor,
+};
+use dagnet_server::sensors::models::{AbandonReason, SensorCursor, SensorEvaluationOutcome};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
@@ -18,7 +20,9 @@ pub(crate) async fn skip_sensor_event(
     request: &TriggerChangeRequest,
     (event, paused): (&str, bool),
 ) -> Result<(ControlTransaction, SensorCursor), ControlError> {
-    let (transaction, last) = last_attempt(transaction, request.trigger_id).await?;
+    let (transaction, last) =
+        last_attempt::<crate::sensors::models::SensorDefinition>(transaction, request.trigger_id)
+            .await?;
     let (stuck, terminal) = match last {
         None => {
             return Err(ControlError::Invalid(

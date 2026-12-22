@@ -553,7 +553,7 @@ pub(crate) async fn member_reactions(
             .expect("member run");
         assert_eq!(
             (record.status, record.launched_at),
-            (crate::runs::models::RunStatus::Skipped, None),
+            (dagnet_server::groups::models::RunStatus::Skipped, None),
             "{member} ends skipped without launching"
         );
         let nodes = crate::runs::tests::helpers::rows(
@@ -949,7 +949,7 @@ pub(crate) async fn queued_not_before(
         .flat_map(|queued| queued.queue.map(|state| state.waits).unwrap_or_default());
     let mut found = Vec::new();
     for wait in waits {
-        let crate::runs::models::QueueWait::NotBefore {
+        let dagnet_server::groups::models::QueueWait::NotBefore {
             time,
             timezone,
             due_at,

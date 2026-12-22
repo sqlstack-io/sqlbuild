@@ -12,7 +12,6 @@ use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;
-use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome};
 use crate::sensors::tests::helpers::{
     answer_sensor, append_events, change, complete_starting_job, evaluations, snapshot,
     stand_in_outcome,
@@ -22,6 +21,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::scheduler::models::SensorResume;
+use dagnet_server::sensors::models::{AbandonReason, SensorEvaluationOutcome};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

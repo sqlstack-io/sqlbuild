@@ -1,9 +1,9 @@
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::models::RunStatus;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseHistoryKind, WarehouseSyncResponse,
 };
 use chrono::{DateTime, Utc};
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use futures_util::future::BoxFuture;
@@ -43,7 +43,7 @@ pub(crate) struct OlderServerTestCase {
 pub(crate) struct DevelopmentTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) expected_status: crate::declarations::models::TriggerStatus,
+    pub(crate) expected_status: dagnet_server::scheduler::models::TriggerStatus,
     /// The names of the first target's location and of a second target's location.
     pub(crate) expected_names: [&'static str; 2],
 }
@@ -1017,7 +1017,7 @@ pub(crate) struct DriftedWorkerTestCase {
     pub(crate) drift: fn(&mut crate::snapshots::models::SnapshotInput),
     /// What a person asks of the run before its worker starts, such as a cancel.
     pub(crate) requested: Vec<crate::runs::models::RunChange>,
-    pub(crate) expected_status: crate::runs::models::RunStatus,
+    pub(crate) expected_status: dagnet_server::groups::models::RunStatus,
     pub(crate) expected_reason: Option<&'static str>,
 }
 

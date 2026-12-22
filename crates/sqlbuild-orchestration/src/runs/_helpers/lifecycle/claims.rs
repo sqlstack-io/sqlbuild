@@ -6,7 +6,6 @@ use std::num::NonZeroU32;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::{file_slot_key, limit_waiters, slot_key};
 use crate::runs::_helpers::groups::selection::not_waited_for;
 use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
@@ -22,6 +21,7 @@ use crate::runs::models::{
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::declarations::models::PoolSlots;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::_helpers::group_waits::{selected_upstream, upstream_keys};
-use crate::declarations::models::{JobDefinition, WaitReason};
+use crate::declarations::types::JobDefinition;
 use crate::snapshots::models::SnapshotInput;
+use dagnet_server::groups::models::WaitReason;
 
 /// Each member's links from a node of a member it waits for to one of its own; lineage through another member's node is that member's.
 pub fn group_wait_reasons(

@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use crate::declarations::main::groups::group_wait_reasons::group_wait_reasons;
-use crate::declarations::models::JobDefinition;
+use crate::declarations::types::JobDefinition;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{DeclarationCheckTestCase, WaitReasonTestCase};
 use dagnet_store::store::errors::ControlError;

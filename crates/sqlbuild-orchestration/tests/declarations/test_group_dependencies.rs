@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::declarations::tests::helpers::waits;
 use chrono::{DateTime, Utc};
 
-use crate::declarations::models::StartBy;
 use crate::declarations::tests::test_types::{
     GroupCycleTestCase, GroupWaitsTestCase, StartByDeadlineTestCase,
 };
+use dagnet_server::groups::models::StartBy;
 
 #[test]
 fn given_member_lineage_when_deriving_group_waits_then_each_member_waits_for_the_first_owners_upstream()

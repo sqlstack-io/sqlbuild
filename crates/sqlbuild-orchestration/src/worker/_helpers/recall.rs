@@ -16,7 +16,6 @@ use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::constants::RECALL_BATCH_ROWS;
 use crate::worker::models::WorkerClient;
 use dagnet_api::api::constants::BODY_BYTES;
-use dagnet_api::api::main::client_response::client_response;
 
 #[derive(Debug)]
 struct WorkerRecallOpener(WorkerClient);
@@ -64,13 +63,7 @@ impl WorkerClient {
         &self,
         batch: &RecallBatch,
     ) -> Result<InsertOutcome, crate::worker::errors::WorkerError> {
-        Ok(client_response(
-            self.connection
-                .client
-                .post(format!("{}recall", self.run_url))
-                .json(batch),
-        )
-        .await?)
+        Ok(self.0.recall(batch).await?)
     }
 }
 
@@ -89,14 +82,12 @@ impl RecallStoreOpener for WorkerRecallOpener {
             .map_err(|_| failure("Recall delivery runtime could not start", false))?;
         let client = {
             let _entered = runtime.enter();
-            WorkerClient {
-                connection: self
+            WorkerClient(
+                self.0
                     .0
-                    .connection
                     .independent()
                     .map_err(|_| failure("Recall HTTP client could not start", false))?,
-                ..self.0.clone()
-            }
+            )
         };
         Ok(Box::new(WorkerRecallStore {
             runtime,

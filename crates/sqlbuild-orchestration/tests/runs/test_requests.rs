@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{JobRunRequest, RunOrigin, RunStatus, RunWindow};
+use crate::runs::models::{JobRunRequest, RunOrigin, RunWindow};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::groups::models::RunStatus;
 use serde_json::json;
 use uuid::Uuid;
 

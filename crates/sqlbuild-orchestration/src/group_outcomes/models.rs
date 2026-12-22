@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use uuid::Uuid;
 
-use crate::runs::models::RunStatus;
+use dagnet_server::groups::models::RunStatus;
 
 /// An upstream member a group member reads without waiting for, by `wait_for = { exclude }`, as it stood when the member was claimed: its latest attempt in the group run and that attempt's status, both absent when it had none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

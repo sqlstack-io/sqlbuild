@@ -178,3 +178,175 @@ pub struct PublishedTrigger {
     pub target: String,
     pub snapshot_id: Uuid,
 }
+
+use dagnet_control::scheduler::models::SchedulerLease;
+/// Process identity survives cycles; the database remains authoritative for leadership.
+#[derive(Clone, Debug)]
+pub struct SchedulerState {
+    pub(crate) holder: Uuid,
+    pub(crate) lease: Option<SchedulerLease>,
+    pub(crate) pruned_at: Option<std::time::Instant>,
+    /// The address people reach the UI at, which sensor events link runs under.
+    pub(crate) origin: Option<String>,
+    /// The server's health, which each cycle reports to.
+    pub(crate) health: Option<crate::health::models::ServerHealth>,
+}
+
+impl SchedulerState {
+    #[must_use]
+    pub const fn lease(&self) -> Option<&SchedulerLease> {
+        self.lease.as_ref()
+    }
+
+    #[must_use]
+    pub const fn new(holder: Uuid) -> Self {
+        Self {
+            holder,
+            lease: None,
+            pruned_at: None,
+            origin: None,
+            health: None,
+        }
+    }
+
+    /// The state whose cycles report to the server's `health`.
+    #[must_use]
+    pub fn with_health(self, health: crate::health::models::ServerHealth) -> Self {
+        Self {
+            health: Some(health),
+            ..self
+        }
+    }
+
+    /// The state whose sensor events link runs under `origin`, such as `https://example.com`.
+    #[must_use]
+    pub fn with_origin(self, origin: Option<String>) -> Self {
+        Self { origin, ..self }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SchedulerCycle {
+    pub leader: bool,
+    pub evaluated: usize,
+    pub ticks: usize,
+    pub unresponsive: usize,
+    pub wait_for: std::time::Duration,
+    /// When `wait_for` was read, so the loop wakes on time however long the store takes afterwards.
+    pub wait_from: std::time::Instant,
+    pub timings: CycleTimings,
+}
+
+/// Wall time per cycle phase, which separates a late wake from slow store writes.
+#[derive(Clone, Debug)]
+pub struct CycleTimings {
+    pub started_at: DateTime<Utc>,
+    pub lease: std::time::Duration,
+    pub triggers: std::time::Duration,
+    pub monitor: std::time::Duration,
+    pub prune: std::time::Duration,
+    pub next_due: std::time::Duration,
+}
+
+impl CycleTimings {
+    pub fn total(&self) -> std::time::Duration {
+        self.lease + self.triggers + self.monitor + self.prune + self.next_due
+    }
+}
+
+/// Which due triggers a scheduler drain evaluates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DueKind {
+    Schedule,
+    Sensor,
+}
+
+impl DueKind {
+    /// The `triggers.kind` it reads.
+    pub fn stored(self) -> &'static str {
+        match self {
+            Self::Schedule => "schedule",
+            Self::Sensor => "sensor",
+        }
+    }
+}
+
+/// Failures the scheduler has retried in a row: worker launcher requests, fences of one step, and cycles stopped at the control database's statement limit since the last that completed, with since when and how long such a streak may last before health says the scheduler is failing.
+#[derive(Clone, Debug)]
+pub struct SchedulerRetries {
+    pub launcher_failures: u32,
+    /// The step the latest cycles were fenced in, when a lease check named it.
+    pub fenced_step: Option<dagnet_store::store::models::LeaseStep>,
+    /// How many cycles in a row ended fenced in `fenced_step`.
+    pub fences: u32,
+    /// The last cycle ended fenced, so the next one, which finds the lease gone, still belongs to the same run of fences.
+    pub rejoining: bool,
+    pub timeouts: u32,
+    pub timed_out_since: Option<tokio::time::Instant>,
+    pub failing_after: std::time::Duration,
+}
+
+impl Default for SchedulerRetries {
+    fn default() -> Self {
+        Self {
+            launcher_failures: 0,
+            fenced_step: None,
+            fences: 0,
+            rejoining: false,
+            timeouts: 0,
+            timed_out_since: None,
+            failing_after: crate::scheduler::constants::TIMED_OUT_FAILING_AFTER,
+        }
+    }
+}
+
+/// The watchdog can renew the dedicated lease, never open a writer transaction.
+#[derive(Clone, Debug)]
+pub(crate) struct LeaseRenewal(dagnet_store::store::models::ControlStore);
+impl From<&dagnet_store::store::models::ControlStore> for LeaseRenewal {
+    fn from(store: &dagnet_store::store::models::ControlStore) -> Self {
+        Self(store.clone())
+    }
+}
+impl LeaseRenewal {
+    pub(crate) async fn renew(
+        &self,
+        lease: &SchedulerLease,
+    ) -> Result<SchedulerLease, dagnet_store::store::errors::ControlError> {
+        dagnet_control::scheduler::main::renew_lease::renew_lease(&self.0, lease).await
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerStatus {
+    #[default]
+    Running,
+    Paused,
+}
+
+impl TriggerStatus {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Paused => "paused",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct DueTrigger<Definition, Job, Kind> {
+    pub trigger_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub job_key: String,
+    pub snapshot_id: Uuid,
+    pub image_id: Option<String>,
+    pub definition_json: Definition,
+    pub job_json: Job,
+    pub run_kind: Kind,
+    pub started_at: DateTime<Utc>,
+    pub last_tick_for: Option<DateTime<Utc>>,
+    pub status: TriggerStatus,
+}

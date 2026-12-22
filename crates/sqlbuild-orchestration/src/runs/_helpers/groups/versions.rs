@@ -9,7 +9,8 @@ use sqlbuild_core::event_export::constants::{
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
-use crate::declarations::models::{Definitions, JobGroupDefinition};
+use crate::declarations::models::Definitions;
+use crate::declarations::types::JobGroupDefinition;
 use crate::platform::types::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
@@ -17,9 +18,7 @@ use crate::runs::_helpers::requests::permissions::rewrites_history;
 use crate::runs::constants::{
     AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT,
 };
-use crate::runs::models::{
-    RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
-};
+use crate::runs::models::{RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead};
 use crate::runs::types::SchedulerEvent;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
@@ -27,6 +26,7 @@ use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store_recall::main::append_control_event::append_control_event;
 use dagnet_server::events::models::ControlEvent;
+use dagnet_server::groups::models::VersionPolicy;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -367,7 +367,7 @@ async fn group_policy(
     group: &RunRequest,
 ) -> Result<(ControlTransaction, Option<VersionPolicy>), ControlError> {
     if let Some(adhoc) = &group.adhoc_group {
-        return Ok((transaction, Some(declared_policy(&adhoc.declaration))));
+        return Ok((transaction, Some(adhoc.declaration.declared_policy())));
     }
     let Some(job_key) = group
         .job_key
@@ -381,7 +381,10 @@ async fn group_policy(
     let Ok(definitions) = definitions else {
         return Ok((transaction, None));
     };
-    let policy: Option<VersionPolicy> = definitions.groups.get(job_key).map(declared_policy);
+    let policy: Option<VersionPolicy> = definitions
+        .groups
+        .get(job_key)
+        .map(JobGroupDefinition::declared_policy);
     Ok((transaction, policy))
 }
 
@@ -411,7 +414,7 @@ pub(crate) async fn version_policies(
             .job_key
             .as_ref()
             .and_then(|job_key| known.get(&run.snapshot_id)?.groups.get(job_key))
-            .map(declared_policy);
+            .map(JobGroupDefinition::declared_policy);
     }
     Ok(transaction)
 }
@@ -494,15 +497,6 @@ fn recorded_skip(payload: &serde_json::Value) -> Result<SkippedVersion, ControlE
         .unwrap_or_default()
         .clone_into(&mut skip.job_key);
     Ok(skip)
-}
-
-/// What a group's `pin_version` declares.
-fn declared_policy(group: &JobGroupDefinition) -> VersionPolicy {
-    if group.pin_version {
-        VersionPolicy::Pinned
-    } else {
-        VersionPolicy::Newest
-    }
 }
 
 /// The inputs `request` reads, outside its own selection, that another member of group run `parent_id` built on an older version and whose content differs in the version `request` runs, by node key.
