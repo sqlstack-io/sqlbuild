@@ -10,7 +10,8 @@ use crate::authorization::types::PermissionScope;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::_helpers::requests::permissions::authorize_execution;
-use crate::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
+use dagnet_server::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
+
 use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;

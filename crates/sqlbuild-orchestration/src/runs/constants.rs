@@ -1,14 +1,7 @@
 //! Nonterminal node states; terminal states come from NodeOutcome.
 
-pub(crate) const NODE_PENDING: &str = "pending";
-pub(crate) const NODE_RUNNING: &str = "running";
-pub(crate) const NODE_FAILED: &str = "failed";
-/// The node states a rerun from failure, an automatic retry and a group treat as unfinished, as a SQL list.
-pub(crate) const UNFINISHED_NODE_STATUSES: &str = "'failed','skipped','cancelled','not_run'";
 /// The node states of a node a run built, as a SQL list.
 pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
-/// Who requests a run's automatic `[retry]` follow-ups.
-pub(crate) const RETRY_ACTOR: &str = "system:retry";
 /// A busy group must not keep a retry request planning indefinitely.
 pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
@@ -160,8 +153,6 @@ pub(crate) const MAX_LISTED_RUN_MATCHES: usize = 5;
 pub(crate) const PAST_RUN_AUDIT_LIMIT: usize = 10_000;
 /// Run node statuses `failed:` selects: what failed, was cancelled or was never reached.
 pub(crate) const FAILED_RUN_NODE_STATUSES: [&str; 3] = ["failed", "cancelled", "not_run"];
-/// The run node status `skipped:` selects.
-pub(crate) const SKIPPED_RUN_NODE_STATUS: &str = "skipped";
 /// An audit check that was not run because the target lacks a read: neither run nor failed, so run selectors leave it out.
 pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 /// The kind of a run node row that records an attached check.

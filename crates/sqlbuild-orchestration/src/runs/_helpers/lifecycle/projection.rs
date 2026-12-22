@@ -8,7 +8,8 @@ use uuid::Uuid;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
 use crate::runs::_helpers::lifecycle::events::append_run_events;
 use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
-use crate::runs::_helpers::lifecycle::retries::member_unfinished;
+use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
+
 use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
 use crate::runs::models::{RunChange, RunChangeRequest, RunRequest};
 use dagnet_server::runs::main::claims::release_nodes::release_nodes;
@@ -162,6 +163,7 @@ async fn blocked_member(
     };
     let source: RunRequest = serde_json::from_value(row["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (transaction, own) = member_unfinished(transaction, &source).await?;
+    let (transaction, own) =
+        member_unfinished(transaction, source.run_id, &source.selection).await?;
     Ok((transaction, own.is_empty()))
 }

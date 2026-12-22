@@ -4248,7 +4248,11 @@ paths = ["src/sqlbuild/adapter/relations/main/cached_relation_columns.py", "src/
 reason = "Each is the typed entry point for one lookup kind (columns, existence, type) and hands its own adapter read to read_through_relation_metadata_cache, which owns the caching; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
+paths = ["crates/dagnet-server/src/health/main/installation_health.rs", "crates/dagnet-server/src/runs/_helpers/transitions.rs"]
+reason = "Installation health reads a singleton and its lease. Run transitions lock an individual run. Only the required-row decode and missing-row error shape coincide."
+
+[[dupes.allowlist]]
+paths = ["crates/dagnet-server/src/runs/main/retries/member_unfinished.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
 reason = "member_unfinished reads a member attempt's unfinished run nodes and keeps those its own failures stopped; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
 
 [[dupes.allowlist]]

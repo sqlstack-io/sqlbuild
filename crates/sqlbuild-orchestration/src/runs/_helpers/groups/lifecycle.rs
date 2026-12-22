@@ -20,7 +20,8 @@ use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
 use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publish_node_finishes};
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
-use crate::runs::constants::UNFINISHED_NODE_STATUSES;
+use dagnet_server::runs::constants::UNFINISHED_NODE_STATUSES;
+
 use crate::runs::models::{
     JobGroupContext, RunChange, RunChangeRequest, RunKind, RunNodeRecord, RunRecord,
 };

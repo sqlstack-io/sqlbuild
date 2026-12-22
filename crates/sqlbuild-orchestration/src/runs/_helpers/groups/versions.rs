@@ -13,7 +13,7 @@ use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
 use crate::platform::types::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
+use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, reproject_queued_run};
 use crate::runs::_helpers::requests::permissions::rewrites_history;
 use crate::runs::constants::{AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING};
 use crate::runs::models::{RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead};
@@ -99,7 +99,7 @@ pub(crate) async fn member_on_newest(
     (transaction, starting.stale_reads) = stale_reads(transaction, (parent_id, &starting)).await?;
     if moved.is_some() {
         let unclaimed;
-        (transaction, unclaimed) = refreeze_queued_run(transaction, &starting).await?;
+        (transaction, unclaimed) = reproject_queued_run(transaction, &starting, None).await?;
         if !unclaimed {
             return Ok((transaction, request.clone()));
         }

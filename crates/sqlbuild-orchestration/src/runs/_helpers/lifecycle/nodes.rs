@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 
-use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
+use dagnet_server::runs::constants::{NODE_PENDING, NODE_RUNNING};
+
 use crate::runs::models::{NodeAction, RunChange, RunChangeRequest, RunCommand, RunRequest};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

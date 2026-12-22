@@ -40,21 +40,23 @@ fn project(request: &RunRequest) -> QueuedRun<'_> {
         stored: stored_request(request),
     }
 }
-/// A queued run no worker has claimed now also selects `added`: its row takes the new request and each added node starts pending. Whether it was still unclaimed.
-pub(crate) async fn extend_queued_run(
+/// Project only `added` nodes for an extension, or replace the whole selection on a new snapshot.
+pub(crate) async fn reproject_queued_run(
     transaction: ControlTransaction,
     request: &RunRequest,
-    added: &BTreeSet<String>,
+    added: Option<&BTreeSet<String>>,
 ) -> Result<(ControlTransaction, bool), ControlError> {
-    let (transaction, unclaimed) =
-        dagnet_server::runs::main::queue::rewrite_queued_request::rewrite_queued_request(
-            transaction,
-            project(request),
-        )
-        .await?;
+    use dagnet_server::runs::main::queue::refreeze_queued_run::refreeze_queued_run;
+    use dagnet_server::runs::main::queue::rewrite_queued_request::rewrite_queued_request;
+    let row = project(request);
+    let (transaction, unclaimed) = match added {
+        Some(_) => rewrite_queued_request(transaction, row).await?,
+        None => refreeze_queued_run(transaction, row).await?,
+    };
     if !unclaimed {
         return Ok((transaction, false));
     }
+    let added = added.unwrap_or(&request.selection);
     Ok((
         insert_pending_nodes(transaction, &[(request, added)]).await?,
         true,
@@ -73,25 +75,6 @@ pub(crate) async fn narrow_queued_run(
         removed,
     )
     .await
-}
-/// A queued member no worker has claimed now runs `request`, on another snapshot: its row takes the request, snapshot and image, and its pending nodes are projected again from that snapshot. Whether it was still unclaimed.
-pub(crate) async fn refreeze_queued_run(
-    transaction: ControlTransaction,
-    request: &RunRequest,
-) -> Result<(ControlTransaction, bool), ControlError> {
-    let (transaction, unclaimed) =
-        dagnet_server::runs::main::queue::refreeze_queued_run::refreeze_queued_run(
-            transaction,
-            project(request),
-        )
-        .await?;
-    if !unclaimed {
-        return Ok((transaction, false));
-    }
-    Ok((
-        insert_pending_nodes(transaction, &[(request, &request.selection)]).await?,
-        true,
-    ))
 }
 
 /// A claimed run's frozen request takes the stale inputs found as it starts.

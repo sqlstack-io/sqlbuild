@@ -29,3 +29,18 @@ pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
 
 /// The UUID version of the run IDs the server derives from other IDs, which people may not supply.
 pub(crate) const DERIVED_RUN_ID_VERSION: usize = 5;
+
+pub const NODE_PENDING: &str = "pending";
+
+pub const NODE_RUNNING: &str = "running";
+
+pub const NODE_FAILED: &str = "failed";
+
+/// The run node status `skipped:` selects.
+pub const SKIPPED_RUN_NODE_STATUS: &str = "skipped";
+
+/// The node states a rerun from failure, an automatic retry and a group treat as unfinished, as a SQL list.
+pub const UNFINISHED_NODE_STATUSES: &str = "'failed','skipped','cancelled','not_run'";
+
+/// Who requests a run's automatic `[retry]` follow-ups.
+pub const RETRY_ACTOR: &str = "system:retry";
