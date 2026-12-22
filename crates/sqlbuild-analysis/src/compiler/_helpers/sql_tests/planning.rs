@@ -5,6 +5,7 @@ use crate::compiler::constants::{
     MOCK_CTE_PREFIXES, REF_FUNCTION, REF_PREFIX, SEED_FUNCTION, SEED_PREFIX, SOURCE_FUNCTION,
     SOURCE_PREFIX, TABLE_FUNCTION_PREFIX,
 };
+use crate::compiler::main::compile_workers::compile_workers;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -66,7 +67,6 @@ use crate::constants::{
 use crate::relation_markers::main::markers_as_names::markers_as_names;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-const MAX_WORKERS: usize = 8;
 const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 const UDF_FUNCTION: &str = "__udf";
 const TABLE_FUNCTION: &str = "__table_fn";
@@ -581,7 +581,7 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
         max_real_models: request.max_unit_test_real_models,
         reserved_ctes: Arc::new(Mutex::new(HashMap::new())),
     };
-    let workers = request.workers.clamp(1, MAX_WORKERS);
+    let workers = request.workers.clamp(1, compile_workers());
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers.min(request.tests.len().max(1)))
         .stack_size(WORKER_STACK_BYTES)

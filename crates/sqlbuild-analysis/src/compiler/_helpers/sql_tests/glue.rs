@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use crate::compiler::models::SqlTestPlan;
 
 const ERROR_SEVERITY: &str = "error";
-const DEFAULT_WORKERS: usize = 8;
 
 /// Each distinct error-severity warning message of one planned test, in warning order.
 pub(crate) fn error_messages(plan: &SqlTestPlan) -> Vec<String> {
@@ -16,10 +15,6 @@ pub(crate) fn error_messages(plan: &SqlTestPlan) -> Vec<String> {
         .filter(|warning| seen.insert(warning.message.as_str()))
         .map(|warning| warning.message.clone())
         .collect()
-}
-
-pub(crate) fn default_workers() -> usize {
-    DEFAULT_WORKERS
 }
 
 pub(crate) fn default_true() -> bool {

@@ -26,6 +26,7 @@ use fensu_policy::lifecycle::models::{
 #[cfg(test)]
 use rayon::iter::IndexedParallelIterator;
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+use sqlbuild_analysis::compiler::main::compile_workers::compile_workers;
 use sqlclean::sql_lint::main::cross_join_subject::cross_join_subject;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,7 +34,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-const NATIVE_RULE_WORKERS: usize = 8;
 const NATIVE_RULE_STACK_BYTES: usize = 16 * 1024 * 1024;
 const MODEL_RULES_IDENTITY_SEED: &[u8] = b"sqlbuild-rules-model-v2";
 const CANCELLED: &str = "native rules evaluation was cancelled";
@@ -345,7 +345,7 @@ fn outside_model_rules(code: &str) -> bool {
 
 fn native_rule_pool(items: usize) -> Result<rayon::ThreadPool, String> {
     rayon::ThreadPoolBuilder::new()
-        .num_threads(NATIVE_RULE_WORKERS.min(items))
+        .num_threads(compile_workers().min(items))
         .stack_size(NATIVE_RULE_STACK_BYTES)
         .build()
         .map_err(|error| error.to_string())

@@ -6,7 +6,7 @@ use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use crate::compiler::main::sql_test_chains::resolve_sql_test_chains;
 use crate::compiler::main::sql_test_glue::plan_sql_test_batch;
 use crate::compiler::main::sql_test_plan_errors::sql_test_plan_error_messages;
-use crate::compiler::models::{SqlTestPlan, SqlTestPlanWarning};
+use crate::compiler::models::{SqlTestPlan, SqlTestPlanBatch, SqlTestPlanWarning};
 use crate::compiler::tests::helpers::{
     chain_resolution_orders_unmocked_models, concurrent_requests_initialize_shared_template_once,
     deep_shared_graph_reports_missing_mock_once,
@@ -86,6 +86,19 @@ const GLUE_REQUEST: &str = r#"{
     }
   ]
 }"#;
+
+#[test]
+fn given_a_planning_request_when_decoding_then_only_omitted_workers_use_the_cpu_limit() {
+    let allowance = std::thread::available_parallelism().map_or(4, usize::from);
+    for (workers, expected) in [(None, allowance.min(8)), (Some(1), 1)] {
+        let mut request: Value = serde_json::from_str(GLUE_REQUEST).expect("valid request");
+        if let Some(count) = workers {
+            request["workers"] = json!(count);
+        }
+        let batch: SqlTestPlanBatch = serde_json::from_value(request).expect("typed request");
+        assert_eq!(batch.workers, expected);
+    }
+}
 
 #[test]
 fn given_sql_test_upstream_fallback_when_planning_then_descendants_and_assertions_resolve() {

@@ -1,5 +1,6 @@
 //! Compile-owned schema catalog and native, batched binding requests.
 
+use crate::compiler::main::compile_workers::compile_workers;
 use crate::parse_guard::main::polyglot_complexity_guard::polyglot_complexity_guard;
 use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
 use crate::semantic_validation::main::normalize_batch;
@@ -23,8 +24,6 @@ use polyglot_sql::{
     ValidationSchema,
 };
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-
-const ANALYSIS_WORKERS: usize = 8;
 
 const ANALYSIS_WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_BINDING_MESSAGE: &str = "SQL binding failed";
@@ -670,7 +669,7 @@ fn has_exact_columns(table: &SchemaTable) -> bool {
 /// A deep-stack analysis pool, for work that runs without a compile's catalog.
 pub(crate) fn new_analysis_pool() -> Result<rayon::ThreadPool, String> {
     rayon::ThreadPoolBuilder::new()
-        .num_threads(ANALYSIS_WORKERS)
+        .num_threads(compile_workers())
         .stack_size(ANALYSIS_WORKER_STACK_BYTES)
         .thread_name(|index| format!("sqlbuild-analysis-{index}"))
         .build()
