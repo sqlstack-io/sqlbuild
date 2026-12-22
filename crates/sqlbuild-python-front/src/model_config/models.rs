@@ -140,6 +140,10 @@ use std::sync::OnceLock;
 pub struct PyNode<'py>(pub Bound<'py, PyAny>);
 
 impl AuthoredNode for PyNode<'_> {
+    fn container_identity(&self) -> Option<usize> {
+        Some(self.0.as_ptr() as usize)
+    }
+
     fn kind(&self) -> NodeKind {
         let value = &self.0;
         if value.is_none() {
