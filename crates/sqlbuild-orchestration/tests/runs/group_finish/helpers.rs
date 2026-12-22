@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -30,7 +31,7 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
-use dagnet_store::store::testing::STATEMENTS;
+use dagnet_store::store::testing::{HOLD_CPU, LONGEST_HOLD, STATEMENTS};
 
 /// The group's job key.
 const WIDE_GROUP: &str = "wide_job_group";
@@ -231,13 +232,25 @@ pub(crate) async fn end_wide_group(
         commit(transaction).await.expect("commit");
         report(store, &wide, member_finished(RunOutcome::Success)).await;
     }
-    let (issued, writer_turn) = costliest_writer_turn(STATEMENTS.scope(Cell::new(0), async {
-        for _ in 0..2 {
-            advance(store, &lease, location).await;
-        }
-        STATEMENTS.with(Cell::get)
-    }))
-    .await;
+    let ((issued, writer_turn), writer_held, writer_cpu) = LONGEST_HOLD
+        .scope(
+            Cell::new(Duration::ZERO),
+            HOLD_CPU.scope(Cell::new((None, None)), async {
+                let ended = costliest_writer_turn(STATEMENTS.scope(Cell::new(0), async {
+                    for _ in 0..2 {
+                        advance(store, &lease, location).await;
+                    }
+                    STATEMENTS.with(Cell::get)
+                }))
+                .await;
+                (
+                    ended,
+                    LONGEST_HOLD.with(Cell::get),
+                    HOLD_CPU.with(Cell::get).1,
+                )
+            }),
+        )
+        .await;
     let runs = list_runs(store, (location, "development"), 10)
         .await
         .expect("runs")
@@ -266,6 +279,8 @@ pub(crate) async fn end_wide_group(
         status,
         statements: issued,
         writer_turn,
+        writer_held,
+        writer_cpu,
         wide_counts: serde_json::from_value(json_column(&wide[0]["node_counts_json"]))
             .expect("wide counts"),
         recorded_skips: recorded.len(),
