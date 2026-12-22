@@ -2,10 +2,11 @@
 
 from dataclasses import replace
 
+from dagnet.runtime.observability.types import JSONValue
+
 from sqlbuild._native import NativeProgressProjector
 from sqlbuild.executor.python_nodes.models import PythonCheckExecutionResult
 from sqlbuild.python_nodes.types import PythonCheckSeverity
-from sqlbuild.runtime.observability.types import JSONValue
 from tests.unit.src.sqlbuild.runtime.observability.helpers import lifecycle_event
 
 

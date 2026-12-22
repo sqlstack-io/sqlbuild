@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from sqlbuild.diagnostics.classes.invocation_diagnostic_routing import InvocationDiagnosticRouting
-from sqlbuild.diagnostics.models import DiagnosticRoutingOptions
+from dagnet.diagnostics.classes.invocation_diagnostic_routing import InvocationDiagnosticRouting
+from dagnet.diagnostics.models import DiagnosticRoutingOptions
+
+from sqlbuild.diagnostics.main._host import diagnostic_host
 
 
 def configure_diagnostics(
@@ -18,6 +20,7 @@ def configure_diagnostics(
     return InvocationDiagnosticRouting(
         invocation_id=invocation_id,
         options=DiagnosticRoutingOptions(
+            host=diagnostic_host(),
             debug_console=debug,
             use_color=use_color,
             project_roots=project_roots,

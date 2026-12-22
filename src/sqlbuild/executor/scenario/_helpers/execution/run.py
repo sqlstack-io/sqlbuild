@@ -7,6 +7,7 @@ from typing import Any
 from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
+from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 from sqlbuild._native import ScenarioExecutionPlan, ScenarioRelationMap
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -41,7 +42,6 @@ from sqlbuild.executor.scenario.models import (
 )
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 _STEP_FAILED_MESSAGE: str = "scenario step failed"
 

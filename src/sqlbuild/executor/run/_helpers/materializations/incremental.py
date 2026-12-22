@@ -6,6 +6,15 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
 
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.runtime.observability.classes.operation_lifecycle import (
+    OperationAttributes,
+    OperationLifecycle,
+)
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
+
 from sqlbuild._native import (
     DELTA_RELATION_SUFFIX,
     OPERATION_STRATEGIES,
@@ -43,7 +52,6 @@ from sqlbuild.adapter.type_system.constants import MAX_DECIMAL_PRECISION
 from sqlbuild.adapter.type_system.main.decimal_union import decimal_union
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.cursor_algebra.types import BoundSentinel
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
@@ -113,13 +121,6 @@ from sqlbuild.executor.run.models import (
 )
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
-)
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
 _NOTHING_WRITTEN: str = "No rows from this {unit} were written"

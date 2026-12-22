@@ -17,6 +17,12 @@ from dagnet.runtime.execution_limits.main.current_execution_deadline import (
     current_execution_deadline,
 )
 from dagnet.runtime.execution_limits.models import ExecutionDeadline
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from dagnet.runtime.observability.main.current_execution_identity import (
+    current_execution_identity,
+)
+from dagnet.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability.types import StatementListener
 
 from sqlbuild._native import CostContext, record_statement
 from sqlbuild.adapters.snowflake.classes.snowflake_active_statements import (
@@ -24,12 +30,6 @@ from sqlbuild.adapters.snowflake.classes.snowflake_active_statements import (
 )
 from sqlbuild.adapters.snowflake.constants import QUERY_TAG_CHARACTERS
 from sqlbuild.cost.models import CostResourceContext, StatementExecutionTelemetry
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.main.current_execution_identity import (
-    current_execution_identity,
-)
-from sqlbuild.runtime.observability.models import ExecutionIdentity
-from sqlbuild.runtime.observability.types import StatementListener
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 from sqlbuild.runtime.query_tags.main.untagged_statement_sent import untagged_statement_sent
 

@@ -1,5 +1,10 @@
 """Public typed sink declarations for lifecycle events and command output."""
 
+from dagnet.runtime.observability.main.lifecycle_event_to_json import (
+    lifecycle_event_to_json as lifecycle_event_to_json,
+)
+from dagnet.runtime.observability.models import LifecycleEvent as LifecycleEvent
+
 from sqlbuild._native import command_output_context as command_output_context
 from sqlbuild._native import command_output_from_json as command_output_from_json
 from sqlbuild._native import command_output_to_json as command_output_to_json
@@ -19,10 +24,6 @@ from sqlbuild.runtime.event_exporting.models import (
     LifecycleEventSinkDefinition as LifecycleEventSinkDefinition,
 )
 from sqlbuild.runtime.event_exporting.types import LifecycleEventKind as LifecycleEventKind
-from sqlbuild.runtime.observability.main.lifecycle_event_to_json import (
-    lifecycle_event_to_json as lifecycle_event_to_json,
-)
-from sqlbuild.runtime.observability.models import LifecycleEvent as LifecycleEvent
 from sqlbuild.runtime.output_capture.exceptions import (
     CommandOutputValidationError as CommandOutputValidationError,
 )
