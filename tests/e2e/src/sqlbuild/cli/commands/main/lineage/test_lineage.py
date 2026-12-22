@@ -9,6 +9,7 @@ from typing import cast
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.lineage._test_types import (
+    SemanticUsesCliTestCase,
     ColumnLineageCacheCliTestCase,
     DiamondLineageTreeCliTestCase,
     LineageCacheCliTestCase,
@@ -26,7 +27,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.lineage.helpers import (
     lineage_node_ids,
     prepare_diamond_lineage_project,
     prepare_lineage_cache_project,
-    prepare_rich_lineage_project,
+    prepare_edge_case_project,
     upstream_transforms,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -715,7 +716,7 @@ def test_given_stars_and_casts_when_tracing_rich_column_lineage_then_edges_match
     test_case: RichColumnTraceCliTestCase,
     tmp_path: Path,
 ) -> None:
-    project_dir: Path = prepare_rich_lineage_project(tmp_path=tmp_path)
+    project_dir: Path = prepare_edge_case_project(tmp_path=tmp_path, edge_case="rich_lineage")
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("lineage", test_case.target, "--direction", "upstream", "--json"),
@@ -765,7 +766,7 @@ def test_given_a_cast_column_when_tracing_fast_and_rich_lineage_then_both_label_
     test_case: LineageModeParityCliTestCase,
     tmp_path: Path,
 ) -> None:
-    project_dir: Path = prepare_rich_lineage_project(tmp_path=tmp_path)
+    project_dir: Path = prepare_edge_case_project(tmp_path=tmp_path, edge_case="rich_lineage")
 
     fast: tuple[str, ...] = upstream_transforms(
         project_dir=project_dir, target=test_case.target, mode="fast"
@@ -776,3 +777,54 @@ def test_given_a_cast_column_when_tracing_fast_and_rich_lineage_then_both_label_
 
     assert fast == test_case.expected_transforms
     assert rich == test_case.expected_transforms
+
+
+_USE_LINE: re.Pattern[str] = re.compile(r"^  (\S+) \[(\w+)\] (\S+) <- (.+)$")
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SemanticUsesCliTestCase(
+            description="join, grouping, ordering and window uses, and a filter inside a CTE",
+            model="region_totals",
+            expected_uses=(
+                ("join_on", "source:raw_customers.customer_id", "c.customer_id"),
+                ("group_by", "source:raw_customers.region", "c.region"),
+                ("order_by", "source:raw_customers.region", "c.region"),
+                ("window_partition_by", "source:raw_customers.region", "c.region"),
+                ("where", "source:raw_orders.status", "status"),
+            ),
+        ),
+        SemanticUsesCliTestCase(
+            description="USING, an unqualified filter and QUALIFY window columns",
+            model="first_region_orders",
+            expected_uses=(
+                ("join_using", "source:raw_orders.customer_id", "customer_id"),
+                ("join_using", "source:raw_customers.customer_id", "customer_id"),
+                ("where", "source:raw_orders.amount", "amount"),
+                ("qualify", "source:raw_customers.region", "region"),
+                ("qualify", "source:raw_orders.order_id", "order_id"),
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_filters_and_joins_when_listing_direct_uses_then_each_names_its_relation_column_and_clause(
+    test_case: SemanticUsesCliTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_edge_case_project(tmp_path=tmp_path, edge_case="semantic_uses")
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "lineage", test_case.model, "--include-uses"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    uses: list[tuple[str, str, str]] = []
+    for line in result.stdout.splitlines():
+        match: re.Match[str] | None = _USE_LINE.match(line)
+        if match is not None and match.group(1) == test_case.model:
+            uses.append((match.group(2), match.group(3), match.group(4)))
+    assert sorted(uses) == sorted(test_case.expected_uses)
