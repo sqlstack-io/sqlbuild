@@ -89,8 +89,12 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
     attempt.snapshot_ns = now_ns();
     attempt.search_path =
         search_path_stamps(&check.identity.search_path, &check.project_dir, rules);
-    attempt.snapshot = snapshot(&check.project_dir, rules);
-    if let Some(slot) = read_slot(&check.store_path) {
+    let (files, slot) = rayon::join(
+        || snapshot(&check.project_dir, rules),
+        || read_slot(&check.store_path),
+    );
+    attempt.snapshot = files;
+    if let Some(slot) = slot {
         let inputs: &StoredInputs = &slot.inputs;
         let comparison: Comparison = checked(&attempt, inputs, rules);
         attempt.digested_files += comparison.digested_files;

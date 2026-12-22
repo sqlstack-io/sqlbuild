@@ -27,19 +27,24 @@ pub(crate) fn replace_compile_timings(
         .map(|(name, value)| format!("    {}: {value}", json_string(name)))
         .collect();
     let head: &str = stdout.get(..span.0)?;
-    let tail: String = without_full_compile_reason(stdout.get(span.1..)?);
-    Some(format!("{head}{{\n{}{CLOSING}{tail}", rendered.join(",\n")))
-}
-
-/// `tail` with the full compile reason that follows the timings set to `null`: a replay compiles nothing.
-fn without_full_compile_reason(tail: &str) -> String {
+    let tail: &str = stdout.get(span.1..)?;
+    let replacement = format!("{{\n{}{CLOSING}", rendered.join(",\n"));
+    let mut report = String::with_capacity(head.len() + replacement.len() + tail.len());
+    report.push_str(head);
+    report.push_str(&replacement);
     let key: String = format!(",\n  {}: ", json_string(FULL_COMPILE_REASON_KEY));
     let Some(rest) = tail.strip_prefix(key.as_str()) else {
-        return tail.to_owned();
+        report.push_str(tail);
+        return Some(report);
     };
     let end: usize = rest.find('\n').unwrap_or(rest.len());
-    let comma: &str = if rest[..end].ends_with(',') { "," } else { "" };
-    format!("{key}null{comma}{}", &rest[end..])
+    report.push_str(&key);
+    report.push_str("null");
+    if rest[..end].ends_with(',') {
+        report.push(',');
+    }
+    report.push_str(&rest[end..]);
+    Some(report)
 }
 
 /// `json.dumps(name)` for a string: ASCII-escaped and double-quoted.
