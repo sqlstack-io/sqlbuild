@@ -1,16 +1,19 @@
-<script lang="ts">
+<script lang="ts" generics="N extends RunNode">
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { onMount, tick, untrack } from 'svelte';
-	import type { RunNode } from '$lib/api';
-	import { nodeActionLabel, nodeLabel, nodeStatusTone } from '$lib/operate/labels';
-	import { axisTicks as ticksFor, formatSpan, formatTick, rowsText, tickStep as stepFor } from './utils';
-	import type { PreparingSpan } from './utils/preparing';
-	import { nodeTimes } from './utils/run-timing';
-	import { nodeNote } from './utils/run-tree';
+	import { nodeStatusTone } from '@sqlstack/dagnet-ui/node-status';
+	import { nodeLabel } from '../run-labels';
+	import type { RunNode } from '../runs';
+	import { axisTicks as ticksFor, formatSpan, formatTick, tickStep as stepFor } from './axis';
+	import type { PreparingSpan } from './preparing';
+	import { nodeTimes } from './run-timing';
+	import { nodeNote } from './run-tree';
+	import type { RunTreeViewHost } from './run-tree-view';
 
 	let {
+		host,
 		nodes,
 		origin,
 		preparing = null,
@@ -25,7 +28,9 @@
 		focus = null,
 		opened = null
 	}: {
-		nodes: RunNode[];
+		/** The app's own words for a node. */
+		host: Pick<RunTreeViewHost<N>, 'did' | 'soFar'>;
+		nodes: N[];
 		/** Time zero of the axis (ms): the worker's launch, else the first node's start. */
 		origin: number;
 		/** The worker's preparation before its first node, drawn as the first row. */
@@ -37,7 +42,7 @@
 		/** The run is still going, so a node that hasn't started is waiting, not left out. */
 		active?: boolean;
 		/** A quiet tag after the name: a group run's member job. */
-		tag?: (n: RunNode) => string | null;
+		tag?: (n: N) => string | null;
 		/** Why a node was skipped, on one line, chain included; null for the plain status. */
 		skipText?: (nodeKey: string) => string | null;
 		/** A window to zoom to, in ms since the epoch, such as an opened job's; null for the whole run. */
@@ -183,9 +188,9 @@
 	}
 
 	/** What a clone or janitor run did to the node, where its status doesn't already say it. */
-	const actionOf = (n: RunNode) => (n.action ? nodeActionLabel[n.action] : null);
+	const actionOf = (n: N) => host.did(n);
 
-	const skipText = (n: RunNode) => nodeNote(n, causeOf(n.nodeKey), active);
+	const skipText = (n: N) => nodeNote(n, causeOf(n.nodeKey), active, host.did(n));
 </script>
 
 <div class="gantt" data-testid="run-gantt">
@@ -273,7 +278,7 @@
 						{:else}
 							<span class="bar" class:live={n.status === 'running'} style:--s={s} style:--e={e} style:background={nodeStatusTone[n.status]}></span>
 							<!-- A building node's live progress, on its bar. -->
-							{@const dur = `${actionOf(n) ? `${actionOf(n)} · ` : ''}${formatSpan(e - s)}${n.status === 'running' ? ` so far${rowsText(n) ? ` · ${rowsText(n)?.replace(/ so far$/, '')}` : ''}` : ''}`}
+							{@const dur = `${actionOf(n) ? `${actionOf(n)} · ` : ''}${formatSpan(e - s)}${n.status === 'running' ? ` so far${host.soFar(n) ? ` · ${host.soFar(n)?.replace(/ so far$/, '')}` : ''}` : ''}`}
 							<span class="dur" style:--s={s} style:--e={e} class:flip={durFlips(dur, s, e)}>{dur}</span>
 						{/if}
 					</span>
