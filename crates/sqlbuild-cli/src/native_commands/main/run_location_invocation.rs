@@ -16,10 +16,10 @@ use dagnet_commands::argv::main::text::text;
 use dagnet_commands::terminal::main::write_output::write_output;
 
 use crate::native_commands::_helpers::location::execution::location_options;
-use crate::native_commands::_helpers::location::republish_command::run_republish;
 use crate::native_commands::main::_run_dev::run_development;
 use crate::native_commands::main::_run_location::run_location;
 use dagnet_commands::argv::models::{Namespace, Stream};
+use dagnet_commands::location::main::run_republish::run_republish;
 
 /// Health needs no Python CLI; serving and development return `None` without one so the caller reports it.
 pub(crate) fn run_location_invocation(namespace: &Namespace, script: Option<&Path>) -> Option<i32> {
@@ -32,7 +32,13 @@ pub(crate) fn run_location_invocation(namespace: &Namespace, script: Option<&Pat
         return Some(location_health(namespace));
     }
     if !development && location_command.as_deref() == Some("republish") {
-        return Some(run_republish(namespace));
+        return Some(run_republish(
+            (
+                crate::person_login::constants::LOGIN_HOST,
+                sqlbuild_orchestration::releases::main::client_release::client_release,
+            ),
+            namespace,
+        ));
     }
     if !development && location_command.as_deref() != Some("serve") {
         return None;

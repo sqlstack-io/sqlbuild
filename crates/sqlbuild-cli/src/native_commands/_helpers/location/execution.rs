@@ -2,7 +2,7 @@
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::dev_session::main::run_dev_session::run_dev_session;
-use crate::dev_session::models::{DevProject, LocationPipes};
+use crate::dev_session::models::DevProject;
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable, control_url_file,
@@ -12,6 +12,7 @@ use dagnet_commands::argv::main::text::text;
 use dagnet_commands::dev_screen::models::ScreenSetup;
 use dagnet_commands::dev_screen::models::{DevStep, ScreenMessage};
 use dagnet_commands::dev_screen::types::DevScreenParts;
+use dagnet_commands::dev_session::models::LocationPipes;
 use dagnet_commands::terminal::constants::UNCAUGHT_EXCEPTION_STATUS;
 use dagnet_commands::terminal::models::LostStdout;
 
@@ -34,12 +35,13 @@ use dagnet_commands::terminal::main::write_output::write_output;
 use crate::native_commands::_helpers::command::terminal::{live_screen, screen_colour};
 use crate::native_commands::_helpers::location::api_start::start_platform_roles;
 use crate::native_commands::_helpers::location::dev_cancel::DevRuns;
+use crate::native_commands::_helpers::location::dev_cancel::cancel_active_runs;
 use crate::native_commands::_helpers::location::dev_exposure::{
     allowed_hosts, connect_address, exposure, listens_beyond_loopback,
 };
-use crate::native_commands::_helpers::location::dev_supervision::{
-    DevRoles, supervise_development_roles,
-};
+use dagnet_commands::dev_session::main::supervise_development_roles::supervise_development_roles;
+use dagnet_commands::dev_session::models::DevRoles;
+
 use crate::native_commands::_helpers::location::development_written::development_written;
 use crate::native_commands::_helpers::location::dynamic_resume::resume_expired_holds;
 use crate::native_commands::_helpers::location::env_reload::effective_environment;
@@ -264,12 +266,12 @@ pub(crate) async fn run_development_roles(
         step: DevStep::Scheduler,
         detail: String::new(),
     }));
+    let runs = scheduler.then(|| DevRuns {
+        store: store.clone(),
+        location_id,
+        target: target.clone(),
+    });
     if scheduler {
-        roles.runs = Some(DevRuns {
-            store: store.clone(),
-            location_id,
-            target: target.clone(),
-        });
         let scheduler_store = store.clone();
         let origin = Some(url.clone());
         roles.spawn(Some("scheduler"), async move {
@@ -295,7 +297,36 @@ pub(crate) async fn run_development_roles(
             .to_owned(),
         }),
     );
-    Ok(supervise_development_roles(roles, stop, &messages).await)
+    let cancel = async {
+        if let Some(runs) = runs {
+            cancel_active_runs(&runs, &messages).await;
+        }
+    };
+    let not_started = |reason: String| {
+        use crate::dev_session::constants::WAREHOUSE_FAILED;
+        use dagnet_cli::dev_stop::models::DevEnd;
+        let explained: bool = reason == WAREHOUSE_FAILED;
+        let next: Vec<(String, String)> = if explained {
+            vec![(
+                "sqb debug".to_owned(),
+                "test the connection on its own".to_owned(),
+            )]
+        } else {
+            Vec::new()
+        };
+        DevEnd::NotStarted {
+            reason,
+            explained,
+            next,
+        }
+    };
+    Ok(supervise_development_roles(
+        roles,
+        (stop, stop_switch()),
+        (cancel, not_started),
+        &messages,
+    )
+    .await)
 }
 
 async fn development_stopped(mut shutdown: watch::Receiver<bool>) {

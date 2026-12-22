@@ -8,5 +8,7 @@ pub mod terminal;
 
 pub mod admin;
 pub mod dev_screen;
+pub mod dev_session;
+pub mod location;
 pub mod roles;
 pub mod screen_text;

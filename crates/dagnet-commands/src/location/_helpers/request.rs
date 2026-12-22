@@ -1,5 +1,5 @@
-//! `sqb location republish`: 0 accepted or published, 1 failed or expired, 2 unanswered or still pending.
-
+use crate::person_login::models::LoginHost;
+use dagnet_api::api::models::ClientRelease;
 use std::io::Error;
 use std::time::{Duration, Instant};
 
@@ -9,56 +9,19 @@ use dagnet_server::platform::models::{
 
 use uuid::Uuid;
 
-use dagnet_commands::argv::main::flag::flag;
-use dagnet_commands::argv::main::text::text;
+use crate::argv::main::text::text;
 
-use dagnet_commands::terminal::main::write_output::write_output;
+use crate::terminal::main::write_output::write_output;
 
-use crate::native_commands::_helpers::location::republish_caller::{call_as, republish_caller};
-use crate::native_commands::constants::{REPUBLISH_POLL_SECONDS, REPUBLISH_TIMEOUT_SECONDS};
-use dagnet_commands::argv::models::{Namespace, Stream, Value};
+use crate::argv::models::{Namespace, Stream, Value};
+use crate::location::_helpers::caller::{call_as, republish_caller};
+use crate::location::constants::{REPUBLISH_POLL_SECONDS, REPUBLISH_TIMEOUT_SECONDS};
 
-pub(crate) fn run_republish(namespace: &Namespace) -> i32 {
-    drop(write_output(&[(
-        Stream::Stderr,
-        "Requesting a republish…\n",
-    )]));
-    let waits: bool = flag(namespace, "location_wait");
-    let result: Result<(RepublishStatus, String), Error> =
-        republished(namespace, waits).and_then(|status| {
-            let document: String = serde_json::to_string(&status).map_err(Error::other)?;
-            Ok((status, document))
-        });
-    match result {
-        Ok((status, document)) => {
-            let (summary, code): (&str, i32) = match (status.state, waits) {
-                (RepublishState::Published, _) => ("Republish published a snapshot", 0),
-                (RepublishState::Failed, _) => ("Republish failed", 1),
-                (RepublishState::Expired, _) => ("Republish expired before a location took it", 1),
-                (RepublishState::Pending, false) => ("Republish accepted", 0),
-                (RepublishState::Pending, true) => ("Republish is still pending", 2),
-            };
-            let detail: String = status
-                .error
-                .map(|error| format!(": {error}"))
-                .unwrap_or_default();
-            drop(write_output(&[
-                (Stream::Stdout, &format!("{document}\n")),
-                (Stream::Stderr, &format!("{summary}{detail}\n")),
-            ]));
-            code
-        }
-        Err(error) => {
-            drop(write_output(&[(
-                Stream::Stderr,
-                &format!("Republish request failed: {error}\n"),
-            )]));
-            2
-        }
-    }
-}
-
-fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Error> {
+pub(crate) fn republished(
+    host: (LoginHost, fn() -> ClientRelease),
+    namespace: &Namespace,
+    waits: bool,
+) -> Result<RepublishStatus, Error> {
     let location: Uuid = text(namespace, "location_id")
         .unwrap_or_default()
         .parse()
@@ -74,6 +37,7 @@ fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Er
         .checked_add(Duration::from_secs(timeout))
         .ok_or_else(|| Error::other("--timeout is too large"))?;
     let caller = republish_caller(
+        host.0,
         text(namespace, "location_server_url").unwrap_or_default(),
         text(namespace, "login_ca").map(std::path::PathBuf::from),
     )?;
@@ -83,6 +47,7 @@ fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Er
             .unwrap_or_else(|| "Requested from the CLI".to_owned()),
     };
     let mut status: RepublishStatus = call_as(
+        host,
         &caller,
         (location, &target),
         RepublishCall::Request(&request),
@@ -98,7 +63,7 @@ fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Er
             request_id: request.request_id,
             wait: left.min(REPUBLISH_POLL_SECONDS),
         };
-        status = call_as(&caller, (location, &target), read)?;
+        status = call_as(host, &caller, (location, &target), read)?;
     }
     Ok(status)
 }
