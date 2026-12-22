@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-	import { groupedCount } from '$lib/format/plural';
+	import { groupedCount } from '@sqlstack/ui-kit/counts';
 
 	// The suggestions under a run page's box, grouped by kind with the run's counts: the box keeps the caret and
 	// the keys, and says which option is active (-1 for none); a click picks.

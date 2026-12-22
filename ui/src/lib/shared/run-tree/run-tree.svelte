@@ -12,14 +12,14 @@
 	export const treeUi = (): TreeUi => ({ open: new Set(), closed: new Set(), search: '', v0: 0, vspan: 0 });
 </script>
 
-<script lang="ts">
+<script lang="ts" generics="R extends Run, N extends RunNode">
 	// A run's one tree: member jobs, their folders, their nodes. In the Timeline it is the chart's left
 	// column, each row with its bar; beside the Graph it is the filter. It opens collapsed and nothing
 	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
 	// pan change two CSS variables, not the rows.
-	import { nodeActionLabel, nodeWaitTechnical, shortRunId, waitText } from '$lib/operate/labels';
-	import { to } from '$lib/paths';
-	import { runStatusLabel } from '$lib/status';
+	import { nodeWaitTechnical, waitText, type NodeWait } from '@sqlstack/dagnet-ui/queue';
+	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
+	import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -30,23 +30,24 @@
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { untrack } from 'svelte';
-	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
+	import { axisTicks, formatSpan, formatTick, tickStep } from './axis';
 	import { formatStamp } from '@sqlstack/ui-kit/time';
-	import { attemptFailure } from '$lib/shared/run-failure';
-	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
-	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
-	import { stateNamed, countsText, HELD_FOLD, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
-	import type { NodeWait, Run, RunNode } from '$lib/api';
-	import { preparingSpan, type Preparation, type PreparingSpan } from './utils/preparing';
-	import type { QueuedJob } from './utils/members';
+	import { attemptFailure } from '../run-failure';
+	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from '../suggest-menu.svelte';
+	import { suggestTerms, type RunTerm, type TermKind } from './run-terms';
+	import { stateNamed, countsText, HELD_FOLD, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './run-tree';
+	import type { Run, RunNode } from '../runs';
+	import { preparingSpan, type Preparation, type PreparingSpan } from './preparing';
+	import { memberVersionTag, type QueuedJob } from './members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
-	import { clock, groupTiming, timingLines } from './utils/run-timing';
-	import { groupedCount, plural } from '$lib/format/plural';
+	import { clock, groupTiming, timingLines } from './run-timing';
+	import { groupedCount, plural } from '@sqlstack/ui-kit/counts';
 	import { splitMiddle } from '@sqlstack/ui-kit/list/choice';
-	import { browser } from '$app/environment';
+	import type { RunTreeViewHost } from './run-tree-view';
 
 	let {
+		host,
 		tree,
 		attention,
 		origin,
@@ -83,7 +84,9 @@
 		restartable = new Set(),
 		onrestartjob
 	}: {
-		tree: TreeRow[];
+		/** What the app adds: its links, its words for a node, and where the name column's width is kept. */
+		host: RunTreeViewHost<N>;
+		tree: TreeRow<R, N>[];
 		/** Node keys the default view shows. */
 		attention: ReadonlySet<string>;
 		/** Ms since the epoch that the axis starts at. */
@@ -99,7 +102,7 @@
 		stateFilter: RowState | null;
 		onstate: (state: RowState | null) => void;
 		/** As a filter, a row's tick box: `all` says whether every node under it is selected already. */
-		ontick?: (row: TreeRow, all: boolean) => void;
+		ontick?: (row: TreeRow<R, N>, all: boolean) => void;
 		onopennode: (key: string) => void;
 		/** A job's name opened (true) or closed its branch: its detail follows. */
 		onopenjob: (runId: string, show: boolean) => void;
@@ -116,9 +119,9 @@
 		/** Why each blocked job was held back, by run ID: the job and the node that failed upstream. */
 		blockers?: ReadonlyMap<string, string>;
 		/** What holds back each queued job, by run ID; null while unread. */
-		queued?: ReadonlyMap<string, QueuedJob> | null;
+		queued?: ReadonlyMap<string, QueuedJob<R>> | null;
 		/** A retried job's attempt before its latest, by the latest's run ID, for its note to name and link to. */
-		previous?: ReadonlyMap<string, Run | null>;
+		previous?: ReadonlyMap<string, R | null>;
 		/** The tree holds only the jobs a header figure picked: none of them fold away. */
 		picked?: boolean;
 		/** A single job's run: its worker's preparation before its first node, drawn as the timeline's first line. */
@@ -128,7 +131,7 @@
 		/** Nodes the selection leaves out (`--exclude`): struck through, faintly. */
 		excluded?: ReadonlySet<string>;
 		/** What a node with no bar says in its place, such as why it was skipped; without it such a node says nothing. */
-		note?: (n: RunNode) => string;
+		note?: (n: N) => string;
 		/** The run's jobs, folders, nodes, tags, states and own selectors with their counts, which the Find box suggests. */
 		terms?: readonly RunTerm[];
 		/** A node's tags: Find also finds a node by one. */
@@ -145,6 +148,7 @@
 		onrestartjob?: (runId: string) => void;
 	} = $props();
 
+	type Row = TreeRow<R, N>;
 	const ROW = 27;
 	/** A group run's tree starts at its jobs; a single job's run at its folders. */
 	const hasJobs = $derived(tree.some((r) => r.kind === 'job'));
@@ -156,10 +160,10 @@
 	const jobNames = $derived(new Map(tree.map((job) => [job.runId, job.label])));
 
 	// ---- the name column: dragged wider or narrower, remembered per browser ----
-	const NAME_KEY = 'sqlbuild.run.treeName';
+	const NAME_KEY = untrack(() => host.nameKey);
 	const NAME_DEFAULT = 360;
 	let treeBox = $state<DOMRectReadOnly>();
-	let nameWant = $state((browser && Number(localStorage.getItem(NAME_KEY))) || NAME_DEFAULT);
+	let nameWant = $state((typeof localStorage !== 'undefined' && Number(localStorage.getItem(NAME_KEY))) || NAME_DEFAULT);
 	/** From 200 px to 720 px or half the tree, whichever is less. */
 	const nameMax = $derived(Math.max(200, Math.min(720, (treeBox?.width ?? 2 * NAME_DEFAULT) / 2)));
 	const nameW = $derived(Math.round(Math.min(nameMax, Math.max(200, nameWant))));
@@ -185,7 +189,7 @@
 		ui.closed = closed;
 	}
 	/** A click on a line, outside its own buttons and tick box, does the line's action. */
-	function onrow(e: MouseEvent, act: () => void, row?: TreeRow) {
+	function onrow(e: MouseEvent, act: () => void, row?: Row) {
 		if ((e.target as Element).closest('button, input, a, label')) return;
 		if (row && ontick && (e.ctrlKey || e.metaKey || e.shiftKey)) return pick(e, row);
 		act();
@@ -193,7 +197,7 @@
 
 	// ---- picking rows with the keyboard's modifiers: Ctrl/⌘-click adds or takes out a row, Shift-click the rows from the last one picked ----
 	let anchor: string | null = null;
-	function pick(e: MouseEvent, row: TreeRow) {
+	function pick(e: MouseEvent, row: Row) {
 		e.preventDefault();
 		const at = anchor === null ? -1 : lines.findIndex((l) => l.kind === 'row' && l.row.id === anchor);
 		const to = lines.findIndex((l) => l.kind === 'row' && l.row.id === row.id);
@@ -211,7 +215,7 @@
 		}
 	}
 	/** The nodes under `row` not yet ticked. */
-	function unticked(row: TreeRow): TreeRow[] {
+	function unticked(row: Row): Row[] {
 		if (row.kind === 'node') return tickOf.get(row.id) === 'all' ? [] : [row];
 		return row.children.flatMap(unticked);
 	}
@@ -335,7 +339,7 @@
 	const tickOf = $derived.by(() => {
 		const states = new Map<string, 'all' | 'some'>();
 		if (!ticking || !selectedKeys) return states;
-		const walk = (r: TreeRow): number => {
+		const walk = (r: Row): number => {
 			const n = r.kind === 'node' ? (selectedKeys.has(r.node!.nodeKey) ? 1 : 0) : r.children.reduce((sum, c) => sum + walk(c), 0);
 			if (n) states.set(r.id, n === r.counts.total ? 'all' : 'some');
 			return n;
@@ -427,9 +431,9 @@
 	/** About how many characters a building node's words take, such as `12,345 rows · 1m 07s so far`. */
 	const LIVE_WORDS = 26;
 	/** A finished row's words: the clock no longer changes them, so a tick doesn't work them out again. */
-	const finishedWords = new WeakMap<TreeRow, { label: string; title: string }>();
+	const finishedWords = new WeakMap<Row, { label: string; title: string }>();
 	/** A row's bar: a node's from its start to its end; a job's or folder's as its nodes' busy stretches, joined by a faint line across the gaps. */
-	function barOf(r: TreeRow): { s: number; e: number; label: string; title: string; before: boolean; room: number; segments: [number, number][] | null } | null {
+	function barOf(r: Row): { s: number; e: number; label: string; title: string; before: boolean; room: number; segments: [number, number][] | null } | null {
 		const s = sec(r.start);
 		if (s === null) return null;
 		const e = sec(r.end) ?? nowSec;
@@ -443,9 +447,9 @@
 			const length = formatSpan(Math.max(0, timing && timing.start !== null ? ((r.end === null && live ? now : timing.end!) - timing.start) / 1000 : e - s));
 			// A building node's rows so far ride on its bar, ahead of its time: where its words are cut short, as on a
 			// phone's narrow track, the count is what stays.
-			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
+			const rows = r.node?.status === 'running' ? host.soFar(r.node) : null;
 			const time = r.end === null ? [rows?.replace(/ so far$/, ''), `${length} so far`].filter(Boolean).join(' · ') : length;
-			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
+			const action = r.node ? host.did(r.node) : null;
 			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', r.finishing !== undefined && 'finishing…', countsOf(r.counts)]).filter(Boolean).join(' · ');
 			const label = [lead, time].filter(Boolean).join(' · ');
 			// A tooltip whose text changes while it shows flashes, so an unfinished row's leaves out the ticking time its words show.
@@ -473,9 +477,9 @@
 		return `attempt ${run.memberAttempt} of ${run.memberAttempt}${before ? ` · previous: ${runStatusLabel[before.status].toLowerCase()}` : ''} · `;
 	};
 	/** A row's mark: a finishing job's says whether a node inside it failed or didn't run, as its run will end failed. */
-	const markOf = (r: TreeRow) => (r.finishing === undefined ? r.worst : r.counts.failed + r.counts.not_run ? 'finishing_failed' : 'finishing');
+	const markOf = (r: Row) => (r.finishing === undefined ? r.worst : r.counts.failed + r.counts.not_run ? 'finishing_failed' : 'finishing');
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
-	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
+	const preparing = (r: Row) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
 	const key = (l: VisibleRow) => (l.kind === 'row' ? l.row.id : l.id);
 	/** Each fold's name and, in the timeline, why its jobs wait. */
 	const FOLDS: Record<QueueFold, { label: (jobs: number) => string; why: string }> = {
@@ -485,7 +489,7 @@
 		[UPSTREAM_FOLD]: { label: (jobs) => `Waiting on upstream jobs (${jobs})`, why: 'each starts once the jobs it reads from have finished' }
 	};
 	/** A retry's last attempt, from its start to its end, then its wait in the queue until now. */
-	function retryBar(q: QueuedJob, run: NonNullable<TreeRow['run']>) {
+	function retryBar(q: QueuedJob, run: NonNullable<Row['run']>) {
 		const prior = q.retry!.prior;
 		const queuedAt = sec(Date.parse(run.queuedAt))!;
 		const from = prior.startedAt ? sec(Date.parse(prior.startedAt)) : null;
@@ -539,10 +543,10 @@
 <!-- A retried job's attempt, ahead of what its note says: the attempt before it links to its own run. -->
 {#snippet attempt(run: Run | null | undefined)}
 	{@const before = run && previous.get(run.id)}
-	{#if run?.memberAttempt}<span data-testid="job-attempt">attempt {run.memberAttempt} of {run.memberAttempt}{#if before}{' · '}<a href={to(`/runs/${before.id}`)} title="Open attempt {before.memberAttempt ?? 1}, run {shortRunId(before.id)}">previous: {runStatusLabel[before.status].toLowerCase()}</a>{/if}{' · '}</span>{/if}
+	{#if run?.memberAttempt}<span data-testid="job-attempt">attempt {run.memberAttempt} of {run.memberAttempt}{#if before}{' · '}<a href={host.to(`/runs/${before.id}`)} title="Open attempt {before.memberAttempt ?? 1}, run {shortRunId(before.id)}">previous: {runStatusLabel[before.status].toLowerCase()}</a>{/if}{' · '}</span>{/if}
 {/snippet}
 
-{#snippet queueLine(q: QueuedJob, run: Run)}{#each queueParts(q, run, now) as part, i (i)}{#if part.href}<a href={to(part.href)}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
+{#snippet queueLine(q: QueuedJob, run: Run)}{#each queueParts(q, run, now) as part, i (i)}{#if part.href}<a href={host.to(part.href)}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
 
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span} style:--name={mode === 'timeline' ? `${nameW}px` : undefined} bind:contentRect={treeBox}>
 	<div class="bar">
@@ -735,7 +739,7 @@
 										{@const wait = claims.get(r.id)!}
 										{@const holder = wait.runId}
 										{@const job = holder && (wait.jobKey ?? jobNames.get(holder))}
-										<span class="note waiting" title={nodeWaitTechnical([wait])}>claim held by {#if holder}<a href={to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if job}{` (${job})`}{/if}{:else}a run elsewhere{/if}</span>
+										<span class="note waiting" title={nodeWaitTechnical([wait])}>claim held by {#if holder}<a href={host.to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if job}{` (${job})`}{/if}{:else}a run elsewhere{/if}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting to start</span>
 									{:else if r.kind === 'node' && note}
