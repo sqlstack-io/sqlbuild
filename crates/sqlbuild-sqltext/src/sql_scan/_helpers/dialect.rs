@@ -55,16 +55,26 @@ fn may_open_non_code(byte: u8, syntax: &LexicalSyntax) -> bool {
 /// Return every comment and quoted-text range in `sql`; an unclosed one extends to the end.
 pub(crate) fn non_code_ranges(sql: &str, syntax: &LexicalSyntax) -> Vec<(usize, usize)> {
     let bytes = sql.as_bytes();
+    let common_prefixes = syntax
+        .line_comment_prefixes
+        .iter()
+        .all(|prefix| matches!(prefix.as_bytes().first(), Some(b'-' | b'/' | b'#')));
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     let mut index = 0;
     while index < bytes.len() {
-        match bytes[index..]
-            .iter()
-            .position(|byte| may_open_non_code(*byte, syntax))
-        {
-            Some(offset) => index += offset,
-            None => break,
-        }
+        let mut remaining = bytes[index..].iter();
+        let next = if common_prefixes {
+            remaining.position(|byte| {
+                matches!(
+                    *byte,
+                    b'[' | b'\'' | b'"' | b'`' | b'$' | b'/' | b'-' | b'#'
+                )
+            })
+        } else {
+            remaining.position(|byte| may_open_non_code(*byte, syntax))
+        };
+        let Some(offset) = next else { break };
+        index += offset;
         match non_code_end(bytes, index, syntax) {
             Ok(Some(end)) => {
                 ranges.push((index, end));
