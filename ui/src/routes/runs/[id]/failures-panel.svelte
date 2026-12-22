@@ -3,13 +3,14 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
+	import { app } from '$lib/state/app.svelte';
 	import CopyButton from '$lib/shared/copy-button.svelte';
 	import type { RunNode } from '$lib/api';
 	import { shortRunId } from '$lib/operate/labels';
 	import { errorHeadline, errorTextOf, tracebackOf } from './utils';
 	import type { RunDetailState } from './state.svelte';
 	import QueryPanel from './query-panel.svelte';
-	import TracebackPanel from './traceback-panel.svelte';
+	import TracebackPanel from '$lib/shared/run-drawers/traceback-panel.svelte';
 
 	let { view }: { view: RunDetailState } = $props();
 
@@ -62,7 +63,7 @@
 				{/if}
 				<!-- The failure in place: a Python exception's traceback, or the failed query and its error. -->
 				{#if traceback}
-					<TracebackPanel detail={traceback} file={n.errorLocation?.file ?? null} runId={n.runId} nodeKey={n.nodeKey} onframe={(line) => view.openCode(n.nodeKey, line)} />
+					<TracebackPanel detail={traceback} file={n.errorLocation?.file ?? null} output={app.client.supports('getNodeOutputIndex') ? to(`/runs/${n.runId}/output/${n.nodeKey}?at=error`) : null} onframe={(line) => view.openCode(n.nodeKey, line)} />
 				{:else if failedQueries.length}
 					{#each failedQueries as q (q.id)}<QueryPanel statement={q} onstatements={() => view.showStatement(q.id, n.nodeKey)} />{/each}
 				{:else if detail}
