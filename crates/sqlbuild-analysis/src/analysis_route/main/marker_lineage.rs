@@ -10,21 +10,15 @@ use crate::analysis_route::_helpers::analysis::located_gap::{located, unreadable
 use crate::analysis_route::_helpers::analysis::marker_names::{distinct_calls, first_call_names};
 use crate::analysis_route::models::{AnalysisInput, NativeAnalysis, ParserGap};
 use crate::analysis_route::types::NativeDialect;
-use crate::assembly::analysis_session::constants::{
-    CONFIDENCE_HIGH, CONFIDENCE_MEDIUM, TRANSFORM_AGGREGATION, TRANSFORM_CAST, TRANSFORM_CONSTANT,
-    TRANSFORM_DIRECT, TRANSFORM_STAR,
-};
-use crate::assembly::analysis_session::models::{LineageRow, SessionFunctions, SessionSchema};
-use crate::lineage::models::{
-    LineageColumn, LineageConfidence, LineageResourceType, LineageSource, LineageTransformKind,
-};
+use crate::assembly::analysis_session::models::{SessionFunctions, SessionSchema};
+use crate::lineage::models::LineageResourceType;
 use crate::relation_markers::constants::MARKER_NAME_PREFIX;
 use crate::relation_markers::main::markers_as_names::markers_as_names;
 use crate::relation_markers::types::MarkerCall;
 use crate::semantic_validation::main::normalize_native::normalize_native_sql;
 
 /// The SQL analysed for `query_sql`, which expression ranges index, and its analysis, each referenced resource read with the columns `columns` knows of it; or why the native parser cannot read it.
-pub(crate) fn marker_lineage(
+pub fn marker_lineage(
     dialect: &dyn NativeDialect,
     (query_sql, placeholders): (&str, &[(String, String)]),
     columns: impl Fn(LineageResourceType, &str) -> Option<Vec<SchemaColumn>>,
@@ -81,35 +75,4 @@ pub(crate) fn marker_lineage(
         })
         .map_err(|gap: ParserGap| unreadable_reason(dialect.name(), &located(&sql, gap, None)))?;
     Ok((sql, analysis))
-}
-
-/// A session lineage row as a lineage column; sources of other resource kinds are dropped.
-pub(crate) fn lineage_column(row: &LineageRow) -> LineageColumn {
-    LineageColumn {
-        output_column: row.output_column.clone(),
-        transform_kind: match row.transform_code {
-            TRANSFORM_DIRECT => LineageTransformKind::Direct,
-            TRANSFORM_CAST => LineageTransformKind::Cast,
-            TRANSFORM_AGGREGATION => LineageTransformKind::Aggregation,
-            TRANSFORM_STAR => LineageTransformKind::Star,
-            TRANSFORM_CONSTANT => LineageTransformKind::Constant,
-            _ => LineageTransformKind::Expression,
-        },
-        confidence: match row.confidence_code {
-            CONFIDENCE_HIGH => LineageConfidence::High,
-            CONFIDENCE_MEDIUM => LineageConfidence::Medium,
-            _ => LineageConfidence::Unknown,
-        },
-        upstream_columns: row
-            .sources
-            .iter()
-            .filter_map(|(resource_type, resource_name, column_name)| {
-                Some(LineageSource {
-                    resource_type: LineageResourceType::from_value(resource_type)?,
-                    resource_name: resource_name.clone(),
-                    column_name: column_name.clone(),
-                })
-            })
-            .collect(),
-    }
 }

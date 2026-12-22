@@ -2,7 +2,8 @@
 
 use sqlbabel_semantics::lineage::models::Nullability;
 
-use crate::analysis_route::_helpers::analysis::marker_lineage::{lineage_column, marker_lineage};
+use crate::analysis_route::main::lineage_column::lineage_column;
+use crate::analysis_route::main::marker_lineage::marker_lineage;
 use crate::analysis_route::main::schema_column::schema_column;
 use crate::analysis_route::types::NativeDialect;
 use crate::lineage::models::{FastLineageOutcome, LineageColumn, LineageSchemaResource};

@@ -1,5 +1,4 @@
-//! Rich column lineage: a model's native analysis over typed resource columns, with each output column's nullability;
-//! columns a star expands read as `star` at medium confidence, after the explicit ones and replacing any of the same name.
+//! Rich column lineage: native analysis over typed resource columns, with star columns read as `star`.
 
 use std::collections::HashSet;
 
@@ -7,7 +6,8 @@ use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbuild_core::panics::main::catch_compiler_panic::catch_compiler_panic;
 
-use crate::analysis_route::_helpers::analysis::marker_lineage::{lineage_column, marker_lineage};
+use crate::analysis_route::main::lineage_column::lineage_column;
+use crate::analysis_route::main::marker_lineage::marker_lineage;
 use crate::analysis_route::main::schema_column::schema_column;
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::analysis_session::constants::{NON_NULL_NULLABILITY, NULLABLE_NULLABILITY};
