@@ -1,7 +1,7 @@
 //! Find the file position an error message points at.
 
 use crate::dev_events::constants::{POSITION_WRAPPERS, SOURCE_SUFFIXES};
-use crate::dev_events::models::SourcePosition;
+use dagnet_server::dev_events::models::SourcePosition;
 
 /// The first `path:line` or `path:line:column` in `message` whose path is a project source file.
 #[must_use]

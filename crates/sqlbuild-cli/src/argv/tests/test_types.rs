@@ -5,8 +5,9 @@ use serde_json::Value as Json;
 
 use sqlbuild_core::dbt_cli::models::DbtParsedFlags;
 
-use crate::argv::models::{DbtExecutionFailure, TypeFailure, Value};
-use crate::argv::types::ArgvHost;
+use crate::argv::models::DbtExecutionFailure;
+use dagnet_commands::argv::models::{TypeFailure, Value};
+use dagnet_commands::argv::types::ArgvHost;
 
 /// Integer conversion and a fixed version, standing in for the interpreter.
 pub(super) struct FakeHost;
@@ -49,15 +50,6 @@ pub(super) struct HelpTextTestCase {
     pub(super) argv: &'static [&'static str],
     pub(super) expected_present: &'static [&'static str],
     pub(super) expected_absent: &'static [&'static str],
-}
-
-/// Text, width and indent for `textwrap.wrap`, and the expected lines.
-pub(super) struct WrapTestCase {
-    pub(super) description: &'static str,
-    pub(super) text: &'static str,
-    pub(super) width: usize,
-    pub(super) indent: &'static str,
-    pub(super) expected_lines: &'static [&'static str],
 }
 
 /// `sqb dbt` execution arguments and the parse result they produce.

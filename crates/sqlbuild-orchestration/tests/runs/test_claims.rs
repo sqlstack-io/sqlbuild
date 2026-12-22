@@ -3,14 +3,15 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::main::listings::list_run_claims::list_run_claims;
 use crate::runs::main::listings::list_runs::list_runs;
+use crate::runs::models::RunClaim;
 use crate::runs::models::RunListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::claims::list_run_claims::list_run_claims;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
@@ -108,26 +109,30 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
                 test_case.description
             );
             assert_eq!(
-                list_run_claims(store, (location, "development"), None)
+                list_run_claims::<RunClaim>(store, (location, "development"), None)
                     .await
                     .expect("recover queued claim"),
                 vec![claim.clone()],
                 "recovery includes a committed claim before launch"
             );
             assert!(
-                list_run_claims(store, (location, "development"), Some(claim.request.run_id))
-                    .await
-                    .expect("page after claimed run")
-                    .is_empty()
+                list_run_claims::<RunClaim>(
+                    store,
+                    (location, "development"),
+                    Some(claim.request.run_id)
+                )
+                .await
+                .expect("page after claimed run")
+                .is_empty()
             );
             assert!(
-                list_run_claims(store, (other, "development"), None)
+                list_run_claims::<RunClaim>(store, (other, "development"), None)
                     .await
                     .expect("unclaimed neighboring location")
                     .is_empty()
             );
             assert!(
-                list_run_claims(store, (location, "secondary"), None)
+                list_run_claims::<RunClaim>(store, (location, "secondary"), None)
                     .await
                     .expect("unclaimed neighboring target")
                     .is_empty()
@@ -145,7 +150,7 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
             );
             finish(store, &lease, &claim).await;
             assert!(
-                list_run_claims(store, (location, "development"), None)
+                list_run_claims::<RunClaim>(store, (location, "development"), None)
                     .await
                     .expect("terminal claims are not recoverable")
                     .is_empty()

@@ -2,9 +2,9 @@
 
 use std::io::Write;
 
-use crate::dev_events::main::dev_event_line::dev_event_line;
 use crate::dev_events::main::dev_events_enabled::dev_events_enabled;
-use crate::dev_events::models::DevEvent;
+use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
+use dagnet_server::dev_events::models::DevEvent;
 
 /// Write `event` to stdout ahead of the reply line; silent outside `sqb dev`.
 pub fn emit_dev_event(event: &DevEvent) -> std::io::Result<()> {

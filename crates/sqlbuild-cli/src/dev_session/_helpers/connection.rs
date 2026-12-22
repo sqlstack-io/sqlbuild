@@ -1,7 +1,7 @@
 //! The foreground `sqb debug` connection: its own lifecycle rows apart from the client's output, and its verdict.
 
+use dagnet_commands::screen_text::models::WarehouseState;
 use serde_json::Value;
-use sqlbuild_core::screen_text::models::WarehouseState;
 
 use crate::dev_session::constants::{
     ADAPTER_LABEL, AUTH_KEYS, AUTH_NAMES, CONNECTION_TEST_LABEL, ERROR_STATUS, KEY_PAIR_KEYS,

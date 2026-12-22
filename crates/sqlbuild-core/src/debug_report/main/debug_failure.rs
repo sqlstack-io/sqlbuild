@@ -4,7 +4,8 @@ use crate::debug_report::constants::{
     CONNECTION_FAILED_CODE, CONNECTION_TEST_LABEL, DEBUG_CHECK_FAILED_CODE, QUERY_FAILED_CODE,
     QUERY_TEST_LABEL,
 };
-use crate::debug_report::models::{DebugFailure, DebugReport, DebugStatus};
+use crate::debug_report::models::{DebugFailure, DebugReport};
+use dagnet_project::debug_report::models::DebugStatus;
 
 /// The first failed check: its error type, code and message; `None` when every check passed.
 #[must_use]

@@ -8,7 +8,7 @@ use crate::runs::models::{
     PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure, RunTrigger,
 };
 use crate::sensors::types::SensorEvaluationRequest;
-use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
+use crate::snapshots::models::SnapshotRetention;
 use crate::warehouse_metadata::models::{
     StateHistoryRetention, StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
 };
@@ -183,20 +183,11 @@ pub struct MissingProviderSecrets {
     pub provider: String,
     /// The provider's file, relative to the project directory.
     pub path: String,
-    pub settings: Vec<MissingProviderSetting>,
+    pub settings: Vec<dagnet_server::dev_events::models::MissingProviderSetting>,
     /// Snapshot node keys that run the provider, such as `source:raw_payments`.
     pub nodes: Vec<String>,
     /// The target's `allow_missing_secrets` lists the provider, so its location shows a note, not a problem.
     pub allowed: bool,
-}
-
-/// One unset required setting: the field, the variable it reads and the field's line in the provider file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct MissingProviderSetting {
-    pub field: String,
-    pub variable: String,
-    pub line: Option<u64>,
 }
 
 /// One discovered set as a location's health names it.
@@ -1281,3 +1272,5 @@ pub struct LocationRuleFinding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

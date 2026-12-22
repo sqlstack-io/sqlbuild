@@ -1,7 +1,17 @@
 //! Every `sqb` command's handler, implementation and arguments.
 
-use crate::dispatch::_helpers::routes::{attr, class, dbt_route, field, request, routed, same};
+use crate::dispatch::_helpers::routes::dbt_route;
+use dagnet_commands::dispatch::main::attr::attr;
+use dagnet_commands::dispatch::main::class::class;
+use dagnet_commands::dispatch::main::field::field;
+use dagnet_commands::dispatch::main::request::request;
+use dagnet_commands::dispatch::main::routed::routed;
+use dagnet_commands::dispatch::main::same::same;
+
 use dagnet_cli::dispatch::models::{CallShape, ClassRef, DiffSide, Field, Route, Source};
+use dagnet_commands::dispatch::constants::{
+    EXCLUDE, JOB_SETTINGS, JSON_OUTPUT, SELECT, SELECTED_TARGET,
+};
 
 /// Commands that create a project instead of reading one.
 pub(crate) const PROJECT_CREATING_COMMANDS: [&str; 2] = ["init", "playground"];
@@ -14,14 +24,10 @@ pub(crate) const DIFF_COMMAND_NAME: &str = "diff";
 pub(crate) const RECALL_COMMAND_NAME: &str = "recall";
 
 const PROJECT_DIR: Field = field("project_dir", Source::ProjectDir);
-const SELECT: Field = field("select", Source::Select);
-const EXCLUDE: Field = field("exclude", Source::TupleOf("exclude"));
 const NO_COLOR: Field = same("no_color");
 const NO_SQL_VALIDATION: Field = same("no_sql_validation");
 const CLI_VARS: Field = attr("cli_vars", "vars");
-const JSON_OUTPUT: Field = attr("json_output", "json");
 const JSON_OUTPUT_PATH: Field = attr("json_output_path", "json_output");
-const SELECTED_TARGET: Field = attr("selected_target", "target");
 
 const CURSOR_FIELDS: [Field; 6] = [
     attr("start_ts", "start_cursor_ts"),
@@ -101,7 +107,7 @@ const PLAN_FIELDS: [Field; 26] = [
     CURSOR_OVERRIDES,
     JSON_OUTPUT,
     same("full_refresh"),
-    same("job_settings"),
+    JOB_SETTINGS,
     same("changed"),
     same("changed_counts"),
     same("reach"),
@@ -139,7 +145,7 @@ const BUILD_FIELDS: [Field; 44] = [
     NO_COLOR,
     same("fail_fast"),
     same("full_refresh"),
-    same("job_settings"),
+    JOB_SETTINGS,
     same("changed"),
     same("changed_counts"),
     same("reach"),

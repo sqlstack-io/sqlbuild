@@ -2,7 +2,7 @@
 
 use crate::process_environment::_helpers::marker::parsed_marker;
 use crate::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
-use crate::process_environment::models::EnvFileMarker;
+use dagnet_project::debug_report::models::EnvFileMarker;
 
 /// The marker this process inherited, whatever it loaded since; `None` when its parent loaded no file.
 #[must_use]

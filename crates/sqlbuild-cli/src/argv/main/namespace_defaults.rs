@@ -1,7 +1,8 @@
 //! The namespace a parse without an interpreter starts from.
 
 use crate::argv::main::cli_namespace_defaults::cli_namespace_defaults;
-use crate::argv::models::{NamespaceDefault, Value};
+use crate::argv::models::NamespaceDefault;
+use dagnet_commands::argv::models::Value;
 
 /// The parse's starting namespace: every `CliNamespace` default.
 pub(crate) fn namespace_defaults() -> Vec<(String, Value)> {

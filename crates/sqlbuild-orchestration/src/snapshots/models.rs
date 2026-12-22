@@ -194,17 +194,6 @@ pub struct SnapshotInput {
     pub documents: BTreeMap<String, Value>,
 }
 
-/// Immutable publication metadata. Generations increase independently per location and target.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SnapshotRecord {
-    pub snapshot_id: Uuid,
-    pub location_id: Uuid,
-    pub target: String,
-    pub generation: i64,
-    pub manifest_digest: String,
-    pub published_at: DateTime<Utc>,
-}
-
 /// Node-level changes do not duplicate unchanged definitions or source text.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SnapshotChange {
@@ -409,3 +398,5 @@ pub struct JobVariableValue {
     pub job: String,
     pub value: Value,
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

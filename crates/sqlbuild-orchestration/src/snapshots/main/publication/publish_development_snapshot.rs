@@ -2,7 +2,7 @@
 
 use crate::snapshots::main::publication::_publish_snapshot::publish_snapshot_with_defaults;
 use crate::snapshots::main::publication::_warm_snapshot_nodes::warm_snapshot_nodes;
-use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
+use crate::snapshots::models::SnapshotInput;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -14,3 +14,5 @@ pub(crate) async fn publish_development_snapshot(
     warm_snapshot_nodes(store, record.snapshot_id);
     Ok(record)
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

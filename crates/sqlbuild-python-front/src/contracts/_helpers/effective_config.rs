@@ -4,6 +4,7 @@ use crate::contracts::main::effective_connection_fields::effective_connection_fi
 use crate::contracts::models::ConnectionRole;
 use std::hash::{Hash, Hasher};
 
+use dagnet_project::effective::types::Entries;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, PyStringMethods, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBytes, PyBytesMethods, PyDict, PyDictMethods, PyListMethods, PyString};
@@ -16,7 +17,6 @@ use sqlbuild_config::effective::main::target_fields::target_fields;
 use sqlbuild_config::effective::models::{
     ConnectionChoice, FieldValue, MergeRule, TargetChoice, TargetField, TargetLayer,
 };
-use sqlbuild_config::effective::types::Entries;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 const UTF8: &str = "utf-8";

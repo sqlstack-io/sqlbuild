@@ -1,7 +1,7 @@
 //! Whether an option on a command line reads the word after it.
 
 use crate::argv::_helpers::table::{command_parser, option_nargs};
-use crate::argv::models::Nargs;
+use dagnet_commands::argv::models::Nargs;
 
 /// Whether the option at `command[index]` reads nothing after itself: its value is attached with `=`, or it takes no value or only an attached one.
 #[must_use]

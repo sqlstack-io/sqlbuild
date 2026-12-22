@@ -6,29 +6,13 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use std::ffi::OsString;
 use std::path::Path;
 
+use dagnet_project::debug_report::models::EnvFileMarker;
 use sqlbuild_core::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use sqlbuild_core::process_environment::main::marker_json::marker_json;
-use sqlbuild_core::process_environment::models::{EnvFileMarker, EnvironmentOverlay};
+use sqlbuild_core::process_environment::models::EnvironmentOverlay;
 
-use crate::env_file::_helpers::read::{read_pairs, shared_read_warning};
-use crate::env_file::errors::EnvFileError;
-use crate::env_file::models::EnvFileChoice;
-use crate::env_file::types::ChosenPairs;
-
-/// The file's pairs and its permissions warning; `None` pairs when loading is off or an unconfigured file is absent.
-pub(crate) fn chosen_pairs(choice: &EnvFileChoice) -> Result<ChosenPairs, EnvFileError> {
-    let Some(path) = &choice.path else {
-        return Ok((None, None));
-    };
-    match read_pairs(path, choice)? {
-        Some(pairs) => Ok((Some(pairs), shared_read_warning(path, choice))),
-        None if choice.configured => Err(EnvFileError::Missing {
-            choice: choice.clone(),
-        }),
-        None => Ok((None, None)),
-    }
-}
+use dagnet_project::env_file::models::EnvFileChoice;
 
 /// Every variable the file sets, and those the inherited environment sets to another value, sorted.
 pub(crate) fn taken_variables(

@@ -6,7 +6,6 @@ use crate::effective::main::effective_connection::effective_connection;
 use crate::effective::main::effective_ignore_audit_failures::effective_ignore_audit_failures;
 use crate::effective::main::effective_settings::effective_settings;
 use crate::effective::main::effective_target_name::effective_target_name;
-use crate::effective::main::effective_vars::effective_vars;
 use crate::effective::main::merged_target::merged_target;
 use crate::effective::models::{
     AuditFailureLayers, ConcurrencyLayers, ConnectionChoice, ConnectionLayers, FieldValue,
@@ -18,7 +17,8 @@ use crate::effective::tests::test_types::{
     DefaultConnectionTestCase, MergeTestCase, MessageTestCase, Pairs, TargetNameTestCase,
     UnionTestCase,
 };
-use crate::effective::types::Entries;
+use dagnet_project::effective::main::effective_vars::effective_vars;
+use dagnet_project::effective::types::Entries;
 
 #[test]
 fn given_target_names_when_choosing_then_cli_beats_local_beats_project_default() {

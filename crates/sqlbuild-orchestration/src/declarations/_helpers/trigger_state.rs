@@ -7,11 +7,11 @@ use crate::declarations::models::{
     PreviousTriggerState, StoredCalendarTimes, StoredSchedule, StoredTriggerState,
     TriggerDeclaration,
 };
-use crate::snapshots::models::SnapshotRecord;
 use dagnet_control::scheduler::constants::MAX_TICKS_PER_BATCH;
 use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_server::declarations::models::TriggerDefinition;
+use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_store::store::errors::ControlError;
 

@@ -19,12 +19,12 @@ use crate::platform::models::{
 };
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
-use crate::snapshots::models::SnapshotRecord;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
+use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

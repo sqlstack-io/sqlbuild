@@ -1,10 +1,10 @@
 //! SQL run claims retained by the scheduler until reaping.
 use dagnet_cli::workers::models::WorkerExit;
-use dagnet_server::launchers::models::{Launchers, Relaunch, WorkerChild};
+use dagnet_server::launchers::models::{Relaunch, WorkerChild};
 use sqlbuild_orchestration::runs::models::RunClaim;
 use std::time::Instant;
 #[derive(Debug)]
-pub(super) struct ClaimedWorker {
+pub(crate) struct ClaimedWorker {
     pub(super) claim: RunClaim,
     pub(super) child: Option<WorkerChild>,
     pub(super) stopping: Option<(Instant, &'static str)>,
@@ -22,17 +22,4 @@ pub(super) struct ClaimedWorker {
     pub(super) relaunch: Option<Relaunch>,
     /// When a launch that had waited for the container API started the worker, from which the worker has two minutes to start the run.
     pub(super) relaunched_at: Option<Instant>,
-}
-
-/// Physical ownership survives leadership loss; only the current fence changes durable lifecycle.
-#[derive(Debug)]
-pub(crate) struct Workers {
-    pub(super) configuration: Launchers,
-    pub(super) active: Vec<ClaimedWorker>,
-    pub(super) control_variable: String,
-    pub(super) recovered_epoch: Option<i64>,
-    /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
-    pub(super) snapshot_files: (u16, Option<std::time::Instant>),
-    /// `[server] max_cancel_grace`: the latest a stopping worker is killed, whatever grace its steps report.
-    pub(super) max_cancel_grace: std::time::Duration,
 }

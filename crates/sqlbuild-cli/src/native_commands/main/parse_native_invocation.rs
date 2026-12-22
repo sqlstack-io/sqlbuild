@@ -4,22 +4,30 @@ use std::ffi::OsString;
 
 use crate::argv::main::namespace_defaults::namespace_defaults;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
-use crate::argv::models::{ArgvOutcome, ArgvSettings, Namespace};
 use crate::native_commands::_helpers::command::argv_host::NativeArgvHost;
-use crate::native_commands::_helpers::command::decision::{review_json_failure, text};
+use crate::native_commands::_helpers::command::decision::review_json_failure;
+use dagnet_commands::argv::main::text::text;
+
 use crate::native_commands::_helpers::command::terminal::{
-    finish_rejected_parse, stdout_supports_color, terminal_columns,
+    stdout_supports_color, terminal_columns,
 };
+use dagnet_commands::terminal::main::finish_rejected_parse::finish_rejected_parse;
+
 use crate::native_commands::constants::{FALLBACK_COLUMNS, NO_COLOR_OPTION};
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::NativeParse;
+use dagnet_commands::argv::models::{ArgvOutcome, ArgvSettings, Namespace, Run};
 
-pub(crate) fn parse_native_invocation(arguments: &[OsString]) -> Result<NativeParse, PythonNeeded> {
-    let arguments: Vec<String> = arguments
+fn native_arguments(arguments: &[OsString]) -> Result<Vec<String>, PythonNeeded> {
+    arguments
         .iter()
         .map(|argument| argument.to_str().map(str::to_owned))
         .collect::<Option<_>>()
-        .ok_or(PythonNeeded::Arguments)?;
+        .ok_or(PythonNeeded::Arguments)
+}
+
+pub(crate) fn parse_native_invocation(arguments: &[OsString]) -> Result<NativeParse, PythonNeeded> {
+    let arguments = native_arguments(arguments)?;
     let use_color =
         !arguments.iter().any(|argument| argument == NO_COLOR_OPTION) && stdout_supports_color();
     let columns = terminal_columns();
@@ -29,8 +37,11 @@ pub(crate) fn parse_native_invocation(arguments: &[OsString]) -> Result<NativePa
         use_color,
     };
     let mut host = NativeArgvHost::default();
-    let outcome: ArgvOutcome =
-        parse_cli_arguments(&arguments, namespace_defaults(), settings, &mut host);
+    let outcome: ArgvOutcome = parse_cli_arguments(
+        &arguments,
+        namespace_defaults(),
+        Run::new(&settings, &mut host),
+    );
     if needs_python_width
         && !outcome.parsed.as_ref().is_ok_and(|namespace| {
             text(namespace, "command").as_deref() == Some("location")
