@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CopyButton from '$lib/shared/copy-button.svelte';
 	import CommandText from '$lib/shared/command-text.svelte';
-	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
+	import InspectorSection from '$lib/shared/inspector-section.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Run } from '$lib/api';
 	import VariableValues from '$lib/components/operate/variable-values.svelte';
@@ -12,7 +12,7 @@
 	import { shortImage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import RunDrawer from './run-drawer.svelte';
+	import RunDrawer from '$lib/shared/run-drawers/run-drawer.svelte';
 	import RunWarehouses from './run-warehouses.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { attemptLabel, costSummary } from './utils';

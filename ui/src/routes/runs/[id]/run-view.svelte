@@ -24,7 +24,8 @@
 	import { BINARY, runDetailCantRun } from '$lib/run/cant-run';
 	import IgnoredAuditsPanel from './ignored-audits-panel.svelte';
 	import NodeDrawer from './node-drawer.svelte';
-	import JobDrawer from './job-drawer.svelte';
+	import JobDrawer from '$lib/shared/run-drawers/job-drawer.svelte';
+	import { JOB_DRAWER } from './utils/job-drawer';
 	import { to } from '$lib/paths';
 	import RunLineage from './run-lineage.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
@@ -473,7 +474,7 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={jobRow.finishing === undefined ? (outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? '') : 'finishing'} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} resumes={jobRow.run?.jobKey ? resumesLine(resumedBy([jobRow.run.jobKey], view.detail?.rootFailures ?? [], view.detail?.children ?? [])) : null} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer host={JOB_DRAWER} {view} job={jobRow} outcome={jobRow.finishing === undefined ? (outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? '') : 'finishing'} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} resumes={jobRow.run?.jobKey ? resumesLine(resumedBy([jobRow.run.jobKey], view.detail?.rootFailures ?? [], view.detail?.children ?? [])) : null} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
 {#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>

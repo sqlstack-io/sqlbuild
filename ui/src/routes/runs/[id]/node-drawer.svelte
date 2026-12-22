@@ -5,10 +5,10 @@
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import CopyButton from '$lib/shared/copy-button.svelte';
-	import RunDrawer from './run-drawer.svelte';
+	import RunDrawer from '$lib/shared/run-drawers/run-drawer.svelte';
 	import LostRunBlocks from './lost-run-blocks.svelte';
-	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
-	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
+	import InspectorSection from '$lib/shared/inspector-section.svelte';
+	import OutcomeStrip from '$lib/shared/outcome-strip.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { to } from '$lib/paths';
 	import { formatDuration } from '@sqlstack/ui-kit/time';

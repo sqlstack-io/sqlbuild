@@ -39,10 +39,10 @@
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
-	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
+	import InspectorSection from '$lib/shared/inspector-section.svelte';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
-	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
+	import OutcomeStrip from '$lib/shared/outcome-strip.svelte';
 	import { formatMs } from '$lib/build-area/labels';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PathTail from '$lib/components/names/path-tail.svelte';
