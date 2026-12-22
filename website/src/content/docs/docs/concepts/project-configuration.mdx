@@ -50,6 +50,9 @@ materialized = "view"
 | `env_file` | No | Provider settings/secrets file loaded at startup (default `.env`; `""` disables; see [Env file](#env-file)) |
 | `extra_paths` | No | Additional allowed paths at the top level or directly inside `sql/` or `python/` ([Project layout](#project-layout)) |
 
+Every other top-level key is a section, such as `[settings]`, `[targets]`, `[rules]` or `[format]`.
+A top-level key SQLBuild doesn't read fails with `D001`, which names it.
+
 ### Named connections
 
 Define reusable connections under `[connections.<name>]` (endpoint, auth, compute) and reference
