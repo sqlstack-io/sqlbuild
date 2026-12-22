@@ -21,8 +21,8 @@ transfer by opening a second connection.
 
 Clone never runs SQL analysis: it reads relation names, dependencies, and rendered view and
 function SQL from each target's project, so SQL analysis errors never stop it; structural errors,
-such as an unknown reference, still do. The hidden `--no-sql-analysis` flag (alias
-`--no-sql-validation`) is still accepted but has no effect.
+such as an unknown reference, still do. The hidden `--no-sql-analysis` flag is still accepted but
+has no effect.
 
 Clone copies up to `--concurrency` relations at once, each on its own destination connection.
 Managed sources go first, and a view or function waits until the relations it reads are done.

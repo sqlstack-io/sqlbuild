@@ -8,9 +8,9 @@ use crate::project::_helpers::fields::{
     optional_bool, optional_choice, optional_int, optional_nullable_bool, optional_nullable_int,
     optional_str, optional_text_field, string_sequence, text_or_none, value_or_none,
 };
-use crate::project::_helpers::keys::{Place, reject_removed_virtual_keys, validate_allowed_keys};
+use crate::project::_helpers::keys::{Place, validate_allowed_keys};
 use crate::project::_helpers::targets::seconds_value;
-use crate::project::_helpers::values::{int_below, python_equal};
+use crate::project::_helpers::values::int_below;
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, BUILD_FUNCTIONS_KEY,
     CANCEL_GRACE_KEY, DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS,
@@ -20,17 +20,14 @@ use crate::project::constants::{
     WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
-    AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, COLUMN_CONTRACT_MODES,
-    CONCURRENCY_KEY, DBT_DEFER_CLONE_KEY, DBT_KEYS, DBT_REMOVED_KEYS, DBT_REUSE_KEYS,
+    AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, CONCURRENCY_KEY, DBT_KEYS,
     DEFAULT_HEARTBEAT_GRACE_SECONDS, DEFAULT_IN_USE_WINDOW, DEFAULT_QUERY_ARTIFACT_TTL,
-    DYNAMIC_KEYS, FUTURE_CURSOR_ACTIONS, HEARTBEAT_INTERVAL_SECONDS,
-    LEGACY_COLUMN_CONTRACT_MODE_KEY, LEGACY_CONCURRENCY_KEY, LEGACY_SQL_VALIDATION_KEY,
-    LOCAL_DBT_KEYS, MAX_BATCHES_KEY, MICROBATCH_LIMIT_ACTIONS, OLD_NAME_VIEWS_KEY,
-    QUERY_CHANGE_TRACKING_KEY, REQUIRE_SQL_ANALYSIS_KEY, REVIEW_DOWNSTREAM_POLICIES, REVIEW_KEYS,
-    RUN_NAMESPACE_KEY, RUN_NAMESPACE_MAX_LENGTH, SCENARIO_KEYS, SCENARIO_REMOVED_KEYS,
-    SETTINGS_KEYS, SNAPSHOT_FULL_REFRESH_POLICIES, SNAPSHOT_KEYS, SNAPSHOT_SCHEMA_CHANGE_POLICIES,
-    SQL_ANALYSIS_KEY, UNACCOUNTED_PARTITION_POLICIES, USD_PER_CREDIT_KEY, ZERO_FIXED_DURATION,
-    ZERO_FLOAT,
+    DYNAMIC_KEYS, FUTURE_CURSOR_ACTIONS, HEARTBEAT_INTERVAL_SECONDS, JANITOR_KEYS, LOCAL_DBT_KEYS,
+    MAX_BATCHES_KEY, MICROBATCH_LIMIT_ACTIONS, OLD_NAME_VIEWS_KEY, QUERY_CHANGE_TRACKING_KEY,
+    REQUIRE_SQL_ANALYSIS_KEY, REVIEW_DOWNSTREAM_POLICIES, REVIEW_KEYS, RUN_NAMESPACE_KEY,
+    RUN_NAMESPACE_MAX_LENGTH, SCENARIO_KEYS, SETTINGS_KEYS, SNAPSHOT_FULL_REFRESH_POLICIES,
+    SNAPSHOT_KEYS, SNAPSHOT_SCHEMA_CHANGE_POLICIES, SQL_ANALYSIS_KEY,
+    UNACCOUNTED_PARTITION_POLICIES, USD_PER_CREDIT_KEY, ZERO_FIXED_DURATION, ZERO_FLOAT,
 };
 use crate::project::constants::{
     CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_PLAN_SLOTS, MAX_POOL_LIMIT,
@@ -142,64 +139,8 @@ fn real_model_limit(mapping: &Entries) -> Loaded<ConfigValue> {
 
 fn settings_mapping(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<&Entries> {
     let mapping = coerce_mapping(payload, place(file, "settings"))?;
-    reject_removed_virtual_keys(
-        mapping,
-        &["virtual_environments", "changes_only"],
-        place(file, "settings"),
-    )?;
-    let allowed: Vec<&str> = SETTINGS_KEYS
-        .into_iter()
-        .chain([
-            LEGACY_CONCURRENCY_KEY,
-            LEGACY_SQL_VALIDATION_KEY,
-            LEGACY_COLUMN_CONTRACT_MODE_KEY,
-        ])
-        .collect();
-    validate_allowed_keys(mapping, &allowed, place(file, "settings"))?;
-    if has(mapping, CONCURRENCY_KEY) && has(mapping, LEGACY_CONCURRENCY_KEY) {
-        return Err(ConfigFailure::plain(
-            "settings cannot define both 'concurrency' and legacy 'max_concurrency'",
-        ));
-    }
-    if has(mapping, CHECK_DECLARED_COLUMNS_KEY) && has(mapping, LEGACY_COLUMN_CONTRACT_MODE_KEY) {
-        return Err(ConfigFailure::plain(
-            "settings cannot define both 'check_declared_columns' and deprecated \
-             'column_contract_mode'; keep only check_declared_columns",
-        ));
-    }
-    if let (Some(current), Some(legacy)) = (
-        get(mapping, SQL_ANALYSIS_KEY),
-        get(mapping, LEGACY_SQL_VALIDATION_KEY),
-    ) && !python_equal(current, legacy)
-    {
-        return Err(ConfigFailure::plain(
-            "settings.sql_analysis conflicts with legacy settings.sql_validation",
-        ));
-    }
+    validate_allowed_keys(mapping, &SETTINGS_KEYS, place(file, "settings"))?;
     Ok(mapping)
-}
-
-/// `check_declared_columns`, or what the deprecated `column_contract_mode` it replaces means.
-fn check_declared_columns(mapping: &Entries) -> Loaded<bool> {
-    if !has(mapping, LEGACY_COLUMN_CONTRACT_MODE_KEY) {
-        return optional_bool(mapping, CHECK_DECLARED_COLUMNS_KEY, true);
-    }
-    let mode = match get(mapping, LEGACY_COLUMN_CONTRACT_MODE_KEY) {
-        Some(ConfigValue::String(text)) => Some(text.as_str()),
-        _ => None,
-    };
-    COLUMN_CONTRACT_MODES
-        .iter()
-        .find(|(name, _)| Some(*name) == mode)
-        .map(|(_, checked)| *checked)
-        .ok_or_else(|| {
-            ConfigFailure::plain(
-                "settings.column_contract_mode must be one of: implicit, explicit. It is \
-                 deprecated; set this in sqlbuild_project.toml instead, with false to leave \
-                 declared columns unchecked:\n            [settings]\n            \
-                 check_declared_columns = true",
-            )
-        })
 }
 
 /// Where tests or scenarios run, `auto`, `local` or `warehouse`; `None` when `key` is unset.
@@ -229,12 +170,7 @@ fn unaccounted_partition_policy(mapping: &Entries) -> Loaded<String> {
 }
 
 fn concurrency(mapping: &Entries) -> Loaded<ConfigValue> {
-    let key = if has(mapping, LEGACY_CONCURRENCY_KEY) {
-        LEGACY_CONCURRENCY_KEY
-    } else {
-        CONCURRENCY_KEY
-    };
-    let value = optional_int(mapping, key, 1)?;
+    let value = optional_int(mapping, CONCURRENCY_KEY, 1)?;
     if int_below(&value, 1) {
         return Err(ConfigFailure::plain("settings.concurrency must be >= 1"));
     }
@@ -257,17 +193,12 @@ fn default_audit_severity(mapping: &Entries) -> Loaded<Built> {
 /// `_load_settings`.
 pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = settings_mapping(payload, file)?;
-    let analysis_key = if has(mapping, SQL_ANALYSIS_KEY) {
-        SQL_ANALYSIS_KEY
-    } else {
-        LEGACY_SQL_VALIDATION_KEY
-    };
     let fields: Fields = vec![
         (
             "sql_analysis",
             Built::Value(ConfigValue::Bool(optional_bool(
                 mapping,
-                analysis_key,
+                SQL_ANALYSIS_KEY,
                 true,
             )?)),
         ),
@@ -289,7 +220,11 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
         ),
         (
             "check_declared_columns",
-            Built::Value(ConfigValue::Bool(check_declared_columns(mapping)?)),
+            Built::Value(ConfigValue::Bool(optional_bool(
+                mapping,
+                CHECK_DECLARED_COLUMNS_KEY,
+                true,
+            )?)),
         ),
         (
             "auto_load_sources",
@@ -419,9 +354,6 @@ pub(crate) fn setting_overrides(mapping: &Entries) -> Vec<String> {
     let mut overrides: Vec<String> = Vec::new();
     for (key, _) in mapping {
         let name = match key_name(key) {
-            LEGACY_CONCURRENCY_KEY => CONCURRENCY_KEY,
-            LEGACY_SQL_VALIDATION_KEY => SQL_ANALYSIS_KEY,
-            LEGACY_COLUMN_CONTRACT_MODE_KEY => CHECK_DECLARED_COLUMNS_KEY,
             other if SETTINGS_KEYS.contains(&other) => other,
             _ => continue,
         };
@@ -1097,7 +1029,7 @@ fn janitor_count(mapping: &Entries, key: &str, default: i64) -> Loaded<ConfigVal
 /// `_load_janitor`.
 pub(crate) fn load_janitor(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "janitor"))?;
-    reject_removed_virtual_keys(mapping, &["max_checkpoints"], place(file, "janitor"))?;
+    validate_allowed_keys(mapping, &JANITOR_KEYS, place(file, "janitor"))?;
     let enabled = optional_bool(mapping, "enabled", false)?;
     let retention_days = optional_nullable_int(mapping, "retention_days")?;
     let archive = janitor_count(mapping, "archive_retention_days", 14)?;
@@ -1203,18 +1135,6 @@ fn is_run_namespace(value: &ConfigValue) -> bool {
 /// `_load_scenario`.
 pub(crate) fn load_scenario(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "scenario"))?;
-    let removed = present_keys(mapping, &SCENARIO_REMOVED_KEYS);
-    if !removed.is_empty() {
-        return Err(ConfigFailure::at(
-            file,
-            format!(
-                "[scenario] option(s) were removed: {}; scenarios now convert their fixture CTEs \
-                 with SQLBabel, so there are no snapshots to capture or type. Delete them, and \
-                 delete tests/_scenario_snapshots/",
-                removed.join(", ")
-            ),
-        ));
-    }
     validate_allowed_keys(mapping, &SCENARIO_KEYS, place(file, "scenario"))?;
     let run_namespace = match get(mapping, RUN_NAMESPACE_KEY) {
         None => Built::Value(ConfigValue::Null),
@@ -1233,36 +1153,9 @@ pub(crate) fn load_scenario(payload: Option<&ConfigValue>, file: ConfigFile) -> 
     ))
 }
 
-fn present_keys<'a>(mapping: &Entries, keys: &[&'a str]) -> Vec<&'a str> {
-    keys.iter()
-        .copied()
-        .filter(|key| has(mapping, key))
-        .collect()
-}
-
 /// `_load_dbt`.
 pub(crate) fn load_dbt(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "dbt"))?;
-    let reuse = present_keys(mapping, &DBT_REUSE_KEYS);
-    if !reuse.is_empty() {
-        return Err(ConfigFailure::at(
-            file,
-            format!(
-                "[dbt] reuse option(s) were removed: {}; dbt production-ref reuse is no longer supported",
-                reuse.join(", ")
-            ),
-        ));
-    }
-    let removed = present_keys(mapping, &DBT_REMOVED_KEYS);
-    if !removed.is_empty() {
-        return Err(ConfigFailure::at(
-            file,
-            format!(
-                "[dbt] option(s) were removed: {}; use dbt-native --state/--defer",
-                removed.join(", ")
-            ),
-        ));
-    }
     validate_allowed_keys(mapping, &DBT_KEYS, place(file, "dbt"))?;
     let mut fields: Fields = DBT_KEYS[..4]
         .iter()
@@ -1275,12 +1168,6 @@ pub(crate) fn load_dbt(payload: Option<&ConfigValue>, file: ConfigFile) -> Loade
 /// `_load_local_dbt`.
 pub(crate) fn load_local_dbt(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "dbt"))?;
-    if has(mapping, DBT_DEFER_CLONE_KEY) {
-        return Err(ConfigFailure::at(
-            file,
-            "[dbt] defer_clone_from was removed; remove it and use dbt-native --state/--defer",
-        ));
-    }
     validate_allowed_keys(mapping, &LOCAL_DBT_KEYS, place(file, "dbt"))?;
     Ok(object(
         "LocalDbtConfig",

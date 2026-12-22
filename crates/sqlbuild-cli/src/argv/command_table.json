@@ -1268,13 +1268,6 @@
        {"shared": "control_config"},
        {
         "kind": "store",
-        "options": ["--launchers"],
-        "dest": "control_launchers",
-        "help": {"suppress": true},
-        "group": 1
-       },
-       {
-        "kind": "store",
         "options": [
          "--host"
         ],
@@ -1378,20 +1371,6 @@
         "group": 1
        },
        {
-        "kind": "store",
-        "options": ["--trusted-proxy-config"],
-        "dest": "control_trusted_proxy_config",
-        "help": {"suppress": true},
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": ["--oidc-config"],
-        "dest": "control_oidc_config",
-        "help": {"suppress": true},
-        "group": 1
-       },
-       {
         "kind": "store_true",
         "options": [
          "--no-scheduler"
@@ -1477,14 +1456,7 @@
         "help": "environment variable holding the control database URL (default: SQLBUILD_CONTROL_DATABASE_URL; SQLite when unset)",
         "group": 1
        },
-       {"shared": "control_config"},
-       {
-        "kind": "store",
-        "options": ["--launchers"],
-        "dest": "control_launchers",
-        "help": {"suppress": true},
-        "group": 1
-       }
+       {"shared": "control_config"}
       ]
      }
     },
@@ -1505,8 +1477,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -1730,8 +1701,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -1825,8 +1795,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -2223,8 +2192,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -2768,8 +2736,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -2918,8 +2885,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -3165,8 +3131,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -3294,8 +3259,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -3765,8 +3729,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -3947,8 +3910,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -4276,8 +4238,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -4888,16 +4849,6 @@
          "long",
          "json"
         ],
-        "removed_choices": [
-         {
-          "value": "table",
-          "instead": "the default output prints a table when the result fits; use --format long for one record per row"
-         },
-         {
-          "value": "csv",
-          "instead": "use --json for programs, or the warehouse's own export for bulk data"
-         }
-        ],
         "help": "by default a table when the result fits, else one record per row; long always prints records; json for programs",
         "mutex_group": 0,
         "group": 1
@@ -5459,8 +5410,7 @@
        {
         "kind": "store_true",
         "options": [
-         "--no-sql-analysis",
-         "--no-sql-validation"
+         "--no-sql-analysis"
         ],
         "dest": "no_sql_validation",
         "nargs": 0,
@@ -6245,36 +6195,6 @@
              "title": "options"
             }
            ],
-           "removed_options": [
-            {
-             "option": "--sync-snapshots",
-             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
-            },
-            {
-             "option": "--refresh",
-             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
-            },
-            {
-             "option": "--force",
-             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
-            },
-            {
-             "option": "--max-snapshot-rows",
-             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
-            },
-            {
-             "option": "--max-snapshot-total-rows",
-             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
-            },
-            {
-             "option": "--max-snapshot-bytes",
-             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
-            },
-            {
-             "option": "--max-snapshot-total-bytes",
-             "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there are no snapshots to limit; drop the flag"
-            }
-           ],
            "actions": [
             {"shared": "help"},
             {
@@ -6414,12 +6334,6 @@
             {"shared": "debug"}
            ]
           }
-         }
-        ],
-        "removed_choices": [
-         {
-          "value": "capture",
-          "instead": "scenarios now convert their fixture CTEs with SQLBabel, so there is nothing to capture; run sqb scenario test --run-on local and delete tests/_scenario_snapshots/"
          }
         ],
         "choices_help": []
@@ -6968,16 +6882,6 @@
               "long",
               "json"
              ],
-             "removed_choices": [
-              {
-               "value": "table",
-               "instead": "the default output prints a table when the result fits; use --format long for one record per row"
-              },
-              {
-               "value": "csv",
-               "instead": "use --json for programs"
-              }
-             ],
              "help": "by default a table when the result fits, else one record per row; long always prints records; json for programs",
              "mutex_group": 0,
              "group": 1
@@ -7126,16 +7030,6 @@
              "choices": [
               "long",
               "json"
-             ],
-             "removed_choices": [
-              {
-               "value": "table",
-               "instead": "use the default long output"
-              },
-              {
-               "value": "csv",
-               "instead": "use --json for programs"
-              }
              ],
              "help": "long (default) for reading, json for programs",
              "mutex_group": 0,

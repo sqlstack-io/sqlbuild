@@ -28,12 +28,6 @@ fn key_text(key: &ConfigValue) -> &str {
     }
 }
 
-pub(crate) fn has_key(mapping: &Entries, key: &str) -> bool {
-    mapping
-        .iter()
-        .any(|(candidate, _)| key_text(candidate) == key)
-}
-
 fn unknown_keys<'a>(mapping: &'a Entries, allowed: &[&str]) -> Vec<&'a str> {
     sorted_unique(
         mapping
@@ -110,24 +104,4 @@ pub(crate) fn reject_unknown_mapping_keys(
         ),
     )
     .with_help(unsupported_keys_help(&unknown, allowed)))
-}
-
-/// `_reject_removed_virtual_keys`: options removed with virtual environments.
-pub(crate) fn reject_removed_virtual_keys(
-    mapping: &Entries,
-    removed: &[&str],
-    place: Place<'_>,
-) -> Loaded<()> {
-    let present = sorted_unique(removed.iter().copied().filter(|key| has_key(mapping, key)));
-    if present.is_empty() {
-        return Ok(());
-    }
-    Err(ConfigFailure::at(
-        place.file,
-        format!(
-            "[{}] option(s) {} were removed with virtual environments; projects run in direct mode",
-            place.label,
-            present.join(", ")
-        ),
-    ))
 }

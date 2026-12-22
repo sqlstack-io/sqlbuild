@@ -1926,7 +1926,7 @@ def event_loaders():
             expected_error_fragment="@loader 'raw_orders': unknown key \"cursor_colum\"",
         ),
         DiscoverProjectInputsErrorTestCase(
-            description="SQLBuild's old name for replacing the table",
+            description="the retired table write strategy is refused",
             repo_files=base_repo_files()
             | {
                 "sql/sources/raw.yml": "sources:\n  - name: raw_orders\n    managed: true\n",
@@ -1936,7 +1936,9 @@ def event_loaders():
                     "def raw_orders(ctx):\n    return []\n"
                 ),
             },
-            expected_error_fragment='@loader \'raw_orders\': write_strategy "table" is now "replace"',
+            expected_error_fragment=(
+                "@loader 'raw_orders': unknown variant `table`, expected one of `append`, `merge`"
+            ),
         ),
         DiscoverProjectInputsErrorTestCase(
             description="raises when task and asset names are duplicated",

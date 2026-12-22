@@ -552,7 +552,7 @@ def test_given_sources_yaml_variants_when_parsing_then_it_returns_expected_raw_m
             expected_error_fragment="source freshness age_policy has unknown keys: warn_afer",
         ),
         ParseSourcesYamlErrorTestCase(
-            description="raises when a source declares the removed ingestr integration",
+            description="raises when a source declares the retired ingestr key",
             contents="""
         sources:
           - name: raw_orders
@@ -560,13 +560,10 @@ def test_given_sources_yaml_variants_when_parsing_then_it_returns_expected_raw_m
               source_uri: postgresql://localhost/shop
               source_table: public.orders
         """,
-            expected_error_fragment=(
-                "source 'raw_orders' declares an ingestr integration, which SQLBuild no longer "
-                "supports"
-            ),
+            expected_error_fragment="has unknown keys: ingestr",
         ),
         ParseSourcesYamlErrorTestCase(
-            description="raises when a sources file declares the removed dlt integration",
+            description="raises when a sources file declares the retired dlt_sources key",
             contents="""
         dlt_sources:
           - type: sql_database
@@ -576,9 +573,7 @@ def test_given_sources_yaml_variants_when_parsing_then_it_returns_expected_raw_m
               - name: raw_orders
                 table: orders
         """,
-            expected_error_fragment=(
-                "declares dlt_sources, a dlt integration, which SQLBuild no longer supports"
-            ),
+            expected_error_fragment="has unknown keys: dlt_sources",
         ),
         ParseSourcesYamlErrorTestCase(
             description="raises when source meta is not a mapping",
@@ -687,13 +682,13 @@ def test_given_sources_yaml_variants_when_parsing_then_it_returns_expected_raw_m
             expected_error_fragment="source 'type_enforcement' must be a boolean",
         ),
         ParseSourcesYamlErrorTestCase(
-            description="raises when source loader is blank",
+            description="raises when a source sets the retired loader key",
             contents="""
         sources:
           - name: raw_orders
             loader: ""
         """,
-            expected_error_fragment="source 'loader' is not supported",
+            expected_error_fragment="has unknown keys: loader",
         ),
         ParseSourcesYamlErrorTestCase(
             description="raises when a managed source sets its write strategy",

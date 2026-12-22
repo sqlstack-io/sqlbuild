@@ -9,7 +9,6 @@ use crate::yaml_entries::_helpers::fields::{
     Site, get, optional_bool, optional_mapping, optional_text, reject_unknown_keys, required_text,
 };
 use crate::yaml_entries::_helpers::freshness::freshness;
-use crate::yaml_entries::_helpers::removed_integrations::reject_ingestr_source;
 use crate::yaml_entries::constants::LOADER_OWNED_KEYS;
 use crate::yaml_entries::models::{ParsedSourceEntry, ParsedYamlColumn};
 
@@ -55,7 +54,6 @@ pub(crate) fn source_entry<N: AuthoredNode>(
         path,
         label: "source",
     };
-    reject_ingestr_source(entry, site)?;
     let shape: SourceShape<N> = source_shape(entry, site)?;
     let name: N = required_text(entry, "name", site)?;
     let name_text: String = name.text().unwrap_or_default();
@@ -83,12 +81,6 @@ fn source_shape<N: AuthoredNode>(
     let expression: Option<N> = optional_text(entry, "expression", site)?;
     let typed: bool = columns.iter().any(|column| column.column_type.is_some());
     let type_enforcement: Option<bool> = authored_enforcement.or_else(|| typed.then_some(true));
-    if get(entry, "loader").is_some() {
-        return Err(site.error(
-            "'loader' is not supported; use managed: true and name the terminal loader after \
-             the source",
-        ));
-    }
     reject_unknown_keys(entry, &ENTRY_KEYS, site)?;
     Ok(SourceShape {
         columns,

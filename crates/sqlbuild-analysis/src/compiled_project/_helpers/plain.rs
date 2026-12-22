@@ -16,7 +16,6 @@ pub(crate) fn analysis_gate(
     match analysis_override {
         AnalysisOverride::Inherit | AnalysisOverride::Enabled => AnalysisGate::Enabled,
         AnalysisOverride::Disabled => AnalysisGate::Disabled,
-        AnalysisOverride::Conflict => AnalysisGate::Conflict,
     }
 }
 

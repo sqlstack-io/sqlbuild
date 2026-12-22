@@ -14,7 +14,7 @@ pub fn validate_local_sql_analysis(
     flags: (bool, bool, bool),
 ) -> Result<(), PyErr> {
     let files = files(project_dir)?;
-    match local_sql_analysis_failure(&files.native, flags) {
+    match local_sql_analysis_failure(flags) {
         None => Ok(()),
         Some(failure) => Err(config_error(py, &failure, &files)?),
     }

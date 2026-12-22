@@ -489,6 +489,13 @@ class ModelHeaderKeyCompileCase:
 
 
 @dataclass(frozen=True)
+class ProjectKeyCommandCase:
+    description: str
+    command: tuple[str, ...]
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ResourceSqlValidationCase:
     description: str
     files: tuple[tuple[str, str], ...]
@@ -729,15 +736,6 @@ class CompileReuseCorruptEntryTestCase:
 
 
 @dataclass(frozen=True)
-class CompileReuseDeprecatedSettingTestCase:
-    """A deprecated setting alias whose warning every compile, reused or not, must print once."""
-
-    description: str
-    settings_line: str
-    expected_warning: str
-
-
-@dataclass(frozen=True)
 class CompileReuseReplayTestCase:
     """One compile whose replay must reproduce output, notes, and exit code."""
 
@@ -907,15 +905,6 @@ class SqlTestScanStoreTestCase:
     expected_rescans: int
     arrange: Callable[[pytest.MonkeyPatch], None] = lambda _monkeypatch: None
     expected_matches_uncached: bool = True
-
-
-@dataclass(frozen=True)
-class RetiredCompilerCacheTestCase:
-    """A compile over a project holding cache files older releases wrote."""
-
-    description: str
-    compile_args: tuple[str, ...]
-    expected_removed: bool
 
 
 type DensePreparedCompile = PreparedCompile

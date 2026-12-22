@@ -46,19 +46,16 @@ _MISSING_FILE: str = (
     "test_case",
     [
         RecallConnectionErrorTestCase(
-            description="the removed connection key names its replacements on a build",
+            description="the retired connection key is an unknown key on a build",
             recall_toml='[recall]\nconnection = "history"\n',
             args=("build",),
-            expected_message=(
-                "recall.connection was replaced by write_connection and read_connection: "
-                'set write_connection = "history" and read_connection = "history"'
-            ),
+            expected_message="recall contains unknown key(s): connection",
         ),
         RecallConnectionErrorTestCase(
-            description="the removed connection key fails recall queries too",
+            description="the retired connection key fails recall queries too",
             recall_toml='[targets.dev.recall]\nconnection = "history"\n',
             args=("recall", "query", "SELECT 1"),
-            expected_message="targets.dev.recall.connection was replaced by write_connection",
+            expected_message="targets.dev.recall contains unknown key(s): connection",
         ),
         RecallConnectionErrorTestCase(
             description="a write connection without a read connection is rejected",

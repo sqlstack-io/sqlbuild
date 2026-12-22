@@ -326,9 +326,7 @@ def test_given_valid_config_when_validating_then_passes(
     test_case: IncrementalConfigValidTestCase,
 ) -> None:
     config: CompileModelConfig = CompileModelConfig(values=test_case.config_values)
-    cursor_inputs: object | None = test_case.config_values.get(
-        "cursor_filter_inputs", test_case.config_values.get("cursor_inputs")
-    )
+    cursor_inputs: object | None = test_case.config_values.get("cursor_inputs")
     cursor_input_dict: dict[object, object] = cast(
         dict[object, object], ({}, cursor_inputs)[isinstance(cursor_inputs, dict)]
     )
@@ -525,43 +523,6 @@ def test_given_valid_config_when_validating_then_passes(
             expected_error_fragment="cursor_inputs requires cursor",
         ),
         IncrementalConfigErrorTestCase(
-            description="new filter inputs without cursor raises",
-            config_values={
-                "materialized": "incremental",
-                "incremental_strategy": "append",
-                "cursor_filter_inputs": {"orders": "event_time"},
-            },
-            ref_count=1,
-            expected_error_fragment="cursor_filter_inputs has been removed",
-        ),
-        IncrementalConfigErrorTestCase(
-            description="watermark inputs without filter inputs raises",
-            config_values={
-                "materialized": "incremental",
-                "incremental_strategy": "delete_insert",
-                "cursor": "event_time",
-                "cursor_type": "timestamp",
-                "cursor_grain": "second",
-                "cursor_watermark_inputs": {"orders": "event_time"},
-            },
-            ref_count=1,
-            expected_error_fragment="cursor_watermark_inputs has been removed",
-        ),
-        IncrementalConfigErrorTestCase(
-            description="legacy and new filter aliases conflict",
-            config_values={
-                "materialized": "incremental",
-                "incremental_strategy": "delete_insert",
-                "cursor": "event_time",
-                "cursor_type": "timestamp",
-                "cursor_grain": "second",
-                "cursor_inputs": {"orders": "event_time"},
-                "cursor_filter_inputs": {"orders": "event_time"},
-            },
-            ref_count=1,
-            expected_error_fragment="cursor_filter_inputs has been removed",
-        ),
-        IncrementalConfigErrorTestCase(
             description="empty legacy filter alias is rejected",
             config_values={
                 "materialized": "incremental",
@@ -575,37 +536,10 @@ def test_given_valid_config_when_validating_then_passes(
             expected_error_fragment="cursor_inputs must not be empty",
         ),
         IncrementalConfigErrorTestCase(
-            description="empty new filter inputs are rejected",
-            config_values={
-                "materialized": "incremental",
-                "incremental_strategy": "delete_insert",
-                "cursor": "event_time",
-                "cursor_type": "timestamp",
-                "cursor_grain": "second",
-                "cursor_filter_inputs": {},
-            },
-            ref_count=1,
-            expected_error_fragment="cursor_filter_inputs has been removed",
-        ),
-        IncrementalConfigErrorTestCase(
-            description="empty watermark inputs are rejected",
-            config_values={
-                "materialized": "incremental",
-                "incremental_strategy": "delete_insert",
-                "cursor": "event_time",
-                "cursor_type": "timestamp",
-                "cursor_grain": "second",
-                "cursor_filter_inputs": {"orders": "event_time"},
-                "cursor_watermark_inputs": {},
-            },
-            ref_count=1,
-            expected_error_fragment="cursor_filter_inputs has been removed",
-        ),
-        IncrementalConfigErrorTestCase(
             description="table model cursor filter declaration is rejected before planning",
             config_values={
                 "materialized": "table",
-                "cursor_filter_inputs": {"orders": "event_time"},
+                "cursor_inputs": {"orders": "event_time"},
             },
             ref_count=1,
             expected_error_fragment="requires cursor-based incremental materialization",

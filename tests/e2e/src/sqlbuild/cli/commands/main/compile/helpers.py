@@ -80,15 +80,10 @@ from tests.integration.src.sqlbuild.compiler.contracts.helpers import (
 )
 
 NATIVE_ANALYSIS_STORE_FILE_NAME: str = "model-analyses.bin"
-RETIRED_FACT_CACHE_DIRECTORY_NAME: str = "facts-v1"
-RETIRED_REFERENCE_CACHE_DIRECTORY_NAME: str = "references-v3"
-COMPILER_CACHE_DIRECTORY_NAME: str = "compiler"
-RETIRED_CACHE_NAMESPACE_SUFFIXES: tuple[str, ...] = ("", "-native-v1", "-native-preview-v1")
 
 NATIVE_REUSE_DIRECTORY_NAME: str = "project-reuse-v3"
 NATIVE_REUSE_SUFFIX: str = ".store"
 NATIVE_REUSE_OUTPUT_SUFFIX: str = ".output"
-RETIRED_REUSE_DIRECTORY_NAME: str = "project-reuse-v1"
 DIALECT_SYNTAX_CONNECTIONS: dict[str, str] = {
     "duckdb": '[connection]\ndatabase = "shop.duckdb"\n',
     "snowflake": (
@@ -4657,38 +4652,6 @@ def edit_installed_code(_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Pretend the installed Python code changed, as a local edit of an editable install does."""
 
     monkeypatch.setattr(native_module, "compiled_code_identity", lambda: "edited-python-code")
-
-
-RETIRED_RENDER_FILES: tuple[str, ...] = (
-    "0123456789abcdef-0000.render",
-    "fedcba9876543210-1111.render",
-)
-
-
-def write_retired_compiler_cache_files(project_dir: Path) -> tuple[Path, ...]:
-    """Leave retired fact and reference caches and other slots' render files behind."""
-
-    written: list[Path] = []
-    for suffix in RETIRED_CACHE_NAMESPACE_SUFFIXES:
-        engine_root: Path = (
-            compiler_cache_directory(project_dir).parent
-            / f"{COMPILER_CACHE_DIRECTORY_NAME}{suffix}"
-        )
-        written.extend(
-            engine_root / retired_directory / "sql-tests.sqlite3"
-            for retired_directory in (
-                RETIRED_FACT_CACHE_DIRECTORY_NAME,
-                RETIRED_REFERENCE_CACHE_DIRECTORY_NAME,
-            )
-        )
-    written.extend(
-        compiler_cache_directory(project_dir) / RETIRED_REUSE_DIRECTORY_NAME / name
-        for name in RETIRED_RENDER_FILES
-    )
-    for path in written:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _ = path.write_bytes(b"retired")
-    return tuple(written)
 
 
 def _stored_scan_values_replaced(

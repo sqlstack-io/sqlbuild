@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::workspace::_helpers::files::{read_text, walk, write_atomically};
 use crate::workspace::constants::{
-    FRONTMATTER_CLOSING, FRONTMATTER_OPENING, GENERATED_MARKER, LEGACY_GENERATED_MARKER,
-    SKILL_ENTRY_FILE, SKILL_FILE_SUFFIX, SKIPPED_SKILL_PREFIXES,
+    FRONTMATTER_CLOSING, FRONTMATTER_OPENING, GENERATED_MARKER, SKILL_ENTRY_FILE,
+    SKILL_FILE_SUFFIX, SKIPPED_SKILL_PREFIXES,
 };
 use crate::workspace::errors::WorkspaceError;
 
@@ -18,9 +18,6 @@ pub(crate) type SkillFiles = BTreeMap<String, String>;
 pub(crate) fn with_marker(content: String) -> String {
     if content.contains(GENERATED_MARKER) {
         return content;
-    }
-    if content.contains(LEGACY_GENERATED_MARKER) {
-        return content.replacen(LEGACY_GENERATED_MARKER, GENERATED_MARKER, 1);
     }
     if content.starts_with(FRONTMATTER_OPENING)
         && let Some(position) = content[FRONTMATTER_OPENING.len()..].find(FRONTMATTER_CLOSING)
@@ -72,7 +69,7 @@ pub(crate) fn packaged_files(root: &Path) -> Result<SkillFiles, WorkspaceError> 
 
 fn generated(path: &Path) -> Result<bool, WorkspaceError> {
     let content: String = read_text(path)?;
-    Ok(content.contains(GENERATED_MARKER) || content.contains(LEGACY_GENERATED_MARKER))
+    Ok(content.contains(GENERATED_MARKER))
 }
 
 /// `_skill_collisions`: expected paths occupied by files SQLBuild did not generate.

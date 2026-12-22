@@ -1,5 +1,8 @@
 //! Playground templates, skill install locations and generated-file markers.
 
+/// The code of a project file rejected by the loader's top-level key check, as compile reports it.
+pub(crate) const CONFIG_ERROR_CODE: &str = "D001";
+
 pub(crate) const PLAYGROUND_TEMPLATES: [&str; 5] = [
     "waffle_shop",
     "loader_waffle_shop",
@@ -17,7 +20,6 @@ pub(crate) const ORCHESTRATED_PROJECT_DIR: &str = "waffle_shop";
 pub(crate) const PYTHON_TEMPLATE_SUFFIX: &str = ".py.txt";
 pub(crate) const TEMPLATE_SUFFIX: &str = ".txt";
 pub(crate) const GENERATED_MARKER: &str = "<!-- generated-by: sqlbuild skills -->";
-pub(crate) const LEGACY_GENERATED_MARKER: &str = "<!-- generated-by: sqlbuild skills update -->";
 pub(crate) const FRONTMATTER_OPENING: &str = "---\n";
 pub(crate) const FRONTMATTER_CLOSING: &str = "\n---\n";
 pub(crate) const SKILL_NAME: &str = "sqlbuild";

@@ -117,7 +117,7 @@ def test_given_model_selection_when_compiling_then_limits_offline_analysis_and_r
             "--no-color",
             "compile",
             *test_case.selection_args,
-            "--no-sql-validation",
+            "--no-sql-analysis",
             "--verbose",
         ),
         project_dir=project_dir,
