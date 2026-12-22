@@ -10,7 +10,7 @@ import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
-import type { Run as SharedRun, RunRow as SharedRunRow } from '$lib/shared/runs';
+import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow } from '$lib/shared/runs';
 import type { VocabularyEntry } from '$lib/shared/selector-suggest';
 import type { PlanCantRun } from '$lib/shared/cant-run';
 import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
@@ -98,37 +98,14 @@ export type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 /** Graph node kinds: SQL models by materialization, sources and seeds, Python nodes (asset, loader) and functions (udf, table_fn). */
 export type NodeKind = 'source' | 'loader' | 'seed' | 'view' | 'table' | 'incremental' | 'asset' | 'udf' | 'table_fn';
 
-export type RunNode = {
-	nodeKey: string;
-	/** Null where the server does not report the node kind. */
-	kind: NodeKind | null;
-	/** The (child) run that executed this node. */
-	runId: string;
-	jobKey: string | null;
-	status: RunNodeStatus;
-	attempt: number;
-	startedAt: Iso | null;
-	endedAt: Iso | null;
+export type RunNode = SharedRunNode<NodeKind> & {
 	rowsAffected: number | null;
 	/** Rows a table rebuilt in full holds, read from warehouse metadata where that is exact and free. */
 	tableRows?: number | null;
 	/** Rows a running node has written so far, where its warehouse reports them. */
 	rowsSoFar?: number | null;
-	/** Why a node that ran changed nothing, such as `unchanged since its last build`. */
-	noChangeReason?: string | null;
-	errorCode: string | null;
-	errorMessage: string | null;
-	/** Where in the project the failure points: the model file, and the line when it is known. */
-	errorLocation: { file: string; line: number | null } | null;
-	/** Full error text (warehouse message, statement, trace); `errorMessage` is its first line. */
-	errorDetail: string | null;
-	skippedBecauseOf: SkippedBecauseOf | null;
 	/** What a clone or janitor run did to it; null for a build's nodes. */
 	action: NodeAction | null;
-	/** How many warning lines its finish holds; their text is an audited read, as an error's is. */
-	warningCount?: number;
-	/** Its warning lines once read: up to 20, then one counting the rest. */
-	warnings?: string[] | null;
 };
 
 /** One node's error read in a batch: its error, why it was refused, or neither when the node is not in that run. */

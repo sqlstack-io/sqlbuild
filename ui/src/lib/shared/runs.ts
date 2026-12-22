@@ -2,6 +2,7 @@
 // failures, output, the queue's pools, the timeline's bars and the runs list's filters.
 import type { Principal } from '@sqlstack/dagnet-ui/principal';
 import type { LostRunBlock, NodeWait, QueueWait } from '@sqlstack/dagnet-ui/queue';
+import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 
 /** An instant as the server writes it: ISO 8601. */
@@ -104,6 +105,33 @@ export type SkippedBecauseOf = {
 	/** The run the failed node belonged to; differs from this node's run across jobs. */
 	runId: string;
 	jobKey: string | null;
+};
+
+/** The facts every run's node has; `Kind` names the app's node kinds. An app's own node type adds what its nodes do. */
+export type RunNode<Kind extends string = string> = {
+	nodeKey: string;
+	/** Null where the server does not report the node kind. */
+	kind: Kind | null;
+	/** The (child) run that executed this node. */
+	runId: string;
+	jobKey: string | null;
+	status: RunNodeStatus;
+	attempt: number;
+	startedAt: Iso | null;
+	endedAt: Iso | null;
+	/** Why a node that ran changed nothing, such as `unchanged since its last build`. */
+	noChangeReason?: string | null;
+	errorCode: string | null;
+	errorMessage: string | null;
+	/** Where in the project the failure points: the node's file, and the line when it is known. */
+	errorLocation: { file: string; line: number | null } | null;
+	/** Full error text, with its trace; `errorMessage` is its first line. */
+	errorDetail: string | null;
+	skippedBecauseOf: SkippedBecauseOf | null;
+	/** How many warning lines its finish holds; their text is an audited read, as an error's is. */
+	warningCount?: number;
+	/** Its warning lines once read: up to 20, then one counting the rest. */
+	warnings?: string[] | null;
 };
 
 /** A node's error and warnings, read on request because they can quote warehouse data. `view.evidence` on the node */
