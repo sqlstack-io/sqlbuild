@@ -232,7 +232,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              ui/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
+              ui/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/dagnet-commands/src/argv/shared.json|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
                 # The web UI's own checks and unit tests; the wheels embed its build. It compiles
                 # against the generated control client, so client changes run them too, and it
                 # imports the website's logos and favicon, so moving them fails its build. Its
