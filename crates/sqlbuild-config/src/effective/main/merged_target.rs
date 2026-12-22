@@ -2,9 +2,9 @@
 
 use std::hash::Hash;
 
-use crate::effective::_helpers::entries::updated;
 use crate::effective::constants::TARGET_FIELDS;
 use crate::effective::models::{FieldValue, MergeRule, TargetField, TargetLayer};
+use dagnet_project::effective::main::updated::updated;
 
 /// Whether the local layer sets the field of `group` named `name`.
 fn sets<K, V>(local: &TargetLayer<K, V>, group: Option<&str>, name: &str) -> bool {

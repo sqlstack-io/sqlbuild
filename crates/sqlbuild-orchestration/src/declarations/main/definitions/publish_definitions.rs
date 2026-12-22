@@ -6,7 +6,7 @@ use crate::authorization::main::roles::publish_custom_roles::publish_custom_role
 use crate::declarations::_helpers::development::{pause_triggers, trigger_ids};
 use crate::declarations::_helpers::publication::publish_projections;
 use crate::declarations::models::Definitions;
-use crate::snapshots::models::SnapshotRecord;
+use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

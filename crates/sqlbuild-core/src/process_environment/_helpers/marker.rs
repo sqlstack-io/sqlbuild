@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use std::ffi::OsString;
 
-use crate::process_environment::models::EnvFileMarker;
+use dagnet_project::debug_report::models::EnvFileMarker;
 
 fn names(value: &Value, key: &str) -> Option<Vec<String>> {
     value

@@ -7,7 +7,7 @@ use crate::python_plan::main::upstream_closure::upstream_closure;
 use crate::python_plan::models::{LifecycleNode, RoundTripLoader, RunLifecycle};
 use crate::python_selection::constants::{ASSET_KIND, LOADER_KIND};
 
-/// Ingress is each selected loader whose selected upstream reads no SQL, and each selected Python node a load depends on (`load_deps`), with their selected upstream; the rest load after the SQL.
+/// Ingress is each selected loader whose selected upstream reads no SQL, and each selected Python node a load depends on (`load_deps`) unless it or its selected upstream reads SQL or is a round-trip loader, with their selected upstream; the rest load after the SQL, the loads they feed after them.
 #[must_use]
 pub fn run_lifecycle(
     selected: &BTreeSet<String>,
@@ -16,6 +16,11 @@ pub fn run_lifecycle(
 ) -> RunLifecycle {
     let kind = |name: &str| nodes.get(name).map_or("", |node| node.kind.as_str());
     let runs = |name: &str| kind(name) == ASSET_KIND;
+    let reads_sql = |name: &str| {
+        nodes
+            .get(name)
+            .is_some_and(|node| !node.sql_deps.is_empty())
+    };
     let mut ingress_loaders: BTreeSet<String> = BTreeSet::new();
     let mut round_trip_loaders: Vec<RoundTripLoader> = Vec::new();
     for loader in selected.iter().filter(|name| kind(name) == LOADER_KIND) {
@@ -24,12 +29,7 @@ pub fn run_lifecycle(
             .filter(|name| selected.contains(name))
             .collect();
         let gates: Vec<String> = closure.into_iter().filter(|name| runs(name)).collect();
-        let reads_sql = |name: &String| {
-            nodes
-                .get(name)
-                .is_some_and(|node| !node.sql_deps.is_empty())
-        };
-        if !gates.iter().any(reads_sql) {
+        if !gates.iter().any(|name| reads_sql(name)) {
             ingress_loaders.insert(loader.clone());
             continue;
         }
@@ -39,10 +39,19 @@ pub fn run_lifecycle(
             gates,
         });
     }
+    let round_trips: BTreeSet<&str> = (round_trip_loaders.iter())
+        .map(|loader| loader.name.as_str())
+        .collect();
+    let after_sql = |dep: &String| {
+        std::iter::once(dep.clone())
+            .chain(upstream_closure(dep, upstream))
+            .filter(|name| selected.contains(name))
+            .any(|name| round_trips.contains(name.as_str()) || (runs(&name) && reads_sql(&name)))
+    };
     let mut ingress: BTreeSet<String> = ingress_loaders.clone();
     let roots: BTreeSet<&String> = ingress_loaders
         .iter()
-        .chain(load_deps.iter().filter(|name| selected.contains(*name)))
+        .chain((load_deps.iter()).filter(|name| selected.contains(*name) && !after_sql(name)))
         .collect();
     ingress.extend(roots.iter().map(|name| (*name).clone()));
     for loader in roots {

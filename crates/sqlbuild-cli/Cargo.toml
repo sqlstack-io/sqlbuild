@@ -1,6 +1,6 @@
 [package]
 name = "sqlbuild-cli"
-version = "0.404.0"
+version = "0.405.0"
 description = "The native `sqb` executable: reused compiles and Python-free commands served without Python, every other command handed to the Python CLI."
 edition.workspace = true
 license-file = "LICENSE"
@@ -21,12 +21,12 @@ ui = ["sqlbuild-orchestration/ui"]
 [dependencies]
 dagnet-discovery.workspace = true
 dagnet-core.workspace = true
+dagnet-project.workspace = true
 dagnet-cli.workspace = true
+dagnet-commands.workspace = true
 dagnet-selector-syntax.workspace = true
 chrono.workspace = true
-getrandom.workspace = true
 reqwest.workspace = true
-rpassword.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["arbitrary_precision"] }
 sqlbuild-analysis.workspace = true

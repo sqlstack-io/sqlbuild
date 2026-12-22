@@ -3,7 +3,7 @@
 use crate::process_environment::_helpers::marker::parsed_marker;
 use crate::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
 use crate::process_environment::main::environment_var_os::environment_var_os;
-use crate::process_environment::models::EnvFileMarker;
+use dagnet_project::debug_report::models::EnvFileMarker;
 
 /// The marker in the effective environment, `None` when nothing loaded a file or it is malformed.
 #[must_use]

@@ -4,6 +4,10 @@ use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::contracts::models::ConnectionRole;
 use std::path::PathBuf;
 
+use dagnet_project::debug_report::main::debug_provider_lines::debug_provider_lines;
+use dagnet_project::debug_report::main::debug_runtime_lines::debug_runtime_lines;
+use dagnet_project::debug_report::main::write_report_file::write_report_file;
+use dagnet_project::debug_report::models::{DebugConfigFiles, DebugProvider, DebugRuntime};
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyTuple};
@@ -12,14 +16,10 @@ use sqlbuild_core::debug_report::main::debug_config_files::debug_config_files;
 use sqlbuild_core::debug_report::main::debug_configuration_lines::debug_configuration_lines;
 use sqlbuild_core::debug_report::main::debug_connection_lines::debug_connection_lines;
 use sqlbuild_core::debug_report::main::debug_failure::debug_failure;
-use sqlbuild_core::debug_report::main::debug_provider_lines::debug_provider_lines;
-use sqlbuild_core::debug_report::main::debug_runtime_lines::debug_runtime_lines;
 use sqlbuild_core::debug_report::main::format_debug_json::format_debug_json;
 use sqlbuild_core::debug_report::main::format_debug_text::format_debug_text;
-use sqlbuild_core::debug_report::main::write_report_file::write_report_file;
 use sqlbuild_core::debug_report::models::{
-    ConnectionCheck, ConnectionValue, DebugConfigFiles, DebugProjectFacts, DebugProvider,
-    DebugReport, DebugRuntime, WarehouseCheck,
+    ConnectionCheck, ConnectionValue, DebugProjectFacts, DebugReport, WarehouseCheck,
 };
 use sqlbuild_orchestration::dev_events::constants::DEBUG_REPORT_VARIABLE;
 
@@ -98,7 +98,7 @@ fn runtime(py: Python<'_>) -> PyResult<DebugRuntime> {
             Err(error) => return Err(error),
         };
     Ok(DebugRuntime {
-        sqlbuild_version,
+        version: sqlbuild_version,
         python_version: platform.call_method0("python_version")?.str()?.extract()?,
         python_path: py.import("sys")?.getattr("executable")?.str()?.extract()?,
         os_info: platform.call_method0("platform")?.str()?.extract()?,
@@ -456,14 +456,14 @@ fn build_report(
     Ok(DebugReport {
         local_files: local_database_files(&context.adapter, &connection_config)?,
         history_reads_wake_compute: history_reads_wake_compute(&context.adapter)?,
-        runtime: debug_runtime_lines(&runtime(py)?),
+        runtime: debug_runtime_lines(&runtime(py)?, "sqlbuild version"),
         configuration: debug_configuration_lines(&facts, &warehouses),
         missing_secrets: providers
             .iter()
             .flat_map(|provider| &provider.secrets)
             .filter(|(_, set)| !set)
             .count(),
-        providers: debug_provider_lines(&providers, verbose),
+        providers: debug_provider_lines(&providers, verbose, "sqb"),
         connection: debug_connection_lines(&connection_settings(&displayed_config)?, &check),
     })
 }

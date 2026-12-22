@@ -19,8 +19,8 @@ use sqlbuild_orchestration::runs::models::{JobRunRequest, RunChange, RunChangeRe
 use uuid::Uuid;
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
-use crate::native_commands::_helpers::command::admin_actions::name_or_id;
-use crate::native_commands::models::AdminDone;
+use crate::native_commands::types::AdminDone;
+use dagnet_commands::admin::main::name_or_id::name_or_id;
 
 /// A trusted job run, narrowed with the same planner the server resolves ad-hoc commands with.
 pub(crate) async fn queue_job_run(

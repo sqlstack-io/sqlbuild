@@ -1,6 +1,5 @@
 //! `parse_cli_invocation`'s rules after `parse_known_args`: passthrough, selectors and validation.
 
-use crate::argv::_helpers::parsing::{Exit, KnownArgs, Run};
 use crate::argv::constants::{
     CHANGE_COUNTS, COMMAND_DEST, CONCURRENCY_COMMANDS, CONCURRENCY_ENV_VAR, CURSOR_COMMANDS,
     DBT_COMMAND, DBT_DEBUG_COMMAND, DBT_PASSTHROUGH_COMMANDS, DBT_PASSTHROUGH_SEPARATOR,
@@ -8,11 +7,16 @@ use crate::argv::constants::{
     NO_COLOR_OPTION, POSITIONAL_SELECT_COMMANDS, RENAME_COMMAND, SCOPE_COMMAND,
     SCOPE_DEFAULT_PAGE_SIZE, SCOPE_GLOBAL_SUMMARY, SCOPE_KIND_DEST,
 };
-use crate::argv::models::{Namespace, ParserSpec, Value};
+use dagnet_commands::argv::models::{Namespace, ParserSpec, Value};
+use dagnet_commands::argv::{
+    main::normalize_selection::normalize_selection,
+    models::{Exit, Run},
+    types::KnownArgs,
+};
 
-impl Run<'_> {
+impl crate::argv::types::SqlArguments for Run<'_> {
     /// Apply the post-parse rules to `namespace`, or exit through `parser.error`.
-    pub(crate) fn normalized(
+    fn normalized(
         &mut self,
         parser: &ParserSpec,
         (mut namespace, unknown): KnownArgs,
@@ -43,12 +47,7 @@ impl Run<'_> {
         } else {
             let mut unknown: Vec<String> = unknown;
             if POSITIONAL_SELECT_COMMANDS.contains(&command) {
-                let mut select: Vec<Value> = list(&namespace.value("positional_select"));
-                if !unknown.is_empty() && !unknown.iter().any(|arg| arg.starts_with('-')) {
-                    select.extend(unknown.drain(..).map(Value::Str));
-                }
-                select.extend(list(&namespace.value("select")));
-                namespace.set("select", Value::List(select));
+                (namespace, unknown) = normalize_selection(namespace, unknown);
             }
             if !unknown.is_empty() {
                 return Err(self.error(
@@ -134,7 +133,6 @@ impl Run<'_> {
         Ok(value)
     }
 }
-
 /// The command line and authored job settings share the same cursor-family restriction.
 pub(crate) fn cursor_error(present: impl Fn(&str) -> bool) -> Option<&'static str> {
     let untyped = ["start_cursor", "end_cursor"]

@@ -15,9 +15,7 @@ use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, LOCATION_COMMIT_CHECK_SECONDS,
 };
 use crate::native_commands::errors::PythonNeeded;
-use crate::native_commands::models::{
-    GenerationLookups, LocationWatch, ProjectLocation, WorkRefusals,
-};
+use crate::native_commands::models::{LocationWatch, ProjectLocation};
 use crate::snapshot_files::main::location_database_files::location_database_files;
 use crate::snapshot_files::main::without_location_databases::without_location_databases;
 use dagnet_cli::replay::main::output_file_identities::output_file_identities;
@@ -234,3 +232,7 @@ fn spelled_as_given(resolved: &Path, absolute: &Path) -> bool {
         .to_string_lossy()
         .eq_ignore_ascii_case(&absolute.to_string_lossy())
 }
+
+use dagnet_commands::location::models::GenerationLookups;
+
+use dagnet_commands::location::models::WorkRefusals;

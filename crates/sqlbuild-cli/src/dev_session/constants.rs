@@ -16,8 +16,6 @@ pub(crate) const OK_STATUS: &str = "OK";
 pub(crate) const ERROR_STATUS: &str = "ERROR";
 /// Report sections searched for the first error when the connection test did not pass.
 pub(crate) const REPORT_ERROR_SECTIONS: [&str; 2] = ["configuration", "providers"];
-/// How often finished and newly started runs are read for event lines.
-pub(crate) const RUN_POLL: Duration = Duration::from_secs(2);
 /// The newest runs read per poll.
 pub(crate) const RUN_PAGE: u32 = 20;
 /// The warning title when a poll can't read the runs; `sqb dev` keeps running and polls again.
@@ -56,7 +54,5 @@ pub(crate) const UNSHOWN_VALUES: [&str; 6] =
     ["none", "null", "true", "false", "not configured", "not set"];
 /// Why `sqb dev` stops when the first warehouse connection fails.
 pub(crate) const WAREHOUSE_FAILED: &str = "could not connect to the warehouse";
-/// Why `sqb dev` stops when the code location exits by itself.
-pub(crate) const LOCATION_STOPPED: &str = "the code location stopped unexpectedly";
 /// The stop line of a warehouse connection that was still open.
 pub(crate) const CANCELLED_CONNECT: &str = "Cancelled warehouse connection";

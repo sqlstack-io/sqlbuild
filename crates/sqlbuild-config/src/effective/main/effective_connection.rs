@@ -2,10 +2,11 @@
 
 use std::hash::Hash;
 
-use crate::effective::_helpers::entries::{lookup, updated};
+use crate::effective::_helpers::entries::lookup;
 use crate::effective::errors::EffectiveConfigError;
 use crate::effective::models::ConnectionLayers;
-use crate::effective::types::Entries;
+use dagnet_project::effective::main::updated::updated;
+use dagnet_project::effective::types::Entries;
 
 /// The merged connection, or the unknown connection a target selects.
 pub fn effective_connection<K: Eq + Hash + Clone, V: Clone>(

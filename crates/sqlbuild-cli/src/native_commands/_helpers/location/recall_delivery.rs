@@ -14,8 +14,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::env_reload::reload_env_file;
 use crate::native_commands::_helpers::location::execution::{
     open_location_runtime, report_location_health,
@@ -25,6 +25,7 @@ use crate::native_commands::constants::{
     RECALL_DELIVERY_REPLY_BYTES,
 };
 use crate::native_commands::models::{LocationCompiler, LocationServe};
+use dagnet_commands::argv::models::Stream;
 
 /// A pass soon after start, then one per interval; each pass's finding is reported as the target's health, and a pass that copied or failed says so on stderr.
 pub(crate) async fn location_recall_deliveries(

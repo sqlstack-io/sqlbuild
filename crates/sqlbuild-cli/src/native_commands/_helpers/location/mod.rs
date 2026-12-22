@@ -8,7 +8,7 @@ pub(crate) mod compiler_restart;
 pub(crate) mod dev_cancel;
 pub(crate) mod dev_exposure;
 pub(crate) mod dev_start;
-pub(crate) mod dev_supervision;
+
 pub(crate) mod development_written;
 pub(crate) mod discovery_state;
 pub(crate) mod dynamic_resume;
@@ -31,10 +31,9 @@ pub(crate) mod provider_secrets;
 pub(crate) mod published_sets;
 pub(crate) mod recall_delivery;
 pub(crate) mod republish;
-pub(crate) mod republish_caller;
-pub(crate) mod republish_command;
+
 pub(crate) mod sensor_function;
-pub(crate) mod shutdown;
+
 pub(crate) mod sync_outcomes;
 pub(crate) mod sync_report;
 pub(crate) mod sync_settings;

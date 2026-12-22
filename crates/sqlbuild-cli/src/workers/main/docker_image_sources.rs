@@ -2,11 +2,11 @@
 
 use sqlbuild_orchestration::api::models::DockerImageSource;
 
-use crate::workers::models::Workers;
+use crate::workers::types::Workers;
 
 pub(crate) fn docker_image_sources(workers: &Workers) -> Vec<DockerImageSource> {
     workers
-        .configuration
+        .configuration()
         .docker
         .iter()
         .map(|location| DockerImageSource {

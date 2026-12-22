@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::process_environment::models::EnvFileMarker;
+use dagnet_project::debug_report::models::EnvFileMarker;
 
 /// The marker as the compact JSON object children read back with `env_file_marker`.
 #[must_use]

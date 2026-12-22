@@ -1872,3 +1872,19 @@ class SemanticPublicationTestCase:
     fixture: str
     target: str
     expected_document_file: str
+
+
+@dataclass(frozen=True)
+class RoundTripGroupTestCase:
+    """A job group whose first member runs the SQL and the Python that exports and publishes a
+    file, and whose second member loads that file and builds what reads it."""
+
+    description: str
+    # The round-trip fixture's exporter the build runs.
+    export: str
+    expected_group: str
+    expected_members: dict[str, str]
+    expected_load: str
+    # What the warehouse holds after the group: the summary, or whether it exists at all.
+    warehouse_query: str
+    expected_rows: list[tuple[Any, ...]]
