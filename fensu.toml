@@ -2337,7 +2337,6 @@ crate_names = [
     "dagnet-server",
     "dagnet-commands",
     "dagnet-project",
-    "dagnet-smoke",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
     "sqlbuild-build-features",
