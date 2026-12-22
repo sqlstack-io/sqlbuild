@@ -33,6 +33,7 @@ def run_load(
     database: str | None,
     on_rows: Callable[[int], None] | None = None,
     on_table: TableHeard | None = None,
+    rebuild_allowed: bool = False,
 ) -> tuple[LoadedTable, ...]:
     """Each table `entry` loads, `on_rows` hearing each commit's total and `on_table` each table."""
     with cancellable_load(node=f"load:{entry.name}") as cancel:
@@ -50,7 +51,7 @@ def run_load(
                 plan=(
                     selected_tables(entry=entry, source_map=source_map),
                     required_tables(entry=entry, source_map=source_map),
-                    entry.is_reload,
+                    (entry.is_reload, rebuild_allowed),
                 ),
                 hooks=(on_rows, on_table, cancel),
             )

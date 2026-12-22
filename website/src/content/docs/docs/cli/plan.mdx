@@ -26,6 +26,7 @@ Positional `SELECTOR` arguments work like `--select`.
 | `--plan-from live\|synced_state` | Override target's [`plan_from`](/docs/concepts/project-configuration#planning-from-synced-state) |
 | `--changed[=definition,source_data]`, `--reach job\|all` | Preview [`sqb build --changed`](/docs/cli/build#building-only-what-changed) (`changed` object in `--json`) |
 | `--full-refresh` | Plan a full rebuild for selected models (unless `full_refresh false`) |
+| `--allow-type-change-rebuild` | Plan the table rewrite a load needs for a column type change, as [`sqb build`](/docs/cli/build#flags) runs it |
 | `--start-cursor`, `--end-cursor`, `--start-cursor-ts`, `--end-cursor-ts`, `--start-cursor-int`, `--end-cursor-int` | Cursor window overrides (fails `S303` on mixed cursor types) |
 | `--no-python`, `--no-sql-analysis`, `--no-cache`, `--no-job-settings` | Exclude read-side Python assets, skip SQL analysis, bypass cache, or ignore job settings |
 | `--discover` | Run `@discover` functions live for this plan ([Discovered nodes](/docs/concepts/python-nodes/discovered-nodes)) |

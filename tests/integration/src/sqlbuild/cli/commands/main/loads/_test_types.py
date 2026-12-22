@@ -244,3 +244,16 @@ class InterruptedLoadTestCase:
 
     description: str
     expected_readers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class TypeChangeRebuildTestCase:
+    """A command run after a loaded column's declared type turns from JSON to VARIANT, which
+    DuckDB changes only by rebuilding the table, and what it shows and leaves."""
+
+    description: str
+    args: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    # The loaded column's type and row count afterwards.
+    expected_table: tuple[str, int]

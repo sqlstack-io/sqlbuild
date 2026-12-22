@@ -67,7 +67,7 @@ pub(crate) const RUN_AUDITS_DEST: &str = "run_audits";
 pub(crate) const INT_CONVERTER: &str = "int";
 
 /// Every `CliNamespace` attribute with a default, in declaration order.
-pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 205] = [
+pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 206] = [
     ("command", NamespaceDefault::None),
     ("project_dir", NamespaceDefault::None),
     ("dbt_project_dir", NamespaceDefault::None),
@@ -151,6 +151,7 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 205] = [
         "allow_snapshot_schema_change",
         NamespaceDefault::Bool(false),
     ),
+    ("allow_type_change_rebuild", NamespaceDefault::Bool(false)),
     ("ignore_dynamic_grace", NamespaceDefault::Bool(false)),
     ("concurrency", NamespaceDefault::None),
     ("verbose", NamespaceDefault::Bool(false)),

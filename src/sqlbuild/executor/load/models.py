@@ -256,6 +256,7 @@ class LoadRuntimeParams:
     vars: dict[str, object]
     is_reload: bool
     target_config: TargetSettings | None = None
+    rebuild_allowed: bool = False
     default_database: str | None = None
     default_schema: str | None = None
     runtime_dir: Path = Path("target")
@@ -294,6 +295,7 @@ class EngineLoaderInputs:
     source: str
     reload: bool
     window: LoaderCursorWindow
+    rebuild_allowed: bool = False
 
 
 @dataclass(frozen=True)

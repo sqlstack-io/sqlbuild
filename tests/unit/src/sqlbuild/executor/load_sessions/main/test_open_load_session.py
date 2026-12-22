@@ -282,7 +282,7 @@ def test_given_an_adapter_sqlload_cant_load_into_when_running_then_the_error_nam
                     "options": "{}",
                 }
             },
-            plan=([], [], False),
+            plan=([], [], (False, False)),
         )
 
 
@@ -331,7 +331,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                 database=None,
                 loads=SOURCE_LOADS,
             ),
-            plan=([], [], False),
+            plan=([], [], (False, False)),
         )
 
     assert '"error":null' in report.replace(" ", ""), report
@@ -436,10 +436,14 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
         error: str = ""
         try:
             lines = json.loads(
-                plan_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+                plan_sqlload_project(
+                    project=project, sessions=sessions, plan=([], [], (False, False))
+                )
             )["lines"]
             report = json.loads(
-                run_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+                run_sqlload_project(
+                    project=project, sessions=sessions, plan=([], [], (False, False))
+                )
             )
         except RuntimeError as failure:
             error = str(failure)
@@ -485,7 +489,7 @@ def test_given_a_databricks_connection_when_planning_a_sink_then_its_session_nee
                     loads=SOURCE_LOADS,
                     stages=False,
                 ),
-                plan=([], [], False),
+                plan=([], [], (False, False)),
             )
         )["lines"]
     )
@@ -538,7 +542,7 @@ def test_given_a_databricks_connection_when_planning_a_load_then_its_volume_stag
                         database="CAT",
                         loads=test_case.loads,
                     ),
-                    plan=([], [], False),
+                    plan=([], [], (False, False)),
                 )
             )["lines"]
         )

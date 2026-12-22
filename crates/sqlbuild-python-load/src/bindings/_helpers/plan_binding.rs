@@ -4,7 +4,7 @@ use pyo3::prelude::{Bound, PyResult, pyfunction};
 use pyo3::types::PyDict;
 use serde_json::json;
 
-use crate::bindings::_helpers::run_binding::detached_load;
+use crate::bindings::_helpers::run_binding::{LoadPlan, detached_load};
 use crate::runs::main::plan_project::plan_project;
 use crate::runs::models::PlannedProject;
 
@@ -14,7 +14,7 @@ use crate::runs::models::PlannedProject;
 pub(crate) fn plan_sqlload_project(
     project: &str,
     sessions: &Bound<'_, PyDict>,
-    plan: (Vec<String>, Vec<String>, bool),
+    plan: LoadPlan,
 ) -> PyResult<String> {
     let planned: PlannedProject = detached_load(
         (project, sessions),

@@ -155,6 +155,7 @@ class PythonNodeRuntime:
     vars: dict[str, object]
     is_reload: bool
     target_config: TargetSettings | None = None
+    allow_type_change_rebuild: bool = False
     loader_connection_config: dict[str, object] | None = None
     default_database: str | None = None
     default_schema: str | None = None

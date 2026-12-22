@@ -446,7 +446,7 @@ def test_given_a_model_full_refresh_when_delivering_its_sink_then_only_sinks_tak
     stages: list[object] = []
 
     def heard(**kwargs: Any) -> str:
-        reloads.append(kwargs["plan"][2])
+        reloads.append(kwargs["plan"][2][0])
         return run_sqlload_project(**kwargs)
 
     def opened(**kwargs: Any) -> dict[str, dict[str, object]]:

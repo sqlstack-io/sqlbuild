@@ -259,6 +259,16 @@
 					"description": "Allow a schema change on snapshot models"
 				},
 				{
+					"flag": "--allow-type-change-rebuild",
+					"dest": "allow_type_change_rebuild",
+					"aliases": [],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": "run.rewrite_history",
+					"description": "Allow rebuilding a loaded table to change a column type"
+				},
+				{
 					"flag": "--concurrency",
 					"dest": "concurrency",
 					"aliases": [],

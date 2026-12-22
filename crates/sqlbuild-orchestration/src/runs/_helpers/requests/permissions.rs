@@ -35,11 +35,12 @@ const CURSOR_SETTINGS: [&str; 6] = [
 const EXPLICIT_LOAD_SETTINGS: [&str; 2] = ["load_sources", "reload"];
 
 /// Confirmations of destructive changes an ad-hoc command may set; a published job's authored settings keep job.run.
-const ADHOC_DESTRUCTIVE_SETTINGS: [&str; 4] = [
+const ADHOC_DESTRUCTIVE_SETTINGS: [&str; 5] = [
     "allow_snapshot_full_refresh",
     "allow_snapshot_schema_change",
     "allow_table_type_downgrade",
     "allow_retention_decrease",
+    "allow_type_change_rebuild",
 ];
 
 pub(crate) async fn authorize_execution(

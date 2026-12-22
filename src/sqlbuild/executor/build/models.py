@@ -70,6 +70,7 @@ class BuildRuntimeParams:
     query_change_tracking: bool | None = None
     snapshots: SnapshotsConfig | None = None
     allow_snapshot_schema_change: bool = False
+    allow_type_change_rebuild: bool = False
     run_audits: bool = True
     run_tests: bool = True
     fail_fast: bool = False
