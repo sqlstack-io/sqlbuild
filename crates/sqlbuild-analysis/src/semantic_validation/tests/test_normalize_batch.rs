@@ -176,6 +176,12 @@ fn given_cursor_stubs_when_normalizing_for_a_native_parser_then_only_whole_names
         },
         NativeStubTestCase {
             dialect: "snowflake",
+            description: "Unicode before dollar quotes, a computed key and a cursor stub",
+            sql: "SELECT café, $$item[a] __cursor_start()$$, v:a[k + 1], __cursor_end() FROM orders",
+            expected_sql: "SELECT café, $$item[a] __cursor_start()$$, GET(v:a, k + 1), __sqlbuild.cursor_end() FROM orders",
+        },
+        NativeStubTestCase {
+            dialect: "snowflake",
             description: "a cursor stub's text inside a Snowflake // comment is left as written",
             sql: "SELECT 1 FROM t // __cursor_end()\n",
             expected_sql: "SELECT 1 FROM t // __cursor_end()\n",

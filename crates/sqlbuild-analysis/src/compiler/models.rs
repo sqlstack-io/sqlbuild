@@ -25,7 +25,7 @@ pub struct SqlTestPlanBatch {
     pub set_difference_operator: String,
     #[serde(default)]
     pub requires_derived_table_aliases: bool,
-    #[serde(default = "crate::compiler::_helpers::sql_tests::glue::default_workers")]
+    #[serde(default = "crate::compiler::main::compile_workers::compile_workers")]
     pub workers: usize,
     #[serde(default = "crate::compiler::_helpers::sql_tests::glue::default_true")]
     pub render_sql: bool,

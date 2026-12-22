@@ -39,7 +39,7 @@ pub fn build_direct_semantic_uses<'py>(
         .filter(|name| !name.is_empty())
         .unwrap_or(GENERIC_DIALECT);
     let uses: Vec<DirectSemanticUse> = py
-        .compiler_detach(|| direct_semantic_uses(&schema, &models, dialect))
+        .compiler_detach(|| Ok(direct_semantic_uses(&schema, &models, dialect)))
         .map_err(compiler_error)?;
     let objects: Vec<Bound<'py, PyAny>> = uses
         .into_iter()

@@ -149,6 +149,9 @@ fn is_tsql(name: &str) -> bool {
 
 /// Drop trailing `;` terminators and the whitespace or comments after them.
 pub(crate) fn strip_statement_terminators(sql: &str, dialect: SliceDialect) -> &str {
+    if !sql.contains(';') {
+        return sql.trim_end();
+    }
     let bytes = sql.as_bytes();
     let mut code_end = 0;
     let mut terminated = false;

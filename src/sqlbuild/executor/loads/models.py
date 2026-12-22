@@ -15,7 +15,7 @@ class LoadProject:
 
 @dataclass(frozen=True)
 class LoadedTable:
-    """One table's load: its rows, or why it failed, and the tables SQLLoad created or altered."""
+    """One table's load: its rows or why it failed, what SQLLoad created or altered, its route."""
 
     table: str
     rows: int | None
@@ -23,3 +23,4 @@ class LoadedTable:
     changes: tuple[str, ...]
     retryable: bool
     warnings: tuple[str, ...] = ()
+    route: str | None = None

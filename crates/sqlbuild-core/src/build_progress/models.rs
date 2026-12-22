@@ -117,6 +117,8 @@ pub struct LoadRowText {
     pub error_code: Option<String>,
     /// Where a sink delivered its rows; none for a load's row.
     pub destination: Option<String>,
+    /// How a load's tables moved their rows, such as `in place`; none without a route.
+    pub route: Option<String>,
     pub warnings: Vec<String>,
 }
 

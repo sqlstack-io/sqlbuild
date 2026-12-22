@@ -1,0 +1,23 @@
+sources:
+  - name: raw_orders
+    description: Orders feed.
+    expression: >-
+      (SELECT 1 AS order_id, 10 AS customer_id, 'open' AS status, CAST(5 AS DOUBLE) AS amount)
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: customer_id
+        type: INTEGER
+      - name: status
+        type: VARCHAR
+      - name: amount
+        type: DOUBLE
+  - name: raw_customers
+    description: Customers feed.
+    expression: >-
+      (SELECT 10 AS customer_id, 'north' AS region)
+    columns:
+      - name: customer_id
+        type: INTEGER
+      - name: region
+        type: VARCHAR

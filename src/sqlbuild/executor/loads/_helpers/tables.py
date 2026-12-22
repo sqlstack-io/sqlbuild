@@ -54,6 +54,7 @@ def loaded_tables(*, report: dict[str, Any]) -> tuple[LoadedTable, ...]:
             changes=tuple(table["changes"]),
             retryable=table["retryable"],
             warnings=tuple(table["warnings"]),
+            route=table["route"],
         )
         for table in report["tables"]
     )

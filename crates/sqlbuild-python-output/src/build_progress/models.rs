@@ -181,7 +181,7 @@ impl BuildResultRefs<'_, Bound<'_, PyAny>> {
                 .loads
                 .iter()
                 .map(|load| load_result_text(load))
-                .collect(),
+                .collect::<PyResult<_>>()?,
             tests: self
                 .tests
                 .iter()

@@ -1,3 +1,4 @@
+pub mod compile_workers;
 pub mod function_type_validation;
 pub mod missing_expected_columns;
 pub mod scenario_expected_column_message;
