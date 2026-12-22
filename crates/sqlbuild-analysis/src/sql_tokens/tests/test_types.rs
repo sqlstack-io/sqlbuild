@@ -10,3 +10,10 @@ pub(super) struct BaselineFingerprintTestCase {
     /// Whether the baseline is the recorded hash, and whether it is the current fingerprint.
     pub(super) expected_matches_recorded_and_current: (bool, bool),
 }
+
+/// A warehouse dialect, and whether SQLBabel's fingerprints are built with its own tokens.
+pub(super) struct DialectFingerprintTestCase {
+    pub(super) description: &'static str,
+    pub(super) dialect: &'static str,
+    pub(super) expected_built_in: bool,
+}
