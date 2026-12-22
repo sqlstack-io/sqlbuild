@@ -1,25 +1,23 @@
 <script lang="ts">
-	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
-	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import XIcon from '@lucide/svelte/icons/x';
+	import { attemptsByRun, earlierOf, foldedByRun, latestFailed, withoutFolded } from '$lib/shared/run-log/attempts';
+	import Pane from '$lib/shared/run-log/run-tabs.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import LogTab from './log-tab.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import StatementsTab from './statements-tab.svelte';
 	import CostTab from './cost-tab.svelte';
 	import type { BottomTab } from './types';
-	import { bottomTabs, errorHeadline, nextAttempt, pythonPlace } from './utils';
+	import { bottomTabs, errorHeadline, pythonPlace } from './utils';
 	import { countsOf, logParts, perPart, type LogBudget, type LogEntry, type LogPart } from './utils/events';
 	import type { RunNode, RunNodeError } from '$lib/api';
-	import type { Attempt } from './types';
-	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
 	import { nodeLabel } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
 	import type { RunTerm } from './utils/run-terms';
 	import type { NodelessJobs } from './utils/run-tree';
 
+	// SQLBuild's pane under a run's tree (lib/shared/run-log/run-tabs.svelte): its Log, Statements and Cost tabs, each
+	// following the nodes the tree shows.
 	let {
 		view,
 		narrowed = null,
@@ -123,51 +121,12 @@
 		return read ? { ...n, errorCode: n.errorCode ?? read.errorCode, errorMessage: 'no error recorded' } : n;
 	}
 	/** A retried job's attempts, by member run: which each run is of how many, when it started and on which version. */
-	const attemptByRun = $derived.by(() => {
-		const children = view.detail?.children ?? [];
-		const most = new Map<string, number>();
-		for (const c of children) if (c.jobKey) most.set(c.jobKey, Math.max(most.get(c.jobKey) ?? 0, c.memberAttempt ?? 1));
-		const by = new Map<string, Attempt>();
-		for (const c of children) {
-			const n = c.jobKey ? (most.get(c.jobKey) ?? 1) : 1;
-			if (n <= 1) continue;
-			const k = c.memberAttempt ?? 1;
-			const after = nextAttempt(children, c);
-			const next = after ? { id: after.id, k: after.memberAttempt ?? 1, queued: after.status === 'queued', position: view.queued?.get(after.id)?.position ?? null } : null;
-			by.set(c.id, { k, n, at: c.startedAt ?? c.queuedAt, version: c.snapshotGeneration, next });
-		}
-		return by;
-	});
+	const attemptByRun = $derived(attemptsByRun(view.detail?.children ?? [], (id) => view.queued?.get(id)?.position ?? null));
 	const attemptOf = (runId: string) => attemptByRun.get(runId) ?? null;
 	/** A failed node's earlier failed attempts in its job, oldest first; read only for a row opened. */
-	function earlierAttempts(n: RunNode): RunNode[] {
-		const k = attemptOf(n.runId)?.k ?? 1;
-		if (k === 1) return [];
-		const step = (o: RunNode) => attemptOf(o.runId)?.k ?? 1;
-		return logNodes.filter((o) => o.status === 'failed' && o.nodeKey === n.nodeKey && o.jobKey === n.jobKey && step(o) < k).sort((a, b) => step(a) - step(b));
-	}
-	/** Each retried job's node by the latest attempt that failed it: an earlier failure is listed under that row, not as its own. */
-	const latestFailed = $derived.by(() => {
-		const latest = new Map<string, number>();
-		if (!attemptByRun.size) return latest;
-		for (const n of logNodes) {
-			const k = n.status === 'failed' ? attemptOf(n.runId)?.k : undefined;
-			if (k && k > (latest.get(`${n.jobKey}|${n.nodeKey}`) ?? 0)) latest.set(`${n.jobKey}|${n.nodeKey}`, k);
-		}
-		return latest;
-	});
+	const earlierAttempts = (n: RunNode) => earlierOf(logNodes, n, attemptOf);
 	/** By run, an earlier attempt's nodes a later attempt failed again: their lines go under that attempt's row. */
-	const foldedByRun = $derived.by(() => {
-		const by = new Map<string, Set<string>>();
-		for (const n of logNodes) {
-			const k = n.status === 'failed' ? attemptOf(n.runId)?.k : undefined;
-			if (!k || k >= (latestFailed.get(`${n.jobKey}|${n.nodeKey}`) ?? 0)) continue;
-			let folded = by.get(n.runId);
-			if (!folded) by.set(n.runId, (folded = new Set()));
-			folded.add(n.nodeKey);
-		}
-		return by;
-	});
+	const foldedByRunNow = $derived(foldedByRun(logNodes, attemptOf, latestFailed(logNodes, attemptOf, attemptByRun.size > 0)));
 	// The log in one part per run: a live update rebuilds and recounts only the runs it moved. A first read of many
 	// runs is built a slice of nodes per task, so no one task holds the page, and shown once every slice is in: the
 	// log shown until then stays, rather than lines filling in among those already drawn.
@@ -232,12 +191,9 @@
 	});
 	// A node a retry failed again is one row, at its latest attempt: the earlier attempt's line and events go, while what
 	// it printed stays in Output. A part is one run's, kept while that run's folded nodes are the same.
-	const foldedIn = (part: LogEntry[]) => (part.length ? foldedByRun.get(part[0].runId) : undefined);
-	const foldOf = perPart((part) => {
-		const folded = foldedIn(part);
-		return folded ? part.filter((e) => e.category === 'output' || !(e.nodeKey && folded.has(e.nodeKey))) : part;
-	});
-	const unfolded = $derived(foldedByRun.size ? parts.map((p) => foldOf(p, [...(foldedIn(p) ?? [])].join('\n'))) : parts);
+	const foldedIn = (part: LogEntry[]) => (part.length ? foldedByRunNow.get(part[0].runId) : undefined);
+	const foldOf = perPart((part) => withoutFolded(part, foldedIn(part)));
+	const unfolded = $derived(foldedByRunNow.size ? parts.map((p) => foldOf(p, [...(foldedIn(p) ?? [])].join('\n'))) : parts);
 	const logPartsShown = $derived(followed ? unfolded.map((p) => followOf(p, followed.key)) : unfolded);
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
 	// Kept here so the choice survives switching tabs, and the Log count matches the rows shown.
@@ -270,117 +226,20 @@
 		else ignoreNarrowing = true;
 	}
 
-	// ---- the log follows new lines while it is at the bottom ----
-	let scroller = $state<HTMLDivElement>();
-	// A running run's log opens at its newest line; a finished run's at its first.
-	let atBottom = $state(untrackActive());
-	function untrackActive() {
-		return view.active;
-	}
-	let seen = $state(0);
-	const fresh = $derived(Math.max(0, logCount - seen));
-	// Where the log was scrolled, put back once its rows are in.
-	let restored = !('logScroll' in mem);
-	$effect(() => {
-		if (restored || !scroller || !logCount) return;
-		restored = true;
-		const top = mem.logScroll as number;
-		void tick().then(() => scroller && (scroller.scrollTop = top));
-	});
-	function onscroll() {
-		if (!scroller) return;
-		if (restored) mem.logScroll = scroller.scrollTop;
-		atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 24;
-		if (atBottom) seen = logCount;
-	}
-	async function toBottom() {
-		await tick();
-		if (!scroller) return;
-		fitTop();
-		atBottom = true;
-		seen = logCount;
-		// The table draws the rows in view once it sees the scroll; fit again against those.
-		requestAnimationFrame(() => atBottom && fitTop());
-	}
-	// At its newest line the log's top row would sit part-way under its pinned header (or its toolbar, where the
-	// header scrolls). A gap below the last row, as tall as what shows of that row, scrolls it wholly under instead.
-	let tailEl = $state<HTMLDivElement>();
-	function fitTop() {
-		if (!scroller || view.tab !== 'log') return;
-		if (tailEl) tailEl.style.height = '0px';
-		scroller.scrollTop = scroller.scrollHeight;
-		const cover = (scroller.querySelector('.sb-table-scroll.pins thead th') ?? scroller.querySelector('.log-head'))?.getBoundingClientRect().bottom;
-		if (!tailEl || cover === undefined) return;
-		const row = [...scroller.querySelectorAll('.log tbody > tr:not(.spacer)')].map((r) => r.getBoundingClientRect()).find((r) => r.height && r.bottom > cover + 0.5);
-		// A row opened to its details is taller than the pane can spare below the last line: it stays cut, as before.
-		if (!row || row.top >= cover - 0.5 || row.height > 40) return;
-		tailEl.style.height = `${row.bottom - cover}px`;
-		scroller.scrollTop = scroller.scrollHeight;
-	}
-	// Fit again while following when the header starts or stops pinning, which waits on the table measuring its
-	// panel, and when the log's pane is resized.
-	$effect(() => {
-		const el = scroller;
-		const table = tailEl?.parentElement?.querySelector('.log')?.closest('.sb-table-scroll');
-		if (!el || !table) return;
-		const refit = () => atBottom && fitTop();
-		const sized = new ResizeObserver(refit);
-		sized.observe(el);
-		const pinning = new MutationObserver(refit);
-		pinning.observe(table, { attributes: true, attributeFilter: ['class'] });
-		return () => (sized.disconnect(), pinning.disconnect());
-	});
-	// A filter turned on keeps the log's place; turned off again, the log goes back to where it was.
-	const filterOn = $derived(!!view.logQuery.trim());
-	let placeBefore: number | null = null;
-	$effect(() => {
-		const on = filterOn;
-		untrack(() => {
-			if (!scroller) return;
-			if (on && placeBefore === null) placeBefore = scroller.scrollTop;
-			if (!on && placeBefore !== null) {
-				const top = placeBefore;
-				placeBefore = null;
-				void tick().then(() => scroller && (scroller.scrollTop = top));
-			}
-		});
-	});
-	// A new filter or the printed-output switch changes what is shown, not what is new.
-	let shownKey = '';
-	$effect(() => {
-		const key = `${view.logQuery.trim()}|${printed}`;
-		if (key === shownKey) return;
-		shownKey = key;
-		seen = untrackCount();
-	});
-	function untrackCount() {
-		return logCount;
-	}
-	$effect(() => {
-		void logCount;
-		if (view.tab !== 'log') return;
-		// Only a run still going adds lines; a finished run's log arrives in parts, which are not new.
-		if (!view.active) seen = logCount;
-		if (atBottom) void toBottom();
-	});
 </script>
 
-<div class="bar">
-	<PageTabs
-		flush
-		bind:value={view.tab}
-		tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: count(t.value), title: t.value === 'statements' ? 'SQL statements the run sent to the warehouse' : t.value === 'cost' ? 'Estimated query cost of this run, by node and warehouse' : undefined }))}
-	/>
-	{#if filtering && (view.tab !== 'log' || logFollows)}
-		<span class="chip" title={[...sel].join(', ')}>
-			Filtered to <b>{chipText}</b>
-			<Button variant="ghost" size="icon-xs" class="rounded-full" onclick={showAll} aria-label="Show all" title="Show the whole log"><XIcon /></Button>
-		</span>
-	{/if}
-</div>
-
-<div class="log-area">
-<PageBody padding="0" bind:scroller {onscroll}>
+<Pane
+	bind:tab={view.tab}
+	tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: count(t.value), title: t.value === 'statements' ? 'SQL statements the run sent to the warehouse' : t.value === 'cost' ? 'Estimated query cost of this run, by node and warehouse' : undefined }))}
+	log="log"
+	chip={filtering && (view.tab !== 'log' || logFollows) ? { text: chipText, title: [...sel].join(', ') } : null}
+	onshowall={showAll}
+	{logCount}
+	logQuery={view.logQuery}
+	{printed}
+	active={view.active}
+	memory={mem}
+>
 	{#if view.followRes.error && view.tab !== 'cost'}
 		<!-- The read's own failure, on the tabs it fills: other pages and the server's health are untouched. -->
 		<p class="err" data-testid="follow-error">Couldn't load this run's log and statements{view.followRes.data ? '; showing what was loaded before' : ''}: {view.followRes.error}</p>
@@ -395,62 +254,13 @@
 		{/if}
 	{:else}
 		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} {nodeNames} runTerms={terms} {tagsOf} />
-		<div bind:this={tailEl} aria-hidden="true"></div>
 	{/if}
-</PageBody>
-{#if view.tab === 'log' && !atBottom && fresh > 0}
-	<!-- raw-button: the jump to the newest lines, floating over the log -->
-	<button class="new-lines" onclick={toBottom} data-testid="new-lines">↓ {plural(fresh, 'new line')}</button>
-{/if}
-</div>
+</Pane>
 
 <style>
-	.log-area {
-		position: relative;
-		display: flex;
-		min-height: 0;
-		flex: 1;
-		flex-direction: column;
-	}
-	.new-lines {
-		position: absolute;
-		right: 18px;
-		bottom: 12px;
-		padding: 4px 12px;
-		border-radius: 999px;
-		background: var(--primary);
-		box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
-		color: var(--primary-foreground);
-		font-size: 12px;
-		font-weight: 500;
-	}
 	.err {
 		padding: 12px 16px;
 		color: var(--destructive);
 		font-size: 12.5px;
-	}
-	.bar {
-		display: flex;
-		flex: 0 0 auto;
-		align-items: center;
-		gap: 2px;
-		padding: 0 16px;
-		border-bottom: 1px solid var(--border);
-	}
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		margin-left: 12px;
-		padding: 1px 4px 1px 9px;
-		border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--primary) 8%, transparent);
-		font-size: 12px;
-	}
-	.chip b {
-		font-family: var(--font-mono);
-		font-size: 11.5px;
-		font-weight: 500;
 	}
 </style>
