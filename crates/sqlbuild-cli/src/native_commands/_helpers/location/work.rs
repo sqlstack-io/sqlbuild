@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use dagnet_api::api::errors::ClientError;
+use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::platform::models::{
-    LocationWorkClaim, LocationWorkClient, LocationWorkPoll, LocationWorkResult,
+    LocationWorkClaim, LocationWorkClient, LocationWorkResult,
 };
 use tokio::time::Instant;
 use uuid::Uuid;

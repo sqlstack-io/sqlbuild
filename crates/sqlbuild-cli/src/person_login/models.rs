@@ -113,7 +113,7 @@ pub(crate) struct RunDetails {
 pub(crate) struct LogsRequest {
     pub(crate) run_id: uuid::Uuid,
     pub(crate) node: Option<String>,
-    pub(crate) stream: Option<sqlbuild_orchestration::run_output::models::OutputStream>,
+    pub(crate) stream: Option<dagnet_server::run_output::models::OutputStream>,
     pub(crate) tail: u32,
     pub(crate) follow: bool,
 }

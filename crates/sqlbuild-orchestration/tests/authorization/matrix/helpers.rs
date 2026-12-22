@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{credentials, denial, role_fixture};
 use crate::authorization::tests::test_types::MatrixSubject;
@@ -16,6 +16,7 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, TransactionMode};

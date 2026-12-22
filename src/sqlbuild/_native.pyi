@@ -14309,6 +14309,7 @@ class ModelPlanEntry(NativeRecord):
     cursor_type: str | None
     cursor_grain: str | None
     append_cursor_inclusive: bool
+    allow_partial_period: bool
     cursor_start: str | None
     cursor_end: str | None
     lookback: str | None
@@ -14415,6 +14416,7 @@ class ModelPlanEntry(NativeRecord):
         cursor_type: str | None = ...,
         cursor_grain: str | None = ...,
         append_cursor_inclusive: bool = ...,
+        allow_partial_period: bool = ...,
         cursor_start: str | None = ...,
         cursor_end: str | None = ...,
         lookback: str | None = ...,

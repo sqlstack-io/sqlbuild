@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_orchestration::sensors::models::SensorEventChoice;
+use dagnet_server::scheduler::models::SensorEventChoice;
 
 use crate::argv::models::{Namespace, Value};
 use crate::native_commands::_helpers::command::decision::{flag, text};

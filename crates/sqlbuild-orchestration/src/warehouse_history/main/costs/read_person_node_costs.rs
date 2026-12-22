@@ -3,11 +3,11 @@
 use chrono::{Duration, Utc};
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::models::DefaultRole;
 use crate::warehouse_history::_helpers::costs::{latest_costs_in, node_builds};
 use crate::warehouse_history::models::NodeCostRecord;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -26,7 +26,7 @@ pub async fn read_person_node_costs(
         ));
     };
     let since = Utc::now() - Duration::days(i64::from(days));
-    let (transaction, _) = authorize_listing(
+    let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),

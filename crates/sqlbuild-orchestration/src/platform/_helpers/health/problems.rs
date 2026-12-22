@@ -6,26 +6,25 @@ use uuid::Uuid;
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_reports};
 use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
-use crate::platform::_helpers::health::servers::recent_servers;
-use crate::platform::_helpers::health::skipped_events::skipped_events;
-use crate::platform::_helpers::health::work_refusals::refused_targets;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
-use dagnet_control::scheduler::models::Schedule;
+use dagnet_server::acknowledgements::main::skipped_events::skipped_events;
+use dagnet_server::api::main::machine::refused_targets::refused_targets;
+use dagnet_server::events::main::recent_servers::recent_servers;
+use dagnet_server::health::main::{calendar_low::calendar_low, overdue_before::overdue_before};
 use std::collections::BTreeSet;
 
-use crate::platform::constants::{OBSERVATION_WINDOW_SECONDS, SKIPPED_TRIGGER_EVENTS};
 use crate::platform::models::{
-    DroppedCalendarTimes, LocationFact, LowCalendar, OverdueTick, PlatformEvent,
-    PlatformEventEnvelope, ProblemScan, ProblemTarget, PublishedTrigger, RecheckedSensor,
-    RunningSchedule, ScopedProblems, SkippedTrigger, TriggerProblems,
+    DroppedCalendarTimes, LocationFact, LowCalendar, OverdueTick, ProblemScan, ProblemTarget,
+    RecheckedSensor, RunningSchedule, ScopedProblems, SkippedTrigger, TriggerProblems,
 };
+use crate::platform::types::PlatformEvent;
 use crate::runs::models::RunLogRetention;
+use dagnet_server::scheduler::models::PublishedTrigger;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use dagnet_store::store::types::Row;
 
@@ -50,7 +49,11 @@ pub(crate) async fn scan_problems(
         vec![Parameter::Time(now - TimeDelta::seconds(LOCATION_SILENCE_SECONDS))],
     )
     .await?;
-    let (transaction, servers) = recent_servers(transaction).await?;
+    let (transaction, servers) = recent_servers::<
+        crate::platform::models::LocationState,
+        crate::platform::models::RunFailureEvent,
+    >(transaction)
+    .await?;
     let (transaction, failing) = failing_locations(transaction).await?;
     let (transaction, scoped) = location_problems(transaction, None, retention).await?;
     commit(transaction).await?;
@@ -112,7 +115,8 @@ pub(crate) async fn location_problems(
     let (transaction, sinks) = sink_reports(transaction).await?;
     let (transaction, backlogs) = recall_backlogs(transaction, retention).await?;
     let (transaction, losses) = recall_losses(transaction).await?;
-    let (transaction, skipped) = skipped_events(transaction).await?;
+    let (transaction, skipped) =
+        skipped_events::<crate::authorization::models::Action>(transaction).await?;
     let schedules: Vec<RunningSchedule> = schedules
         .into_iter()
         .map(decode_row)
@@ -208,29 +212,13 @@ fn tiered(mut row: Row, fact: LocationFact) -> Row {
 async fn trigger_problems(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, TriggerProblems), ControlError> {
-    let (transaction, skipped) = open_problems(
-        transaction,
-        "platform_trigger_skipped",
-        "NOT EXISTS (SELECT 1 FROM sqb_sensor_evaluation_events e WHERE e.trigger_id=t.trigger_id \
-         AND e.phase='completed' AND e.occurred_at>=$2)",
-    )
-    .await?;
-    let (transaction, rechecked) = open_problems(
-        transaction,
-        "platform_sensor_rechecked",
-        "NOT EXISTS (SELECT 1 FROM sqb_sensor_evaluation_events e WHERE e.trigger_id=t.trigger_id \
-         AND e.phase='completed' AND e.evaluation_id>=$2)",
-    )
-    .await?;
-    let (transaction, dropped) = open_problems(
-        transaction,
-        "platform_calendar_times_dropped",
-        "NOT EXISTS (SELECT 1 FROM sqb_ticks k WHERE k.trigger_id=t.trigger_id \
-         AND k.outcome IN ('requested','covered') AND k.evaluated_at>=p.published_at)",
-    )
+    let (transaction, events) = dagnet_server::scheduler::main::open_triggers::open_triggers::<
+        crate::platform::models::LocationState,
+        crate::platform::models::RunFailureEvent,
+    >(transaction)
     .await?;
     let mut problems: TriggerProblems = TriggerProblems::default();
-    for (envelope, trigger) in skipped.into_iter().chain(rechecked).chain(dropped) {
+    for (envelope, trigger) in events {
         let PublishedTrigger {
             trigger_id,
             name,
@@ -278,107 +266,6 @@ async fn trigger_problems(
     Ok((transaction, problems))
 }
 
-/// Each trigger's newest `event_type` event whose trigger is still published in the event's snapshot and whose `open` condition holds, with `$2` bound to a re-check's evaluation or the end of a skip's observation window.
-async fn open_problems(
-    transaction: ControlTransaction,
-    event_type: &str,
-    open: &str,
-) -> Result<
-    (
-        ControlTransaction,
-        Vec<(PlatformEventEnvelope, PublishedTrigger)>,
-    ),
-    ControlError,
-> {
-    let (mut transaction, events) = newest_events(transaction, event_type).await?;
-    let mut seen: BTreeSet<Uuid> = BTreeSet::new();
-    let mut problems: Vec<(PlatformEventEnvelope, PublishedTrigger)> = Vec::new();
-    for envelope in events {
-        let (trigger_id, snapshot_id, bound) = match &envelope.payload.platform {
-            PlatformEvent::TriggerSkipped {
-                trigger_id,
-                snapshot_id,
-                ..
-            } => (
-                *trigger_id,
-                *snapshot_id,
-                Some(Parameter::Time(
-                    envelope.occurred_at + TimeDelta::seconds(OBSERVATION_WINDOW_SECONDS),
-                )),
-            ),
-            PlatformEvent::SensorRechecked {
-                trigger_id,
-                snapshot_id,
-                evaluation_id,
-            } => (
-                *trigger_id,
-                *snapshot_id,
-                Some(Parameter::Id(*evaluation_id)),
-            ),
-            PlatformEvent::CalendarTimesDropped {
-                trigger_id,
-                snapshot_id,
-                ..
-            } => (*trigger_id, *snapshot_id, None),
-            _ => continue,
-        };
-        if !seen.insert(trigger_id) {
-            continue;
-        }
-        let trigger;
-        (transaction, trigger) =
-            open_trigger(transaction, (trigger_id, snapshot_id), (open, bound)).await?;
-        if let Some(trigger) = trigger {
-            problems.push((envelope, trigger));
-        }
-    }
-    Ok((transaction, problems))
-}
-
-/// The newest `event_type` platform events, newest first; each trigger's first is the one that counts.
-async fn newest_events(
-    transaction: ControlTransaction,
-    event_type: &str,
-) -> Result<(ControlTransaction, Vec<PlatformEventEnvelope>), ControlError> {
-    query_records(
-        transaction,
-        "SELECT storage_id,event_id,occurred_at,payload FROM recall_events WHERE producer='platform' \
-         AND event_type=$2 ORDER BY storage_id DESC LIMIT $1",
-        vec![
-            Parameter::Integer(SKIPPED_TRIGGER_EVENTS),
-            Parameter::Text(event_type.to_owned()),
-        ],
-    )
-    .await
-}
-
-/// Trigger `trigger_id` while it is still published in `snapshot_id` (as `t`, its snapshot as `p`) and the `open` condition holds, with `$2` bound to the given value.
-async fn open_trigger(
-    transaction: ControlTransaction,
-    (trigger_id, snapshot_id): (Uuid, Uuid),
-    (open, bound): (&str, Option<Parameter>),
-) -> Result<(ControlTransaction, Option<PublishedTrigger>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT t.trigger_id, t.name, t.location_id, l.name AS location_name, t.target, t.snapshot_id \
-             FROM sqb_triggers t JOIN sqb_locations l ON l.location_id=t.location_id \
-             JOIN sqb_snapshots p ON p.snapshot_id=t.snapshot_id \
-             WHERE t.trigger_id=$1 AND t.removed_in_snapshot_id IS NULL AND l.archived_at IS NULL AND {open}"
-        ),
-        [Parameter::Id(trigger_id)]
-            .into_iter()
-            .chain(bound)
-            .collect(),
-    )
-    .await?;
-    let trigger: Option<PublishedTrigger> = rows.into_iter().next().map(decode_row).transpose()?;
-    Ok((
-        transaction,
-        trigger.filter(|trigger| trigger.snapshot_id == snapshot_id),
-    ))
-}
-
 /// At most 100 late ticks per target, oldest first.
 pub(crate) async fn late_ticks(
     store: &ControlStore,
@@ -413,21 +300,4 @@ pub(crate) async fn late_ticks(
     }
     commit(transaction).await?;
     Ok(overdue)
-}
-
-fn overdue_before(now: DateTime<Utc>) -> DateTime<Utc> {
-    now - TimeDelta::seconds(30)
-}
-
-/// A calendar is low when its last date is at most a day away; gives when it refreshes and its last date.
-pub(crate) fn calendar_low(
-    schedule: &Schedule,
-    now: DateTime<Utc>,
-) -> Option<(DateTime<Utc>, Option<DateTime<Utc>>)> {
-    let Schedule::Calendar { times, refresh_at } = schedule else {
-        return None;
-    };
-    let last: Option<DateTime<Utc>> = times.last().copied();
-    last.is_none_or(|last| last <= now + TimeDelta::days(1))
-        .then_some((*refresh_at, last))
 }

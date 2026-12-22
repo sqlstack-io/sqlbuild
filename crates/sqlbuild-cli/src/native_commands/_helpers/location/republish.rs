@@ -3,10 +3,10 @@
 use std::future::Future;
 use std::time::Duration;
 
+use dagnet_server::platform::models::WorkProgressPings;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::platform::models::{
     LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkResult,
-    WorkProgressPings,
 };
 use tokio::sync::watch;
 use tokio::time::Instant;

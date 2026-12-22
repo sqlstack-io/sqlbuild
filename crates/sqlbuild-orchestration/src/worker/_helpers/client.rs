@@ -148,8 +148,8 @@ impl WorkerClient {
     /// Send one batch of run output; a retried batch is stored once.
     pub async fn publish_output_batch(
         &self,
-        batch: &crate::run_output::models::OutputBatch,
-    ) -> Result<crate::run_output::models::OutputBatchReceipt, ClientError> {
+        batch: &dagnet_server::run_output::models::OutputBatch,
+    ) -> Result<dagnet_server::run_output::models::OutputBatchReceipt, ClientError> {
         client_response(
             self.connection
                 .client

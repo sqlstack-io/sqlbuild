@@ -356,7 +356,7 @@ impl<'a> HeaderParser<'a> {
         let shape = || {
             format!(
                 "{SINKS_KEY} must be a list of sink entries such as \
-                 {SINKS_KEY} ((to serving, table orders_summary)) at position {position}"
+                 {SINKS_KEY} ((to serving, table orders_summary, write_strategy replace)) at position {position}"
             )
         };
         if !self.match_symbol(OPEN_PAREN) {

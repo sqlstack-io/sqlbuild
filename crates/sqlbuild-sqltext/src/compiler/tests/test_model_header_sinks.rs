@@ -63,7 +63,7 @@ fn given_sinks_in_a_model_header_when_parsing_then_each_entry_is_a_mapping() {
             expected_value: None,
             expected_error: Some(
                 "sinks must be a list of sink entries such as sinks ((to serving, table \
-                 orders_summary)) at position 6",
+                 orders_summary, write_strategy replace)) at position 6",
             ),
         },
         SinkHeaderTestCase {
@@ -72,7 +72,7 @@ fn given_sinks_in_a_model_header_when_parsing_then_each_entry_is_a_mapping() {
             expected_value: None,
             expected_error: Some(
                 "sinks must be a list of sink entries such as sinks ((to serving, table \
-                 orders_summary)) at position 6",
+                 orders_summary, write_strategy replace)) at position 6",
             ),
         },
         SinkHeaderTestCase {

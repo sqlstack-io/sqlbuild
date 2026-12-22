@@ -16,7 +16,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
-use crate::platform::models::{LocationWorkOutcome, LocationWorkProgress, LocationWorkResult};
+use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::PlanRequest;
 use crate::runs::tests::helpers::{json_column, republish_customers, rows, snapshot};
@@ -26,6 +26,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::platform::models::LocationWorkProgress;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 

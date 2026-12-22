@@ -1,7 +1,8 @@
 //! The `ctx.log` lines a finished node reports, the note a worker leaves when run output was lost, and its sinks' deliveries.
 
+use dagnet_server::run_output::constants::RUN_OUTPUT_NODE;
 use sqlbuild_host::models::{LifeCycleEvent, LifeCycleEventKind, LogLevel};
-use sqlbuild_orchestration::run_output::constants::{NODE_LOGS_PER_NODE, RUN_OUTPUT_NODE};
+use sqlbuild_orchestration::run_output::constants::NODE_LOGS_PER_NODE;
 use sqlbuild_orchestration::run_output::main::bounded_log_message::bounded_log_message;
 use sqlbuild_orchestration::run_output::main::node_log_change::node_log_change;
 use sqlbuild_orchestration::run_output::main::node_log_overflow::node_log_overflow;

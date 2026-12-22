@@ -10,11 +10,14 @@ use crate::control_store::tests::writer_queue::test_types::{
     WriterBudgetTestCase, WriterCutoffTestCase, WriterHolderTestCase, WriterQueueTestCase,
     WriterSummaryTestCase, WriterWaitTestCase, WriterWaitingForLockTestCase,
 };
-use crate::health::_helpers::details::health_details;
-use crate::health::main::within_request::within_request;
-use crate::health::models::{RequestRecording, RequestTimings, ServerHealth, TimedRequest};
+use crate::health::models::RequestRecording;
 use crate::health::tests::helpers::with_server_log;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::health::main::health_details::health_details;
+use dagnet_server::health::main::within_request::within_request;
+use dagnet_server::health::models::RequestTimings;
+use dagnet_server::health::models::ServerHealth;
+use dagnet_server::health::models::TimedRequest;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};

@@ -15,7 +15,6 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::declarations::models::TriggerChange;
 use crate::runs::main::{
     execution::change_run::change_run, execution::claim_next_run::claim_next_run,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
@@ -31,6 +30,7 @@ use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::scheduler::models::TriggerChange;
 
 #[test]
 fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queue_once_per_finish()

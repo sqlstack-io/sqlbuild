@@ -1,9 +1,9 @@
 //! Fixed liveness operations. Callers cannot open a transaction or submit arbitrary SQL.
 
-use crate::liveness::main::_probe as probe;
 use crate::runs::main::execution::refresh_claim::refresh_claim;
 
-use crate::health::models::{ServerHealth, StoredLocationReport};
+use dagnet_server::health::models::ServerHealth;
+
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::worker::models::HeartbeatResponse;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
@@ -34,29 +34,10 @@ impl From<ControlStore> for Liveness {
 }
 
 impl Liveness {
-    /// One extra connection shared by the server's probe, worker authentication and heartbeats.
     pub(crate) fn server(store: &ControlStore) -> Self {
-        let ControlStore::Postgres(pool) = store else {
-            return store.into();
-        };
-        let reads = sqlx_postgres::PgPoolOptions::new()
-            .max_connections(1)
-            .acquire_timeout(std::time::Duration::from_secs(5))
-            .after_connect(|connection, _| {
-                Box::pin(async move {
-                    sqlx_core::query::query("SET statement_timeout = 5000")
-                        .execute(connection)
-                        .await?;
-                    Ok(())
-                })
-            })
-            .connect_lazy_with((*pool.connect_options()).clone());
         Self {
             store: store.clone(),
-            reads: ControlStore::Postgres(dagnet_store::store::models::PostgresStore {
-                pool: reads,
-                host: pool.host,
-            }),
+            reads: crate::liveness::main::_probe::reserved_reads(store),
         }
     }
 
@@ -69,21 +50,6 @@ impl Liveness {
             reads.set_connect_options((*pool.connect_options()).clone());
         }
         &self.reads
-    }
-
-    pub(crate) async fn authenticate(
-        &self,
-        token: &str,
-    ) -> Result<Option<dagnet_auth::credentials::models::TokenIdentity>, ControlError> {
-        dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token(
-            self.reads(),
-            token,
-        )
-        .await
-    }
-
-    pub(crate) fn attach(&self, health: &ServerHealth) {
-        health.attach_store(&self.store);
     }
 
     /// Renew on the store's dedicated lease session, never behind the control writer.
@@ -100,7 +66,7 @@ impl Liveness {
         event_id: Uuid,
     ) -> Result<bool, ControlError> {
         ControlStore::answered_within(
-            crate::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
+            dagnet_server::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
             crate::runs::main::execution::record_start::record_start(self.reads(), claim, event_id),
         )
         .await
@@ -112,21 +78,39 @@ impl Liveness {
         limit: StaleClaimTimeout,
     ) -> Result<HeartbeatResponse, ControlError> {
         ControlStore::answered_within(
-            crate::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
+            dagnet_server::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
             refresh_claim((&self.store, self.reads()), claim, limit),
         )
         .await
     }
-
-    pub(crate) async fn locations(&self) -> Result<Vec<StoredLocationReport>, ControlError> {
+}
+impl dagnet_server::health::types::ControlProbe for Liveness {
+    fn attach(&self, health: &ServerHealth) {
+        health.attach_store(&self.store);
+    }
+    async fn locations(
+        &self,
+    ) -> Result<Vec<dagnet_server::health::models::StoredLocationReport>, ControlError> {
         ControlStore::answered_within(
-            crate::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
-            probe::active_locations(self.reads()),
+            dagnet_server::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
+            dagnet_server::health::main::active_locations::active_locations(self.reads()),
         )
         .await
     }
-
-    pub(crate) async fn diagnose(&self, health: &ServerHealth) {
-        crate::health::_helpers::diagnose_pool_wait::diagnose_pool_wait(&self.store, health).await;
+    async fn diagnose(&self, health: &ServerHealth) {
+        dagnet_server::health::main::diagnose_pool_wait::diagnose_pool_wait(&self.store, health)
+            .await;
+    }
+}
+impl dagnet_server::api::types::WorkerTokenRead for Liveness {
+    async fn authenticate(
+        &self,
+        token: &str,
+    ) -> Result<Option<dagnet_auth::credentials::models::TokenIdentity>, ControlError> {
+        dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token(
+            self.reads(),
+            token,
+        )
+        .await
     }
 }

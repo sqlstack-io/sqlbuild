@@ -9,6 +9,7 @@ from scripts.compiler_differential._helpers.corpus.case_builder import (
 from scripts.compiler_differential.constants import (
     FAILURE_BASE_SOURCES,
     FAILURE_BASE_STAGING,
+    FAILURE_CONFIG_PATH,
     FAILURE_MART_PATH,
     FAILURE_SOURCES_PATH,
 )
@@ -17,6 +18,137 @@ from scripts.compiler_differential.models import FailureCase
 _ORDERS: str = '__ref("stg_orders")'
 _TIMED_STAGING: str = FAILURE_BASE_STAGING.replace(
     "amount, status", "amount, status, CAST('2026-01-01' AS TIMESTAMP) AS ordered_at"
+)
+
+_SQLITE_CONFIG: str = (
+    'name = "failure_corpus"\nadapter = "sqlite"\n\n[connection]\npath = "failure.sqlite"\n'
+)
+_POSTGRES_CONFIG: str = (
+    'name = "failure_corpus"\nadapter = "postgres"\n\n'
+    '[connection]\nhost = "localhost"\ndbname = "failure"\n\n[defaults]\nschema = "public"\n'
+)
+_DIALECT_RULES: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "sqlite-function-arity",
+        "B240",
+        _SQLITE_CONFIG,
+        f"SELECT instr(status) AS found\nFROM {_ORDERS}\n",
+    ),
+    ("sqlite-star-without-from", "B241", _SQLITE_CONFIG, "SELECT *\n"),
+    (
+        "sqlite-in-sub-select-width",
+        "B243",
+        _SQLITE_CONFIG,
+        f"SELECT order_id\nFROM {_ORDERS}\n"
+        f"WHERE customer_id IN (SELECT order_id, customer_id FROM {_ORDERS})\n",
+    ),
+    (
+        "sqlite-likelihood-probability",
+        "B246",
+        _SQLITE_CONFIG,
+        f"SELECT order_id\nFROM {_ORDERS}\nWHERE likelihood(amount > 1, amount)\n",
+    ),
+    (
+        "sqlite-scalar-window",
+        "B247",
+        _SQLITE_CONFIG,
+        f"SELECT abs(amount) OVER () AS size\nFROM {_ORDERS}\n",
+    ),
+    (
+        "sqlite-row-value-column",
+        "B248",
+        _SQLITE_CONFIG,
+        f"SELECT (order_id, amount) AS pair\nFROM {_ORDERS}\n",
+    ),
+    (
+        "postgres-row-sub-select-width",
+        "B254",
+        _POSTGRES_CONFIG,
+        f"SELECT order_id\nFROM {_ORDERS}\n"
+        f"WHERE (order_id, customer_id) = (SELECT order_id FROM {_ORDERS} LIMIT 1)\n",
+    ),
+    ("postgres-star-without-from", "B258", _POSTGRES_CONFIG, "SELECT *\n"),
+    (
+        "postgres-for-update-of-unknown",
+        "B260",
+        _POSTGRES_CONFIG,
+        f"SELECT o.order_id\nFROM {_ORDERS} AS o\nFOR UPDATE OF missing\n",
+    ),
+    (
+        "postgres-any-over-value",
+        "B263",
+        _POSTGRES_CONFIG,
+        f"SELECT order_id\nFROM {_ORDERS}\nWHERE order_id = ANY (1)\n",
+    ),
+    (
+        "postgres-named-argument-twice",
+        "B264",
+        _POSTGRES_CONFIG,
+        f"SELECT make_interval(days => 1, days => 2) AS span\nFROM {_ORDERS}\n",
+    ),
+    (
+        "postgres-unique-keys-number",
+        "B265",
+        _POSTGRES_CONFIG,
+        f"SELECT JSON(1 WITH UNIQUE KEYS) AS doc\nFROM {_ORDERS}\n",
+    ),
+    (
+        "postgres-format-json-number",
+        "B266",
+        _POSTGRES_CONFIG,
+        f"SELECT JSON_ARRAY(1 FORMAT JSON) AS doc\nFROM {_ORDERS}\n",
+    ),
+    (
+        "postgres-is-json-number",
+        "B269",
+        _POSTGRES_CONFIG,
+        f"SELECT order_id\nFROM {_ORDERS}\nWHERE 1 IS JSON\n",
+    ),
+    (
+        "postgres-collate-number",
+        "B270",
+        _POSTGRES_CONFIG,
+        f'SELECT 1 COLLATE "C" AS one\nFROM {_ORDERS}\n',
+    ),
+    (
+        "postgres-values-row-widths",
+        "B275",
+        _POSTGRES_CONFIG,
+        "SELECT a, b\nFROM (VALUES (1, 2), (3)) AS v (a, b)\n",
+    ),
+    (
+        "postgres-duplicate-window",
+        "B276",
+        _POSTGRES_CONFIG,
+        f"SELECT SUM(amount) OVER w AS running\nFROM {_ORDERS}\n"
+        "WINDOW w AS (ORDER BY order_id), w AS (ORDER BY customer_id)\n",
+    ),
+    (
+        "postgres-json-table-duplicate-column",
+        "B277",
+        _POSTGRES_CONFIG,
+        "SELECT a\nFROM JSON_TABLE('[]', '$' COLUMNS (a int PATH '$.a', a int PATH '$.b')) AS j\n",
+    ),
+    ("postgres-untyped-empty-array", "B278", _POSTGRES_CONFIG, "SELECT ARRAY[] AS items\n"),
+    (
+        "postgres-merge-action-outside-merge",
+        "B279",
+        _POSTGRES_CONFIG,
+        "SELECT MERGE_ACTION() AS action\n",
+    ),
+    (
+        "postgres-unnamed-xml-attribute",
+        "B280",
+        _POSTGRES_CONFIG,
+        "SELECT XMLELEMENT(NAME order_row, XMLATTRIBUTES(1)) AS element\n",
+    ),
+    (
+        "postgres-group-by-position",
+        "B281",
+        _POSTGRES_CONFIG,
+        f"SELECT order_id\nFROM {_ORDERS}\nGROUP BY 2\n",
+    ),
+    ("postgres-bytea-trim", "B288", _POSTGRES_CONFIG, "SELECT btrim('abc'::bytea) AS trimmed\n"),
 )
 
 _INTERMEDIATE_PATH: str = "sql/models/intermediate/int_orders.sql"
@@ -143,6 +275,7 @@ def semantic_checks_failure_cases() -> tuple[FailureCase, ...]:
             },
         ),
         *_metadata_cases(),
+        *_dialect_rule_cases(),
     )
 
 
@@ -188,6 +321,28 @@ def _metadata_cases() -> tuple[FailureCase, ...]:
             files={
                 FAILURE_SOURCES_PATH: FAILURE_BASE_SOURCES + _LOADED_SOURCE,
                 "python/nodes/loaders/raw_events/loader.py": _LOADER,
+            },
+        ),
+    )
+
+
+def _dialect_rule_cases() -> tuple[FailureCase, ...]:
+    return (
+        *(
+            failure_case(
+                name=f"semantic-dialect-{name}",
+                expected_code=code,
+                files={FAILURE_CONFIG_PATH: config, **mart_body_files(body)},
+            )
+            for name, code, config, body in _DIALECT_RULES
+        ),
+        failure_case(
+            name="semantic-dialect-postgres-null-pseudo-type",
+            expected_code="B218",
+            expected_codes=("B218", "B282"),
+            files={
+                FAILURE_CONFIG_PATH: _POSTGRES_CONFIG,
+                **mart_body_files("SELECT NULL::internal AS nothing\n"),
             },
         ),
     )

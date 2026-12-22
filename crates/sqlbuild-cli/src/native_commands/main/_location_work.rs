@@ -3,11 +3,11 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
+use dagnet_server::platform::models::WorkProgressPings;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::platform::main::work::start_work_progress::start_work_progress;
 use sqlbuild_orchestration::platform::models::{
     LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkResult,
-    WorkProgressPings,
 };
 use tokio::sync::mpsc;
 use uuid::Uuid;

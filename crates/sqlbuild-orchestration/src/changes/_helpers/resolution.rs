@@ -6,7 +6,8 @@ use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::changes::models::{Change, ChangeMessage, ChangeTopic, ChangedScope};
+use crate::changes::models::{Change, ChangeTopic, ChangedScope};
+use crate::changes::types::ChangeMessage;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

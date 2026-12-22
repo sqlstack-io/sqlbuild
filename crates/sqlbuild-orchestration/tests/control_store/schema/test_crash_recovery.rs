@@ -9,7 +9,7 @@ use crate::control_store::tests::schema::test_types::{
     CrashRecoveryTestCase, WalCheckpointTestCase, WalGrowthTestCase,
 };
 use crate::control_store::tests::store_helpers::run;
-use crate::platform::_helpers::maintenance::retention::wal_checkpoint;
+use dagnet_server::health::main::wal_checkpoint::wal_checkpoint;
 
 #[test]
 fn given_a_process_killed_between_commits_when_the_store_reopens_then_every_acknowledged_commit_survives()

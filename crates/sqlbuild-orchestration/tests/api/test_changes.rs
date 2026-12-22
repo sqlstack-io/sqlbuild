@@ -19,7 +19,8 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::{
     change_trigger::change_trigger, list_triggers::list_triggers,
 };
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;

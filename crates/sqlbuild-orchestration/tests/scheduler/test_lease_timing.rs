@@ -8,14 +8,14 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::health::main::within_request::within_request;
-use crate::health::models::RequestTimings;
 use crate::health::tests::helpers::with_server_log;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::scheduler::tests::contracts::test_types::{LateRenewalTestCase, SlowRenewalTestCase};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::constants::SLOW_RENEWAL;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_server::health::main::within_request::within_request;
+use dagnet_server::health::models::RequestTimings;
 use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 

@@ -4,7 +4,6 @@ use crate::authorization::models::Action;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -33,6 +32,7 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 
 #[test]

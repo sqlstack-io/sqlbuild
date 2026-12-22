@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::platform::constants::{LOCATION_RETENTION_DAYS, RECENT_HEALTH_LIMIT};
+use crate::platform::constants::RECENT_HEALTH_LIMIT;
+use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
 
 /// Sink and Recall delivery reports say nothing of the location's state and would crowd out the reports that do.
 const SINK_REPORTS_EXCLUDED: &str =

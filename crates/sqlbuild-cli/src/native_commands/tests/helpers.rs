@@ -1,4 +1,5 @@
-use sqlbuild_orchestration::platform::models::LocationWorkScope;
+use dagnet_server::platform::models::LocationWorkScope;
+
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -27,10 +28,9 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::tests::test_types::{FakeControl, FakeServer};
 use crate::native_commands::types::LocationPlan;
+use dagnet_server::platform::models::LocationWorkPoll;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
-use sqlbuild_orchestration::platform::models::{
-    ConnectionCheckTrigger, LocationWorkClient, LocationWorkPoll,
-};
+use sqlbuild_orchestration::platform::models::{ConnectionCheckTrigger, LocationWorkClient};
 
 /// Parse `argv` onto the `CliNamespace` defaults with the native host.
 pub(super) fn parse(argv: &[&str]) -> (ArgvOutcome, NativeArgvHost) {

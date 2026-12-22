@@ -1,4 +1,6 @@
 //! Node states, their versioned in-memory views and the state changes pushed on the change stream.
+use dagnet_server::api::models::CachedJson;
+use dagnet_server::api::models::NodeStatusUpdate;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -153,13 +155,6 @@ pub struct ChangedBuildReport {
     pub failing: Option<String>,
 }
 
-/// A serialized response and the entity tag naming its snapshot and state version.
-#[derive(Clone, Debug)]
-pub struct CachedJson {
-    pub etag: Option<String>,
-    pub body: Bytes,
-}
-
 /// This server's views, keyed by location and target; clones share them.
 #[derive(Clone, Debug)]
 pub struct NodeStateCache {
@@ -228,12 +223,4 @@ pub(crate) struct SnapshotCatalog {
     pub(crate) inputs: Vec<(String, SnapshotNode)>,
     /// The serialized records, which every state version of the snapshot lists.
     pub(crate) body: tokio::sync::OnceCell<Bytes>,
-}
-
-/// One target's serialized `node_status` event data.
-#[derive(Clone, Debug)]
-pub(crate) struct NodeStatusUpdate {
-    pub(crate) location_id: Uuid,
-    pub(crate) target_hash: String,
-    pub(crate) data: Arc<str>,
 }

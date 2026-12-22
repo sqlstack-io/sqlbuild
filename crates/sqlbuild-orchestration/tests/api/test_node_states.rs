@@ -7,7 +7,8 @@ use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::changes_helpers::{next_notice, next_topic, opened, request_person_feed};
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::node_states_helpers::{builds, notices, orders_snapshot, reader};
@@ -16,7 +17,8 @@ use crate::api::tests::test_types::{
     PushedStatesTestCase,
 };
 use crate::authorization::tests::role_helpers::role_fixture;
-use crate::changes::models::{ChangeMessage, ChangeTopic};
+use crate::changes::models::ChangeTopic;
+use crate::changes::types::ChangeMessage;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};

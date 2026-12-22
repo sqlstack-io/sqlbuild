@@ -135,8 +135,8 @@ pub(crate) struct SkipInFlightTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// Operator changes before the skip, such as a pause, and after it.
-    pub(crate) before_skip: &'static [crate::declarations::models::TriggerChange],
-    pub(crate) after_skip: &'static [crate::declarations::models::TriggerChange],
+    pub(crate) before_skip: &'static [dagnet_server::scheduler::models::TriggerChange],
+    pub(crate) after_skip: &'static [dagnet_server::scheduler::models::TriggerChange],
     pub(crate) expected_next_event: &'static str,
 }
 
@@ -175,7 +175,7 @@ pub(crate) struct OperatorResumeTestCase {
     /// The earlier events appended before the pause; a tick on the first is still out when it's paused.
     pub(crate) in_flight: std::ops::Range<u128>,
     pub(crate) paused_events: std::ops::Range<u128>,
-    pub(crate) resume: Option<crate::sensors::models::SensorResume>,
+    pub(crate) resume: Option<dagnet_server::scheduler::models::SensorResume>,
     /// The refusal to turn it on, up to the time it was paused, when it's refused.
     pub(crate) expected_refusal: Option<&'static str>,
     /// The events the sensor is called with after it's turned on, in order; each starts one run.
@@ -201,7 +201,7 @@ pub(crate) struct BatchResumeTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// The change for the sensor in the middle of the batch, which has no `on_resume`.
-    pub(crate) middle: crate::declarations::models::TriggerChange,
+    pub(crate) middle: dagnet_server::scheduler::models::TriggerChange,
     /// The sensor the refusal names as needing a choice.
     pub(crate) expected_needed: &'static str,
 }

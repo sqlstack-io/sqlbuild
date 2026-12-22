@@ -4,15 +4,16 @@ use std::ops::ControlFlow;
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::node_states::_helpers::bodies::checks_json;
 use crate::node_states::_helpers::checks::{held_checks, keep_checks};
 use crate::node_states::_helpers::views::target_cache;
-use crate::node_states::models::{CachedJson, HeldCheckList, NodeStateCache};
+use crate::node_states::models::{HeldCheckList, NodeStateCache};
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::warehouse_history::main::checks::read_latest_checks::read_latest_checks;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::CachedJson;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 
 /// Authorizes every read; a held list of the current snapshot is served as it is, otherwise the results are read and the list kept unless a signal arrived meanwhile.

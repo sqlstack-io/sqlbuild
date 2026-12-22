@@ -43,12 +43,12 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
     use crate::control_store::models::ControlPool;
     use crate::control_store::tests::store_helpers::hold_writer;
     use crate::control_store::tests::store_helpers::release_writer;
-    use crate::health::main::health_report::health_report;
-    use crate::health::models::ServerHealth;
     use crate::runs::tests::monitor_helpers::worker_heartbeat;
     use crate::scheduler::main::run_scheduler::run_scheduler;
     use crate::scheduler::tests::contracts::ticks::test_types::IdleLauncher;
     use dagnet_control::scheduler::main::renew_lease::renew_lease;
+    use dagnet_server::health::main::health_report::health_report;
+    use dagnet_server::health::models::ServerHealth;
 
     let test_cases = [LiveWorkerTestCase {
         description: "a blocked monitor keeps its epoch and sees fresh worker heartbeats",
@@ -130,16 +130,18 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
                         test_case.description
                     );
                 }
+                let report = health_report(&health, chrono::Utc::now());
                 assert!(
-                    health
-                        .state()
-                        .control_database
-                        .last_success
+                    report
+                        .components
+                        .iter()
+                        .find(|row| row.component
+                            == dagnet_server::health::models::HealthComponent::ControlDatabase)
+                        .and_then(|row| row.last_success)
                         .is_some_and(|at| at > held_at + chrono::TimeDelta::seconds(15)),
                     "{}",
                     test_case.description
                 );
-                let report = health_report(&health, chrono::Utc::now());
                 assert!(
                     report.writer_held_ms.is_some_and(|ms| ms >= 31000),
                     "{}",

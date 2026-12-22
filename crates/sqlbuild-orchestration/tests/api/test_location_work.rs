@@ -2,10 +2,11 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::main::work::location_work::location_work;
 use crate::platform::main::work::request_location_work::request_location_work;
-use crate::platform::models::LocationWorkScope;
+use dagnet_server::platform::models::LocationWorkScope;
+
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkPoll,
-    LocationWorkRecord, LocationWorkRequest, LocationWorkResult,
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkRecord,
+    LocationWorkRequest, LocationWorkResult,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -14,6 +15,7 @@ use dagnet_api::api::errors::ClientError;
 use dagnet_api::api::models::ApiErrorCode;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::platform::models::{LocationWorkPoll, LocationWorkProgress};
 use reqwest::StatusCode;
 use uuid::Uuid;
 
@@ -204,6 +206,20 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                 test_case.description
             );
             assert_eq!(claim.request, request);
+            let progress = LocationWorkProgress {
+                claim_id: claim.claim_id,
+                session_id: poll.session_id,
+                step: "Checking connection".into(),
+            };
+            assert!(matches!(
+                foreign.progress(request.request_id, &progress).await,
+                Err(ClientError::Rejected(StatusCode::FORBIDDEN))
+            ));
+            assert!(matches!(
+                worker.progress(request.request_id, &progress).await,
+                Err(ClientError::Refused { status: StatusCode::BAD_REQUEST, reason, .. })
+                    if reason == "only plans and republishes report progress"
+            ));
             assert_eq!(
                 worker.poll(&poll).await.expect("lost poll response retry"),
                 Some(claim.clone())

@@ -289,6 +289,24 @@ def test_given_invalid_contract_config_when_validating_then_raises(
             ref_count=1,
         ),
         IncrementalConfigValidTestCase(
+            description="allow_partial_period false on a watermark model with cursor_grain",
+            config_values={
+                "materialized": "incremental",
+                "incremental_strategy": "delete_insert",
+                "cursor": "event_time",
+                "cursor_type": "timestamp",
+                "cursor_grain": "day",
+                "incremental_mode": "microbatch",
+                "microbatch_strategy": "watermark",
+                "cursor_watermark_mode": "all",
+                "cursor_inputs": {
+                    "orders": {"column": "event_time", "roles": ["filter", "watermark"]}
+                },
+                "allow_partial_period": False,
+            },
+            ref_count=1,
+        ),
+        IncrementalConfigValidTestCase(
             description="non-enforced contract ignores omitted cursor declaration",
             config_values={
                 "materialized": "incremental",
@@ -454,13 +472,12 @@ def test_given_valid_config_when_validating_then_passes(
             expected_error_fragment="allow_partial_period must be a boolean",
         ),
         IncrementalConfigErrorTestCase(
-            description="allow_partial_period with the watermark strategy raises",
+            description="allow_partial_period false on a watermark model with an integer cursor raises",
             config_values={
                 "materialized": "incremental",
                 "incremental_strategy": "delete_insert",
                 "cursor": "event_time",
-                "cursor_type": "timestamp",
-                "cursor_grain": "day",
+                "cursor_type": "integer",
                 "incremental_mode": "microbatch",
                 "microbatch_strategy": "watermark",
                 "cursor_watermark_mode": "all",
@@ -471,7 +488,24 @@ def test_given_valid_config_when_validating_then_passes(
             },
             ref_count=1,
             expected_error_fragment=(
+                "allow_partial_period false on a watermark model requires a timestamp cursor"
+                " with cursor_grain"
+            ),
+        ),
+        IncrementalConfigErrorTestCase(
+            description="allow_partial_period on a non-microbatch incremental model raises",
+            config_values={
+                "materialized": "incremental",
+                "incremental_strategy": "delete_insert",
+                "cursor": "event_time",
+                "cursor_type": "timestamp",
+                "cursor_grain": "day",
+                "allow_partial_period": False,
+            },
+            ref_count=1,
+            expected_error_fragment=(
                 "allow_partial_period is only valid with microbatch_strategy=rolling_window"
+                " or watermark"
             ),
         ),
         IncrementalConfigErrorTestCase(

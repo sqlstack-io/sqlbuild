@@ -5,8 +5,6 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::oidc_provider::configure;
-use crate::api::models::{GroupRole, OidcAuthentication};
 use crate::api::tests::helpers::stop_api;
 use crate::api::tests::oidc_helpers::{
     authorize_in, sign_in, start_oidc_api, start_provider, stop_provider,
@@ -19,6 +17,8 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::OidcRuntime;
+use dagnet_server::api::models::{GroupRole, OidcAuthentication};
 
 #[test]
 fn given_oidc_group_claims_when_mapped_then_roles_follow_the_live_mapping_and_bad_claims_grant_nothing()
@@ -84,7 +84,7 @@ fn given_oidc_group_claims_when_mapped_then_roles_follow_the_live_mapping_and_ba
                     let mut rejected = settings.clone();
                     rejected.group_roles =
                         vec![serde_json::from_value(case["mapping"].clone()).expect("mapping")];
-                    configure(rejected).is_err()
+                    OidcRuntime::try_from(rejected).is_err()
                 })
                 .count();
             assert_eq!(
@@ -94,7 +94,10 @@ fn given_oidc_group_claims_when_mapped_then_roles_follow_the_live_mapping_and_ba
             );
             let mut unclaimed = settings.clone();
             unclaimed.groups_claim = None;
-            assert!(configure(unclaimed).is_err(), "mapping needs a claim");
+            assert!(
+                OidcRuntime::try_from(unclaimed).is_err(),
+                "mapping needs a claim"
+            );
 
             let asserted = ProviderFault {
                 claims: serde_json::Map::from_iter([(

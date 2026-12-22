@@ -3,47 +3,30 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use axum::{Extension, Json};
-use serde::Deserialize;
+use dagnet_server::api::main::transport::not_found::not_found;
+use dagnet_server::scheduler::models::SensorEventsQuery;
 use uuid::Uuid;
 
-use crate::api::_helpers::resources::cached_json::cached_json;
-use crate::api::_helpers::resources::runs::no_output_store;
-use crate::api::models::BrowserOrigin;
 use crate::api::models::{
-    CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
-    RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery, TargetTicksQuery,
+    CostQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery, RunNodePath,
+    RunStatementsQuery, ServerFacts, StatementSqlQuery,
 };
-use crate::authorization::models::DefaultRole;
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::main::jobs::read_person_providers::read_person_providers;
-use crate::declarations::main::triggers::list_person_trigger_changes::list_person_trigger_changes;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
-use crate::declarations::models::{
-    JobDetailRecord, JobRecord, PersonTriggerChange, PersonTriggerRecord, ProvidersRead,
-};
+use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord, ProvidersRead};
 use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::health::main::failing_forwarding::failing_forwarding;
 use crate::lost_runs::models::LostRunBlocks;
 use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use crate::node_states::main::read_person_node_states::read_person_node_states;
 use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
-use crate::platform::main::person_reads::list_person_platform_events::list_person_platform_events;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
-use crate::platform::models::{PersonLocationHealth, PersonPlatformEventPage, PlatformProblems};
-use crate::run_output::main::count_person_output_matches::count_person_output_matches;
-use crate::run_output::main::download_person_output::download_person_output;
-use crate::run_output::main::read_person_output_index::read_person_output_index;
-use crate::run_output::main::read_person_output_page::read_person_output_page;
-use crate::run_output::main::search_person_output::search_person_output;
-use crate::run_output::models::{
-    OutputDownloadQuery, OutputIndexQuery, OutputMatches, OutputMatchesQuery, OutputPage,
-    OutputPageQuery, OutputSearch, OutputSearchQuery, OutputStream, RunOutputIndex,
-};
+use crate::platform::models::{PersonLocationHealth, PlatformProblems};
 use crate::runs::main::listings::list_person_node_changes::list_person_node_changes;
 use crate::runs::main::listings::list_person_root_failures::list_person_root_failures;
 use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
@@ -56,11 +39,9 @@ use crate::runs::models::{
     RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
     RunNodeRecord,
 };
-use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
-use crate::scheduler::main::list_person_ticks::list_person_ticks;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
-use crate::sensors::models::{PersonSensorState, SensorEventChoice, SensorTrialEvents};
+use crate::sensors::models::{PersonSensorState, SensorTrialEvents};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
 use crate::snapshots::models::{EffectiveWarehouse, PublishedSnapshot};
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
@@ -80,10 +61,15 @@ use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
-use dagnet_control::scheduler::models::TickRecord;
+
+use dagnet_server::api::main::transport::cached_json::cached_json;
+use dagnet_server::api::models::BrowserOrigin;
+use dagnet_server::api::models::DefaultRole;
+use dagnet_server::api::models::ReadQuery;
+use dagnet_server::health::main::failing_forwarding::failing_forwarding;
+use dagnet_server::scheduler::models::SensorEventChoice;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use futures_util::StreamExt;
 
 /// Default and largest cost window, in days.
 const COST_DAYS: (u32, u32) = (7, 90);
@@ -637,200 +623,6 @@ pub(crate) async fn run_output(
     .ok_or_else(|| not_found("run not found"))
 }
 
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/index", operation_id = "readPersonRunOutputIndex",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputIndexQuery),
-    responses((status = 200, body = RunOutputIndex), (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_index(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputIndexQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunOutputIndex>, ApiError> {
-    read_person_output_index(
-        &store,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        query.node.as_deref(),
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/lines", operation_id = "readPersonRunOutputLines",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputPageQuery),
-    responses((status = 200, body = OutputPage), (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_lines(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputPageQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<OutputPage>, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    read_person_output_page(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/search", operation_id = "searchPersonRunOutput",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputSearchQuery),
-    responses((status = 200, body = OutputSearch), (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Empty search text"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_search(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputSearchQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<OutputSearch>, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    search_person_output(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches", operation_id = "countPersonRunOutputMatches",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputMatchesQuery),
-    responses((status = 200, body = OutputMatches), (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Empty search text"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_matches(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputMatchesQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<OutputMatches>, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    count_person_output_matches(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("run not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/download", operation_id = "downloadPersonRunOutput",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputDownloadQuery),
-    responses((status = 200, content_type = "text/plain", body = String, description = "The node's whole stream"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
-        (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output_download(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<OutputDownloadQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Response, ApiError> {
-    let output = facts.output.ok_or_else(no_output_store)?;
-    let text = download_person_output(
-        &store,
-        &output,
-        (
-            (&context, principal),
-            (location_id, &target, run_id),
-            default_role,
-        ),
-        &query,
-    )
-    .await?
-    .ok_or_else(|| not_found("run not found"))?;
-    let file = format!(
-        "attachment; filename=\"{run_id}-{}-{}.txt\"",
-        query
-            .node
-            .replace(|character: char| !character.is_ascii_alphanumeric(), "_"),
-        query.stream.map_or("output", OutputStream::as_str)
-    );
-    let mut response =
-        axum::body::Body::from_stream(text.map(|chunk| chunk.map_err(std::io::Error::other)))
-            .into_response();
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    response.headers_mut().insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_str(&file).map_err(|_| not_found("run not found"))?,
-    );
-    Ok(response)
-}
-
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/jobs/{job_key}", operation_id = "readPersonJob",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("job_key" = String, Path)),
     responses((status = 200, body = JobDetailRecord), (status = 401, description = "Session rejected"),
@@ -917,95 +709,6 @@ pub(crate) async fn triggers(
     ))
 }
 
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks", operation_id = "listPersonTicks",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
-        ("limit" = Option<u32>, Query, description = "Maximum recent ticks; defaults to 100, capped at 1000")),
-    responses((status = 200, body = Vec<TickRecord>), (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
-        (status = 404, description = "Trigger not found for a person who may view the whole target")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn ticks(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, trigger_id)), Query(options)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<ReadQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<TickRecord>>, ApiError> {
-    list_person_ticks(
-        &store,
-        (&context, principal),
-        (
-            (location_id, &target),
-            (trigger_id, options.limit.unwrap_or(100)),
-        ),
-        default_role,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("trigger not found"))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/ticks", operation_id = "listPersonTargetTicks",
-    params(("location_id" = Uuid, Path), ("target" = String, Path),
-        ("since" = chrono::DateTime<chrono::Utc>, Query, description = "Earliest scheduled time"),
-        ("limit" = Option<u32>, Query, description = "Maximum ticks per trigger; defaults to 200, capped at 1000")),
-    responses((status = 200, body = Vec<TickRecord>, description = "Each current trigger's newest ticks, newest first"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn target_ticks(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<TargetTicksQuery>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<TickRecord>>, ApiError> {
-    Ok(Json(
-        list_person_target_ticks(
-            &store,
-            (&context, principal),
-            (
-                (location_id, &target),
-                (options.since, options.limit.unwrap_or(200)),
-            ),
-            default_role,
-        )
-        .await?,
-    ))
-}
-
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes", operation_id = "listPersonTriggerChanges",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
-        ("limit" = Option<u32>, Query, description = "Maximum recent changes; defaults to 100, capped at 1000")),
-    responses((status = 200, body = Vec<PersonTriggerChange>, description = "Operator changes, newest first"),
-        (status = 401, description = "Session rejected"),
-        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
-        (status = 404, description = "Trigger not found for a person who may view the whole target")),
-    security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn trigger_changes(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, trigger_id)), Query(options)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<ReadQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<PersonTriggerChange>>, ApiError> {
-    list_person_trigger_changes(
-        &store,
-        (&context, principal),
-        (
-            (location_id, &target),
-            (trigger_id, options.limit.unwrap_or(100)),
-        ),
-        default_role,
-    )
-    .await?
-    .map(Json)
-    .ok_or_else(|| not_found("trigger not found"))
-}
-
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/sensor", operation_id = "readPersonSensorState",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
         ("limit" = Option<u32>, Query, description = "Maximum recent checks and run requests; defaults to 100, capped at 1000")),
@@ -1037,16 +740,6 @@ pub(crate) async fn sensor_state(
     .ok_or_else(|| not_found("sensor not found"))
 }
 
-/// How `sqb sensor try` chooses events: at most one of `latest`, `event` and `run`, else the newest `limit`.
-#[derive(Debug, Deserialize, utoipa::IntoParams)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SensorEventsQuery {
-    limit: Option<u32>,
-    latest: Option<bool>,
-    event: Option<String>,
-    run: Option<Uuid>,
-}
-
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events", operation_id = "readPersonSensorEvents",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path), SensorEventsQuery),
     responses((status = 200, body = SensorTrialEvents, description = "The published sensor and the chosen events, newest first; reading them changes nothing"),
@@ -1064,24 +757,7 @@ pub(crate) async fn sensor_events(
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<SensorTrialEvents>, ApiError> {
-    let choice = match (options.latest.unwrap_or(false), options.event, options.run) {
-        (false, None, None) => SensorEventChoice::Recent {
-            limit: options.limit.unwrap_or(10),
-        },
-        (true, None, None) => SensorEventChoice::Latest,
-        (false, Some(event_id), None) => SensorEventChoice::Event { event_id },
-        (false, None, Some(run_id)) => SensorEventChoice::Run { run_id },
-        _ => {
-            return Err(ApiError {
-                status: StatusCode::BAD_REQUEST,
-                message: "choose at most one of latest, event and run".into(),
-                decision_id: None,
-                code: None,
-                field: None,
-                cause: None,
-            });
-        }
-    };
+    let choice = SensorEventChoice::try_from(options)?;
     let origin = origin.map(|Extension(BrowserOrigin(origin))| origin);
     read_person_sensor_events(
         &store,
@@ -1158,39 +834,6 @@ pub(crate) async fn problems(
         failing_forwarding: failing_forwarding(&facts.health),
         ..read_person_problems(&store, principal, (default_role, facts.run_logs)).await?
     }))
-}
-
-#[utoipa::path(get, path = "/api/control/platform/events", operation_id = "listPersonPlatformEvents",
-    params(("before" = Option<i64>, Query, description = "Continue after this storage ID of the previous page"),
-        ("limit" = Option<u32>, Query, description = "Events to scan; defaults to 200, clamped to 1..500")),
-    responses((status = 200, body = PersonPlatformEventPage, description = "One scan of stored platform events newest first, without heartbeats: server-wide ones, and those of targets the person lists"),
-        (status = 401, description = "Session rejected")), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn platform_events(
-    (State(store), Query(options)): (State<ControlStore>, Query<PlatformEventsQuery>),
-    Extension(default_role): Extension<DefaultRole>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<PersonPlatformEventPage>, ApiError> {
-    Ok(Json(
-        list_person_platform_events(
-            &store,
-            principal,
-            (options.before, options.limit.unwrap_or(200)),
-            default_role,
-        )
-        .await?,
-    ))
-}
-
-/// A 404 with `message`.
-pub(crate) fn not_found(message: &str) -> ApiError {
-    ApiError {
-        status: StatusCode::NOT_FOUND,
-        message: message.into(),
-        decision_id: None,
-        code: None,
-        field: None,
-        cause: None,
-    }
 }
 
 /// The event types a comma-separated list names; none, meaning every type, when it is empty.

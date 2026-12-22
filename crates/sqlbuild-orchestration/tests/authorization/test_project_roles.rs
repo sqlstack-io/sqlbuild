@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::api::models::GroupRole;
 use crate::authorization::main::roles::compile_roles::compile_roles;
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
@@ -20,7 +19,6 @@ use crate::authorization::tests::test_types::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::models::TriggerChange;
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::scheduler::tests::contracts::helpers::store_old_job_definitions;
 use crate::snapshots::constants::UNREADABLE_PUBLICATION;
@@ -28,6 +26,8 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_server::api::models::GroupRole;
+use dagnet_server::scheduler::models::TriggerChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

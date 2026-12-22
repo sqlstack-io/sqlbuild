@@ -10,7 +10,8 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::{
     change_trigger::change_trigger, list_triggers::list_triggers,
 };
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::_helpers::tick_retention::prune_ticks;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;

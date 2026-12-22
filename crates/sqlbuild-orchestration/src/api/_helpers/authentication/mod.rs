@@ -1,15 +1,3 @@
-pub(crate) mod anonymous_access;
-pub(crate) mod bearer;
-pub(crate) mod cli_login;
+pub(crate) mod anonymous_routes;
 pub(crate) mod configure;
-pub(crate) mod development;
-pub(crate) mod development_hosts;
-pub(crate) mod oidc;
-pub(crate) mod oidc_provider;
-pub(crate) mod origins;
-pub(crate) mod password_sessions;
-pub(crate) mod password_transport;
-pub(crate) mod proxy_settings;
-pub(crate) mod proxy_warnings;
-pub(crate) mod service_keys;
-pub(crate) mod trusted_proxy;
+pub(crate) mod person_routes;

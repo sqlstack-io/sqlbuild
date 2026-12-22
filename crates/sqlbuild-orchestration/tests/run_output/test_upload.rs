@@ -1,9 +1,10 @@
 //! A worker's output fits the server's batches, long lines are cut between characters, and a refusal never stops later output.
 
-use crate::run_output::constants::{MAX_BATCH_SEGMENTS, MAX_BATCH_TEXT_BYTES};
-use crate::run_output::models::{OutputStream, UploadState};
+use crate::run_output::models::UploadState;
 use crate::run_output::tests::helpers::read_at;
 use crate::run_output::tests::test_types::{OutputReadTimeTestCase, OutputUploadTestCase};
+use dagnet_server::run_output::constants::{MAX_BATCH_SEGMENTS, MAX_BATCH_TEXT_BYTES};
+use dagnet_server::run_output::models::OutputStream;
 
 #[test]
 fn given_large_or_mixed_output_when_batched_then_every_batch_fits_the_server_and_nothing_is_lost() {

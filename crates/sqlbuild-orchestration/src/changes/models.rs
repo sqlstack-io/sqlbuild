@@ -41,18 +41,6 @@ pub(crate) enum ChangeTopic {
     LocationWork,
 }
 
-/// Fixed-size routing payloads fit PostgreSQL NOTIFY even with long target labels.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum ChangeMessage {
-    Changed {
-        location_id: Uuid,
-        target_hash: String,
-        topic: ChangeTopic,
-    },
-    CredentialsChanged,
-    Resync,
-}
-
 #[derive(Debug, Deserialize)]
 pub(crate) struct ChangedScope {
     pub(crate) location_id: Uuid,

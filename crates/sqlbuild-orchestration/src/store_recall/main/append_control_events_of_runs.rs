@@ -1,7 +1,8 @@
 //! Append new facts of any number of invocations in statements that do not grow with their number.
 
 use crate::store_recall::_helpers::recall_rows::append_invocations_events;
-use crate::store_recall::models::{ControlEvent, RecallAppendOutcome};
+use crate::store_recall::models::RecallAppendOutcome;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

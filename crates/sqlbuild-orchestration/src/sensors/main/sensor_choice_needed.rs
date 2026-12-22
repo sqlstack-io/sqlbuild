@@ -1,9 +1,8 @@
 //! Whether turning a paused sensor on needs a choice of catching up or skipping: it has missed events and no `on_resume`.
 
 use crate::sensors::_helpers::ticks::resume::paused_backlog;
-use crate::sensors::models::{
-    EventScope, PausedBacklog, SensorChoiceNeeded, SensorCursor, SensorDefinition,
-};
+use crate::sensors::models::{EventScope, PausedBacklog, SensorCursor, SensorDefinition};
+use dagnet_server::scheduler::models::SensorChoiceNeeded;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

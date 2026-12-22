@@ -10,8 +10,8 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import closing
-from datetime import date, timedelta
-from itertools import chain, takewhile
+from datetime import UTC, date, datetime, timedelta
+from itertools import chain, product, takewhile
 from pathlib import Path
 from textwrap import dedent
 from typing import Any, NamedTuple
@@ -33,10 +33,12 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ChangedWarehouse,
     DecimalWideningE2ETestCase,
     DeferCloneBuildE2ETestCase,
+    PinnedClockBuild,
     PythonFanOutBuild,
     PythonItemFanOutBuild,
     SourceLoadStartBuild,
     WarehouseRoundTripE2ETestCase,
+    WatermarkEndedPeriodsTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     REPO_ROOT,
@@ -2267,6 +2269,149 @@ def write_pinned_clock_plugin(*, directory: Path) -> None:
         ).lstrip(),
         encoding="utf-8",
     )
+
+
+WATERMARK_EVENT_HOURS: tuple[int, ...] = (0, 12)
+
+WATERMARK_EVENT_READS: dict[str, str] = {"seed": '__seed("events")', "source": '__source("events")'}
+
+WATERMARK_EVENT_DECLARATIONS: dict[str, dict[str, str]] = {
+    "seed": {
+        "sql/seeds/seeds.yml": (
+            "seeds:\n- name: events\n  description: Timestamped events.\n  columns:\n"
+            "  - name: event_time\n    type: TIMESTAMP\n  - name: value\n    type: INTEGER\n"
+        )
+    },
+    "source": {
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: events\n    description: Timestamped events.\n"
+            "    schema: main\n    table: events\n"
+        )
+    },
+}
+
+
+def watermark_ended_periods_project_files(
+    *, input_kind: str, options: str, cursor_start: date
+) -> dict[str, str]:
+    """A DuckDB project whose daily watermark model reads timestamped seed or source events."""
+
+    model: str = (
+        "MODEL (\n"
+        '  description "Events by event day, loaded as their inputs report them",\n'
+        "  materialized incremental,\n"
+        "  incremental_strategy delete_insert,\n"
+        "  incremental_mode microbatch,\n"
+        "  microbatch_strategy watermark,\n"
+        "  cursor_watermark_mode all,\n"
+        "  cursor event_time,\n"
+        "  cursor_type timestamp,\n"
+        "  cursor_grain day,\n"
+        f"  cursor_start '{cursor_start}',\n"
+        "  cursor_inputs (events (column event_time, roles [filter, watermark])),\n"
+        f"  batch_size 1d,\n  lookback 1d,{options}\n"
+        ");\n\n"
+        f"SELECT event_time, value\nFROM {WATERMARK_EVENT_READS[input_kind]}\n"
+    )
+    return {
+        "sqlbuild_project.toml": 'name = "watermark_events"\nadapter = "duckdb"\n\n'
+        '[connection]\ndatabase = "events.duckdb"\n',
+        **WATERMARK_EVENT_DECLARATIONS[input_kind],
+        "sql/models/daily_events.sql": model,
+    }
+
+
+def _write_watermark_seed(project_dir: Path, rows: list[tuple[datetime, int]]) -> None:
+    (project_dir / "sql/seeds/events.csv").write_text(
+        "event_time,value\n" + "".join(f"{time},{value}\n" for time, value in rows)
+    )
+
+
+def _write_watermark_source(project_dir: Path, rows: list[tuple[datetime, int]]) -> None:
+    with closing(duckdb.connect(str(project_dir / "events.duckdb"))) as connection:
+        connection.execute(
+            "CREATE OR REPLACE TABLE main.events (event_time TIMESTAMP, value INTEGER)"
+        )
+        connection.executemany("INSERT INTO main.events VALUES (?, ?)", rows)
+
+
+WATERMARK_EVENT_WRITERS: dict[str, Callable[[Path, list[tuple[datetime, int]]], None]] = {
+    "seed": _write_watermark_seed,
+    "source": _write_watermark_source,
+}
+
+
+def write_watermark_events(
+    *, project_dir: Path, input_kind: str, day_zero: date, clock: datetime, value: int
+) -> None:
+    """Write events at each `WATERMARK_EVENT_HOURS` from a week before `day_zero` to `clock`."""
+
+    times: list[datetime] = [
+        datetime.combine(day_zero + timedelta(days=offset), datetime.min.time()).replace(hour=hour)
+        for offset, hour in product(
+            range(-7, (clock.date() - day_zero).days + 1), WATERMARK_EVENT_HOURS
+        )
+    ]
+    WATERMARK_EVENT_WRITERS[input_kind](
+        project_dir, [(time, value) for time in takewhile(lambda time: time <= clock, times)]
+    )
+
+
+def watermark_day_rows(project_dir: Path, day_zero: date) -> dict[int, tuple[int, int]]:
+    """The watermark model's (rows, value) per event day, keyed by days after `day_zero`."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / "events.duckdb",
+        sql=(
+            "SELECT CAST(event_time AS DATE), count(*), max(value) FROM main.daily_events "
+            "GROUP BY 1 ORDER BY 1"
+        ),
+    )
+    return {(row[0] - day_zero).days: (row[1], row[2]) for row in rows}
+
+
+WATERMARK_INPUT_KINDS: tuple[str, ...] = ("seed", "source")
+
+
+def watermark_rows_after_each_build(
+    *, test_case: WatermarkEndedPeriodsTestCase, input_kind: str, tmp_path: Path
+) -> tuple[dict[int, tuple[int, int]], ...]:
+    """The watermark model's days after each build of `test_case`, from `input_kind` events."""
+
+    day_zero: date = datetime.now(UTC).date() - timedelta(days=10)
+    plugin_dir: Path = tmp_path / "clock"
+    write_pinned_clock_plugin(directory=plugin_dir)
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="watermark_events",
+        repo_files=watermark_ended_periods_project_files(
+            input_kind=input_kind,
+            options=test_case.options,
+            cursor_start=day_zero + timedelta(days=test_case.cursor_start_day),
+        ),
+    )
+
+    rows_after_each_build: list[dict[int, tuple[int, int]]] = []
+    build: PinnedClockBuild
+    for build in test_case.builds:
+        clock: datetime = datetime.fromisoformat(
+            f"{day_zero + timedelta(days=build.day)}T{build.time}:00"
+        )
+        write_watermark_events(
+            project_dir=project_dir,
+            input_kind=input_kind,
+            day_zero=day_zero,
+            clock=clock,
+            value=build.seed_value,
+        )
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=build.command,
+            project_dir=project_dir,
+            env={"PYTHONPATH": str(plugin_dir), PINNED_CLOCK_ENV: f"{clock.isoformat()}+00:00"},
+        )
+        assert result.returncode == 0, build.description + result.stdout + result.stderr
+        rows_after_each_build.append(watermark_day_rows(project_dir, day_zero))
+    return tuple(rows_after_each_build)
 
 
 def rolling_window_rows(project_dir: Path, today: date) -> dict[int, int]:
