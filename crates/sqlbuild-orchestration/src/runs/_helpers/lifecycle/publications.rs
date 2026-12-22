@@ -22,7 +22,7 @@ use crate::snapshots::main::reads::snapshot_cell::snapshot_cell;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::main::write_sets::writer_nodes::writer_nodes;
 use crate::snapshots::models::CachedPublication;
-use crate::snapshots::models::{SnapshotNode, SnapshotRecord};
+use crate::snapshots::models::SnapshotNode;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
@@ -318,3 +318,5 @@ fn written_tokens(text: Option<&str>) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

@@ -57,10 +57,10 @@ use crate::native_commands::_helpers::location::sync_settings::{
 };
 use crate::native_commands::constants::MAX_LOAD_ERROR_CHARS;
 use crate::native_commands::constants::{
-    CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
-    METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
-    METADATA_RECONCILE_SECONDS, METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS,
-    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SYNC_RETRY_ENV, UNKNOWN_COMMAND,
+    COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS, METADATA_OVERLAP_SECONDS,
+    METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS, METADATA_RECONCILE_SECONDS,
+    METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS, PLAN_SLOTS_ENV, SAFETY_SYNC_ENV,
+    SYNC_RETRY_ENV, UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
@@ -94,7 +94,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_cli::dev_screen::main::terminal_size::terminal_size;
 use dagnet_cli::dev_stop::models::DevEnd;
 use dagnet_cli::server_config::models::ServerSection;
-use dagnet_commands::argv::models::{Namespace, Stream, Value};
+use dagnet_commands::argv::models::{Namespace, Stream};
 use dagnet_commands::roles::constants::{ADMIN_COMMAND, SCHEDULER_COMMAND};
 use dagnet_commands::roles::constants::{OPENING_STORE, STORE_READY};
 use dagnet_commands::screen_text::models::{DevHeader, ScreenFacts};
@@ -107,6 +107,8 @@ use dagnet_core::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
 use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
 
+use dagnet_commands::location::main::location_generation::location_generation;
+use dagnet_commands::location::main::report_changed_inputs::report_changed_inputs;
 use dagnet_server::dev_events::main::parse_dev_event::parse_dev_event;
 use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::health::models::ServerHealth;
@@ -147,7 +149,6 @@ use sqlbuild_orchestration::run_output::main::open_output_store::open_output_sto
 use sqlbuild_orchestration::run_output::models::OutputSettings;
 use sqlbuild_orchestration::runs::types::RunHandoff;
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
-use sqlbuild_orchestration::snapshots::main::publication::next_remote_generation::next_remote_generation;
 use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
@@ -159,7 +160,7 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
 use sqlbuild_orchestration::worker::main::parse_max_cancel_grace::parse_max_cancel_grace;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -988,29 +989,8 @@ pub(crate) async fn report_location_health(
 }
 
 pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, ControlError> {
-    if namespace
-        .get("location_generation")
-        .is_some_and(|value| *value != Value::None)
-    {
-        return Err(ControlError::Invalid(
-            "serve derives --generation from the server; do not supply it".into(),
-        ));
-    }
-    let project_dir = text(namespace, "project_dir")
-        .map_or_else(std::env::current_dir, |directory| {
-            std::fs::canonicalize(directory)
-        })?;
-    if !project_dir.is_dir() {
-        return Err(ControlError::Invalid("project directory must exist".into()));
-    }
-    let location_id = text(namespace, "location_id")
-        .unwrap_or_default()
-        .parse()
-        .map_err(|_| ControlError::Invalid("location ID must be a UUID".into()))?;
-    let target = text(namespace, "target").unwrap_or_default();
-    if target.trim().is_empty() {
-        return Err(ControlError::Invalid("target must not be blank".into()));
-    }
+    let (project_dir, location_id, target) =
+        dagnet_commands::location::main::serve_scope::serve_scope(namespace)?;
     let metadata_reconcile_seconds = std::env::var("SQLBUILD_METADATA_RECONCILE_SECONDS")
         .map_or(Ok(METADATA_RECONCILE_SECONDS), |value| {
             value
@@ -1071,37 +1051,6 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
         dev_events: dev_events_enabled(),
         plan_slots,
     })
-}
-
-/// Reconcile from the server after restarts or lost acknowledgements; a transient outage is its error text, and retries.
-pub(crate) async fn location_generation(
-    options: &LocationServe,
-    bearer: &str,
-) -> Result<Result<i64, String>, ControlError> {
-    match next_remote_generation(
-        &options.server_url,
-        bearer,
-        options.location_id,
-        &options.target,
-    )
-    .await
-    {
-        Ok(generation) => Ok(Ok(generation)),
-        Err(error) => {
-            if matches!(&error, ClientError::Configuration(_))
-                || matches!(&error, ClientError::Rejected(status) if matches!(status.as_u16(), 401 | 403))
-            {
-                return Err(ControlError::Invalid(error.to_string()));
-            }
-            drop(write_output(&[(
-                Stream::Stderr,
-                &format!(
-                    "Location generation lookup failed; retaining last good snapshot and retrying: {error}\n"
-                ),
-            )]));
-            Ok(Err(error.to_string()))
-        }
-    }
 }
 
 /// The installed interpreter owns user imports; the supervisor never imports Python.
@@ -1522,43 +1471,6 @@ pub(crate) async fn next_turn(
     }
 }
 
-/// Tell `sqb dev` which inputs changed since the last compile: the first few paths and how many more.
-pub(crate) fn report_changed_inputs(before: &[PathStamp], after: &[PathStamp]) {
-    let before: BTreeMap<&str, &PathStamp> = before
-        .iter()
-        .map(|stamp| (stamp.relative_path.as_str(), stamp))
-        .collect();
-    let after: BTreeMap<&str, &PathStamp> = after
-        .iter()
-        .map(|stamp| (stamp.relative_path.as_str(), stamp))
-        .collect();
-    let changed: Vec<&str> = after
-        .iter()
-        .filter(|(path, stamp)| before.get(*path) != Some(*stamp))
-        .map(|(path, _)| *path)
-        .chain(
-            before
-                .keys()
-                .copied()
-                .filter(|path| !after.contains_key(path)),
-        )
-        .collect();
-    if changed.is_empty() {
-        return;
-    }
-    let shown: usize = changed.len().min(CHANGED_PATHS_SHOWN);
-    drop(write_output(&[(
-        Stream::Stdout,
-        &dev_event_line(&DevEvent::Changed {
-            paths: changed[..shown]
-                .iter()
-                .map(|path| (*path).to_owned())
-                .collect(),
-            more: changed.len() - shown,
-        }),
-    )]));
-}
-
 /// The inputs this compile saw; under `sqb dev`, each one changed since the last compile is reported first.
 pub(crate) fn note_compiled_inputs(
     options: &LocationServe,
@@ -1569,7 +1481,7 @@ pub(crate) fn note_compiled_inputs(
         return None;
     }
     if let Some(before) = &before {
-        report_changed_inputs(before, observed);
+        report_changed_inputs(before, observed, |stamp| &stamp.relative_path);
     }
     Some(observed.to_vec())
 }
@@ -1844,7 +1756,7 @@ pub(crate) async fn compile_next_generation(
     };
     let generation: Result<i64, String> = tokio::select! {
         result = &mut stopped => { result?; return Ok(None); },
-        generation = location_generation(options, bearer) => generation?,
+        generation = location_generation((&options.server_url,bearer,sqlbuild_orchestration::releases::main::client_release::client_release()),options.location_id,&options.target) => generation?,
     };
     let generation: i64 = match generation {
         Ok(generation) => generation,

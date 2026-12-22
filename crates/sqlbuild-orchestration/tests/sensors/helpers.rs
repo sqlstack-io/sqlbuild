@@ -553,7 +553,7 @@ pub(crate) async fn record_tick(
 /// Add a sensor in the form servers stored before sensors were functions, as a pre-upgrade server would have published it: in the snapshot's `triggers` document and in `sqb_triggers`.
 pub(crate) async fn add_old_form_sensor(
     store: &ControlStore,
-    snapshot: &crate::snapshots::models::SnapshotRecord,
+    snapshot: &dagnet_server::platform::models::SnapshotRecord,
 ) {
     let definition = json!({
         "description": "Refresh reporting on overdue ticks", "job_key": "orders",
@@ -705,7 +705,7 @@ pub(crate) fn cursor_reset_tick() -> dagnet_server::sensors::models::SensorEvalu
 /// Make each named sensor of `snapshot` watch `kinds`, in its `triggers` document and its trigger row, bypassing validation.
 pub(crate) async fn watch_kinds(
     store: &ControlStore,
-    snapshot: &crate::snapshots::models::SnapshotRecord,
+    snapshot: &dagnet_server::platform::models::SnapshotRecord,
     watched: &[(&str, &[&str])],
 ) {
     let transaction = begin(store, TransactionMode::Write).await.expect("seed");

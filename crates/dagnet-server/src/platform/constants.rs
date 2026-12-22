@@ -52,3 +52,6 @@ pub(crate) const PLAN_UNREAD_SECONDS: i64 = 90;
 pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;
 /// The step unclaimed work reports.
 pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
+
+/// How long a publication waits for the server, which stores a large snapshot well past 30 s.
+pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;

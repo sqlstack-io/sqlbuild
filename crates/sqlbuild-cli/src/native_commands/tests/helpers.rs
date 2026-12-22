@@ -276,7 +276,7 @@ pub(super) fn discovered_load(ids: &[&str]) -> crate::native_commands::models::L
         tags: std::collections::BTreeMap::new(),
         max_parallel: None,
     };
-    let record = sqlbuild_orchestration::snapshots::models::SnapshotRecord {
+    let record = dagnet_server::platform::models::SnapshotRecord {
         snapshot_id: Uuid::nil(),
         location_id: Uuid::nil(),
         target: "dev".to_owned(),

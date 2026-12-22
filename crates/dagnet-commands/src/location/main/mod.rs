@@ -8,3 +8,7 @@ pub mod poll_work;
 pub mod refuse_rejected_sign_in;
 pub mod request_republish;
 pub mod run_republish;
+
+pub mod location_generation;
+pub mod report_changed_inputs;
+pub mod serve_scope;

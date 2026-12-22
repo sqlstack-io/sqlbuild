@@ -8,7 +8,7 @@ use crate::runs::models::{
     PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure, RunTrigger,
 };
 use crate::sensors::types::SensorEvaluationRequest;
-use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
+use crate::snapshots::models::SnapshotRetention;
 use crate::warehouse_metadata::models::{
     StateHistoryRetention, StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
 };
@@ -1272,3 +1272,5 @@ pub struct LocationRuleFinding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

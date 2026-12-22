@@ -196,3 +196,14 @@ pub struct StalledRow<R> {
     #[serde(flatten)]
     pub work: StoredLocationWork<R>,
 }
+
+/// Immutable publication metadata. Generations increase independently per location and target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SnapshotRecord {
+    pub snapshot_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub generation: i64,
+    pub manifest_digest: String,
+    pub published_at: chrono::DateTime<chrono::Utc>,
+}
