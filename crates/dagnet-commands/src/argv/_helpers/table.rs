@@ -48,15 +48,6 @@ impl TableReader {
             actions,
             option_actions,
             option_index,
-            removed_options: items(json, "removed_options")
-                .iter()
-                .map(|removed| {
-                    (
-                        text(removed, "option").unwrap_or_default(),
-                        text(removed, "instead").unwrap_or_default(),
-                    )
-                })
-                .collect(),
         }
     }
 
@@ -110,15 +101,6 @@ impl TableReader {
                 .map(|choice| ChoiceHelp {
                     metavar: text(choice, "metavar").unwrap_or_default(),
                     help: help(choice.get("help").unwrap_or(&Json::Null)),
-                })
-                .collect(),
-            removed_choices: items(json, "removed_choices")
-                .iter()
-                .map(|removed| {
-                    (
-                        text(removed, "value").unwrap_or_default(),
-                        text(removed, "instead").unwrap_or_default(),
-                    )
                 })
                 .collect(),
         }

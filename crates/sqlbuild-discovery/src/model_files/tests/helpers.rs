@@ -28,7 +28,6 @@ fn options() -> ModelFileOptions {
         .into_iter()
         .map(str::to_owned)
         .collect(),
-        removed_keys: vec!["run_despite_unchanged".to_owned()],
         extract_implicit_alias_columns: true,
         extract_output_column_locations: true,
     }

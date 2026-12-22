@@ -31,7 +31,6 @@ use sqlbuild_python_front::discovery::constants::{
 };
 use sqlbuild_python_front::discovery::main::project::load_local_config_file::load_local_config_file;
 use sqlbuild_python_front::discovery::main::project::load_project_config_file::load_project_config_file;
-use sqlbuild_python_front::discovery::main::project::warn_deprecated_settings::warn_deprecated_settings;
 use sqlbuild_python_front::discovery::main::python_files::discover_event_exporter_functions::discover_event_exporter_functions;
 use sqlbuild_python_front::discovery::main::python_files::discover_hook_functions::discover_hook_functions;
 use sqlbuild_python_front::discovery::main::python_files::discover_materialization_files::discover_materialization_files;
@@ -244,7 +243,6 @@ pub(crate) fn assembled_inputs<'py>(
         project_config: &project_config,
         local_config: &local_config,
     })?;
-    warn_deprecated_settings(py, project_dir)?;
     let extra_paths: Vec<String> = native_field(&project_config, "extra_paths")?.extract()?;
     reject_project_layout(project_dir, &extra_paths)?;
     reject_unsupported_python_paths(project_dir)?;

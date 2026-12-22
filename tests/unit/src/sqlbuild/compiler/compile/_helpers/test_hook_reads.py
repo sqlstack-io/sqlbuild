@@ -28,7 +28,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 """
 _HOOK_PATH: str = "sql/models/marts/_sqlbuild/_hooks/python/lookups.py"
 _HOOKED_HEADER: str = (

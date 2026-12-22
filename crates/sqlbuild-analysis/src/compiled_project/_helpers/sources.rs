@@ -1,4 +1,4 @@
-//! Where a model's authored settings live: opt-out keys and legacy schema declarations.
+//! Where a model's authored settings live: its opt-out key.
 
 use dagnet_core::text::main::is_word_char::is_word_char;
 

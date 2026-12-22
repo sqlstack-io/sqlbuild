@@ -65,7 +65,6 @@ pub(crate) fn reuse_rules(rules: &LaunchRules, output_files: Vec<(u64, u64)>) ->
         missing_path_mtime_ns: rules.missing_path_mtime_ns,
         project_root_path_mtime_ns: rules.project_root_path_mtime_ns,
         compiled_root: PathBuf::from(&rules.compiled_root),
-        retired_directories: rules.retired_directories.clone(),
     }
 }
 

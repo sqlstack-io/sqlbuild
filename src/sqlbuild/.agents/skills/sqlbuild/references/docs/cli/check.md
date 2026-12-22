@@ -24,7 +24,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--select`, `-s` | Select checks to run (by name, `check:`, `tag:`, or the checks a past run's `run:`, `failed:` or `skipped:` names); graph operators such as `+` are rejected with `C681` |
 | `--exclude` | Exclude checks from the selection |
 | `--server`, `--location-id`, `--ca-cert` | Read the runs that [`run:`, `failed:` and `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) name from this server's runs of the location, with your [`sqb login`](login.md) session, instead of the local Recall history |
-| `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` is an alias) |
+| `--no-sql-analysis` | Disable compile-time SQL analysis |
 | `--json` | Print check results as JSON |
 | `--json-output` | Write check results JSON to a file path |
 | `--vars` | Override project variables with a JSON object or `KEY=VALUE`; repeatable ([Project variables](../concepts/interpolation.md#project-variables)) |

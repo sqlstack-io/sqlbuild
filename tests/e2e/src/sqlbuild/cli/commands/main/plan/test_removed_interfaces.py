@@ -7,7 +7,6 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.plan._test_types import (
     RemovedConfigTestCase,
-    RemovedHookTestCase,
     RemovedInterfaceTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
@@ -62,6 +61,11 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             ("diff", "--allow-partial-diff"),
             "unrecognized arguments: --allow-partial-diff",
         ),
+        RemovedInterfaceTestCase(
+            "retired SQL validation flag",
+            ("compile", "--no-sql-validation"),
+            "unrecognized arguments: --no-sql-validation",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -79,81 +83,145 @@ def test_given_removed_interface_when_running_cli_then_reports_unknown_argument(
     "test_case",
     [
         RemovedConfigTestCase(
-            "enabled virtual setting",
-            "[settings]\nvirtual_environments = true\n",
-            "virtual_environments",
+            description="enabled virtual setting",
+            content="[settings]\nvirtual_environments = true\n",
+            expected_error="settings contains unknown key(s): virtual_environments",
         ),
         RemovedConfigTestCase(
-            "removed unchanged default",
-            '[defaults]\nrun_despite_unchanged = "always"\n',
-            "run_despite_unchanged",
+            description="removed unchanged default",
+            content='[defaults]\nrun_despite_unchanged = "always"\n',
+            expected_error="[defaults] contains unknown key(s): run_despite_unchanged",
         ),
         RemovedConfigTestCase(
-            "removed unchanged path default",
-            '[path_defaults.staging]\nrun_despite_unchanged = "30d"\n',
-            "run_despite_unchanged",
+            description="removed unchanged path default",
+            content='[path_defaults.staging]\nrun_despite_unchanged = "30d"\n',
+            expected_error="path_defaults['staging'] contains unknown key(s): run_despite_unchanged",
         ),
         RemovedConfigTestCase(
-            "removed unchanged MODEL field",
-            "MODEL (description 'Test model.', materialized table, run_despite_unchanged always); SELECT 1 AS order_id",
-            "run_despite_unchanged",
-            "sql/models/orders.sql",
-            "",
+            description="removed unchanged MODEL field",
+            content="MODEL (description 'Test model.', materialized table, run_despite_unchanged always); SELECT 1 AS order_id",
+            expected_error="has unsupported keys: run_despite_unchanged",
+            filename="sql/models/orders.sql",
+            prefix="",
         ),
         RemovedConfigTestCase(
-            "disabled virtual setting",
-            "[settings]\nvirtual_environments = false\n",
-            "virtual_environments",
+            description="disabled virtual setting",
+            content="[settings]\nvirtual_environments = false\n",
+            expected_error="settings contains unknown key(s): virtual_environments",
         ),
         RemovedConfigTestCase(
-            "changes only setting", "[settings]\nchanges_only = false\n", "changes_only"
+            description="changes only setting",
+            content="[settings]\nchanges_only = false\n",
+            expected_error="settings contains unknown key(s): changes_only",
         ),
         RemovedConfigTestCase(
-            "target changes only", "[targets.dev]\nchanges_only = false\n", "changes_only"
-        ),
-        RemovedConfigTestCase("target state", "[targets.dev.state]\nbackend = 'duckdb'\n", "state"),
-        RemovedConfigTestCase(
-            "checkpoint retention", "[janitor]\nmax_checkpoints = 20\n", "max_checkpoints"
+            description="target changes only",
+            content="[targets.dev]\nchanges_only = false\n",
+            expected_error="targets.dev contains unknown key(s): changes_only",
         ),
         RemovedConfigTestCase(
-            "local enabled virtual setting",
-            "[settings]\nvirtual_environments = true\n",
-            "virtual_environments",
-            "sqlbuild_local.toml",
-            "",
+            description="target state",
+            content="[targets.dev.state]\nbackend = 'duckdb'\n",
+            expected_error="targets.dev contains unknown key(s): state",
         ),
         RemovedConfigTestCase(
-            "local disabled virtual setting",
-            "[settings]\nvirtual_environments = false\n",
-            "virtual_environments",
-            "sqlbuild_local.toml",
-            "",
+            description="checkpoint retention",
+            content="[janitor]\nmax_checkpoints = 20\n",
+            expected_error="janitor contains unknown key(s): max_checkpoints",
         ),
         RemovedConfigTestCase(
-            "local changes only setting",
-            "[settings]\nchanges_only = false\n",
-            "changes_only",
-            "sqlbuild_local.toml",
-            "",
+            description="retired exporter section",
+            content='[event_exporters]\nmin_severity = "info"\n',
+            expected_error="the top level contains unknown key(s): event_exporters",
         ),
         RemovedConfigTestCase(
-            "local target changes only",
-            "[targets.dev]\nchanges_only = false\n",
-            "changes_only",
-            "sqlbuild_local.toml",
-            "",
+            description="retired concurrency setting",
+            content="[settings]\nmax_concurrency = 4\n",
+            expected_error="settings contains unknown key(s): max_concurrency",
         ),
         RemovedConfigTestCase(
-            "local target state",
-            "[targets.dev.state]\nbackend = 'duckdb'\n",
-            "state",
-            "sqlbuild_local.toml",
-            "",
+            description="retired SQL validation setting",
+            content="[settings]\nsql_validation = false\n",
+            expected_error="settings contains unknown key(s): sql_validation",
+        ),
+        RemovedConfigTestCase(
+            description="retired column contract setting",
+            content='[settings]\ncolumn_contract_mode = "explicit"\n',
+            expected_error="settings contains unknown key(s): column_contract_mode",
+        ),
+        RemovedConfigTestCase(
+            description="retired SQL validation MODEL field",
+            content="MODEL (description 'Test model.', materialized table, sql_validation false); SELECT 1 AS order_id",
+            expected_error="has unsupported keys: sql_validation",
+            filename="sql/models/orders.sql",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="retired scenario snapshot setting",
+            content="[scenario]\nsnapshot_limits = { rows = 10 }\n",
+            expected_error="scenario contains unknown key(s): snapshot_limits",
+        ),
+        RemovedConfigTestCase(
+            description="retired dbt replay setting",
+            content="[dbt]\nreplay_on_change = true\n",
+            expected_error="dbt contains unknown key(s): replay_on_change",
+        ),
+        RemovedConfigTestCase(
+            description="flat ClickHouse layout MODEL field",
+            content="MODEL (description 'Test model.', materialized table, engine 'MergeTree'); SELECT 1 AS order_id",
+            expected_error="has unsupported keys: engine",
+            filename="sql/models/orders.sql",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="retired cursor filter inputs",
+            content='[path_defaults.staging]\ncursor_filter_inputs = { orders = "event_time" }\n',
+            expected_error="path_defaults['staging'] contains unknown key(s): cursor_filter_inputs",
+        ),
+        RemovedConfigTestCase(
+            description="retired recall connection",
+            content='[recall]\nconnection = "history"\n',
+            expected_error="recall contains unknown key(s): connection",
+        ),
+        RemovedConfigTestCase(
+            description="local enabled virtual setting",
+            content="[settings]\nvirtual_environments = true\n",
+            expected_error="settings contains unknown key(s): virtual_environments",
+            filename="sqlbuild_local.toml",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="local disabled virtual setting",
+            content="[settings]\nvirtual_environments = false\n",
+            expected_error="settings contains unknown key(s): virtual_environments",
+            filename="sqlbuild_local.toml",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="local changes only setting",
+            content="[settings]\nchanges_only = false\n",
+            expected_error="settings contains unknown key(s): changes_only",
+            filename="sqlbuild_local.toml",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="local target changes only",
+            content="[targets.dev]\nchanges_only = false\n",
+            expected_error="targets.dev contains unknown key(s): changes_only",
+            filename="sqlbuild_local.toml",
+            prefix="",
+        ),
+        RemovedConfigTestCase(
+            description="local target state",
+            content="[targets.dev.state]\nbackend = 'duckdb'\n",
+            expected_error="targets.dev contains unknown key(s): state",
+            filename="sqlbuild_local.toml",
+            prefix="",
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_removed_config_when_running_cli_then_explains_direct_mode(
+def test_given_retired_config_when_running_cli_then_refuses_it_as_an_unknown_key(
     test_case: RemovedConfigTestCase, tmp_path: Path
 ) -> None:
     files: dict[str, str] = {
@@ -167,45 +235,11 @@ def test_given_removed_config_when_running_cli_then_explains_direct_mode(
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "plan"), project_dir=project
     )
-    assert result.returncode == test_case.expected_exit_code
-    assert test_case.expected_key in result.stdout + result.stderr
-    assert (
-        "were removed with virtual environments; projects run in direct mode"
-        in result.stdout + result.stderr
-    )
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        RemovedHookTestCase(
-            "removed materialization hook",
-            "'prepare_version', which was removed with virtual environments",
-        )
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_prepare_version_hook_when_running_cli_then_rejects_removed_hook(
-    test_case: RemovedHookTestCase, tmp_path: Path
-) -> None:
-    project: Path = prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="removed_hook",
-        repo_files={
-            "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n[connection]\ndatabase = "orders.duckdb"\n',
-            "sql/models/orders.sql": "MODEL (description 'Test model orders.', materialized custom_order);\nSELECT 1 AS order_id",
-            "python/materializations/custom_order.py": (
-                "from sqlbuild.executor.custom.models import PrepareVersionContext\n\n"
-                "def prepare_version(ctx: PrepareVersionContext):\n    pass\n\n"
-                "def materialize(ctx):\n    pass\n"
-            ),
-        },
-    )
-    result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build"), project_dir=project
-    )
-    assert result.returncode == test_case.expected_exit_code
-    assert test_case.expected_error in result.stdout + result.stderr
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_error in output
+    assert "were removed" not in output
+    assert "was replaced" not in output
 
 
 if __name__ == "__main__":

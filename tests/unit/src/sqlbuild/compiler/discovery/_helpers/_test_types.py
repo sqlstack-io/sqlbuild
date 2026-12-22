@@ -281,7 +281,6 @@ class LoadLocalConfigTestCase:
     expected_adapter: str | None
     expected_connection: dict[str, object]
     expected_sql_analysis: bool
-    expected_sql_validation: bool
     expected_max_concurrency: int
     expected_setting_overrides: frozenset[str]
     expected_vars: dict[str, str]

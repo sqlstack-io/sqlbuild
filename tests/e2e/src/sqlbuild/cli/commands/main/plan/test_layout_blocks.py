@@ -34,10 +34,10 @@ _EVERY_BLOCK: str = (
             expected_build_exit_code=0,
         ),
         LayoutBlocksPlanE2ETestCase(
-            description="a flat ClickHouse key",
+            description="a flat ClickHouse key is an unsupported MODEL key",
             header_lines="  order_by [order_id],\n",
             expected_plan_exit_code=1,
-            expected_plan_fragment="clickhouse (",
+            expected_plan_fragment="has unsupported keys: order_by",
             expected_build_exit_code=1,
         ),
     ],

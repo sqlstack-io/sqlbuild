@@ -28,7 +28,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 """
 _DISABLED_PROJECT_FILE: str = _PROJECT_FILE + "\n[references]\nenforce_explicit = false\n"
 _HOOK_PATH: str = "sql/models/marts/_sqlbuild/_hooks/python/lookups.py"

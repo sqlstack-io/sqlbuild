@@ -11,7 +11,6 @@ use crate::bindings::_helpers::record_behaviours::compiled::{
     model_has_dynamic_columns, model_inferred_rows, model_key_row, model_output_column_count,
     model_relation_key_row_property, model_schema_column_rows, record_reference_rows,
 };
-use crate::bindings::_helpers::record_behaviours::config::settings_sql_validation;
 use crate::bindings::_helpers::record_behaviours::cursors::{
     finish_cursor_bounds, finish_cursor_snapshot, finish_future_evidence, finish_input_evidence,
     finish_input_relation, finish_maximum_evidence, input_relation_runtime_owned,
@@ -111,7 +110,6 @@ pub(crate) const BEHAVIOUR_PROPERTIES: &[(&str, &str, ClassProperty)] = &[
     ("QueryProjection", "key", projection_key),
     ("ScopeCompleteness", "complete", completeness_complete),
     ("ScopeTargetQuery", "unknown", target_query_unknown),
-    ("SettingsConfig", "sql_validation", settings_sql_validation),
     ("SqlLogicalType", "display_name", logical_type_display_name),
     ("SqlValue", "kind", sql_value_kind),
     (

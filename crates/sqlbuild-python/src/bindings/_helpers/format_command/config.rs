@@ -12,13 +12,14 @@ use sqlbuild_rules::lint_text::models::FormatSettings;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::rules::main::configuration::load_rules_config::load_rules_config;
+use sqlbuild_python_front::discovery::main::project::check_project_keys::check_project_keys;
 
 /// Format settings resolved for one run.
 pub(crate) struct FormatConfig {
     pub(crate) settings: FormatSettings,
 }
 
-/// Resolve the settings, validating the rules configuration when the project file exists.
+/// Resolve the settings, validating top-level keys and Rules when the project file exists.
 pub(crate) fn format_config(
     py: Python<'_>,
     project_dir: &Bound<'_, PyAny>,
@@ -27,6 +28,7 @@ pub(crate) fn format_config(
     let settings: FormatSettings =
         resolve_format_settings(Path::new(&directory)).map_err(PyValueError::new_err)?;
     if settings.has_project_config {
+        check_project_keys(project_dir)?;
         let _ = load_rules_config(
             py,
             project_dir

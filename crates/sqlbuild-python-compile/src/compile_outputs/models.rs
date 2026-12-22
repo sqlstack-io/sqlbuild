@@ -178,7 +178,6 @@ pub struct ReuseRulesPy {
     pub missing_path_mtime_ns: i64,
     pub project_root_path_mtime_ns: i64,
     pub compiled_root: PathBuf,
-    pub retired_directories: Vec<String>,
 }
 
 /// One reuse check: where the project and its store slot are, and the host's identity facts.

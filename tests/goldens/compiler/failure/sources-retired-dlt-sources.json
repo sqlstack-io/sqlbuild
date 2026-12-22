@@ -7,8 +7,9 @@
     {
      "phase": "compile",
      "severity": "error",
-     "code": "P003",
-     "message": "MODEL sql_analysis conflicts with legacy sql_validation"
+     "code": "D006",
+     "message": "<project>/sql/sources/loaded.yml sources file has unknown keys: dlt_sources; allowed keys: load, sources",
+     "help": "did you mean 'sources'?"
     }
    ]
   }

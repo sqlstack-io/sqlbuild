@@ -47,8 +47,6 @@ pub(crate) const MODEL_NAME_LAYERS: [&str; 7] = [
     "mart",
     "mart_v",
 ];
-/// The removed exception switch, which used to allow or forbid every escape hatch at once.
-pub(crate) const REMOVED_ALLOW_EXCEPTIONS: &str = "allow_exceptions";
 /// Published models must not read published models of their own domain.
 pub(crate) const PUBLISHED_READ_CODE: &str = "SQBRGRAPH103";
 /// Each domain's published layer uses one model name shape.

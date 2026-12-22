@@ -173,22 +173,26 @@ def test_given_duckdb_scenario_fixtures_when_testing_then_local_runs_need_only_c
     "test_case",
     [
         LeftoverSnapshotsTestCase(
-            description="compile names a leftover snapshot folder and how to fix it",
+            description="compile ignores a leftover snapshot folder",
             command=("--no-color", "compile"),
-            expected_fragments=(
-                "tests/_scenario_snapshots/ holds scenario snapshots, which nothing reads",
-                "delete tests/_scenario_snapshots/",
-            ),
+            expected_fragments=(),
         ),
         LeftoverSnapshotsTestCase(
-            description="a local scenario run names it before running anything",
-            command=("--no-color", "scenario", "test", "--run-on", "local"),
-            expected_fragments=("delete tests/_scenario_snapshots/",),
+            description="a local scenario run ignores it too",
+            command=(
+                "--no-color",
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "order_statuses__literal",
+            ),
+            expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_leftover_scenario_snapshots_when_compiling_then_the_folder_is_named(
+def test_given_leftover_scenario_snapshots_when_compiling_then_the_folder_is_ignored(
     test_case: LeftoverSnapshotsTestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
@@ -205,9 +209,9 @@ def test_given_leftover_scenario_snapshots_when_compiling_then_the_folder_is_nam
     )
 
     output: str = result.stdout + result.stderr
-    assert result.returncode != 0, output
+    assert result.returncode == 0, output
     assert all(fragment in output for fragment in test_case.expected_fragments), output
-    assert "PASS" not in output, output
+    assert "_scenario_snapshots" not in output, output
 
 
 if __name__ == "__main__":

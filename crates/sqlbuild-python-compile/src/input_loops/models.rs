@@ -1,7 +1,5 @@
 //! Public records of input loops.
 
-use crate::input_loops::_helpers::model::model_loop::ANALYSIS_CONFLICT;
-use crate::input_loops::_helpers::model::model_loop::ANALYSIS_CONFLICT_CODE;
 use crate::input_loops::_helpers::model::model_loop::CURSOR_KEY;
 use crate::input_loops::_helpers::model::model_loop::DECLARED_ATTRIBUTE;
 use crate::input_loops::_helpers::model::model_loop::INCREMENTAL_MATERIALIZATION;
@@ -814,13 +812,6 @@ impl NativeModelLoop {
         let mut skipped: bool = false;
         let (analysed, rejected) =
             match analysis_gate(self.settings, analysis_override(model.values)?) {
-                AnalysisGate::Conflict => {
-                    return Err(compile_error(
-                        context.classes,
-                        ANALYSIS_CONFLICT,
-                        Some(ANALYSIS_CONFLICT_CODE),
-                    ));
-                }
                 AnalysisGate::Enabled => match self.route {
                     AnalysisRoute::Legacy => (true, None),
                     AnalysisRoute::Native(_) | AnalysisRoute::Unavailable if !calls_valid => {

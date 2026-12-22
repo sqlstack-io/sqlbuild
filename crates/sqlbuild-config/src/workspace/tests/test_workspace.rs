@@ -13,11 +13,6 @@ fn given_skill_content_when_marking_then_marker_follows_frontmatter() {
             expected_content: "---\nname: sqlbuild\n---\n\n<!-- generated-by: sqlbuild skills -->\n# SQLBuild Skill\n",
         },
         MarkerTestCase {
-            description: "the legacy marker is replaced",
-            content: "<!-- generated-by: sqlbuild skills update -->\nbody\n",
-            expected_content: "<!-- generated-by: sqlbuild skills -->\nbody\n",
-        },
-        MarkerTestCase {
             description: "content without frontmatter starts with the marker",
             content: "body\n",
             expected_content: "<!-- generated-by: sqlbuild skills -->\nbody\n",

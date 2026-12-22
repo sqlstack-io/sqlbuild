@@ -13,8 +13,6 @@ pub const RECALL_KEYS: [&str; 9] = [
     "shutdown_timeout",
     "write_connection",
 ];
-/// The single store key `write_connection` and `read_connection` replaced.
-pub const REMOVED_CONNECTION_KEY: &str = "connection";
 /// The diagnostic severities a Recall store can keep from, least severe first.
 pub const RECALL_SEVERITIES: [&str; 6] = ["trace", "debug", "info", "warning", "error", "critical"];
 /// Which audit outcomes keep their evidence rows in Recall, the default first.

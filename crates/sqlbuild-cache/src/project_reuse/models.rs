@@ -25,8 +25,6 @@ pub struct ReuseRules {
     pub missing_path_mtime_ns: i64,
     pub project_root_path_mtime_ns: i64,
     pub compiled_root: PathBuf,
-    /// Directories beside the store directory that older releases kept stored compiles in.
-    pub retired_directories: Vec<String>,
 }
 
 /// Interpreter and invocation facts only the Python host can read.

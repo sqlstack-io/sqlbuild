@@ -58,7 +58,7 @@ pub const LOCAL_AUDIT_ROLE_DIRECTORY: &str = "_audits";
 /// The singular audit directory below an audit role.
 pub const SINGULAR_AUDIT_DIRECTORY: &str = "singular";
 /// Header keys a `MODEL` statement accepts, sorted by code point.
-pub const SQL_MODEL_HEADER_KEYS: [&str; 88] = [
+pub const SQL_MODEL_HEADER_KEYS: [&str; 87] = [
     "alias",
     "allow_partial_period",
     "append_cursor_inclusive",
@@ -136,7 +136,6 @@ pub const SQL_MODEL_HEADER_KEYS: [&str; 88] = [
     "snapshot_strategy",
     "snowflake",
     "sql_analysis",
-    "sql_validation",
     "sqlserver",
     "table_type",
     "tags",
@@ -148,8 +147,6 @@ pub const SQL_MODEL_HEADER_KEYS: [&str; 88] = [
     "valid_to_column",
     "warehouse",
 ];
-/// `MODEL` header keys that were removed and fail with a dedicated message.
-pub const REMOVED_SQL_MODEL_HEADER_KEYS: [&str; 1] = ["run_despite_unchanged"];
 /// Header keys a `FUNCTION` statement accepts.
 pub const SQL_FUNCTION_HEADER_KEYS: [&str; 6] = [
     "arguments",

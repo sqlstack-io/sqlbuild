@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::_helpers::sorted_keys::sorted_keys;
-use crate::constants::{REMOVED_SQL_MODEL_HEADER_KEYS, SQL_MODEL_HEADER_KEYS};
+use crate::constants::SQL_MODEL_HEADER_KEYS;
 use crate::model_files::models::ModelFileOptions;
 
 /// Model header options; `extraction` is `(implicit alias columns, output locations)`.
@@ -16,7 +16,6 @@ pub fn model_file_options(
     let (extract_implicit_alias_columns, extract_output_column_locations) = extraction;
     ModelFileOptions {
         supported_keys: sorted_keys(&SQL_MODEL_HEADER_KEYS),
-        removed_keys: sorted_keys(&REMOVED_SQL_MODEL_HEADER_KEYS),
         extract_implicit_alias_columns,
         extract_output_column_locations,
         path_filter,

@@ -51,9 +51,6 @@ pub(crate) const LOADER_OWNED_KEYS: [(&str, &str); 3] = [
 ];
 /// The table option naming how rows are written.
 pub(crate) const WRITE_STRATEGY: &str = "write_strategy";
-/// SQLBuild's old name for writing the whole table each run, and SQLLoad's.
-pub(crate) const RENAMED_STRATEGY: &str = "table";
-pub(crate) const REPLACE_STRATEGY: &str = "replace";
 /// How SQLLoad pins a warehouse type it passes through verbatim: `native("...")`.
 pub(crate) const NATIVE_OPEN: &str = "native(\"";
 pub(crate) const NATIVE_CLOSE: &str = "\")";

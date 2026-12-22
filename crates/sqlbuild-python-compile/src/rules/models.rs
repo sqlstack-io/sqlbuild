@@ -632,17 +632,12 @@ impl HeaderParser for NativeHeaderParser {
 pub enum InvalidRulesConfig {
     /// The configuration could not be read: a `RulesError`.
     Unreadable(String),
-    /// It uses a setting SQLBuild rejects: a `RulesConfigError` with help.
-    Forbidden { message: String, help: String },
 }
 
 impl InvalidRulesConfig {
     pub(crate) fn into_pyerr(self, py: Python<'_>) -> PyErr {
         match self {
             Self::Unreadable(message) => rules_error(py, ErrorId::Rules, message, None),
-            Self::Forbidden { message, help } => {
-                rules_error(py, ErrorId::RulesConfig, message, Some(help))
-            }
         }
     }
 }

@@ -32,7 +32,6 @@ pub(crate) struct YamlDiscoveryRequest {
 pub(crate) struct ModelTextRequest {
     pub(crate) file_path: String,
     pub(crate) supported_keys: Vec<String>,
-    pub(crate) removed_keys: Vec<String>,
     pub(crate) extract_implicit_alias_columns: bool,
     pub(crate) extract_output_column_locations: bool,
 }

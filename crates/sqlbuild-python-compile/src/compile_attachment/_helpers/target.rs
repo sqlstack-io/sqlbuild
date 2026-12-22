@@ -9,11 +9,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 
 use crate::compile_command::constants::COMPILE_CACHE_DISABLE_ENV_VAR;
 use crate::compile_command::constants::COMPILE_CACHE_DISABLE_VALUE;
-use crate::compile_command::constants::RETIRED_CACHE_DIRECTORY_NAMES;
-use crate::frontier::constants::COMPILER_CACHE_DIRECTORY_NAME;
-use crate::frontier::constants::RETIRED_CACHE_NAMESPACE_SUFFIXES;
 use crate::frontier::main::cache_directory::cache_directory;
-use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_front::compile_attachment::main::project_vars::project_vars;
@@ -65,28 +61,7 @@ fn compile_cache_root<'py>(
     {
         return Ok(py.None().into_bound(py));
     }
-    let root: Bound<'py, PyAny> = cache_directory(project_dir)?;
-    remove_retired_caches(&root)?;
-    Ok(root)
-}
-
-/// Delete the fact and reference caches older releases kept under each retired cache root.
-fn remove_retired_caches(root: &Bound<'_, PyAny>) -> PyResult<()> {
-    let py: Python<'_> = root.py();
-    let rmtree: Bound<'_, PyAny> = imported(py, "shutil", "rmtree")?;
-    let ignore: Bound<'_, PyDict> = PyDict::new(py);
-    ignore.set_item("ignore_errors", true)?;
-    for suffix in RETIRED_CACHE_NAMESPACE_SUFFIXES {
-        for name in RETIRED_CACHE_DIRECTORY_NAMES {
-            let retired: Bound<'_, PyAny> = native_field(root, "parent")?
-                .div(format!("{COMPILER_CACHE_DIRECTORY_NAME}{suffix}"))?
-                .div(name)?;
-            if retired.call_method0("is_dir")?.is_truthy()? {
-                rmtree.call((retired,), Some(&ignore))?;
-            }
-        }
-    }
-    Ok(())
+    cache_directory(project_dir)
 }
 
 /// `value if isinstance(value, str) and value else None`.

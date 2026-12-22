@@ -27,7 +27,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 """
 _ADVISORY_PROJECT_FILE: str = _PROJECT_FILE + "\n[scopes]\nenforce_placement = false\n"
 _ORDERS: str = "MODEL (description 'Test model.');\nSELECT 1 AS order_id"

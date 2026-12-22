@@ -120,37 +120,6 @@ def test_given_unsupported_header_key_when_parsing_then_rejects_with_location_an
     "test_case",
     [
         StatementHeaderKeysTestCase(
-            description="removed virtual environment option keeps its migration message",
-            file_name="MODEL",
-            contents="MODEL (materialized table, run_despite_unchanged always);\nSELECT 1 AS id\n",
-            expected_error=(
-                "MODEL() option(s) run_despite_unchanged in 'orders.sql' were removed with "
-                "virtual environments; projects run in direct mode"
-            ),
-            expected_help="",
-        )
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_removed_model_key_when_parsing_then_explains_removal(
-    test_case: StatementHeaderKeysTestCase, tmp_path: Path
-) -> None:
-    file_path: Path = statement_header_file_path(
-        statement=test_case.file_name, project_dir=tmp_path
-    )
-    with pytest.raises(DiscoveryError) as raised:
-        parse_statement_header_file(
-            statement=test_case.file_name, contents=test_case.contents, file_path=file_path
-        )
-
-    assert raised.value.message == test_case.expected_error.replace("'orders.sql", f"'{file_path}")
-    assert raised.value.code == "D002"
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        StatementHeaderKeysTestCase(
             description="path default typo",
             file_name="sqlbuild_project.toml",
             contents=(

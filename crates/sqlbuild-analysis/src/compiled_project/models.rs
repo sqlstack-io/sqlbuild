@@ -148,15 +148,13 @@ pub struct ModelLoopSettings {
     pub require_sql_analysis: bool,
 }
 
-/// The per-model `sql_analysis` / legacy `sql_validation` override.
+/// The per-model `sql_analysis` override.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnalysisOverride {
     #[default]
     Inherit,
     Enabled,
     Disabled,
-    /// Both keys are set to different values.
-    Conflict,
 }
 
 /// Whether a model's SQL is analysed, after the project switches and its override.
@@ -164,8 +162,6 @@ pub enum AnalysisOverride {
 pub enum AnalysisGate {
     Enabled,
     Disabled,
-    /// The override keys disagree, which the attachment reports as P003.
-    Conflict,
 }
 
 /// A known declaration the consumer cannot see, as its scope record describes it.
