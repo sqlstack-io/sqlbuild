@@ -1163,11 +1163,28 @@ def test_given_a_load_fed_by_python_reading_sql_when_selecting_then_the_selectio
     ), run.output
 
 
+@pytest.mark.parametrize(
+    ("depends_on", "producers"),
+    [
+        pytest.param("[asset:publish_orders]", _PUBLISH, id="an asset publishing the export"),
+        pytest.param(
+            "[loader:ready_orders]",
+            (
+                ("python/nodes/ready_orders/loader.py", "ready_orders.py"),
+                ("sql/sources/ready_orders.yml", "ready_orders.yml"),
+            ),
+            id="a round-trip loader after the export",
+        ),
+    ],
+)
 def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_then_it_lists_later(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    depends_on: str,
+    producers: tuple[tuple[str, str], ...],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     project_dir: Path = _round_trip_project(
-        root=tmp_path, depends_on="[asset:publish_orders]", producers=_PUBLISH
+        root=tmp_path, depends_on=depends_on, producers=producers
     )
     _prepared(project_dir=project_dir, order_id=42, export="export_orders.py")
 

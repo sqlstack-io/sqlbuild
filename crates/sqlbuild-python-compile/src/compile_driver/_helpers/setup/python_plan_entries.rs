@@ -48,7 +48,7 @@ impl<'py> NodeKinds<'py> {
 }
 
 /// `python_graph.upstream_deps` as names.
-fn upstream_names(graph: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Vec<String>>> {
+pub(crate) fn upstream_names(graph: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Vec<String>>> {
     native_field(graph, "upstream_deps")?.extract()
 }
 

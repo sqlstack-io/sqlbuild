@@ -1,6 +1,6 @@
 //! A plan pipeline whose loads carry SQLLoad's plan of them, planned through the target's sessions.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyFrozenSet;
@@ -11,6 +11,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
 
+use crate::compile_driver::_helpers::setup::python_plan_entries::{node_graph, upstream_names};
 use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
 use crate::compile_driver::models::TargetSettingsValues;
 
@@ -48,7 +49,7 @@ pub fn with_planned_loads<'py>(
         (connection_config, loader_connection_config),
     )?;
     let deferred: Bound<'py, PyAny> =
-        PyFrozenSet::new(py, after_sql_loads(pipeline, &plan)?)?.into_any();
+        PyFrozenSet::new(py, after_sql_loads(discovered, pipeline, &plan)?)?.into_any();
     let planned: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::PlanLoads)?,
         &[
@@ -68,8 +69,9 @@ pub fn with_planned_loads<'py>(
     replaced(pipeline, &[("plan_output", planned)])
 }
 
-/// The loads `plan` runs that depend on a Python node `pipeline` runs after the SQL it reads.
+/// The loads `plan` runs that depend on a Python node `pipeline` runs after the SQL it reads, or on one with such a node upstream in `discovered`'s Python graph, such as a round-trip loader.
 fn after_sql_loads<'py>(
+    discovered: &Bound<'py, PyAny>,
     pipeline: &Bound<'py, PyAny>,
     plan: &Bound<'py, PyAny>,
 ) -> PyResult<BTreeSet<String>> {
@@ -84,12 +86,23 @@ fn after_sql_loads<'py>(
             read_side.insert(native_field(&entry, "name")?.extract()?);
         }
     }
+    if read_side.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let upstream: HashMap<String, Vec<String>> = upstream_names(&node_graph(discovered)?)?;
     let mut loads: BTreeSet<String> = BTreeSet::new();
     for entry in native_field(plan, "load_entries")?.try_iter()? {
         let entry: Bound<'py, PyAny> = entry?;
-        let deps: Vec<String> = native_field(&entry, "python_deps")?.extract()?;
-        if deps.iter().any(|dep| read_side.contains(dep)) {
-            loads.insert(native_field(&entry, "name")?.extract()?);
+        let mut pending: Vec<String> = native_field(&entry, "python_deps")?.extract()?;
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        while let Some(name) = pending.pop() {
+            if read_side.contains(&name) {
+                loads.insert(native_field(&entry, "name")?.extract()?);
+                break;
+            }
+            if seen.insert(name.clone()) {
+                pending.extend(upstream.get(&name).into_iter().flatten().cloned());
+            }
         }
     }
     Ok(loads)
