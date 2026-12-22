@@ -1,0 +1,46 @@
+//! Relations a model reads and the columns it uses outside its select list.
+
+/// One relation a model may read, with the columns SQLBuild knows it has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UsageTable {
+    pub name: String,
+    pub columns: Vec<String>,
+}
+
+/// One column of a physical relation a clause reads, at its position in the analysed SQL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UsageFact {
+    /// The clause, such as `where` or `join_on`.
+    pub context: &'static str,
+    /// The column as written, with its qualifier.
+    pub expression: String,
+    pub source_name: String,
+    pub column: String,
+    pub start: Option<usize>,
+    pub line: Option<usize>,
+    pub column_offset: Option<usize>,
+}
+
+/// A relation one query level reads: its name in scope, its physical name, and its known columns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct QuerySource {
+    pub(crate) alias: String,
+    /// `None` for a CTE, a derived table or a table function.
+    pub(crate) physical: Option<String>,
+    /// `None` when its columns are unknown, so it never claims an unqualified name.
+    pub(crate) columns: Option<Vec<String>>,
+}
+
+/// A CTE a query level can read, and its output columns when known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct VisibleCte {
+    pub(crate) name: String,
+    pub(crate) columns: Option<Vec<String>>,
+}
+
+/// What every query level of one model is analysed against.
+#[derive(Clone, Copy)]
+pub(crate) struct UsageInput<'a> {
+    pub(crate) tables: &'a [UsageTable],
+    pub(crate) dialect: &'a str,
+}
