@@ -5,9 +5,9 @@ from typing import Any
 
 import psycopg
 import pytest
+from dagnet.runtime.observability.main.run_scope import run_scope
 
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
-from sqlbuild.runtime.observability.main.run_scope import run_scope
 from tests.unit.src.sqlbuild.adapters.postgres._test_types import (
     PostgresApplicationNameTestCase,
 )

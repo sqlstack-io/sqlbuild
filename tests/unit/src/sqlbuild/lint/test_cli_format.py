@@ -49,7 +49,14 @@ def test_given_unformatted_sql_when_formatting_then_mode_controls_writes(
 
 @pytest.mark.parametrize(
     "test_case",
-    [FormatCliTestCase("legacy lint config is rejected", (), 1, "unsupported legacy")],
+    [
+        FormatCliTestCase(
+            "a legacy lint section is an unknown top-level key",
+            (),
+            1,
+            "the top level contains unknown key(s): lint",
+        )
+    ],
     ids=lambda case: case.description,
 )
 def test_given_legacy_lint_configuration_when_formatting_then_it_is_rejected(

@@ -8,11 +8,11 @@ import threading
 from pathlib import Path
 
 import pytest
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 
 from sqlbuild._native import TransientStatusReporter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.diagnostics.main.configure import configure_diagnostics
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from tests.unit.src.sqlbuild.diagnostics._test_types import (
     ConsoleProgressLineTestCase,

@@ -1631,24 +1631,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dagnet-smoke"
-version = "0.0.0"
-dependencies = [
- "axum",
- "chrono",
- "dagnet-api",
- "dagnet-control",
- "dagnet-discovery",
- "dagnet-planner",
- "dagnet-store",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "toml",
-]
-
-[[package]]
 name = "dagnet-store"
 version = "0.6.0"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=9f339f9966b58b1eb180d390c680bc28652cf651#9f339f9966b58b1eb180d390c680bc28652cf651"

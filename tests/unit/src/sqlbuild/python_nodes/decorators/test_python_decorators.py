@@ -5,22 +5,22 @@ from __future__ import annotations
 from typing import Any, cast
 
 import pytest
+from dagnet.python_nodes.models import (
+    AssetDefinition,
+    CheckDefinition,
+    ColumnLineageRef,
+    FactoryDefinition,
+    NodeSetRef,
+)
+from dagnet.python_nodes.types import NodeSetKind, PythonCheckSeverity
 
 from sqlbuild.assets import asset, get_asset_definition
 from sqlbuild.checks import check, get_check_definition
 from sqlbuild.errors.contracts.exceptions import SharedInputError
 from sqlbuild.factories import factory, get_factory_definition
 from sqlbuild.hooks import HookDefinition, get_hook_definition, hook
-from sqlbuild.python_nodes.models import (
-    AssetDefinition,
-    CheckDefinition,
-    ColumnLineageRef,
-    FactoryDefinition,
-    NodeSetRef,
-    RetryPolicy,
-)
-from sqlbuild.python_nodes.types import NodeSetKind, PythonCheckSeverity
 from sqlbuild.refs import job, model, seed, tag
+from sqlbuild.retries import RetryPolicy
 from tests.unit.src.sqlbuild.python_nodes.decorators._test_types import (
     AssetDecoratorMetadataTestCase,
     CheckDecoratorMetadataTestCase,
@@ -28,6 +28,7 @@ from tests.unit.src.sqlbuild.python_nodes.decorators._test_types import (
     FactoryDecoratorMetadataTestCase,
     HookReadsTestCase,
     NodeSetDependencyTestCase,
+    RetryPolicyErrorTestCase,
 )
 from tests.unit.src.sqlbuild.python_nodes.decorators.helpers import upstream_asset
 
@@ -80,6 +81,7 @@ def test_given_asset_decorator_when_reading_definition_then_returns_metadata(
             "email": [{"node": "dim_customers", "column": "email"}],
         },
         retry=test_case.expected_retry,
+        cancel_grace="0mo1m5s",
         targets=list(test_case.expected_targets),
     )
     def export_customers(_ctx: object) -> dict[str, object]:
@@ -96,6 +98,7 @@ def test_given_asset_decorator_when_reading_definition_then_returns_metadata(
     assert definition.description == test_case.expected_description
     assert definition.meta == test_case.expected_meta
     assert definition.retry == test_case.expected_retry
+    assert (definition.cancel_grace, definition.cancel_grace_seconds) == ("0mo1m5s", 65)
     assert definition.targets == test_case.expected_targets
     assert tuple(column.name for column in definition.columns) == test_case.expected_column_names
     assert tuple(column.type for column in definition.columns) == test_case.expected_column_types
@@ -293,3 +296,21 @@ def test_given_job_or_tag_dependency_when_decorating_an_asset_then_keeps_it_as_d
     assert definition is not None
     assert definition.depends_on == (test_case.expected_dependency,)
     assert str(definition.depends_on[0]) == test_case.expected_text
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RetryPolicyErrorTestCase(
+            description="no attempts",
+            max_attempts=0,
+            expected_error="RetryPolicy max_attempts must be at least 1",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_invalid_retry_policy_when_declaring_then_raises_shared_input_error(
+    test_case: RetryPolicyErrorTestCase,
+) -> None:
+    with pytest.raises(SharedInputError, match=test_case.expected_error):
+        RetryPolicy(max_attempts=test_case.max_attempts)

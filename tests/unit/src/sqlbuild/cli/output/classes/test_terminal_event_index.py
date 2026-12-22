@@ -10,6 +10,8 @@ from threading import Event, Thread
 from typing import Any, cast
 
 import pytest
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import LifecycleEvent
 
 from sqlbuild._native import (
     ExecutionEventWriter,
@@ -25,8 +27,6 @@ from sqlbuild._native import (
 from sqlbuild.executor.clone.types import CloneAction
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.unit.src.sqlbuild.cli.output.classes._test_types import (
     CheckSeverityDecodingTestCase,
     EnvelopeFieldValidationTestCase,

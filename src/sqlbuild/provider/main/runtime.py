@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from sqlbuild.provider._helpers.injection import call_with_provider_injection
-from sqlbuild.provider.classes.container import ProviderContainer
-from sqlbuild.provider.classes.session import ProviderSession
+from dagnet.provider.classes.container import ProviderContainer
+from dagnet.provider.main.runtime import invoke_with_providers as _invoke
 
 
 def invoke_with_providers(
@@ -18,15 +17,10 @@ def invoke_with_providers(
 ) -> object:
     """Call a Python node function with optional provider injection."""
 
-    return call_with_provider_injection(
+    return _invoke(
+        host_name="SQLBuild",
         function=function,
         context=context,
         providers=providers,
         supplied_kwargs=supplied_kwargs,
     )
-
-
-def _empty_provider_container() -> ProviderContainer:
-    """Return an empty provider container for contexts without runtime providers."""
-
-    return ProviderSession({}).providers

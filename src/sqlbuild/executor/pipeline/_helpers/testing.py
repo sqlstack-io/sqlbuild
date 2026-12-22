@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from dagnet.runtime.execution_limits.models import RunItemTimeouts
+from dagnet.runtime.observability.models import OperationAttributes
 
 from sqlbuild._native import (
     CompiledObjectKey,
@@ -59,7 +60,6 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import Operation
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
-from sqlbuild.runtime.observability.models import OperationAttributes
 
 
 @dataclass

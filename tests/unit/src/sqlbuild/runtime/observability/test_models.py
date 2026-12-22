@@ -3,10 +3,10 @@
 from dataclasses import FrozenInstanceError, replace
 
 import pytest
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import DiagnosticLog, LifecycleEvent
 
 from sqlbuild._native import freeze_lifecycle_json
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import DiagnosticLog, LifecycleEvent
 from tests.unit.src.sqlbuild.runtime.observability._test_types import (
     FreezeJsonErrorCase,
     ImmutabilityCase,

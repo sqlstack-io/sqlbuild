@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from dagnet.python_nodes.models import AssetDefinition
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.main.running_step_scope import running_step_scope
 
@@ -11,7 +12,6 @@ from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecord
 from sqlbuild.adapter.contract.types import LogLevel
 from sqlbuild.executor.python_nodes.exceptions import StepCancelled
 from sqlbuild.executor.python_nodes.models import PythonNodeRuntime
-from sqlbuild.python_nodes.models import AssetDefinition
 
 
 def cancel_scope(

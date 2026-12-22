@@ -4,10 +4,10 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
+from dagnet.provider.classes.session import ProviderSession
 
 from sqlbuild._native import DiscoveredProvider
-from sqlbuild.provider._helpers.session import build_provider_session
-from sqlbuild.provider.classes.session import ProviderSession
+from sqlbuild.provider.main.session import build_provider_session
 from sqlbuild.providers import Provider
 from tests.unit.src.sqlbuild.provider._helpers._test_types import BuildProviderSessionTestCase
 

@@ -8,6 +8,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import get_type_hints
 
+from dagnet.runtime.output_capture.models import (
+    CommandOutputEventSinkDefinition,
+)
+
 import sqlbuild._native as _native
 from sqlbuild._native import (
     DiscoveredCommandOutputSink,
@@ -27,10 +31,7 @@ from sqlbuild.runtime.event_exporting.main.get_command_output_event_sink_definit
     get_command_output_event_sink_definition,
 )
 from sqlbuild.runtime.output_capture.constants import COMMAND_OUTPUT_SINK_RECORD_PARAMETER_NAME
-from sqlbuild.runtime.output_capture.models import (
-    CommandOutputEventSinkDefinition,
-    CommandOutputRecord,
-)
+from sqlbuild.runtime.output_capture.models import CommandOutputRecord
 
 
 def discover_command_output_sink_functions(

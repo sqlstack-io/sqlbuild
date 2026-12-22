@@ -6,6 +6,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from dagnet.runtime.compute_logs.classes.diagnostic_log_handler import (
+    ComputeDiagnosticLogHandler,
+)
+from dagnet.runtime.compute_logs.classes.text_tee import TextComputeLogTee
 
 from sqlbuild.compute_logs import (
     CaptureInventory,
@@ -16,10 +20,7 @@ from sqlbuild.compute_logs import (
     LocalFilesystemComputeLogStorage,
     PruneResult,
 )
-from sqlbuild.runtime.compute_logs.classes.diagnostic_log_handler import (
-    ComputeDiagnosticLogHandler,
-)
-from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
+from sqlbuild.diagnostics.main._host import diagnostic_host
 from tests.unit.src.sqlbuild.runtime.compute_logs.classes._test_types import (
     CursorReadTestCase,
     DiagnosticTestCase,
@@ -238,7 +239,9 @@ def test_given_structured_sql_record_when_capturing_diagnostic_then_full_sql_is_
     )
     storage.start_capture(metadata)
     handler: ComputeDiagnosticLogHandler = ComputeDiagnosticLogHandler(
-        storage=storage, invocation_id=metadata.invocation_id
+        diagnostic_fields=diagnostic_host().diagnostic_fields,
+        storage=storage,
+        invocation_id=metadata.invocation_id,
     )
     invalid_record: logging.LogRecord = logging.LogRecord(
         name="sqlbuild.adapter",
