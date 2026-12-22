@@ -561,8 +561,7 @@ supplier_api = 2               # 1..10000 slots
 supplier_api = 1
 ```
 
-Referenced by jobs/job groups via `pools = { supplier_api = 1 }`. See
-[Pools](concurrency.md#jobs-sharing-something-else-pools).
+Referenced by jobs/job groups via `pools = { supplier_api = 1 }`. See [Pools](concurrency.md#jobs-sharing-something-else-pools).
 
 ## dbt
 
