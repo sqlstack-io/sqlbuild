@@ -48,6 +48,7 @@ _LINEAGE_CACHE_RELATIVE_PATH: Path = (
     / "v1"
     / "structural-graph.sqlite3"
 )
+_USE_LINE: re.Pattern[str] = re.compile(r"^  (\S+) \[(\w+)\] (\S+) <- (.+)$")
 
 
 @pytest.mark.parametrize(
@@ -777,9 +778,6 @@ def test_given_a_cast_column_when_tracing_fast_and_rich_lineage_then_both_label_
 
     assert fast == test_case.expected_transforms
     assert rich == test_case.expected_transforms
-
-
-_USE_LINE: re.Pattern[str] = re.compile(r"^  (\S+) \[(\w+)\] (\S+) <- (.+)$")
 
 
 @pytest.mark.parametrize(

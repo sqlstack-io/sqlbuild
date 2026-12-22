@@ -5,6 +5,7 @@ use sqlbabel_syntax::expressions::names::models::Identifier;
 use sqlbabel_syntax::expressions::queries::models::{Cte, Select, With};
 
 use crate::analysis_route::main::same_unquoted_name::same_unquoted_name;
+use crate::semantic_usage::constants::STAR;
 use crate::semantic_usage::models::{QuerySource, UsageInput, VisibleCte};
 
 /// Whether `name` as written names the column or relation called `listed`.
@@ -182,7 +183,7 @@ pub(crate) fn output_columns(
             for item in &select.expressions {
                 match item {
                     Expression::Alias(alias) => columns.push(alias.alias.name.clone()),
-                    Expression::Column(column) if column.name.name != "*" => {
+                    Expression::Column(column) if column.name.name != STAR => {
                         columns.push(column.name.name.clone());
                     }
                     Expression::Star(_) => {

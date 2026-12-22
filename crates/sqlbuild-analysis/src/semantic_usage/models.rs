@@ -8,7 +8,7 @@ pub struct UsageTable {
 }
 
 /// One column of a physical relation a clause reads, at its position in the analysed SQL.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UsageFact {
     /// The clause, such as `where` or `join_on`.
     pub context: &'static str,
@@ -39,7 +39,7 @@ pub(crate) struct VisibleCte {
 }
 
 /// What every query level of one model is analysed against.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct UsageInput<'a> {
     pub(crate) tables: &'a [UsageTable],
     pub(crate) dialect: &'a str,

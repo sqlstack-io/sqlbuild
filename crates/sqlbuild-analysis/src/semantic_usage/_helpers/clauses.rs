@@ -19,34 +19,30 @@ pub(crate) fn query_uses(
     query: &Expression,
     ctes: &[VisibleCte],
     input: UsageInput<'_>,
-    uses: &mut Vec<UsageFact>,
-) {
+) -> Vec<UsageFact> {
     match query {
-        Expression::Select(select) => select_uses(select, ctes, input, uses),
+        Expression::Select(select) => select_uses(select, ctes, input),
         Expression::Union(union) => set_operation_uses(
             union.with.as_ref(),
             (&union.left, &union.right),
             ctes,
             input,
-            uses,
         ),
         Expression::Intersect(intersect) => set_operation_uses(
             intersect.with.as_ref(),
             (&intersect.left, &intersect.right),
             ctes,
             input,
-            uses,
         ),
         Expression::Except(except) => set_operation_uses(
             except.with.as_ref(),
             (&except.left, &except.right),
             ctes,
             input,
-            uses,
         ),
-        Expression::Subquery(subquery) => query_uses(&subquery.this, ctes, input, uses),
-        Expression::Paren(paren) => query_uses(&paren.this, ctes, input, uses),
-        _ => {}
+        Expression::Subquery(subquery) => query_uses(&subquery.this, ctes, input),
+        Expression::Paren(paren) => query_uses(&paren.this, ctes, input),
+        _ => Vec::new(),
     }
 }
 
@@ -55,24 +51,20 @@ fn set_operation_uses(
     (left, right): (&Expression, &Expression),
     outer: &[VisibleCte],
     input: UsageInput<'_>,
-    uses: &mut Vec<UsageFact>,
-) {
+) -> Vec<UsageFact> {
     let ctes: Vec<VisibleCte> = with_ctes(defined(with), outer, input);
-    cte_uses(with, outer, input, uses);
-    query_uses(left, &ctes, input, uses);
-    query_uses(right, &ctes, input, uses);
+    let mut uses: Vec<UsageFact> = cte_uses(with, outer, input);
+    uses.extend(query_uses(left, &ctes, input));
+    uses.extend(query_uses(right, &ctes, input));
+    uses
 }
 
 /// The CTE bodies of `with`, each against the CTEs defined before it, or all of them when recursive.
-fn cte_uses(
-    with: Option<&With>,
-    outer: &[VisibleCte],
-    input: UsageInput<'_>,
-    uses: &mut Vec<UsageFact>,
-) {
+fn cte_uses(with: Option<&With>, outer: &[VisibleCte], input: UsageInput<'_>) -> Vec<UsageFact> {
     let Some(with) = with else {
-        return;
+        return Vec::new();
     };
+    let mut uses: Vec<UsageFact> = Vec::new();
     for (position, cte) in with.ctes.iter().enumerate() {
         let before = if with.recursive {
             &with.ctes[..]
@@ -80,125 +72,145 @@ fn cte_uses(
             &with.ctes[..position]
         };
         let visible: Vec<VisibleCte> = with_ctes(before, outer, input);
-        query_uses(&cte.this, &visible, input, uses);
+        uses.extend(query_uses(&cte.this, &visible, input));
     }
+    uses
 }
 
-fn select_uses(
-    select: &Select,
-    outer: &[VisibleCte],
-    input: UsageInput<'_>,
-    uses: &mut Vec<UsageFact>,
-) {
+fn select_uses(select: &Select, outer: &[VisibleCte], input: UsageInput<'_>) -> Vec<UsageFact> {
     let ctes: Vec<VisibleCte> = with_ctes(defined(select.with.as_ref()), outer, input);
     let sources: Vec<QuerySource> = query_sources(select, &ctes, input);
     let level = Level {
         sources: &sources,
         input,
     };
-    let mut nested: Vec<&Expression> = Vec::new();
+    let mut found: Vec<Reads<'_>> = Vec::new();
     for join in &select.joins {
         if let Some(on) = &join.on {
-            level.clause(on, JOIN_ON, uses, &mut nested);
+            found.push(level.clause(on, JOIN_ON));
         }
         if let Some(condition) = &join.match_condition {
-            level.clause(condition, JOIN_MATCH_CONDITION, uses, &mut nested);
+            found.push(level.clause(condition, JOIN_MATCH_CONDITION));
         }
         for column in &join.using {
-            level.using(column, uses);
+            found.push(Reads {
+                uses: level.using(column),
+                nested: Vec::new(),
+            });
         }
     }
     if let Some(clause) = &select.where_clause {
-        level.clause(&clause.this, WHERE, uses, &mut nested);
+        found.push(level.clause(&clause.this, WHERE));
     }
     for expression in select
         .group_by
         .iter()
         .flat_map(|clause| &clause.expressions)
     {
-        level.clause(expression, GROUP_BY, uses, &mut nested);
+        found.push(level.clause(expression, GROUP_BY));
     }
     if let Some(clause) = &select.having {
-        level.clause(&clause.this, HAVING, uses, &mut nested);
+        found.push(level.clause(&clause.this, HAVING));
     }
     if let Some(clause) = &select.qualify {
-        level.clause(&clause.this, QUALIFY, uses, &mut nested);
+        found.push(level.clause(&clause.this, QUALIFY));
     }
     for ordered in select
         .order_by
         .iter()
         .flat_map(|clause| &clause.expressions)
     {
-        level.clause(&ordered.this, ORDER_BY, uses, &mut nested);
+        found.push(level.clause(&ordered.this, ORDER_BY));
     }
     for item in &select.expressions {
-        level.windows(item, uses, &mut nested);
+        found.push(level.windows(item));
     }
-    cte_uses(select.with.as_ref(), outer, input, uses);
-    for query in nested {
-        query_uses(query, &ctes, input, uses);
+    let reads: Reads<'_> = Reads::merged(found);
+    let mut uses: Vec<UsageFact> = reads.uses;
+    uses.extend(cte_uses(select.with.as_ref(), outer, input));
+    for query in reads.nested.into_iter().chain(derived_tables(select)) {
+        uses.extend(query_uses(query, &ctes, input));
     }
-    for query in derived_tables(select) {
-        query_uses(query, &ctes, input, uses);
+    uses
+}
+
+/// The uses a clause reads at its own query level, and the queries inside it that are levels of their own.
+#[derive(Debug, Default)]
+struct Reads<'a> {
+    uses: Vec<UsageFact>,
+    nested: Vec<&'a Expression>,
+}
+
+impl<'a> Reads<'a> {
+    fn merged(parts: impl IntoIterator<Item = Reads<'a>>) -> Reads<'a> {
+        let mut reads: Reads<'a> = Reads::default();
+        for part in parts {
+            reads.uses.extend(part.uses);
+            reads.nested.extend(part.nested);
+        }
+        reads
     }
 }
 
 /// One query level: the relations its clauses' columns resolve against.
+#[derive(Debug)]
 struct Level<'a> {
     sources: &'a [QuerySource],
     input: UsageInput<'a>,
 }
 
 impl<'a> Level<'a> {
-    /// The columns `expression` reads at this level; the queries inside it go to `nested`.
-    fn clause(
-        &self,
-        expression: &'a Expression,
-        context: &'static str,
-        uses: &mut Vec<UsageFact>,
-        nested: &mut Vec<&'a Expression>,
-    ) {
+    /// The columns `expression` reads at this level, and the queries inside it.
+    fn clause(&self, expression: &'a Expression, context: &'static str) -> Reads<'a> {
         if is_query(expression) {
-            nested.push(expression);
-            return;
+            return Reads {
+                uses: Vec::new(),
+                nested: vec![expression],
+            };
         }
         if let Expression::Column(column) = expression {
-            if let Some(fact) = self.column_use(column, context) {
-                uses.push(fact);
-            }
-            return;
+            return Reads {
+                uses: self.column_use(column, context).into_iter().collect(),
+                nested: Vec::new(),
+            };
         }
-        for child in expression.children() {
-            self.clause(child, context, uses, nested);
-        }
+        Reads::merged(
+            expression
+                .children()
+                .into_iter()
+                .map(|child| self.clause(child, context)),
+        )
     }
 
     /// The window PARTITION BY and ORDER BY columns of a select-list item.
-    fn windows(
-        &self,
-        expression: &'a Expression,
-        uses: &mut Vec<UsageFact>,
-        nested: &mut Vec<&'a Expression>,
-    ) {
+    fn windows(&self, expression: &'a Expression) -> Reads<'a> {
         if is_query(expression) {
-            nested.push(expression);
-            return;
+            return Reads {
+                uses: Vec::new(),
+                nested: vec![expression],
+            };
         }
+        let mut parts: Vec<Reads<'a>> = Vec::new();
         if let Expression::WindowFunction(window) = expression {
             for partition in &window.over.partition_by {
-                self.clause(partition, WINDOW_PARTITION_BY, uses, nested);
+                parts.push(self.clause(partition, WINDOW_PARTITION_BY));
             }
             for ordered in &window.over.order_by {
-                self.clause(&ordered.this, WINDOW_ORDER_BY, uses, nested);
+                parts.push(self.clause(&ordered.this, WINDOW_ORDER_BY));
             }
         }
-        for child in expression.children() {
-            self.windows(child, uses, nested);
-        }
+        parts.extend(
+            expression
+                .children()
+                .into_iter()
+                .map(|child| self.windows(child)),
+        );
+        Reads::merged(parts)
     }
 
     /// A JOIN USING column, for every physical relation at this level that has it.
-    fn using(&self, column: &Identifier, uses: &mut Vec<UsageFact>) {
+    fn using(&self, column: &Identifier) -> Vec<UsageFact> {
+        let mut uses: Vec<UsageFact> = Vec::new();
         for source in self.sources {
             let (Some(physical), Some(columns)) = (&source.physical, &source.columns) else {
                 continue;
@@ -218,6 +230,7 @@ impl<'a> Level<'a> {
                 });
             }
         }
+        uses
     }
 
     /// The physical relation's column `column` names, with its position.

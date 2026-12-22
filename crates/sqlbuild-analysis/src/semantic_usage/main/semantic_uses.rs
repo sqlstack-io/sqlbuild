@@ -17,19 +17,12 @@ pub fn semantic_uses(sql: &str, dialect: &str, tables: &[UsageTable]) -> Vec<Usa
         return Vec::new();
     };
     let input = UsageInput { tables, dialect };
-    let mut uses: Vec<UsageFact> = Vec::new();
-    for statement in &parsed.statements {
-        query_uses(statement, &[], input, &mut uses);
-    }
-    let mut seen: HashSet<(&'static str, String, String, String, Option<usize>)> = HashSet::new();
-    uses.retain(|fact| {
-        seen.insert((
-            fact.context,
-            fact.expression.clone(),
-            fact.source_name.clone(),
-            fact.column.clone(),
-            fact.start,
-        ))
-    });
+    let mut uses: Vec<UsageFact> = parsed
+        .statements
+        .iter()
+        .flat_map(|statement| query_uses(statement, &[], input))
+        .collect();
+    let mut seen: HashSet<UsageFact> = HashSet::new();
+    uses.retain(|fact| seen.insert(fact.clone()));
     uses
 }
