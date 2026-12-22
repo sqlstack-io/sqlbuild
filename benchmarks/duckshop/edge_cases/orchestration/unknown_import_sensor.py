@@ -3,4 +3,4 @@ from sqlbuild.orchestration import jobb, sensor
 
 @sensor(description="Check orders.")
 def unknown_import_sensor(ctx):
-    return None
+    return jobb("orders_job")
