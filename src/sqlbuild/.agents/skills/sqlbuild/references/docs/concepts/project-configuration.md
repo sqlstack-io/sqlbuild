@@ -36,8 +36,7 @@ Online: https://sqlbuild.com/docs/concepts/project-configuration/
 Every key in `sqlbuild_project.toml` (committed) and `sqlbuild_local.toml` (gitignored per-developer
 overrides). For a guided walkthrough, see [Set up a project](../project-setup.md).
 
-Macro, constant, and enum visibility is determined by folder placement rather than TOML; see
-[Declaration Scopes](declaration-scopes.md).
+Macro, constant, and enum visibility is determined by folder placement rather than TOML; see [Declaration Scopes](declaration-scopes.md).
 
 ## sqlbuild_project.toml
 
@@ -79,9 +78,7 @@ materialized = "view"
 | `default_target` | No | Default target name when none is selected ([Selecting a target](#selecting-a-target)) |
 | `env_file` | No | Provider settings/secrets file loaded at startup (default `.env`; `""` disables; see [Env file](#env-file)) |
 | `extra_paths` | No | Additional allowed paths at the top level or directly inside `sql/` or `python/` ([Project layout](#project-layout)) |
-
-Every other top-level key is a section, such as `[settings]`, `[targets]`, `[rules]` or `[format]`.
-A top-level key SQLBuild doesn't read fails with `D001`, which names it.
+| Any other key | — | Must be a section such as `[settings]`, `[targets]`, `[rules]` or `[format]`; a key SQLBuild doesn't read fails with `D001`, which names it |
 
 ### Named connections
 
