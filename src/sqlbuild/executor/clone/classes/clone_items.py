@@ -6,6 +6,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Any
 
+from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
+
 from sqlbuild._native import (
     CloneSourcePlanEntry,
     CompiledObjectKey,
@@ -22,9 +26,6 @@ from sqlbuild.executor.clone._helpers.execution_items import (
 from sqlbuild.executor.clone._helpers.scheduling import reads_inputs
 from sqlbuild.executor.clone.models import CloneExecutionInput, CloneItemResult
 from sqlbuild.executor.clone.types import CloneAction, CloneEntry, CloneStatus
-from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
 
 
 class CloneItems:

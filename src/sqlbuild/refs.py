@@ -1,8 +1,9 @@
 """Public typed references for SQL graph resources."""
 
-from sqlbuild.python_nodes.models import NodeSetRef as NodeSetRef
+from dagnet.python_nodes.models import NodeSetRef as NodeSetRef
+from dagnet.python_nodes.types import NodeSetKind as NodeSetKind
+
 from sqlbuild.python_nodes.models import SqlResourceRef as SqlResourceRef
-from sqlbuild.python_nodes.types import NodeSetKind as NodeSetKind
 from sqlbuild.python_nodes.types import SqlResourceRefKind as SqlResourceRefKind
 
 __all__ = (

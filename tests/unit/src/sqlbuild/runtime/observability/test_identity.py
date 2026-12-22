@@ -8,8 +8,8 @@ from dataclasses import FrozenInstanceError
 from typing import cast
 
 import pytest
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.observability import (

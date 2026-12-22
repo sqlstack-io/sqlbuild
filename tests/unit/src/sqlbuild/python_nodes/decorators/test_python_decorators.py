@@ -5,13 +5,7 @@ from __future__ import annotations
 from typing import Any, cast
 
 import pytest
-
-from sqlbuild.assets import asset, get_asset_definition
-from sqlbuild.checks import check, get_check_definition
-from sqlbuild.errors.contracts.exceptions import SharedInputError
-from sqlbuild.factories import factory, get_factory_definition
-from sqlbuild.hooks import HookDefinition, get_hook_definition, hook
-from sqlbuild.python_nodes.models import (
+from dagnet.python_nodes.models import (
     AssetDefinition,
     CheckDefinition,
     ColumnLineageRef,
@@ -19,7 +13,13 @@ from sqlbuild.python_nodes.models import (
     NodeSetRef,
     RetryPolicy,
 )
-from sqlbuild.python_nodes.types import NodeSetKind, PythonCheckSeverity
+from dagnet.python_nodes.types import NodeSetKind, PythonCheckSeverity
+
+from sqlbuild.assets import asset, get_asset_definition
+from sqlbuild.checks import check, get_check_definition
+from sqlbuild.errors.contracts.exceptions import SharedInputError
+from sqlbuild.factories import factory, get_factory_definition
+from sqlbuild.hooks import HookDefinition, get_hook_definition, hook
 from sqlbuild.refs import job, model, seed, tag
 from tests.unit.src.sqlbuild.python_nodes.decorators._test_types import (
     AssetDecoratorMetadataTestCase,
@@ -80,6 +80,7 @@ def test_given_asset_decorator_when_reading_definition_then_returns_metadata(
             "email": [{"node": "dim_customers", "column": "email"}],
         },
         retry=test_case.expected_retry,
+        cancel_grace="0mo1m5s",
         targets=list(test_case.expected_targets),
     )
     def export_customers(_ctx: object) -> dict[str, object]:
@@ -96,6 +97,7 @@ def test_given_asset_decorator_when_reading_definition_then_returns_metadata(
     assert definition.description == test_case.expected_description
     assert definition.meta == test_case.expected_meta
     assert definition.retry == test_case.expected_retry
+    assert (definition.cancel_grace, definition.cancel_grace_seconds) == ("0mo1m5s", 65)
     assert definition.targets == test_case.expected_targets
     assert tuple(column.name for column in definition.columns) == test_case.expected_column_names
     assert tuple(column.type for column in definition.columns) == test_case.expected_column_types

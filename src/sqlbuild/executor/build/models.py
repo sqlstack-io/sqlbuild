@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from dagnet.engine.models import SchedulerState
+from dagnet.provider.classes.container import ProviderContainer
 from dagnet.runtime.execution_limits.models import RunItemTimeouts
 
 from sqlbuild._native import (
@@ -46,7 +47,6 @@ from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.microbatches.models import MicrobatchScope
 from sqlbuild.microbatches.types import MicrobatchEventStore
-from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.runtime.contracts.types import ConnectionElapsedCallback, NodeStartCallback
 

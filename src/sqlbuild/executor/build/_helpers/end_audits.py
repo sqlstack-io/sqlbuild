@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
+
 from sqlbuild._native import (
     AuditPlanEntry,
     CompiledRelationLocation,
@@ -24,9 +28,6 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
 
 
 def run_end_audits(

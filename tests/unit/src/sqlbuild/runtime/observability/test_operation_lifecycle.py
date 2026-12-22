@@ -6,6 +6,7 @@ from threading import Event, Thread
 from typing import Any, cast
 
 import pytest
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 from sqlbuild.observability import (
     EventDispatcher,
@@ -22,7 +23,6 @@ from sqlbuild.observability import (
     resource_attempt_scope,
     run_scope,
 )
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from tests.unit.src.sqlbuild.runtime.observability._test_types import OperationLifecycleCase
 
 
@@ -415,7 +415,7 @@ def test_given_start_factory_base_exception_when_entering_then_transient_scopes_
         operation_kind="project", operation_name="project_compile"
     )
     monkeypatch.setattr(
-        "sqlbuild.runtime.observability.classes.operation_lifecycle.create_lifecycle_event",
+        "dagnet.runtime.observability.classes.operation_lifecycle.create_lifecycle_event",
         lambda **kwargs: (_ for _ in ()).throw(SystemExit("start factory failure")),
     )
 

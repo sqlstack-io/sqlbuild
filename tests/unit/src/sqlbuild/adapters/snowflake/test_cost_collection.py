@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from snowflake.connector.errors import ProgrammingError
 
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
@@ -17,7 +18,6 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeCostCollectionTestCase,
     SnowflakeCostPurposeTestCase,

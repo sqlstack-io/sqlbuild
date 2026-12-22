@@ -14,9 +14,9 @@ from typing import TypeGuard
 
 import duckdb
 import pytest
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 from sqlbuild._native import run_cli as main
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 _NAME: str = r'(?P<name>(?:"[^"]*"|[A-Za-z0-9_$]+)(?:\.(?:"[^"]*"|[A-Za-z0-9_$]+)){0,2})'
 _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (

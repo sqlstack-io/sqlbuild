@@ -5,8 +5,9 @@ from __future__ import annotations
 from types import TracebackType
 from typing import Any
 
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+
 from sqlbuild.adapter.contract._helpers.observed_statement import batch_size, statement_is_active
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 _PROXY_ATTRIBUTES: frozenset[str] = frozenset({"raw_cursor", "adapter", "owner_connection"})
 

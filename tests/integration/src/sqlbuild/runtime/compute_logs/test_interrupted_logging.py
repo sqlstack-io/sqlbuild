@@ -40,8 +40,9 @@ _INTERRUPTED_WHILE_LOGGING: str = dedent(
     )
     from sqlbuild.cost.models import StatementExecutionTelemetry
     from sqlbuild.diagnostics.main.configure import configure_diagnostics
-    from sqlbuild.diagnostics.models import DiagnosticRoutingOptions
-    from sqlbuild.runtime.compute_logs.main.run_with_compute_log_capture import (
+    from dagnet.diagnostics.models import DiagnosticRoutingOptions
+    from sqlbuild.diagnostics.main._host import diagnostic_host
+    from dagnet.runtime.compute_logs.main.run_with_compute_log_capture import (
         run_with_compute_log_capture,
     )
 
@@ -129,7 +130,7 @@ _INTERRUPTED_WHILE_LOGGING: str = dedent(
             storage=storage,
             metadata=metadata,
             failure_callback=lambda error, channel: print(channel, error, file=sys.__stderr__),
-            routing_options=DiagnosticRoutingOptions(),
+            routing_options=DiagnosticRoutingOptions(host=diagnostic_host(), ),
             operation=build,
         )
     """

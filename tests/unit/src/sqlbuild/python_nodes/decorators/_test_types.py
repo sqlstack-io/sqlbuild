@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from sqlbuild.python_nodes.models import ColumnLineageRef, RetryPolicy
-from sqlbuild.python_nodes.types import PythonCheckSeverity
+from dagnet.python_nodes.models import ColumnLineageRef, RetryPolicy
+from dagnet.python_nodes.types import PythonCheckSeverity
 
 
 @dataclass(frozen=True)

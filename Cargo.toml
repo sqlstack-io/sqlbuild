@@ -3,7 +3,6 @@ members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
     "crates/dagnet-server",
-    "crates/dagnet-smoke",
     "crates/sqlbuild-core",
     "crates/sqlbuild-state",
     "crates/sqlbuild-pysource",
@@ -43,7 +42,6 @@ resolver = "2"
 [workspace.metadata.native-layers]
 order = [
     "dagnet-server",
-    "dagnet-smoke",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
     "sqlbuild-core",

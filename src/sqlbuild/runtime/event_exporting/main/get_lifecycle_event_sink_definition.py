@@ -2,7 +2,8 @@
 
 from collections.abc import Callable
 
-from sqlbuild.python_nodes.main.read_attached_definition import read_attached_definition
+from dagnet.python_nodes.main.read_attached_definition import read_attached_definition
+
 from sqlbuild.runtime.event_exporting.constants import LIFECYCLE_EVENT_SINK_ATTRIBUTE
 from sqlbuild.runtime.event_exporting.models import LifecycleEventSinkDefinition
 
