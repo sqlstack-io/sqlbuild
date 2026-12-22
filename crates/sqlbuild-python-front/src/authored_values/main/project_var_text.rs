@@ -6,7 +6,7 @@ use crate::authored_values::constants::MAX_DECIMAL_DIGITS;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTypeMethods};
 
-/// One project var value as interpolated text; structured values are rejected.
+/// One project var value as text; a float is a plain decimal within 38 digits, else Python's.
 pub fn project_var_text(value: &Bound<'_, PyAny>, label: &str) -> PyResult<String> {
     let py: Python<'_> = value.py();
     if value.is_none() {
@@ -23,9 +23,6 @@ pub fn project_var_text(value: &Bound<'_, PyAny>, label: &str) -> PyResult<Strin
         if !number.is_finite() {
             return value.str()?.extract();
         }
-        // The shortest digits that read back as the value, never in exponent form, so the
-        // warehouse reads `0.000001` as the decimal it is rather than as a double. Past 38
-        // digits no warehouse decimal holds it, so it keeps the exponent form.
         let plain: String = number.to_string();
         let plain: String = if plain.contains('.') {
             plain
