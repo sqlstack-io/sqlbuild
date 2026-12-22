@@ -1911,6 +1911,18 @@ exceptions = [
 ]
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH010"
+path = "crates/dagnet-commands/src/argv/_helpers/table.rs"
+symbols = ["shared_action"]
+reason = "Only embedded command tables reach this lookup. Malformed JSON or a non-string reference is a broken binary and must stop parser construction."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH003"
+path = "crates/dagnet-commands/src/argv/_helpers/table.rs"
+symbols = ["shared_action"]
+reason = "An unresolved embedded action would silently drop a flag. Fail at startup with its name, before parsing any user arguments."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
 path = "crates/sqlbuild-python-base/src/compile_context/models.rs"
 symbols = ["PythonProcessClock"]

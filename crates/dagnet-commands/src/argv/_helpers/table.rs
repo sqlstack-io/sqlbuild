@@ -61,14 +61,7 @@ impl TableReader {
     }
 
     fn action(&mut self, json: &Json) -> ActionSpec {
-        static SHARED: OnceLock<Json> = OnceLock::new();
-        let shared = SHARED.get_or_init(|| {
-            serde_json::from_str(include_str!("../shared.json")).unwrap_or(Json::Null)
-        });
-        let json = json
-            .get("shared")
-            .and_then(Json::as_str)
-            .map_or(json, |name| &shared[name]);
+        let json = json.get("shared").map_or(json, shared_action);
         let required = json
             .get("required")
             .and_then(Json::as_bool)
@@ -212,4 +205,19 @@ fn text(json: &Json, key: &str) -> Option<String> {
 
 fn plain_text(json: &Json) -> String {
     json.as_str().unwrap_or_default().to_owned()
+}
+
+/// A broken reference in an embedded command table is a packaging error, never user input.
+fn shared_action(reference: &Json) -> &Json {
+    static SHARED: OnceLock<Json> = OnceLock::new();
+    let shared = SHARED.get_or_init(|| {
+        serde_json::from_str(include_str!("../shared.json")).expect("invalid shared.json")
+    });
+    let name = reference
+        .as_str()
+        .expect("shared action name must be a string");
+    shared
+        .get(name)
+        .filter(|action| action.is_object())
+        .unwrap_or_else(|| panic!("unknown shared action: {name}"))
 }

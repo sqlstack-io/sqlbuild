@@ -9,6 +9,12 @@ use crate::argv::models::DbtExecutionFailure;
 use dagnet_commands::argv::models::{TypeFailure, Value};
 use dagnet_commands::argv::types::ArgvHost;
 
+pub(super) struct SharedActionTestCase {
+    pub(super) description: &'static str,
+    pub(super) table: &'static str,
+    pub(super) expected_program: &'static str,
+}
+
 /// Integer conversion and a fixed version, standing in for the interpreter.
 pub(super) struct FakeHost;
 
