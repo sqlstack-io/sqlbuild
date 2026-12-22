@@ -6,6 +6,7 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
+from dagnet.runtime.observability.models import LifecycleEvent
 
 from sqlbuild._native import (
     BuildProgressCallbacks,
@@ -22,7 +23,6 @@ from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.models import SqlTestExecutionResult, StepResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
-from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.unit.src.sqlbuild.cli.progress.classes._test_types import BuildSqlTestProjectionCase
 from tests.unit.src.sqlbuild.runtime.observability.helpers import lifecycle_event
 

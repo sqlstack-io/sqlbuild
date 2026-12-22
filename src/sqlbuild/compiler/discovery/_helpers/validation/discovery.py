@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
+from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
+from dagnet.python_nodes.main.read_check_definition import read_check_definition
+from dagnet.python_nodes.models import DiscoveredItemRef, NodeSetRef
+
 import sqlbuild._native as _native
 from sqlbuild._native import (
     DiscoveredAssetFunction,
@@ -12,10 +16,8 @@ from sqlbuild._native import (
     DiscoveredLoaderFunction,
     DiscoveredProjectInputs,
 )
-from sqlbuild.python_nodes.main.read_asset_definition import read_asset_definition
-from sqlbuild.python_nodes.main.read_check_definition import read_check_definition
 from sqlbuild.python_nodes.main.read_loader_definition import read_loader_definition
-from sqlbuild.python_nodes.models import DiscoveredItemRef, NodeSetRef, SqlResourceRef
+from sqlbuild.python_nodes.models import SqlResourceRef
 
 type _PythonNode = DiscoveredLoaderFunction | DiscoveredAssetFunction | DiscoveredCheckFunction
 

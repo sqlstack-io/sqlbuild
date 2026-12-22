@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
+from dagnet.runtime.observability.models import OperationAttributes
+
 from sqlbuild._native import (
     SNAPSHOT_DEFAULT_VALID_FROM_COLUMN,
     SNAPSHOT_DEFAULT_VALID_TO_COLUMN,
@@ -35,7 +41,6 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
@@ -78,11 +83,7 @@ from sqlbuild.executor.run.models import (
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
     OperationLifecycle,
-)
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
 )
 
 _SCHEMA_CHANGE_STRICTNESS: dict[SnapshotSchemaChangePolicy, int] = {

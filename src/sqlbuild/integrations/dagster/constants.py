@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dagnet.python_nodes.types import PythonCheckSeverity
+
 from sqlbuild.compiler.dag.types import NodeKind
 from sqlbuild.executor.node_results.types import NodeResultStatus
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.python_nodes.types import PythonCheckSeverity
 
 DAGSTER_ASSET_ENABLED_FIELD: str = "_dagster_asset_enabled"
 DAGSTER_CHECK_ENABLED_FIELD: str = "_dagster_check_enabled"

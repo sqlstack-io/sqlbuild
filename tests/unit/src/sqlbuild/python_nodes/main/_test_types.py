@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
+from dagnet.python_nodes.models import DiscoverDefinition, Item, RetryPolicy
+
 from sqlbuild.compiler.auditing.types import ThresholdOperator
-from sqlbuild.python_nodes.models import DiscoverDefinition, Item, RetryPolicy
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import CancelledError, Future
 from contextvars import Context, copy_context
+from importlib.metadata import version
 from threading import Event, Thread
 from typing import Any, cast
 
@@ -72,6 +73,9 @@ def test_given_terminal_attributes_when_completing_then_start_remains_unchanged(
             lifecycle.completed(attributes=OperationAttributes(strategy="rename"))
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
+    assert {(event.producer, event.producer_version) for event in events} == {
+        ("sqlbuild", version("sqlbuild"))
+    }
     assert "strategy" not in events[0].payload
     assert events[1].payload["strategy"] == "rename"
 
@@ -415,7 +419,7 @@ def test_given_start_factory_base_exception_when_entering_then_transient_scopes_
         operation_kind="project", operation_name="project_compile"
     )
     monkeypatch.setattr(
-        "sqlbuild.runtime.observability.classes.operation_lifecycle.create_lifecycle_event",
+        "dagnet.runtime.observability.classes.operation_lifecycle.create_lifecycle_event",
         lambda **kwargs: (_ for _ in ()).throw(SystemExit("start factory failure")),
     )
 

@@ -151,7 +151,7 @@ jobs:
       - name: Build the native discovery tests as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
         run: |
-          bash scripts/test_dagnet.sh -p dagnet-discovery --no-run
+          bash scripts/dagnet_cargo.sh test -p dagnet-discovery --no-run
           cargo test --locked -p sqlbuild-discovery --no-run
       - name: Install Python
         if: steps.lookup.outputs.cache-hit != 'true'
@@ -250,7 +250,7 @@ jobs:
       - name: Build the scheduler recovery tests as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
         run: |
-          bash scripts/test_dagnet.sh -p dagnet-process --no-run
+          bash scripts/dagnet_cargo.sh test -p dagnet-process --no-run
           cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --lib --test launcher --no-run
 
   # The repository's caches share a 10 GB budget, and GitHub evicts the least recently used once it

@@ -13,22 +13,22 @@ from threading import Lock
 from types import MappingProxyType
 
 import pytest
-
-from sqlbuild.runtime.observability._helpers.dispatcher import dispatcher_scope
-from sqlbuild.runtime.observability._helpers.factory import create_lifecycle_event
-from sqlbuild.runtime.observability._helpers.identity import invocation_scope
-from sqlbuild.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.classes.microbatch_lifecycle import MicrobatchLifecycle
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.classes.statement_monitor import StatementMonitor
-from sqlbuild.runtime.observability.models import (
+from dagnet.runtime.observability._helpers.dispatcher import dispatcher_scope
+from dagnet.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.classes.microbatch_lifecycle import MicrobatchLifecycle
+from dagnet.runtime.observability.classes.statement_monitor import StatementMonitor
+from dagnet.runtime.observability.models import (
     DiagnosticLog,
     LifecycleEvent,
     MicrobatchLifecycleContext,
     OpaqueLifecycleEvent,
 )
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.types import JSONValue
+
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from sqlbuild.runtime.observability.main.create_lifecycle_event import create_lifecycle_event
+from sqlbuild.runtime.observability.main.invocation_scope import invocation_scope
 
 OCCURRED_AT: datetime = datetime(2026, 8, 31, 12, 34, 56, 123456, tzinfo=UTC)
 
@@ -235,7 +235,7 @@ def count_monitor_thread_starts(*, monkeypatch: pytest.MonkeyPatch, statement_co
         for index in range(statement_count):
             with StatementLifecycle(adapter="duckdb", sql=f"SELECT {index}", intent="execute"):
                 pass
-    return started.count("sqlbuild-statement-monitor")
+    return started.count("dagnet-statement-monitor")
 
 
 def submissions_after_late_provider(*, threshold_seconds: float, query_id: str) -> tuple[str, ...]:
@@ -312,7 +312,7 @@ def statement_events_when_monitor_start_fails(
 
     original_start: Callable[[threading.Thread], None] = threading.Thread.start
     refusals: dict[str, Callable[[threading.Thread], None]] = {
-        "sqlbuild-statement-monitor": _refuse_thread_start
+        "dagnet-statement-monitor": _refuse_thread_start
     }
 
     def refusing_start(thread: threading.Thread) -> None:

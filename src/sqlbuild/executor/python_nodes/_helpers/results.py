@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import traceback
 
+from dagnet.python_nodes.types import PythonCheckSeverity
+
 from sqlbuild._native import redact_diagnostic_text
 from sqlbuild.compiler.python_nodes.types import (
     PythonNodeKind,
@@ -29,7 +31,6 @@ from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.executor.scheduling.models import LifecycleNodeResult
 from sqlbuild.executor.scheduling.types import LifecycleNodeStatus
-from sqlbuild.python_nodes.types import PythonCheckSeverity
 
 
 def normalize_python_check_return(

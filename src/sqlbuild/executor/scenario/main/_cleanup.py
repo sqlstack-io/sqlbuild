@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+
 from sqlbuild._native import MaterializationType, ScenarioExecutionPlan
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.executor.scenario._helpers.lifecycle.cleanup import (
     collect_scenario_cleanup_targets,
     confirmed_absent_targets,

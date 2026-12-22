@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
+from dagnet.runtime.observability.models import OperationAttributes
+
 from sqlbuild._native import ResolvedTimeTravelRetention, RetentionPlanPhase
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import (
@@ -15,11 +20,7 @@ from sqlbuild.adapter.contract.types import BuiltinAdapter, RetentionScope
 from sqlbuild.compiler.compile.types import CompiledProjectView
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
     OperationLifecycle,
-)
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
 )
 
 
