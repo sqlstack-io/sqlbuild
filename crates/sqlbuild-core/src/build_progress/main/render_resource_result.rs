@@ -7,12 +7,12 @@ use crate::build_progress::_helpers::rows::{
     TopLevelRow, event_blocks, prefix_width, top_level_line,
 };
 use crate::build_progress::_helpers::text::{
-    counter_text, execution_status_display, format_duration, skip_detail, truncate_name,
+    counter_text, execution_status_display, format_duration, load_detail, skip_detail,
+    truncate_name,
 };
 use crate::build_progress::constants::{FAILED, SINK_KIND, SKIPPED, SUB_INDENT};
 use crate::build_progress::models::{ErrorText, ProgressLayout, ResourceResult, SkipText};
 use crate::cli_text::models::CliStyle;
-use crate::number_text::main::format_thousands::format_thousands;
 
 /// The row at `counter`, its log and SQL blocks, and its inline error.
 #[must_use]
@@ -66,21 +66,7 @@ pub fn render_resource_result(
             text
         }
         ResourceResult::Load(load) => {
-            let detail: String = match load.rows_affected {
-                _ if load.status == SKIPPED => skip_detail(&load.skip),
-                Some(rows) => {
-                    let to: String = load
-                        .destination
-                        .as_ref()
-                        .map_or_else(String::new, |destination| format!("  to {destination}"));
-                    let route: String = load
-                        .route
-                        .as_ref()
-                        .map_or_else(String::new, |route| format!("  {route}"));
-                    format!("  rows={}{to}{route}", format_thousands(i128::from(rows)))
-                }
-                None => String::new(),
-            };
+            let detail: String = load_detail(load);
             let mut text: String = top_level_line(
                 &TopLevelRow {
                     counter: &counter,

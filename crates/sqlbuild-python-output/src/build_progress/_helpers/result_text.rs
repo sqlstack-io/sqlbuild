@@ -233,11 +233,21 @@ fn node_result_text(
 }
 
 pub(crate) fn load_text(load: &Bound<'_, PyAny>) -> PyResult<LoadRowText> {
-    Ok(load_result_text(&LoadExecutionResult::read(load)?))
+    load_result_text(&LoadExecutionResult::read(load)?)
 }
 
-pub(crate) fn load_result_text(load: &LoadExecutionResult<Bound<'_, PyAny>>) -> LoadRowText {
-    LoadRowText {
+pub(crate) fn load_result_text(
+    load: &LoadExecutionResult<Bound<'_, PyAny>>,
+) -> PyResult<LoadRowText> {
+    let route: Option<String> = match load
+        .result_metadata
+        .iter()
+        .find(|(key, _)| key == LOAD_ROUTE_KEY)
+    {
+        Some((_, route)) => route.extract::<Option<String>>()?,
+        None => None,
+    };
+    Ok(LoadRowText {
         source_name: load.source_name.clone(),
         loader_name: load.loader_name.clone(),
         resource_kind: load.resource_kind.value().to_owned(),
@@ -256,13 +266,9 @@ pub(crate) fn load_result_text(load: &LoadExecutionResult<Bound<'_, PyAny>>) -> 
             .and_then(|failure| failure.code.clone()),
         destination: (load.resource_kind == ExecutionResourceKind::Sink)
             .then(|| load.target.clone()),
-        route: load
-            .result_metadata
-            .iter()
-            .find(|(key, _)| key == LOAD_ROUTE_KEY)
-            .and_then(|(_, route)| route.extract::<Option<String>>().ok().flatten()),
+        route,
         warnings: load.warning_messages.clone(),
-    }
+    })
 }
 
 pub(crate) fn test_text(test: &Bound<'_, PyAny>) -> PyResult<TestResultText> {
