@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.403.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.403.1...v0.403.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* quote seed column names so keyword and spaced headers load ([#2702](https://github.com/sqlstack-io/sqlbuild/issues/2702)) ([e4918fd](https://github.com/sqlstack-io/sqlbuild/commit/e4918fd987a63a46c7d85e0056cce56da754d8d9))
+* refuse unknown top-level keys in sqlbuild_project.toml ([#2697](https://github.com/sqlstack-io/sqlbuild/issues/2697)) ([2f2adc8](https://github.com/sqlstack-io/sqlbuild/commit/2f2adc8762aad3ee1892358dd85c9dc010c27e2a))
+* render float vars as plain decimals instead of exponent form ([#2701](https://github.com/sqlstack-io/sqlbuild/issues/2701)) ([1784371](https://github.com/sqlstack-io/sqlbuild/commit/178437126fea4bf008eb2da5207b67a02dffb5fc))
+
 ## [0.403.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.403.0...v0.403.1) (2026-12-22)
 
 
