@@ -32,13 +32,15 @@ _PROMPT_STOP_SECONDS: float = 20.0
             release_after_seconds=60.0,
             left=postgres_sink_rows,
             expected_left=3,
+            expected_fragment="cancelled after 0 rows",
         ),
         LockedLoadInterruptE2ETestCase(
-            description="a load whose read waits on a lock stops before it creates its table",
+            description="a load whose plan waited on a lock reports its table cancelled, not failed",
             prepare=prepare_postgres_source_load_project,
             release_after_seconds=2.0,
             left=duckdb_loaded_tables,
             expected_left=(),
+            expected_fragment="not started: the load was cancelled",
         ),
     ],
     ids=lambda case: case.description,
@@ -68,6 +70,7 @@ def test_given_a_sqlload_run_waiting_on_a_postgres_lock_when_ctrl_c_then_it_stop
         run.returncode,
         run.stop_seconds < _PROMPT_STOP_SECONDS,
         left,
-    ) == (False, _INTERRUPTED, True, test_case.expected_left), (
+        test_case.expected_fragment in run.output,
+    ) == (False, _INTERRUPTED, True, test_case.expected_left, True), (
         f"stopped after {run.stop_seconds:.1f}s\n{run.output}"
     )

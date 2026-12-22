@@ -546,3 +546,5 @@ class LockedLoadInterruptE2ETestCase:
     # What the build left: the sink table's row count, or the load's tables in DuckDB.
     left: Callable[..., object]
     expected_left: object
+    # What the build reports for the stopped table.
+    expected_fragment: str
