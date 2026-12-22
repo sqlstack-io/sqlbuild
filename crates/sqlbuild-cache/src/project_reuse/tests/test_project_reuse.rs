@@ -4,9 +4,9 @@ use crate::project_reuse::_helpers::target::target_files_unchanged;
 use crate::project_reuse::_helpers::timings::{compile_timings_span, replace_compile_timings};
 use crate::project_reuse::models::{ReuseRules, StoredInputs};
 use crate::project_reuse::tests::helpers::{
-    add_slot_section, damage, leave_orphaned_outputs, output_file, previous_format_slot,
-    replace_output, slot_names, slot_section, store_aged_slots, stored_inputs, stored_output,
-    truncate,
+    add_slot_section, append, damage, leave_orphaned_outputs, output_file, overwrite,
+    previous_format_slot, replace_output, slot_names, slot_section, store_aged_slots,
+    stored_inputs, stored_output, truncate,
 };
 use crate::project_reuse::tests::test_types::{
     EntryReadTestCase, NonUnicodeNameTestCase, SlotPruneTestCase, SlotRefreshTestCase,
@@ -87,6 +87,16 @@ fn given_stored_compile_when_reading_then_only_an_intact_slot_round_trips() {
         EntryReadTestCase {
             description: "truncated output",
             edit: |path| truncate(&output_file(path), 60),
+            expected_read: false,
+        },
+        EntryReadTestCase {
+            description: "output with trailing bytes",
+            edit: |path| append(&output_file(path), b"x"),
+            expected_read: false,
+        },
+        EntryReadTestCase {
+            description: "slot whose header claims more bytes than the file holds",
+            edit: |path| overwrite(path, 12, &u64::MAX.to_le_bytes()),
             expected_read: false,
         },
         EntryReadTestCase {

@@ -92,12 +92,14 @@ pub(crate) fn write_payload<W: Write>(
         };
         sections.insert(name.to_owned(), writer.pickle(&value)?);
     }
-    let header: Value = json!({
-        "target": writer.scalar(&native_field(project, "effective_target_name")?)?,
-        "config": writer.pickle(config)?,
-        "sections": sections,
-        "models": models,
-    });
+    let mut header = Map::new();
+    header.insert(
+        "target".to_owned(),
+        writer.scalar(&native_field(project, "effective_target_name")?)?,
+    );
+    header.insert("config".to_owned(), writer.pickle(config)?);
+    header.insert("sections".to_owned(), Value::Object(sections));
+    header.insert("models".to_owned(), Value::Array(models));
     let header_offset: u64 = writer.offset;
     let text: Vec<u8> = serde_json::to_vec(&header)
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
