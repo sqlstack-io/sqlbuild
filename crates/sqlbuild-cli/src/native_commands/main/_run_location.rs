@@ -41,7 +41,7 @@ use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch, LocationWorkTurn,
-    PlanSlotClaims, WorkRefusals,
+    PlanSlotClaims,
 };
 use crate::native_commands::types::{PlanInputsSender, WorkPolling};
 use dagnet_commands::argv::models::Stream;
@@ -293,3 +293,5 @@ use dagnet_commands::location::main::{
     location_heartbeats::location_heartbeats,
 };
 use dagnet_commands::location::models::DevControlState;
+
+use dagnet_commands::location::models::WorkRefusals;

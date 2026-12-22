@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use crate::native_commands::models::WorkRefusals;
-use crate::native_commands::tests::helpers::{accepted_work, refused_busy, refused_unregistered};
-use crate::native_commands::tests::test_types::WorkRefusalsTestCase;
+use crate::location::models::WorkRefusals;
+use crate::location::tests::helpers::{accepted_work, refused_busy, refused_unregistered};
+use crate::location::tests::test_types::WorkRefusalsTestCase;
 
 #[test]
 fn given_refused_work_requests_when_counted_then_each_new_reason_and_the_recovery_are_logged_once()

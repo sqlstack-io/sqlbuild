@@ -13,7 +13,7 @@ use dagnet_commands::terminal::main::write_output::write_output;
 
 use crate::native_commands::_helpers::location::execution::report_location_health;
 use crate::native_commands::constants::MAX_LOAD_ERROR_CHARS;
-use crate::native_commands::models::{GenerationLookups, LocationServe, LocationWatch};
+use crate::native_commands::models::{LocationServe, LocationWatch};
 use dagnet_commands::argv::models::Stream;
 
 /// Retry the lookup in 5 seconds and, at the third failure in a row, report a failed load with `error`; `None` when stopped first.
@@ -52,10 +52,12 @@ pub(crate) fn lookup_failure_health(
     (git_revision, image_id): (Option<String>, Option<String>),
 ) -> LocationHealth {
     LocationHealth::CompileFailed {
-        generation: lookups.next(),
+        generation: lookups.next_generation(),
         rules: None,
         error: Some(error),
         git_revision,
         image_id,
     }
 }
+
+use dagnet_commands::location::models::GenerationLookups;

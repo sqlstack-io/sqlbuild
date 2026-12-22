@@ -9,14 +9,13 @@ use sqlbuild_orchestration::platform::models::{LocationWorkClaim, LocationWorkCl
 use tokio::sync::watch;
 
 use crate::native_commands::_helpers::location::plan_runtimes::{lend_runtime, start_polling};
-use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::{LOCATION_WORK_IDLE_POLL, WORK_WAKE_RETRY};
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     LentRuntimes, LocationServe, LocationWatch, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
-    WorkRefusals,
 };
 use crate::native_commands::types::PlanInputsSender;
+use dagnet_commands::location::main::poll_work::poll_work;
 
 /// Claim and plan one queued plan at a time while a generation is published, in a runtime of `runtimes` taken before claiming and given back after, counted as polling while it claims; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing. A claimed plan is checked against the inputs current once it is claimed, not those from before the wait, and is superseded when no generation serves them by then.
 pub(crate) async fn run_plan_slot(
@@ -135,7 +134,7 @@ async fn claim_plan(
         ..poll.clone()
     };
     let woken: u64 = *claims.wakes.borrow();
-    let (claim, counted) = poll_work(client, &poll, *refusals).await?;
+    let (claim, counted) = poll_work(client.poll(&poll), *refusals).await?;
     *refusals = counted;
     let mut idle_until = claims
         .idle_until
@@ -161,7 +160,7 @@ pub(crate) async fn poll_counted(
     polling: &tokio::sync::Mutex<WorkRefusals>,
 ) -> Result<(Option<LocationWorkClaim>, WorkRefusals), ControlError> {
     let mut refusals = polling.lock().await;
-    let (claim, counted) = poll_work(client, poll, *refusals).await?;
+    let (claim, counted) = poll_work(client.poll(poll), *refusals).await?;
     *refusals = counted;
     Ok((claim, counted))
 }
@@ -198,3 +197,5 @@ pub(crate) fn share_plan_inputs(
         true
     });
 }
+
+use dagnet_commands::location::models::WorkRefusals;

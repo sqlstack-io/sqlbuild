@@ -3,45 +3,8 @@
 use sqlbuild_orchestration::platform::models::LocationHealth;
 
 use crate::native_commands::_helpers::location::lookup_failure::lookup_failure_health;
-use crate::native_commands::models::GenerationLookups;
-use crate::native_commands::tests::helpers::{answered, failed};
-use crate::native_commands::tests::test_types::{
-    LookupFailureHealthTestCase, LookupFailuresTestCase,
-};
-
-#[test]
-fn given_failed_generation_lookups_when_counted_then_the_third_in_a_row_is_reported_once() {
-    let test_cases = [
-        LookupFailuresTestCase {
-            description: "two failures report nothing",
-            lookups: &[failed, failed],
-            expected_reports: &[false, false],
-        },
-        LookupFailuresTestCase {
-            description: "the third failure in a row reports, later ones in the streak don't",
-            lookups: &[failed, failed, failed, failed, failed],
-            expected_reports: &[false, false, true, false, false],
-        },
-        LookupFailuresTestCase {
-            description: "an answered lookup ends the streak",
-            lookups: &[failed, failed, answered, failed, failed, failed],
-            expected_reports: &[false, false, false, false, false, true],
-        },
-    ];
-    for test_case in test_cases {
-        let mut lookups = GenerationLookups::default();
-        let reports: Vec<bool> = test_case
-            .lookups
-            .iter()
-            .map(|lookup| lookup(&mut lookups))
-            .collect();
-        assert_eq!(
-            reports, test_case.expected_reports,
-            "{}",
-            test_case.description
-        );
-    }
-}
+use crate::native_commands::tests::test_types::LookupFailureHealthTestCase;
+use dagnet_commands::location::models::GenerationLookups;
 
 #[test]
 fn given_a_reported_lookup_failure_when_built_then_it_is_a_failed_load_of_the_next_generation() {

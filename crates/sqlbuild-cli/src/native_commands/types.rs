@@ -101,7 +101,7 @@ pub(crate) type WorkPolling<'a> = (
     &'a sqlbuild_orchestration::platform::models::LocationWorkClient,
     (
         &'a dagnet_server::platform::models::LocationWorkPoll,
-        &'a tokio::sync::Mutex<crate::native_commands::models::WorkRefusals>,
+        &'a tokio::sync::Mutex<dagnet_commands::location::models::WorkRefusals>,
     ),
     (
         Option<i64>,

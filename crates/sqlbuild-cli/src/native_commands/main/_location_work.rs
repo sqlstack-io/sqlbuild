@@ -19,13 +19,11 @@ use crate::native_commands::_helpers::location::plan_reuse::keep_plan;
 use crate::native_commands::_helpers::location::preview::run_location_preview;
 use crate::native_commands::_helpers::location::republish::republish_turn;
 use crate::native_commands::_helpers::location::sensor_function::run_sensor_function;
-use crate::native_commands::_helpers::location::work::{
-    acknowledge_work, files_unchanged, lease_deadline,
-};
+use crate::native_commands::_helpers::location::work::files_unchanged;
 use crate::native_commands::constants::{READING_COPY_STEP, REPUBLISH_WAITING_STEP};
 use crate::native_commands::main::_location_plan::plan_location;
 use crate::native_commands::models::{
-    LocationRuntimeRequest, LocationServe, LocationWorkTurn, PlanToKeep, WorkRefusals,
+    LocationRuntimeRequest, LocationServe, LocationWorkTurn, PlanToKeep,
 };
 use crate::native_commands::types::{LocationRuntime, WatchedFiles};
 use dagnet_commands::argv::models::Stream;
@@ -93,7 +91,7 @@ pub(crate) async fn run_location_work(
         outcome,
     };
     let Some(counted) = acknowledge_work(
-        (client, claim.request.request_id, &result),
+        async || client.complete(claim.request.request_id, &result).await,
         (deadline, *refusals),
         stopped.as_mut(),
     )
@@ -230,3 +228,8 @@ async fn perform_work(
         }
     })
 }
+
+use dagnet_commands::location::main::{
+    acknowledge_work::acknowledge_work, lease_deadline::lease_deadline,
+};
+use dagnet_commands::location::models::WorkRefusals;
