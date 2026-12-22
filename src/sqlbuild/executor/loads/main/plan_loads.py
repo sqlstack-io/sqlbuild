@@ -19,7 +19,7 @@ from sqlbuild.executor.loads._helpers.tables import (
     required_tables,
     selected_tables,
 )
-from sqlbuild.executor.loads.constants import MISSING_LOAD_TABLE_CODE
+from sqlbuild.executor.loads.constants import LOAD_LISTED_LATER, MISSING_LOAD_TABLE_CODE
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.models import LoadProject
 
@@ -33,8 +33,9 @@ def plan_loads(
     base_connection: Any,
     database: str | None,
     loader_connection_config: dict[str, object] | None = None,
+    deferred: frozenset[str] = frozenset(),
 ) -> PlanOutput:
-    """`plan` with each load's SQLLoad plan, through the sessions the build loads through."""
+    """`plan` with each load's SQLLoad plan; a `deferred` load says it lists its files later."""
     if not plan.load_entries:
         return plan
     config: dict[str, object] = load_config(
@@ -48,7 +49,9 @@ def plan_loads(
         opened = adapter.connect(dict(connection_config))
     try:
         entries: tuple[LoadPlanEntry, ...] = tuple(
-            _planned_entry(
+            dataclasses.replace(entry, plan_lines=(LOAD_LISTED_LATER,))
+            if entry.name in deferred
+            else _planned_entry(
                 entry=entry,
                 plan=plan,
                 project=LoadProject(*projects[entry.name]),

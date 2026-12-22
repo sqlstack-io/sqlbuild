@@ -74,9 +74,10 @@ files outside supported project folders fail compilation with `D016`; see
 
 ### Warehouse round trips
 
-When a loader depends on an asset that reads SQL, data leaves the warehouse and returns through a
-source (`model -> asset -> loader -> source -> model`). Round trips are disabled by default;
-enable them in `sqlbuild_project.toml`:
+When a loader, or a [`load:`](../sources.md#loads) through its `depends_on`,
+depends on an asset that reads SQL, data leaves the warehouse and returns through a source
+(`model -> asset -> loader -> source -> model`). Round trips are disabled by default; enable them
+in `sqlbuild_project.toml`:
 
 ```toml
 [settings]
@@ -84,12 +85,13 @@ allow_warehouse_round_trips = true
 ```
 
 When enabled:
-- `sqb build` runs the read SQL, then the asset, then the loader, then downstream models (in one
-  run, and ordered across job-group members).
+- `sqb build` runs the read SQL, then the asset, then the loader or load, then downstream models
+  (in one run, and ordered across job-group members). A failed asset skips the load and what reads
+  it, leaving its source as it was.
 - Column lineage restarts at the source.
 - `--changed` propagates changes through the chain; if upstream SQL did not rebuild, the loader
   soft-skips so the source keeps its existing data.
-- Cycles (an asset reading a model downstream of its own loader) fail compilation.
+- Cycles (an asset reading a model downstream of its own loader or load) fail compilation.
 
 ## Decorators and identity
 

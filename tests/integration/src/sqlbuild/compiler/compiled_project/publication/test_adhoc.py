@@ -261,6 +261,13 @@ EXPORT_ORDERS: str = (
     "    (landing / '1.csv').write_text('id\\n7\\n8\\n')\n"
 )
 
+ROUND_TRIP_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/loads/round_trip")
+# The round-trip fixture's producers write into the landing folder beside the project directory.
+ROUND_TRIP_PROJECT: str = (
+    LANDING_PROJECT.replace('root = "landing"', 'root = "../landing"')
+    + "[settings]\nallow_warehouse_round_trips = true\n"
+)
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -366,6 +373,44 @@ EXPORT_ORDERS: str = (
             warehouse_query="SELECT id FROM main.shop__orders",
             expected_warehouse_rows=[(7,), (8,)],
             expected_load_rows=[("load:shop", 2)],
+        ),
+        AdhocVerbTestCase(
+            description="a load fed by Python reading SQL runs after it, then what reads the load",
+            prerequisites=[],
+            command=["build", "--select", "+order_summary"],
+            expected_selection=[
+                "asset:export_orders",
+                "asset:publish_orders",
+                "load:landed",
+                "model:order_summary",
+                "model:prepare_orders",
+                "source:landed__orders",
+            ],
+            expected_run_nodes=[
+                ("asset:export_orders", "node", "success"),
+                ("asset:publish_orders", "node", "success"),
+                ("load:landed", "node", "success"),
+                ("model:order_summary", "node", "success"),
+                ("model:prepare_orders", "node", "success"),
+                ("source:landed__orders", "node", "success"),
+            ],
+            files={
+                "sqlbuild_project.toml": ROUND_TRIP_PROJECT,
+                "sql/sources/landed_orders.yml": (
+                    ROUND_TRIP_FIXTURE / "landed_orders.yml"
+                ).read_text(),
+                **{
+                    f"sql/models/{name}.sql": (ROUND_TRIP_FIXTURE / f"{name}.sql").read_text()
+                    for name in ("prepare_orders", "order_summary")
+                },
+                **{
+                    f"python/nodes/{name}/asset.py": (ROUND_TRIP_FIXTURE / f"{name}.py").read_text()
+                    for name in ("export_orders", "publish_orders")
+                },
+            },
+            warehouse_query="SELECT id FROM main.order_summary",
+            expected_warehouse_rows=[(42,)],
+            expected_load_rows=[("load:landed", 1)],
         ),
         AdhocVerbTestCase(
             description="a refused test run leaves its unchecked node not run",

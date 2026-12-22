@@ -15,6 +15,14 @@ from sqlbuild.integrations.dagster import SqlBuildDagsterTranslator
 from sqlbuild.integrations.dagster._helpers.assets import build_asset_specs
 
 DATABASE_FILE: str = "shop.duckdb"
+# Project settings that allow warehouse round trips.
+ROUND_TRIPS: str = "\n[settings]\nallow_warehouse_round_trips = true\n"
+# The fixture of a files load fed by Python that reads SQL.
+ROUND_TRIP_FIXTURE: Path = (
+    Path(__file__).resolve().parents[8] / "benchmarks/duckshop/edge_cases/loads/round_trip"
+)
+# Where the round-trip project's exporter lives.
+ROUND_TRIP_EXPORT: str = "python/nodes/export_orders/asset.py"
 
 
 @dataclass(frozen=True)
@@ -147,3 +155,35 @@ def loader_file(name: str, rows: list[dict[str, Any]]) -> tuple[str, str]:
         "    '''Rows another tool used to load, spelled as the source spells them.'''\n"
         f"    return {rows!r}\n",
     )
+
+
+def round_trip_project(
+    *, root: Path, depends_on: str, producers: tuple[tuple[str, str], ...]
+) -> Path:
+    """The round-trip fixture as a DuckDB project allowing round trips, its landing folder empty."""
+
+    project_dir: Path = write_project(
+        root=root,
+        sources_yml=(ROUND_TRIP_FIXTURE / "landed_orders.yml")
+        .read_text()
+        .replace("[asset:publish_orders]", depends_on),
+        models={
+            name: (ROUND_TRIP_FIXTURE / f"{name}.sql").read_text()
+            for name in ("prepare_orders", "order_summary")
+        },
+        files=tuple((path, (ROUND_TRIP_FIXTURE / name).read_text()) for path, name in producers),
+    )
+    toml: Path = project_dir / "sqlbuild_project.toml"
+    toml.write_text(toml.read_text() + ROUND_TRIPS)
+    return project_dir
+
+
+def prepared_orders(*, project_dir: Path, order_id: int, export: str) -> None:
+    """Have the next build prepare `order_id` and export it with the fixture file `export`."""
+
+    (project_dir / "sql" / "models" / "prepare_orders.sql").write_text(
+        (ROUND_TRIP_FIXTURE / "prepare_orders.sql").read_text().replace("42", str(order_id))
+    )
+    path: Path = project_dir / ROUND_TRIP_EXPORT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text((ROUND_TRIP_FIXTURE / export).read_text())

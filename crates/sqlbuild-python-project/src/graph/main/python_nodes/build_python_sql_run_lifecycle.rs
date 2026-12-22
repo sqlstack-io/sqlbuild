@@ -10,7 +10,7 @@ use sqlbuild_analysis::python_plan::models::RunLifecycle;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::types::RecordId;
 
-/// `build_python_sql_run_lifecycle(*, selection, python_graph, load_python_deps)`: a `PythonSqlRunLifecyclePlan`, the Python nodes the run's loads depend on at ingress.
+/// `build_python_sql_run_lifecycle(*, selection, python_graph, load_python_deps)`: a `PythonSqlRunLifecyclePlan`, which places each Python node the run's loads depend on at ingress, or after the SQL it reads when it or a node upstream of it reads the warehouse.
 #[pyfunction]
 #[pyo3(signature = (*, selection, python_graph, load_python_deps = BTreeSet::new()))]
 pub fn build_python_sql_run_lifecycle<'py>(

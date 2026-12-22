@@ -415,6 +415,40 @@ pub(super) fn round_trip_graph_error(
     .map(|error| error.message)
 }
 
+/// The whole-graph error of a project whose load `orders_file`, depending on the Python nodes `load_deps`, fills the source `order_summary` reads.
+pub(super) fn load_round_trip_error(
+    nodes: &[RoundTripNodeSpec],
+    (load_deps, allow_warehouse_round_trips): (&[&str], bool),
+) -> Option<String> {
+    let graph: ProjectGraph = build_project_graph(&[
+        resource(("model", "prepare_orders"), &[], &[], Some("")),
+        resource(("load", "orders_file"), &[], &[], None),
+        resource(
+            ("source", "orders_file"),
+            &[("load", "orders_file")],
+            &[],
+            None,
+        ),
+        resource(
+            ("model", "order_summary"),
+            &[("source", "orders_file")],
+            &[],
+            Some(""),
+        ),
+    ]);
+    let loads: Vec<(String, Vec<String>)> = vec![("orders_file".to_owned(), owned(load_deps))];
+    python_sql_graph_error(
+        SqlSelectionGraph {
+            graph: &graph,
+            loads: &loads,
+            sources: &[("orders_file".to_owned(), None)],
+            allow_warehouse_round_trips,
+        },
+        &round_trip_python_graph(nodes),
+    )
+    .map(|error| error.message)
+}
+
 pub(super) fn resource(
     (kind, name): (&str, &str),
     deps: &[(&str, &str)],
