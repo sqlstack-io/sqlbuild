@@ -119,39 +119,39 @@ fn given_position_less_type_findings_when_mapping_then_each_points_at_its_own_ex
 
 #[test]
 fn given_each_native_dialect_when_placing_type_findings_then_spans_follow_its_own_tokens() {
-    let set_operation: (&str, &str) = (
+    const SET_OPERATION: (&str, &str) = (
         "W214",
         "Set-operation column 2 may fail during runtime conversion: \
          accumulated type INTEGER, next type VARCHAR",
     );
-    let cast: (&str, &str) = ("E218", "Cannot cast varchar to integer");
+    const CAST: (&str, &str) = ("E218", "Cannot cast varchar to integer");
     let test_cases = [
         TypeLocationTestCase {
             description: "DuckDB's :: cast after a non-ASCII literal, counted in characters",
             sql: "SELECT 'Été' AS label, status::INTEGER AS code FROM orders",
             dialect: "duckdb",
-            findings: &[cast],
+            findings: &[CAST],
             expected_starts: &["status::INTEGER"],
         },
         TypeLocationTestCase {
             description: "PostgreSQL's :: cast",
             sql: "SELECT 'Été' AS label, status::INTEGER AS code FROM orders",
             dialect: "postgresql",
-            findings: &[cast],
+            findings: &[CAST],
             expected_starts: &["status::INTEGER"],
         },
         TypeLocationTestCase {
             description: "SQLite's CAST",
             sql: "SELECT 'Été' AS label, CAST(status AS INTEGER) AS code FROM orders",
             dialect: "sqlite",
-            findings: &[cast],
+            findings: &[CAST],
             expected_starts: &["CAST(status"],
         },
         TypeLocationTestCase {
             description: "Snowflake's TRY_CAST",
             sql: "SELECT 'Été' AS label, TRY_CAST(status AS INTEGER) AS code FROM orders",
             dialect: "snowflake",
-            findings: &[cast],
+            findings: &[CAST],
             expected_starts: &["TRY_CAST(status"],
         },
         TypeLocationTestCase {
@@ -186,14 +186,14 @@ fn given_each_native_dialect_when_placing_type_findings_then_spans_follow_its_ow
             description: "a set-operation column on SQL Server, whose QUALIFY is a name",
             sql: "SELECT 1 AS qualify, 2 AS b UNION ALL SELECT 3, 'x'",
             dialect: "tsql",
-            findings: &[set_operation],
+            findings: &[SET_OPERATION],
             expected_starts: &["'x'"],
         },
         TypeLocationTestCase {
             description: "a set-operation column on ClickHouse",
             sql: "SELECT 1 AS a, 2 AS b UNION ALL SELECT 3, 'x'",
             dialect: "clickhouse",
-            findings: &[set_operation],
+            findings: &[SET_OPERATION],
             expected_starts: &["'x'"],
         },
     ];
