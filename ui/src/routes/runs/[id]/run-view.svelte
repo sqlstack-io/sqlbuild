@@ -19,7 +19,7 @@
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';
-	import RootCauses from './root-causes.svelte';
+	import RootCauses from '$lib/shared/run-head/root-causes.svelte';
 	import CantRunProblem from '$lib/shared/cant-run-problem.svelte';
 	import { BINARY, runDetailCantRun } from '$lib/run/cant-run';
 	import IgnoredAuditsPanel from './ignored-audits-panel.svelte';
@@ -35,7 +35,7 @@
 	import { DETAILS_DRAWER } from './utils/details-drawer';
 	import RunWarehouses from './run-warehouses.svelte';
 	import { costSummary } from './utils';
-	import RunBanners from './run-banners.svelte';
+	import RunBanners from '$lib/shared/run-head/run-banners.svelte';
 	import LostRunBlocks from './lost-run-blocks.svelte';
 	import RunGantt from '$lib/shared/run-tree/run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from '$lib/shared/run-tree/run-tree.svelte';
@@ -375,9 +375,9 @@
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
-		{#if !isGroup}<FailureSummary {view} />{:else}<RootCauses causes={causes} onopen={(id) => openJob(id, true)} onmore={() => (view.jobFilter = 'failed')} onblocked={() => (view.jobFilter = 'blocked')} />{/if}
+		{#if !isGroup}<FailureSummary {view} />{:else}<RootCauses causes={causes} clock={app} onopen={(id) => openJob(id, true)} onmore={() => (view.jobFilter = 'failed')} onblocked={() => (view.jobFilter = 'blocked')} />{/if}
 		<!-- A group's failure is its jobs': the root causes say it, so the banner shows only one no job explains. -->
-		<RunBanners banners={causes.length ? view.banners.filter((b) => b.key !== 'failed') : view.banners} />
+		<RunBanners {to} banners={causes.length ? view.banners.filter((b) => b.key !== 'failed') : view.banners} />
 		{#if view.run}<LostRunBlocks {runId} status={view.run.status} />{/if}
 		{#if cantRun.length}
 			<div class="cant-run" data-testid="run-cant-run">
