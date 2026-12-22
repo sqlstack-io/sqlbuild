@@ -47,5 +47,6 @@ pub trait RerunExecution: AdmissionRequest + serde::Serialize {
 pub trait WorkerClaim: serde::Serialize {
     type Request: AdmissionRequest;
     fn claimed(claim_id: Uuid, request: Self::Request, job_group_key: Option<String>) -> Self;
+    fn claim_id(&self) -> Uuid;
     fn request(&self) -> &Self::Request;
 }

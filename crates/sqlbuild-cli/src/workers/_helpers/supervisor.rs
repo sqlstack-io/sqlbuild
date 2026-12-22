@@ -71,8 +71,21 @@ impl dagnet_server::scheduler::types::RunLauncher for Workers {
                 )
                 .await?;
             }
-            self.recover(store, lease).await?;
-            self.prune_snapshot_files(store, lease).await?;
+            self.recovered_epoch = Some(
+                dagnet_server::launchers::main::recover_workers::recover_workers(
+                    (&self.configuration, WORKER_NAMES),
+                    (&mut self.active, self.recovered_epoch),
+                    (store, lease),
+                )
+                .await?,
+            );
+            self.snapshot_files.1 =
+                dagnet_server::launchers::main::prune_worker_snapshots::prune_worker_snapshots(
+                    (&self.configuration, SNAPSHOT_FILES_DIRECTORY),
+                    self.snapshot_files,
+                    (store, lease),
+                )
+                .await?;
         }
         let mut renewed = Instant::now();
         for index in (0..self.active.len()).rev() {
@@ -96,7 +109,7 @@ impl dagnet_server::scheduler::types::RunLauncher for Workers {
                 Some(child) => child.try_wait().await?,
                 None => None,
             };
-            if self.active[index].interrupted(exit, &state) {
+            if self.active[index].worker().interrupted(exit, &state) {
                 let Some(lease) = lease else {
                     self.active.swap_remove(index);
                     continue;
@@ -190,7 +203,12 @@ impl dagnet_server::scheduler::types::RunLauncher for Workers {
         store: &ControlStore,
         lease: Option<&SchedulerLease>,
     ) -> Result<(), ControlError> {
-        self.shutdown_workers(store, lease).await
+        dagnet_server::launchers::main::shutdown_workers::shutdown_workers(
+            (&mut self.active, self.max_cancel_grace),
+            store,
+            lease,
+        )
+        .await
     }
 
     fn cycled(&mut self, cycle: &SchedulerCycle) {
@@ -513,16 +531,6 @@ impl Drop for ClaimedWorker {
 }
 
 impl ClaimedWorker {
-    /// Record the worker's exit once it is seen; its process group may be reused from then on, so a forced stop, even one that retries shutdown while the store is away, must no longer signal it.
-    pub(in crate::workers) fn record_exit(&mut self, exit: Option<WorkerExit>) {
-        self.exit = self.exit.or(exit);
-        if self.exit.is_some()
-            && let Some(group) = self.group.take()
-        {
-            stop_switch().forget_group(group);
-        }
-    }
-
     pub(in crate::workers) async fn publish_launch_failure(
         &mut self,
         store: &ControlStore,
@@ -637,3 +645,4 @@ fn log_end(request: &RunChangeRequest) {
         ));
     }
 }
+use dagnet_server::launchers::types::SupervisedWorker;

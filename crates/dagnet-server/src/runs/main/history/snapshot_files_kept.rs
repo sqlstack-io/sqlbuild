@@ -21,9 +21,9 @@ pub async fn snapshot_files_kept(
     let since = transaction.now - TimeDelta::days(i64::from(days));
     let (transaction, rows) = query(
         transaction,
-        "SELECT s.snapshot_id FROM sqb_snapshots s WHERE s.location_id=$1 AND (s.published_at>=$2 \
-         OR EXISTS(SELECT 1 FROM sqb_current_snapshots c WHERE c.snapshot_id=s.snapshot_id) \
-         OR EXISTS(SELECT 1 FROM sqb_runs r WHERE r.snapshot_id=s.snapshot_id \
+        "SELECT s.snapshot_id FROM {prefix}snapshots s WHERE s.location_id=$1 AND (s.published_at>=$2 \
+         OR EXISTS(SELECT 1 FROM {prefix}current_snapshots c WHERE c.snapshot_id=s.snapshot_id) \
+         OR EXISTS(SELECT 1 FROM {prefix}runs r WHERE r.snapshot_id=s.snapshot_id \
          AND (r.status IN ('queued','launched','running','unresponsive') OR r.ended_at>=$2)))",
         vec![Parameter::Id(location_id), Parameter::Time(since)],
     )

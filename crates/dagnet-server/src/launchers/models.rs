@@ -204,3 +204,13 @@ pub struct DockerWorker {
     pub claim_id: Uuid,
     pub(super) image_id: String,
 }
+
+/// A physical worker borrowed from a host claim for shutdown.
+#[derive(Debug)]
+pub struct StoppingWorker<'a> {
+    pub run_id: Uuid,
+    pub child: &'a mut Option<WorkerChild>,
+    pub stopping: &'a mut Option<(Instant, &'static str)>,
+    pub exited: bool,
+    pub relaunch: Option<&'a Relaunch>,
+}

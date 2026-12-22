@@ -231,26 +231,6 @@ impl Workers {
     }
 }
 
-impl ClaimedWorker {
-    /// Whether this worker's launch was interrupted before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch: its container is missing or never started, the scheduler neither stopped it nor saw its launch fail, it waits for no launch but an untried one that follows an interrupted launch, and its run neither started nor was cancelled, so nothing of the run ran.
-    pub(in crate::workers) fn interrupted(
-        &self,
-        exit: Option<WorkerExit>,
-        state: &RunObservation,
-    ) -> bool {
-        matches!(exit, Some(WorkerExit::Absent))
-            && matches!(self.child, Some(WorkerChild::Docker(_)))
-            && self.exit.is_none()
-            && self.stopping.is_none()
-            && self
-                .relaunch
-                .as_ref()
-                .is_none_or(|relaunch| relaunch.launch > 1 && relaunch.failed_attempts == 0)
-            && state.cancel_requested_at.is_none()
-            && !RunStatus::past_launch(state.status)
-    }
-}
-
 impl Workers {
     /// Launch the run of the interrupted worker at `index` again under its claim, with a new credential that revokes the earlier launch's, and record which launch comes next; once the run's last allowed launch was interrupted too, end it as a failed launch. The recorded launches are the run's own facts, so the count holds across restarts and new leaders. A run that started or ended meanwhile goes to monitoring. Whether the run ended.
     pub(in crate::workers) async fn resume_launch(
@@ -370,3 +350,4 @@ impl Workers {
         Ok(false)
     }
 }
+use dagnet_server::launchers::types::SupervisedWorker;
