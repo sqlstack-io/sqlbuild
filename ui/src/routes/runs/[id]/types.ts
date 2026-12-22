@@ -12,6 +12,6 @@ export type EventCategory = 'run' | 'nodes' | 'queries' | 'checks' | 'output';
 
 export type { Banner, BannerPart, BannerTone } from '$lib/shared/run-head/banner';
 
-export type RerunChoice = { mode: 'all' | 'from_failure' | 'selected'; label: string; help: string; disabledReason: string | null };
+export type { RerunChoice } from '$lib/shared/run-menus/rerun-choices';
 
 export type { Attempt } from '$lib/shared/run-log/log-tab';
