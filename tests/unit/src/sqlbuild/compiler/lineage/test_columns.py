@@ -126,7 +126,7 @@ from tests.unit.src.sqlbuild.compiler.lineage.helpers import (
             expected_transform_kind=ColumnTransformKind.DIRECT,
         ),
         ColumnLineageAnalyzerTestCase(
-            description="infers both branches of a union",
+            description="infers both branches of a union of untyped columns as an expression, as fast lineage does",
             model_name="unioned",
             query_sql='SELECT id FROM __ref("a") UNION ALL SELECT id FROM __ref("b")',
             inferred_columns=("id",),
@@ -134,7 +134,7 @@ from tests.unit.src.sqlbuild.compiler.lineage.helpers import (
             upstream_seed_columns={},
             expected_column="id",
             expected_upstream_columns=("model:a.id", "model:b.id"),
-            expected_transform_kind=ColumnTransformKind.DIRECT,
+            expected_transform_kind=ColumnTransformKind.EXPRESSION,
         ),
         ColumnLineageAnalyzerTestCase(
             description="classifies constants with no upstream columns",
