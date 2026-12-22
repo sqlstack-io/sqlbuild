@@ -63,7 +63,7 @@
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { nextRow } from '$lib/browser/menu';
+	import { nextRow } from '$lib/shared/suggestion-menu';
 	import { vocabularyFor } from '$lib/state/selection.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';

@@ -3,7 +3,7 @@
 	// is and who set it.
 	import { untrack } from 'svelte';
 	import { groupedCount } from '$lib/format/plural';
-	import { revealRow, withinWindow } from '$lib/browser/menu';
+	import { revealRow, withinWindow } from '$lib/shared/suggestion-menu';
 	import { marked } from '$lib/selection/suggest';
 	import FittingItems from '@sqlstack/ui-kit/list/fitting-items.svelte';
 	import SelectorLabel from '$lib/components/selection/selector-label.svelte';

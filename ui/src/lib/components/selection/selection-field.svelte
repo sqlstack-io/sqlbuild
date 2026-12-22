@@ -4,7 +4,7 @@
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import ClearInputButton from '@sqlstack/ui-kit/clear-input-button.svelte';
 	import type { SelectionVocabulary } from '$lib/api';
-	import { nextRow, revealRow, withinWindow } from '$lib/browser/menu';
+	import { nextRow, revealRow, withinWindow } from '$lib/shared/suggestion-menu';
 	import type { ChoiceOption } from '@sqlstack/ui-kit/list/choice';
 	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, isPlainText, operator, separate, type FieldState } from '$lib/selection/field';
 	import { parsePart, parseToken } from '$lib/selection/syntax';
