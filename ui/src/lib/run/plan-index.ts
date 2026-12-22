@@ -85,9 +85,10 @@ function changedRow(e: PlanEntry, kind: string | undefined, linked: boolean, fet
 
 /**
  * `planGroups` gives the plan's groups in index order, empty ones left out; `sectionCounts` its sections
- * with their sizes and notes; `planSectionCounts` those of a plan alone; `planTotals` its totals in nodes.
+ * with their sizes and notes; `planSectionCounts` those of a plan alone; `planTotals` its totals in nodes;
+ * `wontGroups` the groups the build leaves alone; `listed` the functions a group lists.
  */
-export const { planGroups, sectionCounts, planSectionCounts, planTotals } = planIndex<PlanPageSection, PlanGroupKey, PlanDocument, PlanEntry, PlanDiff>({
+export const { planGroups, sectionCounts, planSectionCounts, planTotals, wontGroups, listed } = planIndex<PlanPageSection, PlanGroupKey, PlanDocument, PlanEntry, PlanDiff>({
 	groups: GROUPS,
 	sections: SECTIONS,
 	planSections,

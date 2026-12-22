@@ -81,6 +81,8 @@ export type PlanSectionSpec<S extends string, G extends string> = {
 	changeKind?: string;
 	/** Its rows are nodes the build runs (`run`), or selected nodes it leaves alone (`wont`); neither when they are not nodes or are counted elsewhere. */
 	counts?: 'run' | 'wont';
+	/** What one of its rows is, such as `function`, when they are listed but are not nodes. */
+	lists?: string;
 };
 
 /** One part of a total: a label, its nodes, and the plan index group it opens. */
@@ -404,5 +406,18 @@ export function planIndex<S extends string, G extends string, P extends PlanSumm
 		};
 	}
 
-	return { planGroups, sectionCounts, planSectionCounts, planTotals };
+	/** The groups of selected nodes the build leaves alone: those whose sections all count as `wont`. */
+	const wontGroups: ReadonlySet<G> = new Set(host.groups.map(([key]) => key).filter((key) => host.sections.some((spec) => spec.group === key) && host.sections.every((spec) => spec.group !== key || spec.counts === 'wont')));
+
+	/** What a group lists that are not nodes, and how many, from the plan's section counts; null when it lists none. */
+	function listed(group: { sections: Section[] }, counts: PlanSectionCount<Section>[]): { noun: string; count: number } | null {
+		const mine = counts.filter((c) => specs.get(c.section)?.lists && group.sections.includes(c.section));
+		const count = mine.reduce((n, c) => n + c.total, 0);
+		return count ? { noun: specs.get(mine[0].section)!.lists!, count } : null;
+	}
+
+	return { planGroups, sectionCounts, planSectionCounts, planTotals, wontGroups, listed };
 }
+
+/** What `planIndex` gives of an app's plans. */
+export type PlanIndex<S extends string, G extends string, P extends PlanSummary<S | CommonPlanSection>, E extends PlanEntry = PlanEntry, D = never> = ReturnType<typeof planIndex<S, G, P, E, D>>;
