@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.lineage._test_types import (
     LineageCacheCliTestCase,
     LineageCliTestCase,
     LineageErrorCliTestCase,
+    LineageModeParityCliTestCase,
     RichColumnTraceCliTestCase,
     SharedSelectorCliTestCase,
     SharedSelectorErrorCliTestCase,
@@ -26,6 +27,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.lineage.helpers import (
     prepare_diamond_lineage_project,
     prepare_lineage_cache_project,
     prepare_rich_lineage_project,
+    upstream_transforms,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_waffle_shop,
@@ -741,3 +743,36 @@ def test_given_stars_and_casts_when_tracing_rich_column_lineage_then_edges_match
         )
         == test_case.expected_trace
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        LineageModeParityCliTestCase(
+            description="a cast of one column reads as a cast",
+            target="order_casts.customer_number",
+            expected_transforms=("cast",),
+        ),
+        LineageModeParityCliTestCase(
+            description="a cast of a computed value reads as an expression",
+            target="order_casts.amount_with_customer",
+            expected_transforms=("expression", "expression"),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_cast_column_when_tracing_fast_and_rich_lineage_then_both_label_it_alike(
+    test_case: LineageModeParityCliTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_rich_lineage_project(tmp_path=tmp_path)
+
+    fast: tuple[str, ...] = upstream_transforms(
+        project_dir=project_dir, target=test_case.target, mode="fast"
+    )
+    rich: tuple[str, ...] = upstream_transforms(
+        project_dir=project_dir, target=test_case.target, mode="rich"
+    )
+
+    assert fast == test_case.expected_transforms
+    assert rich == test_case.expected_transforms

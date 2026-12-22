@@ -62,3 +62,12 @@ class RichColumnTraceCliTestCase:
     description: str
     target: str
     expected_trace: tuple[tuple[str, str, str, str], ...]
+
+
+@dataclass(frozen=True)
+class LineageModeParityCliTestCase:
+    """One cast column whose upstream edges fast and rich lineage must label the same way."""
+
+    description: str
+    target: str
+    expected_transforms: tuple[str, ...]
