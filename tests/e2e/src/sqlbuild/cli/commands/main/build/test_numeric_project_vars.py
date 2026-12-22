@@ -60,8 +60,8 @@ def test_given_numeric_vars_when_building_on_duckdb_then_columns_are_decimals(
         tmp_path=tmp_path,
         project_name="decimal_vars",
         repo_files={
-            str(path.relative_to(_DECIMAL_VARS)): path.read_text(encoding="utf-8")
-            for path in sorted(_DECIMAL_VARS.rglob("*.*"))
+            name: (_DECIMAL_VARS / name).read_text(encoding="utf-8")
+            for name in ("sqlbuild_project.toml", "sql/models/var_values.sql")
         },
     )
 
