@@ -3906,16 +3906,17 @@ class SnowflakeAdapter(
                 destination=destination,
                 statement_recorder=statement_recorder,
             )
-        column_defs: str = ", ".join(f"{col.name} {col.type}" for col in columns)
+        column_defs: str = ", ".join(
+            f"{self.render_identifier(col.name)} {col.type}" for col in columns
+        )
         create_sql: str = f"CREATE TRANSIENT TABLE {destination} ({column_defs})"
         statement_recorder.record(create_sql)
         self.execute(connection=connection, sql=create_sql)
 
         column_names: tuple[str, ...] = tuple(column.name for column in columns)
         placeholders: str = ", ".join(["%s"] * len(column_names))
-        insert_sql: str = (
-            f"INSERT INTO {destination} ({', '.join(column_names)}) VALUES ({placeholders})"
-        )
+        column_sql: str = ", ".join(self.render_identifier(name) for name in column_names)
+        insert_sql: str = f"INSERT INTO {destination} ({column_sql}) VALUES ({placeholders})"
         rows: list[tuple[str | None, ...]] = read_seed_csv_rows(
             file_path=file_path, column_names=column_names, csv_settings=csv_settings
         )

@@ -2121,8 +2121,12 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             statement_recorder.record(stmt)
             self.execute(connection=connection, sql=stmt)
             return
-        column_defs: str = ", ".join(f"{col.name} {col.type}" for col in columns)
-        type_map: str = ", ".join(f"'{col.name}': '{col.type}'" for col in columns)
+        column_defs: str = ", ".join(
+            f"{self.render_identifier(col.name)} {col.type}" for col in columns
+        )
+        type_map: str = ", ".join(
+            f"{self._quote_sql_string(col.name)}: '{col.type}'" for col in columns
+        )
         statements: tuple[str, ...] = (
             f"CREATE TABLE {destination} ({column_defs})",
             f"INSERT INTO {destination} SELECT * FROM read_csv('{file_path}', "

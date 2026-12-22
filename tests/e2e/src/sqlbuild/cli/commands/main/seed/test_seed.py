@@ -14,6 +14,10 @@ from tests.e2e.src.sqlbuild.cli.commands.main.seed._test_types import (
     SeedJsonOutputTestCase,
     SeedTargetTemplateE2ETestCase,
 )
+from tests.e2e.src.sqlbuild.cli.commands.main.seed.helpers import (
+    SEED_COLUMN_NAME_ROWS,
+    seed_column_name_files,
+)
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     REPO_ROOT,
     prepare_inline_project,
@@ -321,3 +325,33 @@ def test_given_failing_standalone_seed_when_writing_json_file_then_failure_is_ho
     assert tuple((asset["name"], asset["status"]) for asset in assets) == (
         test_case.expected_assets
     )
+
+
+def test_given_seed_columns_named_like_keywords_or_with_spaces_when_building_on_duckdb_then_models_read_them(
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="seed_column_names",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "seed_column_names"\nadapter = "duckdb"\n\n'
+                '[connection]\ndatabase = "shop.duckdb"\n'
+            ),
+            **seed_column_name_files(),
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql=(
+            "SELECT payment_id, authorization_code, order_note, payment_ref FROM main.payment_notes "
+            "ORDER BY payment_id"
+        ),
+    )
+    assert tuple(rows) == SEED_COLUMN_NAME_ROWS

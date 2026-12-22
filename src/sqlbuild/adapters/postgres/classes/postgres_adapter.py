@@ -2582,16 +2582,17 @@ class PostgresAdapter(
                 if_exists=True,
                 statement_recorder=statement_recorder,
             )
-        column_defs: str = ", ".join(f"{col.name} {col.type}" for col in columns)
+        column_defs: str = ", ".join(
+            f"{self.render_identifier(col.name.lower())} {col.type}" for col in columns
+        )
         create_sql: str = f"CREATE TABLE {destination} ({column_defs})"
         statement_recorder.record(create_sql)
         self.execute(connection=connection, sql=create_sql)
 
         column_names: tuple[str, ...] = tuple(col.name for col in columns)
         placeholders: str = ", ".join(["%s"] * len(column_names))
-        insert_sql: str = (
-            f"INSERT INTO {destination} ({', '.join(column_names)}) VALUES ({placeholders})"
-        )
+        column_sql: str = ", ".join(self.render_identifier(name.lower()) for name in column_names)
+        insert_sql: str = f"INSERT INTO {destination} ({column_sql}) VALUES ({placeholders})"
         rows: list[tuple[object, ...]] = []
         with file_path.open(
             "r", encoding=csv_settings.encoding or "utf-8", newline=""
