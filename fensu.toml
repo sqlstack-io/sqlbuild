@@ -4263,3 +4263,7 @@ reason = "unbuilt reads a running attempt's built run nodes and keeps the select
 [[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/run/_helpers/execution/staging.py", "src/sqlbuild/executor/run/_helpers/materializations/snapshot.py"]
 reason = "promoted_comments_failure rewrites a promoted table's comments and _snapshot_promotion_failure promotes a snapshot rebuild; they report different phases and relations, and only the try-then-failure-result shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-analysis/src/lineage/_helpers/rich_lineage.rs", "crates/sqlbuild-python/src/bindings/_helpers/format_command/stages.rs"]
+reason = "outcomes_in_order turns a parser panic in any model into the request's error, in request order; each_file runs a fallible format step. Only the ordered parallel collect is alike, and the analysis crate cannot depend on the Python bindings."

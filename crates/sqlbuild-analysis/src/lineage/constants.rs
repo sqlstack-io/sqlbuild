@@ -52,3 +52,6 @@ pub(crate) const DYNAMIC_CONTEXT_SUFFIXES: &[&str] = &[".py", ".toml"];
 pub(crate) const MISSING_ENVIRONMENT_VALUE: &str = "<missing>";
 /// A name directly followed by a byte from here on makes the graph uncacheable.
 pub(crate) const NON_ASCII_BYTE_START: u8 = 128;
+/// The words that may follow a projected star and keep it a star, such as `* EXCLUDE (id)`.
+pub(crate) const STAR_MODIFIERS: [&str; 6] =
+    ["EXCLUDE", "EXCEPT", "REPLACE", "RENAME", "ILIKE", "LIKE"];

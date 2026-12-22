@@ -53,6 +53,32 @@ fn given_models_when_building_rich_lineage_then_each_column_reads_its_native_lin
             expected_detail: None,
         },
         RichLineageTestCase {
+            description: "a star qualified by a reference call, and a decimal before a product, which is no star",
+            dialect: "duckdb",
+            sql: "SELECT 100.*__ref(\"orders\").amount AS pct, __ref(\"orders\").* FROM __ref(\"orders\")",
+            expected_status: "built",
+            expected_lines: &[
+                "pct expression high unknown [model:orders.amount]",
+                "order_id star medium unknown [model:orders.order_id]",
+                "customer_id star medium unknown [model:orders.customer_id]",
+                "amount star medium unknown [model:orders.amount]",
+            ],
+            expected_has_star: true,
+            expected_detail: None,
+        },
+        RichLineageTestCase {
+            description: "stars under a set operation still mark the model as projecting a star",
+            dialect: "duckdb",
+            sql: "SELECT * FROM __ref(\"customers\") UNION ALL SELECT * FROM __ref(\"customers\")",
+            expected_status: "built",
+            expected_lines: &[
+                "customer_id direct high unknown [model:customers.customer_id]",
+                "name direct high unknown [model:customers.name]",
+            ],
+            expected_has_star: true,
+            expected_detail: None,
+        },
+        RichLineageTestCase {
             description: "a CTE star over a join with a seed",
             dialect: "duckdb",
             sql: "WITH t AS (SELECT o.*, r.label FROM __ref(\"orders\") o \

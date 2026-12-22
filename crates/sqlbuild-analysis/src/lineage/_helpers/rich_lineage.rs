@@ -11,6 +11,7 @@ use crate::analysis_route::_helpers::analysis::marker_lineage::{lineage_column, 
 use crate::analysis_route::main::schema_column::schema_column;
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::analysis_session::constants::{NON_NULL_NULLABILITY, NULLABLE_NULLABILITY};
+use crate::lineage::constants::STAR_MODIFIERS;
 use crate::lineage::models::{
     LineageColumn, LineageConfidence, LineageNullability, LineageTransformKind, RichLineageColumn,
     RichLineageModel, RichLineageOutcome, RichSchemaResource,
@@ -87,7 +88,7 @@ pub(crate) fn rich_model_lineage(
     let mut seen: HashSet<String> = HashSet::new();
     starred.retain(|column| seen.insert(column.column.output_column.clone()));
     explicit.retain(|column| !seen.contains(&column.column.output_column));
-    let has_star: bool = !starred.is_empty();
+    let has_star: bool = native.has_star || !starred.is_empty();
     explicit.extend(starred);
     RichLineageOutcome::Built {
         columns: explicit,
@@ -95,13 +96,20 @@ pub(crate) fn rich_model_lineage(
     }
 }
 
-/// Whether a projection item's text is a star, bare or qualified, such as `*`, `o.*` or `* EXCLUDE (id)`.
+/// Whether a projection item's text is a star, bare or qualified, such as `*`, `o.*`, `"order lines".*` or `* EXCLUDE (id)`: only a star modifier may follow it.
 fn is_star_item(text: &str) -> bool {
     text.find('*').is_some_and(|star| {
-        let qualifier: &str = text[..star].trim_start();
-        qualifier.is_empty()
-            || (qualifier.ends_with('.')
-                && !qualifier.contains(|c: char| c.is_whitespace() || "(),+-/'".contains(c)))
+        let qualifier: &str = text[..star].trim();
+        let rest: &str = text[star + 1..].trim_start();
+        let word: &str = rest
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .next()
+            .unwrap_or_default();
+        (qualifier.is_empty() || qualifier.ends_with('.'))
+            && (rest.is_empty()
+                || STAR_MODIFIERS
+                    .iter()
+                    .any(|modifier| word.eq_ignore_ascii_case(modifier)))
     })
 }
 
