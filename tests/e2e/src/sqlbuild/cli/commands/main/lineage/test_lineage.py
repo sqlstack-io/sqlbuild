@@ -805,6 +805,17 @@ def test_given_a_cast_column_when_tracing_fast_and_rich_lineage_then_both_label_
                 ("qualify", "source:raw_orders.order_id", "order_id"),
             ),
         ),
+        SemanticUsesCliTestCase(
+            description="a comma after a join, and a CTE's qualified star that lists only its relation",
+            model="joined_orders",
+            expected_uses=(
+                ("join_on", "source:raw_customers.customer_id", "c.customer_id"),
+                ("where", "source:raw_customers.region", "region"),
+                ("where", "source:raw_orders.status", "p.status"),
+                ("join_on", "source:raw_orders.customer_id", "o.customer_id"),
+                ("join_on", "source:raw_customers.customer_id", "c.customer_id"),
+            ),
+        ),
     ),
     ids=lambda case: case.description,
 )
