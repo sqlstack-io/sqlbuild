@@ -394,7 +394,7 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} {nodeNames} runTerms={terms} {tagsOf} />
+		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} {nodeNames} runTerms={terms} {tagsOf} />
 		<div bind:this={tailEl} aria-hidden="true"></div>
 	{/if}
 </PageBody>

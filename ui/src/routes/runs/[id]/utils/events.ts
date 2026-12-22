@@ -8,7 +8,7 @@ import { CHECK_FAILED_CODE } from './failures';
 import { checksOf, checksText, worstCheck, type CheckResult } from './checks';
 import type { EventCategory } from '../types';
 import { groupedCount } from '$lib/format/plural';
-import { inTimeOrder, perPart as sharedPerPart, runLog, type LogLine, type LogPart as SharedLogPart, type NodeOutcomes as SharedNodeOutcomes, type OutputLine, type RunLog as SharedRunLog, type RunLogHost } from '$lib/shared/run-log/log';
+import { inTimeOrder, perPart as sharedPerPart, runLog, secsText, type LogLine, type LogPart as SharedLogPart, type NodeOutcomes as SharedNodeOutcomes, type OutputLine, type RunLog as SharedRunLog, type RunLogHost } from '$lib/shared/run-log/log';
 
 export const EVENT_CATEGORIES: { value: EventCategory; label: string }[] = [
 	{ value: 'run', label: 'Run' },
@@ -360,9 +360,6 @@ function nodeTag(n: RunNode, checks: readonly RunEvent[], work: RunCommand): Log
 	return { text: 'not run', tone: TAG_TONE.quiet };
 }
 
-const secsText = (ms: number) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
-/** A running node line's time so far, as its line ends: `12.3s so far`. */
-export const soFarText = (since: string, now: number) => `${secsText(Math.max(0, now - Date.parse(since)))} so far`;
 const BUILT: Record<string, string> = { table: 'rebuilt table', view: 'rebuilt view', incremental: 'incremental merge', seed: 'loaded seed', loader: 'loaded', asset: 'ran asset' };
 const BUILDING: Record<string, string> = { table: 'building table', view: 'building view', incremental: 'incremental merge', seed: 'loading seed', loader: 'loading', asset: 'running asset' };
 /** Kinds whose rows are what they added rather than what the table now holds. */
@@ -556,4 +553,4 @@ const LOG: RunLogHost<RunEvent, RunNode, LogEntry, RunCommand> = {
 export const { logParts } = runLog(LOG);
 /** Work on one part of the log, kept with the part while its key is the same. */
 export const perPart: <T>(work: (part: LogEntry[]) => T) => (part: LogEntry[], key: unknown) => T = sharedPerPart;
-export { countsOf, inTimeOrder, type LogBudget } from '$lib/shared/run-log/log';
+export { countsOf, inTimeOrder, soFarText, type LogBudget } from '$lib/shared/run-log/log';

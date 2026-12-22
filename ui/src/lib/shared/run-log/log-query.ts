@@ -43,3 +43,11 @@ export function describeQuery(query: string, quick: readonly QuickFilter[]): { l
 	const named = quick.find((q) => same(words(q.text), own));
 	return named ? { label: named.label, typed: false } : { label: own.join(' '), typed: true };
 }
+
+/** The level filters every log has, by what they show. */
+export const LEVEL_FILTERS = {
+	errors: { text: 'level:error', label: 'errors' },
+	warnings: { text: 'level:warn', label: 'warnings' },
+	info: { text: 'level:info', label: 'info' },
+	debug: { text: 'level:debug', label: 'debug' }
+} satisfies Record<string, QuickFilter>;

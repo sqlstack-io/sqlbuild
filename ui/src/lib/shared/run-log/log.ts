@@ -4,6 +4,11 @@
 import type { RunEdge, RunEventLevel, RunFailure, RunNode, RunOutputLine } from '../runs';
 import { cursor, readOn, TimeList, type Cursor, type Place } from './time-list';
 
+/** A time taken, as a log line says it: `12.3s`, `2m 5s`. */
+export const secsText = (ms: number) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
+/** A running node line's time so far, as its line ends: `12.3s so far`. */
+export const soFarText = (since: string, now: number) => `${secsText(Math.max(0, now - Date.parse(since)))} so far`;
+
 /** What the log reads of a run's event; an app's own event type adds the rest. */
 export type LogEvent = { id: string; runId: string; type: string; occurredAt: string; nodeKey: string | null };
 
@@ -16,7 +21,7 @@ export type LogLine<N extends RunNode = RunNode> = {
 	at: string;
 	nodeKey: string | null;
 	level: RunEventLevel;
-	/** Which of the app's kinds of row it is; `run` for the run's own events and `output` for what it printed. */
+	/** Which of the app's kinds of row it is; `run` for the run's own events, `nodes` for a node's and `output` for what it printed. */
 	category: string;
 	text: string;
 	/** The raw event type and message, for the tooltip. */
@@ -197,7 +202,10 @@ export type RunLogHost<E extends LogEvent, N extends RunNode, L extends LogLine<
 	 * `failure` is why the run failed outside any node, for its failed command's line.
 	 */
 	lineOf(e: E, loadMs?: number, failure?: RunFailure | null): L;
-	/** A node's one line, at `at`: from its events in time order, why it was skipped, and what its run does to its nodes. */
+	/**
+	 * A node's one line, at `at`: from its events in time order, why it was skipped, and what its run does to its nodes.
+	 * Its `category` is `nodes` and its `id` starts with `node-`, which is how the Log tab knows a node's outcome line.
+	 */
 	nodeLine(n: N, events: readonly E[], skip: string | null, at: string, work: W): L;
 	/**
 	 * The step an event reports: a piece of a node's work with events of its own. Its key,

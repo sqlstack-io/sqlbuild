@@ -3,7 +3,7 @@
 
 import type { NodeAction } from '$lib/api';
 import { nodeActionLabel } from '$lib/operate/labels';
-import type { QuickFilter } from '$lib/shared/run-log/log-query';
+import { LEVEL_FILTERS, type QuickFilter } from '$lib/shared/run-log/log-query';
 import type { LogEntry } from './events';
 
 export { describeQuery, holdsText, isError, toggleText, type QuickFilter } from '$lib/shared/run-log/log-query';
@@ -44,10 +44,7 @@ export const OUTCOMES = ['built', 'failed', 'skipped', 'cancelled', 'not-run', '
 
 /** The run page's quick filters, by what they show; the header's figures and the Pick chips read these. */
 export const QUICK = {
-	errors: { text: 'level:error', label: 'errors' },
-	warnings: { text: 'level:warn', label: 'warnings' },
-	info: { text: 'level:info', label: 'info' },
-	debug: { text: 'level:debug', label: 'debug' },
+	...LEVEL_FILTERS,
 	auditsFailed: { text: 'kind:audit outcome:failed', label: 'failed audits' },
 	auditsNotRun: { text: 'kind:audit outcome:not-run', label: 'audits not run' },
 	failed: { text: 'kind:node outcome:failed', label: 'failed nodes' },
