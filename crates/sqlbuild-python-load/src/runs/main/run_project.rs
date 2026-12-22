@@ -42,7 +42,12 @@ pub fn run_project(
         let destinations = connect_targets(&project)
             .await
             .map_err(|error| error.to_string())?;
-        let cancelled = || options.cancel.as_ref().is_some_and(LoadCancel::is_cancelled);
+        let cancelled = || {
+            options
+                .cancel
+                .as_ref()
+                .is_some_and(LoadCancel::is_cancelled)
+        };
         let plan = match plan_project(&project, &destinations, &options).await {
             Ok(plan) => plan,
             Err(error)
