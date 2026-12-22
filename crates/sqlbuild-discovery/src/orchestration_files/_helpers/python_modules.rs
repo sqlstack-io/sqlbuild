@@ -1,5 +1,6 @@
 //! A calendar or sensor module checked against its folder, without running it.
 
+use dagnet_core::text::main::close_matches::close_matches;
 use dagnet_discovery::orchestration_modules::main::orchestration_module_declarations::orchestration_module_declarations;
 use dagnet_discovery::orchestration_modules::models::{
     LiteralArgument, ModuleDeclarations, PythonDeclaration, PythonDeclarationKind, SensorForm,
@@ -10,7 +11,7 @@ use sqlbuild_core::constants::ORCHESTRATION_AUTHORING;
 use crate::constants::PYTHON_FILE_SUFFIX;
 use crate::orchestration_files::constants::{
     CALENDAR_KIND, PRIVATE_PREFIX, ROLE_FOLDER_DEPTH, SENSOR_DECORATOR_HELP, SENSOR_KIND,
-    SENSOR_NAME_HELP, TOML_JOBS_HELP,
+    SENSOR_NAME_HELP, SUGGESTION_CUTOFF,
 };
 use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::{FilePosition, NamedModule, Positioned};
@@ -101,7 +102,7 @@ pub(crate) fn module_declaration(
     let start = SourcePosition { line: 1, column: 1 };
     let Some(ModuleDeclarations {
         declarations,
-        removed_imports,
+        unknown_imports,
     }) = orchestration_module_declarations(text, python_version, &ORCHESTRATION_AUTHORING)
     else {
         return Err(error(
@@ -113,13 +114,18 @@ pub(crate) fn module_declaration(
             None,
         ));
     };
-    if let Some((name, position)) = removed_imports.into_iter().next() {
+    if let Some((name, position)) = unknown_imports.into_iter().next() {
+        let exports = ORCHESTRATION_AUTHORING.exported_names;
+        let help = close_matches(&name, exports, 1, SUGGESTION_CUTOFF)
+            .first()
+            .map_or_else(
+                || format!("available imports: {}", exports.join(", ")),
+                |nearest| format!("did you mean '{nearest}'?"),
+            );
         return Err(error(
             position,
-            format!(
-                "`{name}` was removed from sqlbuild.orchestration; jobs, job groups and schedules are declared in TOML"
-            ),
-            Some(TOML_JOBS_HELP.to_owned()),
+            format!("{} does not export `{name}`", ORCHESTRATION_AUTHORING.name),
+            Some(help),
         ));
     }
     let (noun, suffix) = label(kind);
