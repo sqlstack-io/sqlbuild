@@ -9,7 +9,6 @@ from typing import cast
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.lineage._test_types import (
-    SemanticUsesCliTestCase,
     ColumnLineageCacheCliTestCase,
     DiamondLineageTreeCliTestCase,
     LineageCacheCliTestCase,
@@ -17,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.lineage._test_types import (
     LineageErrorCliTestCase,
     LineageModeParityCliTestCase,
     RichColumnTraceCliTestCase,
+    SemanticUsesCliTestCase,
     SharedSelectorCliTestCase,
     SharedSelectorErrorCliTestCase,
 )
@@ -24,10 +24,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.lineage.helpers import (
     DIAMOND_EDGE_COUNT,
     DIAMOND_LAYERS,
     diamond_model_names,
+    direct_uses,
     lineage_node_ids,
     prepare_diamond_lineage_project,
-    prepare_lineage_cache_project,
     prepare_edge_case_project,
+    prepare_lineage_cache_project,
     upstream_transforms,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -48,7 +49,6 @@ _LINEAGE_CACHE_RELATIVE_PATH: Path = (
     / "v1"
     / "structural-graph.sqlite3"
 )
-_USE_LINE: re.Pattern[str] = re.compile(r"^  (\S+) \[(\w+)\] (\S+) <- (.+)$")
 
 
 @pytest.mark.parametrize(
@@ -820,9 +820,5 @@ def test_given_filters_and_joins_when_listing_direct_uses_then_each_names_its_re
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    uses: list[tuple[str, str, str]] = []
-    for line in result.stdout.splitlines():
-        match: re.Match[str] | None = _USE_LINE.match(line)
-        if match is not None and match.group(1) == test_case.model:
-            uses.append((match.group(2), match.group(3), match.group(4)))
+    uses: list[tuple[str, str, str]] = direct_uses(stdout=result.stdout, model=test_case.model)
     assert sorted(uses) == sorted(test_case.expected_uses)

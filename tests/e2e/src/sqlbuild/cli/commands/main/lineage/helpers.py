@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import cast
@@ -12,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _EDGE_CASES: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases"
+_USE_LINE: re.Pattern[str] = re.compile(r"^  (\S+) \[(\w+)\] (\S+) <- (.+)$", re.MULTILINE)
 
 
 def prepare_lineage_cache_project(*, tmp_path: Path) -> Path:
@@ -48,6 +50,16 @@ def prepare_edge_case_project(*, tmp_path: Path, edge_case: str) -> Path:
     for path in sorted((fixture / "sql").rglob("*.*")):
         files[str(path.relative_to(fixture))] = path.read_text(encoding="utf-8")
     return prepare_inline_project(tmp_path=tmp_path, project_name=edge_case, repo_files=files)
+
+
+def direct_uses(*, stdout: str, model: str) -> list[tuple[str, str, str]]:
+    """`(clause, relation column, expression)` of each direct use listed for `model`."""
+
+    return [
+        (clause, column, expression)
+        for owner, clause, column, expression in _USE_LINE.findall(stdout)
+        if owner == model
+    ]
 
 
 def lineage_node_ids(*, payload: dict[str, object]) -> tuple[str, ...]:
