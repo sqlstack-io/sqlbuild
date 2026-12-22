@@ -54,9 +54,9 @@
        {"kind": "store", "dest": "person_action", "choices": ["sql", "sync"], "help": "sql: inspect published raw and compiled SQL; sync: ask the location to read SQLBuild's state and catalog from the warehouse now", "group": 0},
        {"kind": "store", "dest": "person_node", "nargs": "?", "help": "for sql: exact published node key, for example model:orders (not a selector)", "group": 0},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin used by sqb login", "group": 1},
-       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
-       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
-       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1}
+       {"shared": "login_ca"},
+       {"shared": "person_location"},
+       {"shared": "runs_target"}
       ]
      }
     },
@@ -68,16 +68,16 @@
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
        {"shared": "help"},
-       {"kind": "store", "dest": "runs_action", "nargs": "?", "default": "list", "choices": ["list", "show"], "help": "list (default): the newest runs; show: one run", "group": 0},
-       {"kind": "store", "dest": "runs_run_id", "nargs": "?", "metavar": "RUN_ID", "help": "for show: the run's full ID", "group": 0},
-       {"kind": "store", "options": ["--status"], "dest": "runs_status", "choices": ["queued", "launched", "running", "unresponsive", "success", "warn", "failed", "cancelled", "skipped", "blocked"], "help": "list only runs with this status", "group": 1},
-       {"kind": "store", "options": ["--job"], "dest": "runs_job", "help": "list only runs of this job or job group", "group": 1},
-       {"kind": "store", "options": ["--limit"], "dest": "runs_limit", "default": 20, "type": "int", "help": "most runs to list (default 20)", "group": 1},
+       {"shared": "runs_action"},
+       {"shared": "runs_run_id"},
+       {"shared": "runs_status"},
+       {"shared": "runs_job"},
+       {"shared": "runs_limit"},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
-       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
-       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
-       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
-       {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "write JSON to stdout", "group": 1}
+       {"shared": "login_ca"},
+       {"shared": "person_location"},
+       {"shared": "runs_target"},
+       {"shared": "runs_json"}
       ]
      }
     },
@@ -89,16 +89,16 @@
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
        {"shared": "help"},
-       {"kind": "store", "dest": "logs_run_id", "metavar": "RUN_ID", "help": "the run's full ID", "group": 0},
+       {"shared": "logs_run_id"},
        {"kind": "store", "options": ["--node"], "dest": "logs_node", "help": "only this node's output, by exact key, such as model:orders", "group": 1},
-       {"kind": "store", "options": ["--stream"], "dest": "logs_stream", "choices": ["stdout", "stderr"], "help": "only this stream's lines", "group": 1},
-       {"kind": "store", "options": ["--tail"], "dest": "logs_tail", "default": 200, "type": "int", "help": "how many of the last lines to print (default 200, at most 2000)", "group": 1},
-       {"kind": "store_true", "options": ["--follow", "-f"], "dest": "logs_follow", "nargs": 0, "const": true, "default": false, "help": "keep printing new lines until the run ends", "group": 1},
+       {"shared": "logs_stream"},
+       {"shared": "logs_tail"},
+       {"shared": "logs_follow"},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
-       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
-       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
-       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
-       {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "write each line as a JSON object on its own line", "group": 1}
+       {"shared": "login_ca"},
+       {"shared": "person_location"},
+       {"shared": "runs_target"},
+       {"shared": "logs_json"}
       ]
      }
     },
@@ -119,7 +119,7 @@
        {"kind": "store", "options": ["--limit"], "dest": "sensor_limit", "type": "int", "default": 10, "help": "events to list when none is chosen (default: 10)", "group": 1},
        {"kind": "store", "options": ["--target"], "dest": "target", "help": "configured project target (default: the project's default target)", "group": 1},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "help": "HTTPS SQLBuild server origin used by sqb login; without it, the local sqb dev store", "group": 1},
-       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
+       {"shared": "login_ca"},
        {"kind": "store", "options": ["--location-id"], "dest": "person_location", "help": "published location UUID; required with --server", "group": 1},
        {"kind": "store", "options": ["--control-store-url"], "dest": "development_store_url", "help": "sqb dev control store URL or path (default: .sqlbuild/control.sqlite3 in the project)", "group": 1},
        {"kind": "store", "options": ["--project-dir", "--sqb-project-dir"], "dest": "project_dir", "default": {"suppress": true}, "help": "SQLBuild project directory (default: the current directory)", "group": 1}
@@ -134,10 +134,10 @@
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
        {"shared": "help"},
-       {"kind": "store", "dest": "login_action", "nargs": "?", "choices": ["status"], "help": "verify the saved credential with the live server", "group": 0},
+       {"shared": "login_action"},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin", "group": 1},
-       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
-       {"kind": "store_true", "options": ["--no-browser"], "dest": "login_no_browser", "nargs": 0, "const": true, "default": false, "help": "print the confirmation URL without opening a browser", "group": 1}
+       {"shared": "login_ca"},
+       {"shared": "login_no_browser"}
       ]
      }
     },
@@ -150,7 +150,7 @@
       "actions": [
        {"shared": "help"},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin", "group": 1},
-       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1}
+       {"shared": "login_ca"}
       ]
      }
     },
@@ -1265,14 +1265,7 @@
         "help": "environment variable holding the control database URL (default: SQLBUILD_CONTROL_DATABASE_URL; SQLite when unset)",
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": ["--config"],
-        "dest": "control_config",
-        "metavar": "PATH",
-        "help": "server.toml: [server], [retention], [oidc], [trusted_proxy] and [[launchers.docker]] or [[launchers.local]]; read at start-up, so a change needs a restart. A flag overrides the file",
-        "group": 1
-       },
+       {"shared": "control_config"},
        {
         "kind": "store",
         "options": ["--launchers"],
@@ -1444,18 +1437,7 @@
            ],
            "actions": [
             {"shared": "help"},
-            {
-             "kind": "store_true",
-             "options": [
-              "--dry-run"
-             ],
-             "dest": "control_dry_run",
-             "nargs": 0,
-             "const": true,
-             "default": false,
-             "help": "list the migrations that would run without changing the store",
-             "group": 1
-            }
+            {"shared": "control_dry_run"}
            ]
           }
          }
@@ -1495,14 +1477,7 @@
         "help": "environment variable holding the control database URL (default: SQLBUILD_CONTROL_DATABASE_URL; SQLite when unset)",
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": ["--config"],
-        "dest": "control_config",
-        "metavar": "PATH",
-        "help": "server.toml: [server], [retention], [oidc], [trusted_proxy] and [[launchers.docker]] or [[launchers.local]]; read at start-up, so a change needs a restart. A flag overrides the file",
-        "group": 1
-       },
+       {"shared": "control_config"},
        {
         "kind": "store",
         "options": ["--launchers"],

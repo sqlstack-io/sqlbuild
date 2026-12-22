@@ -61,10 +61,6 @@ impl TableReader {
     }
 
     fn action(&mut self, json: &Json) -> ActionSpec {
-        let required = json
-            .get("required")
-            .and_then(Json::as_bool)
-            .unwrap_or(false);
         static SHARED: OnceLock<Json> = OnceLock::new();
         let shared = SHARED.get_or_init(|| {
             serde_json::from_str(include_str!("../shared.json")).unwrap_or(Json::Null)
@@ -73,6 +69,10 @@ impl TableReader {
             .get("shared")
             .and_then(Json::as_str)
             .map_or(json, |name| &shared[name]);
+        let required = json
+            .get("required")
+            .and_then(Json::as_bool)
+            .unwrap_or(false);
         let id: usize = self.next_id;
         self.next_id += 1;
         let dest: String = text(json, "dest").unwrap_or_default();
