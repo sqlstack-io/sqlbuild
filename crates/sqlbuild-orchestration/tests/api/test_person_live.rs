@@ -4,7 +4,8 @@ use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::changes_helpers::{
     audit_events, expect_topics, next_topic, opened, request_person_feed,
 };

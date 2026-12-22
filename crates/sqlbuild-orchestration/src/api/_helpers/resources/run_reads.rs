@@ -1,15 +1,17 @@
 //! Location credentials can observe only their own runs; they cannot request or mutate work.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+use dagnet_server::api::main::machine::require_resource::require_resource;
+use dagnet_server::api::models::ReadResource;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::{require_location, require_resource};
 use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
 use crate::api::models::{
-    ReadQuery, ReadResource, RecallDeliveriesQuery, RecallDeliveryPageQuery, RunRecallPath,
-    RunRecallQuery,
+    RecallDeliveriesQuery, RecallDeliveryPageQuery, RunRecallPath, RunRecallQuery,
 };
 use crate::run_output::models::{
     RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage,
@@ -18,12 +20,13 @@ use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::listings::recall_deliveries::recall_deliveries as list_recall_deliveries;
 use crate::runs::main::listings::recall_delivery_page::recall_delivery_page as read_recall_delivery_page;
-use crate::runs::main::listings::run_invocations::run_invocations;
 use crate::runs::models::{RunListing, RunNodeRecord};
 use crate::store_recall::main::list_recall_invocations::list_recall_invocations;
 use crate::store_recall::main::read_recall_view::read_recall_view;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::api::models::ReadQuery;
+use dagnet_server::evidence::main::run_invocations::run_invocations;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};

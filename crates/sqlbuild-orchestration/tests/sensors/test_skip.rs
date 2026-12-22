@@ -2,13 +2,13 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;
@@ -24,6 +24,7 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

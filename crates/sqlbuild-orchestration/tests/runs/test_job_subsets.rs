@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, credentials, orders_grant, role_fixture,
@@ -30,6 +29,7 @@ use crate::runs::types::RunsListing;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 

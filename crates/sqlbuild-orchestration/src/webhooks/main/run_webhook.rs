@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
-use crate::health::models::ServerHealth;
 use crate::webhooks::_helpers::delivery::deliver_webhook;
 use crate::webhooks::constants::POLL_SECONDS;
 use crate::webhooks::models::Webhook;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

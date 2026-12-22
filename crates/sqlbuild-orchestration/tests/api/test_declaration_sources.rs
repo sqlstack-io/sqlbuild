@@ -4,7 +4,6 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::test_types::DeclarationSourcesTestCase;
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::close_test_store;
 use crate::control_store::tests::store_helpers::open_test_store;
@@ -19,6 +18,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 
 #[test]
 fn given_a_published_declarations_document_when_people_read_the_job_and_triggers_then_each_carries_its_source_until_a_snapshot_without_one()

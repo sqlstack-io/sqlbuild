@@ -1,7 +1,10 @@
 //! People, requests and counts the plan contract builds on.
 
 use crate::authorization::models::Action;
-use crate::platform::models::LocationWorkScope;
+use dagnet_server::platform::models::LocationWorkScope;
+
+use crate::platform::models::LocationWorkRecord;
+use dagnet_server::platform::main::work::record_progress::record_progress;
 use futures_util::future::OptionFuture;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -9,10 +12,9 @@ use uuid::Uuid;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
-use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWorkClaim, LocationWorkOutcome, LocationWorkPoll,
-    LocationWorkProgress, LocationWorkResult,
+    LocationHealth, LocationHealthReport, LocationWorkClaim, LocationWorkOutcome,
+    LocationWorkResult,
 };
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::PlanRequest;
@@ -25,6 +27,8 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
+use dagnet_server::platform::models::LocationWorkPoll;
+use dagnet_server::platform::models::LocationWorkProgress;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -198,9 +202,9 @@ pub(crate) async fn drive_location(
         .await;
         let reporting: Option<&LocationWorkProgress> =
             progress.filter(|_| progress_until.is_some_and(|until| second <= until));
-        let reported = OptionFuture::from(
-            reporting.map(|progress| report_work_progress(store, (location, request_id), progress)),
-        )
+        let reported = OptionFuture::from(reporting.map(|progress| {
+            record_progress::<LocationWorkRecord>(store, (location, request_id), progress)
+        }))
         .await;
         assert!(
             reported.is_none_or(|reported| reported.ok() == Some(true)),
@@ -237,7 +241,7 @@ pub(crate) async fn late_reports_fenced(
         },
     };
     let result = complete_location_work(store, (location, request_id), &late).await;
-    let ping = report_work_progress(store, (location, request_id), progress).await;
+    let ping = record_progress::<LocationWorkRecord>(store, (location, request_id), progress).await;
     Some(
         matches!(result, Err(ControlError::Fenced(_)))
             && matches!(ping, Err(ControlError::Fenced(_))),

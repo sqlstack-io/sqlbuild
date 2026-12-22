@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::api::main::serve_api::serve_api;
-use crate::api::models::ApiAuthentication;
 use crate::api::tests::test_types::{LaunchedRun, TestApi};
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::models::{
@@ -12,6 +11,7 @@ use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_server::api::models::ApiAuthentication;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

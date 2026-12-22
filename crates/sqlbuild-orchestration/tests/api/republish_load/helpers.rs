@@ -12,7 +12,8 @@ use sqlx_postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::changes_helpers::{opened, request_person_feed};
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::node_states_helpers::orders_snapshot;

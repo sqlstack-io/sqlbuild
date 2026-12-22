@@ -10,14 +10,15 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{
-    LocationState, PersonPlatformEventPage, PlatformEvent, PlatformEventKind, PlatformEventPayload,
-    PlatformProblems, WarehouseReadFailure, WarehouseSyncFailure,
+    LocationState, PlatformProblems, WarehouseReadFailure, WarehouseSyncFailure,
 };
 use crate::platform::tests::helpers::{snapshot, sync};
 use crate::platform::tests::test_types::PlatformEventReadTestCase;
+use crate::platform::types::{PersonPlatformEventPage, PlatformEvent, PlatformEventPayload};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_recall::main::append_control_event::append_control_event;
-use crate::store_recall::models::ControlEvent;
+use dagnet_server::events::models::ControlEvent;
+use dagnet_server::events::models::PlatformEventKind;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

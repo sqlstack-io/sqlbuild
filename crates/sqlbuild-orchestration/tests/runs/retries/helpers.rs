@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::{
@@ -21,6 +20,7 @@ use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};

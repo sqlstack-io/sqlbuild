@@ -1,7 +1,9 @@
 use std::sync::{Arc, Mutex};
 
-use crate::platform::models::{LocationHealth, PlatformEvent, PlatformEventEnvelope, StorageKind};
+use crate::platform::models::LocationHealth;
+use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use chrono::{DateTime, Utc};
+use dagnet_server::health::models::StorageKind;
 use serde::Deserialize;
 
 use crate::control_store::tests::store_test_types::Backend;
@@ -161,15 +163,15 @@ pub(crate) struct LocationVerdictTestCase {
     /// The target's other open problems, such as an overdue schedule.
     pub(crate) problems: Vec<crate::platform::models::LocationFact>,
     pub(crate) expected_fact: crate::platform::models::LocationFact,
-    pub(crate) expected_tier: Option<crate::platform::models::ProblemTier>,
+    pub(crate) expected_tier: Option<dagnet_server::acknowledgements::models::ProblemTier>,
 }
 
 pub(crate) struct SyncHealthTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_silent_refusal: &'static str,
-    pub(crate) expected_stall_tier: crate::platform::models::ProblemTier,
-    pub(crate) expected_connection_tier: crate::platform::models::ProblemTier,
+    pub(crate) expected_stall_tier: dagnet_server::acknowledgements::models::ProblemTier,
+    pub(crate) expected_connection_tier: dagnet_server::acknowledgements::models::ProblemTier,
 }
 
 pub(crate) struct SyncCompletionTestCase {
@@ -184,7 +186,7 @@ pub(crate) struct ProblemVerdictTestCase {
     pub(crate) backend: Backend,
     /// The location whose only open problem is an overdue schedule.
     pub(crate) expected_overdue: crate::platform::models::LocationVerdict,
-    pub(crate) expected_tick_tier: crate::platform::models::ProblemTier,
+    pub(crate) expected_tick_tier: dagnet_server::acknowledgements::models::ProblemTier,
     /// The location with nothing open.
     pub(crate) expected_calm: crate::platform::models::LocationVerdict,
 }
@@ -256,7 +258,7 @@ pub(crate) struct PlatformEventReadTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// The readable kinds the person sees, sorted.
-    pub(crate) expected_kinds: [crate::platform::models::PlatformEventKind; 9],
+    pub(crate) expected_kinds: [dagnet_server::events::models::PlatformEventKind; 9],
     /// The stored type of the one event this server can't read.
     pub(crate) expected_unreadable_type: &'static str,
 }

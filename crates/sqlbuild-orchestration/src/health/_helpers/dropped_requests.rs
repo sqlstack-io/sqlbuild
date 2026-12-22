@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use crate::health::models::ServerHealth;
+use dagnet_server::health::models::ServerHealth;
 
 /// Log the requests dropped since `logged` were counted, with `reason`, and return the count now logged.
 pub(crate) fn log_dropped_requests(health: &ServerHealth, logged: u64, reason: &str) -> u64 {

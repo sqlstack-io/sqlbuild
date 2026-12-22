@@ -1,10 +1,11 @@
 //! An authenticated location can mirror only its own registered reader's target.
 
+use dagnet_server::api::main::machine::require_location::require_location;
+
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::require_location;
 use crate::api::models::ServerFacts;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_catalog::ingest_catalog;

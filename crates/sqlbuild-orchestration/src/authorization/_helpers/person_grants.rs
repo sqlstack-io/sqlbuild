@@ -1,33 +1,9 @@
 //! SQLBuild's action vocabulary for the grant decision: every action, what each built-in role allows, and what a request holds without a grant.
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
-
-const ACTIONS: [Action; 22] = [
-    Action::View,
-    Action::ViewSql,
-    Action::ViewEvidence,
-    Action::JobRun,
-    Action::RunCancel,
-    Action::RunRerun,
-    Action::RunRewriteHistory,
-    Action::RunPrioritise,
-    Action::RunWarehouse,
-    Action::RunVars,
-    Action::RunLoad,
-    Action::RunClone,
-    Action::RunJanitor,
-    Action::TriggerToggle,
-    Action::SensorResetCursor,
-    Action::RunAdhoc,
-    Action::ConnectionTest,
-    Action::LocationRepublish,
-    Action::DataPreview,
-    Action::UserManage,
-    Action::RoleAssign,
-    Action::AuditView,
-];
+use dagnet_server::api::models::DefaultRole;
 
 fn role_allows(role: BuiltinRole, action: Action) -> bool {
     use Action::{
@@ -60,7 +36,30 @@ fn role_allows(role: BuiltinRole, action: Action) -> bool {
 
 impl AccessAction for Action {
     fn actions() -> &'static [Self] {
-        &ACTIONS
+        &[
+            Action::View,
+            Action::ViewSql,
+            Action::ViewEvidence,
+            Action::JobRun,
+            Action::RunCancel,
+            Action::RunRerun,
+            Action::RunRewriteHistory,
+            Action::RunPrioritise,
+            Action::RunWarehouse,
+            Action::RunVars,
+            Action::RunLoad,
+            Action::RunClone,
+            Action::RunJanitor,
+            Action::TriggerToggle,
+            Action::SensorResetCursor,
+            Action::RunAdhoc,
+            Action::ConnectionTest,
+            Action::LocationRepublish,
+            Action::DataPreview,
+            Action::UserManage,
+            Action::RoleAssign,
+            Action::AuditView,
+        ]
     }
 
     fn builtin_allows(role: BuiltinRole, action: Self) -> bool {
@@ -84,5 +83,11 @@ impl AmbientGrant<Action> for DefaultRole {
             return Some("anonymous-run-reads".into());
         }
         None
+    }
+}
+
+impl dagnet_server::access::types::AuditAccess for Action {
+    fn audit_view() -> Self {
+        Action::AuditView
     }
 }

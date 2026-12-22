@@ -291,10 +291,9 @@ pub(crate) async fn read_statements(
     store: &ControlStore,
     (after, limit): (i64, u32),
 ) -> Vec<crate::warehouse_history::models::RunStatementRecord> {
-    let scope =
-        crate::warehouse_history::_helpers::run_recall::RunRecallScope::of_invocations(vec![
-            "worker/orders".into(),
-        ]);
+    let scope = dagnet_server::evidence::models::RunRecallScope::of_invocations(vec![
+        "worker/orders".into(),
+    ]);
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
     let (transaction, records) = crate::warehouse_history::_helpers::run_recall::run_statements_in(
         transaction,

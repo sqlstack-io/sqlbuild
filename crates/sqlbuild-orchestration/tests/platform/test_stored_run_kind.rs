@@ -15,9 +15,9 @@ use crate::platform::tests::helpers::{
 use crate::platform::tests::test_types::{StoredRunKindTestCase, WebhookReceiver, WebhookState};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::main::append_control_event::append_control_event;
-use crate::store_recall::models::ControlEvent;
 use crate::webhooks::main::connect_webhook::connect_webhook;
 use crate::webhooks::models::WebhookSource;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;

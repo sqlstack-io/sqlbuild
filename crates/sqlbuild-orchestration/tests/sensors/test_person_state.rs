@@ -6,7 +6,6 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, assign, credentials, orders_grant, role_fixture,
 };
@@ -25,6 +24,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

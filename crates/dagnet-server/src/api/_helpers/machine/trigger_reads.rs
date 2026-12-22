@@ -1,0 +1,66 @@
+//! Trigger history is visible only within the authenticated location.
+
+use crate::api::main::machine::require_location::require_location;
+use crate::api::main::machine::require_resource::require_resource;
+use crate::api::models::ReadResource;
+
+use axum::extract::{Path, Query, State};
+use axum::{Extension, Json};
+use uuid::Uuid;
+
+use crate::api::models::ReadQuery;
+use crate::scheduler::main::list_trigger_events::list_trigger_events;
+use crate::scheduler::models::TriggerChangeRecord;
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_control::scheduler::main::list_ticks::list_ticks;
+use dagnet_control::scheduler::models::TickRecord;
+use dagnet_store::store::models::ControlStore;
+
+#[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/events",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
+        ("limit" = Option<u32>, Query, description = "Maximum events; defaults to 100, capped at 1000")),
+    responses((status = 200, body = Vec<TriggerChangeRecord>), (status = 401, description = "Invalid credential"),
+        (status = 403, description = "Location not authorized"), (status = 404, description = "Trigger not found")),
+    security(("bearer" = [])))]
+pub(crate) async fn events(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, target, trigger_id)): Path<(Uuid, String, Uuid)>,
+    Query(options): Query<ReadQuery>,
+) -> Result<Json<Vec<TriggerChangeRecord>>, ApiError> {
+    require_location(&identity, location_id)?;
+    require_resource(
+        &store,
+        (location_id, &target),
+        (ReadResource::Trigger, trigger_id),
+    )
+    .await?;
+    Ok(Json(
+        list_trigger_events(&store, trigger_id, options.limit.unwrap_or(100)).await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
+        ("limit" = Option<u32>, Query, description = "Maximum recent ticks; defaults to 100, capped at 1000")),
+    responses((status = 200, body = Vec<TickRecord>), (status = 401, description = "Invalid credential"),
+        (status = 403, description = "Location not authorized"), (status = 404, description = "Trigger not found")),
+    security(("bearer" = [])))]
+pub(crate) async fn ticks(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, target, trigger_id)): Path<(Uuid, String, Uuid)>,
+    Query(options): Query<ReadQuery>,
+) -> Result<Json<Vec<TickRecord>>, ApiError> {
+    require_location(&identity, location_id)?;
+    require_resource(
+        &store,
+        (location_id, &target),
+        (ReadResource::Trigger, trigger_id),
+    )
+    .await?;
+    Ok(Json(
+        list_ticks(&store, trigger_id, options.limit.unwrap_or(100)).await?,
+    ))
+}

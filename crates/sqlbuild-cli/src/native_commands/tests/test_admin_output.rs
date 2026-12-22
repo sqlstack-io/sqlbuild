@@ -1,7 +1,7 @@
 //! Admin results that need a published project to produce still name what was done.
 
-use sqlbuild_orchestration::declarations::models::TriggerChange;
-use sqlbuild_orchestration::sensors::models::SensorResume;
+use dagnet_server::scheduler::models::SensorResume;
+use dagnet_server::scheduler::models::TriggerChange;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::admin::{rows::stdout_text, summaries::summary_line};

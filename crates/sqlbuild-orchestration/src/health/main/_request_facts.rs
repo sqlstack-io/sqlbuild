@@ -8,10 +8,14 @@ use chrono::SecondsFormat;
 use sqlbuild_recall::records::models::ServerRequestFacts;
 use uuid::Uuid;
 
-use crate::health::models::TimedRequest;
+use crate::health::models::RequestRecording;
+use dagnet_server::health::models::TimedRequest;
 
 /// The facts of `timed`, which took `took`. The route is its template, or the path when no route matched, and the path carries no query string, so no secret or SQL is kept. A request without an ID gets one.
-pub(crate) fn request_facts(timed: &TimedRequest, took: Duration) -> ServerRequestFacts {
+pub(crate) fn request_facts(
+    timed: &TimedRequest<RequestRecording>,
+    took: Duration,
+) -> ServerRequestFacts {
     let (method, path, request_id) = &timed.asked;
     let timings = &timed.timings;
     let route: String = timings

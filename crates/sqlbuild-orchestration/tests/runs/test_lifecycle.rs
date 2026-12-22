@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::lost_runs::models::StaleClaimTimeout;
-use crate::platform::models::{PlatformEvent, RunFailureEvent};
+use crate::platform::models::RunFailureEvent;
+use crate::platform::types::PlatformEvent;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;

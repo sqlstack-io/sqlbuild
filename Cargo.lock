@@ -1595,6 +1595,35 @@ version = "0.4.1"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=3d67072983c2ee9c507d4a707eb69d09ba537c0e#3d67072983c2ee9c507d4a707eb69d09ba537c0e"
 
 [[package]]
+name = "dagnet-server"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "dagnet-api",
+ "dagnet-auth",
+ "dagnet-control",
+ "dagnet-core",
+ "dagnet-cursor",
+ "dagnet-store",
+ "futures-util",
+ "object_store",
+ "openidconnect",
+ "reqwest 0.13.5",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sqlx-core",
+ "sqlx-postgres",
+ "tokio",
+ "tower",
+ "tower-http",
+ "utoipa",
+ "uuid",
+ "zstd 0.13.5",
+]
+
+[[package]]
 name = "dagnet-smoke"
 version = "0.0.0"
 dependencies = [
@@ -6929,6 +6958,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-process",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "dagnet-store",
  "futures-util",
  "getrandom 0.4.3",
@@ -7042,6 +7072,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
+ "dagnet-server",
  "dagnet-store",
  "dagnet-worker",
  "futures-util",
@@ -7070,10 +7101,8 @@ dependencies = [
  "tokio",
  "toml",
  "tower",
- "tower-http",
  "utoipa",
  "uuid",
- "zstd 0.13.5",
 ]
 
 [[package]]
@@ -7290,6 +7319,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-python",
+ "dagnet-server",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -7349,6 +7379,7 @@ dependencies = [
  "dagnet-engine",
  "dagnet-planner",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "dagnet-store",
  "getrandom 0.4.3",
  "pyo3",

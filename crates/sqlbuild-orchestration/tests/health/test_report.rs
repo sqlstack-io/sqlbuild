@@ -2,8 +2,9 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 
-use crate::health::main::health_report::health_report;
-use crate::health::models::{HealthStatus, ServerHealth};
+use dagnet_server::health::main::health_report::health_report;
+use dagnet_server::health::models::{HealthStatus, ServerHealth};
+
 use crate::health::tests::helpers::{DNS, locations, unresolved};
 use crate::health::tests::test_types::{FailingStreakTestCase, ReportTestCase};
 

@@ -16,7 +16,7 @@ pub struct SchedulerState {
     /// The address people reach the UI at, which sensor events link runs under.
     pub(crate) origin: Option<String>,
     /// The server's health, which each cycle reports to.
-    pub(crate) health: Option<crate::health::models::ServerHealth>,
+    pub(crate) health: Option<dagnet_server::health::models::ServerHealth>,
 }
 
 impl SchedulerState {
@@ -33,7 +33,7 @@ impl SchedulerState {
 
     /// The state whose cycles report to the server's `health`.
     #[must_use]
-    pub fn with_health(self, health: crate::health::models::ServerHealth) -> Self {
+    pub fn with_health(self, health: dagnet_server::health::models::ServerHealth) -> Self {
         Self {
             health: Some(health),
             ..self

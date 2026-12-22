@@ -3,14 +3,14 @@
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::models::DefaultRole;
 use crate::declarations::_helpers::job_detail::Caps;
 use crate::declarations::_helpers::reads::{jobs_in, with_provider_jobs};
 use crate::declarations::models::{ProviderRecord, ProvidersRead};
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::access::main::authorize_listing::authorize_listing;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -22,7 +22,7 @@ pub async fn read_person_providers(
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<ProvidersRead, ControlError> {
-    let (transaction, _) = authorize_listing(
+    let (transaction, _) = authorize_listing::<crate::authorization::models::Action>(
         begin(store, TransactionMode::Read).await?,
         credentials,
         (location_id, target),

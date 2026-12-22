@@ -43,7 +43,7 @@ pub(crate) const DNS: &str = "Can't reach the control database: db.internal does
 
 /// Record a failure to resolve the control database's host at `at`.
 pub(crate) fn unresolved(
-    health: &crate::health::models::ServerHealth,
+    health: &dagnet_server::health::models::ServerHealth,
     at: chrono::DateTime<chrono::Utc>,
 ) {
     let error = io(
@@ -58,16 +58,16 @@ pub(crate) fn unresolved(
 
 /// Two active locations: one that reported 20 seconds ago, one silent for 20 minutes.
 pub(crate) fn locations(
-    health: &crate::health::models::ServerHealth,
+    health: &dagnet_server::health::models::ServerHealth,
     at: chrono::DateTime<chrono::Utc>,
 ) {
     health.locations_seen(vec![
-        crate::health::models::StoredLocationReport {
+        dagnet_server::health::models::StoredLocationReport {
             location_id: uuid::Uuid::from_u128(1),
             name: "orders".into(),
             last_seen_at: Some(at - chrono::TimeDelta::seconds(20)),
         },
-        crate::health::models::StoredLocationReport {
+        dagnet_server::health::models::StoredLocationReport {
             location_id: uuid::Uuid::from_u128(2),
             name: "finance".into(),
             last_seen_at: Some(at - chrono::TimeDelta::minutes(20)),

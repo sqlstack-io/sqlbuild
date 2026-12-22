@@ -7,13 +7,14 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountSummary};
 use dagnet_auth::credentials::models::{CredentialScope, IssuedToken};
+use dagnet_server::scheduler::models::SensorEventChoice;
+use dagnet_server::scheduler::models::TriggerChange;
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
-use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::platform::models::{
     LocationWorkRecord, LocationWorkRequest, WarehouseReadFailure,
 };
 use sqlbuild_orchestration::runs::models::{JobRunRequest, RerunRequest};
-use sqlbuild_orchestration::sensors::models::SensorEventChoice;
+
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     MetadataBatch, StatisticsRead, WarehouseHistoryFailure, WarehouseHistoryKind,
@@ -201,7 +202,7 @@ pub(crate) struct PendingRepublish {
     pub(crate) request_id: uuid::Uuid,
     pub(crate) claim_id: uuid::Uuid,
     pub(crate) deadline: tokio::time::Instant,
-    pub(crate) pings: Option<sqlbuild_orchestration::platform::models::WorkProgressPings>,
+    pub(crate) pings: Option<dagnet_server::platform::models::WorkProgressPings>,
 }
 
 /// What `sqb skills` installs.

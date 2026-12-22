@@ -4,6 +4,8 @@ use crate::api::tests::anonymous_republish_helpers::queued_republishes;
 use crate::api::tests::helpers::check_in;
 use std::collections::BTreeMap;
 
+use crate::platform::models::LocationWorkRecord;
+use dagnet_server::platform::main::work::record_progress::record_progress;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -12,7 +14,6 @@ use crate::api::tests::test_types::{
     RepublishBurstTestCase, RepublishTestCase, StalledRepublishTestCase, republish_failed,
     republish_published,
 };
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -20,12 +21,11 @@ use crate::discovered_sets::models::DiscoveredNodeReadback;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::{
     claim_location_work::claim_location_work, complete_location_work::complete_location_work,
-    read_republish::read_republish, report_work_progress::report_work_progress,
-    request_location_work::request_location_work, request_republish::request_republish,
+    read_republish::read_republish, request_location_work::request_location_work,
+    request_republish::request_republish,
 };
 use crate::platform::models::{
-    LocationWork, LocationWorkOutcome, LocationWorkProgress, LocationWorkRequest,
-    LocationWorkResult, LocationWorkScope, PersonWorkRequest, RepublishState, WorkProgress,
+    LocationWork, LocationWorkOutcome, LocationWorkRequest, LocationWorkResult,
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -33,6 +33,10 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::models::LocationWorkScope;
+use dagnet_server::platform::models::{LocationWorkProgress, WorkProgress};
+use dagnet_server::platform::models::{PersonWorkRequest, RepublishState};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -384,9 +388,13 @@ fn given_a_claimed_republish_whose_location_stops_reporting_when_read_then_it_fa
                 step: test_case.expected_step.into(),
             };
             assert_eq!(
-                report_work_progress(store, (location, asked.request_id), &progress)
-                    .await
-                    .ok(),
+                record_progress::<LocationWorkRecord>(
+                    store,
+                    (location, asked.request_id),
+                    &progress
+                )
+                .await
+                .ok(),
                 Some(true),
                 "{}: progress is recorded",
                 test_case.description

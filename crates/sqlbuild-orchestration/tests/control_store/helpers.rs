@@ -1,8 +1,9 @@
 //! Real-database setup shared by storage, scheduling, and queue contracts.
 
-use crate::control_store::main::open_store::open_store;
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
+use dagnet_store::store::main::open_store_with::open_store_with;
 use dagnet_store::store::models::{
-    Connection, ControlStore, ControlTransaction, PostgresSession, TransactionMode,
+    Connection, ControlStore, ControlTransaction, PostgresSession, StoreHost, TransactionMode,
 };
 use dagnet_store::store::testing::{database_clock, holding, writer_fault};
 use uuid::Uuid;
@@ -160,6 +161,11 @@ pub(crate) async fn costliest_writer_turn<T>(
 }
 
 pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
+    open_test_store_with(backend, SQLBUILD_STORE_HOST).await
+}
+
+/// An isolated `backend` store opened with `host`, such as one that never stops a writer over its budget.
+pub(crate) async fn open_test_store_with(backend: Backend, host: StoreHost) -> Option<TestStore> {
     let Backend::Postgres = backend else {
         let directory = tempfile::tempdir().expect("create isolated SQLite directory");
         let address: String = directory
@@ -168,7 +174,7 @@ pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
             .to_str()
             .expect("UTF-8 test path")
             .to_owned();
-        let store = open_store(&address)
+        let store = open_store_with(&address, host)
             .await
             .expect("open isolated SQLite store");
         return Some(TestStore {
@@ -206,7 +212,7 @@ pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
     setup.close().await;
     let separator = ['?', '&'][usize::from(url.contains('?'))];
     let address: String = format!("{url}{separator}options=-csearch_path%3D{schema}");
-    let store = open_store(&address)
+    let store = open_store_with(&address, host)
         .await
         .expect("open isolated PostgreSQL store");
     Some(TestStore {
