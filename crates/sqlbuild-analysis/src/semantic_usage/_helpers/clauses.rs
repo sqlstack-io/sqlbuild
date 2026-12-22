@@ -8,16 +8,14 @@ use sqlbabel_syntax::expressions::names::models::{Column, Identifier};
 use sqlbabel_syntax::expressions::queries::models::{Select, With};
 
 use crate::semantic_usage::_helpers::sources::{
-    defined, derived_tables, level_relations, name_key, names_match, query_sources, resolved_name,
-    with_ctes,
+    defined, derived_tables, level_relations, name_key, names_relation, query_sources,
+    resolved_name, with_ctes,
 };
 use crate::semantic_usage::constants::{
     GROUP_BY, HAVING, JOIN_MATCH_CONDITION, JOIN_ON, JOIN_USING, ORDER_BY, QUALIFY, WHERE,
     WINDOW_ORDER_BY, WINDOW_PARTITION_BY,
 };
-use crate::semantic_usage::models::{
-    LevelColumn, QuerySource, UsageFact, UsageInput, VisibleCte,
-};
+use crate::semantic_usage::models::{LevelColumn, QuerySource, UsageFact, UsageInput, VisibleCte};
 
 /// Every direct use in `query` and the query levels inside it, CTEs included.
 pub(crate) fn query_uses(
@@ -192,7 +190,11 @@ impl<'a> Level<'a> {
             .get(&name_key(&resolved))
             .into_iter()
             .flatten()
-            .filter(move |column| self.input.profile.same_identifier(&resolved, &column.resolved))
+            .filter(move |column| {
+                self.input
+                    .profile
+                    .same_identifier(&resolved, &column.resolved)
+            })
     }
 
     /// The columns `expression` reads at this level, and the queries inside it.
@@ -275,7 +277,7 @@ impl<'a> Level<'a> {
                 let index: usize = self
                     .sources
                     .iter()
-                    .position(|source| names_match(self.input, qualifier, &source.alias))?;
+                    .position(|source| names_relation(self.input, qualifier, &source.alias))?;
                 let listed: &str = self
                     .named(&column.name)
                     .find(|listed| listed.source == index)

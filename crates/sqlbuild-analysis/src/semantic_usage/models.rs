@@ -28,6 +28,7 @@ pub struct UsageFact {
 /// A relation one query level reads: its name in scope, its physical name, and its known columns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct QuerySource {
+    /// Its name in scope, resolved as written.
     pub(crate) alias: String,
     /// `None` for a CTE, a derived table or a table function.
     pub(crate) physical: Option<String>,
@@ -38,6 +39,7 @@ pub(crate) struct QuerySource {
 /// A CTE a query level can read, and its output columns when known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct VisibleCte {
+    /// Its name, resolved as written.
     pub(crate) name: String,
     pub(crate) columns: Option<Vec<String>>,
 }

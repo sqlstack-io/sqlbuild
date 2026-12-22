@@ -120,6 +120,16 @@ fn given_model_sql_when_finding_direct_uses_then_reports_each_clause_column_of_a
             expected_uses: &[("where", "STATUS", "orders", "status")],
         },
         SemanticUsesTestCase {
+            description: "a quoted alias and CTE name match their quoted references",
+            dialect: "snowflake",
+            sql: "WITH \"Open\" AS (SELECT o.order_id FROM orders AS \"o\" WHERE \"o\".status = 'open') \
+                  SELECT \"Open\".order_id FROM \"Open\" JOIN customers AS c ON \"Open\".order_id = c.customer_id",
+            expected_uses: &[
+                ("join_on", "c.customer_id", "customers", "customer_id"),
+                ("where", "o.status", "orders", "status"),
+            ],
+        },
+        SemanticUsesTestCase {
             description: "SQL the dialect does not parse has no uses",
             dialect: "duckdb",
             sql: "SELECT FROM WHERE",
@@ -150,7 +160,7 @@ fn given_model_sql_when_finding_direct_uses_then_reports_each_clause_column_of_a
 
 #[test]
 fn given_wide_relations_and_many_unqualified_references_when_finding_direct_uses_then_work_stays_linear()
-{
+ {
     let test_cases = [WideUsesTestCase {
         description: "every column of two wide relations grouped by its bare name",
         columns: 4_000,

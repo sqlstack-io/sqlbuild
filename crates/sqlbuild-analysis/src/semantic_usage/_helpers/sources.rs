@@ -15,6 +15,13 @@ pub(crate) fn names_match(input: UsageInput<'_>, name: &Identifier, listed: &str
     )
 }
 
+/// Whether `name` as written names the relation or CTE whose resolved name is `resolved`.
+pub(crate) fn names_relation(input: UsageInput<'_>, name: &Identifier, resolved: &str) -> bool {
+    input
+        .profile
+        .same_identifier(&resolved_name(input, name), resolved)
+}
+
 /// The name `name` resolves to in the model's dialect.
 pub(crate) fn resolved_name(input: UsageInput<'_>, name: &Identifier) -> String {
     input.profile.resolved_identifier(&name.name, name.quoted)
@@ -49,7 +56,7 @@ pub(crate) fn with_ctes(
             )
         };
         ctes.push(VisibleCte {
-            name: cte.alias.name.clone(),
+            name: resolved_name(input, &cte.alias),
             columns,
         });
     }
@@ -122,10 +129,7 @@ fn relation_source(
 ) -> QuerySource {
     match relation {
         Expression::Table(table) => {
-            let alias: String = table
-                .alias
-                .as_ref()
-                .map_or_else(|| table.name.name.clone(), |alias| alias.name.clone());
+            let alias: String = resolved_name(input, table.alias.as_ref().unwrap_or(&table.name));
             let renamed: Option<Vec<String>> = (!table.column_aliases.is_empty()).then(|| {
                 table
                     .column_aliases
@@ -139,7 +143,7 @@ fn relation_source(
                 .then(|| {
                     ctes.iter()
                         .rev()
-                        .find(|cte| names_match(input, &table.name, &cte.name))
+                        .find(|cte| names_relation(input, &table.name, &cte.name))
                 })
                 .flatten();
             if let Some(cte) = cte {
@@ -164,7 +168,7 @@ fn relation_source(
             alias: subquery
                 .alias
                 .as_ref()
-                .map(|alias| alias.name.clone())
+                .map(|alias| resolved_name(input, alias))
                 .unwrap_or_default(),
             physical: None,
             columns: if subquery.column_aliases.is_empty() {
@@ -182,7 +186,7 @@ fn relation_source(
         Expression::Alias(alias) => {
             let inner: QuerySource = relation_source(&alias.this, ctes, input);
             QuerySource {
-                alias: alias.alias.name.clone(),
+                alias: resolved_name(input, &alias.alias),
                 physical: inner.physical,
                 columns: if alias.column_aliases.is_empty() {
                     inner.columns
@@ -239,22 +243,36 @@ pub(crate) fn output_columns(
 }
 
 /// The columns `star` selects from `sources`; `None` when a source's columns are unknown or a pattern picks them.
-fn star_columns(star: &Star, sources: &[QuerySource], input: UsageInput<'_>) -> Option<Vec<String>> {
+fn star_columns(
+    star: &Star,
+    sources: &[QuerySource],
+    input: UsageInput<'_>,
+) -> Option<Vec<String>> {
     if star.ilike.is_some() {
         return None;
     }
+    let picked: Vec<&QuerySource> = sources
+        .iter()
+        .filter(|source| {
+            star.table
+                .as_ref()
+                .is_none_or(|qualifier| names_relation(input, qualifier, &source.alias))
+        })
+        .collect();
+    if picked.is_empty() {
+        return None;
+    }
     let mut columns: Vec<String> = Vec::new();
-    for source in sources.iter().filter(|source| {
-        star.table
-            .as_ref()
-            .is_none_or(|qualifier| names_match(input, qualifier, &source.alias))
-    }) {
+    for source in picked {
         columns.extend(source.columns.clone()?);
     }
     let excluded: &[Identifier] = star.except.as_deref().unwrap_or_default();
     columns.retain(|column| !excluded.iter().any(|name| names_match(input, name, column)));
     for (from, to) in star.rename.iter().flatten() {
-        for column in columns.iter_mut().filter(|column| names_match(input, from, column)) {
+        for column in columns
+            .iter_mut()
+            .filter(|column| names_match(input, from, column))
+        {
             column.clone_from(&to.name);
         }
     }
