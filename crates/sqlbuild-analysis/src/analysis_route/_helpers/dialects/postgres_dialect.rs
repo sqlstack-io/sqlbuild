@@ -1,7 +1,10 @@
 //! PostgreSQL's native module: SQLBabel's PostgreSQL 18 parser reads its SQL.
 
+use sqlbabel_parse::dialect_tokens;
 use sqlbabel_semantics::dialects::constants::POSTGRES;
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::Dialect;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax_postgres::{Parsed, StrictFailure, format_type, parse_strict, parse_type};
 
 use crate::analysis_route::constants::{
@@ -37,6 +40,10 @@ impl NativeDialect for PostgresDialect {
                 syntax: false,
             },
         })
+    }
+
+    fn tokens(&self, sql: &str) -> Option<Vec<Token>> {
+        dialect_tokens(sql, Dialect::PostgreSQL).ok()
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

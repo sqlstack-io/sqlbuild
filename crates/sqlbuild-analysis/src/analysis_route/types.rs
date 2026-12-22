@@ -1,6 +1,7 @@
 //! What a dialect's native analysis module provides.
 
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax::{Expression, Parsed};
 
 use crate::analysis_route::_helpers::analysis::native_analysis::native_analysis;
@@ -24,6 +25,9 @@ pub trait NativeDialect: Sync {
 
     /// Every statement of `sql` with the parser's named gaps, or the first error that stops it.
     fn parse(&self, sql: &str) -> Result<Parsed, ParserGap>;
+
+    /// The tokens of `sql` as this dialect scans them, with character spans; `None` when it does not scan.
+    fn tokens(&self, sql: &str) -> Option<Vec<Token>>;
 
     /// The dialect's sqlbabel-semantics profile: how its names resolve, compare and type.
     fn profile(&self) -> &'static dyn DialectProfile;

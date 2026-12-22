@@ -1,7 +1,10 @@
 //! DuckDB's native module: SQLBabel's native DuckDB parser reads its SQL. Validation only.
 
+use sqlbabel_parse::dialect_tokens;
 use sqlbabel_semantics::dialects::constants::DUCKDB;
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::Dialect;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax_duckdb::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::dialects::engine_types::duckdb_engine_type;
@@ -38,6 +41,10 @@ impl NativeDialect for DuckDbDialect {
                 syntax: false,
             },
         })
+    }
+
+    fn tokens(&self, sql: &str) -> Option<Vec<Token>> {
+        dialect_tokens(sql, Dialect::DuckDB).ok()
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

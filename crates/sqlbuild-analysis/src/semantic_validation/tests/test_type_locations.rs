@@ -1,4 +1,5 @@
 use crate::semantic_validation::main::diagnostics::binding_diagnostics;
+use crate::semantic_validation::main::located_type_spans::located_type_spans;
 use crate::semantic_validation::models::DiagnosticRow;
 use crate::semantic_validation::tests::test_types::TypeLocationTestCase;
 
@@ -114,4 +115,113 @@ fn given_position_less_type_findings_when_mapping_then_each_points_at_its_own_ex
         );
     }
     Ok(())
+}
+
+#[test]
+fn given_each_native_dialect_when_placing_type_findings_then_spans_follow_its_own_tokens() {
+    let set_operation: (&str, &str) = (
+        "W214",
+        "Set-operation column 2 may fail during runtime conversion: \
+         accumulated type INTEGER, next type VARCHAR",
+    );
+    let cast: (&str, &str) = ("E218", "Cannot cast varchar to integer");
+    let test_cases = [
+        TypeLocationTestCase {
+            description: "DuckDB's :: cast after a non-ASCII literal, counted in characters",
+            sql: "SELECT 'Été' AS label, status::INTEGER AS code FROM orders",
+            dialect: "duckdb",
+            findings: &[cast],
+            expected_starts: &["status::INTEGER"],
+        },
+        TypeLocationTestCase {
+            description: "PostgreSQL's :: cast",
+            sql: "SELECT 'Été' AS label, status::INTEGER AS code FROM orders",
+            dialect: "postgresql",
+            findings: &[cast],
+            expected_starts: &["status::INTEGER"],
+        },
+        TypeLocationTestCase {
+            description: "SQLite's CAST",
+            sql: "SELECT 'Été' AS label, CAST(status AS INTEGER) AS code FROM orders",
+            dialect: "sqlite",
+            findings: &[cast],
+            expected_starts: &["CAST(status"],
+        },
+        TypeLocationTestCase {
+            description: "Snowflake's TRY_CAST",
+            sql: "SELECT 'Été' AS label, TRY_CAST(status AS INTEGER) AS code FROM orders",
+            dialect: "snowflake",
+            findings: &[cast],
+            expected_starts: &["TRY_CAST(status"],
+        },
+        TypeLocationTestCase {
+            description: "BigQuery's SAFE_CAST",
+            sql: "SELECT 'Été' AS label, SAFE_CAST(status AS INT64) AS code FROM orders",
+            dialect: "bigquery",
+            findings: &[("E218", "Cannot cast string to int64")],
+            expected_starts: &["SAFE_CAST(status"],
+        },
+        TypeLocationTestCase {
+            description: "Databricks' try_cast",
+            sql: "SELECT 'Été' AS label, try_cast(status AS INT) AS code FROM orders",
+            dialect: "databricks",
+            findings: &[("E218", "Cannot cast string to integer")],
+            expected_starts: &["try_cast(status"],
+        },
+        TypeLocationTestCase {
+            description: "ClickHouse's CAST",
+            sql: "SELECT 'Été' AS label, CAST(status AS Int32) AS code FROM orders",
+            dialect: "clickhouse",
+            findings: &[("E218", "Cannot cast string to integer")],
+            expected_starts: &["CAST(status"],
+        },
+        TypeLocationTestCase {
+            description: "SQL Server's TRY_CAST",
+            sql: "SELECT N'Été' AS label, TRY_CAST(status AS INT) AS code FROM orders",
+            dialect: "tsql",
+            findings: &[("E218", "Cannot cast varchar to integer")],
+            expected_starts: &["TRY_CAST(status"],
+        },
+        TypeLocationTestCase {
+            description: "a set-operation column on SQL Server, whose QUALIFY is a name",
+            sql: "SELECT 1 AS qualify, 2 AS b UNION ALL SELECT 3, 'x'",
+            dialect: "tsql",
+            findings: &[set_operation],
+            expected_starts: &["'x'"],
+        },
+        TypeLocationTestCase {
+            description: "a set-operation column on ClickHouse",
+            sql: "SELECT 1 AS a, 2 AS b UNION ALL SELECT 3, 'x'",
+            dialect: "clickhouse",
+            findings: &[set_operation],
+            expected_starts: &["'x'"],
+        },
+    ];
+    for test_case in &test_cases {
+        let findings: Vec<(&str, &str, Option<(usize, usize)>)> = test_case
+            .findings
+            .iter()
+            .map(|(code, message)| (*code, *message, None))
+            .collect();
+        let spans = located_type_spans(test_case.sql, test_case.dialect, &findings);
+        let observed: Vec<String> = spans
+            .iter()
+            .zip(test_case.expected_starts)
+            .map(|(span, expected)| {
+                span.map_or_else(String::new, |(start, _)| {
+                    test_case
+                        .sql
+                        .chars()
+                        .skip(start)
+                        .take(expected.chars().count())
+                        .collect()
+                })
+            })
+            .collect();
+        assert_eq!(
+            observed, test_case.expected_starts,
+            "{}",
+            test_case.description
+        );
+    }
 }
