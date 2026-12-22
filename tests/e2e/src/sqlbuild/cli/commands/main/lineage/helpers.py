@@ -3,7 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import cast
 
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import REPO_ROOT, prepare_inline_project
+
+_RICH_LINEAGE_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/rich_lineage"
 
 
 def prepare_lineage_cache_project(*, tmp_path: Path) -> Path:
@@ -26,6 +28,19 @@ def prepare_lineage_cache_project(*, tmp_path: Path) -> Path:
             ),
         },
     )
+
+
+def prepare_rich_lineage_project(*, tmp_path: Path) -> Path:
+    """Copy the DuckShop rich lineage edge case into a DuckDB project."""
+
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            'name = "rich_lineage"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n'
+        )
+    }
+    for path in sorted((_RICH_LINEAGE_FIXTURE / "sql").rglob("*.*")):
+        files[str(path.relative_to(_RICH_LINEAGE_FIXTURE))] = path.read_text(encoding="utf-8")
+    return prepare_inline_project(tmp_path=tmp_path, project_name="rich_lineage", repo_files=files)
 
 
 def lineage_node_ids(*, payload: dict[str, object]) -> tuple[str, ...]:

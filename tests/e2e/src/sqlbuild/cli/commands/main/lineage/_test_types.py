@@ -55,3 +55,10 @@ class SharedSelectorErrorCliTestCase:
     description: str
     selector: str
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class RichColumnTraceCliTestCase:
+    description: str
+    target: str
+    expected_trace: tuple[tuple[str, str, str, str], ...]

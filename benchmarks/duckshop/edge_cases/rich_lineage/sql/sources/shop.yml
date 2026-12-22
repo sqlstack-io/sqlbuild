@@ -1,0 +1,23 @@
+sources:
+  - name: raw_orders
+    description: Orders feed.
+    expression: >-
+      (SELECT 1 AS order_id, 10 AS customer_id, CAST(5 AS DOUBLE) AS amount)
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: customer_id
+        type: INTEGER
+      - name: amount
+        type: DOUBLE
+  - name: raw_customers
+    description: Customers feed.
+    expression: >-
+      (SELECT 10 AS customer_id, 'Ada' AS customer_name, 'web' AS signup_channel)
+    columns:
+      - name: customer_id
+        type: INTEGER
+      - name: customer_name
+        type: VARCHAR
+      - name: signup_channel
+        type: VARCHAR
