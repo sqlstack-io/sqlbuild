@@ -10,6 +10,7 @@ use sqlbuild_sqltext::sql_scan::main::dialect_non_code_ranges::dialect_non_code_
 use sqlbuild_sqltext::sql_scan::main::matching_paren::matching_paren;
 use sqlbuild_sqltext::sql_scan::main::non_code_end::non_code_end;
 use sqlbuild_sqltext::sql_scan::models::QuotePolicy;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -148,7 +149,7 @@ pub(super) fn normalize(
     let mut cursor: CharCursor = CharCursor::default();
     let mut consumed_until = 0;
     let syntax = dialect_lexical_syntax(dialect);
-    let non_code: Vec<(usize, usize)> = dialect_non_code_ranges(&result.sql, &syntax);
+    let non_code = OnceCell::new();
     for captures in FUNCTIONS
         .as_ref()
         .map_err(Clone::clone)?
@@ -177,6 +178,7 @@ pub(super) fn normalize(
             }
             start = lateral_start(&result.sql, start, |index| {
                 !non_code
+                    .get_or_init(|| dialect_non_code_ranges(&result.sql, &syntax))
                     .iter()
                     .any(|&(range_start, range_end)| range_start <= index && index < range_end)
             })
@@ -264,13 +266,15 @@ fn native_mapped(
     let udf_prefix: String = format!("{stub_prefix}udf_");
     let normalized: MappedSql = normalize(sql, dialect, (relations, &none), &udf_prefix)?;
     let stubs: &Regex = NATIVE_STUBS.as_ref()?;
-    let non_code: Vec<(usize, usize)> =
-        dialect_non_code_ranges(&normalized.sql, &dialect_lexical_syntax(dialect));
+    let non_code = OnceCell::new();
     let mut edits: Vec<Edit> = Vec::new();
     let mut cursor: CharCursor = CharCursor::default();
     for captures in stubs.captures_iter(&normalized.sql) {
         let whole = captures.get(0).ok_or("missing stub match")?;
         let quoted: bool = non_code
+            .get_or_init(|| {
+                dialect_non_code_ranges(&normalized.sql, &dialect_lexical_syntax(dialect))
+            })
             .iter()
             .any(|&(start, end)| start <= whole.start() && whole.start() < end);
         let glued: bool = captures.get(1).is_some()
@@ -371,13 +375,17 @@ fn normalize_variant(input: MappedSql) -> Result<MappedSql, String> {
     let mut cursor: CharCursor = CharCursor::default();
     let mut key_cursor: CharCursor = CharCursor::default();
     let mut index = 0;
-    while index < sql.len() {
+    while let Some(offset) = sql.as_bytes()[index..]
+        .iter()
+        .position(|byte| matches!(*byte, b'[' | b'\'' | b'"' | b'`' | b'$' | b'/' | b'-'))
+    {
+        index += offset;
         if let Some(end) = skip_non_code(sql, index)? {
             index = end;
             continue;
         }
         if sql.as_bytes()[index] != b'[' {
-            index += sql[index..].chars().next().map_or(1, char::len_utf8);
+            index += 1;
             continue;
         }
         let Some(close) = matching_bracket(sql, index)? else {
