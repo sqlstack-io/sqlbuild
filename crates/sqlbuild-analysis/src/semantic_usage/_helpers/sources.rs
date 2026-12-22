@@ -1,20 +1,28 @@
 //! The relations a query level reads and the columns each one has.
 
 use sqlbabel_syntax::Expression;
-use sqlbabel_syntax::expressions::names::models::Identifier;
+use sqlbabel_syntax::expressions::names::models::{Identifier, Star};
 use sqlbabel_syntax::expressions::queries::models::{Cte, Select, With};
 
-use crate::analysis_route::main::same_unquoted_name::same_unquoted_name;
 use crate::semantic_usage::constants::STAR;
-use crate::semantic_usage::models::{QuerySource, UsageInput, VisibleCte};
+use crate::semantic_usage::models::{LevelRelations, QuerySource, UsageInput, VisibleCte};
 
-/// Whether `name` as written names the column or relation called `listed`.
+/// Whether `name` as written names the column or relation SQLBuild lists unquoted as `listed`.
 pub(crate) fn names_match(input: UsageInput<'_>, name: &Identifier, listed: &str) -> bool {
-    if name.quoted {
-        name.name == listed
-    } else {
-        same_unquoted_name(Some(input.dialect), &name.name, listed)
-    }
+    input.profile.same_identifier(
+        &resolved_name(input, name),
+        &input.profile.resolved_identifier(listed, false),
+    )
+}
+
+/// The name `name` resolves to in the model's dialect.
+pub(crate) fn resolved_name(input: UsageInput<'_>, name: &Identifier) -> String {
+    input.profile.resolved_identifier(&name.name, name.quoted)
+}
+
+/// The lookup key of a resolved name: every dialect compares names no looser than by lowercase.
+pub(crate) fn name_key(resolved: &str) -> String {
+    resolved.to_lowercase()
 }
 
 /// The CTEs of a WITH clause, or none.
@@ -48,23 +56,52 @@ pub(crate) fn with_ctes(
     ctes
 }
 
+/// The FROM and JOIN relations of `select` in order, and every join among them, inside join groups too.
+pub(crate) fn level_relations(select: &Select) -> LevelRelations<'_> {
+    let mut pending: Vec<&Expression> = select
+        .from
+        .iter()
+        .flat_map(|from| &from.expressions)
+        .chain(select.joins.iter().map(|join| &join.this))
+        .collect();
+    pending.reverse();
+    let mut level = LevelRelations {
+        relations: Vec::new(),
+        joins: select.joins.iter().collect(),
+    };
+    while let Some(relation) = pending.pop() {
+        match relation {
+            Expression::JoinedTable(group) if group.alias.is_none() => {
+                level.joins.extend(&group.joins);
+                pending.extend(group.joins.iter().rev().map(|join| &join.this));
+                pending.push(&group.left);
+            }
+            Expression::Paren(paren) => pending.push(&paren.this),
+            Expression::Annotated(annotated) => pending.push(&annotated.this),
+            _ => level.relations.push(relation),
+        }
+    }
+    level
+}
+
 /// The FROM and JOIN relations of `select`, in order.
 pub(crate) fn query_sources(
     select: &Select,
     ctes: &[VisibleCte],
     input: UsageInput<'_>,
 ) -> Vec<QuerySource> {
-    let from = select.from.iter().flat_map(|from| from.expressions.iter());
-    let joins = select.joins.iter().map(|join| &join.this);
-    from.chain(joins)
+    level_relations(select)
+        .relations
+        .into_iter()
         .map(|relation| relation_source(relation, ctes, input))
         .collect()
 }
 
 /// The derived tables of `select`'s FROM and JOIN relations, which are query levels of their own.
 pub(crate) fn derived_tables(select: &Select) -> Vec<&Expression> {
-    let from = select.from.iter().flat_map(|from| from.expressions.iter());
-    from.chain(select.joins.iter().map(|join| &join.this))
+    level_relations(select)
+        .relations
+        .into_iter()
         .filter_map(derived_query)
         .collect()
 }
@@ -186,11 +223,7 @@ pub(crate) fn output_columns(
                     Expression::Column(column) if column.name.name != STAR => {
                         columns.push(column.name.name.clone());
                     }
-                    Expression::Star(_) => {
-                        for source in &sources {
-                            columns.extend(source.columns.clone()?);
-                        }
-                    }
+                    Expression::Star(star) => columns.extend(star_columns(star, &sources, input)?),
                     _ => return None,
                 }
             }
@@ -203,4 +236,27 @@ pub(crate) fn output_columns(
         Expression::Paren(paren) => output_columns(&paren.this, ctes, input),
         _ => None,
     }
+}
+
+/// The columns `star` selects from `sources`; `None` when a source's columns are unknown or a pattern picks them.
+fn star_columns(star: &Star, sources: &[QuerySource], input: UsageInput<'_>) -> Option<Vec<String>> {
+    if star.ilike.is_some() {
+        return None;
+    }
+    let mut columns: Vec<String> = Vec::new();
+    for source in sources.iter().filter(|source| {
+        star.table
+            .as_ref()
+            .is_none_or(|qualifier| names_match(input, qualifier, &source.alias))
+    }) {
+        columns.extend(source.columns.clone()?);
+    }
+    let excluded: &[Identifier] = star.except.as_deref().unwrap_or_default();
+    columns.retain(|column| !excluded.iter().any(|name| names_match(input, name, column)));
+    for (from, to) in star.rename.iter().flatten() {
+        for column in columns.iter_mut().filter(|column| names_match(input, from, column)) {
+            column.clone_from(&to.name);
+        }
+    }
+    Some(columns)
 }

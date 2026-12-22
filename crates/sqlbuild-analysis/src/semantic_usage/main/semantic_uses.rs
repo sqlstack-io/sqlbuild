@@ -16,7 +16,10 @@ pub fn semantic_uses(sql: &str, dialect: &str, tables: &[UsageTable]) -> Vec<Usa
     let Ok(parsed) = module.parse(sql) else {
         return Vec::new();
     };
-    let input = UsageInput { tables, dialect };
+    let input = UsageInput {
+        tables,
+        profile: module.profile(),
+    };
     let mut uses: Vec<UsageFact> = parsed
         .statements
         .iter()

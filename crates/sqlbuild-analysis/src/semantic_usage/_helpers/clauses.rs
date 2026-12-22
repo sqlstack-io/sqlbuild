@@ -1,18 +1,23 @@
 //! The columns each clause of a query level reads, query level by query level.
 
+use std::collections::HashMap;
+
 use sqlbabel_syntax::Expression;
 use sqlbabel_syntax::ExpressionWalk;
 use sqlbabel_syntax::expressions::names::models::{Column, Identifier};
 use sqlbabel_syntax::expressions::queries::models::{Select, With};
 
 use crate::semantic_usage::_helpers::sources::{
-    defined, derived_tables, names_match, query_sources, with_ctes,
+    defined, derived_tables, level_relations, name_key, names_match, query_sources, resolved_name,
+    with_ctes,
 };
 use crate::semantic_usage::constants::{
     GROUP_BY, HAVING, JOIN_MATCH_CONDITION, JOIN_ON, JOIN_USING, ORDER_BY, QUALIFY, WHERE,
     WINDOW_ORDER_BY, WINDOW_PARTITION_BY,
 };
-use crate::semantic_usage::models::{QuerySource, UsageFact, UsageInput, VisibleCte};
+use crate::semantic_usage::models::{
+    LevelColumn, QuerySource, UsageFact, UsageInput, VisibleCte,
+};
 
 /// Every direct use in `query` and the query levels inside it, CTEs included.
 pub(crate) fn query_uses(
@@ -80,12 +85,9 @@ fn cte_uses(with: Option<&With>, outer: &[VisibleCte], input: UsageInput<'_>) ->
 fn select_uses(select: &Select, outer: &[VisibleCte], input: UsageInput<'_>) -> Vec<UsageFact> {
     let ctes: Vec<VisibleCte> = with_ctes(defined(select.with.as_ref()), outer, input);
     let sources: Vec<QuerySource> = query_sources(select, &ctes, input);
-    let level = Level {
-        sources: &sources,
-        input,
-    };
+    let level = Level::new(&sources, input);
     let mut found: Vec<Reads<'_>> = Vec::new();
-    for join in &select.joins {
+    for join in level_relations(select).joins {
         if let Some(on) = &join.on {
             found.push(level.clause(on, JOIN_ON));
         }
@@ -152,14 +154,47 @@ impl<'a> Reads<'a> {
     }
 }
 
-/// One query level: the relations its clauses' columns resolve against.
+/// One query level: the relations its clauses' columns resolve against, their columns by name key.
 #[derive(Debug)]
 struct Level<'a> {
     sources: &'a [QuerySource],
     input: UsageInput<'a>,
+    columns: HashMap<String, Vec<LevelColumn<'a>>>,
 }
 
 impl<'a> Level<'a> {
+    fn new(sources: &'a [QuerySource], input: UsageInput<'a>) -> Self {
+        let mut columns: HashMap<String, Vec<LevelColumn<'a>>> = HashMap::new();
+        for (index, source) in sources.iter().enumerate() {
+            for listed in source.columns.iter().flatten() {
+                let resolved: String = input.profile.resolved_identifier(listed, false);
+                columns
+                    .entry(name_key(&resolved))
+                    .or_default()
+                    .push(LevelColumn {
+                        source: index,
+                        listed,
+                        resolved,
+                    });
+            }
+        }
+        Level {
+            sources,
+            input,
+            columns,
+        }
+    }
+
+    /// The known columns at this level that `name` names, in source order.
+    fn named(&self, name: &Identifier) -> impl Iterator<Item = &LevelColumn<'a>> {
+        let resolved: String = resolved_name(self.input, name);
+        self.columns
+            .get(&name_key(&resolved))
+            .into_iter()
+            .flatten()
+            .filter(move |column| self.input.profile.same_identifier(&resolved, &column.resolved))
+    }
+
     /// The columns `expression` reads at this level, and the queries inside it.
     fn clause(&self, expression: &'a Expression, context: &'static str) -> Reads<'a> {
         if is_query(expression) {
@@ -211,50 +246,49 @@ impl<'a> Level<'a> {
     /// A JOIN USING column, for every physical relation at this level that has it.
     fn using(&self, column: &Identifier) -> Vec<UsageFact> {
         let mut uses: Vec<UsageFact> = Vec::new();
-        for source in self.sources {
-            let (Some(physical), Some(columns)) = (&source.physical, &source.columns) else {
+        let mut reported: Option<usize> = None;
+        for listed in self.named(column) {
+            let Some(physical) = &self.sources[listed.source].physical else {
                 continue;
             };
-            if let Some(listed) = columns
-                .iter()
-                .find(|listed| names_match(self.input, column, listed))
-            {
-                uses.push(UsageFact {
-                    context: JOIN_USING,
-                    expression: column.name.clone(),
-                    source_name: physical.clone(),
-                    column: listed.clone(),
-                    start: None,
-                    line: None,
-                    column_offset: None,
-                });
+            if reported == Some(listed.source) {
+                continue;
             }
+            reported = Some(listed.source);
+            uses.push(UsageFact {
+                context: JOIN_USING,
+                expression: column.name.clone(),
+                source_name: physical.clone(),
+                column: listed.listed.to_owned(),
+                start: None,
+                line: None,
+                column_offset: None,
+            });
         }
         uses
     }
 
     /// The physical relation's column `column` names, with its position.
     fn column_use(&self, column: &Column, context: &'static str) -> Option<UsageFact> {
-        let source: &QuerySource = match &column.table {
-            Some(qualifier) => self
-                .sources
-                .iter()
-                .find(|source| names_match(self.input, qualifier, &source.alias))?,
+        let (source, listed): (&QuerySource, &str) = match &column.table {
+            Some(qualifier) => {
+                let index: usize = self
+                    .sources
+                    .iter()
+                    .position(|source| names_match(self.input, qualifier, &source.alias))?;
+                let listed: &str = self
+                    .named(&column.name)
+                    .find(|listed| listed.source == index)
+                    .map_or(column.name.name.as_str(), |listed| listed.listed);
+                (&self.sources[index], listed)
+            }
             None => {
-                let matches = |source: &&QuerySource| -> usize {
-                    source.columns.as_ref().map_or(0, |columns| {
-                        columns
-                            .iter()
-                            .filter(|listed| names_match(self.input, &column.name, listed))
-                            .count()
-                    })
-                };
-                let mut owners = self.sources.iter().filter(|source| matches(source) > 0);
-                let owner: &QuerySource = owners.next()?;
-                if owners.next().is_some() || matches(&owner) > 1 {
+                let mut named = self.named(&column.name);
+                let owner: &LevelColumn<'a> = named.next()?;
+                if named.next().is_some() {
                     return None;
                 }
-                owner
+                (&self.sources[owner.source], owner.listed)
             }
         };
         let physical: &String = source.physical.as_ref()?;
@@ -266,7 +300,7 @@ impl<'a> Level<'a> {
                 |qualifier| format!("{}.{}", qualifier.name, column.name.name),
             ),
             source_name: physical.clone(),
-            column: column.name.name.clone(),
+            column: listed.to_owned(),
             start: span.map(|span| span.start),
             line: span.map(|span| span.line),
             column_offset: span.map(|span| span.column),
