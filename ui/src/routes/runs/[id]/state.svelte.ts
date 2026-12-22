@@ -18,7 +18,9 @@ import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import { formatStamp } from '@sqlstack/ui-kit/time';
 import type { BottomTab } from './types';
-import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, previousAttempt, progressOf, queuedJobs, runCostOf, spanVersions, baseVersion } from './utils';
+import { bannersFor } from '$lib/shared/run-head/banners';
+import { ASKED } from './utils/banners';
+import { currentNodes, groupNodeRows, groupNodes, latestAttempts, previousAttempt, progressOf, queuedJobs, runCostOf, spanVersions, baseVersion } from './utils';
 import type { RowState } from './utils/run-tree';
 import type { RunLog } from './utils/events';
 import { TimeMerge } from './utils/time-list';
@@ -241,7 +243,7 @@ export function createRunDetailState(runId: string) {
 	);
 	const banners = $derived(
 		detail
-			? bannersFor(detail, app.now, cause)
+			? bannersFor(detail, app.now, cause, ASKED)
 			: []
 	);
 	const cost = $derived(costRes.data ? runCostOf(costRes.data) : null);
