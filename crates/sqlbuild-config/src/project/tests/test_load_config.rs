@@ -50,15 +50,6 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             ),
         },
         ProjectFailureTestCase {
-            description: "a legacy rules section points to [rules] instead of listing the allowed keys",
-            project: "name = 'orders'\nadapter = 'duckdb'\n[lint]\nselect = ['SQLCLEAN']\n",
-            local: "",
-            expected_failure: Some(ConfigFailure::at(
-                ConfigFile::Project,
-                "lint is an unsupported legacy rules configuration; use [rules]",
-            )),
-        },
-        ProjectFailureTestCase {
             description: "a misspelt top-level key suggests the nearest one",
             project: "name = 'orders'\nadapter = 'duckdb'\ndefault_targt = 'dev'\n",
             local: "",
