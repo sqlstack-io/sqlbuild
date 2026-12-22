@@ -65,3 +65,24 @@ pub(crate) const WARNING_WORDS: [&str; 1] = ["warn"];
 pub const NODE_LOG_MESSAGE_BYTES: usize = 4096;
 /// What ends a `ctx.log` message cut to its limit.
 pub const NODE_LOG_ELLIPSIS: char = '\u{2026}';
+
+/// A worker sends a batch once its text reaches this many bytes.
+pub const BATCH_TEXT_BYTES: usize = 4 * 1024 * 1024;
+
+/// A worker sends a batch at least this often while output arrives.
+pub const BATCH_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A worker holds at most this many batches waiting to send; past them the printing thread waits.
+pub const MAX_QUEUED_BATCHES: usize = 4;
+
+/// A line longer than this is sent in pieces rather than held until its newline.
+pub const MAX_PARTIAL_LINE_BYTES: usize = 1024 * 1024;
+
+/// How long a finishing worker waits for its last batches to send.
+pub const UPLOAD_CLOSE_BUDGET: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The top two bits of a UTF-8 byte, which mark a continuation byte when they are `10`.
+pub(crate) const UTF8_PREFIX_MASK: u8 = 0b1100_0000;
+
+/// The top two bits of a UTF-8 continuation byte.
+pub(crate) const UTF8_CONTINUATION: u8 = 0b1000_0000;
