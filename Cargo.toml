@@ -335,12 +335,18 @@ debug = false
 [profile.release]
 strip = "symbols"
 
-# Released wheels: Cargo's default 16 codegen units per crate. One unit makes the Linux x86_64
-# extension wheel about a fifth smaller (90 to 70 MiB) in the same build time, so Build
-# Distributions sets CARGO_PROFILE_DIST_CODEGEN_UNITS=1 for Linux and Windows. macOS keeps 16
-# units, because one unit ran its builds past the 90-minute job timeout.
+# Released wheels. One codegen unit per crate makes the Linux x86_64 extension wheel about a fifth
+# smaller (90 to 70 MiB) in the same build time. Every dependency, including the SQLBabel and
+# Polyglot git crates, compiles as one unit on every platform; on macOS the Dist Dependency Cache
+# job compiles them and the wheel jobs restore them. Build Distributions also sets
+# CARGO_PROFILE_DIST_CODEGEN_UNITS=1 for the workspace crates on Linux and Windows. macOS
+# compiles the workspace crates with 16 units, because one unit for every crate ran its builds
+# past the 90-minute job timeout.
 [profile.dist]
 inherits = "release"
+
+[profile.dist.package."*"]
+codegen-units = 1
 
 # Local iteration: release-level optimisation with incremental builds, so rebuilding after a
 # focused change does not recompile the whole binding crate. CI uses `release`.

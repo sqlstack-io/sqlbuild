@@ -208,13 +208,14 @@ jobs:
           toolchain: stable
       # Compiled dependencies of dist builds, keyed on the lockfile, toolchain, profile and target.
       # Only Dist Dependency Cache saves them, from main, so release builds restore a cache built
-      # from main and never write one.
+      # from main and never write one. The key does not see Cargo.toml's profiles, so it names the
+      # dependencies' codegen units; change the suffix here and in Dist Dependency Cache together.
       - uses: Swatinem/rust-cache@v2
         if: >-
           inputs.prebuilt-run-id == '' && inputs.cargo-profile == 'dist'
           && matrix.platform.dependency-cache != 'none'
         with:
-          shared-key: dist-${{ matrix.platform.name }}-${{ inputs.cargo-profile }}
+          shared-key: dist-${{ matrix.platform.name }}-${{ inputs.cargo-profile }}-one-unit-deps
           save-if: >-
             ${{ inputs.dependency-cache-writer && github.ref == 'refs/heads/main'
             && (github.event_name == 'push' || github.event_name == 'schedule') }}
@@ -230,9 +231,10 @@ jobs:
           npm ci
           npm run build
       # One codegen unit per crate shrinks a wheel by about a fifth, and the Linux builds take no
-      # longer this way. macOS keeps 16 units: one unit ran past the job timeout there. See the
-      # dist profile in Cargo.toml.
-      - name: Compile the Linux and Windows dist builds with one codegen unit
+      # longer this way. The dist profile already compiles every dependency as one unit; macOS
+      # keeps 16 units for the workspace crates, because one unit for every crate ran past the job
+      # timeout there. See the dist profile in Cargo.toml.
+      - name: Compile the Linux and Windows dist workspace crates with one codegen unit
         if: >-
           inputs.prebuilt-run-id == '' && inputs.cargo-profile == 'dist'
           && runner.os != 'macOS'
