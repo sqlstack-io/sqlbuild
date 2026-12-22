@@ -2534,7 +2534,7 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/input_loops/main/model_loop_classes.rs=1",
     "crates/sqlbuild-python-compile/src/input_loops/models.rs=2",
     "crates/sqlbuild-python-compile/src/lineage/_helpers/graph/column_lineage_graph.rs=3",
-    "crates/sqlbuild-python-compile/src/lineage/_helpers/graph/project_lineage.rs=10",
+    "crates/sqlbuild-python-compile/src/lineage/_helpers/graph/project_lineage.rs=9",
     "crates/sqlbuild-python-compile/src/lineage/_helpers/lineage/lineage_cache.rs=20",
     "crates/sqlbuild-python-compile/src/lineage/_helpers/lineage/lineage_index.rs=5",
     "crates/sqlbuild-python-compile/src/lineage/_helpers/lineage/lineage_objects.rs=4",
@@ -3155,7 +3155,7 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/input_loops/models.rs=3",
     "crates/sqlbuild-python-compile/src/lineage/_helpers/graph/column_lineage_graph.rs=4",
     "crates/sqlbuild-python-compile/src/lineage/_helpers/lineage/lineage_index.rs=2",
-    "crates/sqlbuild-python-compile/src/lineage/models.rs=18",
+    "crates/sqlbuild-python-compile/src/lineage/models.rs=17",
     "crates/sqlbuild-python-compile/src/project_assembly/_helpers/syntax_validation.rs=3",
     "crates/sqlbuild-python-compile/src/project_assembly/models.rs=18",
     "crates/sqlbuild-python-compile/src/rules/_helpers/checking/findings.rs=2",
@@ -4206,3 +4206,7 @@ reason = "unbuilt reads a running attempt's built run nodes and keeps the select
 [[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/run/_helpers/execution/staging.py", "src/sqlbuild/executor/run/_helpers/materializations/snapshot.py"]
 reason = "promoted_comments_failure rewrites a promoted table's comments and _snapshot_promotion_failure promotes a snapshot rebuild; they report different phases and relations, and only the try-then-failure-result shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-analysis/src/lineage/_helpers/rich_lineage.rs", "crates/sqlbuild-python/src/bindings/_helpers/format_command/stages.rs"]
+reason = "outcomes_in_order turns a parser panic in any model into the request's error, in request order; each_file runs a fallible format step. Only the ordered parallel collect is alike, and the analysis crate cannot depend on the Python bindings."

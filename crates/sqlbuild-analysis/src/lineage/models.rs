@@ -221,11 +221,18 @@ pub struct RichSchemaResource {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RichLineageRequest {
-    /// The `PolyglotAnalysisDialect` value Python resolved from the adapter's dialect.
+    /// The analysis dialect Python resolved from the adapter's dialect.
     pub dialect: String,
     pub schema: Vec<RichSchemaResource>,
-    /// Each requested model's compiled query SQL, in project order.
-    pub models: Vec<String>,
+    /// Each requested model, in project order.
+    pub models: Vec<RichLineageModel>,
+}
+
+/// One model rich lineage reads: its compiled query SQL and its `@@@name` placeholder defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RichLineageModel {
+    pub query_sql: String,
+    pub placeholders: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,12 +247,12 @@ pub enum RichLineageOutcome {
         columns: Vec<RichLineageColumn>,
         has_star: bool,
     },
-    /// Polyglot rejected the query; Python logs this message and records no lineage.
+    /// The native parser cannot read the query; Python logs this message and records no lineage.
     Skipped(String),
 }
 
 impl RichLineageOutcome {
-    /// The status, columns and star flag; detail is the polyglot error.
+    /// The status, columns and star flag; detail is why the native parser cannot read the query.
     pub fn into_parts(self) -> LineageOutcomeParts<RichLineageColumn> {
         match self {
             Self::Built { columns, has_star } => {
