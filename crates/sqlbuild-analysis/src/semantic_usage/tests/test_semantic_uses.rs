@@ -1,9 +1,9 @@
 use std::time::{Duration, Instant};
 
 use crate::semantic_usage::main::semantic_uses::semantic_uses;
-use crate::semantic_usage::models::UsageTable;
 use crate::semantic_usage::tests::helpers::tables;
 use crate::semantic_usage::tests::test_types::{SemanticUsesTestCase, WideUsesTestCase};
+use sqlbuild_sql_walk::direct_uses::models::UsageTable;
 
 #[test]
 fn given_model_sql_when_finding_direct_uses_then_reports_each_clause_column_of_a_physical_relation()

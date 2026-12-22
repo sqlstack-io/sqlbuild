@@ -4,8 +4,8 @@ use sqlbabel_syntax::Expression;
 use sqlbabel_syntax::expressions::names::models::{Identifier, Star};
 use sqlbabel_syntax::expressions::queries::models::{Cte, Select, With};
 
-use crate::semantic_usage::constants::STAR;
-use crate::semantic_usage::models::{LevelRelations, QuerySource, UsageInput, VisibleCte};
+use crate::direct_uses::constants::STAR;
+use crate::direct_uses::models::{LevelRelations, QuerySource, UsageInput, VisibleCte};
 
 /// Whether `name` as written names the column or relation SQLBuild lists unquoted as `listed`.
 pub(crate) fn names_match(input: UsageInput<'_>, name: &Identifier, listed: &str) -> bool {

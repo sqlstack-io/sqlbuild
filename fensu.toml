@@ -2250,6 +2250,7 @@ crate_names = [
     "sqlbuild-render",
     "sqlbuild-rules",
     "sqlbuild-scopes",
+    "sqlbuild-sql-walk",
     "sqlbuild-sqltext",
     "sqlbuild-state",
 ]

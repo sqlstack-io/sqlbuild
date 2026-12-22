@@ -8,7 +8,7 @@ use crate::lineage::_helpers::references::{
 use crate::lineage::constants::USE_CONFIDENCE;
 use crate::lineage::models::{DirectSemanticUse, RichSchemaResource};
 use crate::semantic_usage::main::semantic_uses::semantic_uses;
-use crate::semantic_usage::models::UsageTable;
+use sqlbuild_sql_walk::direct_uses::models::UsageTable;
 
 /// Keep resource precedence and model order identical to the compiler's lineage view.
 pub(crate) fn direct_semantic_uses(

@@ -7,15 +7,15 @@ use sqlbabel_syntax::ExpressionWalk;
 use sqlbabel_syntax::expressions::names::models::{Column, Identifier};
 use sqlbabel_syntax::expressions::queries::models::{Ordered, Select, With};
 
-use crate::semantic_usage::_helpers::sources::{
+use crate::direct_uses::_helpers::sources::{
     defined, derived_tables, level_relations, name_key, names_relation, query_sources,
     resolved_name, with_ctes,
 };
-use crate::semantic_usage::constants::{
+use crate::direct_uses::constants::{
     GROUP_BY, HAVING, JOIN_MATCH_CONDITION, JOIN_ON, JOIN_USING, ORDER_BY, QUALIFY, WHERE,
     WINDOW_ORDER_BY, WINDOW_PARTITION_BY,
 };
-use crate::semantic_usage::models::{LevelColumn, QuerySource, UsageFact, UsageInput, VisibleCte};
+use crate::direct_uses::models::{LevelColumn, QuerySource, UsageFact, UsageInput, VisibleCte};
 
 /// Every direct use in `query` and the query levels inside it, CTEs included.
 pub(crate) fn query_uses(

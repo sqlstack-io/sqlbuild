@@ -28,6 +28,7 @@ sqlbuild-host.workspace = true
 sqlbuild-model-config.workspace = true
 sqlbuild-render.workspace = true
 sqlbuild-scopes.workspace = true
+sqlbuild-sql-walk.workspace = true
 sqlbuild-sqltext.workspace = true
 sqlbabel-fingerprint.workspace = true
 sqlbabel-parse.workspace = true

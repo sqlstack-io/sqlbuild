@@ -1,4 +1,4 @@
-use crate::semantic_usage::models::UsageTable;
+use sqlbuild_sql_walk::direct_uses::models::UsageTable;
 
 /// The relations every semantic use test reads.
 pub(crate) fn tables() -> Vec<UsageTable> {
