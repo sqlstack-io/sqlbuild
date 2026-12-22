@@ -336,9 +336,7 @@
 			"refused": [
 				{
 					"flag": "--no-sql-analysis",
-					"aliases": [
-						"--no-sql-validation"
-					],
+					"aliases": [],
 					"reason": "workers always verify the published SQL"
 				},
 				{
@@ -540,9 +538,7 @@
 			"refused": [
 				{
 					"flag": "--no-sql-analysis",
-					"aliases": [
-						"--no-sql-validation"
-					],
+					"aliases": [],
 					"reason": "workers always verify the published SQL"
 				},
 				{
@@ -771,9 +767,7 @@
 			"refused": [
 				{
 					"flag": "--no-sql-analysis",
-					"aliases": [
-						"--no-sql-validation"
-					],
+					"aliases": [],
 					"reason": "workers always verify the published SQL"
 				},
 				{
@@ -920,9 +914,7 @@
 			"refused": [
 				{
 					"flag": "--no-sql-analysis",
-					"aliases": [
-						"--no-sql-validation"
-					],
+					"aliases": [],
 					"reason": "workers always verify the published SQL"
 				},
 				{
@@ -1243,9 +1235,7 @@
 			"refused": [
 				{
 					"flag": "--no-sql-analysis",
-					"aliases": [
-						"--no-sql-validation"
-					],
+					"aliases": [],
 					"reason": "workers always verify the published SQL"
 				},
 				{

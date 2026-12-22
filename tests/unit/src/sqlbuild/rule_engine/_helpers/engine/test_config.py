@@ -7,7 +7,6 @@ import pytest
 from sqlbuild._native import (
     LayoutConfig,
     RulesConfig,
-    RulesConfigError,
     RulesError,
     SqlTestRulesConfig,
     load_rules_config,
@@ -64,9 +63,9 @@ _IGNORE_ENTRY: str = (
             expected_error_pattern="unknown rules config keys: severity",
         ),
         RulesConfigErrorTestCase(
-            description="removed legacy rules section",
-            source='[kata]\nselect = ["SQBK"]\n',
-            expected_error_pattern="unsupported legacy rules configuration",
+            description="retired allow_exceptions is an unknown key",
+            source="[rules]\nallow_exceptions = true\n",
+            expected_error_pattern="unknown rules config keys: allow_exceptions",
         ),
         RulesConfigErrorTestCase(
             description="unknown threshold",
@@ -278,37 +277,6 @@ def test_given_invalid_rules_config_when_loading_then_raises_clear_error(
 
     with pytest.raises(RulesError, match=test_case.expected_error_pattern):
         load_rules_config(project_dir=tmp_path)
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    (
-        RulesConfigErrorTestCase(
-            description="false",
-            source=f"[rules]\nallow_exceptions = false\n{_EXCEPTION_ENTRY}",
-            expected_error_pattern=(
-                r"sets \[rules\] allow_exceptions, which SQLBuild no longer supports"
-            ),
-        ),
-        RulesConfigErrorTestCase(
-            description="true",
-            source="[rules]\nallow_exceptions = true\n",
-            expected_error_pattern=r"inline -- sqb: ignore suppressions were removed",
-        ),
-    ),
-    ids=lambda case: case.description,
-)
-def test_given_removed_allow_exceptions_when_loading_then_raises_error_explaining_the_removal(
-    tmp_path: Path,
-    test_case: RulesConfigErrorTestCase,
-) -> None:
-    (tmp_path / "sqlbuild_project.toml").write_text(test_case.source, encoding="utf-8")
-
-    with pytest.raises(RulesConfigError, match=test_case.expected_error_pattern) as raised:
-        load_rules_config(project_dir=tmp_path)
-
-    assert "remove the allow_exceptions line from [rules]" in raised.value.help
-    assert "[[rules.rule_exceptions]]" in raised.value.help
 
 
 @pytest.mark.parametrize(

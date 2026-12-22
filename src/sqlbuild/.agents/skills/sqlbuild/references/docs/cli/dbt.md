@@ -85,6 +85,7 @@ sqb dbt build --select path:models/marts --full-refresh -- --log-level debug
 | `--threads` | dbt (`--threads`) and SQLBuild (`--concurrency`) | |
 | `--event-time-start`, `--event-time-end` | dbt and SQLBuild (`--start-cursor-ts` / `--end-cursor-ts`) | Must be passed together; cannot combine with `--start-cursor-ts` / `--end-cursor-ts` |
 | `--target`, `--project-dir`, `--profiles-dir`, `--profile`, `--target-path`, `--state`, `--indirect-selection`, `--defer` | dbt | Standard dbt options |
+| `--sqb-project-dir` | SQLBuild | SQLBuild's project directory, since `--project-dir` goes to dbt; place it before `dbt`: `sqb --sqb-project-dir sqlbuild_project dbt plan --project-dir dbt_project` |
 | `--start-cursor-ts`, `--end-cursor-ts`, `--start-cursor-int`, `--end-cursor-int`, `--defer-to` | SQLBuild | `plan`, `run`, and `build` |
 | `--fail-fast` | SQLBuild | `run` and `build` only |
 

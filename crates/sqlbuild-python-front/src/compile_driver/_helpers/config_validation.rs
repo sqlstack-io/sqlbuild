@@ -15,7 +15,6 @@ use crate::contracts::main::resolve_target_config::resolve_target_config;
 use crate::contracts::main::target_connection_problem::target_connection_problem;
 use crate::contracts::main::target_group_warehouse::target_group_warehouse;
 use crate::contracts::main::target_warehouse_names::target_warehouse_names;
-use crate::discovery::main::project::resolve_config_file_path::resolve_config_file_path;
 use crate::discovery::main::project::validate_local_sql_analysis::validate_local_sql_analysis;
 use pyo3::IntoPyObjectExt;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
@@ -96,14 +95,16 @@ fn reject_group(
     (section, key, value): (String, String, String),
 ) -> PyErr {
     let raised = (|| -> PyResult<PyErr> {
-        let file_path: String = resolve_config_file_path(py, project_dir, local)?
-            .str()?
-            .extract()?;
         let file_name: &str = if local {
             LOCAL_CONFIG_FILENAME
         } else {
             PROJECT_CONFIG_FILENAME
         };
+        let file_path: String = project_dir
+            .extract::<std::path::PathBuf>()?
+            .join(file_name)
+            .display()
+            .to_string();
         let (message, help) = unsupported_target_warehouse(
             (&file_path, file_name),
             &adapter_name.extract::<String>()?,

@@ -6,18 +6,14 @@ use dagnet_discovery::models::ConfigValue;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigFile {
     Project,
-    LegacyProject,
     Local,
-    LegacyLocal,
 }
 
-/// The paths of the project and local configuration files and their legacy YAML names.
+/// The paths of the project and local configuration files.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigPaths {
     pub project: std::path::PathBuf,
-    pub legacy_project: std::path::PathBuf,
     pub local: std::path::PathBuf,
-    pub legacy_local: std::path::PathBuf,
 }
 
 /// A loaded value, as the Python value or dataclass instance it projects to.

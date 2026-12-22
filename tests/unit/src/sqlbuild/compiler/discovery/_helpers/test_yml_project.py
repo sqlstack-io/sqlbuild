@@ -966,7 +966,6 @@ def test_given_project_config_file_when_loading_project_config_then_it_returns_e
             expected_adapter=None,
             expected_connection={},
             expected_sql_analysis=True,
-            expected_sql_validation=True,
             expected_max_concurrency=1,
             expected_setting_overrides=frozenset(),
             expected_vars={},
@@ -983,7 +982,6 @@ database = "local.duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 concurrency = 4
 auto_load_sources = false
 
@@ -1002,7 +1000,6 @@ threads = 2
             expected_adapter="snowflake",
             expected_connection={"database": "local.duckdb"},
             expected_sql_analysis=False,
-            expected_sql_validation=False,
             expected_max_concurrency=4,
             expected_auto_load_sources=False,
             expected_setting_overrides=frozenset(
@@ -1015,23 +1012,6 @@ threads = 2
             expected_vars={"user": "kevin"},
             expected_dbt_target="pat",
             expected_dbt_vars={"shared": "local", "threads": 2},
-        ),
-        LoadLocalConfigTestCase(
-            description="loads legacy local max concurrency as canonical concurrency override",
-            repo_files={
-                "sqlbuild_local.toml": """
-[settings]
-max_concurrency = 4
-""".strip()
-            },
-            expected_target=None,
-            expected_adapter=None,
-            expected_connection={},
-            expected_sql_analysis=True,
-            expected_sql_validation=True,
-            expected_max_concurrency=4,
-            expected_setting_overrides=frozenset({"concurrency"}),
-            expected_vars={},
         ),
         LoadLocalConfigTestCase(
             description="does not expose unsupported project level overrides",
@@ -1053,7 +1033,6 @@ database = "local.duckdb"
             expected_adapter=None,
             expected_connection={"database": "local.duckdb"},
             expected_sql_analysis=True,
-            expected_sql_validation=True,
             expected_max_concurrency=1,
             expected_setting_overrides=frozenset(),
             expected_vars={},
@@ -1092,7 +1071,6 @@ allow_as_clone_destination = false
             expected_adapter=None,
             expected_connection={},
             expected_sql_analysis=True,
-            expected_sql_validation=True,
             expected_max_concurrency=1,
             expected_setting_overrides=frozenset(),
             expected_vars={},
@@ -1131,7 +1109,6 @@ def test_given_local_config_state_when_loading_local_config_then_it_returns_expe
     assert config.adapter == test_case.expected_adapter
     assert config.connection == test_case.expected_connection
     assert config.settings.sql_analysis is test_case.expected_sql_analysis
-    assert config.settings.sql_validation is test_case.expected_sql_validation
     assert config.settings.concurrency == test_case.expected_max_concurrency
     assert config.settings.auto_load_sources is test_case.expected_auto_load_sources
     assert config.setting_overrides == test_case.expected_setting_overrides
@@ -1290,20 +1267,6 @@ sql_analysis = 123
             expected_error_fragment="Expected 'sql_analysis' to be a boolean when provided",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when canonical and legacy analysis settings conflict",
-            project_file_contents="""
-name = "demo"
-adapter = "duckdb"
-
-[settings]
-sql_analysis = true
-sql_validation = false
-""".strip(),
-            expected_error_fragment=(
-                "settings.sql_analysis conflicts with legacy settings.sql_validation"
-            ),
-        ),
-        LoadProjectConfigErrorTestCase(
             description="raises when settings concurrency is not an integer",
             project_file_contents="""
 name = "demo"
@@ -1360,20 +1323,6 @@ microbatch_unaccounted_partition_policy = "ignore"
 """.strip(),
             expected_error_fragment=(
                 "settings.microbatch_unaccounted_partition_policy must be one of"
-            ),
-        ),
-        LoadProjectConfigErrorTestCase(
-            description="raises when canonical and legacy concurrency settings are both provided",
-            project_file_contents="""
-name = "demo"
-adapter = "duckdb"
-
-[settings]
-concurrency = 4
-max_concurrency = 8
-""".strip(),
-            expected_error_fragment=(
-                "settings cannot define both 'concurrency' and legacy 'max_concurrency'"
             ),
         ),
         LoadProjectConfigErrorTestCase(
@@ -1693,7 +1642,7 @@ threads = 4
             expected_error_fragment=r"settings contains unknown key\(s\): threads",
         ),
         LoadProjectConfigErrorTestCase(
-            description="refuses removed scenario local type overrides, naming the replacement",
+            description="refuses retired scenario local type overrides as an unknown key",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
@@ -1701,13 +1650,10 @@ adapter = "duckdb"
 [scenario.local_type_overrides.snowflake]
 OBJECT = "JSON"
 """.strip(),
-            expected_error_fragment=(
-                r"\[scenario\] option\(s\) were removed: local_type_overrides; scenarios now "
-                r"convert their fixture CTEs with SQLBabel"
-            ),
+            expected_error_fragment=r"scenario contains unknown key\(s\): local_type_overrides",
         ),
         LoadProjectConfigErrorTestCase(
-            description="refuses removed scenario snapshot limits, naming the replacement",
+            description="refuses retired scenario snapshot limits as an unknown key",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
@@ -1715,10 +1661,7 @@ adapter = "duckdb"
 [scenario.snapshot_limits]
 max_total_bytes = 10
 """.strip(),
-            expected_error_fragment=(
-                r"\[scenario\] option\(s\) were removed: snapshot_limits;.*delete "
-                r"tests/_scenario_snapshots/"
-            ),
+            expected_error_fragment=r"scenario contains unknown key\(s\): snapshot_limits",
         ),
         LoadProjectConfigErrorTestCase(
             description="raises when dbt config contains unknown key",
@@ -1733,7 +1676,7 @@ threads = 8
             expected_error_fragment=r"dbt contains unknown key\(s\): threads",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises targeted error for removed dbt defer clone config",
+            description="refuses retired dbt defer clone config as an unknown key",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
@@ -1741,10 +1684,10 @@ adapter = "duckdb"
 [dbt]
 defer_clone_from = true
 """.strip(),
-            expected_error_fragment=r"option\(s\) were removed: defer_clone_from",
+            expected_error_fragment=r"dbt contains unknown key\(s\): defer_clone_from",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises targeted error for removed dbt replay config",
+            description="refuses retired dbt replay config as an unknown key",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
@@ -1752,7 +1695,7 @@ adapter = "duckdb"
 [dbt]
 replay_on_change = "full"
 """.strip(),
-            expected_error_fragment=r"option\(s\) were removed: replay_on_change",
+            expected_error_fragment=r"dbt contains unknown key\(s\): replay_on_change",
         ),
         LoadProjectConfigErrorTestCase(
             description="raises for unknown replay_on_change in defaults",
@@ -1783,7 +1726,7 @@ on_schema_change = "sync"
             ),
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises targeted error for removed dbt production_ref reuse config",
+            description="refuses retired dbt production_ref reuse config as an unknown key",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
@@ -1791,10 +1734,10 @@ adapter = "duckdb"
 [dbt.production_ref]
 git_ref = "prod"
 """.strip(),
-            expected_error_fragment=r"reuse option\(s\) were removed: production_ref",
+            expected_error_fragment=r"dbt contains unknown key\(s\): production_ref",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises targeted error for removed legacy dbt reuse_from config",
+            description="refuses retired dbt reuse_from config as an unknown key",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
@@ -1802,7 +1745,7 @@ adapter = "duckdb"
 [dbt.reuse_from]
 git_ref = "prod"
 """.strip(),
-            expected_error_fragment=r"reuse option\(s\) were removed: reuse_from",
+            expected_error_fragment=r"dbt contains unknown key\(s\): reuse_from",
         ),
     ],
     ids=lambda case: case.description,
@@ -1912,28 +1855,6 @@ def test_given_missing_project_config_file_when_loading_project_config_then_it_r
 @pytest.mark.parametrize(
     "test_case",
     [
-        LoadProjectConfigErrorTestCase(
-            description="raises clear error when legacy project config is present",
-            project_file_contents="name: demo\nadapter: duckdb\n",
-            expected_error_fragment="sqlbuild_project.yml is no longer supported",
-        )
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_legacy_project_config_file_when_loading_project_config_then_it_raises_clear_error(
-    test_case: LoadProjectConfigErrorTestCase,
-    tmp_path: Path,
-) -> None:
-    project_file: Path = tmp_path / "sqlbuild_project.yml"
-    project_file.write_text(test_case.project_file_contents, encoding="utf-8")
-
-    with pytest.raises(ValueError, match=test_case.expected_error_fragment):
-        load_project_config(project_dir=tmp_path)
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
         LoadLocalConfigErrorTestCase(
             description="raises when local target is not a non empty string",
             local_file_contents="target = 123\n",
@@ -1977,12 +1898,12 @@ extra_concurrency = 8
             expected_error_fragment=r"settings contains unknown key\(s\): extra_concurrency",
         ),
         LoadLocalConfigErrorTestCase(
-            description="raises targeted error for removed local dbt defer clone config",
+            description="refuses retired local dbt defer clone config as an unknown key",
             local_file_contents="""
 [dbt]
 defer_clone_from = false
 """.strip(),
-            expected_error_fragment="dbt.*defer_clone_from was removed",
+            expected_error_fragment=r"dbt contains unknown key\(s\): defer_clone_from",
         ),
     ],
     ids=lambda case: case.description,
@@ -2001,37 +1922,9 @@ def test_given_invalid_local_config_file_when_loading_local_config_then_it_raise
 @pytest.mark.parametrize(
     "test_case",
     [
-        LoadLocalConfigErrorTestCase(
-            description="raises clear error when legacy local config is present",
-            local_file_contents="environment: dev\n",
-            expected_error_fragment="sqlbuild_local.yml is no longer supported",
-        )
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_legacy_local_config_file_when_loading_local_config_then_it_raises_clear_error(
-    test_case: LoadLocalConfigErrorTestCase,
-    tmp_path: Path,
-) -> None:
-    local_file: Path = tmp_path / "sqlbuild_local.yml"
-    local_file.write_text(test_case.local_file_contents, encoding="utf-8")
-
-    with pytest.raises(ValueError, match=test_case.expected_error_fragment):
-        load_local_config(project_dir=tmp_path)
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
         CheckDeclaredColumnsConfigTestCase("omitted setting checks declared columns", "", True),
         CheckDeclaredColumnsConfigTestCase(
             "false leaves declared columns unchecked", "check_declared_columns = false", False
-        ),
-        CheckDeclaredColumnsConfigTestCase(
-            "deprecated implicit mode maps to true", 'column_contract_mode = "implicit"', True
-        ),
-        CheckDeclaredColumnsConfigTestCase(
-            "deprecated explicit mode maps to false", 'column_contract_mode = "explicit"', False
         ),
     ],
     ids=lambda case: case.description,
@@ -2053,20 +1946,9 @@ def test_given_check_declared_columns_when_loading_project_then_setting_is_a_boo
     "test_case",
     [
         CheckDeclaredColumnsConfigErrorTestCase(
-            "unsupported deprecated mode is rejected",
-            'column_contract_mode = "disabled"',
-            "settings.column_contract_mode must be one of: implicit, explicit",
-        ),
-        CheckDeclaredColumnsConfigErrorTestCase(
             "non-boolean value is rejected",
             'check_declared_columns = "yes"',
             "check_declared_columns",
-        ),
-        CheckDeclaredColumnsConfigErrorTestCase(
-            "setting both keys is rejected",
-            'check_declared_columns = true\ncolumn_contract_mode = "implicit"',
-            "settings cannot define both 'check_declared_columns' and deprecated "
-            "'column_contract_mode'",
         ),
     ],
     ids=lambda case: case.description,

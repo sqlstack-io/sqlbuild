@@ -165,16 +165,9 @@ pub const INCREMENTAL_ONLY_KEYS: [&str; 7] = [
     "replace_key",
 ];
 /// Cursor input keys that require a cursor-based incremental model.
-pub const CURSOR_INPUT_KEYS: [&str; 3] = [
-    "cursor_inputs",
-    "cursor_filter_inputs",
-    "cursor_watermark_inputs",
-];
-/// Cursor input keys that have been removed in favour of `cursor_inputs`.
-pub const REMOVED_CURSOR_INPUT_KEYS: [&str; 2] =
-    ["cursor_filter_inputs", "cursor_watermark_inputs"];
+pub const CURSOR_INPUT_KEYS: [&str; 1] = ["cursor_inputs"];
 /// Keys a snapshot model may not set.
-pub const SNAPSHOT_DISALLOWED_KEYS: [&str; 16] = [
+pub const SNAPSHOT_DISALLOWED_KEYS: [&str; 14] = [
     "incremental_strategy",
     "incremental_mode",
     "append_cursor_inclusive",
@@ -183,8 +176,6 @@ pub const SNAPSHOT_DISALLOWED_KEYS: [&str; 16] = [
     "cursor_type",
     "cursor_grain",
     "cursor_inputs",
-    "cursor_filter_inputs",
-    "cursor_watermark_inputs",
     "cursor_end",
     "microbatch_strategy",
     "cursor_watermark_mode",
@@ -193,7 +184,7 @@ pub const SNAPSHOT_DISALLOWED_KEYS: [&str; 16] = [
     "lookback",
 ];
 /// Keys a custom materialization may not set.
-pub const CUSTOM_MATERIALIZATION_DISALLOWED_KEYS: [&str; 17] = [
+pub const CUSTOM_MATERIALIZATION_DISALLOWED_KEYS: [&str; 15] = [
     "on_schema_change",
     "incremental_strategy",
     "incremental_mode",
@@ -203,8 +194,6 @@ pub const CUSTOM_MATERIALIZATION_DISALLOWED_KEYS: [&str; 17] = [
     "cursor_type",
     "cursor_grain",
     "cursor_inputs",
-    "cursor_filter_inputs",
-    "cursor_watermark_inputs",
     "cursor_end",
     "microbatch_strategy",
     "cursor_watermark_mode",

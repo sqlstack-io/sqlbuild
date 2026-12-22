@@ -22,7 +22,6 @@ pub struct LaunchRules {
     pub missing_path_mtime_ns: i64,
     pub project_root_path_mtime_ns: i64,
     pub compiled_root: String,
-    pub retired_directories: Vec<String>,
 }
 
 /// Where the Python CLI captured this invocation's compute logs.

@@ -71,3 +71,12 @@ class LineageModeParityCliTestCase:
     description: str
     target: str
     expected_transforms: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SemanticUsesCliTestCase:
+    """One model whose direct column uses `sqb lineage --include-uses` lists."""
+
+    description: str
+    model: str
+    expected_uses: tuple[tuple[str, str, str], ...]

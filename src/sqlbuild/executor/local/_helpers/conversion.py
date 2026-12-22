@@ -7,7 +7,6 @@ import json
 import multiprocessing
 import os
 import re
-import sys
 import threading
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -17,15 +16,12 @@ from typing import Any
 import sqlbabel
 from sqlbabel.api.constants import DEFAULT_PATH
 
-from sqlbuild._native import shared_transient_line_coordinator
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.local._helpers.local_inputs import convert_options, relied_on
 from sqlbuild.executor.local.classes.empty_duckdb import EmptyDuckDb
 from sqlbuild.executor.local.constants import (
     CONVERSION_CACHE_INDEX,
     CONVERSION_CACHE_LIFETIME_SECONDS,
-    RETIRED_CONVERSION_CACHE_NAME,
-    RETIRED_CONVERSION_CACHE_NOTICE,
     TIMEZONE_PARAMETER,
     UTC_TIME_ZONE,
 )
@@ -75,11 +71,9 @@ class _LocalWork:
         with self._lock:
             return self._inputs
 
-    def use_cache_dir(self, directory: Path | None) -> bool:
+    def use_cache_dir(self, directory: Path | None) -> None:
         with self._lock:
-            changed: bool = directory != self._cache_dir
             self._cache_dir = directory
-            return changed
 
     def cache_dir(self) -> Path | None:
         with self._lock:
@@ -179,16 +173,9 @@ _WORK: _LocalWork = _LocalWork()
 
 
 def use_conversion_cache(directory: Path | None) -> None:
-    """Keep conversions in `directory` across runs; note SQLQuack's unread folder beside it."""
+    """Keep conversions in `directory` across runs."""
 
-    if not _WORK.use_cache_dir(directory) or directory is None:
-        return
-    retired: Path = directory.with_name(RETIRED_CONVERSION_CACHE_NAME)
-    if retired.is_dir():
-        shared_transient_line_coordinator().write_persistent(
-            stream=sys.stderr,
-            text=RETIRED_CONVERSION_CACHE_NOTICE.format(retired=retired, directory=directory),
-        )
+    _WORK.use_cache_dir(directory)
 
 
 def use_local_inputs(inputs: LocalInputs) -> None:

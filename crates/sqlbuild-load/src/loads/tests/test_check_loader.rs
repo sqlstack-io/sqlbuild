@@ -35,12 +35,13 @@ fn given_loader_options_when_checking_them_then_sqlload_reads_them_as_a_python_t
             ),
         },
         CheckLoaderTestCase {
-            description: "SQLBuild's old name for replacing the table",
+            description: "the retired table write strategy is refused",
             connection: None,
             on_schema_change: None,
             settings: "write_strategy = \"table\"\n",
             expected_result: Err(
-                "write_strategy \"table\" is now \"replace\", as SQLLoad names it",
+                "unknown variant `table`, expected one of `append`, `merge`, `delete_insert`, `replace`\n\
+                 in `sources.raw_orders.tables.raw_orders`",
             ),
         },
         CheckLoaderTestCase {

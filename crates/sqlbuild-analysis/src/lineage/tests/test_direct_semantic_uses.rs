@@ -27,7 +27,7 @@ fn given_authored_unicode_when_analyzing_semantic_uses_then_locations_and_resour
                 test_case.query
             ),
         )];
-        let uses = direct_semantic_uses(&schema, &models, "duckdb").expect("valid query");
+        let uses = direct_semantic_uses(&schema, &models, "duckdb");
         assert_eq!(
             uses.len(),
             test_case.expected_count,

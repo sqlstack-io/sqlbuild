@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+
 use crate::project_reuse::_helpers::files::file_digest;
 use crate::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
 use crate::project_reuse::models::{CompileRecord, RecordedArtifact, ReuseRules};
@@ -26,35 +28,60 @@ fn failed_root(project_dir: &Path, rules: &ReuseRules) -> PathBuf {
     compiled_root(project_dir, rules).with_file_name(FAILED_COMPILED_DIRECTORY_NAME)
 }
 
-/// Stat every compiled and failed-compile artifact plus `extra_paths`, keyed by path.
-fn snapshot_target_files(project_dir: &Path, extra_paths: &[&str], rules: &ReuseRules) -> Stamps {
+#[derive(Default)]
+struct DirectorySnapshot {
+    directories: Vec<PathBuf>,
+    files: Vec<(String, PathStamp)>,
+}
+
+fn snapshot_directory(directory: &Path, root: bool) -> Option<DirectorySnapshot> {
+    let mut batch = DirectorySnapshot::default();
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if root && error.kind() == std::io::ErrorKind::NotFound => return Some(batch),
+        Err(_) => return None,
+    };
+    for entry in entries {
+        let Ok(entry) = entry else { return None };
+        let path: PathBuf = entry.path();
+        let Ok(kind) = entry.file_type() else {
+            return None;
+        };
+        if kind.is_dir() {
+            batch.directories.push(path);
+        } else {
+            batch.files.push(keyed_stamp(&path.to_string_lossy())?);
+        }
+    }
+    Some(batch)
+}
+
+/// Stat each level in parallel. Only the two roots may be absent from a complete walk.
+fn snapshot_target_files(
+    project_dir: &Path,
+    extra_paths: &[&str],
+    rules: &ReuseRules,
+) -> Option<Stamps> {
     let mut stamps: Stamps = BTreeMap::new();
     let mut pending: Vec<PathBuf> = vec![
         compiled_root(project_dir, rules),
         failed_root(project_dir, rules),
     ];
-    while let Some(directory) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path: PathBuf = entry.path();
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                pending.push(path);
-                continue;
-            }
-            let path: String = path.to_string_lossy().into_owned();
-            if let Some(stamp) = path_stamp(&path) {
-                let _ = stamps.insert(path, stamp);
-            }
+    let mut roots = true;
+    while !pending.is_empty() {
+        let batches: Vec<DirectorySnapshot> = pending
+            .par_iter()
+            .map(|path| snapshot_directory(path, roots))
+            .collect::<Option<_>>()?;
+        roots = false;
+        pending.clear();
+        for batch in batches {
+            pending.extend(batch.directories);
+            stamps.extend(batch.files);
         }
     }
-    for path in extra_paths {
-        if let Some(stamp) = path_stamp(path) {
-            let _ = stamps.insert((*path).to_owned(), stamp);
-        }
-    }
-    stamps
+    stamps.extend(extra_paths.iter().copied().filter_map(keyed_stamp));
+    Some(stamps)
 }
 
 fn keyed_stamp(path: &str) -> Option<(String, PathStamp)> {
@@ -63,9 +90,14 @@ fn keyed_stamp(path: &str) -> Option<(String, PathStamp)> {
 }
 
 /// The whole compiled tree plus extra paths, or only the given paths.
-fn target_stamps(project_dir: &Path, paths: &[&str], tree: bool, rules: &ReuseRules) -> Stamps {
+fn target_stamps(
+    project_dir: &Path,
+    paths: &[&str],
+    tree: bool,
+    rules: &ReuseRules,
+) -> Option<Stamps> {
     if !tree {
-        return paths.iter().copied().filter_map(keyed_stamp).collect();
+        return Some(paths.iter().copied().filter_map(keyed_stamp).collect());
     }
     let prefixes: [String; 2] = tree_prefixes(project_dir, rules);
     let extra: Vec<&str> = paths
@@ -152,7 +184,7 @@ pub(crate) fn verified_target_files(
     let paths: Vec<&str> = expected.keys().copied().collect();
     let stamps: Stamps = match &record.vouched_target_stamps {
         Some(vouched) => vouched_stamps(&expected, vouched),
-        None => target_stamps(project_dir, &paths, written, rules),
+        None => target_stamps(project_dir, &paths, written, rules)?,
     };
     let keys_match: bool = stamps.len() == expected.len()
         && stamps
@@ -195,5 +227,5 @@ pub(crate) fn target_files_unchanged(
         .iter()
         .map(|stamp| (stamp.relative_path.clone(), stamp.clone()))
         .collect();
-    target_stamps(project_dir, &paths, tree, rules) == expected
+    target_stamps(project_dir, &paths, tree, rules) == Some(expected)
 }

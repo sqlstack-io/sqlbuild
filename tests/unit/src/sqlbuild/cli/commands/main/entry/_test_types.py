@@ -174,10 +174,3 @@ class UnreadableErrorTestCase:
     description: str
     expected_error_type: str
     expected_message: str
-
-
-@dataclass(frozen=True)
-class RemovedScenarioArgumentTestCase:
-    description: str
-    argv: list[str]
-    expected_error_fragment: str

@@ -13,8 +13,8 @@ fn given_text_when_locating_opt_out_then_first_whole_word_key_after_start_is_fou
             expected_position: TextPosition { line: 1, column: 8 },
         },
         OptOutPositionTestCase {
-            description: "legacy key after a longer identifier",
-            text: "[path_defaults.marts]\nmy_sql_analysis = 1\nsql_validation = false\n",
+            description: "key after a longer identifier",
+            text: "[path_defaults.marts]\nmy_sql_analysis = 1\nsql_analysis = false\n",
             start: 6,
             expected_position: TextPosition { line: 3, column: 1 },
         },

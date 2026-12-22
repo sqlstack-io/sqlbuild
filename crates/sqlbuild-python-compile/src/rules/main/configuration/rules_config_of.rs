@@ -18,9 +18,5 @@ pub fn rules_config_of(project_dir: &Path) -> PyResult<Result<RulesConfig, Inval
         Err(RulesConfigLoadError::Invalid(message)) => {
             Ok(Err(InvalidRulesConfig::Unreadable(message)))
         }
-        Err(RulesConfigLoadError::Policy(error)) => Ok(Err(InvalidRulesConfig::Forbidden {
-            message: error.message,
-            help: error.help,
-        })),
     }
 }

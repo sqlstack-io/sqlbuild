@@ -39,7 +39,6 @@ impl From<ReuseRulesPy> for ReuseRules {
             missing_path_mtime_ns: rules.missing_path_mtime_ns,
             project_root_path_mtime_ns: rules.project_root_path_mtime_ns,
             compiled_root: rules.compiled_root,
-            retired_directories: rules.retired_directories,
         }
     }
 }

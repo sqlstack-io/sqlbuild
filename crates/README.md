@@ -36,6 +36,7 @@ tested and benchmarked with `cargo test` alone.
 | `sqlbuild-model-config` | MODEL configuration, columns and audits, template expansion over caller values, and dynamic-column name patterns using Rust regex syntax. |
 | `sqlbuild-render` | Macro call scanning, argument evaluation, expansion, splicing, memoisation and persistent call-store keys. Python executes user macro bodies at the extension boundary. |
 | `sqlbuild-attachments` | Native attachment of tests, audits, sources, functions, scenarios and seeds, including argument merging, validation and audit policy resolution. Adapter value rendering remains an extension boundary. |
+| `sqlbuild-sql-walk` | Native SQL scope walks over parsed SQLBabel statements, without polyglot: the columns a query reads outside its select list, clause by clause, through joins, CTEs and nested query levels, under each dialect's name resolution. `sqlbuild-analysis` routes and parses the SQL and calls it. |
 | `sqlbuild-analysis` | SQL analysis over polyglot: query analysis, binding, semantic validation and usage, column references, type normalization, FAST/RICH lineage, SQL-test/scenario extraction and compiler-side assembly, and Snowflake cost statement classification and query-tag parsing. |
 | `sqlbuild-rules` | Built-in rules and the rules engine, the custom-rule host, SQL lint, quality checks and formatting, rules configuration and the request models. Its caches and rule fingerprints key on the build identity the binary installs at startup. |
 | `sqlbuild-refactor` | Native rename/move plans, contract-adoption edits, MODEL/SCHEMA/YAML text edits and atomic staging/commit with rollback. Shared scope placement delegates to the native scope implementation; user Python source inspection remains at the Python AST boundary. |
@@ -67,7 +68,7 @@ sqlbuild-orchestration -> dagnet-worker -> dagnet-api
 sqlbuild-orchestration -> dagnet-api, dagnet-control, dagnet-auth -> dagnet-store
 sqlbuild-cli, sqlbuild-python, sqlbuild-python-project -> dagnet-api
 sqlbuild-python, sqlbuild-cli -> sqlbuild-build-identity
-sqlbuild-analysis -> dagnet-selector-syntax
+sqlbuild-analysis -> dagnet-selector-syntax, sqlbuild-sql-walk
 sqlbuild-python, sqlbuild-python-front, sqlbuild-python-output -> dagnet-python -> dagnet-core
 ```
 

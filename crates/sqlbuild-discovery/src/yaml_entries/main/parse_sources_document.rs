@@ -5,7 +5,6 @@ use sqlbuild_model_config::types::{AuthoredNode, NodeKind};
 
 use crate::yaml_entries::_helpers::fields::{Site, get, reject_unknown_keys};
 use crate::yaml_entries::_helpers::loads::{document_source, sources_load};
-use crate::yaml_entries::_helpers::removed_integrations::reject_dlt_sources;
 use crate::yaml_entries::constants::{DESTINATION_SCHEMA_KEY, SOURCE_FILE_KEYS};
 use crate::yaml_entries::models::{ParsedLoad, ParsedSourceEntry, ParsedSourcesDocument};
 
@@ -23,7 +22,6 @@ pub fn parse_sources_document<N: AuthoredNode>(
             )));
         }
     };
-    reject_dlt_sources(&payload, path)?;
     reject_unknown_keys(
         &payload,
         &SOURCE_FILE_KEYS,

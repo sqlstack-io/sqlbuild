@@ -1,7 +1,7 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { groupedCount, plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '@sqlstack/ui-kit/counts';
 
 	// The line a filter shows while it is on: what it shows, how many of how many, and ✕ to clear it.
 	// `typed`: `what` is filter text as typed, shown as code.

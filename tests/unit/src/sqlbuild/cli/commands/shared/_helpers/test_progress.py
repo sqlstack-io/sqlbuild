@@ -1008,6 +1008,61 @@ def test_given_skipped_source_load_when_reporting_progress_then_writes_skip_deta
 @pytest.mark.parametrize(
     "test_case",
     [
+        BuildProgressLoadSkipOutputTestCase(
+            description="a load whose tables loaded in place says so after its rows",
+            node_result=LoadExecutionResult(
+                source_name="lake",
+                loader_name="",
+                status=ExecutionStatus.SUCCESS,
+                target="lake",
+                resource_kind=ExecutionResourceKind.LOAD,
+                rows_affected=3,
+                result_metadata={"tables": ["LAKE__ORDERS"], "route": "in place"},
+            ),
+            expected_fragments=("rows=3  in place",),
+        ),
+        BuildProgressLoadSkipOutputTestCase(
+            description="a load without a route shows only its rows",
+            node_result=LoadExecutionResult(
+                source_name="lake",
+                loader_name="",
+                status=ExecutionStatus.SUCCESS,
+                target="lake",
+                resource_kind=ExecutionResourceKind.LOAD,
+                rows_affected=3,
+                result_metadata={"tables": ["LAKE__ORDERS"], "route": None},
+            ),
+            expected_fragments=("rows=3",),
+            unexpected_fragments=("in place", "through the loader"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_with_a_route_when_reporting_progress_then_its_row_names_the_route(
+    test_case: BuildProgressLoadSkipOutputTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stream: StringIO = StringIO()
+    monkeypatch.setattr("sys.stdout", stream)
+    callbacks: BuildProgressCallbacks = BuildProgressCallbacks(
+        plan=PlanOutput(),
+        use_color=test_case.use_color,
+    )
+
+    callbacks.on_node_complete(test_case.node_result)
+    output: str = stream.getvalue()
+
+    assert [fragment in output for fragment in test_case.expected_fragments] == [True] * len(
+        test_case.expected_fragments
+    ), output
+    assert [fragment in output for fragment in test_case.unexpected_fragments] == [False] * len(
+        test_case.unexpected_fragments
+    ), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         BuildProgressSqlTestRowsTestCase(
             description="completed model renders sql unit test expectation rows",
             expected_fragments=(

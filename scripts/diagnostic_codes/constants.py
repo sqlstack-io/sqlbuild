@@ -124,9 +124,6 @@ SHARED_CODES: dict[str, SharedCode] = {
     "P001": SharedCode(
         kind=SharedCodeKind.CLASH, names=frozenset({"SYNTAX_ERROR_CODE", "UNKNOWN_CODE"})
     ),
-    "P003": SharedCode(
-        kind=SharedCodeKind.CLASH, names=frozenset({"ANALYSIS_CONFLICT_CODE", "RESERVED_NAME_CODE"})
-    ),
     "P009": SharedCode(
         kind=SharedCodeKind.MIRROR,
         names=frozenset({"OPT_OUT_CODE", "UNNEEDED_SQL_ANALYSIS_OPT_OUT_CODE"}),

@@ -44,9 +44,6 @@ pub(crate) const UNMANAGED_ATTRIBUTE: &str = "unmanaged";
 pub(crate) const TABLE_TYPE_ATTRIBUTE: &str = "table_type";
 pub(crate) const DECLARED_ATTRIBUTE: &str = "declared";
 pub(crate) const VALIDATE_METHOD: &str = "validate";
-pub(crate) const ANALYSIS_CONFLICT: &str =
-    "MODEL sql_analysis conflicts with legacy sql_validation";
-pub(crate) const ANALYSIS_CONFLICT_CODE: &str = "P003";
 const SQL_HOOKS_KEY: &str = "sql_hooks";
 const HOOK_FILES_KEY: &str = "hook_files";
 const DEFINITIONS_KEY: &str = "definitions";

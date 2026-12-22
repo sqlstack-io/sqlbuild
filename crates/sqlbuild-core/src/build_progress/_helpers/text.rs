@@ -5,7 +5,7 @@ use crate::build_progress::constants::{
     ROW_COUNT_BILLION, ROW_COUNT_MILLION, ROW_COUNT_THOUSAND, SECONDS_PER_MINUTE, SKIPPED, SUCCESS,
     TIMEOUT_CODE, TIMEOUT_OUTCOME, WARN,
 };
-use crate::build_progress::models::SkipText;
+use crate::build_progress::models::{LoadRowText, SkipText};
 use crate::number_text::main::format_thousands::format_thousands;
 use dagnet_core::text::main::python_isspace::python_isspace;
 
@@ -106,6 +106,25 @@ pub(crate) fn skip_detail(skip: &SkipText) -> String {
         (Some(mode), None) => format!("  {mode} skip"),
         (None, Some(reason)) => format!("  {reason}"),
         (None, None) => "  skip".to_owned(),
+    }
+}
+
+/// A load's row detail: its skip, or `  rows=N` with where a sink delivered them and how they moved.
+pub(crate) fn load_detail(load: &LoadRowText) -> String {
+    match load.rows_affected {
+        _ if load.status == SKIPPED => skip_detail(&load.skip),
+        Some(rows) => {
+            let to: String = load
+                .destination
+                .as_ref()
+                .map_or_else(String::new, |destination| format!("  to {destination}"));
+            let route: String = load
+                .route
+                .as_ref()
+                .map_or_else(String::new, |route| format!("  {route}"));
+            format!("  rows={}{to}{route}", format_thousands(i128::from(rows)))
+        }
+        None => String::new(),
     }
 }
 

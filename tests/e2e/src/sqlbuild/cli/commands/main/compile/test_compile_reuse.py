@@ -16,7 +16,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     CompileReuseBypassTestCase,
     CompileReuseConcurrentWriterTestCase,
     CompileReuseCorruptEntryTestCase,
-    CompileReuseDeprecatedSettingTestCase,
     CompileReuseEventTestCase,
     CompileReuseHitTestCase,
     CompileReuseInvalidationTestCase,
@@ -27,7 +26,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     CompileReuseReplayTestCase,
     CompileReuseStoreFailureTestCase,
     CompileReuseTimingsTestCase,
-    RetiredCompilerCacheTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     COMPILE_REUSE_ENV,
@@ -85,7 +83,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     write_orders_api_timeout_file,
     write_project_file,
     write_recording_sink,
-    write_retired_compiler_cache_files,
 )
 
 # Longer than the racy window, so folders the first compile created are trusted when stamped.
@@ -585,56 +582,6 @@ def test_given_failed_text_compile_when_rerun_then_report_notes_and_exit_code_ar
 @pytest.mark.parametrize(
     "test_case",
     [
-        CompileReuseDeprecatedSettingTestCase(
-            description="column_contract_mode_alias",
-            settings_line='column_contract_mode = "explicit"',
-            expected_warning=(
-                "Warning: settings.column_contract_mode in sqlbuild_project.toml is deprecated; "
-                "replace it with settings.check_declared_columns = false"
-            ),
-        )
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_deprecated_setting_alias_when_compile_is_reused_then_the_warning_still_prints_once(
-    compile_reuse_project: Path,
-    test_case: CompileReuseDeprecatedSettingTestCase,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    project_dir: Path = compile_reuse_project
-    replace_project_text(
-        project_dir, "sqlbuild_project.toml", "[settings]", f"[settings]\n{test_case.settings_line}"
-    )
-
-    cold: subprocess.CompletedProcess[str] = run_reuse_text_compile(
-        project_dir=project_dir, args=()
-    )
-    warm: subprocess.CompletedProcess[str] = run_reuse_text_compile(
-        project_dir=project_dir, args=()
-    )
-    enable_compile_reuse(monkeypatch)
-    _ = compile_in_process_output(project_dir=project_dir, capsys=capsys)
-    in_process: tuple[int, str, str] = compile_in_process_output(
-        project_dir=project_dir, capsys=capsys
-    )
-
-    assert (cold.returncode, warm.returncode, in_process[0]) == (0, 0, 0), cold.stderr
-    assert (COMPILE_REUSE_HIT_LINE in warm.stderr, COMPILE_REUSE_HIT_LINE in in_process[2]) == (
-        True,
-        True,
-    )
-    assert (
-        cold.stderr.count(test_case.expected_warning),
-        warm.stderr.count(test_case.expected_warning),
-        in_process[2].count(test_case.expected_warning),
-    ) == (1, 1, 1)
-    assert test_case.expected_warning not in cold.stdout + warm.stdout + in_process[1]
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
         CompileReuseRedirectTestCase(
             description="json_report_redirected_into_a_gitignored_project_file",
             report_name="compile-report.json",
@@ -993,33 +940,6 @@ def test_given_store_is_interrupted_when_compiling_then_the_interrupt_propagates
         _ = compile_in_process(project_dir=project_dir)
 
     assert raised.type is test_case.expected_raised
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        RetiredCompilerCacheTestCase(
-            description="cached_compile_removes_them", compile_args=(), expected_removed=True
-        ),
-        RetiredCompilerCacheTestCase(
-            description="uncached_compile_leaves_the_cache_alone",
-            compile_args=("--no-cache",),
-            expected_removed=False,
-        ),
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_cache_files_of_older_releases_when_compiling_then_cached_compile_deletes_them(
-    compile_reuse_project: Path, test_case: RetiredCompilerCacheTestCase
-) -> None:
-    retired: tuple[Path, ...] = write_retired_compiler_cache_files(compile_reuse_project)
-
-    run: CompileReuseRun = run_reuse_compile(
-        project_dir=compile_reuse_project, args=test_case.compile_args
-    )
-
-    assert run.returncode == 0, run.stderr
-    assert [path.exists() for path in retired] == [not test_case.expected_removed] * len(retired)
 
 
 if __name__ == "__main__":
