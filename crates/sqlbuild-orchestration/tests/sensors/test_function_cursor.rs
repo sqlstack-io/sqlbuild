@@ -8,11 +8,12 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::models::{SensorCursor, SensorEvaluationRequest};
 use crate::sensors::tests::helpers::{append_events, snapshot};
 use crate::sensors::tests::test_types::FunctionCursorTestCase;
+use crate::sensors::types::SensorEvaluationRequest;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::sensors::models::SensorCursor;
 
 #[test]
 fn given_a_stored_scan_position_when_a_tick_calls_the_function_then_only_a_polling_sensor_sees_a_cursor()

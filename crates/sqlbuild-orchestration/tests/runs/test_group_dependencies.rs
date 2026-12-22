@@ -19,7 +19,7 @@ use crate::runs::main::{
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::RunChange;
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunOrigin, RunOutcome, RunStatus};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunOrigin, RunOutcome};
 use crate::runs::tests::claim_helpers::{
     finish, member_reactions, publish_dependency_group, publish_group_setting,
     queue_start_by_group, rerun_start_by_member,
@@ -37,6 +37,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::groups::models::RunStatus;
 
 const SKIPPED_CHAIN: &[ChainNode] = &[
     (

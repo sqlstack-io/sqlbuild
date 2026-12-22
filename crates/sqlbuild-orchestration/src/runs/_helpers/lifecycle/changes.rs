@@ -7,8 +7,8 @@ use crate::runs::main::execution::intended_roots::intended_roots;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
     ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunRequest,
-    RunStatus,
 };
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

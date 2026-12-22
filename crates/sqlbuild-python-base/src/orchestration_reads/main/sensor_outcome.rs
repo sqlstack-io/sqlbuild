@@ -1,10 +1,11 @@
 //! A tick's outcome from what a sensor's function returned, or the reason it may not return that.
 
+use dagnet_server::sensors::models::{RequestedRun, SensorFunctionOutcome};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyString;
 use sqlbuild_orchestration::sensors::constants::MAX_SENSOR_RUN_REQUESTS;
-use sqlbuild_orchestration::sensors::models::{RequestedRun, SensorEvent, SensorFunctionOutcome};
+use sqlbuild_orchestration::sensors::models::SensorEvent;
 
 use crate::orchestration_reads::constants::SENSOR_AUTHORING_MODULE;
 

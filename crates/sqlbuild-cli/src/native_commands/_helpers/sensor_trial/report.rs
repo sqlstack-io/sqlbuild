@@ -2,9 +2,8 @@
 
 use std::fmt::Write as _;
 
-use sqlbuild_orchestration::sensors::models::{
-    SensorCondition, SensorEvent, SensorFunctionOutcome, SensorTrialEvents,
-};
+use dagnet_server::sensors::models::SensorFunctionOutcome;
+use sqlbuild_orchestration::sensors::models::{SensorCondition, SensorEvent, SensorTrialEvents};
 
 /// The listing of a bare `try`: each event's ID, time and summary, then how to choose one.
 pub(crate) fn event_listing(events: &SensorTrialEvents) -> String {

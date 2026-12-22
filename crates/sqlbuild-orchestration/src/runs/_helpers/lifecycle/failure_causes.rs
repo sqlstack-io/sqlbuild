@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::run_failure::failure_cause;
-use crate::runs::models::{RunRecord, RunStatus};
+use crate::runs::models::RunRecord;
 use crate::warehouse_history::main::runs::read_run_failure_recalls::read_run_failure_recalls;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

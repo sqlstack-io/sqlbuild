@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::declarations::models::JobDefinition;
+use crate::declarations::types::JobDefinition;
 use crate::runs::models::{FrozenJobInputs, RunCommand, RunKind};
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::target_write_set::target_write_set;
@@ -18,7 +18,7 @@ pub(crate) async fn frozen_job_inputs(
     (kind, job): (RunKind, &JobDefinition),
 ) -> Result<(ControlTransaction, FrozenJobInputs), ControlError> {
     let command: RunCommand = job.work.command();
-    let settings: BTreeMap<String, serde_json::Value> = job.run_settings();
+    let settings: BTreeMap<String, serde_json::Value> = job.work.run_settings(&job.settings);
     let (transaction, write_set) = if kind == RunKind::JobGroup {
         (transaction, Default::default())
     } else if command == RunCommand::Janitor {

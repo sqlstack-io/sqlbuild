@@ -351,7 +351,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                     .find(|run| run.run_id == run_id)
                     .expect("source retained")
                     .status,
-                crate::runs::models::RunStatus::Running
+                dagnet_server::groups::models::RunStatus::Running
             );
             change(store, trigger.trigger_id, TriggerChange::ResetCursor).await;
             tokio::time::sleep(Duration::from_secs(1)).await;

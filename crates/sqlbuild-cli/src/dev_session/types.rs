@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
+use dagnet_server::groups::models::RunStatus;
 use sqlbuild_core::screen_text::models::WarehouseState;
-use sqlbuild_orchestration::runs::models::RunStatus;
 use uuid::Uuid;
 
 /// The runs seen so far and their last status.

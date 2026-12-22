@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
+use dagnet_server::groups::models::RunStatus;
 use dagnet_server::run_output::models::OutputStream;
-use sqlbuild_orchestration::runs::models::RunStatus;
 use uuid::Uuid;
 
 use crate::argv::models::{Namespace, Value};

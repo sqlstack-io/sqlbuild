@@ -10,12 +10,13 @@ use crate::runs::main::{
 };
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RerunRequest, RunAuthority, RunChange, RunChangeRequest, RunOrigin,
-    RunOutcome, RunStatus, RunWindow,
+    RunOutcome, RunWindow,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::models::Parameter;
 use serde_json::json;
 use uuid::Uuid;

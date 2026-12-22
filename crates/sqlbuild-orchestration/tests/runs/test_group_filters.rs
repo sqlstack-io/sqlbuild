@@ -12,7 +12,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
-    NodeOutcome, RerunRequest, RunKind, RunNarrowing, RunOrigin, RunOutcome, RunStatus,
+    NodeOutcome, RerunRequest, RunKind, RunNarrowing, RunOrigin, RunOutcome,
 };
 use crate::runs::tests::group_filter_helpers::{
     FILTER_GROUP, RECONCILE_AUDIT, claim_started, member_selections, publish_audited_filter_group,
@@ -26,6 +26,7 @@ use crate::runs::tests::test_types::{
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::groups::models::RunStatus;
 
 #[test]
 fn given_a_job_group_when_a_run_filters_it_by_node_then_each_job_runs_only_its_matching_nodes_and_a_job_with_none_is_left_out()

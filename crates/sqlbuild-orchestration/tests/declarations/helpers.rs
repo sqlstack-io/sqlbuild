@@ -6,8 +6,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::declarations::main::groups::group_dependencies::group_dependencies;
-use crate::declarations::models::JobDefinition;
 use crate::declarations::tests::test_types::Pairs;
+use crate::declarations::types::JobDefinition;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use dagnet_store::store::errors::ControlError;
 

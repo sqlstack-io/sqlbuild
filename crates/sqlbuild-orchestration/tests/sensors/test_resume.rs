@@ -14,7 +14,6 @@ use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
-use crate::sensors::models::PausedBacklog;
 use crate::sensors::tests::helpers::{
     append_events, change, complete_starting_job, completed_events, drain_sensor, snapshot,
     statuses, turn_on,
@@ -26,6 +25,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::scheduler::models::{SensorChoiceNeeded, SensorResume};
+use dagnet_server::sensors::models::PausedBacklog;
 
 const BEFORE_PAUSE: &str = "platform:00000000-0000-0000-0000-0000000003e8";
 const PAUSED: [&str; 3] = [

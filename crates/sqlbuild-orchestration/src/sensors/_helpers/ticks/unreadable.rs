@@ -5,9 +5,8 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::sensors::constants::{TICK_HANDLED, TICK_RUNNING, TICK_STARTED, UNREADABLE_TICK};
-use crate::sensors::models::{
-    PersonSensorCursor, PersonSensorEvaluation, SensorEvaluationOutcome, StoredEvaluationEvent,
-};
+use crate::sensors::models::{PersonSensorCursor, PersonSensorEvaluation, StoredEvaluationEvent};
+use dagnet_server::sensors::models::SensorEvaluationOutcome;
 
 /// The ticks newest first, with `events` put on them: an unreadable first phase matters only when no later one reads, a later one always.
 pub(crate) fn with_unreadable(

@@ -1,7 +1,8 @@
 //! The ready card's trigger summary.
 
+use dagnet_server::scheduler::models::TriggerStatus;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::declarations::models::{TriggerRecord, TriggerStatus};
+use sqlbuild_orchestration::declarations::models::TriggerRecord;
 use sqlbuild_orchestration::dev_events::models::DevEvent;
 
 use crate::dev_screen::models::ScreenMessage;

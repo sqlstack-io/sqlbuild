@@ -1,14 +1,11 @@
 //! The database timestamps claims and heartbeats; only a local relaunch uses elapsed time.
 
-use std::time::{Duration, Instant};
-
-use chrono::TimeDelta;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode, RunStatus};
-use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
-use sqlbuild_orchestration::worker::models::RunObservation;
+use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode};
+
+use dagnet_server::worker::models::RunObservation;
 
 use crate::workers::_helpers::supervisor::publish_end;
 use crate::workers::models::ClaimedWorker;
@@ -73,42 +70,4 @@ impl ClaimedWorker {
         };
         (RunReasonCode::WorkerLost, reason)
     }
-}
-
-pub(in crate::workers) fn stop_reason(
-    state: &RunObservation,
-    relaunched_at: Option<Instant>,
-) -> Option<&'static str> {
-    if state.force_cancel_requested {
-        return Some("a forced cancellation was requested");
-    }
-    if state.cancel_requested_at.is_some() {
-        return Some("a cancellation was requested");
-    }
-    let now = state.observed_at;
-    if matches!(state.status, RunStatus::Queued | RunStatus::Launched)
-        && state
-            .last_heartbeat_at
-            .is_none_or(|last| now - last > TimeDelta::minutes(2))
-        && relaunched_at.map_or_else(
-            || {
-                state
-                    .claimed_at
-                    .max(state.launch_interrupted_at)
-                    .is_some_and(|at| now - at > TimeDelta::minutes(2))
-            },
-            |at| at.elapsed() > Duration::from_secs(120),
-        )
-    {
-        return Some("the run did not start and no heartbeat arrived for 120 seconds");
-    }
-    if state.last_heartbeat_at.is_some_and(|last| {
-        (now - last)
-            .to_std()
-            .is_ok_and(|age| age > WORKER_SILENCE_LIMIT)
-    }) && relaunched_at.is_none_or(|at| at.elapsed() > WORKER_SILENCE_LIMIT)
-    {
-        return Some("the worker exceeded the heartbeat silence limit");
-    }
-    None
 }

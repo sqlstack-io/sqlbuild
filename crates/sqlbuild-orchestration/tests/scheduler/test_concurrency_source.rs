@@ -1,5 +1,6 @@
 //! Migration 0004 drops the removed `resolved_concurrency.source` from stored job definitions; until a location publishes again, reads of its snapshot documents fail, and each fails only the run, trigger or request that reads them.
 
+use crate::scheduler::models::ProjectScheduler;
 use std::collections::BTreeMap;
 
 use chrono::Utc;
@@ -12,7 +13,6 @@ use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
-use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::check_adhoc_run::check_adhoc_run, requests::request_job_run::request_job_run,
@@ -20,11 +20,10 @@ use crate::runs::main::{
 use crate::runs::models::{AdhocCheckRequest, NodeOutcome, RunChange, RunOutcome};
 use crate::runs::tests::helpers::{adhoc_fixture, json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::scheduler::models::SchedulerState;
 use crate::scheduler::tests::contracts::helpers::{
     acquire_lease, group_snapshot, manual_run, operator, outcome, refusal, report_changes,
-    report_run, run_states, scheduler_cycle, skipped_triggers, store_old_documents,
-    store_old_job_definitions, store_unreadable_jobs, upgrade_snapshot,
+    report_run, run_states, skipped_triggers, store_old_documents, store_old_job_definitions,
+    store_unreadable_jobs, upgrade_snapshot,
 };
 use crate::scheduler::tests::contracts::test_types::{
     AdhocOldDocumentTestCase, ClaimOldDocumentTestCase, FailedJobRunOldDocumentTestCase,
@@ -40,6 +39,8 @@ use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::store::errors::ControlError;
 
@@ -142,9 +143,12 @@ fn given_jobs_published_before_0004_when_migrating_then_plain_job_runs_work_and_
             )
             .await;
             append_events(store, 0..1, Utc::now()).await;
-            let (_, cycle) = scheduler_cycle(store, SchedulerState::new(Uuid::now_v7()))
-                .await
-                .expect("a scheduler cycle over the migrated jobs");
+            let (_, cycle) = SchedulerState::scheduler_cycle::<ProjectScheduler>(
+                store,
+                SchedulerState::new(Uuid::now_v7()),
+            )
+            .await
+            .expect("a scheduler cycle over the migrated jobs");
             request_job_run(store, (&operator(), None), &manual_run(location, "orders"))
                 .await
                 .expect("a manual run of the migrated job");
@@ -263,7 +267,11 @@ fn given_a_group_schedule_published_before_0004_when_the_scheduler_cycles_then_o
             .await
             .expect("the other location publishes");
 
-            let cycled = scheduler_cycle(store, SchedulerState::new(Uuid::now_v7())).await;
+            let cycled = SchedulerState::scheduler_cycle::<ProjectScheduler>(
+                store,
+                SchedulerState::new(Uuid::now_v7()),
+            )
+            .await;
             let skipped = skipped_triggers(store, credentials(&roles.administrator)).await;
             input.generation = 3;
             publish_snapshot(store, &input)
@@ -273,7 +281,7 @@ fn given_a_group_schedule_published_before_0004_when_the_scheduler_cycles_then_o
                 |_| (SchedulerState::new(Uuid::now_v7()), None),
                 |(state, cycle)| (state, Some(cycle)),
             );
-            let (_, after) = scheduler_cycle(store, state)
+            let (_, after) = SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
                 .await
                 .expect("a scheduler cycle once the location has published again");
             let cleared = skipped_triggers(store, credentials(&roles.administrator)).await;

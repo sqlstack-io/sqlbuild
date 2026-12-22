@@ -1,6 +1,8 @@
 //! Expired covered ticks go; a cursor reset replays only the latest occurrence and recreates nothing.
 
+use crate::scheduler::models::ProjectScheduler;
 use chrono::{Datelike, DurationRound, TimeDelta, Utc};
+use dagnet_server::scheduler::models::SchedulerState;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -13,7 +15,6 @@ use crate::declarations::main::triggers::{
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::scheduler::_helpers::tick_retention::prune_ticks;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::scheduler::tests::contracts::helpers::hold_lease;
 use crate::scheduler::tests::contracts::ticks::helpers::{
@@ -107,18 +108,32 @@ fn given_expired_covered_ticks_when_pruned_and_cursor_reset_then_run_linked_and_
             );
             // The scheduler renews between passes, so the test does too.
             let lease = renew_lease(store, &lease).await.expect("renew");
-            assert_eq!(prune_ticks(store, &lease).await.expect("recent ticks"), 0);
+            assert_eq!(
+                SchedulerState::prune_ticks::<ProjectScheduler>(store, &lease)
+                    .await
+                    .expect("recent ticks"),
+                0
+            );
             shift_schedule(store, trigger_id, shift).await;
             assert_eq!(
-                prune_ticks(store, &lease).await.expect("bounded pass") as u64,
+                SchedulerState::prune_ticks::<ProjectScheduler>(store, &lease)
+                    .await
+                    .expect("bounded pass") as u64,
                 case["expected_first_pass"].as_u64().expect("first pass"),
                 "one pass stops at its batch cap so the lease renews before the rest"
             );
             assert_eq!(
-                prune_ticks(store, &lease).await.expect("prune") as u64,
+                SchedulerState::prune_ticks::<ProjectScheduler>(store, &lease)
+                    .await
+                    .expect("prune") as u64,
                 case["expected_pruned"].as_u64().expect("pruned")
             );
-            assert_eq!(prune_ticks(store, &lease).await.expect("idempotent"), 0);
+            assert_eq!(
+                SchedulerState::prune_ticks::<ProjectScheduler>(store, &lease)
+                    .await
+                    .expect("idempotent"),
+                0
+            );
             let survivors = list_ticks(store, trigger_id, 10).await.expect("survivors");
             assert_eq!(
                 survivors.len(),

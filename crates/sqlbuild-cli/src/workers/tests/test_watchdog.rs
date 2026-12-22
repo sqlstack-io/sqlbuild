@@ -1,13 +1,12 @@
 //! Startup may be slow even while the worker is answering.
 
 use chrono::{TimeDelta, Utc};
-use sqlbuild_orchestration::runs::models::RunStatus;
-use sqlbuild_orchestration::worker::models::RunObservation;
+use dagnet_server::groups::models::RunStatus;
+use dagnet_server::worker::models::RunObservation;
 
-use crate::workers::_helpers::watchdog::stop_reason;
-use crate::workers::models::WorkerChild;
 use crate::workers::tests::helpers::worker_leading;
 use crate::workers::tests::test_types::{SupervisorExitTestCase, WatchdogTestCase};
+use dagnet_server::launchers::models::WorkerChild;
 
 #[test]
 fn given_an_exit_without_a_report_when_the_supervisor_stopped_the_worker_then_it_names_the_cause() {
@@ -130,7 +129,7 @@ fn given_a_claim_past_startup_when_supervising_then_only_silence_or_cancellation
             stopping_until: None,
         };
         assert_eq!(
-            stop_reason(&state, None),
+            state.stop_reason(None),
             test_case.expected_reason,
             "{}",
             test_case.description

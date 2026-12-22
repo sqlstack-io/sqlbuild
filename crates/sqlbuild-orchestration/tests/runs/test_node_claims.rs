@@ -18,9 +18,7 @@ use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{
-    JobRunRequest, NodeOutcome, NodeWait, RunChange, RunOrigin, RunOutcome, RunStatus,
-};
+use crate::runs::models::{JobRunRequest, NodeOutcome, NodeWait, RunChange, RunOrigin, RunOutcome};
 use crate::runs::tests::claim_helpers::{
     finish, holders, keys, named_claims, node_finished, owned, report, stage, succeed, waiters,
 };
@@ -38,6 +36,7 @@ use crate::warehouse_history::main::runs::read_person_run_events::read_person_ru
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::testing::STATEMENTS;
 
 #[test]

@@ -10,7 +10,7 @@ use crate::platform::_helpers::plans::plan_members::redacted_plan;
 use crate::platform::constants::MAX_PUBLISH_ERROR_CHARS;
 
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
-use crate::sensors::models::SensorFunctionOutcome;
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;

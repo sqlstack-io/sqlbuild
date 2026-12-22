@@ -4,10 +4,10 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::sensors::constants::{FAILING_TICK_PHASES, UNREADABLE_TICK};
-use crate::sensors::models::{
-    AbandonReason, SensorEvaluationFact, SensorEvaluationOutcome, SensorEvent, SensorFailing,
-};
+use crate::sensors::models::{SensorEvent, SensorFailing};
+use crate::sensors::types::SensorEvaluationFact;
 use crate::sensors::types::StreakEnd;
+use dagnet_server::sensors::models::{AbandonReason, SensorEvaluationOutcome};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

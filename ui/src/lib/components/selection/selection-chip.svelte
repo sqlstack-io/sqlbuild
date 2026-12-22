@@ -9,7 +9,8 @@
 	import { partText, type Part } from '$lib/selection/syntax';
 	import { pickedValues, setValuesIn } from '$lib/selection/picker';
 	import { replacePart, toggleExpansion, fieldOf } from '$lib/selection/field';
-	import SelectorIcon from './selector-icon.svelte';
+	import SelectorIcon from '$lib/shared/selector-icon.svelte';
+	import { SELECTOR_ICONS } from './selector-icons';
 
 	// One comma part of a finished token, drawn as a chip: its `+` inside it, its type faint and its
 	// value strong. Clicking it opens its value picker (the choice filter's list: search, ticks,
@@ -63,7 +64,7 @@
 			<Popover.Trigger class="chip-face" aria-label="Edit {partText(part)}">{@render face()}</Popover.Trigger>
 			<Popover.Content class="choice-panel chip-panel" align="start" collisionPadding={8} style="width: {panelWidth(options, true)}" onOpenAutoFocus={(e: Event) => e.preventDefault()}>
 				<div class="chip-head">
-					<SelectorIcon type={part.type} folder={part.value.includes('/')} />{typeName}
+					<SelectorIcon type={part.type} folder={part.value.includes('/')} icons={SELECTOR_ICONS} />{typeName}
 					<code>{partText(part)}</code>
 				</div>
 				{#if options.length}

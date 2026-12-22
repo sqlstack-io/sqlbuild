@@ -1,14 +1,15 @@
 //! Node and check conditions read executed run-node outcomes in finish order.
 
+use crate::sensors::types::Scanned;
+use dagnet_server::sensors::models::Direction;
 use std::collections::BTreeSet;
 
 use crate::runs::models::NodeOutcome;
-use crate::sensors::_helpers::events::conditions::{page_clause, run_url};
+use crate::sensors::_helpers::events::conditions::run_url;
 use crate::sensors::_helpers::ticks::transitions::matching_transition;
 use crate::sensors::constants::{CHECK_EVENT_ROWS, EVENT_PAGE_SIZE, NODE_EVENT_ROWS};
-use crate::sensors::models::{
-    CheckEventKind, Direction, EventScope, NodeEventKind, NodeSensorEvent, Scanned, SensorEvent,
-};
+use crate::sensors::models::{CheckEventKind, NodeEventKind, NodeSensorEvent, SensorEvent};
+use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -21,7 +22,7 @@ async fn finished_rows(
     direction: Direction,
     (rows, statuses): (&str, &str),
 ) -> Result<(ControlTransaction, Vec<NodeSensorEvent>, bool), ControlError> {
-    let (clause, position) = page_clause(direction, "n.finished_storage_id", 1);
+    let (clause, position) = direction.page_clause("n.finished_storage_id", 1);
     let (transaction, rows) = query(
         transaction,
         &format!(

@@ -14,7 +14,7 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::{NodeOutcome, RetryMemberScope, RunChange, RunOutcome, RunStatus};
+use crate::runs::models::{NodeOutcome, RetryMemberScope, RunChange, RunOutcome};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::rows;
 use crate::runs::tests::retry_helpers::{
@@ -26,6 +26,7 @@ use crate::runs::tests::test_types::{
     RecoveredMemberCancelTestCase,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{Parameter, TransactionMode};

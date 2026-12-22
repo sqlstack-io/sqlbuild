@@ -4,7 +4,8 @@ use serde_json::from_value;
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
-use crate::runs::models::{RunKind, RunOrigin, RunRequest, RunStatus};
+use crate::runs::models::{RunKind, RunOrigin, RunRequest};
+use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

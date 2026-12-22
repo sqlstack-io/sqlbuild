@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::declarations::models::{Definitions, JobGroupDefinition};
+use crate::declarations::models::Definitions;
+use crate::declarations::types::JobGroupDefinition;
 use crate::runs::constants::LOAD_VERB;
 use crate::runs::models::{PinnedJob, RunKind, RunNarrowing, RunOrigin, RunRequest};
 

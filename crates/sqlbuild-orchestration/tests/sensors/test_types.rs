@@ -1,6 +1,8 @@
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::models::{NodeOutcome, RunOutcome, RunReasonCode, RunStatus};
-use crate::sensors::models::{RunEventKind, SensorFunctionOutcome};
+use crate::runs::models::{NodeOutcome, RunOutcome, RunReasonCode};
+use crate::sensors::models::RunEventKind;
+use dagnet_server::groups::models::RunStatus;
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 
 pub(crate) struct SensorTestCase {
     pub(crate) description: &'static str,
@@ -76,7 +78,7 @@ pub(crate) struct CheckEventTestCase {
 /// How many ticks in a row end the same way, and how they end.
 pub(crate) type FailingTicks = (
     usize,
-    fn() -> crate::sensors::models::SensorEvaluationOutcome,
+    fn() -> dagnet_server::sensors::models::SensorEvaluationOutcome,
 );
 
 pub(crate) struct SensorFailingTestCase {
@@ -87,7 +89,7 @@ pub(crate) struct SensorFailingTestCase {
     pub(crate) expected_failed_ticks: Option<usize>,
     pub(crate) expected_reason: Option<&'static str>,
     /// Why the newest tick was abandoned, as people see it.
-    pub(crate) expected_abandoned_because: Option<crate::sensors::models::AbandonReason>,
+    pub(crate) expected_abandoned_because: Option<dagnet_server::sensors::models::AbandonReason>,
 }
 
 pub(crate) struct FunctionCursorTestCase {
@@ -144,7 +146,7 @@ pub(crate) struct SkipInFlightTestCase {
 pub(crate) struct UnreadableTickTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) tick: fn() -> crate::sensors::models::SensorEvaluationOutcome,
+    pub(crate) tick: fn() -> dagnet_server::sensors::models::SensorEvaluationOutcome,
     /// Which phases no longer decode; `$2` is the first tick and `$3` the second.
     pub(crate) unreadable: &'static str,
     /// Newest first: each tick's outcome, and whether it says it can't be read.

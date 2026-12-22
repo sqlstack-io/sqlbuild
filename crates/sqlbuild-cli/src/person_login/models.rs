@@ -86,7 +86,7 @@ pub(crate) struct RunReader<'a> {
 /// Which runs `sqb runs` lists: newest first, at most `limit` that have `status` and run `job` when given.
 #[derive(Debug)]
 pub(crate) struct RunsFilter {
-    pub(crate) status: Option<sqlbuild_orchestration::runs::models::RunStatus>,
+    pub(crate) status: Option<dagnet_server::groups::models::RunStatus>,
     pub(crate) job: Option<String>,
     pub(crate) limit: usize,
 }
