@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import sqlbabel
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from dagnet.runtime.observability.constants import LOCAL_RUN_ON
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -28,6 +27,7 @@ from sqlbuild.executor.local.constants import (
     SQLBABEL_PREFIX,
 )
 from sqlbuild.executor.local.models import ConvertedSql
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 _INVALIDATED_MARKER: str = "database has been invalidated"
 _FATAL_ERRORS: frozenset[str] = frozenset({"FatalException", "InternalException"})

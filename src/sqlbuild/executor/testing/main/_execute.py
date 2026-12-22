@@ -9,7 +9,6 @@ from dagnet.runtime.execution_limits.exceptions import ItemTimeoutError
 from dagnet.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
 from dagnet.runtime.execution_limits.models import RunItemTimeouts
 from dagnet.runtime.execution_limits.types import ItemKind
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from dagnet.runtime.observability.models import OperationAttributes
 
 from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_sql
@@ -35,6 +34,7 @@ from sqlbuild.executor.testing.main._sql_length import (
 )
 from sqlbuild.executor.testing.models import SqlTestExecutionResult, StepResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_sql_test(

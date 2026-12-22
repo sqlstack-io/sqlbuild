@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from concurrent.futures import CancelledError, Future
 from contextvars import Context, copy_context
+from importlib.metadata import version
 from threading import Event, Thread
 from typing import Any, cast
 
 import pytest
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 from sqlbuild.observability import (
     EventDispatcher,
@@ -23,6 +23,7 @@ from sqlbuild.observability import (
     resource_attempt_scope,
     run_scope,
 )
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from tests.unit.src.sqlbuild.runtime.observability._test_types import OperationLifecycleCase
 
 
@@ -72,6 +73,9 @@ def test_given_terminal_attributes_when_completing_then_start_remains_unchanged(
             lifecycle.completed(attributes=OperationAttributes(strategy="rename"))
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
+    assert {(event.producer, event.producer_version) for event in events} == {
+        ("sqlbuild", version("sqlbuild"))
+    }
     assert "strategy" not in events[0].payload
     assert events[1].payload["strategy"] == "rename"
 

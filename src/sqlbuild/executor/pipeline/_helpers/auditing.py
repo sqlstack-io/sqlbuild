@@ -17,11 +17,7 @@ from uuid import uuid4
 
 from dagnet.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
 from dagnet.runtime.observability.classes.run_lifecycle import RunLifecycle
-from dagnet.runtime.observability.main.run_scope import run_scope
 
 from sqlbuild._native import AuditPlanEntry, CostContext, PlanOutput, audit_resource_id
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -54,6 +50,10 @@ from sqlbuild.executor.pipeline.main.raise_warehouse_connection_failure import (
 from sqlbuild.executor.pipeline.models import AuditExecutionFailure, AuditPipelineCallbacks
 from sqlbuild.executor.scheduling.main._run_worker import run_worker_with_completion
 from sqlbuild.runtime.contracts.types import ConnectionElapsedCallback
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
+from sqlbuild.runtime.observability.main.run_scope import run_scope
 
 
 @dataclass(frozen=True)

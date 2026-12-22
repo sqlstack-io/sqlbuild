@@ -5,14 +5,13 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
-
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.executor.clone.models import CloneItemResult
 from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def clone_relation_by_names(

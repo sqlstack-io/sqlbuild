@@ -10,8 +10,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-
 from sqlbuild._native import (
     DELETE_INSERT_RELATION_SUFFIX,
     SeedCsvSettings,
@@ -182,6 +180,7 @@ from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
     tracked_statement_connection,
 )
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 from sqlbuild.runtime.query_tags.main.run_job_label import run_job_label
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS

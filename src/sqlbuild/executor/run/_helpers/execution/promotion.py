@@ -5,14 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from dagnet.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
 from dagnet.runtime.observability.constants import RENAME_OPERATION_STRATEGY
 from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
     canonicalize_operation_adapter,
 )
+from dagnet.runtime.observability.models import OperationAttributes
 
 from sqlbuild._native import OPERATION_STRATEGIES
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -25,6 +22,9 @@ from sqlbuild.adapter.relations.main.invalidate_cached_relations import invalida
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run.constants import RUN_PROMOTION_FAILED_CODE
 from sqlbuild.executor.run.models import BoundViewGuard
+from sqlbuild.runtime.observability.classes.operation_lifecycle import (
+    OperationLifecycle,
+)
 
 _NOT_REPLACED: str = "The live table was not replaced."
 _REPLACED: str = "The table was replaced and may now belong to the build's principal."

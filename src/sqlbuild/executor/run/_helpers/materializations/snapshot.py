@@ -5,13 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
-from dagnet.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
 from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
     canonicalize_operation_adapter,
 )
+from dagnet.runtime.observability.models import OperationAttributes
 
 from sqlbuild._native import (
     SNAPSHOT_DEFAULT_VALID_FROM_COLUMN,
@@ -85,6 +82,9 @@ from sqlbuild.executor.run.models import (
 )
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.runtime.observability.classes.operation_lifecycle import (
+    OperationLifecycle,
+)
 
 _SCHEMA_CHANGE_STRICTNESS: dict[SnapshotSchemaChangePolicy, int] = {
     SnapshotSchemaChangePolicy.APPEND_NEW_COLUMNS: 0,

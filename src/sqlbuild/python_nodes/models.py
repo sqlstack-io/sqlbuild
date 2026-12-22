@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from dagnet.python_nodes.models import NodeSetRef, ResourceRef
+from dagnet.python_nodes.models import RetryPolicy as SharedRetryPolicy
 
 from sqlbuild._native import (
     MeasurementThresholds,
@@ -13,6 +14,7 @@ from sqlbuild._native import (
     SourceWriteStrategy,
     validate_audit_case,
 )
+from sqlbuild.errors.contracts.exceptions import SharedInputError
 from sqlbuild.python_nodes._helpers.loader_normalization import (
     bridged_names,
     bridged_text,
@@ -112,3 +114,34 @@ class AuditCase:
             evidence_limit=self.evidence_limit,
             meta=self.meta,
         )
+
+
+@dataclass(frozen=True, init=False)
+class RetryPolicy(SharedRetryPolicy):
+    """Keep SQLBuild's public validation error while DagNet normalizes the policy."""
+
+    def __init__(
+        self,
+        *,
+        max_attempts: int = 3,
+        retry_on: type[BaseException]
+        | tuple[type[BaseException], ...]
+        | list[type[BaseException]] = Exception,
+        initial_delay_seconds: float = 1.0,
+        backoff_multiplier: float = 2.0,
+        max_delay_seconds: float | None = 30.0,
+        max_elapsed_seconds: float | None = None,
+        jitter: bool = True,
+    ) -> None:
+        try:
+            super().__init__(
+                max_attempts=max_attempts,
+                retry_on=retry_on,
+                initial_delay_seconds=initial_delay_seconds,
+                backoff_multiplier=backoff_multiplier,
+                max_delay_seconds=max_delay_seconds,
+                max_elapsed_seconds=max_elapsed_seconds,
+                jitter=jitter,
+            )
+        except ValueError as error:
+            raise SharedInputError(str(error)) from error

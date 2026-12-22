@@ -7,14 +7,13 @@ from contextlib import contextmanager
 from contextvars import Token
 from typing import Any
 
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-
 from sqlbuild.adapter.relations._helpers.relation_metadata_context import (
     activate_relation_metadata_cache,
     current_relation_metadata_cache,
     deactivate_relation_metadata_cache,
 )
 from sqlbuild.adapter.relations.classes.relation_metadata_cache import RelationMetadataCache
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 
 @contextmanager

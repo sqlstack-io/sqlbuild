@@ -10,7 +10,6 @@ from numbers import Number
 from typing import Any, cast
 
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from dagnet.runtime.observability.models import OperationAttributes
 
 from sqlbuild._native import (
@@ -35,6 +34,7 @@ from sqlbuild.executor.auditing.constants import (
 )
 from sqlbuild.executor.auditing.exceptions import AuditMeasurementExecutionError
 from sqlbuild.executor.auditing.models import AuditExecutionContext, AuditExecutionResult
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_audit_impl(  # noqa: PLR0913

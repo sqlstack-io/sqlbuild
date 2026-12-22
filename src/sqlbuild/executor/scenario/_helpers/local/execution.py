@@ -13,9 +13,6 @@ from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from dagnet.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
 from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy
 from dagnet.runtime.execution_limits.types import ItemKind
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
 
 from sqlbuild._native import (
     CompiledRelationLocation,
@@ -117,6 +114,9 @@ from sqlbuild.executor.scenario.models import (
 from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 
 _LOCAL_STEP_FAILED_MESSAGE: str = "local scenario step failed"
 _CANNOT_RUN_LOCALLY_HELP: str = "Run this scenario on the warehouse with --run-on warehouse."

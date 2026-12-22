@@ -55,12 +55,6 @@ from dagnet.runtime.execution_limits.models import RunItemTimeouts as RunItemTim
 from dagnet.runtime.observability.classes.event_dispatcher import (
     EventDispatcher as EventDispatcher,
 )
-from dagnet.runtime.observability.classes.operation_lifecycle import (
-    OperationLifecycle as OperationLifecycle,
-)
-from dagnet.runtime.observability.classes.statement_lifecycle import (
-    StatementLifecycle as StatementLifecycle,
-)
 from dagnet.runtime.observability.exceptions import (
     ObservabilityValidationError as ObservabilityValidationError,
 )
@@ -85,7 +79,6 @@ from dagnet.runtime.observability.main.lifecycle_event_from_json import (
 from dagnet.runtime.observability.main.lifecycle_event_to_json import (
     lifecycle_event_to_json as lifecycle_event_to_json,
 )
-from dagnet.runtime.observability.main.run_scope import run_scope as run_scope
 from dagnet.runtime.observability.models import DiagnosticLog as DiagnosticLog
 from dagnet.runtime.observability.models import LifecycleEvent as LifecycleEvent
 from dagnet.runtime.observability.models import OperationAttributes as OperationAttributes
@@ -603,12 +596,19 @@ from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
 from sqlbuild.runtime.execution_limits.main.statement_activity import (
     statement_activity as statement_activity,
 )
+from sqlbuild.runtime.observability.classes.operation_lifecycle import (
+    OperationLifecycle as OperationLifecycle,
+)
+from sqlbuild.runtime.observability.classes.statement_lifecycle import (
+    StatementLifecycle as StatementLifecycle,
+)
 from sqlbuild.runtime.observability.main.create_lifecycle_event import (
     create_lifecycle_event as create_lifecycle_event,
 )
 from sqlbuild.runtime.observability.main.invocation_scope import (
     invocation_scope as invocation_scope,
 )
+from sqlbuild.runtime.observability.main.run_scope import run_scope as run_scope
 from sqlbuild.runtime.output_capture.main.configured_output_capture_scope import (
     configured_output_capture_scope as configured_output_capture_scope,
 )

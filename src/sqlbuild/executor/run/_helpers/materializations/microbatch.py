@@ -16,14 +16,10 @@ from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 from dagnet.runtime.observability.classes.microbatch_lifecycle import (
     MicrobatchLifecycle,
 )
-from dagnet.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
 from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
     canonicalize_operation_adapter,
 )
-from dagnet.runtime.observability.models import MicrobatchLifecycleContext
+from dagnet.runtime.observability.models import MicrobatchLifecycleContext, OperationAttributes
 
 from sqlbuild._native import (
     DELTA_RELATION_SUFFIX,
@@ -191,6 +187,9 @@ from sqlbuild.microbatches.types import (
     MicrobatchRunType,
     ReplayRequirementState,
     UnaccountedPartitionPolicy,
+)
+from sqlbuild.runtime.observability.classes.operation_lifecycle import (
+    OperationLifecycle,
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS

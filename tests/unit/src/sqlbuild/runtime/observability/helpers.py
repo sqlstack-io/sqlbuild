@@ -17,7 +17,6 @@ from dagnet.runtime.observability._helpers.dispatcher import dispatcher_scope
 from dagnet.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
 from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
 from dagnet.runtime.observability.classes.microbatch_lifecycle import MicrobatchLifecycle
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from dagnet.runtime.observability.classes.statement_monitor import StatementMonitor
 from dagnet.runtime.observability.models import (
     DiagnosticLog,
@@ -27,6 +26,7 @@ from dagnet.runtime.observability.models import (
 )
 from dagnet.runtime.observability.types import JSONValue
 
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.observability.main.create_lifecycle_event import create_lifecycle_event
 from sqlbuild.runtime.observability.main.invocation_scope import invocation_scope
 

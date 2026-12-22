@@ -18,7 +18,6 @@ from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
 from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 from sqlbuild._native import CommandTerminated, termination_requested
 from sqlbuild.adapter.contract.main._attribute_failed_sql import attribute_failed_sql
@@ -26,6 +25,7 @@ from sqlbuild.adapter.contract.models import QueryResult
 from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
     tracked_statement_connection,
 )
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 _TERMINATED_MESSAGE: str = "terminated by SIGTERM"
 

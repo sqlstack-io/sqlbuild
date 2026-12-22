@@ -14,7 +14,6 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from dagnet.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
@@ -43,6 +42,7 @@ from sqlbuild.executor.audit_results.models import (
     build_audit_result_id,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult, AuditResultProjection
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 _MAX_FAILURE_REASON_LENGTH: int = 500

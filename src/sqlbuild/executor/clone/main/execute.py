@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import time
 
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
-from dagnet.runtime.observability.main.run_scope import run_scope
-
 from sqlbuild._native import (
     CloneSourcePlanEntry,
     CompiledObjectKey,
@@ -26,6 +23,8 @@ from sqlbuild.executor.clone.models import (
     CloneItemResult,
 )
 from sqlbuild.executor.clone.types import CloneStatus
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
+from sqlbuild.runtime.observability.main.run_scope import run_scope
 
 
 def execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:

@@ -9,7 +9,6 @@ from typing import Any, cast
 
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 from dagnet.provider.main.runtime import _empty_provider_container
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 from sqlbuild._native import (
     AuditPlanEntry,
@@ -53,6 +52,7 @@ from sqlbuild.executor.run.models import (
 from sqlbuild.executor.run.types import ExecutionPhase, HookPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import invoke_with_providers
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_custom_entry(

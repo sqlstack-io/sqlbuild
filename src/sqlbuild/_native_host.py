@@ -628,11 +628,11 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "EventDispatcher",
     ),
     "OperationLifecycle": (
-        "dagnet.runtime.observability.classes.operation_lifecycle",
+        "sqlbuild.runtime.observability.classes.operation_lifecycle",
         "OperationLifecycle",
     ),
     "StatementLifecycle": (
-        "dagnet.runtime.observability.classes.statement_lifecycle",
+        "sqlbuild.runtime.observability.classes.statement_lifecycle",
         "StatementLifecycle",
     ),
     "ObservabilityValidationError": (
@@ -683,7 +683,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "dagnet.runtime.observability.main.lifecycle_event_to_json",
         "lifecycle_event_to_json",
     ),
-    "run_scope": ("dagnet.runtime.observability.main.run_scope", "run_scope"),
+    "run_scope": ("sqlbuild.runtime.observability.main.run_scope", "run_scope"),
     "DiagnosticLog": ("dagnet.runtime.observability.models", "DiagnosticLog"),
     "LifecycleEvent": ("dagnet.runtime.observability.models", "LifecycleEvent"),
     "OperationAttributes": ("dagnet.runtime.observability.models", "OperationAttributes"),

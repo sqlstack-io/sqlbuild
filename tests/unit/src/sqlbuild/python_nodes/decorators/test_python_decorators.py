@@ -11,7 +11,6 @@ from dagnet.python_nodes.models import (
     ColumnLineageRef,
     FactoryDefinition,
     NodeSetRef,
-    RetryPolicy,
 )
 from dagnet.python_nodes.types import NodeSetKind, PythonCheckSeverity
 
@@ -21,6 +20,7 @@ from sqlbuild.errors.contracts.exceptions import SharedInputError
 from sqlbuild.factories import factory, get_factory_definition
 from sqlbuild.hooks import HookDefinition, get_hook_definition, hook
 from sqlbuild.refs import job, model, seed, tag
+from sqlbuild.retries import RetryPolicy
 from tests.unit.src.sqlbuild.python_nodes.decorators._test_types import (
     AssetDecoratorMetadataTestCase,
     CheckDecoratorMetadataTestCase,
@@ -28,6 +28,7 @@ from tests.unit.src.sqlbuild.python_nodes.decorators._test_types import (
     FactoryDecoratorMetadataTestCase,
     HookReadsTestCase,
     NodeSetDependencyTestCase,
+    RetryPolicyErrorTestCase,
 )
 from tests.unit.src.sqlbuild.python_nodes.decorators.helpers import upstream_asset
 
@@ -295,3 +296,21 @@ def test_given_job_or_tag_dependency_when_decorating_an_asset_then_keeps_it_as_d
     assert definition is not None
     assert definition.depends_on == (test_case.expected_dependency,)
     assert str(definition.depends_on[0]) == test_case.expected_text
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RetryPolicyErrorTestCase(
+            description="no attempts",
+            max_attempts=0,
+            expected_error="RetryPolicy max_attempts must be at least 1",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_invalid_retry_policy_when_declaring_then_raises_shared_input_error(
+    test_case: RetryPolicyErrorTestCase,
+) -> None:
+    with pytest.raises(SharedInputError, match=test_case.expected_error):
+        RetryPolicy(max_attempts=test_case.max_attempts)

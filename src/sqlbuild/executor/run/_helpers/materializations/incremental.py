@@ -7,13 +7,10 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
-from dagnet.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
 from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
     canonicalize_operation_adapter,
 )
+from dagnet.runtime.observability.models import OperationAttributes
 
 from sqlbuild._native import (
     DELTA_RELATION_SUFFIX,
@@ -121,6 +118,9 @@ from sqlbuild.executor.run.models import (
 )
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.runtime.observability.classes.operation_lifecycle import (
+    OperationLifecycle,
+)
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
 _NOTHING_WRITTEN: str = "No rows from this {unit} were written"

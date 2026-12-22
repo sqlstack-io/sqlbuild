@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from dagnet.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
@@ -40,6 +39,7 @@ from sqlbuild.executor.janitor_events.constants import (
 from sqlbuild.executor.janitor_events.main.janitor_event_id import build_janitor_event_id
 from sqlbuild.executor.janitor_events.models import JanitorEventRecord
 from sqlbuild.executor.janitor_events.types import JanitorEventType
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def janitor_run_id() -> str:

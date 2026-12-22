@@ -16,13 +16,7 @@ from dagnet.python_nodes.models import NodeSetRef, RetryPolicy
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from dagnet.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
-from dagnet.runtime.observability.classes.operation_lifecycle import (
-    OperationLifecycle,
-    publish_retry_scheduled,
-)
-from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
+from dagnet.runtime.observability.classes.operation_lifecycle import publish_retry_scheduled
 
 from sqlbuild._native import BuildVerdicts, CostContext, output_node_scope
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -64,6 +58,12 @@ from sqlbuild.executor.python_nodes.types import ExecutablePythonNode, OwnedResu
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.python_nodes.models import SqlResourceRef
+from sqlbuild.runtime.observability.classes.operation_lifecycle import (
+    OperationLifecycle,
+)
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 

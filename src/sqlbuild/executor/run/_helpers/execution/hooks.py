@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from dagnet.provider.main.runtime import _empty_provider_container
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 from sqlbuild._native import (
     CompiledRelationLocation,
@@ -57,6 +56,7 @@ from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.python_nodes.types import SqlResourceRefKind
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_hooks(

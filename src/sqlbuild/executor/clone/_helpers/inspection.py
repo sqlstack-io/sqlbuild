@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
-
 from sqlbuild._native import CloneSourcePlanEntry, ModelPlanEntry, SeedPlanEntry
 from sqlbuild.adapter.contract.models import RelationLookup
 from sqlbuild.adapter.relations.main.relation_lookup import build_relation_lookup
 from sqlbuild.executor.clone.models import CloneExecutionInput
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def build_clone_relation_lookup(

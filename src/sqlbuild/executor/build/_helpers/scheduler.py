@@ -18,7 +18,6 @@ from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.main.current_build_deadline import current_build_deadline
 from dagnet.runtime.execution_limits.main.running_step import running_step
 from dagnet.runtime.execution_limits.models import ExecutionDeadline, RunItemTimeouts
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from dagnet.runtime.observability.constants import MODEL_BUILD_PURPOSE
 
 from sqlbuild._native import (
@@ -93,6 +92,7 @@ from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCal
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 

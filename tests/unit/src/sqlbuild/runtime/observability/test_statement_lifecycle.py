@@ -4,7 +4,6 @@ import asyncio
 from typing import Any, ClassVar, cast
 
 import pytest
-from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 
 from sqlbuild.adapter.contract.classes.connection import ConnectionMixin
 from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
@@ -20,6 +19,7 @@ from sqlbuild.observability import (
     invocation_scope,
     operation_scope,
 )
+from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from tests.unit.src.sqlbuild.runtime.observability._test_types import (
     ErrorCodePrivacyCase,
     HandledFailureCase,

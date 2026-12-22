@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
-from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 from sqlbuild._native import MaterializationType, ScenarioExecutionPlan
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -22,6 +21,7 @@ from sqlbuild.executor.scenario.models import (
     ScenarioCleanupTarget,
 )
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
 def execute_scenario_cleanup(
