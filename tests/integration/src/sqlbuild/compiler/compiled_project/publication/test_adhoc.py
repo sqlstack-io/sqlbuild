@@ -377,25 +377,27 @@ ROUND_TRIP_PROJECT: str = (
         AdhocVerbTestCase(
             description="a load fed by Python reading SQL runs after it, then what reads the load",
             prerequisites=[],
-            command=["build", "--select", "+model:order_summary"],
+            command=["build", "--select", "+order_summary"],
             expected_selection=[
                 "asset:export_orders",
                 "asset:publish_orders",
-                "load:orders_file",
+                "load:landed",
                 "model:order_summary",
                 "model:prepare_orders",
+                "source:landed__orders",
             ],
             expected_run_nodes=[
                 ("asset:export_orders", "node", "success"),
                 ("asset:publish_orders", "node", "success"),
-                ("load:orders_file", "node", "success"),
+                ("load:landed", "node", "success"),
                 ("model:order_summary", "node", "success"),
                 ("model:prepare_orders", "node", "success"),
+                ("source:landed__orders", "node", "success"),
             ],
             files={
                 "sqlbuild_project.toml": ROUND_TRIP_PROJECT,
-                "sql/sources/orders_file.yml": (
-                    _ROUND_TRIP_FIXTURE / "orders_file.yml"
+                "sql/sources/landed_orders.yml": (
+                    _ROUND_TRIP_FIXTURE / "landed_orders.yml"
                 ).read_text(),
                 **{
                     f"sql/models/{name}.sql": (_ROUND_TRIP_FIXTURE / f"{name}.sql").read_text()
@@ -410,7 +412,7 @@ ROUND_TRIP_PROJECT: str = (
             },
             warehouse_query="SELECT id FROM main.order_summary",
             expected_warehouse_rows=[(42,)],
-            expected_load_rows=[("load:orders_file", 1)],
+            expected_load_rows=[("load:landed", 1)],
         ),
         AdhocVerbTestCase(
             description="a refused test run leaves its unchecked node not run",

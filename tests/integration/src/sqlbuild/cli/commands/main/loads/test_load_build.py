@@ -1032,7 +1032,7 @@ def _round_trip_project(
 
     project_dir: Path = write_project(
         root=root,
-        sources_yml=(_ROUND_TRIP_FIXTURE / "orders_file.yml")
+        sources_yml=(_ROUND_TRIP_FIXTURE / "landed_orders.yml")
         .read_text()
         .replace("[asset:publish_orders]", depends_on),
         models={
@@ -1116,13 +1116,13 @@ def test_given_a_load_fed_by_python_reading_sql_when_building_then_it_loads_what
     [
         RoundTripSelectionTestCase(
             description="the load alone runs only the load, on the file already there",
-            args=("build", "--select", "load:orders_file"),
+            args=("build", "--select", "load:landed"),
             expected_summary="PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1",
             expected_rows=((42,),),
         ),
         RoundTripSelectionTestCase(
             description="the summary's upstream runs the SQL, both producers and the load first",
-            args=("build", "--select", "+model:order_summary"),
+            args=("build", "--select", "+order_summary"),
             expected_summary="PASS=5  WARN=0  FAIL=0  SKIP=0  TOTAL=5",
             expected_rows=((43,),),
         ),
@@ -1134,7 +1134,7 @@ def test_given_a_load_fed_by_python_reading_sql_when_building_then_it_loads_what
         ),
         RoundTripSelectionTestCase(
             description="excluding the publisher loads the file the last build published",
-            args=("build", "--select", "+model:order_summary", "--exclude", "asset:publish_orders"),
+            args=("build", "--select", "+order_summary", "--exclude", "publish_orders"),
             expected_summary="PASS=4  WARN=0  FAIL=0  SKIP=0  TOTAL=4",
             expected_rows=((42,),),
         ),
@@ -1189,7 +1189,7 @@ def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_t
     _prepared(project_dir=project_dir, order_id=42, export="export_orders.py")
 
     run: CliRun = run_sqb(
-        project_dir=project_dir, args=("plan", "--select", "+model:order_summary"), capsys=capsys
+        project_dir=project_dir, args=("plan", "--select", "+order_summary"), capsys=capsys
     )
 
     assert (run.exit_code, LOAD_LISTED_LATER in run.output) == (0, True), run.output
