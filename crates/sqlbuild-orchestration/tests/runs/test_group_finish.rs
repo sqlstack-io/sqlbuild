@@ -111,7 +111,9 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
         },
     )
     .expect("the group-finish cost test needs PostgreSQL");
-    for (test_case, [narrow_ends, wide_ends]) in test_cases.iter().zip(measured) {
+    let mut measured = measured.into_iter();
+    for test_case in &test_cases {
+        let [narrow_ends, wide_ends] = measured.next().expect("one measurement per case");
         for (width, ends) in widths.into_iter().zip([&narrow_ends, &wide_ends]) {
             for wide_end in ends {
                 assert_eq!(
