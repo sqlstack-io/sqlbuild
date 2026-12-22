@@ -53,7 +53,7 @@ pub(crate) fn loaded_table(load: Option<&str>, outcome: &TableOutcome) -> Loaded
 
 /// Each `required` table, once, as not started, for a run whose plan the build's cancel stopped, so its tables read as cancelled, as those a cancel keeps from starting after the plan do.
 pub(crate) fn cancelled_tables(required: &[String]) -> Vec<LoadedTable> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
     required
         .iter()
         .filter(|table| seen.insert(table.as_str()))
