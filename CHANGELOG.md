@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.405.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.405.0...v0.405.1) (2026-12-22)
+
+
+### Performance Improvements
+
+* group SQL test filename checks by source path ([#2717](https://github.com/sqlstack-io/sqlbuild/issues/2717)) ([6a17b50](https://github.com/sqlstack-io/sqlbuild/commit/6a17b50276a88eee5f7ded35c93c88890574e6c1))
+* overlap compile reuse checks and copy replay reports once ([#2718](https://github.com/sqlstack-io/sqlbuild/issues/2718)) ([e65ff5c](https://github.com/sqlstack-io/sqlbuild/commit/e65ff5c553b4eb9b3a69f5cb8943ee38a7e57303))
+
 ## [0.405.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.404.0...v0.405.0) (2026-12-22)
 
 
