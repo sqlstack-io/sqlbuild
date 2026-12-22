@@ -250,7 +250,7 @@ column with the same name.
   `sqb contract generate --from <target> --select source:raw_orders --write`.
 - A model without `contract enforced` fails with `P029` when its columns cannot be inferred: it
   selects `*` from a relation whose columns aren't known, SQL analysis is off
-  (`--no-sql-validation`), or macros read each other's inferred columns in a cycle. Declare every
+  (`--no-sql-analysis`), or macros read each other's inferred columns in a cycle. Declare every
   column under `contract enforced` in its `MODEL` header.
 - Function, source, audit and test macros can't read inferred columns, so there `ctx.columns(ref=...)`
   needs a model with `contract enforced`, and any other model fails with `P029`.

@@ -210,20 +210,20 @@ fn given_invalid_or_conflicting_server_configuration_when_a_standalone_server_st
         ServerConfigurationTestCase {
             description: "the retired trusted-proxy flag is unrecognized",
             configuration: "",
-            arguments: &["--trusted-proxy-config", "proxy.json"],
-            expected_error: "unrecognized arguments: --trusted-proxy-config",
+            arguments: &["--trusted-proxy-config=proxy.json"],
+            expected_error: "unrecognized arguments: --trusted-proxy-config=proxy.json",
         },
         ServerConfigurationTestCase {
             description: "the retired OIDC flag is unrecognized",
             configuration: "",
-            arguments: &["--oidc-config", "oidc.json"],
-            expected_error: "unrecognized arguments: --oidc-config",
+            arguments: &["--oidc-config=oidc.json"],
+            expected_error: "unrecognized arguments: --oidc-config=oidc.json",
         },
         ServerConfigurationTestCase {
             description: "the retired launchers flag is unrecognized",
             configuration: "",
-            arguments: &["--launchers", "launchers.json"],
-            expected_error: "unrecognized arguments: --launchers",
+            arguments: &["--launchers=launchers.json"],
+            expected_error: "unrecognized arguments: --launchers=launchers.json",
         },
         #[cfg(unix)]
         ServerConfigurationTestCase {

@@ -20,7 +20,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 
 | Flag | Description |
 |------|-------------|
-| `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` is an alias) |
+| `--no-sql-analysis` | Disable compile-time SQL analysis |
 | `--defer-to` | Resolve model references against another target |
 | `SELECTOR ...` | Positional selectors, the same as `--select` |
 | `--select`, `-s` | Select audits attached to specific models |
