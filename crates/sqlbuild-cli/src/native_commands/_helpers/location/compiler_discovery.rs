@@ -17,7 +17,7 @@ use dagnet_commands::terminal::main::write_output::write_output;
 
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
 use crate::native_commands::_helpers::location::execution::{
-    exchange_reply, report_location_health, request_republish, stop_location_runtime,
+    exchange_reply, report_location_health, stop_location_runtime,
 };
 use crate::native_commands::models::{
     LocationCompiler, LocationLoad, LocationRuntimeRequest, LocationServe,
@@ -156,3 +156,4 @@ pub(crate) async fn discovered(
     };
     report_location_health(options, bearer, session_id, health).await;
 }
+use dagnet_commands::location::main::request_republish::request_republish;

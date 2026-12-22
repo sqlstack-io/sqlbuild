@@ -14,10 +14,7 @@ use uuid::Uuid;
 
 use dagnet_commands::terminal::main::write_output::write_output;
 
-use crate::native_commands::_helpers::location::execution::request_republish;
-use crate::native_commands::models::{
-    DevControlState, LocationWatch, LocationWorkTurn, PendingRepublish,
-};
+use crate::native_commands::models::{LocationWatch, LocationWorkTurn, PendingRepublish};
 use crate::native_commands::types::LoadOutcome;
 use dagnet_commands::argv::models::Stream;
 
@@ -154,3 +151,5 @@ async fn report_republish(
         "The republish's result could not be reported to the server.\n",
     )]));
 }
+use dagnet_commands::location::main::request_republish::request_republish;
+use dagnet_commands::location::models::DevControlState;

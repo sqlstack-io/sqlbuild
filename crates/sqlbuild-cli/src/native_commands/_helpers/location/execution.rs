@@ -70,7 +70,7 @@ use crate::native_commands::main::_run_admin::run_admin;
 use crate::native_commands::main::_run_control::run_control;
 use crate::native_commands::main::_run_cost::run_cost;
 use crate::native_commands::models::{
-    CommandOutput, DevControlState, InstalledPackage, LocationCompileRequest, LocationCompiler,
+    CommandOutput, InstalledPackage, LocationCompileRequest, LocationCompiler,
     LocationMetadataPage, LocationMetadataSync, LocationServe, LocationWatch, NativeCommand,
     NativeInvocation, ProjectLocation, ScanToken, SinkTally, SyncStreak,
 };
@@ -106,9 +106,9 @@ use dagnet_core::compute_logs::main::start_capture::start_capture;
 use dagnet_core::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
 use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
-use dagnet_server::dev_events::main::parse_dev_control::parse_dev_control;
+
 use dagnet_server::dev_events::main::parse_dev_event::parse_dev_event;
-use dagnet_server::dev_events::models::{DevControl, DevEvent};
+use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_server::launchers::main::terminate_child::terminate_child;
 use dagnet_server::launchers::models::Launchers;
@@ -169,7 +169,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::time::{Instant, Interval, MissedTickBehavior};
+use tokio::time::{Instant, Interval};
 use uuid::Uuid;
 
 /// Own the API, scheduler and outbound location as one development process tree, drawn by `screen`, until a stop or a role ends it.
@@ -987,19 +987,6 @@ pub(crate) async fn report_location_health(
     }
 }
 
-pub(crate) async fn location_heartbeats(
-    options: &LocationServe,
-    bearer: &str,
-    session_id: Uuid,
-) -> Result<(), ControlError> {
-    let mut clock = tokio::time::interval(Duration::from_secs(30));
-    clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    loop {
-        clock.tick().await;
-        report_location_health(options, bearer, session_id, LocationHealth::Heartbeat {}).await;
-    }
-}
-
 pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, ControlError> {
     if namespace
         .get("location_generation")
@@ -1535,48 +1522,6 @@ pub(crate) async fn next_turn(
     }
 }
 
-/// `sqb dev`'s control lines from stdin; outside `sqb dev`, a fixed connected state. `sqb dev` holds stdin open while it lives, so its end, even after `sqb dev` was killed, stops the location as SIGTERM does.
-pub(crate) fn dev_controls(
-    options: &LocationServe,
-) -> (
-    watch::Sender<DevControlState>,
-    watch::Receiver<DevControlState>,
-) {
-    let (sender, receiver) = watch::channel(DevControlState {
-        warehouse: (!options.dev_events).then_some(true),
-        recompiles: 0,
-        rediscovers: 0,
-    });
-    let republisher: watch::Sender<DevControlState> = sender.clone();
-    if options.dev_events {
-        tokio::task::spawn_blocking(move || {
-            for line in std::io::stdin().lines().map_while(Result::ok) {
-                match parse_dev_control(&line) {
-                    Some(DevControl::Warehouse { connected }) => {
-                        sender.send_modify(|state| state.warehouse = Some(connected));
-                    }
-                    Some(DevControl::Recompile) => request_republish(&sender, true),
-                    None => {}
-                }
-            }
-            #[cfg(unix)]
-            let _ = rustix::process::kill_process(
-                rustix::process::getpid(),
-                rustix::process::Signal::TERM,
-            );
-        });
-    }
-    (republisher, receiver)
-}
-
-/// Publish a new generation even when no input changed; `rediscover` calls every discover function again.
-pub(crate) fn request_republish(controls: &watch::Sender<DevControlState>, rediscover: bool) {
-    controls.send_modify(|state| {
-        state.recompiles += 1;
-        state.rediscovers += u64::from(rediscover);
-    });
-}
-
 /// Tell `sqb dev` which inputs changed since the last compile: the first few paths and how many more.
 pub(crate) fn report_changed_inputs(before: &[PathStamp], after: &[PathStamp]) {
     let before: BTreeMap<&str, &PathStamp> = before
@@ -1612,13 +1557,6 @@ pub(crate) fn report_changed_inputs(before: &[PathStamp], after: &[PathStamp]) {
             more: changed.len() - shown,
         }),
     )]));
-}
-
-/// The location's 250 ms turn; a slow turn skips missed ticks instead of bursting.
-pub(crate) fn location_clock() -> Interval {
-    let mut clock = tokio::time::interval(Duration::from_millis(250));
-    clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    clock
 }
 
 /// The inputs this compile saw; under `sqb dev`, each one changed since the last compile is reported first.
@@ -1978,3 +1916,4 @@ fn screen_style(tone: dagnet_commands::screen_text::models::Tone, text: &str) ->
         Tone::Link => style.link(text),
     }
 }
+use dagnet_commands::location::models::DevControlState;

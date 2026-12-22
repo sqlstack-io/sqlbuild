@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
-use dagnet_server::scheduler::models::SensorEventChoice;
+
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
 use sqlbuild_orchestration::platform::models::WarehouseReadFailure;
 
@@ -155,16 +155,6 @@ pub(crate) struct LocationServe {
     pub(crate) dev_events: bool,
     /// How many plans the location runs at once, each in its own interpreter.
     pub(crate) plan_slots: u32,
-}
-
-/// What `sqb dev` last asked its location: the foreground warehouse verdict and how many recompiles.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DevControlState {
-    /// `None` until `sqb dev` reports its foreground connection; outside `sqb dev`, always connected.
-    pub(crate) warehouse: Option<bool>,
-    pub(crate) recompiles: u64,
-    /// How many of those recompiles also call every discover function again, as `r` and the republish API do.
-    pub(crate) rediscovers: u64,
 }
 
 /// Retained source observations survive compilation; warehouse exclusions never replace them.
@@ -889,29 +879,6 @@ impl Drop for PinnedCopy {
     fn drop(&mut self) {
         drop(std::fs::remove_file(&self.path));
     }
-}
-
-/// Where the events come from: a server through the saved session, or a local `sqb dev` store.
-#[derive(Clone, Debug)]
-pub(crate) enum EventSource {
-    Server {
-        origin: String,
-        ca: Option<PathBuf>,
-        location_id: uuid::Uuid,
-    },
-    Development {
-        store_url: String,
-    },
-}
-
-/// One trial: the sensor, the project and target its code runs for, and how the event is chosen.
-#[derive(Clone, Debug)]
-pub(crate) struct SensorTrialArguments {
-    pub(crate) sensor: String,
-    pub(crate) project_dir: PathBuf,
-    pub(crate) target: String,
-    pub(crate) choice: SensorEventChoice,
-    pub(crate) source: EventSource,
 }
 
 /// The location's generation lookups: the last generation it got, and how many failed in a row since. It reports a failed load once per streak, at `LOOKUP_FAILURES_REPORTED`.

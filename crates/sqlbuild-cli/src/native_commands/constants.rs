@@ -262,13 +262,6 @@ pub(crate) const SINK_KIND: &str = "sink";
 /// A model's node kind; a model's name has no `.`, so a sink key's model is its name before the first one.
 pub(crate) const MODEL_KIND: &str = "model";
 
-/// The command `sqb sensor` answers.
-pub(crate) const SENSOR_COMMAND: &str = "sensor";
-/// Exit status of a misused command, as for other usage errors.
-pub(crate) const SENSOR_USAGE_EXIT: i32 = 2;
-/// Exit status when the function failed, timed out, or there was nothing to call it with.
-pub(crate) const SENSOR_FAILED_EXIT: i32 = 1;
-
 /// The environment variable `sqb location republish` reads an API key from; never an argument.
 pub(crate) const API_KEY_VARIABLE: &str = "SQLBUILD_API_KEY";
 /// How `sqb dev` hands its location the resolved folder of run output, which the watch leaves out.

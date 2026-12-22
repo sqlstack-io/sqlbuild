@@ -20,3 +20,12 @@ impl std::fmt::Debug for RepublishCaller {
         }
     }
 }
+/// What `dev` last asked its location: the foreground warehouse verdict and how many recompiles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DevControlState {
+    /// `None` until `dev` reports its foreground connection; outside `dev`, always connected.
+    pub warehouse: Option<bool>,
+    pub recompiles: u64,
+    /// How many of those recompiles also call every discover function again, as `r` and the republish API do.
+    pub rediscovers: u64,
+}

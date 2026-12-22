@@ -4,15 +4,18 @@ use std::path::PathBuf;
 
 use dagnet_server::scheduler::models::SensorEventChoice;
 
-use dagnet_commands::argv::main::flag::flag;
-use dagnet_commands::argv::main::text::text;
+use crate::argv::main::flag::flag;
+use crate::argv::main::text::text;
 
-use crate::native_commands::main::effective_target::effective_target;
-use crate::native_commands::models::{EventSource, SensorTrialArguments};
-use dagnet_commands::argv::models::{Namespace, Value};
+use crate::argv::models::{Namespace, Value};
+use crate::sensor::models::{EventSource, SensorTrialArguments};
 
 /// The trial `namespace` asks for; the error is the message of a usage error.
-pub(crate) fn trial_arguments(namespace: &Namespace) -> Result<SensorTrialArguments, String> {
+pub(crate) fn trial_arguments(
+    namespace: &Namespace,
+    store: &str,
+    effective_target: fn(&std::path::Path, Option<String>) -> Result<Option<String>, String>,
+) -> Result<SensorTrialArguments, String> {
     let sensor = text(namespace, "sensor_name").unwrap_or_default();
     if sensor.trim().is_empty() {
         return Err("sensor try needs the sensor's name".into());
@@ -50,12 +53,8 @@ pub(crate) fn trial_arguments(namespace: &Namespace) -> Result<SensorTrialArgume
                 .map_err(|_| "--location-id must be a UUID")?,
         },
         None => EventSource::Development {
-            store_url: text(namespace, "development_store_url").unwrap_or_else(|| {
-                project_dir
-                    .join(".sqlbuild/control.sqlite3")
-                    .to_string_lossy()
-                    .into_owned()
-            }),
+            store_url: text(namespace, "development_store_url")
+                .unwrap_or_else(|| project_dir.join(store).to_string_lossy().into_owned()),
         },
     };
     Ok(SensorTrialArguments {

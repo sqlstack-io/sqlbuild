@@ -24,9 +24,7 @@ use dagnet_commands::terminal::main::write_output::write_output;
 
 use crate::native_commands::_helpers::location::compile_turn::compile_turn;
 use crate::native_commands::_helpers::location::execution::apply_dev_controls;
-use crate::native_commands::_helpers::location::execution::{
-    dev_controls, location_clock, location_heartbeats, next_turn,
-};
+use crate::native_commands::_helpers::location::execution::next_turn;
 use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
 use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
 use crate::native_commands::_helpers::location::plan_slots::{
@@ -42,8 +40,8 @@ use crate::native_commands::main::_location_compiler::run_location_compiler;
 use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
-    DevControlState, LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch,
-    LocationWorkTurn, PlanSlotClaims, WorkRefusals,
+    LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch, LocationWorkTurn,
+    PlanSlotClaims, WorkRefusals,
 };
 use crate::native_commands::types::{PlanInputsSender, WorkPolling};
 use dagnet_commands::argv::models::Stream;
@@ -78,7 +76,7 @@ pub(super) async fn run_location(
         scope: LocationWorkScope::Plans,
         ..poll.clone()
     };
-    let (republisher, controls) = dev_controls(&options);
+    let (republisher, controls) = dev_controls(options.dev_events);
     let serving = async {
         let _held = held;
         tokio::select! {
@@ -89,7 +87,7 @@ pub(super) async fn run_location(
                 slot_inputs.clone(),
             ))) => result.map(drop),
             result = follow_plan_wakes(&client, &options.target, &claims) => result,
-            result = location_heartbeats(&options, bearer, session_id) => result,
+            result = location_heartbeats(|| report_location_health(&options, bearer, session_id, sqlbuild_orchestration::platform::models::LocationHealth::Heartbeat {})) => result,
             result = location_recall_deliveries(&options, script, (bearer, session_id)) => result,
         }
     };
@@ -289,3 +287,9 @@ async fn poll_location(
     }
     Ok(Some((watch, work_at, metadata)))
 }
+use crate::native_commands::_helpers::location::execution::report_location_health;
+use dagnet_commands::location::main::{
+    dev_controls::dev_controls, location_clock::location_clock,
+    location_heartbeats::location_heartbeats,
+};
+use dagnet_commands::location::models::DevControlState;

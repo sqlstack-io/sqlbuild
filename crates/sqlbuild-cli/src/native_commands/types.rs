@@ -57,7 +57,7 @@ pub(crate) type PlanSettings<'a> = (
 
 /// The republish trigger and the location's credential and session, for discovery's checks and health.
 pub(crate) type DiscoveryControls<'a> = (
-    &'a tokio::sync::watch::Sender<crate::native_commands::models::DevControlState>,
+    &'a tokio::sync::watch::Sender<dagnet_commands::location::models::DevControlState>,
     (&'a str, uuid::Uuid),
 );
 
@@ -105,7 +105,7 @@ pub(crate) type WorkPolling<'a> = (
     ),
     (
         Option<i64>,
-        &'a tokio::sync::watch::Sender<crate::native_commands::models::DevControlState>,
+        &'a tokio::sync::watch::Sender<dagnet_commands::location::models::DevControlState>,
     ),
 );
 
