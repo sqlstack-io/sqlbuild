@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.405.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.404.0...v0.405.0) (2026-12-22)
+
+
+### Features
+
+* let a load run after Python that reads SQL when warehouse round trips are allowed ([#2704](https://github.com/sqlstack-io/sqlbuild/issues/2704)) ([3c60db2](https://github.com/sqlstack-io/sqlbuild/commit/3c60db2887076928831e3029222b33fe7ce9b8ec))
+
+
+### Bug Fixes
+
+* report a load whose plan a cancel stopped as cancelled, and pin SQLLoad 0.117.0 ([#2699](https://github.com/sqlstack-io/sqlbuild/issues/2699)) ([79b78f1](https://github.com/sqlstack-io/sqlbuild/commit/79b78f137858427fbee2b8c107ff92b818b3dd9f))
+
 ## [0.404.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.403.2...v0.404.0) (2026-12-22)
 
 
