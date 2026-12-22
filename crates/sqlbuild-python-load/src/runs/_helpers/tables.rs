@@ -8,6 +8,7 @@ use sqlload::column_types::models::Warehouse;
 use sqlload::load_cancel::constants::LOAD_CANCELLED;
 use sqlload::loader::models::{ProjectPlan, TableOutcome, TablePlan};
 use sqlload::project::models::ProjectConfig;
+use sqlload::routing::models::{Route, Step};
 
 use crate::runs::constants::{
     IN_PLACE_ROUTE, LOADER_ROUTE, NO_OUTCOME, PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND,
@@ -35,14 +36,18 @@ pub(crate) fn table_routes(plan: &ProjectPlan) -> HashMap<String, &'static str> 
     plan.tables
         .iter()
         .filter_map(|table| {
-            let route = table.route.as_ref()?;
-            let label = match route.is_direct() {
-                true => IN_PLACE_ROUTE,
-                false => LOADER_ROUTE,
-            };
-            Some((table.outcome_name(), label))
+            Some((table.outcome_name(), route_label(table.route.as_ref()?)?))
         })
         .collect()
+}
+
+/// How a files table's rows move on `route`: in place when the destination reads its own files where they lie, else through the loader, which reads them or copies them to the destination's stage; `None` for a table without files, which neither names.
+pub(crate) fn route_label(route: &Route) -> Option<&'static str> {
+    match (route.steps.first(), route.is_in_place()) {
+        (Some(Step::UseFiles(_)), true) => Some(IN_PLACE_ROUTE),
+        (Some(Step::UseFiles(_)), false) => Some(LOADER_ROUTE),
+        _ => None,
+    }
 }
 
 /// `outcome` as SQLBuild records it, with its route from `routes`, its error naming the project's `load` as SQLBuild's `load:` does.
