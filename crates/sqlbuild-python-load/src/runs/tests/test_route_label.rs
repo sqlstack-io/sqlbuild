@@ -4,17 +4,13 @@ use crate::runs::_helpers::tables::route_label;
 use crate::runs::constants::{IN_PLACE_ROUTE, LOADER_ROUTE};
 use crate::runs::tests::test_types::RouteLabelTestCase;
 
-/// Parquet files under `store`.
-fn files(store: Store) -> FileSet {
-    FileSet {
-        store,
-        format: FileFormat::Parquet,
-    }
-}
-
 #[test]
 fn given_a_planned_route_when_labelling_how_its_rows_move_then_only_files_the_destination_reads_where_they_lie_are_in_place()
  {
+    let files = |store: Store| FileSet {
+        store,
+        format: FileFormat::Parquet,
+    };
     let lake = || files(Store::ObjectStore("s3://lake/src/".to_owned()));
     let stage = || files(Store::InternalStage("@~".to_owned()));
     let test_cases = [
