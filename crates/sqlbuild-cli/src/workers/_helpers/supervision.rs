@@ -10,9 +10,23 @@ use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::models::RunChangeRequest;
 
 use dagnet_server::launchers::models::{LaunchResult, Launcher, LauncherScope};
+use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
+use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::models::RunDispatch;
 use std::collections::BTreeSet;
 use uuid::Uuid;
+
+/// Group advancement and claims must see the same eligible location targets.
+fn dispatch<'a>(
+    scope: LauncherScope<'a>,
+    eligible: &'a BTreeSet<(Uuid, String)>,
+) -> RunDispatch<'a> {
+    RunDispatch {
+        scope: Some((scope.location_id, scope.target)),
+        eligible: Some(eligible),
+    }
+}
+
 impl SupervisedWorker for ClaimedWorker {
     const WORKER_NAMES: dagnet_process::ownership::models::WorkerNames =
         crate::workers::constants::WORKER_NAMES;
@@ -23,18 +37,7 @@ impl SupervisedWorker for ClaimedWorker {
         scope: LauncherScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<(), ControlError> {
-        sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups(
-            store,
-            lease,
-            (
-                scope.pool_caps,
-                RunDispatch {
-                    scope: Some((scope.location_id, scope.target)),
-                    eligible: Some(eligible),
-                },
-            ),
-        )
-        .await?;
+        advance_groups(store, lease, (scope.pool_caps, dispatch(scope, eligible))).await?;
         Ok(())
     }
     async fn next(
@@ -42,16 +45,7 @@ impl SupervisedWorker for ClaimedWorker {
         scope: LauncherScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<Option<Self::Claim>, ControlError> {
-        sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run(
-            store,
-            lease,
-            scope.pool_caps,
-            RunDispatch {
-                scope: Some((scope.location_id, scope.target)),
-                eligible: Some(eligible),
-            },
-        )
-        .await
+        claim_next_run(store, lease, scope.pool_caps, dispatch(scope, eligible)).await
     }
     fn pending(claim: Self::Claim) -> Self {
         ClaimedWorker {
