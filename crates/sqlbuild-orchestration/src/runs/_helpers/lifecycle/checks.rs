@@ -1,6 +1,7 @@
 //! Checks, audits and SQL tests are recorded beside nodes as they run. A selected audit joins the frozen execution selection but has no pending row: its check facts create it.
 
-use crate::runs::constants::NODE_RUNNING;
+use dagnet_server::runs::constants::NODE_RUNNING;
+
 use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

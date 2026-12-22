@@ -25,7 +25,7 @@ use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
+use crate::runs::models::{RunChange, RunChangeRequest, RunReasonCode};
 use crate::runs::tests::helpers::request_run;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -39,6 +39,8 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use reqwest::StatusCode;
 use serde_json::json;
 use sqlbuild_recall::records::main::output_row::output_row;

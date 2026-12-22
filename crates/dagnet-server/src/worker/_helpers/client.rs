@@ -132,3 +132,23 @@ impl WorkerConnection {
         .await
     }
 }
+
+impl WorkerConnection {
+    /// Run `send` on a new thread named `name` with its own runtime and HTTP connection, so what it sends never queues behind the build's requests.
+    pub fn sender_thread<E: From<ClientError> + From<std::io::Error>>(
+        &self,
+        name: &str,
+        send: impl FnOnce(Self, &tokio::runtime::Runtime) + Send + 'static,
+    ) -> Result<std::thread::JoinHandle<()>, E> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let independent = {
+            let _entered = runtime.enter();
+            self.independent()?
+        };
+        Ok(std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || send(independent, &runtime))?)
+    }
+}

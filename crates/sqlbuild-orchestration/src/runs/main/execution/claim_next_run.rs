@@ -6,15 +6,16 @@ use std::ops::ControlFlow;
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::groups::admission::{admission_limits, earlier_waiter_blocks};
 use crate::runs::_helpers::groups::selection::child_ready;
 use crate::runs::_helpers::groups::versions::member_on_newest;
-use crate::runs::_helpers::lifecycle::claims::{
-    begin_scan, committed_claim, end_scan, queued_page, reserve_claims,
-};
+use crate::runs::_helpers::lifecycle::claims::{begin_scan, committed_claim, end_scan};
 use crate::runs::_helpers::lifecycle::unreadable::{fail_other_release, fail_unreadable_run};
-use crate::runs::models::{JobGroupContext, QueueCandidate, RunClaim, RunDispatch, RunRequest};
+use crate::runs::models::{JobGroupContext, RunClaim, RunDispatch, RunRequest};
+use crate::runs::types::QueueCandidate;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::claims::reserve_claims::reserve_claims;
+use dagnet_server::runs::main::queue::admission_limits::admission_limits;
+use dagnet_server::runs::main::queue::earlier_waiter_blocks::earlier_waiter_blocks;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};
@@ -51,8 +52,13 @@ async fn claim_once(
     let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
     loop {
         let (page, unreadable);
-        (transaction, (page, unreadable)) =
-            queued_page(transaction, after.as_ref(), dispatch).await?;
+        (transaction, (page, unreadable)) = queued_page(
+            transaction,
+            after.as_ref(),
+            dispatch.scope,
+            snapshot_database_files,
+        )
+        .await?;
         if page.is_empty() {
             let retry = unreadable.is_some();
             end_scan(transaction, lease, unreadable).await?;
@@ -124,3 +130,6 @@ async fn reserved_start(
         .map_err(|error| error.for_run(request.run_id))?;
     Ok((transaction, Some(starting)))
 }
+
+use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
+use dagnet_server::runs::main::queue::queued_page::queued_page;

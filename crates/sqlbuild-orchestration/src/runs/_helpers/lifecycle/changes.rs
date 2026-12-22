@@ -5,67 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::runs::_helpers::groups::selection::upstream_outcomes;
 use crate::runs::main::execution::intended_roots::intended_roots;
 use crate::runs::main::execution::run_verdict::run_verdict;
-use crate::runs::models::{
-    ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunRequest,
-};
-use dagnet_server::groups::models::RunStatus;
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunRequest};
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::Transition;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-use dagnet_store::store::types::Row;
-
-/// A launch-response observation is append-only even after completion, but requires recorded ownership.
-pub(crate) async fn check_launch_claim(
-    transaction: ControlTransaction,
-    request: &RunChangeRequest,
-) -> Result<ControlTransaction, ControlError> {
-    let claim_id = request.claim_id.ok_or_else(|| {
-        ControlError::Invalid("launch observation requires a recorded claim".into())
-    })?;
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT payload FROM recall_events WHERE event_id=$1 AND run_id=$2 \
-         AND event_type='run_claimed' AND producer='scheduler' AND invocation_id=$3",
-        vec![
-            Parameter::Text(claim_id.to_string()),
-            Parameter::Text(request.run_id.to_string()),
-            Parameter::Text(format!("scheduler/{}", request.run_id)),
-        ],
-    )
-    .await?;
-    let recorded = rows.first().map(|row| &row["payload"]["claim"]);
-    if recorded.is_none_or(|claim| {
-        claim["claim_id"] != claim_id.to_string()
-            || claim["request"]["run_id"] != request.run_id.to_string()
-    }) {
-        return Err(ControlError::Invalid(
-            "launch observation does not belong to a recorded claim".into(),
-        ));
-    }
-    Ok(transaction)
-}
-
-/// A retry matches on its stored `change`; derived fields such as resource columns vary by server version.
-pub(crate) fn validate_retry(
-    previous: &Row,
-    request: &RunChangeRequest,
-    body: &serde_json::Value,
-) -> Result<(), ControlError> {
-    let change =
-        |payload: Option<&serde_json::Value>| payload.and_then(|p| p.get("change")).cloned();
-    if change(previous.get("payload")).is_none()
-        || change(previous.get("payload")) != change(Some(body))
-        || previous
-            .get("invocation_id")
-            .and_then(serde_json::Value::as_str)
-            != Some(format!("scheduler/{}", request.run_id).as_str())
-    {
-        return Err(ControlError::Invalid(
-            "run change event ID already has different content".into(),
-        ));
-    }
-    Ok(())
-}
 
 pub(crate) fn validate_authority(
     authority: RunAuthority<'_>,
@@ -154,38 +100,14 @@ pub(crate) fn validate_authority(
     Ok(())
 }
 
-pub(crate) fn validate_change(
-    state: &ChangingRun,
-    request: &RunChangeRequest,
-) -> Result<(), ControlError> {
-    use RunStatus::{Launched, Queued, Running, Unresponsive};
-    if !matches!(state.status, Queued | Launched | Running | Unresponsive) {
-        return Err(ControlError::Invalid("terminal runs cannot change".into()));
-    }
-    if !matches!(
-        request.change,
-        RunChange::CancelRequested { .. } | RunChange::ForceCancelRequested { .. }
-    ) && request.claim_id != state.worker_instance
-    {
-        return Err(ControlError::Invalid(
-            "run change does not belong to the current claim".into(),
-        ));
-    }
-    if matches!(request.change, RunChange::ForceCancelRequested { .. })
-        && state.cancel_requested_at.is_none()
-    {
-        return Err(ControlError::Invalid(
-            "only a run being cancelled can be forced; cancel it first".into(),
-        ));
-    }
-    let valid = match request.change {
-        RunChange::LaunchFailed { .. } | RunChange::StatementsConfirmedStopped { .. } => false,
-        RunChange::Launched { .. } => state.worker_instance.is_some(),
+pub(crate) fn transition(request: &RunChangeRequest) -> Transition<'_> {
+    match &request.change {
+        RunChange::LaunchFailed { .. } => Transition::LaunchFailed,
+        RunChange::StatementsConfirmedStopped { .. } => Transition::Invalid,
+        RunChange::Launched { .. } | RunChange::WorkerSignalled { .. } => Transition::Claimed,
         RunChange::LaunchRetrying { .. }
         | RunChange::LaunchInterrupted { .. }
-        | RunChange::Started => {
-            state.worker_instance.is_some() && matches!(state.status, Queued | Launched)
-        }
+        | RunChange::Started => Transition::Starting,
         RunChange::NodeStarted { .. }
         | RunChange::NodeProgress { .. }
         | RunChange::NodeLog { .. }
@@ -202,29 +124,23 @@ pub(crate) fn validate_change(
         | RunChange::WarehouseDeadline { .. }
         | RunChange::LostRunBlockCleared { .. }
         | RunChange::SinkDeliveries { .. }
-        | RunChange::NodesHeldBack { .. } => {
-            matches!(state.status, Running | Unresponsive)
-        }
-        RunChange::WorkerLost { worker_id, .. } => {
-            matches!(state.status, Running | Unresponsive)
-                && state.worker_instance == Some(worker_id)
-        }
-        RunChange::Unresponsive => state.status == Running,
-        RunChange::WorkerSignalled { .. } => state.worker_instance.is_some(),
-        RunChange::Recovered => state.status == Unresponsive,
-        RunChange::CancelRequested { .. } => state.cancel_requested_at.is_none(),
-        RunChange::ForceCancelRequested { .. } => true,
-        RunChange::Finished { outcome, .. } => {
-            state.worker_instance.is_some()
-                || matches!(outcome, RunOutcome::Failed | RunOutcome::Cancelled)
-        }
-    };
-    if !valid {
-        return Err(ControlError::Invalid(
-            "run change is inconsistent with the current lifecycle".into(),
-        ));
+        | RunChange::NodesHeldBack { .. } => Transition::Progress,
+
+        RunChange::WorkerLost { worker_id, .. } => Transition::WorkerLost(*worker_id),
+        RunChange::Unresponsive => Transition::Unresponsive,
+        RunChange::Recovered => Transition::Recovered,
+        RunChange::CancelRequested { reason, .. } => Transition::Cancel {
+            forced: false,
+            reason,
+        },
+        RunChange::ForceCancelRequested { reason, .. } => Transition::Cancel {
+            forced: true,
+            reason,
+        },
+        RunChange::Finished { outcome, .. } => Transition::Finish {
+            requires_worker: !matches!(outcome, RunOutcome::Failed | RunOutcome::Cancelled),
+        },
     }
-    Ok(())
 }
 
 /// A successful finish must be the outcome the run's settled node facts give, by the rule the worker applies.

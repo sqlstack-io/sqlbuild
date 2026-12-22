@@ -11,8 +11,9 @@ use crate::platform::models::RunFailureEvent;
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
-use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim};
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::test_types::{ReportedNode, RunFailureSummary};
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) const ORIGIN: &str = "https://sqlbuild.example.com";
@@ -128,7 +129,7 @@ pub(crate) async fn end_run(
         store,
         claim,
         RunChange::Finished {
-            outcome: crate::runs::models::RunOutcome::Failed,
+            outcome: dagnet_server::runs::models::RunOutcome::Failed,
             reason: "project could not be loaded".into(),
             reason_code: None,
             exit_code: Some(2),

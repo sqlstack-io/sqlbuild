@@ -19,7 +19,6 @@ use sqlbuild_python_front::discovered_sets::main::set_discovery_source::set_disc
 use sqlbuild_python_front::discovered_sets::models::{DiscoverySource, LiveDiscovery, Rediscover};
 
 use sqlbuild_host::entries::models::{ExecutorHost, FacadeHost};
-use sqlbuild_orchestration::runs::models::RunOutcome;
 
 use sqlbuild_python_base::build_progress::main::transient_lines::shared_transient_line_coordinator::shared_transient_line_coordinator;
 use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
@@ -1101,7 +1100,7 @@ fn execute_parsed_invocation<'py>(
             &format!("Worker execution completed: {}\n", outcome.as_str()),
         )?;
         collect_deferred_cost_after_finish(py, &worker);
-        if !matches!(outcome, RunOutcome::Success | RunOutcome::Warn) {
+        if !outcome.succeeded() {
             dispatched?;
             finished?;
             return exit(py, code.max(1));

@@ -9,7 +9,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::{change_run::change_run, claim_next_run::claim_next_run};
-use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, snapshot, snapshot_node};
 use crate::runs::tests::test_types::{CheckFields, NodeEventResourcesTestCase, NodeOfTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -20,6 +20,7 @@ use crate::warehouse_history::main::runs::read_person_run_events::read_person_ru
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

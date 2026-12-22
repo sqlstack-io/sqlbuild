@@ -3,9 +3,7 @@ use std::collections::BTreeMap;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{
-    NodeOutcome, RetryMemberScope, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
-};
+use crate::runs::models::{NodeOutcome, RetryMemberScope, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -22,6 +20,8 @@ use dagnet_api::api::models::ApiErrorCode;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 

@@ -9,10 +9,11 @@ use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::groups::selection::upstream_outcomes;
-use crate::runs::_helpers::lifecycle::claims::{job_group_key, waiting_nodes};
 use crate::runs::_helpers::lifecycle::takeovers::held_takeovers;
 use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunKind, RunRequest};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
+use dagnet_server::runs::main::claims::job_group_key::job_group_key;
+use dagnet_server::runs::main::claims::waiting_nodes::waiting_nodes;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -62,7 +63,8 @@ pub async fn run_execution(
         &waiting_nodes,
     )
     .await?;
-    let (transaction, job_group_key) = job_group_key(transaction, &metadata.request_json).await?;
+    let (transaction, job_group_key) =
+        job_group_key(transaction, metadata.request_json.parent_run_id).await?;
     let (transaction, mut documents) = read_snapshot_documents(
         transaction,
         metadata.request_json.snapshot_id,

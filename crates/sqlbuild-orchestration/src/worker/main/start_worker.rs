@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
-use crate::runs::models::{RunChange, RunOutcome, RunReasonCode};
+use crate::runs::models::{RunChange, RunReasonCode};
 use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::SnapshotInput;
 use crate::worker::_helpers::control_grace::control_grace;
@@ -14,6 +14,7 @@ use crate::worker::constants::{
 };
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_worker::worker::constants::{OUTAGE_FIRST_WAIT, OUTAGE_LONGEST_WAIT};
 use dagnet_worker::worker::main::spoken::spoken;

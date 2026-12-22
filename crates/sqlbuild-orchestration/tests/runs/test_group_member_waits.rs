@@ -13,7 +13,7 @@ use crate::runs::main::execution::{
     advance_groups::advance_groups, claim_next_run::claim_next_run,
 };
 use crate::runs::main::listings::list_person_run_family::list_person_run_family;
-use crate::runs::models::{NodeOutcome, RunOrigin, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::tests::claim_helpers::{
     claim_members, clock, finish, publish_group_setting, queue_start_by_group, queued_not_before,
 };
@@ -25,6 +25,7 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunOutcome;
 
 #[test]
 fn given_a_member_with_not_before_when_the_scheduler_claims_then_it_waits_for_that_time_only_in_runs_no_person_started()
