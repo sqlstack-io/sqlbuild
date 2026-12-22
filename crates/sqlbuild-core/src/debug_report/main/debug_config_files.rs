@@ -11,7 +11,7 @@ use dagnet_project::debug_report::models::DebugConfigFiles;
 pub fn debug_config_files(project_dir: &Path) -> DebugConfigFiles {
     dagnet_project::debug_report::main::debug_config_files::debug_config_files(
         project_dir,
-        (PROJECT_CONFIG_FILENAME, None),
-        (LOCAL_CONFIG_FILENAME, None),
+        PROJECT_CONFIG_FILENAME,
+        LOCAL_CONFIG_FILENAME,
     )
 }
