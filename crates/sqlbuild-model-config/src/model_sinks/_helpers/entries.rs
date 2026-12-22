@@ -12,7 +12,7 @@ use crate::types::{AuthoredNode, NodeKind};
 pub(crate) fn shape_error(model: &str) -> ConfigError {
     ConfigError::compile(format!(
         "model '{model}': {MODEL_SINKS_KEY} must be a list of sink entries such as \
-         {MODEL_SINKS_KEY} ((to serving, table orders_summary))"
+         {MODEL_SINKS_KEY} ((to serving, table orders_summary, write_strategy replace))"
     ))
 }
 

@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import NamedTuple
 
 import pytest
@@ -524,3 +525,23 @@ class PostgresSinkPlanJsonE2ETestCase:
     grants: str
     command: tuple[str, ...]
     expected_warning: tuple[str, str, str, str]
+
+
+class InterruptedLockedBuild(NamedTuple):
+    """A `sqb build` sent SIGINT while a statement of it waited on another session's lock."""
+
+    sigint_ignored: bool
+    returncode: int
+    stop_seconds: float
+    output: str
+
+
+@dataclass(frozen=True)
+class LockedLoadInterruptE2ETestCase:
+    """A build whose SQLLoad run waits on a locked Postgres table, and what a Ctrl+C leaves."""
+
+    description: str
+    prepare: Callable[..., Path]
+    release_after_seconds: float
+    loaded_rows: Callable[..., int]
+    expected_rows: int
