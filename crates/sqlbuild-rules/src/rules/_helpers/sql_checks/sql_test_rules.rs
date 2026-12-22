@@ -174,6 +174,7 @@ fn canonical_roots(
     faults
 }
 
+/// Check filenames with tests sorted by source path and then block index.
 fn filenames(
     rule: &RuleMetadata,
     evaluation: &ProjectEvaluationRequest<'_>,
@@ -181,7 +182,6 @@ fn filenames(
     scenarios: &[&SqlScenarioFact],
 ) -> Vec<Fault> {
     let mut faults: Vec<Fault> = Vec::new();
-    // evaluated_project sorts by path and block index, so each file is one contiguous group.
     for file in tests.chunk_by(|left, right| left.source_path == right.source_path) {
         let stem = file_stem(&file[0].source_path);
         let valid = stem.strip_prefix("test_").is_some_and(valid_unit_filename);
