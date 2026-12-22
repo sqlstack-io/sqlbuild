@@ -8,7 +8,7 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use serde_json::json;
 use std::collections::BTreeSet;
 /// Take free nodes and wait, in `claimed` order, for held ones; each wait names its holder when it shares the run's location.
-pub async fn reserve_nodes<R: AdmissionRequest>(
+pub(crate) async fn reserve_nodes<R: AdmissionRequest>(
     mut transaction: ControlTransaction,
     request: &R,
     claimed: i64,

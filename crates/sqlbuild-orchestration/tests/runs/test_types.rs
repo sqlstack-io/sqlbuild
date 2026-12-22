@@ -5,11 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::runs::models::{
-    NodeOutcome, RerunRequest, RunChange, RunOrigin, RunReasonCode, RunWindow,
-};
+use crate::runs::models::{NodeOutcome, RunChange, RunOrigin, RunReasonCode, RunWindow};
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
 
 pub(crate) use crate::control_store::tests::fault_types::TransactionFault;

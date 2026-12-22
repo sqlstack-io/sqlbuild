@@ -18,8 +18,7 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
-    JobRunRequest, PersonRunRequest, RerunRequest, RunChange, RunChangeRequest, RunKind,
-    RunNarrowing, RunRequest,
+    JobRunRequest, PersonRunRequest, RunChange, RunChangeRequest, RunKind, RunNarrowing, RunRequest,
 };
 use crate::runs::tests::helpers::{json_column, rows, selected_nodes, snapshot};
 use crate::runs::tests::test_types::{
@@ -29,6 +28,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;

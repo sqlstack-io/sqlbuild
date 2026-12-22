@@ -24,3 +24,8 @@ pub const STALE_RUNS_PER_TURN: usize = 10;
 
 /// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
 pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];
+
+pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
+
+/// The UUID version of the run IDs the server derives from other IDs, which people may not supply.
+pub(crate) const DERIVED_RUN_ID_VERSION: usize = 5;

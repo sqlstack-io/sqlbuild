@@ -37,3 +37,15 @@ pub trait FamilyMember: serde::de::DeserializeOwned {
     fn status(&self) -> crate::groups::models::RunStatus;
     fn is_group(&self) -> bool;
 }
+
+/// A pinned execution identifying the scope to audit when a rerun is published.
+pub trait RerunExecution: AdmissionRequest + serde::Serialize {
+    fn job_key(&self) -> Option<&str>;
+}
+
+/// A worker's claim carries the host's pinned request on the wire.
+pub trait WorkerClaim: serde::Serialize {
+    type Request: AdmissionRequest;
+    fn claimed(claim_id: Uuid, request: Self::Request, job_group_key: Option<String>) -> Self;
+    fn request(&self) -> &Self::Request;
+}

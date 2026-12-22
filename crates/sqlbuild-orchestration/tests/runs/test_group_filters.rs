@@ -11,7 +11,7 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_rerun::request_rerun;
-use crate::runs::models::{NodeOutcome, RerunRequest, RunKind, RunNarrowing, RunOrigin};
+use crate::runs::models::{NodeOutcome, RunKind, RunNarrowing, RunOrigin};
 use crate::runs::tests::group_filter_helpers::{
     FILTER_GROUP, RECONCILE_AUDIT, claim_started, member_selections, publish_audited_filter_group,
     publish_filter_group, request_filtered_group, request_filtered_job, run_group_rounds,
@@ -25,6 +25,7 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
 
 #[test]

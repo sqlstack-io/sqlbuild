@@ -39,7 +39,6 @@ pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
-pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
 pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
 /// What to do when a group backfill's window bounds none of the nodes its members build.
 pub(crate) const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
@@ -68,8 +67,6 @@ pub(crate) const DEFAULT_RUN_LOG_RETENTION_COUNT: u16 = 200;
 pub(crate) const RUN_LOG_RETENTION_BATCH: usize = 10;
 /// Artifact digests checked for remaining references per statement.
 pub(crate) const RUN_LOG_DIGEST_CHUNK: usize = 500;
-/// The UUID version of the run IDs the server derives from other IDs, which people may not supply.
-pub(crate) const DERIVED_RUN_ID_VERSION: usize = 5;
 
 /// A load runs as a build of its managed sources, so the worker's verified build path enforces its write set.
 pub(crate) const LOAD_VERB: &str = "load";

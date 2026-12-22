@@ -225,3 +225,18 @@ pub struct QueuedRun<'a> {
     pub pending: usize,
     pub stored: serde_json::Value,
 }
+
+/// A retry derives its execution scope from a terminal run, never from caller selectors.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RerunRequest {
+    /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+    pub run_id: Uuid,
+    pub source_run_id: Uuid,
+    pub from_failure: bool,
+    pub reason: String,
+    pub priority: i64,
+    /// Rerun only these nodes of the source run; each must be in its selection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<String>,
+}

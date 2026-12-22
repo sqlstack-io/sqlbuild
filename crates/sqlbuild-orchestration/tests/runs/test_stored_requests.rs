@@ -16,7 +16,7 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
-    CancelRunRequest, JobRunRequest, NodeOutcome, PersonRunRequest, RerunRequest, RunOrigin,
+    CancelRunRequest, JobRunRequest, NodeOutcome, PersonRunRequest, RunOrigin,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{
@@ -28,6 +28,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
 
 #[test]

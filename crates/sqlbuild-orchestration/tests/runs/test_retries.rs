@@ -15,9 +15,7 @@ use crate::runs::main::{
     requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
 };
 use crate::runs::models::RunListing;
-use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RerunRequest, RunChange, RunChangeRequest, RunOrigin,
-};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunOrigin};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::rows;
 use crate::runs::tests::helpers::snapshot;
@@ -34,6 +32,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
+use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::types::RunsListing;

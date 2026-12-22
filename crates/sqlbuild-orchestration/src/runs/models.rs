@@ -275,21 +275,6 @@ pub struct JobRunRequest {
     pub exclude: Vec<String>,
 }
 
-/// A retry derives its execution scope from a terminal run, never from caller selectors.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RerunRequest {
-    /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
-    pub run_id: Uuid,
-    pub source_run_id: Uuid,
-    pub from_failure: bool,
-    pub reason: String,
-    pub priority: i64,
-    /// Rerun only these nodes of the source run; each must be in its selection.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub nodes: Vec<String>,
-}
-
 /// A person's retry of a member job inside its group run, which is still going: the member's next attempt there.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -1876,5 +1861,25 @@ impl dagnet_server::runs::types::FamilyMember for RunRecord {
     }
     fn is_group(&self) -> bool {
         self.kind == RunKind::JobGroup
+    }
+}
+
+impl dagnet_server::runs::types::RerunExecution for RunRequest {
+    fn job_key(&self) -> Option<&str> {
+        self.job_key.as_deref()
+    }
+}
+
+impl dagnet_server::runs::types::WorkerClaim for RunClaim {
+    type Request = RunRequest;
+    fn claimed(claim_id: Uuid, request: RunRequest, job_group_key: Option<String>) -> Self {
+        Self {
+            claim_id,
+            request,
+            job_group_key,
+        }
+    }
+    fn request(&self) -> &RunRequest {
+        &self.request
     }
 }

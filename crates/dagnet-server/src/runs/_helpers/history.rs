@@ -38,6 +38,7 @@ pub(crate) async fn runs_where<R: serde::de::DeserializeOwned>(
         match decode_row::<R>(row) {
             Ok(run) => runs.push(run),
             Err(error) => {
+                let why = decode_failure(error);
                 let marker: UnreadableRun = decode_row(
                     key.into_iter()
                         .chain([("error".to_owned(), Value::String(why.clone()))])

@@ -14,7 +14,7 @@ use crate::runs::main::{
     requests::request_rerun::request_rerun,
 };
 use crate::runs::models::{
-    CancelRunRequest, JobRunRequest, PersonRunRequest, RerunRequest, RunChange, RunChangeRequest,
+    CancelRunRequest, JobRunRequest, PersonRunRequest, RunChange, RunChangeRequest,
 };
 use crate::runs::tests::helpers::{request_run, snapshot};
 use crate::runs::tests::test_types::{ExactKeyPlanner, PersonRunPermissionTestCase};
@@ -31,6 +31,7 @@ use dagnet_auth::credentials::main::sessions::login_password::login_password;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;

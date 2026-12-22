@@ -6,7 +6,7 @@ use crate::runs::constants::DERIVED_RUN_ID_VERSION;
 use dagnet_store::store::errors::ControlError;
 
 /// Refuses a name-based run ID, the kind the server derives for group members and retries.
-pub(in crate::runs) fn refuse_derived_run_id(run_id: Uuid) -> Result<(), ControlError> {
+pub fn refuse_derived_run_id(run_id: Uuid) -> Result<(), ControlError> {
     if run_id.get_version_num() != DERIVED_RUN_ID_VERSION {
         return Ok(());
     }
