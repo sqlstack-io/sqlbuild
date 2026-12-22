@@ -15,6 +15,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DuckDbOwnFileSinkE2ETestCase,
     DuckDbSinkCollisionE2ETestCase,
     DuckDbSinkE2ETestCase,
+    DuckDbWidenedSinkE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     execute_duckdb,
@@ -62,6 +63,11 @@ _CHECKED: str = (
     "SELECT unnest([{rows}]) AS order_id\n"
 )
 _FIVE: tuple[tuple[object, ...], ...] = ((1,), (2,), (3,), (4,), (5,))
+_WIDER: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders, write_strategy append{entry})),\n);\n\n"
+    "SELECT CAST(3000000000 AS DECIMAL(38, 0)) AS order_id\n"
+)
 
 
 @pytest.mark.parametrize(
@@ -136,6 +142,81 @@ def test_given_a_duckdb_sink_when_building_then_sqlload_delivers_into_the_file(
 
     assert tuple(run.returncode for run in runs) == test_case.expected_exit_codes, output
     assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbWidenedSinkE2ETestCase(
+            description="a sink never widens a column by default, and the table keeps its type",
+            project_settings="",
+            sink_entry="",
+            expected_exit_code=1,
+            expected_fragment="or set auto_widen = true",
+            expected_type="BIGINT",
+            expected_rows=((7,),),
+        ),
+        DuckDbWidenedSinkE2ETestCase(
+            description="the project's auto_widen lets a sink widen the column it infers",
+            project_settings="auto_widen = true\n",
+            sink_entry="",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_type="DECIMAL(38,0)",
+            expected_rows=((7,), (3000000000,)),
+        ),
+        DuckDbWidenedSinkE2ETestCase(
+            description="a sink entry's own auto_widen false wins over the project's",
+            project_settings="auto_widen = true\n",
+            sink_entry=", auto_widen false",
+            expected_exit_code=1,
+            expected_fragment="or set auto_widen = true",
+            expected_type="BIGINT",
+            expected_rows=((7,),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_wider_model_column_when_its_sink_appends_then_only_auto_widen_widens_the_table(
+    tmp_path: Path, test_case: DuckDbWidenedSinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_WIDER.format(entry=test_case.sink_entry),
+    )
+    project_file: Path = project_dir / "sqlbuild_project.toml"
+    project_file.write_text(
+        project_file.read_text(encoding="utf-8") + f"\n[settings]\n{test_case.project_settings}",
+        encoding="utf-8",
+    )
+    execute_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql=(
+            "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id BIGINT); "
+            "INSERT INTO serving.orders VALUES (7)"
+        ),
+    )
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    column_type: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT data_type FROM information_schema.columns "
+        "WHERE table_schema = 'serving' AND table_name = 'orders' AND column_name = 'order_id'",
+    )
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(column_type) == ((test_case.expected_type,),), output
     assert tuple(rows) == test_case.expected_rows, output
 
 

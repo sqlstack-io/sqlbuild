@@ -12347,6 +12347,7 @@ class SettingsConfig(NativeRecord):
     delta_compile: bool
     allow_missing_secrets: bool
     allow_warehouse_round_trips: bool
+    auto_widen: bool
     ignore_audit_failures: bool
     run_tests: bool | None
     build_functions: bool | None
@@ -12376,6 +12377,7 @@ class SettingsConfig(NativeRecord):
         delta_compile: bool = ...,
         allow_missing_secrets: bool = ...,
         allow_warehouse_round_trips: bool = ...,
+        auto_widen: bool = ...,
         ignore_audit_failures: bool = ...,
         run_tests: bool | None = ...,
         build_functions: bool | None = ...,

@@ -10,6 +10,7 @@ use sqlbuild_load::source_connections::models::TemplatedSetting;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 
+use crate::compile_driver::_helpers::auto_widen::widen_by_default;
 use crate::compile_driver::_helpers::source_connections::{
     CONNECTION_TEMPLATES, target_connection_roles, template_texts, toml_value,
 };
@@ -25,11 +26,11 @@ pub(crate) const LOAD_METHOD_KEY: &str = "load_method";
 /// The warehouse connection key naming the stage files sources load from in place.
 pub(crate) const FILE_STAGE_KEY: &str = "file_stage";
 
-/// The project text that runs the load into its target, reading only the connection it names and the ones its session's `load_method` and `file_stage` name, if any.
+/// The project text that runs the load into its target, its settings widening by default when the project `widen`s, reading only the connection it names and the ones its session's `load_method` and `file_stage` name, if any.
 pub(crate) fn load_project_text(
     config: &ProjectConfiguration<'_, '_>,
     effective_vars: &Bound<'_, PyDict>,
-    (load, settings): (&str, &Bound<'_, PyAny>),
+    (load, settings, widen): (&str, &Bound<'_, PyAny>, bool),
     (target, stages): (&LoadTarget, &[Option<String>]),
 ) -> PyResult<String> {
     let Some(toml::Value::Table(settings)) = toml_value(settings)? else {
@@ -37,6 +38,7 @@ pub(crate) fn load_project_text(
             "load '{load}' has no settings"
         )));
     };
+    let settings: toml::Table = widen_by_default(settings, widen);
     let named: Option<String> = match settings.get(CONNECTION_KEY) {
         Some(toml::Value::String(name)) => Some(name.clone()),
         _ => None,

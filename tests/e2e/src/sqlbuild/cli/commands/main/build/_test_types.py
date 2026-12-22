@@ -2706,6 +2706,21 @@ class DuckDbEmptySinkE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuckDbWidenedSinkE2ETestCase:
+    """A sink appending DECIMAL(38,0) rows to a DuckDB table whose column is BIGINT, and what
+    it leaves."""
+
+    description: str
+    # The project file's `[settings]` lines.
+    project_settings: str
+    sink_entry: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_type: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DuckDbSinkCollisionE2ETestCase:
     """Two sinks compile accepts, a table the destination may already hold, and what they leave."""
 

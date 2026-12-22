@@ -1,3 +1,4 @@
+pub(crate) mod auto_widen;
 pub(crate) mod config_validation;
 pub(crate) mod declared_types;
 pub(crate) mod load_projects;
