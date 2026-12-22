@@ -1,8 +1,8 @@
 //! `sqb admin` opens its store quietly, unless asked to say so or opening is slow.
 
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::control_store::models::ControlPool;
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{

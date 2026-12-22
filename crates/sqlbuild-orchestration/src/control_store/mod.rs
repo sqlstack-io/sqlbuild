@@ -2,7 +2,6 @@
 
 pub(crate) mod constants;
 pub mod main;
-pub mod models;
 
 #[cfg(test)]
 #[path = "../../tests/control_store/test_contracts.rs"]

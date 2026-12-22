@@ -16,7 +16,6 @@ use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::authorization::tests::role_helpers::role_fixture;
 use crate::control_store::main::open_server_store::open_server_store;
-use crate::control_store::models::ControlPool;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::releases::constants::TEST_RELEASE;
@@ -54,6 +53,7 @@ use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Set in the child process that runs the scenario alone, so no other test shares its machine or its counts.

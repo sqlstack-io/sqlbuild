@@ -1879,6 +1879,9 @@ impl dagnet_server::runs::types::WorkerClaim for RunClaim {
             job_group_key,
         }
     }
+    fn claim_id(&self) -> Uuid {
+        self.claim_id
+    }
     fn request(&self) -> &RunRequest {
         &self.request
     }
