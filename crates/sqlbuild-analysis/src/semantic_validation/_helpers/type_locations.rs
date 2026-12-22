@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
 use sqlbabel_syntax::tokens::models::{Token, TokenType};
 use sqlbuild_core::constants::TIMESTAMP_TYPE;
 
@@ -83,13 +84,16 @@ pub(crate) fn located_spans(
     let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) else {
         return Ok(spans);
     };
-    let Some(tokens) = module.tokens(sql) else {
-        return Ok(spans);
+    let tokens: Vec<Token> = match module.tokens(sql) {
+        Ok(tokens) => tokens,
+        Err(TokenError::Tokenize { .. }) => return Ok(spans),
+        Err(error) => return Err(error.to_string()),
     };
     let positioned: Vec<usize> = findings
         .iter()
         .filter(|(code, _, _)| is_cast(code))
-        .filter_map(|(_, _, span)| span.map(|(start, _)| start))
+        .filter_map(|(_, _, span)| *span)
+        .map(|(start, _)| start)
         .collect();
     let mut locator = Locator::new(&tokens, &positioned);
     for ((code, message, _), span) in findings.iter().zip(spans.iter_mut()) {

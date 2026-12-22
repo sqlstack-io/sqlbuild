@@ -3,6 +3,7 @@
 use sqlbabel_semantics::dialects::constants::DATABRICKS;
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_syntax::expressions::columns::models::{ColumnConstraint, ColumnDef};
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
 use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax::{DataType, Expression};
 use sqlbabel_syntax_databricks::dialect_tokens;
@@ -42,8 +43,8 @@ impl NativeDialect for DatabricksDialect {
         })
     }
 
-    fn tokens(&self, sql: &str) -> Option<Vec<Token>> {
-        dialect_tokens(sql).ok()
+    fn tokens(&self, sql: &str) -> Result<Vec<Token>, TokenError> {
+        dialect_tokens(sql)
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

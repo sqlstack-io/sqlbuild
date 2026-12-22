@@ -4,6 +4,7 @@ use sqlbabel_parse::dialect_tokens;
 use sqlbabel_semantics::dialects::constants::DUCKDB;
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_syntax::Dialect;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
 use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax_duckdb::{Parsed, StrictFailure, parse_strict};
 
@@ -43,8 +44,8 @@ impl NativeDialect for DuckDbDialect {
         })
     }
 
-    fn tokens(&self, sql: &str) -> Option<Vec<Token>> {
-        dialect_tokens(sql, Dialect::DuckDB).ok()
+    fn tokens(&self, sql: &str) -> Result<Vec<Token>, TokenError> {
+        dialect_tokens(sql, Dialect::DuckDB)
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

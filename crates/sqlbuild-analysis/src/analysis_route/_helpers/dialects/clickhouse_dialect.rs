@@ -3,6 +3,7 @@
 use sqlbabel_semantics::dialects::constants::CLICKHOUSE;
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_syntax::Parsed;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
 use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax_clickhouse::dialect_tokens;
 use sqlbabel_syntax_clickhouse::parse_strict;
@@ -33,8 +34,8 @@ impl NativeDialect for ClickHouseDialect {
         })
     }
 
-    fn tokens(&self, sql: &str) -> Option<Vec<Token>> {
-        dialect_tokens(sql).ok()
+    fn tokens(&self, sql: &str) -> Result<Vec<Token>, TokenError> {
+        dialect_tokens(sql)
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {
