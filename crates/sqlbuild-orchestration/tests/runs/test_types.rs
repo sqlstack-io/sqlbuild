@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::runs::models::{
-    NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunWindow,
-};
+use crate::runs::models::{NodeOutcome, RunChange, RunOrigin, RunReasonCode, RunWindow};
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RerunRequest;
+use dagnet_server::runs::models::RunOutcome;
 
 pub(crate) use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_test_types::Backend;
@@ -777,11 +777,11 @@ pub(crate) struct MemberRetryBudgetTestCase {
     /// How the member's retry ends, and then the member held back behind it.
     pub(crate) retry_outcome: (
         crate::runs::models::NodeOutcome,
-        crate::runs::models::RunOutcome,
+        dagnet_server::runs::models::RunOutcome,
     ),
     pub(crate) marts_outcome: (
         crate::runs::models::NodeOutcome,
-        crate::runs::models::RunOutcome,
+        dagnet_server::runs::models::RunOutcome,
     ),
     /// Each member run claimed after the member's first try failed: its job and member attempt.
     pub(crate) expected_claims: &'static [(&'static str, Option<u8>)],
@@ -1409,7 +1409,7 @@ pub(crate) struct ResumedMemberRetryTestCase {
     /// How the retried member's next attempt ends.
     pub(crate) upstream: (
         crate::runs::models::NodeOutcome,
-        crate::runs::models::RunOutcome,
+        dagnet_server::runs::models::RunOutcome,
     ),
     /// The nodes the blocked member's next attempt skips, with their causes.
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
@@ -1542,7 +1542,7 @@ pub(crate) struct SkippedMemberResumeTestCase {
     /// How the load's first attempt ends: its nodes' outcome and its own.
     pub(crate) upstream_failure: (
         crate::runs::models::NodeOutcome,
-        crate::runs::models::RunOutcome,
+        dagnet_server::runs::models::RunOutcome,
     ),
     /// Whether the skipped member runs again, then the group's status and reason code once it ends.
     pub(crate) expected_outcome: (
@@ -1567,7 +1567,10 @@ pub(crate) struct SkipRootsTestCase {
     /// The DuckShop orchestration case.
     pub(crate) case: &'static str,
     /// How chain_job's nodes end, and how chain_job ends.
-    pub(crate) chain: (&'static [ChainNode], crate::runs::models::RunOutcome),
+    pub(crate) chain: (
+        &'static [ChainNode],
+        dagnet_server::runs::models::RunOutcome,
+    ),
     /// What orders_job's worker skips, as (node, root).
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
     /// The roots made on purpose among the upstream outcomes orders_job's worker is told.

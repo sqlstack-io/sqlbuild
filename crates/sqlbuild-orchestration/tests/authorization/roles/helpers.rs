@@ -10,7 +10,6 @@ use crate::authorization::types::PermissionScope;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::warehouse_metadata::main::person_reads::read_person_catalog::read_person_catalog;
@@ -27,6 +26,7 @@ use dagnet_auth::credentials::models::{
     AuditContext, IssuedSession, PasswordAuthority, PasswordLogin,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::types::RunsListing;
 use dagnet_server::scheduler::main::change_person_trigger::change_person_trigger;
 use dagnet_server::scheduler::main::list_person_trigger_changes::list_person_trigger_changes;
 use dagnet_server::scheduler::models::PersonTriggerChange;

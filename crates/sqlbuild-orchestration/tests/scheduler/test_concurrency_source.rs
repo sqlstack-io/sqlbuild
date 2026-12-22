@@ -17,7 +17,7 @@ use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::check_adhoc_run::check_adhoc_run, requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{AdhocCheckRequest, NodeOutcome, RunChange, RunOutcome};
+use crate::runs::models::{AdhocCheckRequest, NodeOutcome, RunChange};
 use crate::runs::tests::helpers::{adhoc_fixture, json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::{
@@ -40,6 +40,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::store::errors::ControlError;

@@ -11,11 +11,11 @@ use crate::runs::_helpers::lifecycle::retries::{
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::_helpers::requests::member_retry::resume_held;
 use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
-use crate::runs::models::{
-    ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
-};
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunReasonCode};
 use crate::store_recall::main::append_control_event::append_control_event;
 use dagnet_server::events::models::ControlEvent;
+use dagnet_server::runs::models::ChangingRun;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

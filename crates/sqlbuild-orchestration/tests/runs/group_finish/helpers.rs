@@ -15,9 +15,7 @@ use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
-};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{json_column, rows, snapshot};
 use crate::runs::tests::test_types::{GroupFinishSummary, WideGroupEnd};
@@ -27,6 +25,8 @@ use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

@@ -1608,6 +1608,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-process",
  "dagnet-store",
+ "dagnet-worker",
  "futures-util",
  "object_store",
  "openidconnect",

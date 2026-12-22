@@ -16,24 +16,6 @@ impl dagnet_server::worker::types::Execution for RunExecution {
     }
 }
 impl WorkerClient {
-    /// Run `send` on a new thread named `name` with its own runtime and HTTP connection, so what it sends never queues behind the build's requests.
-    pub(crate) fn sender_thread(
-        &self,
-        name: &str,
-        send: impl FnOnce(&Self, &tokio::runtime::Runtime) + Send + 'static,
-    ) -> Result<std::thread::JoinHandle<()>, WorkerError> {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        let independent = {
-            let _entered = runtime.enter();
-            Self(self.0.independent()?)
-        };
-        Ok(std::thread::Builder::new()
-            .name(name.into())
-            .spawn(move || send(&independent, &runtime))?)
-    }
-
     pub async fn execution(&self) -> Result<RunExecution, WorkerError> {
         self.0.execution(WorkerError::UnreadableExecution).await
     }

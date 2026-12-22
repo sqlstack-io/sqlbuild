@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome, RunRequest};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunRequest};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::failure_event_helpers::fail_end_audit;
 use crate::runs::tests::helpers::{json_column, rows, snapshot};
@@ -17,6 +17,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

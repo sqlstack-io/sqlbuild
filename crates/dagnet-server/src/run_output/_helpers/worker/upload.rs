@@ -11,11 +11,11 @@ use crate::run_output::constants::{
     UTF8_PREFIX_MASK,
 };
 use crate::run_output::models::{RunOutputUploader, UploadShared, UploadState};
-use crate::worker::constants::CONTROL_GRACE_VARIABLE;
-use crate::worker::models::WorkerClient;
+
+use crate::run_output::constants::MAX_BATCH_SEGMENTS;
+use crate::run_output::models::{OutputBatch, OutputSegment, OutputStream};
+use crate::worker::models::WorkerConnection;
 use dagnet_api::api::errors::ClientError;
-use dagnet_server::run_output::constants::MAX_BATCH_SEGMENTS;
-use dagnet_server::run_output::models::{OutputBatch, OutputSegment, OutputStream};
 use dagnet_worker::worker::main::retry_through_outage::retry_through_outage;
 use dagnet_worker::worker::models::{Grace, Unsent};
 
@@ -210,8 +210,8 @@ pub(crate) fn line_pieces(line: &str) -> Vec<std::borrow::Cow<'_, str>> {
 
 /// Post batches until the uploader closes and nothing is left, or its close budget is spent.
 pub(crate) fn send_batches(
-    shared: &Arc<UploadShared>,
-    client: &WorkerClient,
+    (shared, variable): (&Arc<UploadShared>, &'static str),
+    client: &WorkerConnection,
     runtime: &tokio::runtime::Runtime,
 ) {
     loop {
@@ -250,7 +250,7 @@ pub(crate) fn send_batches(
         let sent: Result<(), String> = if past_budget {
             Err("the run finished before its last output could be sent".into())
         } else {
-            send(client, runtime, (&batch, shared))
+            send(client, runtime, (&batch, shared, variable))
         };
         let mut state = shared.locked();
         shared.wake.notify_all();
@@ -269,13 +269,13 @@ pub(crate) fn send_batches(
 
 /// Send one batch, again while the server is unreachable or busy, until the worker gives up on it; a refusal says why.
 fn send(
-    client: &WorkerClient,
+    client: &WorkerConnection,
     runtime: &tokio::runtime::Runtime,
-    (batch, shared): (&OutputBatch, &UploadShared),
+    (batch, shared, variable): (&OutputBatch, &UploadShared, &'static str),
 ) -> Result<(), String> {
     let grace = Grace {
         period: shared.grace,
-        variable: CONTROL_GRACE_VARIABLE,
+        variable,
     };
     match retry_through_outage((grace, &shared.lost), || {
         runtime.block_on(client.publish_output_batch(batch))

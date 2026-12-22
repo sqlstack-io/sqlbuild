@@ -22,12 +22,15 @@ pub fn open_outbox(
         variable: CONTROL_GRACE_VARIABLE,
     };
     Outbox::open(|sending: Arc<OutboxShared<RunChangeRequest>>| {
-        client.sender_thread("sqlbuild-run-events", move |client, runtime| {
-            send_changes(
-                &sending,
-                |batch| runtime.block_on(client.report_batch(batch)).map(drop),
-                (grace, &lost),
-            );
-        })
+        client
+            .0
+            .sender_thread("sqlbuild-run-events", move |client, runtime| {
+                let client = WorkerClient(client);
+                send_changes(
+                    &sending,
+                    |batch| runtime.block_on(client.report_batch(batch)).map(drop),
+                    (grace, &lost),
+                );
+            })
     })
 }

@@ -1,7 +1,8 @@
 //! Lifecycle changes share one transaction owner across trusted callers and person operations.
 
 use crate::runs::main::execution::change_run_linked::change_run_linked;
-use crate::runs::models::{RunAuthority, RunChangeRequest};
+use crate::runs::models::RunChangeRequest;
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

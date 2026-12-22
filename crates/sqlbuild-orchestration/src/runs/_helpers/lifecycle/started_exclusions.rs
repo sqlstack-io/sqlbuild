@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::group_outcomes::models::NotWaitedFor;
-use crate::runs::constants::{NOT_WAITED_FOR_KEY, RUN_CLAIMED_EVENT};
 use crate::runs::models::RunRecord;
 use crate::runs::types::SchedulerEvent;
+use dagnet_server::runs::constants::NOT_WAITED_FOR_KEY;
+use dagnet_server::runs::constants::RUN_CLAIMED_EVENT;
 
 /// Set `not_waited_for` on each claimed group member from its claim event among `events`; one that recorded none, or that this release can't read, keeps an empty list, so it never fails the listing.
 pub(crate) fn started_exclusions(runs: &mut [RunRecord], events: &[SchedulerEvent]) {

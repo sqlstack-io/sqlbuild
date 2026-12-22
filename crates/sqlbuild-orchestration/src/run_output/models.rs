@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::run_output::types::NodeLogReport;
 use crate::runs::models::RunChange;
-use dagnet_server::run_output::models::{OutputBatch, OutputSegment, OutputStream};
 
 /// `server.toml`'s `[output]`: the store's URL and the most text kept per run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,47 +14,6 @@ pub struct OutputSettings {
     /// `file:///path` or `s3://bucket/prefix`; `None` keeps output in `output` beside a SQLite control store.
     pub store: Option<String>,
     pub max_bytes_per_run: Option<u64>,
-}
-
-/// A worker's run output on its way to the server: lines assembled per node and stream, sent in batches by one thread.
-#[derive(Debug)]
-pub struct RunOutputUploader {
-    pub(crate) shared: Arc<UploadShared>,
-    pub(crate) sender: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct UploadShared {
-    pub(crate) state: std::sync::Mutex<UploadState>,
-    pub(crate) wake: std::sync::Condvar,
-    /// How long the sender retries while the server is unreachable, and a printing thread waits for it.
-    pub(crate) grace: std::time::Duration,
-    /// Set once the worker has given up on its server; the sender stops retrying then.
-    pub(crate) lost: Arc<std::sync::atomic::AtomicBool>,
-}
-
-/// What the capture has handed over and the sender has still to send.
-#[derive(Debug, Default)]
-pub(crate) struct UploadState {
-    /// The bytes after each node and stream's last newline, keyed by node key, empty outside any node.
-    pub(crate) partial: std::collections::BTreeMap<(String, OutputStream), Vec<u8>>,
-    pub(crate) segments: Vec<OutputSegment>,
-    pub(crate) batch_bytes: usize,
-    pub(crate) batch_started: Option<std::time::Instant>,
-    pub(crate) queued: std::collections::VecDeque<OutputBatch>,
-    pub(crate) next_batch: u64,
-    /// Bytes dropped since the last segment, reported on the next one.
-    pub(crate) unreported_drops: u64,
-    pub(crate) closing: Option<std::time::Instant>,
-    pub(crate) summary: UploadSummary,
-}
-
-/// How a worker's run output went: batches stored, bytes it could not send, and why sending stopped.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct UploadSummary {
-    pub stored_batches: u64,
-    pub dropped_bytes: u64,
-    pub failure: Option<String>,
 }
 
 /// A worker's `ctx.log` lines, sent by a background thread about every second so a node never waits on the server.

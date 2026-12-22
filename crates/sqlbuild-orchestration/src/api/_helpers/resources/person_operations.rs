@@ -19,9 +19,9 @@ use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, CancelMemberRequest, CancelRunRequest,
-    JobRunRequest, PersonRunRequest, RerunRequest, RetryMemberRequest, RunListing,
+    JobRunRequest, PersonRunRequest, RetryMemberRequest, RunListing,
 };
-use crate::runs::types::{CommandPlanner, RunsListing};
+use crate::runs::types::CommandPlanner;
 use crate::warehouse_metadata::main::person_reads::read_person_catalog::read_person_catalog;
 use crate::warehouse_metadata::main::person_reads::read_person_column_lineage::read_person_column_lineage;
 use crate::warehouse_metadata::main::person_reads::read_person_fingerprint::read_person_fingerprint;
@@ -36,6 +36,8 @@ use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::RerunRequest;
+use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

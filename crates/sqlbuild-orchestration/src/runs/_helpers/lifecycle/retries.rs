@@ -1,5 +1,11 @@
 //! Queue the `[retry]` attempts of a run's failures in the same transaction: a top-level job run's as each node fails, a group member's inside its group run when it ends.
 
+use dagnet_server::runs::main::retries::member_retry_budget::member_retry_budget;
+use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
+use dagnet_server::runs::main::retries::retried_nodes::retried_nodes;
+use dagnet_server::runs::main::retries::retry_chain::retry_chain;
+use dagnet_server::runs::main::retries::unsettled_nodes::unsettled_nodes;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::TimeDelta;
@@ -10,23 +16,25 @@ use crate::declarations::main::definitions::frozen_definitions::frozen_definitio
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
-use crate::runs::_helpers::lifecycle::queued::{extend_queued_run, narrow_queued_run};
+use crate::runs::_helpers::lifecycle::queued::{narrow_queued_run, reproject_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
 use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_scope};
-use crate::runs::constants::{LOADER_KEY_PREFIX, NODES_PER_STATEMENT};
+use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT,
 };
-use crate::runs::constants::{
-    NODE_FAILED, NODE_PENDING, NODE_RUNNING, RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
-    UNFINISHED_NODE_STATUSES,
+use dagnet_server::runs::constants::{
+    RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS, UNFINISHED_NODE_STATUSES,
 };
+
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::{RerunRequest, RunChange, RunKind, RunOrigin, RunRequest, RunRetry};
+use crate::runs::models::{RunChange, RunKind, RunOrigin, RunRequest, RunRetry};
 use crate::snapshots::constants::UNREADABLE_SNAPSHOT;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::declarations::models::OnFailure;
+
+use dagnet_server::runs::models::RerunRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -281,34 +289,6 @@ async fn retry_now(
     Ok((transaction, nodes))
 }
 
-/// Which of `nodes` the run has not built: still to run, or failed, skipped, cancelled or never reached, so what they hold is not this run's output.
-async fn unsettled_nodes(
-    mut transaction: ControlTransaction,
-    run_id: Uuid,
-    nodes: &BTreeSet<String>,
-) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let mut unsettled: BTreeSet<String> = BTreeSet::new();
-    for chunk in nodes.iter().collect::<Vec<_>>().chunks(NODES_PER_STATEMENT) {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            &format!(
-                "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND status IN ('{NODE_PENDING}','{NODE_RUNNING}',{UNFINISHED_NODE_STATUSES}) AND node_key IN ({})",
-                Parameter::placeholders(2..=chunk.len() + 1)
-            ),
-            std::iter::once(Parameter::Id(run_id))
-                .chain(chunk.iter().map(|key| Parameter::Text((*key).clone())))
-                .collect(),
-        )
-        .await?;
-        unsettled.extend(
-            rows.iter()
-                .filter_map(|row| row["node_key"].as_str().map(str::to_owned)),
-        );
-    }
-    Ok((transaction, unsettled))
-}
-
 /// Retry `nodes` of `source` after the policy's delay, leaving out each `attempted` node that has used up its retries and the nodes downstream of it, and nothing once every node left has: added to the source's automatic retry still queued, or queued as `retry_id`. Whether any node is retried. The retry's node set changes at this event, whichever run the event is on, so the retry's listed event moves with it and a run page holding an older version reads it whole.
 async fn retry_nodes(
     transaction: ControlTransaction,
@@ -379,7 +359,8 @@ async fn retry_nodes(
             not_before: not_before.max(earlier.not_before),
         });
         let unclaimed;
-        (transaction, unclaimed) = extend_queued_run(transaction, &request, &built).await?;
+        (transaction, unclaimed) =
+            reproject_queued_run(transaction, &request, Some(&built)).await?;
         extended = unclaimed.then_some((request.run_id, added));
     }
     let (mut transaction, added) = if let Some(extended) = extended {
@@ -564,67 +545,6 @@ fn retry_reason(attempt: u8, policy: OnFailure) -> String {
     format!("retry {attempt} of {}", policy.retries)
 }
 
-/// The selections of the automatic retries that led to `run_id`, from itself back: how many retries each node has used is how many of them, from the first, select it.
-async fn retry_chain(
-    mut transaction: ControlTransaction,
-    run_id: Uuid,
-) -> Result<(ControlTransaction, Vec<BTreeSet<String>>), ControlError> {
-    let mut chain: Vec<BTreeSet<String>> = Vec::new();
-    let mut current = Some(run_id);
-    while let Some(run_id) = current
-        .take()
-        .filter(|_| chain.len() <= usize::from(u8::MAX))
-    {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            "SELECT requested_by, rerun_of_run_id, selection_json FROM sqb_runs WHERE run_id=$1",
-            vec![Parameter::Id(run_id)],
-        )
-        .await?;
-        let Some(row) = rows
-            .first()
-            .filter(|row| row["requested_by"] == RETRY_ACTOR)
-        else {
-            break;
-        };
-        chain.push(selection_of(&row["selection_json"])?);
-        current = row["rerun_of_run_id"]
-            .as_str()
-            .map(Uuid::parse_str)
-            .transpose()
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    }
-    Ok((transaction, chain))
-}
-
-/// Every node the run's automatic retries select, whatever became of them.
-async fn retried_nodes(
-    transaction: ControlTransaction,
-    run_id: Uuid,
-) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT selection_json FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND parent_run_id IS NULL",
-        vec![Parameter::Id(run_id), Parameter::Text(RETRY_ACTOR.into())],
-    )
-    .await?;
-    let mut nodes: BTreeSet<String> = BTreeSet::new();
-    for row in &rows {
-        nodes.extend(selection_of(&row["selection_json"])?);
-    }
-    Ok((transaction, nodes))
-}
-
-/// A stored selection, which SQLite returns as text.
-fn selection_of(value: &serde_json::Value) -> Result<BTreeSet<String>, ControlError> {
-    let parsed = match value {
-        serde_json::Value::String(text) => serde_json::from_str(text),
-        other => serde_json::from_value(other.clone()),
-    };
-    parsed.map_err(|error| ControlError::Invalid(format!("stored run selection: {error}")))
-}
-
 /// The failed run's status reason also says it was not retried because its snapshot can't be read, unless that is already why it failed.
 async fn not_retried(
     transaction: ControlTransaction,
@@ -653,26 +573,16 @@ async fn queue_member_retry(
     let (Some(parent_id), Some(policy)) = (source.parent_run_id, policy) else {
         return Ok((transaction, QueuedRetry::None));
     };
-    let (transaction, rows) = query(
+    let (transaction, used) = member_retry_budget(
         transaction,
-        "SELECT COUNT(*) AS used FROM sqb_runs r WHERE r.parent_run_id=$1 AND r.job_key=$2 AND r.requested_by=$3 \
-         AND NOT (r.status='cancelled' AND r.started_at IS NULL) \
-         AND EXISTS (SELECT 1 FROM sqb_runs a WHERE a.run_id=r.rerun_of_run_id AND a.parent_run_id=$1)",
-        vec![
-            Parameter::Id(parent_id),
-            Parameter::OptionalText(source.job_key.clone()),
-            Parameter::Text(RETRY_ACTOR.into()),
-        ],
+        parent_id,
+        source.job_key.as_deref(),
+        policy.retries,
     )
     .await?;
-    let used = rows
-        .first()
-        .and_then(|row| row["used"].as_i64())
-        .unwrap_or_default();
-    if used >= i64::from(policy.retries) {
+    let Some(used) = used else {
         return Ok((transaction, QueuedRetry::None));
-    }
-    let used = u8::try_from(used).map_err(|error| ControlError::Invalid(error.to_string()))?;
+    };
     let attempt = source.member_attempt.unwrap_or(1).saturating_add(1);
     let (transaction, parent) = query(
         transaction,
@@ -690,7 +600,8 @@ async fn queue_member_retry(
     if parent.is_empty() || !taken.is_empty() {
         return Ok((transaction, QueuedRetry::None));
     }
-    let (transaction, selection) = member_unfinished(transaction, source).await?;
+    let (transaction, selection) =
+        member_unfinished(transaction, source.run_id, &source.selection).await?;
     if selection.is_empty() {
         return Ok((transaction, QueuedRetry::None));
     }
@@ -739,49 +650,6 @@ async fn queue_member_retry(
     )
     .await?;
     Ok((transaction, QueuedRetry::Member))
-}
-
-/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member. A node that skipped itself finished, as did those it held back.
-pub(crate) async fn member_unfinished(
-    transaction: ControlTransaction,
-    source: &RunRequest,
-) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' \
-             AND status IN ({UNFINISHED_NODE_STATUSES})"
-        ),
-        vec![Parameter::Id(source.run_id)],
-    )
-    .await?;
-    Ok((transaction, unfinished_nodes(source, &rows)))
-}
-
-/// The unfinished nodes that belong to this member rather than a failed upstream member.
-pub(crate) fn unfinished_nodes(
-    source: &RunRequest,
-    rows: &[dagnet_store::store::types::Row],
-) -> BTreeSet<String> {
-    let self_skipped: BTreeSet<&str> = rows
-        .iter()
-        .filter(|row| {
-            row["status"] == SKIPPED_RUN_NODE_STATUS && row["skipped_because_of"].is_null()
-        })
-        .filter_map(|row| row["node_key"].as_str())
-        .collect();
-    rows.iter()
-        .filter(|row| {
-            row["status"] == NODE_FAILED
-                || match row["skipped_because_of"].as_str() {
-                    None => row["status"] != SKIPPED_RUN_NODE_STATUS,
-                    Some(cause) => {
-                        source.selection.contains(cause) && !self_skipped.contains(cause)
-                    }
-                }
-        })
-        .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
-        .collect()
 }
 
 /// Record on its group run that a retried member succeeded, and on which attempt.

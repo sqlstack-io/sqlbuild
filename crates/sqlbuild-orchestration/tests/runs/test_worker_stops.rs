@@ -13,7 +13,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
+use crate::runs::models::{RunChange, RunChangeRequest, RunReasonCode};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::test_types::WorkerStopTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -22,6 +22,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::models::WorkerSignal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 
 #[test]
 fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it_says_how_its_worker_stopped()
