@@ -207,7 +207,8 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_duckdb_attach.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_unbuilt_dependencies.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_validation_failures.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/build/test_quoted_mixed_case_columns.py
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_quoted_mixed_case_columns.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_numeric_project_vars.py
 
 E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/own_change_replay \
@@ -837,7 +838,7 @@ ui-selector-wasm:
 	RUSTFLAGS="--remap-path-prefix=$(CURDIR)=." cargo build --release --locked --target wasm32-unknown-unknown \
 		--manifest-path ui/wasm/selector-syntax/Cargo.toml --target-dir target/selector-wasm
 	cp target/selector-wasm/wasm32-unknown-unknown/release/sqlbuild_selector_wasm.wasm ui/src/lib/selection/selector-syntax.wasm
-	bash scripts/test_dagnet.sh -q -p dagnet-selector-syntax
+	bash scripts/dagnet_cargo.sh test -q -p dagnet-selector-syntax
 	cp "$(SELECTOR_CORPUS)" ui/src/lib/selection/selector-corpus.json
 
 check-native-layering:

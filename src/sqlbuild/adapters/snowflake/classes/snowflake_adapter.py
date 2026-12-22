@@ -15,6 +15,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
+from dagnet.runtime.observability.constants import COST_TELEMETRY_PURPOSE
+
 from sqlbuild._native import (
     DELETE_INSERT_RELATION_SUFFIX,
     SeedCsvSettings,
@@ -230,7 +232,6 @@ from sqlbuild.cost.models import RunCostSummary
 from sqlbuild.cost.types import CostCapability, CostStatus
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.constants import COST_TELEMETRY_PURPOSE
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.snowflake")
@@ -3906,16 +3907,17 @@ class SnowflakeAdapter(
                 destination=destination,
                 statement_recorder=statement_recorder,
             )
-        column_defs: str = ", ".join(f"{col.name} {col.type}" for col in columns)
+        column_defs: str = ", ".join(
+            f"{self.render_identifier(col.name)} {col.type}" for col in columns
+        )
         create_sql: str = f"CREATE TRANSIENT TABLE {destination} ({column_defs})"
         statement_recorder.record(create_sql)
         self.execute(connection=connection, sql=create_sql)
 
         column_names: tuple[str, ...] = tuple(column.name for column in columns)
         placeholders: str = ", ".join(["%s"] * len(column_names))
-        insert_sql: str = (
-            f"INSERT INTO {destination} ({', '.join(column_names)}) VALUES ({placeholders})"
-        )
+        column_sql: str = ", ".join(self.render_identifier(name) for name in column_names)
+        insert_sql: str = f"INSERT INTO {destination} ({column_sql}) VALUES ({placeholders})"
         rows: list[tuple[str | None, ...]] = read_seed_csv_rows(
             file_path=file_path, column_names=column_names, csv_settings=csv_settings
         )

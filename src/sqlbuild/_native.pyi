@@ -14,7 +14,31 @@ from pathlib import Path, PurePath
 from types import TracebackType
 from typing import Any, ClassVar, Literal, Protocol, Self, TextIO, TypedDict, overload
 
+from dagnet.diagnostics.models import ProcessResourceUsage
+from dagnet.provider.classes.container import ProviderContainer
 from dagnet.provider.classes.provider import Provider
+from dagnet.provider.classes.session import ProviderSession
+from dagnet.python_nodes.models import ColumnLineageRef, RetryPolicy
+from dagnet.python_nodes.types import PythonCheckSeverity
+from dagnet.runtime.compute_logs.models import (
+    CaptureByteCounts,
+    CaptureInventory,
+    CaptureMetadata,
+    ComputeLogReadChunk,
+    FinalCaptureMetadata,
+    PruneResult,
+)
+from dagnet.runtime.compute_logs.types import ComputeLogStream
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.models import DiagnosticLog, LifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
+from dagnet.runtime.output_capture.models import (
+    BoundCommandOutputSink,
+    CommandOutputCaptureSummary,
+    OutputCaptureContext,
+)
+from dagnet.runtime.output_capture.models import CommandOutputRecord as SharedOutputRecord
+from dagnet.runtime.output_capture.types import CommandOutputStream
 
 from sqlbuild.adapter.contract.classes.base_adapter import (
     BaseAdapter,
@@ -72,7 +96,6 @@ from sqlbuild.compiler.references.models import (
 from sqlbuild.cost.models import CostResourceContext, RunCostSummary, StatementExecutionTelemetry
 from sqlbuild.cost.types import CostStatus
 from sqlbuild.cursor_algebra.types import Bound, BoundSentinel, CursorScalar
-from sqlbuild.diagnostics.models import ProcessResourceUsage
 from sqlbuild.executor.auditing.models import (
     AuditExecutionResult,
 )
@@ -114,25 +137,8 @@ from sqlbuild.microbatches.models import (
     ReplayRequirementProjection,
 )
 from sqlbuild.microbatches.types import MicrobatchRecordType
-from sqlbuild.provider.classes.container import ProviderContainer
-from sqlbuild.provider.classes.session import ProviderSession
-from sqlbuild.python_nodes.models import (
-    AuditCase,
-    ColumnLineageRef,
-    RetryPolicy,
-    SqlResourceRef,
-)
-from sqlbuild.python_nodes.types import PythonCheckSeverity
+from sqlbuild.python_nodes.models import AuditCase, SqlResourceRef
 from sqlbuild.rule_engine.types import RuleCheck, RuleOptionValue
-from sqlbuild.runtime.compute_logs.models import (
-    CaptureByteCounts,
-    CaptureInventory,
-    CaptureMetadata,
-    ComputeLogReadChunk,
-    FinalCaptureMetadata,
-    PruneResult,
-)
-from sqlbuild.runtime.compute_logs.types import ComputeLogStream
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 from sqlbuild.runtime.execution_history.models import (
@@ -148,16 +154,7 @@ from sqlbuild.runtime.execution_history.types import (
     LifecycleEventLogStorage,
     RunStorage,
 )
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.models import DiagnosticLog, LifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
-from sqlbuild.runtime.output_capture.models import (
-    BoundCommandOutputSink,
-    CommandOutputCaptureSummary,
-    CommandOutputRecord,
-    OutputCaptureContext,
-)
-from sqlbuild.runtime.output_capture.types import CommandOutputStream
+from sqlbuild.runtime.output_capture.models import CommandOutputRecord
 
 BUILD_IDENTITY: str
 HOST_ENTRIES: tuple[tuple[str, str, str], ...]
@@ -3000,7 +2997,7 @@ class EventExporterDispatcher:
     def enqueue(self, event: LifecycleEvent, /) -> None: ...
     def bind(self, exporters: Iterable[BoundEventExporter], /) -> None: ...
     def bind_command_output_sinks(self, sinks: Iterable[BoundCommandOutputSink], /) -> None: ...
-    def export_output(self, records: Iterable[CommandOutputRecord]) -> None: ...
+    def export_output(self, records: Iterable[SharedOutputRecord]) -> None: ...
     def shutdown(self) -> EventExportSummary: ...
     def finalize_when_idle(self, finalizer: Callable[[], object], /) -> None: ...
     def summary(self) -> EventExportSummary: ...
@@ -3043,7 +3040,7 @@ class EventExporterCommandScope:
     ): ...
     def close(self) -> EventExportSummary: ...
     def teardown_failures(self) -> list[str]: ...
-    def export_output(self, records: tuple[CommandOutputRecord, ...]) -> None: ...
+    def export_output(self, records: tuple[SharedOutputRecord, ...]) -> None: ...
 
 def current_event_exporter_command_scope() -> EventExporterCommandScope | None: ...
 def cached_event_exporter_extensions(

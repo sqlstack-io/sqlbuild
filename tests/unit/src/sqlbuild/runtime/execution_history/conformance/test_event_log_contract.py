@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import cast
 
 import pytest
+from dagnet.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
 
 from sqlbuild.execution_history import (
     EventFamily,
@@ -20,7 +21,6 @@ from sqlbuild.execution_history import (
     canonical_event_content,
     canonical_event_id,
 )
-from sqlbuild.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
 from tests.unit.src.sqlbuild.runtime.execution_history.conformance._test_types import (
     ContractCase,
     FilterCase,

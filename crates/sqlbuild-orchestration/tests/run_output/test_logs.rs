@@ -7,9 +7,10 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::tests::helpers::{claimed_run, reader};
 use crate::run_output::tests::test_types::NodeLogTestCase;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::models::{NodeLogLevel, RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{NodeLogLevel, RunChange, RunChangeRequest};
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
+use dagnet_server::runs::models::RunAuthority;
 
 #[test]
 fn given_a_worker_reporting_ctx_log_lines_when_the_output_index_is_read_then_they_read_back_with_their_levels()

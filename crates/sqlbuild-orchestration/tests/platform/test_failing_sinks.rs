@@ -15,8 +15,9 @@ use crate::platform::tests::test_types::{
 };
 use crate::run_output::tests::helpers::claimed_run;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;

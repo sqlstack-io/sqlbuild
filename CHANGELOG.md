@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.403.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.403.0...v0.403.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* let Ctrl+C cancel running loads and sinks, and pin SQLLoad 0.115.0 ([#2687](https://github.com/sqlstack-io/sqlbuild/issues/2687)) ([6480627](https://github.com/sqlstack-io/sqlbuild/commit/648062795dd49d478b27f1a51429bacc43f19199))
+
 ## [0.403.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.402.0...v0.403.0) (2026-12-21)
 
 

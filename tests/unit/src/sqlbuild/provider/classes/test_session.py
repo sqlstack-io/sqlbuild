@@ -9,13 +9,13 @@ from threading import Barrier, Event, Thread
 from typing import ClassVar
 
 import pytest
+from dagnet.provider.classes.session import ProviderSession
 from dagnet.provider.exceptions import (
     ProviderLookupError,
     ProviderSetupError,
     ProviderTeardownError,
 )
 
-from sqlbuild.provider.classes.session import ProviderSession
 from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.providers import Provider
 from tests.unit.src.sqlbuild.provider.classes._test_types import (

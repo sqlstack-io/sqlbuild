@@ -5,9 +5,10 @@ from __future__ import annotations
 from unittest.mock import Mock
 
 import pytest
+from dagnet.diagnostics.main import process_resource_reporting as shared_reporting
+from dagnet.diagnostics.models import ProcessResourceUsage
 
 from sqlbuild.diagnostics.main import process_resource_reporting
-from sqlbuild.diagnostics.models import ProcessResourceUsage
 from tests.unit.src.sqlbuild.diagnostics.main._test_types import (
     ProcessReportingFailureTestCase,
 )
@@ -73,7 +74,7 @@ def test_given_resource_diagnostic_failure_when_finishing_then_error_is_not_rais
     tracker: Mock = Mock()
     tracker.finish.side_effect = OSError(test_case.failure_stage)
     logger: Mock = Mock()
-    monkeypatch.setattr(process_resource_reporting, "log_process_resources", logger)
+    monkeypatch.setattr(shared_reporting, "log_process_resources", logger)
 
     monkeypatch.setattr(
         process_resource_reporting, "ProcessResourceTracker", Mock(return_value=tracker)
@@ -104,7 +105,7 @@ def test_given_resource_logger_failure_when_finishing_then_error_is_not_raised(
     tracker: Mock = Mock()
     tracker.finish.return_value = _USAGE
     logger: Mock = Mock(side_effect=OSError(test_case.failure_stage))
-    monkeypatch.setattr(process_resource_reporting, "log_process_resources", logger)
+    monkeypatch.setattr(shared_reporting, "log_process_resources", logger)
 
     monkeypatch.setattr(
         process_resource_reporting, "ProcessResourceTracker", Mock(return_value=tracker)

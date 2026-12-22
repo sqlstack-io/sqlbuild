@@ -1,26 +1,12 @@
 //! Nonterminal node states; terminal states come from NodeOutcome.
 
-pub(crate) const NODE_PENDING: &str = "pending";
-pub(crate) const NODE_RUNNING: &str = "running";
-pub(crate) const NODE_FAILED: &str = "failed";
-/// The node states a rerun from failure, an automatic retry and a group treat as unfinished, as a SQL list.
-pub(crate) const UNFINISHED_NODE_STATUSES: &str = "'failed','skipped','cancelled','not_run'";
 /// The node states of a node a run built, as a SQL list.
 pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
-/// The most node keys one statement lists.
-pub(crate) const NODES_PER_STATEMENT: usize = 500;
-/// Who requests a run's automatic `[retry]` follow-ups.
-pub(crate) const RETRY_ACTOR: &str = "system:retry";
 /// A busy group must not keep a retry request planning indefinitely.
 pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
 /// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
 pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
-
-pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
-pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
-/// The most silent runs one control-store writer turn marks unresponsive; a monitor pass takes further turns up to `MONITOR_BATCH_SIZE`, so a backlog never holds the writer for a turn that grows with it.
-pub(crate) const STALE_RUNS_PER_TURN: usize = 10;
 
 pub(crate) const OUTPUT_BATCH_CHUNKS: usize = 256;
 pub(crate) const OUTPUT_BATCH_BYTES: usize = 1_048_576;
@@ -46,7 +32,6 @@ pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
-pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
 pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
 /// What to do when a group backfill's window bounds none of the nodes its members build.
 pub(crate) const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
@@ -75,8 +60,6 @@ pub(crate) const DEFAULT_RUN_LOG_RETENTION_COUNT: u16 = 200;
 pub(crate) const RUN_LOG_RETENTION_BATCH: usize = 10;
 /// Artifact digests checked for remaining references per statement.
 pub(crate) const RUN_LOG_DIGEST_CHUNK: usize = 500;
-/// The UUID version of the run IDs the server derives from other IDs, which people may not supply.
-pub(crate) const DERIVED_RUN_ID_VERSION: usize = 5;
 
 /// A load runs as a build of its managed sources, so the worker's verified build path enforces its write set.
 pub(crate) const LOAD_VERB: &str = "load";
@@ -94,20 +77,12 @@ pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
 pub(crate) const RETRYING_EVENT: &str = "run_retrying";
 /// On a queued automatic retry whose nodes a person's rerun took over.
 pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
-/// On a run someone asked to cancel, naming who and why.
-pub(crate) const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
-/// A person forced a cancel already in progress.
-pub(crate) const FORCE_CANCEL_REQUESTED_EVENT: &str = "run_force_cancel_requested";
-/// A Python step whose cancel callbacks are running, with the grace its worker may take to stop it.
-pub(crate) const NODE_STOPPING_EVENT: &str = "run_node_stopping";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
 pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
 /// The server signalled a run's worker to stop.
 pub(crate) const WORKER_SIGNALLED_EVENT: &str = "run_worker_signalled";
-/// The scheduler's event for a claimed run; a group member's also lists what it read without waiting for.
-pub(crate) const RUN_CLAIMED_EVENT: &str = "run_claimed";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// A worker's report of the warehouse user it connected as.
@@ -136,12 +111,6 @@ pub(crate) const WAREHOUSE_DEADLINE_MARGIN_SECONDS: i64 = 300;
 pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 /// The group run event recorded when a retried member succeeds.
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
-/// The event a claimed run records for the nodes it waits for, each with the run holding it.
-pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
-/// The key of a group member's `run_claimed` payload listing the upstream members it reads without waiting for.
-pub(crate) const NOT_WAITED_FOR_KEY: &str = "not_waited_for";
-/// The event a waiting run records when a release hands it nodes, with the run that released them.
-pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
 /// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.
@@ -184,8 +153,6 @@ pub(crate) const MAX_LISTED_RUN_MATCHES: usize = 5;
 pub(crate) const PAST_RUN_AUDIT_LIMIT: usize = 10_000;
 /// Run node statuses `failed:` selects: what failed, was cancelled or was never reached.
 pub(crate) const FAILED_RUN_NODE_STATUSES: [&str; 3] = ["failed", "cancelled", "not_run"];
-/// The run node status `skipped:` selects.
-pub(crate) const SKIPPED_RUN_NODE_STATUS: &str = "skipped";
 /// An audit check that was not run because the target lacks a read: neither run nor failed, so run selectors leave it out.
 pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 /// The kind of a run node row that records an attached check.
@@ -212,7 +179,8 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "end_cursor_int",
 ];
 
-/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
-pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];
 /// The lease step a group member retry runs as, which names it in writer-budget logs.
 pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
+
+use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
+use dagnet_server::runs::constants::NODE_WAITS_EVENT;

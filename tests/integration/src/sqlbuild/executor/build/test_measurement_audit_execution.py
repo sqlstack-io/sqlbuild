@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from dagnet.runtime.observability.main.identity_scope import identity_scope
+from dagnet.runtime.observability.models import ExecutionIdentity
 
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.compiler.auditing.types import AuditOutcome
 from sqlbuild.executor.build.types import BuildStatus
-from sqlbuild.runtime.observability.main.identity_scope import identity_scope
-from sqlbuild.runtime.observability.models import ExecutionIdentity
 from tests.integration.src.sqlbuild.executor.build._test_types import BuildExecutionTestCase
 from tests.integration.src.sqlbuild.executor.build.helpers import (
     run_build_for_project,

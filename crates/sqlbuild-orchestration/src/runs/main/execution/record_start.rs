@@ -5,7 +5,8 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{RunChange, RunChangeRequest};
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

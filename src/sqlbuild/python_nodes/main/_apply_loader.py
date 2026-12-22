@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
+from dagnet.python_nodes._helpers.attachment import attach_definition
+from dagnet.python_nodes._helpers.description_resolution import resolve_description
+from dagnet.python_nodes.models import NodeSetRef
+
 from sqlbuild._native import SourceColumnEntry
-from sqlbuild.python_nodes._helpers.attachment import attach_definition
 from sqlbuild.python_nodes._helpers.column_normalization import normalize_columns
-from sqlbuild.python_nodes._helpers.dependency_normalization import normalize_loader_dependencies
-from sqlbuild.python_nodes._helpers.description_resolution import resolve_description
-from sqlbuild.python_nodes.models import LoaderDefinition, NodeSetRef
+from sqlbuild.python_nodes.models import LoaderDefinition
 from sqlbuild.python_nodes.types import LoaderColumnSpec
 
 
@@ -29,9 +30,7 @@ def apply_loader(
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply SQLBuild loader metadata, with SQLLoad's table options as `settings`, to a function."""
 
-    normalized_deps: tuple[Callable[..., object] | NodeSetRef, ...] = normalize_loader_dependencies(
-        depends_on
-    )
+    normalized_deps: tuple[Callable[..., object] | NodeSetRef, ...] = tuple(depends_on)
 
     def decorate(inner: Callable[..., object]) -> Callable[..., object]:
         inner_function: Any = cast(Any, inner)

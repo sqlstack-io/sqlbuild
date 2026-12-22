@@ -1,0 +1,3 @@
+payment_id,authorization,order note,PaymentRef,Étape
+1,auth-1,first order,ref-1,paid
+2,auth-2,second order,ref-2,refunded

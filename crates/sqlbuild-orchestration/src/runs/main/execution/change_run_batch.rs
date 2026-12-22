@@ -4,7 +4,8 @@ use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
-use crate::runs::models::{RunAuthority, RunChangeRequest};
+use crate::runs::models::RunChangeRequest;
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::ControlStore;

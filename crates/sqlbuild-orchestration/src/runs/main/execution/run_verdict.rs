@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::runs::models::{NodeOutcome, RunOutcome};
+use crate::runs::models::NodeOutcome;
+use dagnet_server::runs::models::RunOutcome;
 
 /// A run's outcome and, when it failed, why: a skip fails it only when a failed sibling member caused it, never when its root is one of `intended`, the nodes an upstream member did not run on purpose.
 #[must_use]

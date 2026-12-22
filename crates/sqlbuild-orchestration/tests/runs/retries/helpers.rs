@@ -12,8 +12,8 @@ use crate::runs::main::execution::{
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    CancelMemberRequest, NodeOutcome, RetryMemberScope, RunAuthority, RunChange, RunChangeRequest,
-    RunClaim, RunFamily, RunNodeChanges, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord,
+    CancelMemberRequest, NodeOutcome, RetryMemberScope, RunChange, RunChangeRequest, RunClaim,
+    RunFamily, RunNodeChanges, RunNodeRecord, RunReasonCode, RunRecord,
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
@@ -21,6 +21,8 @@ use crate::warehouse_history::main::runs::read_person_run_events::read_person_ru
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
@@ -249,7 +251,7 @@ pub(crate) fn rerun_only(nodes: &[&str]) -> serde_json::Value {
 /// The worker of `claim` runs it as its execution says: each node it must skip ends skipped with that cause, the rest succeed, and the run ends with `outcome`. The skipped nodes and their causes.
 pub(crate) async fn finish_as_executed(
     store: &ControlStore,
-    (claim, outcome): (&RunClaim, crate::runs::models::RunOutcome),
+    (claim, outcome): (&RunClaim, dagnet_server::runs::models::RunOutcome),
 ) -> std::collections::BTreeMap<String, String> {
     use crate::runs::main::execution::run_execution::run_execution;
 
@@ -331,7 +333,8 @@ pub(crate) async fn fail_load(
     std::collections::BTreeMap<String, RunClaim>,
 ) {
     use crate::runs::main::execution::advance_groups::advance_groups;
-    use crate::runs::models::RunOutcome;
+    use dagnet_server::runs::models::RunOutcome;
+
     use crate::runs::tests::claim_helpers::finish;
 
     let mut first = claim_ready(store, group).await;
@@ -480,7 +483,7 @@ pub(crate) async fn report_member(
     claim: &RunClaim,
     (nodes, outcome): (
         &[crate::runs::tests::test_types::ChainNode],
-        crate::runs::models::RunOutcome,
+        dagnet_server::runs::models::RunOutcome,
     ),
 ) {
     use crate::runs::models::RunChange;

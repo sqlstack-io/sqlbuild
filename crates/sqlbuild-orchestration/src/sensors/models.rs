@@ -10,9 +10,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::runs::models::{NodeOutcome, RunNarrowing, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunNarrowing};
 use dagnet_server::declarations::models::DeclaredAt;
 use dagnet_server::events::models::PlatformEventKind;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::TriggerStatus;
 
 /// What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`.

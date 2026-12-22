@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, ClassVar, cast
 
 import pytest
+from dagnet.python_nodes.models import DiscoveredItemRef
 
 from sqlbuild._native import (
     BuildVerdicts,
@@ -44,7 +45,6 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeRuntime,
 )
 from sqlbuild.executor.scheduling.classes.lifecycle_progress import LifecycleProgress
-from sqlbuild.python_nodes.models import DiscoveredItemRef
 
 WAIT_SECONDS: float = 30
 # Python keeps SIGINT ignored when its parent ignores it, as a test runner may, and sqb then

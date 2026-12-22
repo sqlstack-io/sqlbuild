@@ -11,14 +11,14 @@ import time
 from collections.abc import Callable
 
 import pytest
+from dagnet.runtime.output_capture.classes.text_tee import TextOutputTee
+from dagnet.runtime.output_capture.models import (
+    CommandOutputCaptureSummary,
+)
+from dagnet.runtime.output_capture.types import CommandOutputStream
 
 from sqlbuild._native import OutputCaptureDispatcher
-from sqlbuild.runtime.output_capture.classes.text_tee import TextOutputTee
-from sqlbuild.runtime.output_capture.models import (
-    CommandOutputCaptureSummary,
-    CommandOutputRecord,
-)
-from sqlbuild.runtime.output_capture.types import CommandOutputStream
+from sqlbuild.runtime.output_capture.models import CommandOutputRecord
 from tests.unit.src.sqlbuild.runtime.output_capture.classes._test_types import (
     ChunkingTestCase,
     OutputCaptureTestCase,

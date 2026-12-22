@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 from _pytest.capture import CaptureResult
+from dagnet.runtime.observability.models import LifecycleEvent
 
 from sqlbuild._native import (
     AuditCommandRequest,
@@ -40,7 +41,6 @@ from sqlbuild.compiler.compile.exceptions import CompileInputError
 from sqlbuild.executor.pipeline.exceptions import AuditExecutionError
 from sqlbuild.executor.pipeline.models import AuditExecutionFailure
 from sqlbuild.observability import EventDispatcher, ExecutionIdentity, current_execution_identity
-from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.unit.src.sqlbuild.cli.commands.main.entry._test_types import (
     AuditAggregateRenderingTestCase,
     CompileJsonErrorRenderingTestCase,

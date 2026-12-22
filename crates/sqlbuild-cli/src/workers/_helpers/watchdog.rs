@@ -1,9 +1,10 @@
 //! The database timestamps claims and heartbeats; only a local relaunch uses elapsed time.
 
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode};
+use sqlbuild_orchestration::runs::models::{RunChange, RunReasonCode};
 
 use dagnet_server::worker::models::RunObservation;
 

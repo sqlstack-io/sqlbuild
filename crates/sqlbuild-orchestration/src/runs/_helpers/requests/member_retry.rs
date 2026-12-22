@@ -13,14 +13,17 @@ use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes
 use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
 use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
 use crate::runs::_helpers::lifecycle::queued::queue_members;
-use crate::runs::_helpers::lifecycle::retries::{member_unfinished, unfinished_nodes};
+use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
+use dagnet_server::runs::main::retries::unfinished_nodes::unfinished_nodes;
+
 use crate::runs::_helpers::requests::permissions::{authorize_execution, execution_scopes};
-use crate::runs::_helpers::requests::publication::{record_authored, request_retry};
+use dagnet_server::runs::main::history::record_authored::record_authored;
+use dagnet_server::runs::main::history::request_retry::request_retry;
+
 use crate::runs::_helpers::requests::rerun::rerun_scope;
-use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{
     BUILT_NODE_STATUSES, MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT,
-    RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD, UNFINISHED_NODE_STATUSES,
+    SUPERSEDED_CHILD,
 };
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
@@ -32,6 +35,10 @@ use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::{RetrySource, RunStatus};
+use dagnet_server::runs::constants::{
+    RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS, UNFINISHED_NODE_STATUSES,
+};
+use dagnet_server::runs::main::history::refuse_derived_run_id::refuse_derived_run_id;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -411,7 +418,7 @@ async fn resumed_attempts(
                 && !skipped_by_policy
                 && unfinished
                     .get(&latest.run_id)
-                    .is_some_and(|rows| !unfinished_nodes(latest, rows).is_empty())
+                    .is_some_and(|rows| !unfinished_nodes(&latest.selection, rows).is_empty())
             {
                 continue;
             }
@@ -578,7 +585,8 @@ pub(crate) async fn resume_held(
         return Ok(transaction);
     };
     let (transaction, group) = load_group(transaction, group_id).await?;
-    let (mut transaction, own) = member_unfinished(transaction, &ended).await?;
+    let (mut transaction, own) =
+        member_unfinished(transaction, ended.run_id, &ended.selection).await?;
     if !own.is_empty()
         || group.parent.state.status.is_terminal()
         || group.parent.state.cancel_requested_at.is_some()
@@ -681,7 +689,9 @@ async fn retried_nodes(
         RetryMemberScope::UnfinishedNodes if source == RetrySource::Stop => {
             unbuilt(transaction, latest).await?
         }
-        RetryMemberScope::UnfinishedNodes => member_unfinished(transaction, latest).await?,
+        RetryMemberScope::UnfinishedNodes => {
+            member_unfinished(transaction, latest.run_id, &latest.selection).await?
+        }
     };
     if selection.is_empty() {
         return Err(ControlError::Invalid(format!(

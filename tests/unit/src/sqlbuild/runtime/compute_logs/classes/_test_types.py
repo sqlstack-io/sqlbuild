@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
+from dagnet.runtime.compute_logs.classes.text_tee import TextComputeLogTee
 
 
 @dataclass(frozen=True)

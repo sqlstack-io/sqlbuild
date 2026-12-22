@@ -1,6 +1,6 @@
 //! Metadata reads hold live permission checks and results in the same transaction.
 
-use crate::runs::types::RunsListing;
+use dagnet_server::runs::types::RunsListing;
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;

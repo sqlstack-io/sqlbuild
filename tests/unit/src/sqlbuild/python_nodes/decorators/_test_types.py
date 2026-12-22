@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from sqlbuild.python_nodes.models import ColumnLineageRef, RetryPolicy
-from sqlbuild.python_nodes.types import PythonCheckSeverity
+from dagnet.python_nodes.models import ColumnLineageRef, RetryPolicy
+from dagnet.python_nodes.types import PythonCheckSeverity
 
 
 @dataclass(frozen=True)
@@ -62,3 +62,10 @@ class NodeSetDependencyTestCase:
     dependency: object
     expected_dependency: object
     expected_text: str
+
+
+@dataclass(frozen=True)
+class RetryPolicyErrorTestCase:
+    description: str
+    max_attempts: int
+    expected_error: str

@@ -59,3 +59,11 @@ class SeedAuditPromotionE2ETestCase:
     expected_output_fragments: tuple[str, ...]
     expected_next_plan: str
     settings_config: str = ""
+
+
+@dataclass(frozen=True)
+class SeedColumnNamesE2ETestCase:
+    """A seed whose headers need quoting, and the rows a model reads back from it."""
+
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]

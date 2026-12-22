@@ -3,6 +3,9 @@ from __future__ import annotations
 from typing import cast
 
 import pytest
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.main.is_terminal_event import is_terminal_event
+from dagnet.runtime.observability.models import ExecutionIdentity
 
 from sqlbuild.observability import (
     EventDispatcher,
@@ -16,9 +19,6 @@ from sqlbuild.observability import (
     resource_attempt_scope,
     run_scope,
 )
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.main.is_terminal_event import is_terminal_event
-from sqlbuild.runtime.observability.models import ExecutionIdentity
 from tests.unit.src.sqlbuild.runtime.observability._test_types import OperationLifecycleCase
 
 

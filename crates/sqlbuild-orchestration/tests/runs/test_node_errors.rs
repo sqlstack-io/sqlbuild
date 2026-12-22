@@ -11,7 +11,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
-use crate::runs::models::{RunAuthority, RunChangeRequest, RunNodeErrorKey, RunNodeErrorRead};
+use crate::runs::models::{RunChangeRequest, RunNodeErrorKey, RunNodeErrorRead};
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::test_types::RunNodeErrorTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -19,6 +19,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::main::runs::read_person_run_node_errors::read_person_run_node_errors;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 

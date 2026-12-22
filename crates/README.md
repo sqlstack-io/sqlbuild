@@ -110,9 +110,9 @@ empty: every import points down, and a new upward import fails the check.
 The workspace uses [Dagnet](https://github.com/sqlstack-io/dagnet) for graph planning,
 execution, the control store and shared API types. Pin the same Git revision in the workspace,
 the UI selector's WebAssembly manifest and the UI package dependencies. Pin its matching
-Python release in `pyproject.toml`. `dagnet-smoke` is the local test host: it plans and runs a
+Python release in `pyproject.toml`. DagNet's `dagnet-smoke` test host plans and runs a
 Python project without SQLBuild. Run an upstream crate's tests from the repository root with
-`bash scripts/test_dagnet.sh -p dagnet-discovery`.
+`bash scripts/dagnet_cargo.sh test -p dagnet-discovery`.
 
 | Host contribution | What the host supplies | SQLBuild's values |
 |---|---|---|

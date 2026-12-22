@@ -79,16 +79,6 @@ rule = 3
 note = "Public custom-rule API and test helper."
 
 [[stays]]
-path = "diagnostics/_helpers/logging.py"
-rule = 4
-note = "Installs SQLBuild's handlers on Python's logging and owns the diagnostics context variables; SQL digests and record field sets are native (sql_log_record, debug_event_record_fields)."
-
-[[stays]]
-path = "diagnostics/classes/diagnostic_record_redactor.py"
-rule = 4
-note = "Redaction entry points that Python logging handlers call per record; text, value and extra-field redaction are native."
-
-[[stays]]
 path = "diagnostics/classes/diagnostics_console_formatter.py"
 rule = 4
 note = "Rule 4 glue: the logging.Formatter subclass for the console stream; the line text is native (format_diagnostics_console_record) and only stdlib exception formatting stays here."
@@ -99,24 +89,9 @@ rule = 4
 note = "A logging.Handler that follows the current sys.stderr."
 
 [[stays]]
-path = "diagnostics/classes/invocation_diagnostic_routing.py"
-rule = 4
-note = "Attaches and removes per-invocation logging handlers."
-
-[[stays]]
-path = "diagnostics/classes/log_record_route_filter.py"
-rule = 4
-note = "A logging.Filter subclass; routing and SQL redaction of the record copy are native (route_diagnostic_log_record)."
-
-[[stays]]
 path = "diagnostics/main"
 rule = 1
 note = "Diagnostics entry points built on Python logging: configuration, context, debug and SQL logging."
-
-[[stays]]
-path = "diagnostics/_helpers/process_resources.py"
-rule = 4
-note = "Samples process resources for debug logging through Python's resource module."
 
 [[stays]]
 path = "rule_engine/_helpers/host"
@@ -211,7 +186,7 @@ note = "Records the fact-view reads of one user rule evaluation."
 [[stays]]
 path = "runtime/observability"
 rule = 1
-note = "Documented observability API used throughout the executor: lifecycle emitters, dispatcher, scopes and envelope shapes. The event catalogue, envelope, diagnostic log, run bound, operation metadata, hook and producer validation and JSON freezing are native (sqlbuild-core lifecycle_events)."
+note = "SQLBuild supplies the invocation producer and enforces its producer version rule for DagNet lifecycle events."
 
 [[stays]]
 path = "runtime/execution_history/__init__.py"
@@ -242,41 +217,6 @@ note = "Connect the host termination signal to Dagnet statement cancellation."
 path = "runtime/query_tags"
 rule = 1
 note = "Statement tag scopes the executor sets and warehouse cursors read."
-
-[[stays]]
-path = "runtime/compute_logs/classes"
-rule = 1
-note = "Rule 1 capture shim: sys.stdout/sys.stderr tees and a logging.Handler that record Python output from user code, adapters and the executor (_dispatch_with_compute_logs.py, compile_command/reuse_attempt.rs); record retention, SQL redaction, identity and severity are native (compute_diagnostic_log_fields) and storage is native LocalFilesystemComputeLogStorage."
-
-[[stays]]
-path = "runtime/compute_logs/main"
-rule = 1
-note = "Rule 1 capture shim entry: installs the stream tees around the CLI command (_dispatch_with_compute_logs.py)."
-
-[[stays]]
-path = "runtime/compute_logs/_helpers"
-rule = 1
-note = "Rule 1 tee shim: how much of a write the wrapped Python stream accepted (text_tee.py, binary_tee.py)."
-
-[[stays]]
-path = "runtime/compute_logs/__init__.py"
-rule = 3
-note = "Package marker of the public compute log shapes below."
-
-[[stays]]
-path = "runtime/compute_logs/models.py"
-rule = 3
-note = "Rule 3 shapes: capture metadata and result dataclasses re-exported by sqlbuild.compute_logs."
-
-[[stays]]
-path = "runtime/compute_logs/types.py"
-rule = 3
-note = "Rule 3 shapes: ComputeLogStream and the ComputeLogStorage protocol re-exported by sqlbuild.compute_logs."
-
-[[stays]]
-path = "runtime/compute_logs/exceptions.py"
-rule = 3
-note = "Rule 3 shapes: public storage errors re-exported by sqlbuild.compute_logs and raised by the native storage."
 
 [[stays]]
 path = "runtime/event_exporting/__init__.py"
@@ -344,11 +284,6 @@ rule = 3
 note = "Rule 3 shapes: decorator attribute names, sink kinds and severities the public decorators and discovery read."
 
 [[stays]]
-path = "runtime/output_capture/classes"
-rule = 1
-note = "Rule 1 capture shim: sys.stdout/sys.stderr tees forwarding accepted writes from user code, adapters and the executor to the native OutputCaptureDispatcher."
-
-[[stays]]
 path = "runtime/output_capture/main"
 rule = 1
 note = "Rule 1 capture shim entry: swaps sys.stdout/sys.stderr for the tees around one CLI command (Rust cli/observability.rs)."
@@ -361,17 +296,7 @@ note = "Package marker of the public command-output shapes below."
 [[stays]]
 path = "runtime/output_capture/models.py"
 rule = 3
-note = "Rule 3 shapes: CommandOutputRecord and sink definitions re-exported by sqlbuild.event_sinks; validation is native validate_command_output_record."
-
-[[stays]]
-path = "runtime/output_capture/types.py"
-rule = 3
-note = "Rule 3 shapes: CommandOutputStream re-exported by sqlbuild.event_sinks, priorities and the exporter protocol."
-
-[[stays]]
-path = "runtime/output_capture/exceptions.py"
-rule = 3
-note = "Rule 3 shapes: CommandOutputValidationError re-exported by sqlbuild.event_sinks and raised by the native records."
+note = "SQLBuild producer defaults on the public command output record."
 
 [[stays]]
 path = "runtime/output_capture/constants.py"
@@ -724,11 +649,6 @@ rule = 1
 note = "Shape rule: Python-only node type names (NODE_TYPE_HOOK, NODE_TYPE_QUERY_DIFF_ARTIFACT), no logic; table and column names are native (sqlbuild._native)."
 
 [[stays]]
-path = "diagnostics/models.py"
-rule = 4
-note = "Shape rule: data records only (ProcessResourceUsage, DiagnosticRoutingOptions), no logic; consumed by cli/commands/main/entrypoint/_dispatch_with_compute_logs.py, diagnostics/classes/invocation_diagnostic_routing.py, diagnostics/main/_log_process_resources.py and 3 more."
-
-[[stays]]
 path = "compiler/dag/types.py"
 rule = 4
 note = "Shape rule: data enums and aliases only (NodeKind), no logic; consumed by integrations/dagster/constants.py, integrations/rivers/constants.py."
@@ -757,11 +677,6 @@ note = "Shape rule: data records only (ModuleSources), no logic; consumed by com
 path = "integrations/dbt/exceptions.py"
 rule = 4
 note = "Shape rule: data exceptions only (DbtProfileError, and DbtMacroReturn, which carries dbt's return value out of a template), no logic; consumed by integrations/dbt/_helpers/profile/load.py, integrations/dbt/_helpers/profile/render.py and integrations/dbt/main/render_jinja.py."
-
-[[stays]]
-path = "diagnostics/constants.py"
-rule = 4
-note = "Shape rule: the SQL_PRIVATE_RECORD_MARKER object() sentinel only, no logic; its identity marks trusted private SQL records for the native compute log handler; the record field names are native (sqlbuild._native); consumed by diagnostics/classes/invocation_diagnostic_routing.py."
 
 [[stays]]
 path = "cursor_algebra/exceptions.py"

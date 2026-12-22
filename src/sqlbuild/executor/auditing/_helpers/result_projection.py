@@ -14,6 +14,12 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
+from dagnet.runtime.observability.main.current_execution_identity import (
+    current_execution_identity,
+)
+from dagnet.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability.types import JSONValue
+
 from sqlbuild._native import (
     AuditIdentity,
     AuditPlanEntry,
@@ -37,11 +43,6 @@ from sqlbuild.executor.audit_results.models import (
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult, AuditResultProjection
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
-from sqlbuild.runtime.observability.main.current_execution_identity import (
-    current_execution_identity,
-)
-from sqlbuild.runtime.observability.models import ExecutionIdentity
-from sqlbuild.runtime.observability.types import JSONValue
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 _MAX_FAILURE_REASON_LENGTH: int = 500
