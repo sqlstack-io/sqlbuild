@@ -1,14 +1,14 @@
-//! The runtime section of `sqb debug`.
+//! The runtime section of `debug`.
 
 use crate::debug_report::models::{DebugLine, DebugRuntime};
 
-/// The SQLBuild version, interpreter and platform lines.
+/// The host version, interpreter and platform lines.
 #[must_use]
-pub fn debug_runtime_lines(runtime: &DebugRuntime) -> Vec<DebugLine> {
+pub fn debug_runtime_lines(runtime: &DebugRuntime, version_label: &str) -> Vec<DebugLine> {
     vec![
         DebugLine::plain(
-            "sqlbuild version",
-            runtime.sqlbuild_version.as_deref().unwrap_or("unknown"),
+            version_label,
+            runtime.version.as_deref().unwrap_or("unknown"),
         ),
         DebugLine::plain("python version", &runtime.python_version),
         DebugLine::plain("python path", &runtime.python_path),

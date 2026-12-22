@@ -6,10 +6,11 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use std::ffi::OsString;
 use std::path::Path;
 
+use dagnet_project::debug_report::models::EnvFileMarker;
 use sqlbuild_core::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use sqlbuild_core::process_environment::main::marker_json::marker_json;
-use sqlbuild_core::process_environment::models::{EnvFileMarker, EnvironmentOverlay};
+use sqlbuild_core::process_environment::models::EnvironmentOverlay;
 
 use crate::env_file::_helpers::read::{read_pairs, shared_read_warning};
 use crate::env_file::errors::EnvFileError;

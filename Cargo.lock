@@ -1603,6 +1603,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-project"
+version = "0.0.0"
+
+[[package]]
 name = "dagnet-python"
 version = "0.4.1"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=3d67072983c2ee9c507d4a707eb69d09ba537c0e#3d67072983c2ee9c507d4a707eb69d09ba537c0e"
@@ -6986,6 +6990,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-process",
+ "dagnet-project",
  "dagnet-selector-syntax",
  "dagnet-server",
  "dagnet-store",
@@ -7018,6 +7023,7 @@ dependencies = [
  "chrono",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-project",
  "dotenvy",
  "sqlbuild-core",
  "tempfile",
@@ -7029,6 +7035,7 @@ version = "0.0.0"
 dependencies = [
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-project",
  "regex",
  "serde_json",
  "sha2 0.10.9",
@@ -7166,6 +7173,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-server",

@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_core::process_environment::models::{EnvFileMarker, EnvironmentOverlay};
+use dagnet_project::debug_report::models::EnvFileMarker;
+use sqlbuild_core::process_environment::models::EnvironmentOverlay;
 
 /// The env file the project and target choose, before it is read.
 #[derive(Clone, Debug, PartialEq, Eq)]

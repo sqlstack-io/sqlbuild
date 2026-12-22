@@ -1,10 +1,14 @@
-//! The providers section of `sqb debug`.
+//! The providers section of `debug`.
 
 use crate::debug_report::models::{DebugLine, DebugProvider, DebugStatus};
 
 /// How many providers have every secret set, then the missing secrets, or with `verbose` every provider's secrets.
 #[must_use]
-pub fn debug_provider_lines(providers: &[DebugProvider], verbose: bool) -> Vec<DebugLine> {
+pub fn debug_provider_lines(
+    providers: &[DebugProvider],
+    verbose: bool,
+    command: &str,
+) -> Vec<DebugLine> {
     if providers.is_empty() {
         return vec![DebugLine::checked(
             "providers",
@@ -54,7 +58,7 @@ pub fn debug_provider_lines(providers: &[DebugProvider], verbose: bool) -> Vec<D
     if !verbose && !all_ready {
         lines.push(DebugLine::checked(
             "more",
-            "sqb debug --verbose lists every provider",
+            &format!("{command} debug --verbose lists every provider"),
             (DebugStatus::Skip, None),
         ));
     }

@@ -2,14 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
+use dagnet_project::init_command::errors::ScaffoldError;
+use dagnet_project::init_command::main::init_project_name::init_project_name;
 use sqlbuild_config::workspace::errors::WorkspaceError;
 use sqlbuild_config::workspace::main::install_skills::install_skills;
 use sqlbuild_config::workspace::models::SkillInstallRequest;
 use sqlbuild_core::cli_text::main::format_coded_error::format_coded_error;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
-use sqlbuild_core::init_command::errors::ScaffoldError;
-use sqlbuild_core::init_command::main::init_project_name::init_project_name;
 use sqlbuild_core::init_command::main::init_project_toml::init_project_toml;
 use sqlbuild_core::init_command::main::render_init_summary::render_init_summary;
 use sqlbuild_core::init_command::main::scaffold_blank_project::scaffold_blank_project;

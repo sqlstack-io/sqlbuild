@@ -1,7 +1,8 @@
-//! The `sqb debug` line for the env file this process tree loaded.
+//! The `debug` line for the env file this process tree loaded.
 
 use crate::debug_report::models::{DebugLine, DebugStatus};
-use crate::process_environment::models::EnvFileMarker;
+
+use crate::debug_report::models::EnvFileMarker;
 
 /// Which env file loaded, by path, modification time and variable count; never a value.
 pub(crate) fn env_file_line(marker: &EnvFileMarker) -> DebugLine {

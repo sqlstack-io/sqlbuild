@@ -7,8 +7,9 @@ use crate::process_environment::main::environment_vars_os::environment_vars_os;
 use crate::process_environment::main::environment_without_env_file::environment_without_env_file;
 use crate::process_environment::main::install_environment_overlay::install_environment_overlay;
 use crate::process_environment::main::marker_json::marker_json;
-use crate::process_environment::models::{EnvFileMarker, EnvironmentOverlay};
+use crate::process_environment::models::EnvironmentOverlay;
 use crate::process_environment::tests::test_types::OverlayTestCase;
+use dagnet_project::debug_report::models::EnvFileMarker;
 
 /// One test: the overlay is process-wide, so parallel tests would see each other's.
 #[test]

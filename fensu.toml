@@ -2336,6 +2336,7 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 crate_names = [
     "dagnet-server",
     "dagnet-commands",
+    "dagnet-project",
     "dagnet-smoke",
     "sqlbuild-analysis",
     "sqlbuild-attachments",

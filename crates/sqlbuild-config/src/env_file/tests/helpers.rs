@@ -1,9 +1,10 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use dagnet_project::debug_report::models::EnvFileMarker;
 use sqlbuild_core::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
 use sqlbuild_core::process_environment::main::marker_json::marker_json;
-use sqlbuild_core::process_environment::models::{EnvFileMarker, EnvironmentOverlay};
+use sqlbuild_core::process_environment::models::EnvironmentOverlay;
 use tempfile::TempDir;
 
 use crate::env_file::models::EnvFileLoad;
