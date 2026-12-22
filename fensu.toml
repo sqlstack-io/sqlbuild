@@ -798,23 +798,8 @@ symbols = ["LostRunStatements"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.exceptions"]
-symbols = ["CommandOutputValidationError", "OutputCaptureInputError"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.runtime.output_capture.main.configured_output_capture_scope"]
 symbols = ["configured_output_capture_scope"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.models"]
-symbols = ["BoundCommandOutputSink", "CommandOutputCaptureSummary", "CommandOutputRecord", "OutputCaptureContext"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.types"]
-symbols = ["CommandOutputStream", "OutputRecordPriority"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]

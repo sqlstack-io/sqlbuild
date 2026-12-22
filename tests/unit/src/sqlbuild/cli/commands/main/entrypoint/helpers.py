@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from dagnet.runtime.output_capture.models import (
+    BoundCommandOutputSink,
+)
+
 from sqlbuild._native import EventExporterCommandScope, EventExporterDispatcher
 from sqlbuild.event_sinks import CommandOutputStream
-from sqlbuild.runtime.output_capture.models import (
-    BoundCommandOutputSink,
-    CommandOutputRecord,
-)
+from sqlbuild.runtime.output_capture.models import CommandOutputRecord
 
 
 def make_event_exporter_scope(*, records: list[CommandOutputRecord]) -> EventExporterCommandScope:

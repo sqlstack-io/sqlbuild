@@ -688,26 +688,26 @@ _TARGETS: dict[str, tuple[str, str]] = {
     "LifecycleEvent": ("dagnet.runtime.observability.models", "LifecycleEvent"),
     "OperationAttributes": ("dagnet.runtime.observability.models", "OperationAttributes"),
     "CommandOutputValidationError": (
-        "sqlbuild.runtime.output_capture.exceptions",
+        "dagnet.runtime.output_capture.exceptions",
         "CommandOutputValidationError",
     ),
     "OutputCaptureInputError": (
-        "sqlbuild.runtime.output_capture.exceptions",
+        "dagnet.runtime.output_capture.exceptions",
         "OutputCaptureInputError",
     ),
     "configured_output_capture_scope": (
         "sqlbuild.runtime.output_capture.main.configured_output_capture_scope",
         "configured_output_capture_scope",
     ),
-    "BoundCommandOutputSink": ("sqlbuild.runtime.output_capture.models", "BoundCommandOutputSink"),
+    "BoundCommandOutputSink": ("dagnet.runtime.output_capture.models", "BoundCommandOutputSink"),
     "CommandOutputCaptureSummary": (
-        "sqlbuild.runtime.output_capture.models",
+        "dagnet.runtime.output_capture.models",
         "CommandOutputCaptureSummary",
     ),
     "CommandOutputRecord": ("sqlbuild.runtime.output_capture.models", "CommandOutputRecord"),
-    "OutputCaptureContext": ("sqlbuild.runtime.output_capture.models", "OutputCaptureContext"),
-    "CommandOutputStream": ("sqlbuild.runtime.output_capture.types", "CommandOutputStream"),
-    "OutputRecordPriority": ("sqlbuild.runtime.output_capture.types", "OutputRecordPriority"),
+    "OutputCaptureContext": ("dagnet.runtime.output_capture.models", "OutputCaptureContext"),
+    "CommandOutputStream": ("dagnet.runtime.output_capture.types", "CommandOutputStream"),
+    "OutputRecordPriority": ("dagnet.runtime.output_capture.types", "OutputRecordPriority"),
     "SqlValueRenderingError": ("sqlbuild.sql_values.exceptions", "SqlValueRenderingError"),
     "ASSET_SELECTION_COMMANDS": (
         "sqlbuild.integrations.dagster.constants",

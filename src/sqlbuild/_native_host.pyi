@@ -79,6 +79,19 @@ from dagnet.runtime.observability.main.run_scope import run_scope as run_scope
 from dagnet.runtime.observability.models import DiagnosticLog as DiagnosticLog
 from dagnet.runtime.observability.models import LifecycleEvent as LifecycleEvent
 from dagnet.runtime.observability.models import OperationAttributes as OperationAttributes
+from dagnet.runtime.output_capture.exceptions import (
+    CommandOutputValidationError as CommandOutputValidationError,
+)
+from dagnet.runtime.output_capture.exceptions import (
+    OutputCaptureInputError as OutputCaptureInputError,
+)
+from dagnet.runtime.output_capture.models import BoundCommandOutputSink as BoundCommandOutputSink
+from dagnet.runtime.output_capture.models import (
+    CommandOutputCaptureSummary as CommandOutputCaptureSummary,
+)
+from dagnet.runtime.output_capture.models import OutputCaptureContext as OutputCaptureContext
+from dagnet.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
+from dagnet.runtime.output_capture.types import OutputRecordPriority as OutputRecordPriority
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter as BaseAdapter
 from sqlbuild.adapter.contract.classes.lost_run_statements import (
@@ -596,23 +609,10 @@ from sqlbuild.runtime.observability.main.create_lifecycle_event import (
 from sqlbuild.runtime.observability.main.invocation_scope import (
     invocation_scope as invocation_scope,
 )
-from sqlbuild.runtime.output_capture.exceptions import (
-    CommandOutputValidationError as CommandOutputValidationError,
-)
-from sqlbuild.runtime.output_capture.exceptions import (
-    OutputCaptureInputError as OutputCaptureInputError,
-)
 from sqlbuild.runtime.output_capture.main.configured_output_capture_scope import (
     configured_output_capture_scope as configured_output_capture_scope,
 )
-from sqlbuild.runtime.output_capture.models import BoundCommandOutputSink as BoundCommandOutputSink
-from sqlbuild.runtime.output_capture.models import (
-    CommandOutputCaptureSummary as CommandOutputCaptureSummary,
-)
 from sqlbuild.runtime.output_capture.models import CommandOutputRecord as CommandOutputRecord
-from sqlbuild.runtime.output_capture.models import OutputCaptureContext as OutputCaptureContext
-from sqlbuild.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
-from sqlbuild.runtime.output_capture.types import OutputRecordPriority as OutputRecordPriority
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope as invocation_tags_scope,
 )

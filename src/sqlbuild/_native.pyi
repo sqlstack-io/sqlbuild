@@ -28,6 +28,12 @@ from dagnet.runtime.compute_logs.types import ComputeLogStream
 from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
 from dagnet.runtime.observability.models import DiagnosticLog, LifecycleEvent
 from dagnet.runtime.observability.types import JSONValue
+from dagnet.runtime.output_capture.models import (
+    BoundCommandOutputSink,
+    CommandOutputCaptureSummary,
+    OutputCaptureContext,
+)
+from dagnet.runtime.output_capture.types import CommandOutputStream
 
 from sqlbuild.adapter.contract.classes.base_adapter import (
     BaseAdapter,
@@ -151,13 +157,7 @@ from sqlbuild.runtime.execution_history.types import (
     LifecycleEventLogStorage,
     RunStorage,
 )
-from sqlbuild.runtime.output_capture.models import (
-    BoundCommandOutputSink,
-    CommandOutputCaptureSummary,
-    CommandOutputRecord,
-    OutputCaptureContext,
-)
-from sqlbuild.runtime.output_capture.types import CommandOutputStream
+from sqlbuild.runtime.output_capture.models import CommandOutputRecord
 
 BUILD_IDENTITY: str
 HOST_ENTRIES: tuple[tuple[str, str, str], ...]

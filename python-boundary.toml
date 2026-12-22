@@ -284,11 +284,6 @@ rule = 3
 note = "Rule 3 shapes: decorator attribute names, sink kinds and severities the public decorators and discovery read."
 
 [[stays]]
-path = "runtime/output_capture/classes"
-rule = 1
-note = "Rule 1 capture shim: sys.stdout/sys.stderr tees forwarding accepted writes from user code, adapters and the executor to the native OutputCaptureDispatcher."
-
-[[stays]]
 path = "runtime/output_capture/main"
 rule = 1
 note = "Rule 1 capture shim entry: swaps sys.stdout/sys.stderr for the tees around one CLI command (Rust cli/observability.rs)."
@@ -301,17 +296,7 @@ note = "Package marker of the public command-output shapes below."
 [[stays]]
 path = "runtime/output_capture/models.py"
 rule = 3
-note = "Rule 3 shapes: CommandOutputRecord and sink definitions re-exported by sqlbuild.event_sinks; validation is native validate_command_output_record."
-
-[[stays]]
-path = "runtime/output_capture/types.py"
-rule = 3
-note = "Rule 3 shapes: CommandOutputStream re-exported by sqlbuild.event_sinks, priorities and the exporter protocol."
-
-[[stays]]
-path = "runtime/output_capture/exceptions.py"
-rule = 3
-note = "Rule 3 shapes: CommandOutputValidationError re-exported by sqlbuild.event_sinks and raised by the native records."
+note = "SQLBuild producer defaults on the public command output record."
 
 [[stays]]
 path = "runtime/output_capture/constants.py"
