@@ -694,6 +694,14 @@ def test_given_invalid_selector_when_running_lineage_and_compile_then_both_repor
             expected_trace=(("raw_customers", "customer_name", "direct", "high"),),
         ),
         RichColumnTraceCliTestCase(
+            description="a CASE condition over an expression source's column is an upstream",
+            target="refund_amounts.refunded",
+            expected_trace=(
+                ("raw_refunds", "amount", "expression", "high"),
+                ("raw_refunds", "refund_id", "expression", "high"),
+            ),
+        ),
+        RichColumnTraceCliTestCase(
             description="a cast inside a CTE selected unchanged reads as a cast",
             target="order_amounts.amount",
             expected_trace=(("raw_orders", "amount", "cast", "high"),),

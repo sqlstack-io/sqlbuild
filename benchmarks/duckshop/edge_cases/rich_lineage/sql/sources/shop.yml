@@ -21,3 +21,7 @@ sources:
         type: VARCHAR
       - name: signup_channel
         type: VARCHAR
+  - name: raw_refunds
+    description: Refunds feed, whose columns come from its expression.
+    expression: >-
+      (SELECT 1 AS refund_id, CAST(5 AS DOUBLE) AS amount)
