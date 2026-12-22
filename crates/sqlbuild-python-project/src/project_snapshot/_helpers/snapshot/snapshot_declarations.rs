@@ -5,6 +5,11 @@ use std::num::NonZeroU32;
 use std::path::Path;
 
 use dagnet_control::scheduler::models::Schedule;
+use dagnet_server::declarations::models::{
+    DeclaredAt, PoolSlots, ResolvedConcurrency, TriggerDefinition,
+};
+use dagnet_server::groups::models::{GroupWaits, StartBy};
+use dagnet_server::scheduler::models::TriggerStatus;
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -22,10 +27,10 @@ use sqlbuild_orchestration::declarations::main::definitions::snapshot_definition
 use sqlbuild_orchestration::declarations::main::groups::group_dependencies::group_dependencies;
 use sqlbuild_orchestration::declarations::main::groups::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::models::{
-    DeclaredAt, Definitions, GroupWaits, JanitorOptions, JobDefinition, JobGroupDefinition,
-    JobWork, PoolSlots, ResolvedConcurrency, StartBy, TriggerDeclaration, TriggerDefinition,
-    TriggerStatus,
+    Definitions, JanitorOptions, JobWork, TriggerDeclaration,
 };
+use sqlbuild_orchestration::declarations::types::JobDefinition;
+use sqlbuild_orchestration::declarations::types::JobGroupDefinition;
 use sqlbuild_orchestration::snapshots::constants::DECLARATIONS_DOCUMENT;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;

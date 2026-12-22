@@ -2,6 +2,7 @@
 
 use std::io::{self, Write};
 
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 use pyo3::exceptions::{PyMemoryError, PyValueError};
 use pyo3::prelude::{Bound, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
@@ -9,16 +10,14 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_orchestration::dev_events::main::emit_dev_event::emit_dev_event;
 use sqlbuild_orchestration::dev_events::main::generation_failed::generation_failed;
 use sqlbuild_orchestration::sensors::constants::TRY_SENSOR_REQUEST;
-use sqlbuild_orchestration::sensors::models::{
-    SensorEvaluationRequest, SensorFunctionOutcome, SensorTrial,
-};
+use sqlbuild_orchestration::sensors::models::SensorTrial;
+use sqlbuild_orchestration::sensors::types::SensorEvaluationRequest;
 use sqlbuild_orchestration::warehouse_metadata::constants::DYNAMIC_RESUME_REQUEST;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     DynamicResumeReply, WarehouseHistoryFailure, WarehouseHistoryKind, WarehouseHistoryRead,
 };
 
-use crate::bindings::_helpers::location_command::command::location_arguments;
-use crate::bindings::_helpers::location_command::command::publish_location;
+use crate::bindings::_helpers::location_command::command::{location_arguments, publish_location};
 use crate::bindings::_helpers::location_command::constants::DUCKDB_LOCK_CONFLICT;
 use crate::bindings::_helpers::location_command::constants::PLAN_REQUEST;
 use crate::bindings::_helpers::location_command::runtime_plan::plan_reply;

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::declarations::models::JobDefinition;
+use crate::declarations::types::JobDefinition;
 use crate::runs::_helpers::requests::adhoc::publication_plan;
 use crate::runs::_helpers::requests::job_rerun::link_group_rerun;
 use crate::runs::_helpers::requests::past_runs::rerun_member_audits;

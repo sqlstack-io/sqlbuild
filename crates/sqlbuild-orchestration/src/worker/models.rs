@@ -6,20 +6,13 @@ use std::sync::atomic::AtomicBool;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::lost_runs::models::Takeover;
-use crate::runs::models::{RunExecution, RunStatus};
+use crate::runs::models::RunExecution;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
-use dagnet_api::api::models::ControlClient;
 
 #[derive(Clone, Debug)]
-pub struct WorkerClient {
-    pub(crate) connection: ControlClient,
-    pub(crate) run_url: reqwest::Url,
-    pub(crate) run_id: Uuid,
-    pub(crate) claim_id: Uuid,
-}
+pub struct WorkerClient(pub(crate) dagnet_server::worker::models::WorkerConnection);
 
 /// Keep this owner alive through execution and terminal reporting, then stop and join its heartbeat.
 #[derive(Debug)]
@@ -72,23 +65,4 @@ pub struct HeartbeatResponse {
     /// Ended runs whose statements may still write nodes another run handed this one, which it hasn't started; it stops each before writing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takeovers: Vec<Takeover>,
-}
-
-/// A physical launcher uses the database clock and current liveness, never an old run event.
-#[derive(Debug, Deserialize)]
-pub struct RunObservation {
-    pub status: RunStatus,
-    pub cancel_requested_at: Option<DateTime<Utc>>,
-    /// Whether a person forced the cancel, so the worker is killed without its grace period; read from the force's event.
-    #[serde(default)]
-    pub force_cancel_requested: bool,
-    pub claimed_at: Option<DateTime<Utc>>,
-    /// When the run's newest launch was interrupted before its container started, while the run waits to start; its next launch follows it.
-    #[serde(default)]
-    pub launch_interrupted_at: Option<DateTime<Utc>>,
-    pub last_heartbeat_at: Option<DateTime<Utc>>,
-    pub observed_at: DateTime<Utc>,
-    /// When the last Python step its worker reported stopping reaches the end of its cancel grace; read from the steps' stopping events.
-    #[serde(default)]
-    pub stopping_until: Option<DateTime<Utc>>,
 }

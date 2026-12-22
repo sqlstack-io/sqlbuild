@@ -7,7 +7,6 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
-use crate::declarations::models::OnFailure;
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
@@ -27,6 +26,7 @@ use crate::runs::models::{RerunRequest, RunChange, RunKind, RunOrigin, RunReques
 use crate::snapshots::constants::UNREADABLE_SNAPSHOT;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::declarations::models::OnFailure;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

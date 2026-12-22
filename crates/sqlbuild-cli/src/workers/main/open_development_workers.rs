@@ -6,7 +6,8 @@ use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
-use crate::workers::models::{Launchers, LocalLauncher, Workers};
+use crate::workers::models::Workers;
+use dagnet_server::launchers::models::{Launchers, LocalLauncher};
 
 pub(crate) fn open_development_workers(
     (location_id, target): (Uuid, String),

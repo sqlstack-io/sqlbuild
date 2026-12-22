@@ -57,7 +57,7 @@ fn published_variables(
 fn job_values(definitions: Definitions) -> BTreeMap<String, Vec<JobVariableValue>> {
     let mut jobs: BTreeMap<String, Vec<JobVariableValue>> = BTreeMap::new();
     for (job, definition) in definitions.jobs {
-        for set in shown_variables(definition.run_settings(), true).1 {
+        for set in shown_variables(definition.work.run_settings(&definition.settings), true).1 {
             jobs.entry(set.name).or_default().push(JobVariableValue {
                 job: job.clone(),
                 value: set.value.unwrap_or(Value::Null),

@@ -11,7 +11,7 @@ pub(super) struct SupervisorExitTestCase {
 
 pub(super) struct WatchdogTestCase {
     pub(super) description: &'static str,
-    pub(super) status: sqlbuild_orchestration::runs::models::RunStatus,
+    pub(super) status: dagnet_server::groups::models::RunStatus,
     pub(super) heartbeat_age: i64,
     pub(super) cancelled: bool,
     pub(super) expected_reason: Option<&'static str>,

@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
+use dagnet_server::sensors::models::SensorFunctionOutcome;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString};
 use sqlbuild_host::entries::models::UserCodeHost;
-use sqlbuild_orchestration::sensors::models::{SensorEvent, SensorFunctionOutcome};
+use sqlbuild_orchestration::sensors::models::SensorEvent;
 
 use crate::bindings::_helpers::native_host::setup_context::project_setup_context;
 use sqlbuild_python_base::boundary::main::call_with::call_with;

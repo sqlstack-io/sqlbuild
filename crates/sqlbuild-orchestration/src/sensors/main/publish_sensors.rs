@@ -8,9 +8,10 @@ use crate::sensors::_helpers::events::publication::{
 };
 use crate::sensors::_helpers::events::sources::deliver_current_source_events;
 use crate::sensors::_helpers::events::trial::sensor_trigger_id;
-use crate::sensors::_helpers::ticks::resume::deployment_skip;
-use crate::sensors::models::{EventScope, SensorCondition};
+use crate::sensors::models::SensorCondition;
 use crate::snapshots::models::SnapshotRecord;
+use dagnet_server::sensors::main::deployment_skip::deployment_skip;
+use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
@@ -33,7 +34,11 @@ pub(crate) async fn publish_sensors(
         sensors.push(json!({"trigger_id":trigger_id,"name":name,"definition_json":transaction.json_cell(Parameter::Json(json!(sensor)))}));
         let status = sensor.default_status;
         let mut cursor = Value::Null;
-        if let Some(after) = deployment_skip(sensor, old, newest)? {
+        if let Some(after) = deployment_skip(
+            (sensor.when.is_some(), status, sensor.on_resume),
+            old,
+            newest,
+        )? {
             if old.is_some() {
                 skipped.push(json!({"trigger_id":trigger_id}));
             }

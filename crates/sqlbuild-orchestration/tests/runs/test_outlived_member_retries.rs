@@ -9,11 +9,12 @@ use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::{
     advance_groups::advance_groups, claim_next_run::claim_next_run, run_execution::run_execution,
 };
-use crate::runs::models::{NodeOutcome, RunOutcome, RunStatus};
+use crate::runs::models::{NodeOutcome, RunOutcome};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::{end_stopped_attempt, group_status, retry_while_stopping};
 use crate::runs::tests::test_types::{OutlivedRetryGroupTestCase, OutlivedRetryOutcomesTestCase};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::groups::models::RunStatus;
 
 #[test]
 fn given_a_stopped_member_attempt_that_ends_after_its_retry_when_the_dependent_is_claimed_then_it_reads_the_retry_s_outcomes()

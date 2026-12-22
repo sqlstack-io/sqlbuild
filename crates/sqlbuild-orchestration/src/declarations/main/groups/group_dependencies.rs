@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::_helpers::group_waits::upstream_keys;
 use crate::declarations::main::groups::group_waits::group_waits;
-use crate::declarations::models::{GroupWaits, JobDefinition};
+use crate::declarations::types::JobDefinition;
 use crate::snapshots::models::SnapshotInput;
+use dagnet_server::groups::models::GroupWaits;
 use dagnet_store::store::errors::ControlError;
 
 /// The members of `group` each member waits for by lineage, less those `exclusions` names, which it reads without waiting for.

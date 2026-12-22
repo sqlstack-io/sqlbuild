@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 use chrono::DateTime;
 use uuid::Uuid;
 
-use crate::declarations::models::{TriggerDefinition, TriggerStatus};
 use crate::scheduler::tests::helpers::{
     covered_seconds, request_seconds, skipped_seconds, state, time,
 };
@@ -13,6 +12,8 @@ use dagnet_control::scheduler::constants::MISSED_COUNT_LIMIT;
 use dagnet_control::scheduler::main::plan_ticks::plan_ticks;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_control::scheduler::models::TickState;
+use dagnet_server::declarations::models::TriggerDefinition;
+use dagnet_server::scheduler::models::TriggerStatus;
 
 /// Counting years of per-minute times stops at the limit well inside one scheduler cycle.
 const MISSED_COUNT_BUDGET: Duration = Duration::from_secs(2);

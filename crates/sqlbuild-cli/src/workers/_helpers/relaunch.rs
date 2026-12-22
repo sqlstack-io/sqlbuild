@@ -1,30 +1,28 @@
 //! A run whose container API didn't answer, or whose launch was interrupted before its container started, keeps its claim and launches again, until its launcher's retry limits or the interrupted-launch limit end it.
 
-use std::collections::hash_map::RandomState;
-use std::hash::BuildHasher;
 use std::io::Write;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use chrono::{TimeDelta, Utc};
 use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::groups::models::RunStatus;
+use dagnet_server::worker::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
-use sqlbuild_orchestration::worker::models::RunObservation;
 use uuid::Uuid;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end};
-use crate::workers::constants::INTERRUPTED_LAUNCH_LIMIT;
-use crate::workers::models::{
-    ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, Workers,
-};
+use crate::workers::models::{ClaimedWorker, Workers};
 use dagnet_cli::workers::models::WorkerExit;
+use dagnet_server::launchers::constants::INTERRUPTED_LAUNCH_LIMIT;
+use dagnet_server::launchers::models::{LaunchFailure, LaunchRetry, Relaunch, WorkerChild};
 
 impl ClaimedWorker {
     /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released, or, when the container API can't stop it, goes to monitoring, which retries the stop until it is seen stopped.
@@ -35,30 +33,16 @@ impl ClaimedWorker {
         (bearer, reason): (&str, String),
     ) -> Result<bool, ControlError> {
         let run_id = self.claim.request.run_id;
-        if past_launch(observe_run(store, run_id).await?.status) {
+        if RunStatus::past_launch(observe_run(store, run_id).await?.status) {
             self.hand_over();
             return Ok(false);
         }
-        let now = Instant::now();
-        let relaunch = self.relaunch.get_or_insert_with(|| Relaunch {
-            launch: 1,
-            failed_attempts: 0,
-            first_failed: now,
-            next_at: now,
-            bearer: bearer.to_owned(),
-            reason: String::new(),
-        });
-        relaunch.failed_attempts += 1;
-        relaunch.reason = reason;
-        let wait = retry.wait(relaunch.failed_attempts);
+        let relaunch = self
+            .relaunch
+            .get_or_insert_with(|| Relaunch::new(1, bearer.to_owned()));
+        let decision = relaunch.failed(retry, reason);
         let failed_attempts = relaunch.failed_attempts;
-        let event: String = match relaunch.launch {
-            1 => format!("launch-retrying-{failed_attempts}"),
-            launch => format!("launch-{launch}-retrying-{failed_attempts}"),
-        };
-        let exhausted = failed_attempts >= retry.max_attempts
-            || (relaunch.first_failed.elapsed() + wait).as_secs_f64() > retry.max_elapsed_seconds;
-        if exhausted {
+        let Some((event, wait)) = decision else {
             let reason = format!(
                 "the container API didn't answer {failed_attempts} launch attempts, so the worker never started: {}",
                 relaunch.reason
@@ -83,7 +67,7 @@ impl ClaimedWorker {
             )
             .await
             {
-                if !refused_as(store, run_id, &error, past_launch).await? {
+                if !refused_as(store, run_id, &error, RunStatus::past_launch).await? {
                     return Err(error);
                 }
                 self.hand_over();
@@ -100,8 +84,7 @@ impl ClaimedWorker {
             }
             self.relaunch = None;
             return Ok(true);
-        }
-        relaunch.next_at = now + wait;
+        };
         let change = RunChange::LaunchRetrying {
             attempt: failed_attempts + 1,
             max_attempts: retry.max_attempts,
@@ -116,7 +99,7 @@ impl ClaimedWorker {
             wait.as_secs_f64()
         ));
         if let Err(error) = publish(store, lease, &self.claim, (&event, change)).await {
-            if !refused_as(store, run_id, &error, past_launch).await? {
+            if !refused_as(store, run_id, &error, RunStatus::past_launch).await? {
                 return Err(error);
             }
             self.hand_over();
@@ -142,27 +125,6 @@ async fn refused_as(
         && moved_on(observe_run(store, run_id).await?.status))
 }
 
-/// Only the worker's container moves a run past launching, by starting it and then ending it, so such a run's container ran; a cancel can end it too, and monitoring then finds no container.
-const fn past_launch(status: RunStatus) -> bool {
-    !matches!(status, RunStatus::Queued | RunStatus::Launched)
-}
-
-impl LaunchRetry {
-    /// The wait before the launch after `failed_attempts` failed ones: exponential back-off, capped, and jittered uniformly over the whole delay as `RetryPolicy` jitters.
-    fn wait(&self, failed_attempts: u32) -> Duration {
-        let growth: f64 = self
-            .backoff_multiplier
-            .powi(i32::try_from(failed_attempts.saturating_sub(1)).unwrap_or(i32::MAX));
-        let delay: f64 = (self.initial_delay_seconds * growth).min(self.max_delay_seconds);
-        let fraction: f64 = if self.jitter {
-            (RandomState::new().hash_one(failed_attempts) >> 11) as f64 / (1_u64 << 53) as f64
-        } else {
-            1.0
-        };
-        Duration::from_secs_f64((delay * fraction).max(0.0))
-    }
-}
-
 impl Workers {
     /// Launch the waiting run at `index` once its back-off ends; a cancel ends it as cancelled at once unless its worker ended it first. A run that started or ended, or whose container runs or ran, goes to monitoring instead, which drops the worker only once it sees the container stopped, so a container a lost start answer started is never left unwatched. Whether the run ended, so its worker is dropped.
     pub(in crate::workers) async fn relaunch(
@@ -184,7 +146,7 @@ impl Workers {
         let Some(WorkerChild::Docker(child)) = &worker.child else {
             return Ok(false);
         };
-        if past_launch(state.status)
+        if RunStatus::past_launch(state.status)
             || matches!(child.try_wait().await, Ok(None | Some(WorkerExit::Code(_))))
         {
             worker.hand_over();
@@ -207,7 +169,7 @@ impl Workers {
             )
             .await
             {
-                if !refused_as(store, worker.claim.request.run_id, &error, past_launch).await? {
+                if !refused_as(store, worker.claim.request.run_id, &error, RunStatus::past_launch).await? {
                     return Err(error);
                 }
                 worker.hand_over();
@@ -235,9 +197,13 @@ impl Workers {
             relaunch.launch,
             relaunch.failed_attempts + 1
         ));
-        match child
-            .launch((store, location), &worker.claim, &bearer, control_variable)
-            .await
+        match crate::workers::_helpers::docker::launch(
+            child,
+            (store, location),
+            (&worker.claim, &bearer),
+            control_variable,
+        )
+        .await
         {
             Ok(()) => {
                 worker.relaunch = None;
@@ -281,7 +247,7 @@ impl ClaimedWorker {
                 .as_ref()
                 .is_none_or(|relaunch| relaunch.launch > 1 && relaunch.failed_attempts == 0)
             && state.cancel_requested_at.is_none()
-            && !past_launch(state.status)
+            && !RunStatus::past_launch(state.status)
     }
 }
 
@@ -338,7 +304,7 @@ impl Workers {
                 }
                 Ok(false) => {}
                 Err(error) => {
-                    if !refused_as(store, run_id, &error, past_launch).await? {
+                    if !refused_as(store, run_id, &error, RunStatus::past_launch).await? {
                         return Err(error);
                     }
                     worker.hand_over();
@@ -365,7 +331,7 @@ impl Workers {
             )
             .await;
             if let Err(error) = ended {
-                if !refused_as(store, run_id, &error, past_launch).await? {
+                if !refused_as(store, run_id, &error, RunStatus::past_launch).await? {
                     return Err(error);
                 }
                 worker.hand_over();
@@ -394,21 +360,13 @@ impl Workers {
         )
         .await
         {
-            if !refused_as(store, run_id, &error, past_launch).await? {
+            if !refused_as(store, run_id, &error, RunStatus::past_launch).await? {
                 return Err(error);
             }
             worker.hand_over();
             return Ok(false);
         }
-        let now = Instant::now();
-        worker.relaunch = Some(Relaunch {
-            launch: attempt,
-            failed_attempts: 0,
-            first_failed: now,
-            next_at: now,
-            bearer: credential.bearer,
-            reason: String::new(),
-        });
+        worker.relaunch = Some(Relaunch::new(attempt, credential.bearer));
         Ok(false)
     }
 }

@@ -5,20 +5,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::declarations::models::DependencyFailure;
 use crate::group_outcomes::models::EndedNode;
 use crate::group_outcomes::models::{
     HeldBackKind, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
 };
-use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
+use crate::runs::_helpers::groups::selection::member_dependencies;
 use crate::runs::_helpers::lifecycle::cancellations::Cancellation;
 use crate::runs::constants::AUDIT_KEY_PREFIX;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    JobGroupContext, JobGroupMember, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord,
-    RunOutcome, RunReasonCode, RunRequest, RunStatus,
+    JobGroupContext, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord, RunOutcome, RunReasonCode,
+    RunRequest,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
+use dagnet_server::groups::models::DependencyFailure;
+use dagnet_server::groups::models::{JobGroupMember, RunStatus};
 use dagnet_store::store::errors::ControlError;
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.
@@ -36,7 +37,12 @@ pub(crate) fn members_to_skip(group: &JobGroupContext) -> Vec<MemberSkip<'_>> {
                 && child.state.cancel_requested_at.is_none()
                 && declaration.member_dependency_failure(name) == DependencyFailure::Skip;
             let upstream = skips
-                .then(|| failed_upstream(group, &member_dependencies(group, name)))
+                .then(|| {
+                    JobGroupMember::failed_upstream(
+                        group.members(),
+                        &member_dependencies(group, name),
+                    )
+                })
                 .flatten()?;
             Some((request, upstream))
         })

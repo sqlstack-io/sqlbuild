@@ -34,3 +34,6 @@ pub(crate) const SQLITE_RECLAIM_MIN_FREE_PAGES: i64 = 1024;
 pub(crate) const SQLITE_RECLAIM_STEP_PAGES: i64 = 4096;
 /// SQLite's `auto_vacuum` value for incremental mode.
 pub(crate) const SQLITE_AUTO_VACUUM_INCREMENTAL: i64 = 2;
+
+/// What any part that reads the control database says while it can't.
+pub(crate) const WAITING_FOR_DATABASE: &str = "Waiting for the control database";

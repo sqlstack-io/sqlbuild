@@ -1,10 +1,11 @@
 //! Platform observations in storage order, filtered to the kinds a sensor watches; one that can't be read is passed over and kept for the tick to record.
 
+use crate::sensors::types::Scanned;
+use dagnet_server::sensors::models::Direction;
 use std::collections::BTreeSet;
 
-use crate::sensors::_helpers::events::conditions::page_clause;
 use crate::sensors::constants::EVENT_PAGE_SIZE;
-use crate::sensors::models::{Direction, Scanned, SensorEvent};
+use crate::sensors::models::SensorEvent;
 use dagnet_server::events::main::read_stored_event::read_stored_event;
 use dagnet_server::events::models::{PlatformEventKind, StoredPlatformEvent};
 use dagnet_store::store::errors::ControlError;
@@ -16,7 +17,7 @@ pub(crate) async fn scan_platform_events(
     (direction, limit): (Direction, usize),
     kinds: &BTreeSet<PlatformEventKind>,
 ) -> Result<(ControlTransaction, Scanned), ControlError> {
-    let (clause, position) = page_clause(direction, "storage_id", 1);
+    let (clause, position) = direction.page_clause("storage_id", 1);
     let (transaction, rows): (_, Vec<StoredPlatformEvent>) = query_records(
         transaction,
         &format!(

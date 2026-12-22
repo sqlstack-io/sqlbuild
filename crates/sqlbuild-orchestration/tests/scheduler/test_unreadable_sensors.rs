@@ -4,13 +4,14 @@ use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::change_trigger::change_trigger;
+use crate::scheduler::models::ProjectScheduler;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::runs::tests::helpers::rows;
 use crate::scheduler::_helpers::unreadable_trigger::skip_failed_sensor;
 use crate::scheduler::tests::contracts::helpers::{
-    answer_sensor_work, execute_with, make_sensors_due, outcome, scheduler_cycle, sensor_due_again,
-    trigger_problems,
+    answer_sensor_work, execute_with, make_sensors_due, outcome, sensor_due_again, trigger_problems,
 };
 use crate::scheduler::tests::contracts::test_types::{
     FailedAttemptsTestCase, FailedSensorTestCase, SensorRecheckTestCase, UnreadableSensorTestCase,
@@ -134,12 +135,12 @@ fn given_a_sensor_an_earlier_release_left_unreadable_when_the_scheduler_cycles_t
             let (state, _) =
                 sensor_due_again(store, roles.location_id, test_case.earlier_form).await;
 
-            let (state, _) = scheduler_cycle(store, state)
+            let (state, _) = SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
                 .await
                 .expect("the cycle that meets the unreadable sensor carries on");
             answer_sensor_work(store).await;
             make_sensors_due(store).await;
-            let cycled = scheduler_cycle(store, state).await;
+            let cycled = SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state).await;
 
             let count = |sql: &'static str| async move {
                 rows(store, sql, vec![]).await[0]["count"].as_i64()
@@ -201,7 +202,7 @@ fn given_a_sensor_whose_last_check_is_unreadable_when_it_is_checked_again_then_i
             let roles = role_fixture(store).await;
             let (state, trigger_id) =
                 sensor_due_again(store, roles.location_id, EARLIER_CHECK).await;
-            let lease = state.lease.clone().expect("leader");
+            let lease = state.lease().cloned().expect("leader");
             let request = begin_sensor_evaluation(store, &lease, (trigger_id, None))
                 .await
                 .expect("begin the re-check")
@@ -267,7 +268,7 @@ fn given_a_sensor_whose_check_fails_when_the_scheduler_cycles_then_only_that_sen
             migrate_store(store).await.expect("migrate");
             let roles = role_fixture(store).await;
             let (state, trigger_id) = sensor_due_again(store, roles.location_id, NOTHING).await;
-            let (state, _) = scheduler_cycle(store, state)
+            let (state, _) = SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
                 .await
                 .expect("both sensors check");
             answer_sensor_work(store).await;
@@ -295,7 +296,7 @@ fn given_a_sensor_whose_check_fails_when_the_scheduler_cycles_then_only_that_sen
             move_work(pending, hidden).await;
             make_sensors_due(store).await;
 
-            let (state, _) = scheduler_cycle(store, state)
+            let (state, _) = SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
                 .await
                 .expect("the cycle in which the check fails carries on");
             let skipped = trigger_problems(store, credentials(&roles.administrator))
@@ -312,7 +313,7 @@ fn given_a_sensor_whose_check_fails_when_the_scheduler_cycles_then_only_that_sen
             )
             .await;
             make_sensors_due(store).await;
-            scheduler_cycle(store, state)
+            SchedulerState::scheduler_cycle::<ProjectScheduler>(store, state)
                 .await
                 .expect("the failed check completes");
             let after = trigger_problems(store, credentials(&roles.administrator))
@@ -458,7 +459,7 @@ fn given_a_sensor_failing_with_different_text_each_attempt_when_it_is_skipped_th
             migrate_store(store).await.expect("migrate");
             let roles = role_fixture(store).await;
             let (state, trigger_id) = sensor_due_again(store, roles.location_id, NOTHING).await;
-            let lease = state.lease.clone().expect("leader");
+            let lease = state.lease().cloned().expect("leader");
             let attempts = [
                 ControlError::Denied {
                     reason: format!(

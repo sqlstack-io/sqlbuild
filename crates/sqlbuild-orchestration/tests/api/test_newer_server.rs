@@ -14,9 +14,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
-};
+use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -25,6 +23,7 @@ use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::start_worker::start_worker;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::groups::models::RunStatus;
 
 #[test]
 fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_part_fails_the_run()

@@ -92,7 +92,7 @@ fn given_group_members_and_node_lineage_when_deriving_waits_then_every_cycle_is_
             test_case.description
         );
         assert_eq!(
-            waits.cycle_message("nightly").as_deref(),
+            waits.cycle_message("nightly", SHARED_READ_HINT).as_deref(),
             test_case.expected_message,
             "{}",
             test_case.description

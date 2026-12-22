@@ -25,12 +25,13 @@ use crate::runs::constants::{
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
     JobGroupContext, JobGroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin,
-    RunRequest, RunStatus,
+    RunRequest,
 };
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::groups::models::{RetrySource, RunStatus};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -125,9 +126,9 @@ pub(crate) async fn member_retry_in(
     if replayed {
         return Ok((transaction, false));
     }
-    let (member, replaced, running) = retry_source(&group, job)?;
+    let (member, source) = retry_source(&group, job)?;
     let latest = &member.request_json;
-    let transaction = if running {
+    let transaction = if source == RetrySource::Stop {
         authorize_execution(
             transaction,
             (context, credentials),
@@ -151,8 +152,8 @@ pub(crate) async fn member_retry_in(
     .await?;
     let transaction = authorize_resumed(transaction, (&context, credentials), &resumed).await?;
     let mut transaction = queue_run(transaction, &frozen).await?;
-    if replaced || running {
-        let actor = if replaced {
+    if source != RetrySource::Ended {
+        let actor = if source == RetrySource::Replace {
             RETRY_ACTOR.into()
         } else {
             context.actor.clone()
@@ -226,7 +227,7 @@ async fn group_version(
 fn retry_source<'a>(
     group: &'a JobGroupContext,
     job: &str,
-) -> Result<(&'a JobGroupRun, bool, bool), ControlError> {
+) -> Result<(&'a JobGroupRun, RetrySource), ControlError> {
     let member = group
         .children
         .iter()
@@ -239,20 +240,18 @@ fn retry_source<'a>(
     let Some(member) = member else {
         return Err(group.no_member(job));
     };
-    let replaced = queued_retry(member);
-    let running = matches!(
-        member.state.status,
-        RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive
-    );
-    if member.state.cancel_requested_at.is_some() && !member.state.status.is_terminal() {
-        return Err(ControlError::Invalid(format!(
-            "{job} is being cancelled; retry it once it ends"
-        )));
-    }
-    if member.state.status == RunStatus::Queued && !replaced {
-        return Err(ControlError::Invalid(format!("{job} hasn't started yet")));
-    }
-    Ok((member, replaced, running))
+    let source = member.state.status.retry_source(
+        job,
+        (
+            member.state.cancel_requested_at.is_some(),
+            member.state.worker_instance.is_some(),
+        ),
+        (
+            member.request_json.requested_by == RETRY_ACTOR,
+            member.request_json.member_attempt,
+        ),
+    )?;
+    Ok((member, source))
 }
 
 /// Prepare the selections and write sets before asking for the writer. Only an authorized, non-replayed request sees a planning error.
@@ -261,15 +260,11 @@ async fn plan_retry(
     group: &JobGroupContext,
     request: &RetryMemberRequest,
 ) -> Result<(RunRequest, Vec<RunRequest>), ControlError> {
-    let (member, replaced, running) = retry_source(group, &request.job_key)?;
+    let (member, source) = retry_source(group, &request.job_key)?;
     let latest = &member.request_json;
     let (transaction, (selection, write_set)) =
-        retried_nodes(transaction, (request, latest, (replaced, running))).await?;
-    let attempt = if replaced {
-        latest.member_attempt.unwrap_or(2)
-    } else {
-        latest.member_attempt.unwrap_or(1).saturating_add(1)
-    };
+        retried_nodes(transaction, (request, latest, source)).await?;
+    let attempt = source.attempt(latest.member_attempt);
     let frozen = RunRequest {
         run_id: request.run_id,
         origin: RunOrigin::Rerun,
@@ -667,30 +662,25 @@ pub(crate) async fn resume_held(
     Ok(transaction)
 }
 
-/// Whether the member's latest attempt is an automatic retry no worker has claimed, which a person's retry replaces. A member's first try in a group run the group's own retry queued is requested by the retry too, but has no member attempt: it is not one.
-fn queued_retry(member: &JobGroupRun) -> bool {
-    member.state.status == RunStatus::Queued
-        && member.state.worker_instance.is_none()
-        && member.state.cancel_requested_at.is_none()
-        && member.request_json.requested_by == RETRY_ACTOR
-        && member.request_json.member_attempt.is_some()
-}
-
 /// The nodes the retry builds and what it writes: the unfinished nodes of the member's latest attempt, which a replaced retry already selects and a running one has not built yet, or every node of its first attempt.
 async fn retried_nodes(
     transaction: ControlTransaction,
-    (request, latest, (replaced, running)): (&RetryMemberRequest, &RunRequest, (bool, bool)),
+    (request, latest, source): (&RetryMemberRequest, &RunRequest, RetrySource),
 ) -> Result<(ControlTransaction, (BTreeSet<String>, BTreeSet<String>)), ControlError> {
-    let (transaction, source) = match request.scope {
+    let (transaction, scope) = match request.scope {
         RetryMemberScope::UnfinishedNodes => (transaction, latest.clone()),
         RetryMemberScope::WholeJob => {
             first_attempt(transaction, (request.job_group_run_id, &request.job_key)).await?
         }
     };
     let (transaction, selection) = match request.scope {
-        RetryMemberScope::WholeJob => (transaction, source.selection.clone()),
-        RetryMemberScope::UnfinishedNodes if replaced => (transaction, latest.selection.clone()),
-        RetryMemberScope::UnfinishedNodes if running => unbuilt(transaction, latest).await?,
+        RetryMemberScope::WholeJob => (transaction, scope.selection.clone()),
+        RetryMemberScope::UnfinishedNodes if source == RetrySource::Replace => {
+            (transaction, latest.selection.clone())
+        }
+        RetryMemberScope::UnfinishedNodes if source == RetrySource::Stop => {
+            unbuilt(transaction, latest).await?
+        }
         RetryMemberScope::UnfinishedNodes => member_unfinished(transaction, latest).await?,
     };
     if selection.is_empty() {
@@ -699,7 +689,7 @@ async fn retried_nodes(
             request.job_key
         )));
     }
-    rerun_scope(transaction, &source, &selection).await
+    rerun_scope(transaction, &scope, &selection).await
 }
 
 /// The nodes a running attempt selects and has not built yet.

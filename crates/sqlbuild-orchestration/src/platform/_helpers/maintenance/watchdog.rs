@@ -144,9 +144,10 @@ async fn scan_trigger_page(
 ) -> Result<Option<Uuid>, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
-    let (transaction, triggers) =
-        running_schedules::<crate::declarations::models::TriggerDefinition>(transaction, after)
-            .await?;
+    let (transaction, triggers) = running_schedules::<
+        dagnet_server::declarations::models::TriggerDefinition,
+    >(transaction, after)
+    .await?;
     let next = triggers.last().map(|trigger| trigger.trigger_id);
     let mut reports: Vec<_> = Vec::new();
     for trigger in triggers {

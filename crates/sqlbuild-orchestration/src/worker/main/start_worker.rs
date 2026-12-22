@@ -99,7 +99,7 @@ async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
     {
         return;
     }
-    let event_id = Uuid::new_v5(&client.claim_id, tag);
+    let event_id = Uuid::new_v5(&client.0.identity().1, tag);
     let (reason, reason_code) = match error {
         WorkerError::Verification(ControlError::Invalid(detail)) => (
             format!(

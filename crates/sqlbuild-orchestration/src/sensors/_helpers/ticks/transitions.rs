@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use crate::runs::models::NodeOutcome;
-use crate::sensors::models::{EventScope, NodeEventKind, NodeSensorEvent};
+use crate::sensors::models::{NodeEventKind, NodeSensorEvent};
+use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
