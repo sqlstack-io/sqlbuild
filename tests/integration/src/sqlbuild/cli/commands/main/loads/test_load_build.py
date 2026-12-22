@@ -167,6 +167,11 @@ _DEPENDS_ON_FIXTURE: Path = (
 _PUBLISH: tuple[tuple[str, str], ...] = (
     ("python/nodes/publish_orders/asset.py", "publish_orders.py"),
 )
+_READY_ORDERS: tuple[tuple[str, str], ...] = (
+    ("python/nodes/ready_orders/loader.py", "ready_orders.py"),
+    ("sql/sources/ready_orders.yml", "ready_orders.yml"),
+)
+_PLAN: tuple[str, ...] = ("plan", "--select", "+order_summary")
 # A Snowflake project loading the lake through stage DB.RAW.LAKE_STAGE over the bucket that
 # connection stage_bucket reaches; ENDPOINT and STAGE_KEYS are filled in by the test.
 _SNOWFLAKE_STAGE_PROJECT: str = """name = "lake_project"
@@ -1139,16 +1144,28 @@ def test_given_a_load_fed_by_python_reading_sql_when_selecting_then_the_selectio
             description="an asset publishing the export",
             depends_on="[asset:publish_orders]",
             producers=_PUBLISH,
+            export="export_orders.py",
+            builds_first=0,
+            args=_PLAN,
             expected_listed_later=True,
         ),
         RoundTripPlanTestCase(
             description="a round-trip loader after the export",
             depends_on="[loader:ready_orders]",
-            producers=(
-                ("python/nodes/ready_orders/loader.py", "ready_orders.py"),
-                ("sql/sources/ready_orders.yml", "ready_orders.yml"),
-            ),
+            producers=_READY_ORDERS,
+            export="export_ready_orders.py",
+            builds_first=0,
+            args=_PLAN,
             expected_listed_later=True,
+        ),
+        RoundTripPlanTestCase(
+            description="a round-trip loader with the export left out of the plan",
+            depends_on="[loader:ready_orders]",
+            producers=_READY_ORDERS,
+            export="export_ready_orders.py",
+            builds_first=1,
+            args=(*_PLAN, "--exclude", "export_orders"),
+            expected_listed_later=False,
         ),
     ],
     ids=lambda case: case.description,
@@ -1159,12 +1176,15 @@ def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_t
     project_dir: Path = round_trip_project(
         root=tmp_path, depends_on=test_case.depends_on, producers=test_case.producers
     )
-    prepared_orders(project_dir=project_dir, order_id=42, export="export_orders.py")
+    prepared_orders(project_dir=project_dir, order_id=42, export=test_case.export)
+    builds: list[CliRun] = [
+        run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+        for _ in range(test_case.builds_first)
+    ]
 
-    run: CliRun = run_sqb(
-        project_dir=project_dir, args=("plan", "--select", "+order_summary"), capsys=capsys
-    )
+    run: CliRun = run_sqb(project_dir=project_dir, args=test_case.args, capsys=capsys)
 
+    assert [build.exit_code for build in builds] == [0] * test_case.builds_first
     assert (run.exit_code, LOAD_LISTED_LATER in run.output) == (
         0,
         test_case.expected_listed_later,

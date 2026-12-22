@@ -404,9 +404,7 @@ ROUND_TRIP_PROJECT: str = (
                     for name in ("prepare_orders", "order_summary")
                 },
                 **{
-                    f"python/nodes/{name}/asset.py": (
-                        ROUND_TRIP_FIXTURE / f"{name}.py"
-                    ).read_text()
+                    f"python/nodes/{name}/asset.py": (ROUND_TRIP_FIXTURE / f"{name}.py").read_text()
                     for name in ("export_orders", "publish_orders")
                 },
             },

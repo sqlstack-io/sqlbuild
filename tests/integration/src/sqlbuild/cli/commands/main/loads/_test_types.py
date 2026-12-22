@@ -120,12 +120,15 @@ class RoundTripLoadTestCase:
 
 @dataclass(frozen=True)
 class RoundTripPlanTestCase:
-    """A plan of the round-trip project with its landing folder empty, and whether it says the load
-    lists its files later."""
+    """A plan of the round-trip project after `builds_first` builds (none leaves its landing folder
+    empty), and whether it says the load lists its files later."""
 
     description: str
     depends_on: str
     producers: tuple[tuple[str, str], ...]
+    export: str
+    builds_first: int
+    args: tuple[str, ...]
     expected_listed_later: bool
 
 
