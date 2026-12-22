@@ -167,8 +167,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.114.0", default-features = false }
-sqlload-python-host = { version = "=0.114.0", default-features = false }
+sqlload = { version = "=0.115.0", default-features = false }
+sqlload-python-host = { version = "=0.115.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -238,8 +238,8 @@ sqlbuild-recall = { path = "crates/sqlbuild-recall" }
 sqlbuild-scopes = { path = "crates/sqlbuild-scopes" }
 sqlbuild-sqltext = { path = "crates/sqlbuild-sqltext" }
 sqlbuild-state = { path = "crates/sqlbuild-state" }
-# Metric definitions, planned into warehouse SQL (v0.2.0).
-sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "877e8725efa1454d8d8b5d786f4b23b7c2a39561" }
+# Metric definitions, planned into warehouse SQL (v0.9.0).
+sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "aa57611afccd0e5952365056532ce1f4eff6ade5" }
 # SQL lint Rules, quality Rules and the formatter.
 sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "8586e98799ea0011bead2c0681dbc594f34fc8fe" }
 # SQL change fingerprints over SQLBabel's tokenizers.

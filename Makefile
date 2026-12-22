@@ -237,7 +237,8 @@ E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_seed_watermark_build.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_snapshot_build.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_snapshot_validity_columns.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/build/test_snapshot_validity_types.py
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_snapshot_validity_types.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_watermark_ended_periods.py
 
 
 E2E_DUCKDB_CLI_DATA_PATHS := \
