@@ -1,4 +1,7 @@
-//! Rich column lineage: a model's native analysis over typed resource columns, with each output column's nullability.
+//! Rich column lineage: a model's native analysis over typed resource columns, with each output column's nullability;
+//! columns a star expands read as `star` at medium confidence, after the explicit ones and replacing any of the same name.
+
+use std::collections::HashSet;
 
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
@@ -9,8 +12,8 @@ use crate::analysis_route::main::schema_column::schema_column;
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::analysis_session::constants::{NON_NULL_NULLABILITY, NULLABLE_NULLABILITY};
 use crate::lineage::models::{
-    LineageColumn, LineageNullability, RichLineageColumn, RichLineageModel, RichLineageOutcome,
-    RichSchemaResource,
+    LineageColumn, LineageConfidence, LineageNullability, LineageTransformKind, RichLineageColumn,
+    RichLineageModel, RichLineageOutcome, RichSchemaResource,
 };
 
 /// Analyse every model in parallel; the first panic in request order is the request's error.
@@ -43,17 +46,28 @@ pub(crate) fn rich_model_lineage(
             Some(typed_columns(resource))
         },
     );
-    let native = match analysed {
-        Ok(native) => native,
+    let (sql, native) = match analysed {
+        Ok(analysed) => analysed,
         Err(reason) => return RichLineageOutcome::Skipped(reason),
     };
-    let columns: Vec<RichLineageColumn> = native
-        .lineage
-        .iter()
-        .enumerate()
-        .filter(|(_, row)| !row.output_column.is_empty())
-        .map(|(index, row)| RichLineageColumn {
-            column: sorted_sources(lineage_column(row)),
+    let mut explicit: Vec<RichLineageColumn> = Vec::new();
+    let mut starred: Vec<RichLineageColumn> = Vec::new();
+    for (index, row) in native.lineage.iter().enumerate() {
+        if row.output_column.is_empty() {
+            continue;
+        }
+        let mut column: LineageColumn = sorted_sources(lineage_column(row));
+        let from_star: bool = !column.upstream_columns.is_empty()
+            && row
+                .expression_range
+                .and_then(|(start, end)| sql.get(start..end))
+                .is_some_and(is_star_item);
+        if from_star {
+            column.transform_kind = LineageTransformKind::Star;
+            column.confidence = LineageConfidence::Medium;
+        }
+        let column = RichLineageColumn {
+            column,
             nullability: match native
                 .columns
                 .get(index)
@@ -63,12 +77,32 @@ pub(crate) fn rich_model_lineage(
                 Some(NULLABLE_NULLABILITY) => LineageNullability::Nullable,
                 _ => LineageNullability::Unknown,
             },
-        })
-        .collect();
-    RichLineageOutcome::Built {
-        columns,
-        has_star: native.has_star,
+        };
+        if from_star {
+            starred.push(column);
+        } else {
+            explicit.push(column);
+        }
     }
+    let mut seen: HashSet<String> = HashSet::new();
+    starred.retain(|column| seen.insert(column.column.output_column.clone()));
+    explicit.retain(|column| !seen.contains(&column.column.output_column));
+    let has_star: bool = !starred.is_empty();
+    explicit.extend(starred);
+    RichLineageOutcome::Built {
+        columns: explicit,
+        has_star,
+    }
+}
+
+/// Whether a projection item's text is a star, bare or qualified, such as `*`, `o.*` or `* EXCLUDE (id)`.
+fn is_star_item(text: &str) -> bool {
+    text.find('*').is_some_and(|star| {
+        let qualifier: &str = text[..star].trim_start();
+        qualifier.is_empty()
+            || (qualifier.ends_with('.')
+                && !qualifier.contains(|c: char| c.is_whitespace() || "(),+-/'".contains(c)))
+    })
 }
 
 /// `column` with its upstream columns ordered by resource kind, resource and column, as rich lineage has always listed them.

@@ -23,12 +23,12 @@ use crate::relation_markers::main::markers_as_names::markers_as_names;
 use crate::relation_markers::types::MarkerCall;
 use crate::semantic_validation::main::normalize_native::normalize_native_sql;
 
-/// `query_sql`'s analysis, each referenced resource read with the columns `columns` knows of it; or why the native parser cannot read it.
+/// The SQL analysed for `query_sql`, which expression ranges index, and its analysis, each referenced resource read with the columns `columns` knows of it; or why the native parser cannot read it.
 pub(crate) fn marker_lineage(
     dialect: &dyn NativeDialect,
     (query_sql, placeholders): (&str, &[(String, String)]),
     columns: impl Fn(LineageResourceType, &str) -> Option<Vec<SchemaColumn>>,
-) -> Result<NativeAnalysis, String> {
+) -> Result<(String, NativeAnalysis), String> {
     let (named, calls): (String, Vec<MarkerCall>) =
         markers_as_names(query_sql, &dialect_lexical_syntax(dialect.name()))?;
     let normalised: String = first_call_names(&named, &calls)
@@ -71,7 +71,7 @@ pub(crate) fn marker_lineage(
         open: HashMap::new(),
         functions: SessionFunctions::default(),
     };
-    dialect
+    let analysis: NativeAnalysis = dialect
         .analyse(&AnalysisInput {
             sql: &sql,
             schema: &schema,
@@ -79,7 +79,8 @@ pub(crate) fn marker_lineage(
             extension_functions: &[],
             quoted_ignore_case: false,
         })
-        .map_err(|gap: ParserGap| unreadable_reason(dialect.name(), &located(&sql, gap, None)))
+        .map_err(|gap: ParserGap| unreadable_reason(dialect.name(), &located(&sql, gap, None)))?;
+    Ok((sql, analysis))
 }
 
 /// A session lineage row as a lineage column; sources of other resource kinds are dropped.

@@ -29,7 +29,7 @@ pub fn fast_lineage(
         )
     });
     match analysed {
-        Ok(native) => FastLineageOutcome::Built {
+        Ok((_, native)) => FastLineageOutcome::Built {
             columns: native
                 .lineage
                 .iter()
