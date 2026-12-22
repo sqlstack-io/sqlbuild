@@ -24,7 +24,8 @@ use crate::compiler::tests::planning_helpers::{
 };
 use crate::compiler::tests::test_types::{
     GlueErrorProjectionTestCase, GluePlanParityTestCase, GluePlannerErrorTestCase,
-    ProjectedUdfTestCase, SqlTestPlanningTestCase, VariantColumnsPlanningTestCase,
+    PlanningWorkersTestCase, ProjectedUdfTestCase, SqlTestPlanningTestCase,
+    VariantColumnsPlanningTestCase,
 };
 
 /// A mocked model test, a test missing its source mock and a UDF test over two models.
@@ -89,14 +90,31 @@ const GLUE_REQUEST: &str = r#"{
 
 #[test]
 fn given_a_planning_request_when_decoding_then_only_omitted_workers_use_the_cpu_limit() {
-    let allowance = std::thread::available_parallelism().map_or(4, usize::from);
-    for (workers, expected) in [(None, allowance.min(8)), (Some(1), 1)] {
-        let mut request: Value = serde_json::from_str(GLUE_REQUEST).expect("valid request");
-        if let Some(count) = workers {
-            request["workers"] = json!(count);
-        }
-        let batch: SqlTestPlanBatch = serde_json::from_value(request).expect("typed request");
-        assert_eq!(batch.workers, expected);
+    let request: Value = serde_json::from_str(GLUE_REQUEST).expect("valid request");
+    let mut serial = request.clone();
+    serial["workers"] = json!(1);
+    let test_cases = [
+        PlanningWorkersTestCase {
+            description: "omitted workers respect the CPU allowance",
+            request,
+            expected_workers: std::thread::available_parallelism()
+                .map_or(4, usize::from)
+                .min(8),
+        },
+        PlanningWorkersTestCase {
+            description: "explicit serial planning stays serial",
+            request: serial,
+            expected_workers: 1,
+        },
+    ];
+    for test_case in test_cases {
+        let batch: SqlTestPlanBatch =
+            serde_json::from_value(test_case.request).expect("typed request");
+        assert_eq!(
+            batch.workers, test_case.expected_workers,
+            "{}",
+            test_case.description
+        );
     }
 }
 

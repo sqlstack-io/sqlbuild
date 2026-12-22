@@ -612,7 +612,10 @@ pub(crate) fn catalog_views_reuse_one_analysis_pool() -> bool {
         .expect("test assumption must hold");
     std::sync::Arc::ptr_eq(&first, &second)
         && std::sync::Arc::ptr_eq(&first, &from_view)
-        && first.current_num_threads() == 4
+        && first.current_num_threads()
+            == std::thread::available_parallelism()
+                .map_or(4, usize::from)
+                .min(8)
 }
 
 pub(crate) fn concurrent_batches_match_serial_batches() -> bool {
