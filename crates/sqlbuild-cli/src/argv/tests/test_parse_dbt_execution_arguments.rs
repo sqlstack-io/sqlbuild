@@ -1,9 +1,10 @@
 use sqlbuild_core::dbt_cli::models::DbtParsedFlags;
 
 use crate::argv::main::parse_dbt_execution_arguments::parse_dbt_execution_arguments;
-use crate::argv::models::{ArgvSettings, DbtExecutionFailure};
+use crate::argv::models::DbtExecutionFailure;
 use crate::argv::tests::helpers::owned;
 use crate::argv::tests::test_types::DbtExecutionTestCase;
+use dagnet_commands::argv::models::ArgvSettings;
 
 #[test]
 fn given_dbt_execution_arguments_when_parsing_then_flags_or_failures_match_argparse() {

@@ -1,8 +1,9 @@
 //! `sqb debug --json` output.
 
-use crate::debug_report::models::{DebugLine, DebugReport};
+use crate::debug_report::models::DebugReport;
 use dagnet_core::json::main::dumps::dumps;
 use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use dagnet_project::debug_report::models::DebugLine;
 
 fn line_value(line: &DebugLine) -> JsonValue {
     let mut fields: Vec<(String, JsonValue)> = vec![

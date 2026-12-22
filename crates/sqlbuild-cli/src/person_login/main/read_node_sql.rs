@@ -1,4 +1,5 @@
 //! A saved person session can inspect published SQL without opening a project or warehouse.
+use dagnet_commands::person_login::main::with_person_session::with_person_session;
 
 use std::path::Path;
 
@@ -16,7 +17,11 @@ pub(crate) fn read_node_sql(
             "target and exact node key must not be blank",
         ));
     }
-    transport::with_person_session(server, async |client, credential| {
-        transport::node_sql(client, credential, (location, target, node)).await
-    })
+    with_person_session(
+        crate::person_login::constants::LOGIN_HOST,
+        server,
+        async |client, credential| {
+            transport::node_sql(client, credential, (location, target, node)).await
+        },
+    )
 }

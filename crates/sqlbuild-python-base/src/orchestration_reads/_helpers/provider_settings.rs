@@ -4,15 +4,14 @@ use crate::orchestration_reads::models::ProviderState;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlbuild_host::entries::models::UserCodeHost;
 
 use crate::boundary::main::call_with::call_with;
 use crate::boundary::main::imported::imported;
-use crate::native_host::constants::ALIAS_PREFIX_TARGET;
-use crate::native_host::constants::ALL_PREFIX_TARGET;
 use crate::native_host::main::host_entry::host_entry;
 use crate::records::main::fields::mapping_get_or::mapping_get_or;
+use dagnet_project::debug_report::main::setting_rows::setting_rows;
 
 const VALIDATION_ERROR: (&str, &str) = ("pydantic", "ValidationError");
 const MISSING_ERROR_TYPE: &str = "missing";
@@ -28,41 +27,6 @@ pub(crate) fn provider_class_settings(provider_class: &Bound<'_, PyAny>) -> PyRe
         .call1((settings,))?
         .extract()?;
     serde_json::from_str(&text).map_err(|error| PyValueError::new_err(error.to_string()))
-}
-
-/// Declared fields with the environment variable each is read from, which pydantic-settings derives from the prefix unless an alias names it.
-pub(crate) fn setting_rows(class: &Value) -> Vec<Value> {
-    let prefix = class["env_prefix"].as_str().unwrap_or_default();
-    let case_sensitive = class["case_sensitive"].as_bool().unwrap_or_default();
-    let target = class["env_prefix_target"].as_str();
-    let alias_prefix = match target {
-        Some(ALIAS_PREFIX_TARGET | ALL_PREFIX_TARGET) => prefix,
-        _ => "",
-    };
-    let name_prefix = match target {
-        Some(ALIAS_PREFIX_TARGET) => "",
-        _ => prefix,
-    };
-    let mut rows: Vec<Value> = Vec::new();
-    for field in class["fields"].as_array().into_iter().flatten() {
-        let name = field["name"].as_str().unwrap_or_default();
-        let type_name = field["type"].as_str().unwrap_or_default();
-        let env = field["alias"].as_str().map_or_else(
-            || format!("{name_prefix}{name}"),
-            |alias| format!("{alias_prefix}{alias}"),
-        );
-        rows.push(json!({
-            "name": name,
-            "alias": field["alias"],
-            "type": type_name,
-            "required": field["required"],
-            "secret": type_name.contains("Secret"),
-            "env": if case_sensitive { env } else { env.to_uppercase() },
-            "description": field["description"],
-            "line": field["line"],
-        }));
-    }
-    rows
 }
 
 /// Whether a setting is a required secret: every field without a default is one.

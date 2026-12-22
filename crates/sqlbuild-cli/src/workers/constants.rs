@@ -8,11 +8,3 @@ pub(super) const WORKER_NAMES: WorkerNames = WorkerNames {
     job_prefix: "Local\\sqlbuild-worker-",
     lock_directory: ".sqlbuild/workers",
 };
-
-/// A scheduler cycle longer than this, half the lease, is a real overrun and is logged with its phase timings.
-pub(super) const SLOW_SCHEDULER_CYCLE: std::time::Duration = std::time::Duration::from_secs(
-    dagnet_control::scheduler::constants::LEASE_TTL_SECONDS.unsigned_abs() / 2,
-);
-
-/// How long a local launcher's executable may take to name its version when the server opens.
-pub(super) const VERSION_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);

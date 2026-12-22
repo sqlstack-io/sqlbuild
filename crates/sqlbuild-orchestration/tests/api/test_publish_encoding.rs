@@ -18,7 +18,7 @@ use crate::control_store::tests::store_helpers::{open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
-use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
+use crate::snapshots::models::SnapshotInput;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_api::api::errors::ClientError;
@@ -229,3 +229,5 @@ fn given_a_server_that_refuses_gzip_when_publishing_then_the_snapshot_is_resent_
         });
     }
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

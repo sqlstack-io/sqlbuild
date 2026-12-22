@@ -1492,6 +1492,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-commands"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "dagnet-api",
+ "dagnet-auth",
+ "dagnet-cli",
+ "dagnet-core",
+ "dagnet-process",
+ "dagnet-server",
+ "dagnet-store",
+ "getrandom 0.4.3",
+ "reqwest 0.13.5",
+ "rpassword",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-control"
 version = "0.6.0"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=9f339f9966b58b1eb180d390c680bc28652cf651#9f339f9966b58b1eb180d390c680bc28652cf651"
@@ -1578,6 +1600,14 @@ dependencies = [
  "rustix",
  "uuid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "dagnet-project"
+version = "0.0.0"
+dependencies = [
+ "dotenvy",
+ "serde_json",
 ]
 
 [[package]]
@@ -6941,18 +6971,18 @@ dependencies = [
  "dagnet-api",
  "dagnet-auth",
  "dagnet-cli",
+ "dagnet-commands",
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-process",
+ "dagnet-project",
  "dagnet-selector-syntax",
  "dagnet-server",
  "dagnet-store",
  "futures-util",
- "getrandom 0.4.3",
  "reqwest 0.13.5",
- "rpassword",
  "rusqlite",
  "rustix",
  "same-file",
@@ -6980,7 +7010,7 @@ dependencies = [
  "chrono",
  "dagnet-core",
  "dagnet-discovery",
- "dotenvy",
+ "dagnet-project",
  "sqlbuild-core",
  "tempfile",
 ]
@@ -6991,6 +7021,7 @@ version = "0.0.0"
 dependencies = [
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-project",
  "regex",
  "serde_json",
  "sha2 0.10.9",
@@ -7122,11 +7153,13 @@ dependencies = [
  "chrono",
  "dagnet-api",
  "dagnet-cli",
+ "dagnet-commands",
  "dagnet-control",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-server",
@@ -7172,6 +7205,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-selector-syntax",
  "dagnet-server",
  "mimalloc",
@@ -7252,6 +7286,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-server",

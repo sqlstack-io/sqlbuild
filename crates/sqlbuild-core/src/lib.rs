@@ -53,7 +53,7 @@ pub mod redaction;
 pub mod run_on;
 pub mod run_output;
 pub mod scenario_command;
-pub mod screen_text;
+
 pub mod seed_command;
 pub mod shell_text;
 pub mod terminal_events;

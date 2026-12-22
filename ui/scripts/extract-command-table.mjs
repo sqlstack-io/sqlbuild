@@ -14,6 +14,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const SHARED = JSON.parse(readFileSync(resolve(here, '../../crates/dagnet-commands/src/argv/shared.json'), 'utf8'));
 const SOURCE = resolve(here, '../../crates/sqlbuild-cli/src/argv/command_table.json');
 const ALLOWLIST = resolve(here, '../../crates/sqlbuild-cli/src/adhoc/constants.rs');
 const GATES = resolve(here, '../../crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs');
@@ -109,7 +110,8 @@ function extract(table) {
 		if (!parser) throw new Error(`Verb ${name} is not in the command table`);
 		const flags = [];
 		const refused = [];
-		for (const action of parser.parser.actions) {
+		for (const entry of parser.parser.actions) {
+			const action = entry.shared ? SHARED[entry.shared] : entry;
 			if (!action.options) continue;
 			// Help ends the parse before the planner reads any destination, so the server never refuses it by name.
 			if (action.kind === 'help') continue;

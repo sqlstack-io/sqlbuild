@@ -6,7 +6,7 @@ use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
-use crate::workers::models::Workers;
+use crate::workers::types::Workers;
 use dagnet_server::launchers::models::{Launchers, LocalLauncher};
 
 pub(crate) fn open_development_workers(
@@ -15,8 +15,8 @@ pub(crate) fn open_development_workers(
     executable: PathBuf,
     (server_url, written): (String, Vec<(&'static str, PathBuf)>),
 ) -> Result<Workers, ControlError> {
-    Ok(Workers {
-        configuration: Launchers {
+    Ok(Workers::new(
+        Launchers {
             local: vec![LocalLauncher {
                 location: String::new(),
                 location_id,
@@ -30,10 +30,10 @@ pub(crate) fn open_development_workers(
             }],
             docker: Vec::new(),
         },
-        active: Vec::new(),
-        control_variable: "SQLBUILD_CONTROL_DATABASE_URL".into(),
-        recovered_epoch: None,
-        snapshot_files: (DEFAULT_SNAPSHOT_FILES_DAYS, None),
-        max_cancel_grace: sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE,
-    })
+        "SQLBUILD_CONTROL_DATABASE_URL".into(),
+        (
+            DEFAULT_SNAPSHOT_FILES_DAYS,
+            sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE,
+        ),
+    ))
 }

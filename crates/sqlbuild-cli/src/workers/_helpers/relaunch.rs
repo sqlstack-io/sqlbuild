@@ -19,7 +19,7 @@ use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunReaso
 use uuid::Uuid;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end};
-use crate::workers::models::{ClaimedWorker, Workers};
+use crate::workers::models::ClaimedWorker;
 use dagnet_cli::workers::models::WorkerExit;
 use dagnet_server::launchers::constants::INTERRUPTED_LAUNCH_LIMIT;
 use dagnet_server::launchers::models::{LaunchFailure, LaunchRetry, Relaunch, WorkerChild};
@@ -125,21 +125,15 @@ async fn refused_as(
         && moved_on(observe_run(store, run_id).await?.status))
 }
 
-impl Workers {
-    /// Launch the waiting run at `index` once its back-off ends; a cancel ends it as cancelled at once unless its worker ended it first. A run that started or ended, or whose container runs or ran, goes to monitoring instead, which drops the worker only once it sees the container stopped, so a container a lost start answer started is never left unwatched. Whether the run ended, so its worker is dropped.
-    pub(in crate::workers) async fn relaunch(
+impl ClaimedWorker {
+    /// Launch the waiting run once its back-off ends; a cancel ends it as cancelled at once unless its worker ended it first. A run that started or ended, or whose container runs or ran, goes to monitoring instead, which drops the worker only once it sees the container stopped, so a container a lost start answer started is never left unwatched. Whether the run ended, so its worker is dropped.
+    pub(in crate::workers) async fn retry_container(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
-        index: usize,
+        (configuration, control_variable): (&dagnet_server::launchers::models::Launchers, &str),
         state: &RunObservation,
     ) -> Result<bool, ControlError> {
-        let Self {
-            active,
-            configuration,
-            control_variable,
-            ..
-        } = self;
-        let worker = &mut active[index];
+        let worker = self;
         let Some(relaunch) = worker.relaunch.as_ref() else {
             return Ok(false);
         };
@@ -232,33 +226,12 @@ impl Workers {
 }
 
 impl ClaimedWorker {
-    /// Whether this worker's launch was interrupted before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch: its container is missing or never started, the scheduler neither stopped it nor saw its launch fail, it waits for no launch but an untried one that follows an interrupted launch, and its run neither started nor was cancelled, so nothing of the run ran.
-    pub(in crate::workers) fn interrupted(
-        &self,
-        exit: Option<WorkerExit>,
-        state: &RunObservation,
-    ) -> bool {
-        matches!(exit, Some(WorkerExit::Absent))
-            && matches!(self.child, Some(WorkerChild::Docker(_)))
-            && self.exit.is_none()
-            && self.stopping.is_none()
-            && self
-                .relaunch
-                .as_ref()
-                .is_none_or(|relaunch| relaunch.launch > 1 && relaunch.failed_attempts == 0)
-            && state.cancel_requested_at.is_none()
-            && !RunStatus::past_launch(state.status)
-    }
-}
-
-impl Workers {
-    /// Launch the run of the interrupted worker at `index` again under its claim, with a new credential that revokes the earlier launch's, and record which launch comes next; once the run's last allowed launch was interrupted too, end it as a failed launch. The recorded launches are the run's own facts, so the count holds across restarts and new leaders. A run that started or ended meanwhile goes to monitoring. Whether the run ended.
-    pub(in crate::workers) async fn resume_launch(
+    /// Launch the run of the interrupted worker again under its claim, with a new credential that revokes the earlier launch's, and record which launch comes next; once the run's last allowed launch was interrupted too, end it as a failed launch. The recorded launches are the run's own facts, so the count holds across restarts and new leaders. A run that started or ended meanwhile goes to monitoring. Whether the run ended.
+    pub(in crate::workers) async fn resume_container(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
-        index: usize,
     ) -> Result<bool, ControlError> {
-        let worker = &mut self.active[index];
+        let worker = self;
         let Some(WorkerChild::Docker(child)) = &worker.child else {
             return Ok(false);
         };
@@ -370,3 +343,4 @@ impl Workers {
         Ok(false)
     }
 }
+use dagnet_server::launchers::types::SupervisedWorker;

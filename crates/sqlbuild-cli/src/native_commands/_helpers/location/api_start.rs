@@ -18,12 +18,13 @@ use sqlbuild_orchestration::webhooks::models::{Webhook, WebhookSource};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-use crate::argv::models::Stream;
-use crate::native_commands::_helpers::command::terminal::write_output;
-use crate::native_commands::models::ApiStandby;
+use dagnet_commands::terminal::main::write_output::write_output;
+
+use dagnet_commands::argv::models::Stream;
+use dagnet_commands::roles::models::ApiStandby;
 
 /// Resolve once `shutdown` turns true or its sender is gone.
-async fn stopped(mut shutdown: watch::Receiver<bool>) {
+pub(super) async fn stopped(mut shutdown: watch::Receiver<bool>) {
     while !*shutdown.borrow_and_update() {
         if shutdown.changed().await.is_err() {
             break;

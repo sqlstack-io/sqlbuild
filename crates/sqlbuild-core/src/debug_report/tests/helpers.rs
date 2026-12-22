@@ -1,6 +1,5 @@
-use crate::debug_report::models::{
-    ConnectionValue, DebugLine, DebugProvider, DebugReport, DebugStatus,
-};
+use crate::debug_report::models::{ConnectionValue, DebugReport};
+use dagnet_project::debug_report::models::{DebugLine, DebugStatus};
 
 pub(super) fn sample_report() -> DebugReport {
     DebugReport {
@@ -43,17 +42,4 @@ pub(super) fn text(value: &str) -> ConnectionValue {
 
 pub(super) fn line_summary(line: &DebugLine) -> (&str, &str, Option<&str>) {
     (&line.label, &line.message, line.status_message.as_deref())
-}
-
-pub(super) fn provider(name: &str, secrets: &[(&str, bool)]) -> DebugProvider {
-    DebugProvider {
-        name: name.to_owned(),
-        relative_path: format!("python/providers/{name}/provider.py"),
-        class_name: "Provider".to_owned(),
-        secrets: secrets
-            .iter()
-            .map(|(variable, set)| ((*variable).to_owned(), *set))
-            .collect(),
-        from_env_file: Vec::new(),
-    }
 }

@@ -10,7 +10,7 @@ use crate::control_store::main::open_store::open_store;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
-use crate::snapshots::models::{SnapshotInput, SnapshotNode, SnapshotRecord};
+use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -855,3 +855,5 @@ pub(crate) fn model(
         python_source: None,
     }
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

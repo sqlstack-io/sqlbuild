@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::snapshots::main::reads::read_current_record::read_current_record;
-use crate::snapshots::models::SnapshotRecord;
+use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
