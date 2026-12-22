@@ -1,11 +1,10 @@
 <script lang="ts">
 	// One provider whose missing secrets stop nodes, or every run through a sink: what it needs, what it stops and how to fix it.
 	// The plan page says Can't run; a run that hit it says Couldn't run.
-	import type { PlanCantRun } from '$lib/api';
-	import { to } from '$lib/paths';
-	import { fixText, needsText, variablesText } from './cant-run';
+	import { fixText, needsText, variablesText, type PlanCantRun } from './cant-run';
 
-	let { entry, then = 'plan again', title = "Can't run:" }: { entry: PlanCantRun; then?: string; title?: string } = $props();
+	/** `binary` is the app's command, which the fix names; `to` makes the app's links. */
+	let { entry, binary, to, then = 'plan again', title = "Can't run:" }: { entry: PlanCantRun; binary: string; to: (path: string) => string; then?: string; title?: string } = $props();
 </script>
 
 <div class="problem" data-testid="cant-run-problem">
@@ -29,7 +28,7 @@
 			<dd data-testid="cant-run-sinks">{entry.sinks.join(', ')}: every run uses sinks, so nothing can run</dd>
 		{/if}
 		<dt>fix</dt>
-		<dd>{fixText(entry, then)}</dd>
+		<dd>{fixText(entry, then, binary)}</dd>
 	</dl>
 </div>
 
