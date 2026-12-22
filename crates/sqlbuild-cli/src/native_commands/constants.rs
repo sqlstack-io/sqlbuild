@@ -160,19 +160,6 @@ pub(crate) const DIGIT_SEPARATOR: char = '_';
 /// Where a loaded project configuration names its lifecycle sinks.
 pub(crate) const LIFECYCLE_SINK_PATH: [&str; 3] = ["event_sinks", "lifecycle", "named"];
 
-/// CPython's default buffer size for a piped stdout.
-pub(crate) const PYTHON_STDOUT_BUFFER_SIZE: usize = 8192;
-
-pub(crate) const BROKEN_PIPE_EXCEPTION: &str = "BrokenPipeError: [Errno 32] Broken pipe";
-
-/// What Python prints when the final flush of a lost stdout fails, and the status it exits with.
-pub(crate) const EXIT_FLUSH_FAILURE: &str =
-    "Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>";
-
-pub(crate) const EXIT_FLUSH_FAILURE_STATUS: i32 = 120;
-
-pub(crate) const UNCAUGHT_EXCEPTION_STATUS: i32 = 1;
-
 /// The largest answer a sensor's interpreter may send back.
 pub(crate) const SENSOR_RESULT_BYTES: u64 = 1_048_576;
 
@@ -248,9 +235,6 @@ pub(crate) const METADATA_OVERLAP_SECONDS: i64 = 300;
 /// A source-key cursor can repeat the last row's base64-encoded definition beside the records.
 pub(crate) const METADATA_REPLY_BYTES: u64 = 3 * dagnet_api::api::constants::BODY_BYTES as u64;
 
-/// Bound piped terminal input independently of the credential owner's password policy.
-pub(crate) const PASSWORD_INPUT_BYTES: u64 = 4096;
-
 /// The command a location runs to answer a plan request.
 pub(crate) const PLAN_COMMAND: &str = "plan";
 
@@ -287,9 +271,6 @@ pub(crate) const REUSED_PLAN_AGE: chrono::TimeDelta = chrono::TimeDelta::minutes
 /// What a location reports when `sqb plan` produced no plan.
 pub(crate) const PLAN_NOT_PRODUCED: &str =
     "sqb plan did not produce a plan; see the location's log";
-
-/// Return to the start of the line and erase it: a child's spinner may be drawn there.
-pub(crate) const CLEAR_TERMINAL_LINE: &str = "\r\u{1b}[K";
 
 /// The setting of `--changed`, which makes a plan read the synced copy's consumption.
 pub(crate) const CHANGED_SETTING: &str = "changed";

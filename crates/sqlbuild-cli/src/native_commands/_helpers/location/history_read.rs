@@ -10,7 +10,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 };
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::env_reload::reload_env_file;
 use crate::native_commands::_helpers::location::execution::{
     history_request, open_location_runtime, stop_location_runtime,

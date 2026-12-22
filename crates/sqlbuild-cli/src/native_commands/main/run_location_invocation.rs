@@ -10,8 +10,11 @@ use sqlbuild_orchestration::platform::models::LocationState;
 use crate::native_commands::_helpers::location::health::health_exit_code;
 use uuid::Uuid;
 
-use crate::native_commands::_helpers::command::decision::{flag, text};
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::location_options;
 use crate::native_commands::_helpers::location::republish_command::run_republish;
 use crate::native_commands::main::_run_dev::run_development;

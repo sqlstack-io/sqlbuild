@@ -7,7 +7,7 @@ use crate::person_login::models::{LoginAction, LoginOptions};
 use dagnet_auth::credentials::models::SessionIdentity;
 use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
 
-pub fn run_login(
+pub(crate) fn run_login(
     host: LoginHost,
     options: LoginOptions,
     report: impl Fn(&str),

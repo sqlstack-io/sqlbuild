@@ -5,7 +5,8 @@ use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
 use sqlbuild_orchestration::dev_events::models::DevEvent;
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::env_reload::{
     effective_environment, reload_env_file,
 };

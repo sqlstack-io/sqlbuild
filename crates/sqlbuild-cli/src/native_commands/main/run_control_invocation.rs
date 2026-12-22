@@ -3,10 +3,14 @@
 use sqlbuild_orchestration::api::main::openapi_document::openapi_document;
 
 use crate::native_commands::_helpers::admin::delivery::deliver_admin_result;
-use crate::native_commands::_helpers::command::decision::{flag, text};
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+
 use crate::native_commands::_helpers::command::runtime::scheduler_runtime;
 use crate::native_commands::_helpers::command::store_migration::run_store_migration;
-use crate::native_commands::_helpers::command::terminal::{finish_lost_stdout, write_output};
+use dagnet_commands::terminal::main::finish_lost_stdout::finish_lost_stdout;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::run_control_action;
 use crate::native_commands::constants::{ADMIN_COMMAND, SCHEDULER_COMMAND, SERVER_COMMAND};
 use dagnet_commands::argv::models::{Namespace, Stream};

@@ -2,8 +2,11 @@
 
 use std::io::Error;
 
-use crate::native_commands::_helpers::command::decision::{flag, text};
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::republish_caller::environment_api_key;
 use crate::native_commands::_helpers::run_reads::arguments::{
     RunScope, logs_request, run_scope, runs_request,

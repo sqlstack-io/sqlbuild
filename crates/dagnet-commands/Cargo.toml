@@ -8,6 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+rpassword.workspace = true
+dagnet-store.workspace = true
 chrono.workspace = true
 getrandom.workspace = true
 dagnet-api.workspace = true

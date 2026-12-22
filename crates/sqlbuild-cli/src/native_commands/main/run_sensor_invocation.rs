@@ -9,8 +9,10 @@ use sqlbuild_orchestration::sensors::constants::TRY_SENSOR_REQUEST;
 use sqlbuild_orchestration::sensors::models::{SensorTrial, SensorTrialEvents};
 use uuid::Uuid;
 
-use crate::native_commands::_helpers::command::decision::text;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::argv::main::text::text;
+
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::sensor_function::run_sensor_function;
 use crate::native_commands::_helpers::sensor_trial::arguments::trial_arguments;
 use crate::native_commands::_helpers::sensor_trial::events::trial_events;

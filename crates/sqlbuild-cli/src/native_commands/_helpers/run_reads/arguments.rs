@@ -6,7 +6,9 @@ use dagnet_server::groups::models::RunStatus;
 use dagnet_server::run_output::models::OutputStream;
 use uuid::Uuid;
 
-use crate::native_commands::_helpers::command::decision::{flag, text};
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+
 use dagnet_commands::argv::models::{Namespace, Value};
 use dagnet_commands::person_login::models::{LogsRequest, RunsFilter};
 

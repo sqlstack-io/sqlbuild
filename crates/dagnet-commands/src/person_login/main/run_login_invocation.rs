@@ -1,12 +1,16 @@
 //! Login resolves its native command options without project discovery or invocation capture.
 
-use crate::native_commands::_helpers::command::decision::{flag, text};
-use crate::native_commands::_helpers::command::terminal::{finish_lost_stdout, write_output};
-use dagnet_commands::argv::models::{Namespace, Stream};
-use dagnet_commands::person_login::main::run_login::run_login;
-use dagnet_commands::person_login::models::{LoginAction, LoginOptions};
+use crate::argv::main::flag::flag;
+use crate::argv::main::text::text;
 
-pub(crate) fn run_login_invocation(namespace: &Namespace) -> Option<i32> {
+use crate::terminal::main::finish_lost_stdout::finish_lost_stdout;
+use crate::terminal::main::write_output::write_output;
+
+use crate::argv::models::{Namespace, Stream};
+use crate::person_login::_helpers::run_login::run_login;
+use crate::person_login::models::{LoginAction, LoginHost, LoginOptions};
+
+pub fn run_login_invocation(host: LoginHost, namespace: &Namespace) -> Option<i32> {
     let command = text(namespace, "command")?;
     let action = match command.as_str() {
         "logout" => LoginAction::Logout,
@@ -18,7 +22,7 @@ pub(crate) fn run_login_invocation(namespace: &Namespace) -> Option<i32> {
     };
     Some(
         match run_login(
-            crate::person_login::constants::LOGIN_HOST,
+            host,
             LoginOptions {
                 action,
                 server: text(namespace, "login_server").unwrap_or_default(),
@@ -40,7 +44,7 @@ pub(crate) fn run_login_invocation(namespace: &Namespace) -> Option<i32> {
             Err(error) => {
                 drop(write_output(&[(
                     Stream::Stderr,
-                    &format!("SQLBuild CLI {command} failed: {error}\n"),
+                    &format!("{} CLI {command} failed: {error}\n", host.product),
                 )]));
                 1
             }

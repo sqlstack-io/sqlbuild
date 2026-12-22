@@ -1,7 +1,9 @@
 //! Person commands read and ask through the control server's HTTPS API, never privileged database access: `sqb control`, `sqb runs` and `sqb logs`.
 
-use crate::native_commands::_helpers::command::decision::text;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::argv::main::text::text;
+
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::run_reads::invocation::run_reads_invocation;
 use crate::native_commands::main::_run_warehouse_sync::run_warehouse_sync;
 use crate::person_login::main::read_node_sql::read_node_sql;

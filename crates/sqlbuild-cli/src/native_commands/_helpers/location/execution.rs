@@ -8,8 +8,13 @@ use crate::dev_session::main::run_dev_session::run_dev_session;
 use crate::dev_session::models::{DevProject, LocationPipes};
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::native_commands::_helpers::command::decision::{
-    control_database, control_database_variable, control_url_file, flag, text,
+    control_database, control_database_variable, control_url_file,
 };
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+use dagnet_commands::terminal::constants::UNCAUGHT_EXCEPTION_STATUS;
+use dagnet_commands::terminal::models::LostStdout;
+
 use crate::native_commands::_helpers::command::init::run_init;
 use crate::native_commands::_helpers::command::package::installed_package;
 use crate::native_commands::_helpers::command::paths::exclude_location_databases;
@@ -20,10 +25,12 @@ use crate::native_commands::_helpers::command::project_facts::{
 };
 use crate::native_commands::_helpers::command::rules::run_rules;
 use crate::native_commands::_helpers::command::skills::{run_skills, skill_freshness_notice};
-use crate::native_commands::_helpers::command::terminal::share_terminal;
-use crate::native_commands::_helpers::command::terminal::{
-    finish_lost_stdout, terminal_columns, write_output,
-};
+use dagnet_commands::terminal::main::share_terminal::share_terminal;
+
+use crate::native_commands::_helpers::command::terminal::terminal_columns;
+use dagnet_commands::terminal::main::finish_lost_stdout::finish_lost_stdout;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::command::terminal::{live_screen, screen_colour};
 use crate::native_commands::_helpers::location::api_start::start_platform_roles;
 use crate::native_commands::_helpers::location::dev_cancel::DevRuns;
@@ -50,8 +57,7 @@ use crate::native_commands::constants::{
     ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
     METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
     METADATA_RECONCILE_SECONDS, METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS,
-    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNCAUGHT_EXCEPTION_STATUS,
-    UNKNOWN_COMMAND,
+    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
@@ -64,8 +70,8 @@ use crate::native_commands::main::_run_cost::run_cost;
 use crate::native_commands::models::AdminDone;
 use crate::native_commands::models::{
     CommandOutput, DevControlState, InstalledPackage, LocationCompileRequest, LocationCompiler,
-    LocationMetadataPage, LocationMetadataSync, LocationServe, LocationWatch, LostStdout,
-    NativeCommand, NativeInvocation, ProjectLocation, ScanToken, SinkTally, SyncStreak,
+    LocationMetadataPage, LocationMetadataSync, LocationServe, LocationWatch, NativeCommand,
+    NativeInvocation, ProjectLocation, ScanToken, SinkTally, SyncStreak,
 };
 use crate::native_commands::models::{LoadedGeneration, PendingRepublish};
 use crate::native_commands::models::{LocationLoad, LocationRuntimeRequest, SyncProgress};

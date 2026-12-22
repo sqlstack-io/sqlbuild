@@ -1,7 +1,9 @@
 //! `sqb control sync` asks the location to read the warehouse; the location runs the sync itself.
 
-use crate::native_commands::_helpers::command::decision::text;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::argv::main::text::text;
+
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::person_login::main::request_warehouse_sync::request_warehouse_sync;
 use dagnet_commands::argv::models::{Namespace, Stream};
 

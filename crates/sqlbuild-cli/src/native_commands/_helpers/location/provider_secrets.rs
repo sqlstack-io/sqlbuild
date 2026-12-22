@@ -10,7 +10,8 @@ use sqlbuild_orchestration::platform::main::health::unallowed_secret_count::unal
 use sqlbuild_orchestration::platform::models::{LocationHealth, MissingProviderSecrets};
 use uuid::Uuid;
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::report_location_health;
 use crate::native_commands::models::LocationServe;
 use crate::native_commands::types::GenerationSecrets;

@@ -5,10 +5,14 @@ use std::ffi::OsString;
 use crate::argv::main::namespace_defaults::namespace_defaults;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
 use crate::native_commands::_helpers::command::argv_host::NativeArgvHost;
-use crate::native_commands::_helpers::command::decision::{review_json_failure, text};
+use crate::native_commands::_helpers::command::decision::review_json_failure;
+use dagnet_commands::argv::main::text::text;
+
 use crate::native_commands::_helpers::command::terminal::{
-    finish_rejected_parse, stdout_supports_color, terminal_columns,
+    stdout_supports_color, terminal_columns,
 };
+use dagnet_commands::terminal::main::finish_rejected_parse::finish_rejected_parse;
+
 use crate::native_commands::constants::{FALLBACK_COLUMNS, NO_COLOR_OPTION};
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::NativeParse;

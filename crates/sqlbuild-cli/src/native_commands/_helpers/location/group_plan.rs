@@ -20,7 +20,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
 use crate::native_commands::_helpers::location::held_copy::{
     COPY_REFRESH, HELD_COPY, held_copy, hold_copy, pin_held,

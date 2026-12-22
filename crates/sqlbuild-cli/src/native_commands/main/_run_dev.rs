@@ -9,9 +9,12 @@ use crate::dev_screen::main::start_dev_screen::start_dev_screen;
 use crate::dev_screen::models::{DevScreenHandle, DevStep, ScreenMessage};
 use crate::dev_stop::constants::{RUNTIME_SHUTDOWN, START_FAILURE_STATUS};
 use crate::dev_stop::main::stop_switch::stop_switch;
-use crate::native_commands::_helpers::command::decision::{flag, text};
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+
 use crate::native_commands::_helpers::command::runtime::scheduler_runtime;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::dev_start::{
     finish_session, load_config, start_roles,
 };

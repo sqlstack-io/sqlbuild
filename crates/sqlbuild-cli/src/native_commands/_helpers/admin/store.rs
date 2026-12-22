@@ -5,9 +5,12 @@ use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::control_store::models::ControlPool;
 
 use crate::native_commands::_helpers::command::decision::{
-    control_database, control_database_variable, flag,
+    control_database, control_database_variable,
 };
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::argv::main::flag::flag;
+
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::open_migrated_store;
 use crate::native_commands::constants::{ADMIN_OPEN_NOTICE, OPENING_STORE, STORE_READY};
 use dagnet_cli::server_config::models::ServerSection;

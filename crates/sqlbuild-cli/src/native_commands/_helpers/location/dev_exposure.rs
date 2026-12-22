@@ -5,7 +5,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use dagnet_server::api::models::DevelopmentScope;
 use dagnet_store::store::errors::ControlError;
 
-use crate::native_commands::_helpers::command::decision::{control_address, text, texts};
+use crate::native_commands::_helpers::command::decision::control_address;
+use dagnet_commands::argv::main::text::text;
+use dagnet_commands::argv::main::texts::texts;
+
 use dagnet_cli::server_config::models::ServerSection;
 use dagnet_commands::argv::models::Namespace;
 

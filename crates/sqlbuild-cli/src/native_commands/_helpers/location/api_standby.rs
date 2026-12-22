@@ -14,7 +14,8 @@ use sqlbuild_orchestration::control_store::models::ControlPool;
 use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable,
 };
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::{
     following_url_file, open_migrated_store,
 };

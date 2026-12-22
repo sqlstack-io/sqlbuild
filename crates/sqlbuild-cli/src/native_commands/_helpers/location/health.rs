@@ -10,7 +10,8 @@ use tokio::time::Instant;
 
 use uuid::Uuid;
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::{
     exchange_reply, report_location_health, stop_location_runtime,
 };

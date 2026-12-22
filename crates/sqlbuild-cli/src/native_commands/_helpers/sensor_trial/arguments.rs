@@ -4,7 +4,9 @@ use std::path::PathBuf;
 
 use dagnet_server::scheduler::models::SensorEventChoice;
 
-use crate::native_commands::_helpers::command::decision::{flag, text};
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+
 use crate::native_commands::main::effective_target::effective_target;
 use crate::native_commands::models::{EventSource, SensorTrialArguments};
 use dagnet_commands::argv::models::{Namespace, Value};

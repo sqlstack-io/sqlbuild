@@ -5,6 +5,9 @@ use crate::native_commands::constants::{
 };
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
 use dagnet_cli::server_config::main::bytes_setting::bytes_setting;
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::main::text::text;
+use dagnet_commands::argv::main::texts::texts;
 use dagnet_server::run_output::models::OutputStore;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::run_output::main::open_output_store::open_output_store;
@@ -39,8 +42,10 @@ use uuid::Uuid;
 use crate::argv::constants::{JSON_OPTION, REVIEW_PROG};
 use crate::dispatch::main::invocation_policy::invocation_policy;
 use crate::dispatch::models::{CommandFacts, InvocationPolicy};
-use crate::native_commands::_helpers::command::terminal::read_password;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::read_password::read_password;
+
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::constants::{
     CLEAN_COMMAND, ENABLE_CHANGE, INIT_COMMAND, RESET_DEFAULT_CHANGE, RULES_COMMAND,
     RULES_LIST_ACTION, RULES_SHOW_ACTION, SET_CURSOR_CHANGE, SKILLS_COMMAND, SKIP_EVENT_CHANGE,
@@ -69,17 +74,6 @@ pub(crate) fn review_json_failure(arguments: &[String], outcome: &ArgvOutcome) -
             .usage_failure
             .as_ref()
             .is_some_and(|failure| failure.prog == REVIEW_PROG)
-}
-
-pub(crate) fn text(namespace: &Namespace, name: &str) -> Option<String> {
-    match namespace.get(name) {
-        Some(Value::Str(text) | Value::Path(text)) => Some(text.clone()),
-        _ => None,
-    }
-}
-
-pub(crate) fn flag(namespace: &Namespace, name: &str) -> bool {
-    namespace.get(name) == Some(&Value::Bool(true))
 }
 
 /// The `--reason` an admin command gives, refused when blank.
@@ -657,21 +651,6 @@ fn imported_key(namespace: &Namespace) -> Result<Option<String>, ControlError> {
         Err(std::env::VarError::NotUnicode(_)) => Err(ControlError::Invalid(format!(
             "--key-from-env names {variable}, which doesn't hold UTF-8 text"
         ))),
-    }
-}
-
-/// The strings of a list attribute, or `None` when it holds anything else.
-pub(crate) fn texts(namespace: &Namespace, name: &str) -> Option<Vec<String>> {
-    match namespace.get(name) {
-        None | Some(Value::None) => Some(Vec::new()),
-        Some(Value::List(items)) => items
-            .iter()
-            .map(|item| match item {
-                Value::Str(text) => Some(text.clone()),
-                _ => None,
-            })
-            .collect(),
-        Some(_) => None,
     }
 }
 

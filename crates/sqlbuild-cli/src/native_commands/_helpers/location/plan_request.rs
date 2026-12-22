@@ -10,7 +10,8 @@ use sqlbuild_orchestration::runs::models::{PinnedJob, RunCommand};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::argv::main::accepted_settings_arguments::accepted_settings_arguments;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::{
     plan_error, plan_failure, without_diffs,
 };

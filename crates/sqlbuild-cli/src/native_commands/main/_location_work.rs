@@ -12,7 +12,8 @@ use sqlbuild_orchestration::platform::models::{
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::check_location_connection;
 use crate::native_commands::_helpers::location::plan_reuse::keep_plan;
 use crate::native_commands::_helpers::location::preview::run_location_preview;

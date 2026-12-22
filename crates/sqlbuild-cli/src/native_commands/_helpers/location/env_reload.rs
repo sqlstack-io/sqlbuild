@@ -11,7 +11,8 @@ use sqlbuild_core::process_environment::main::env_file_read_line::env_file_read_
 use sqlbuild_core::process_environment::main::environment_vars_os::environment_vars_os;
 use sqlbuild_core::process_environment::main::install_environment_overlay::install_environment_overlay;
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::location_warning;
 use crate::native_commands::models::LocationServe;
 use dagnet_commands::argv::models::Stream;

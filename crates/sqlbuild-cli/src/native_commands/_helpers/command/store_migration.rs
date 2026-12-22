@@ -7,9 +7,13 @@ use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store
 use sqlbuild_orchestration::store_migrations::main::plan_store_migration::plan_store_migration;
 
 use crate::native_commands::_helpers::command::decision::{
-    control_database, control_database_variable, flag,
+    control_database, control_database_variable,
 };
-use crate::native_commands::_helpers::command::terminal::{finish_lost_stdout, write_output};
+use dagnet_commands::argv::main::flag::flag;
+
+use dagnet_commands::terminal::main::finish_lost_stdout::finish_lost_stdout;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::constants::OPENING_STORE;
 use crate::server_config::main::read_server_config::read_server_config;
 use dagnet_commands::argv::models::{Namespace, Stream};

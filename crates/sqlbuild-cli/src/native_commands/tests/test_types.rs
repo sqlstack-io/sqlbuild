@@ -83,13 +83,6 @@ pub(super) fn output_start(output: &CommandOutput, length: usize) -> (String, i3
     )
 }
 
-/// Bytes a reader no longer takes and what Python's stdout buffer makes of them.
-pub(super) struct LostStdoutTestCase {
-    pub(super) description: &'static str,
-    pub(super) total: usize,
-    pub(super) expected_lost: crate::native_commands::models::LostStdout,
-}
-
 /// A directory `init` meets once the project file exists, and the start of its error.
 pub(super) struct InitFailureTestCase {
     pub(super) description: &'static str,
@@ -308,13 +301,6 @@ pub(super) struct ChangedBuildNodesTestCase {
     pub(super) document: serde_json::Value,
     /// Never built, loads, Python assets, changed and downstream.
     pub(super) expected_nodes: Result<[&'static [&'static str]; 5], &'static str>,
-}
-
-pub(super) struct LineResetTestCase {
-    pub(super) description: &'static str,
-    pub(super) shared: bool,
-    pub(super) terminal: bool,
-    pub(super) expected_reset: &'static [u8],
 }
 
 /// One turn of named work and how long the location waits before it checks for work again.

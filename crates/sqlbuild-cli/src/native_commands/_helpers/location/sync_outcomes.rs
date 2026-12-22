@@ -12,7 +12,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 };
 use tokio::time::Instant;
 
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::{
     acknowledge_metadata_page, close_metadata_reader, finish_metadata_page, location_warning,
 };

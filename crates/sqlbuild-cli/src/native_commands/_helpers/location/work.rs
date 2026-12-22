@@ -16,7 +16,8 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::command::paths::location_files;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::models::{LocationWorkTurn, WorkRefusals};
 use crate::native_commands::types::WatchedFiles;

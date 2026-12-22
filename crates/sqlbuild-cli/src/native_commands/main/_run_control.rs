@@ -13,7 +13,8 @@ use tokio::task::JoinSet;
 use crate::native_commands::_helpers::command::decision::{
     control_address, control_api_settings, control_output, snapshot_files_days,
 };
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::api_standby::{open_store_waiting, start_standby};
 use crate::native_commands::_helpers::location::api_start::start_api;
 use crate::native_commands::_helpers::location::execution::{

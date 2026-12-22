@@ -3,7 +3,8 @@
 use crate::native_commands::_helpers::admin::results::result_json;
 use crate::native_commands::_helpers::admin::rows::stdout_text;
 use crate::native_commands::_helpers::admin::summaries::summary_line;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::constants::ADMIN_DELIVERY_FAILED;
 use crate::native_commands::models::AdminDone;
 use dagnet_commands::argv::models::Stream;
