@@ -109,7 +109,7 @@ describe('a live answer that changes k nodes', () => {
 				runTree(members, run.nodes, catalog);
 				const nodes = advance(run, k, size + 10);
 				let tree: ReturnType<typeof runTree> = [];
-				const calls = await callsIn(['utils/run-tree.ts'], () => (tree = runTree(members, nodes, catalog)));
+				const calls = await callsIn(['utils/run-tree.ts', 'run-tree/run-tree.ts'], () => (tree = runTree(members, nodes, catalog)));
 				expect(tree.reduce((sum, job) => sum + job.counts.built, 0)).toBe(run.nodes.filter((n) => n.status === 'success').length + k);
 				// A changed node's row, and its folder's rows again: sorting the folder and rolling it up; a job under 50 nodes
 				// has no folders and sorts its rows again.
