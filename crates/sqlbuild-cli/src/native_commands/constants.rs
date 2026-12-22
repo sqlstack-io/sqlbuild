@@ -300,5 +300,3 @@ pub(crate) const REPUBLISH_COMPILING_STEP: &str = "Compiling and publishing";
 
 /// The variable holding the control database URL unless `database_env` or `--database-env` names another.
 pub(crate) const DEFAULT_CONTROL_DATABASE_VARIABLE: &str = "SQLBUILD_CONTROL_DATABASE_URL";
-/// Added to the control database variable's name, the variable naming a file that holds the URL instead.
-pub(crate) const CONTROL_URL_FILE_SUFFIX: &str = "_FILE";

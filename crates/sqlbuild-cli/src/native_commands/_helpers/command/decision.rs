@@ -1,8 +1,6 @@
 //! Resolve native invocations and control-service settings from parsed arguments.
 
-use crate::native_commands::constants::{
-    CONTROL_URL_FILE_SUFFIX, DEFAULT_CONTROL_DATABASE_VARIABLE,
-};
+use crate::native_commands::constants::DEFAULT_CONTROL_DATABASE_VARIABLE;
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
 use dagnet_cli::server_config::main::bytes_setting::bytes_setting;
 use dagnet_commands::argv::main::flag::flag;
@@ -45,11 +43,11 @@ use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{
     CostOptions, NativeCommand, NativeInvocation, RulesAction, RulesOptions, SkillsOptions,
 };
-use crate::server_config::models::ServerConfig;
 use dagnet_cli::server_config::models::{
     AnonymousRunReadsSection, RunReadPermission, ServerSection,
 };
 use dagnet_commands::argv::models::{ArgvOutcome, Namespace, Stream, Value};
+use dagnet_commands::server_config::models::ServerConfig;
 use dagnet_server::health::models::ServerHealth;
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
 use sqlbuild_orchestration::health::models::{
@@ -286,48 +284,23 @@ fn control_authentication(
     })
 }
 
-/// The variable naming the control database: `--database-env`, then `[server] database_env`.
 pub(crate) fn control_database_variable(namespace: &Namespace, server: &ServerSection) -> String {
-    text(namespace, "control_database_env")
-        .or_else(|| server.database_env.clone())
-        .unwrap_or_else(|| DEFAULT_CONTROL_DATABASE_VARIABLE.into())
+    dagnet_commands::server_config::main::control_database_variable::control_database_variable(
+        namespace,
+        server,
+        DEFAULT_CONTROL_DATABASE_VARIABLE,
+    )
 }
 
-/// The control database URL: `variable`, or the file `variable` with `_FILE` names, which is read again when the database rejects the server's login; the project's SQLite store without either. Setting both is an error.
 pub(crate) fn control_database(
     namespace: &Namespace,
     variable: &str,
 ) -> Result<String, ControlError> {
-    let file_variable = format!("{variable}{CONTROL_URL_FILE_SUFFIX}");
-    match (
-        std::env::var_os(variable).is_some(),
-        control_url_file(variable),
-    ) {
-        (true, Some(_)) => {
-            return Err(ControlError::Invalid(format!(
-                "both {variable} and {file_variable} are set; set only one of them"
-            )));
-        }
-        (false, Some(path)) => return ControlStore::read_url_file(&path),
-        (_, None) => {}
-    }
-    match std::env::var(variable) {
-        Ok(value) => Ok(value),
-        Err(std::env::VarError::NotPresent) => Ok(PathBuf::from(
-            text(namespace, "project_dir").unwrap_or_else(|| ".".into()),
-        )
-        .join(".sqlbuild/control.sqlite3")
-        .to_string_lossy()
-        .into_owned()),
-        Err(std::env::VarError::NotUnicode(_)) => Err(ControlError::Invalid(
-            "control database variable must be UTF-8".into(),
-        )),
-    }
-}
-
-/// The file `variable` with `_FILE` names, holding the control database URL.
-pub(crate) fn control_url_file(variable: &str) -> Option<PathBuf> {
-    std::env::var_os(format!("{variable}{CONTROL_URL_FILE_SUFFIX}")).map(PathBuf::from)
+    dagnet_commands::server_config::main::control_database::control_database(
+        namespace,
+        variable,
+        ".sqlbuild/control.sqlite3",
+    )
 }
 
 fn rules_command(namespace: &Namespace) -> Result<NativeCommand, PythonNeeded> {

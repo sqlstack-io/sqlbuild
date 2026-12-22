@@ -6,8 +6,8 @@ use sqlbuild_orchestration::store_migrations::main::plan_store_migration::plan_s
 use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable,
 };
-use crate::server_config::main::read_server_config::read_server_config;
 use dagnet_commands::argv::models::Namespace;
+use dagnet_commands::server_config::main::read_server_config::read_server_config;
 use dagnet_store::migrations::models::StorePlan;
 pub(crate) fn migration_url(namespace: &Namespace) -> Result<String, ControlError> {
     let config = read_server_config(namespace)?;

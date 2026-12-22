@@ -46,7 +46,7 @@ pub(crate) fn runs<V: RunViews>(
                     serde_json::to_string(&details).map_err(Error::other)?
                 )
             } else {
-                V::render_details(&details)
+                super::render::run_details::<V>(host.0.program, &details)
             })
         }
         None => {
@@ -54,7 +54,7 @@ pub(crate) fn runs<V: RunViews>(
             stdout(&if json {
                 format!("{}\n", serde_json::to_string(&runs).map_err(Error::other)?)
             } else {
-                V::render_runs(&runs)
+                super::render::runs_table::<V>(&runs)
             })
         }
     }

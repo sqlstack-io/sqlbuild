@@ -13,3 +13,4 @@ pub mod location;
 pub mod roles;
 pub mod screen_text;
 pub mod sensor;
+pub mod server_config;

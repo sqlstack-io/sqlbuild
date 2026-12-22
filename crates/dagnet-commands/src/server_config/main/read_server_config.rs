@@ -2,11 +2,12 @@
 
 use dagnet_store::store::errors::ControlError;
 
+use crate::argv::main::text::text;
+use crate::argv::models::Namespace;
 use crate::server_config::constants::REPLACED_SERVER_FLAGS;
 use crate::server_config::models::ServerConfig;
-use dagnet_commands::argv::models::{Namespace, Value};
 
-pub(crate) fn read_server_config(namespace: &Namespace) -> Result<ServerConfig, ControlError> {
+pub fn read_server_config(namespace: &Namespace) -> Result<ServerConfig, ControlError> {
     if let Some((_, flag, section)) = REPLACED_SERVER_FLAGS
         .iter()
         .find(|(destination, _, _)| text(namespace, destination).is_some())
@@ -21,11 +22,4 @@ pub(crate) fn read_server_config(namespace: &Namespace) -> Result<ServerConfig, 
     };
     dagnet_cli::server_config::main::read_server_config::read_server_config(&path)
         .map_err(ControlError::Invalid)
-}
-
-fn text(namespace: &Namespace, name: &str) -> Option<String> {
-    match namespace.get(name) {
-        Some(Value::Str(text) | Value::Path(text)) => Some(text.clone()),
-        _ => None,
-    }
 }

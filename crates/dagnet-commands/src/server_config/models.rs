@@ -9,15 +9,15 @@ use dagnet_server::launchers::models::Launchers;
 
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ServerConfig {
+pub struct ServerConfig {
     #[serde(default)]
-    pub(crate) server: ServerSection,
+    pub server: ServerSection,
     #[serde(default)]
-    pub(crate) retention: RetentionSection,
+    pub retention: RetentionSection,
     #[serde(default)]
-    pub(crate) output: OutputSection,
-    pub(crate) oidc: Option<OidcAuthentication>,
-    pub(crate) trusted_proxy: Option<TrustedProxyAuthentication>,
+    pub output: OutputSection,
+    pub oidc: Option<OidcAuthentication>,
+    pub trusted_proxy: Option<TrustedProxyAuthentication>,
     #[serde(default)]
-    pub(crate) launchers: Launchers,
+    pub launchers: Launchers,
 }

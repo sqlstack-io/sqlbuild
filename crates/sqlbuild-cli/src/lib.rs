@@ -15,6 +15,5 @@ pub mod native_commands;
 pub mod person_login;
 pub mod replay;
 pub mod run_selectors;
-pub(crate) mod server_config;
 pub mod snapshot_files;
 pub(crate) mod workers;

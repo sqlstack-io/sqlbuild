@@ -22,11 +22,27 @@ use sqlbuild_orchestration::runs::models::{RunNodeFailure, RunNodeRecord, RunRec
 #[derive(Debug)]
 pub(crate) struct RunViews;
 impl dagnet_commands::person_login::types::RunViews for RunViews {
-    fn render_runs(runs: &[Self::Run]) -> String {
-        crate::native_commands::_helpers::run_reads::render::runs_table(runs)
+    fn started_at(run: &Self::Run) -> Option<chrono::DateTime<chrono::Utc>> {
+        run.started_at
     }
-    fn render_details(details: &dagnet_commands::person_login::types::DetailsFor<Self>) -> String {
-        crate::native_commands::_helpers::run_reads::render::run_details(details)
+    fn ended_at(run: &Self::Run) -> Option<chrono::DateTime<chrono::Utc>> {
+        run.ended_at
+    }
+    fn status_reason(run: &Self::Run) -> Option<&str> {
+        run.status_reason.as_deref()
+    }
+    fn is_adhoc(run: &Self::Run) -> bool {
+        run.kind == sqlbuild_orchestration::runs::models::RunKind::Adhoc
+    }
+    fn root(failure: &Self::Root) -> (&str, Option<&str>, i64) {
+        (
+            &failure.job_key,
+            failure.node_key.as_deref(),
+            failure.blocked_node_count,
+        )
+    }
+    fn error(failure: &Self::Failure) -> (&str, Option<&str>) {
+        (&failure.node_key, failure.message.as_deref())
     }
     type Run = RunRecord;
     type Node = RunNodeRecord;

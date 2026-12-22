@@ -13,3 +13,6 @@ pub(super) const REPLACED_SERVER_FLAGS: [(&str, &str, &str); 3] = [
         "[trusted_proxy]",
     ),
 ];
+
+/// Added to the control database variable's name, the variable naming a file that holds the URL instead.
+pub const CONTROL_URL_FILE_SUFFIX: &str = "_FILE";
