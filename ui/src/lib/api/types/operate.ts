@@ -617,28 +617,7 @@ export type AdhocRunCheck = {
  */
 export type AdhocErrorLocation = { word: number; token: string; start: number; end: number };
 
-/**
- * A project variable as `--vars` sets it for one target: its declaration, every place that sets it, and how many SQL
- * nodes read it. Every value is a string; a value the person may not see reads WITHHELD.
- */
-export type SelectionVariable = {
-	name: string;
-	/** False for a name SQL reads that nothing declares. */
-	declared: boolean;
-	description: string | null;
-	/** The only values it takes, when declared with them. */
-	allowed: string[] | null;
-	projectDefault: string | null;
-	/** Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
-	targetValue: string | null;
-	/** Jobs whose settings set it, and to what. */
-	jobs: { job: string; value: string }[];
-	/** SQL nodes that read `@@name`. */
-	readBy: number;
-};
-
-/** The variables a target's commands can set. `anyReaders` counts the Python nodes that may read any variable. */
-export type SelectionVariables = { snapshotId: string | null; anyReaders: number; variables: SelectionVariable[] };
+export type { CommandVariable as SelectionVariable, CommandVariables as SelectionVariables } from '$lib/shared/command-assist';
 
 /** A run a selection names that is still under way, with what it had failed and skipped so far. */
 export type RunSoFar = {
