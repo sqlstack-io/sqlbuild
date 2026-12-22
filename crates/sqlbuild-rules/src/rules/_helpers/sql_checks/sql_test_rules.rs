@@ -174,6 +174,7 @@ fn canonical_roots(
     faults
 }
 
+/// Check filenames with tests sorted by source path and then block index.
 fn filenames(
     rule: &RuleMetadata,
     evaluation: &ProjectEvaluationRequest<'_>,
@@ -181,41 +182,41 @@ fn filenames(
     scenarios: &[&SqlScenarioFact],
 ) -> Vec<Fault> {
     let mut faults: Vec<Fault> = Vec::new();
-    for test in tests {
-        let stem = file_stem(&test.source_path);
-        let allowed = allowed_subjects(evaluation, test);
+    for file in tests.chunk_by(|left, right| left.source_path == right.source_path) {
+        let stem = file_stem(&file[0].source_path);
         let valid = stem.strip_prefix("test_").is_some_and(valid_unit_filename);
-        let shares_file: bool = tests.iter().any(|other| {
-            other.source_path == test.source_path && other.block_index != test.block_index
-        });
-        let behavior_matches = shares_file
-            || test.explicit_name.as_deref().is_none_or(|name| {
-                filename_behavior(stem, &allowed)
-                    .zip(structured_name(name, &allowed).map(|(_, behavior)| behavior))
-                    .is_none_or(|(slug, behavior)| behavior_slug_matches(slug, behavior))
-            });
-        if !valid || !behavior_matches {
-            faults.push(path_fault(
-                rule,
-                &test.source_path,
-                format!(
-                    "unit test block {} filename does not follow test_<subject>__<behavior>.sql",
-                    test.block_index
-                ),
-                test.explicit_name
-                    .as_deref()
-                    .and_then(|name| structured_name(name, &allowed))
-                    .map_or_else(
-                        || "Rename this file to test_<subject>__<behavior>.sql.".to_owned(),
-                        |(subject, behavior)| {
-                            format!(
-                                "Rename this file to test_{}__{}.sql.",
-                                slug(subject),
-                                slug(behavior)
-                            )
-                        },
+        let shares_file = file[0].block_index != file[file.len() - 1].block_index;
+        for test in file {
+            let allowed = allowed_subjects(evaluation, test);
+            let behavior_matches = shares_file
+                || test.explicit_name.as_deref().is_none_or(|name| {
+                    filename_behavior(stem, &allowed)
+                        .zip(structured_name(name, &allowed).map(|(_, behavior)| behavior))
+                        .is_none_or(|(slug, behavior)| behavior_slug_matches(slug, behavior))
+                });
+            if !valid || !behavior_matches {
+                faults.push(path_fault(
+                    rule,
+                    &test.source_path,
+                    format!(
+                        "unit test block {} filename does not follow test_<subject>__<behavior>.sql",
+                        test.block_index
                     ),
-            ));
+                    test.explicit_name
+                        .as_deref()
+                        .and_then(|name| structured_name(name, &allowed))
+                        .map_or_else(
+                            || "Rename this file to test_<subject>__<behavior>.sql.".to_owned(),
+                            |(subject, behavior)| {
+                                format!(
+                                    "Rename this file to test_{}__{}.sql.",
+                                    slug(subject),
+                                    slug(behavior)
+                                )
+                            },
+                        ),
+                ));
+            }
         }
     }
     for scenario in scenarios {
