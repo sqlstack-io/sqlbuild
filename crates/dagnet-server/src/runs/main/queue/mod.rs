@@ -1,10 +1,14 @@
 pub mod admission_limits;
-pub mod decode_failure;
 pub mod earlier_waiter_blocks;
 pub mod earlier_waiters;
+pub mod insert_pending_nodes;
 pub mod limit_waiters;
+pub mod narrow_queued_run;
+pub mod queue_members;
 pub mod queued_page;
 pub mod readable_rows;
+pub mod refreeze_queued_run;
+pub mod rewrite_queued_request;
 pub mod slot_file;
 pub mod slot_pool;
 pub mod unreadable_run_id;

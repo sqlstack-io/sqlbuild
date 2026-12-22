@@ -191,8 +191,6 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "end_cursor_int",
 ];
 
-/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
-pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];
 /// The lease step a group member retry runs as, which names it in writer-budget logs.
 pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
 

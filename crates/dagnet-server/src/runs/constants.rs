@@ -21,3 +21,6 @@ pub const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub const MONITOR_BATCH_SIZE: usize = 100;
 /// The most silent runs one control-store writer turn marks unresponsive; a monitor pass takes further turns up to `MONITOR_BATCH_SIZE`, so a backlog never holds the writer for a turn that grows with it.
 pub const STALE_RUNS_PER_TURN: usize = 10;
+
+/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
+pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];

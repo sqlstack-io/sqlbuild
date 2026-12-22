@@ -207,3 +207,21 @@ pub struct FamilyPage<R> {
     pub run_ids: Vec<Uuid>,
     pub runs: Vec<R>,
 }
+
+/// Host-specific request content together with its common queue fields.
+#[derive(Debug)]
+pub struct QueuedRun<'a> {
+    pub admission: Admission<'a>,
+    pub image_id: Option<&'a str>,
+    pub kind: &'static str,
+    pub origin: &'static str,
+    pub job_key: Option<&'a str>,
+    pub root_run_id: Uuid,
+    pub trigger_id: Option<Uuid>,
+    pub tick_id: Option<Uuid>,
+    pub rerun_of_run_id: Option<Uuid>,
+    pub requested_by: &'a str,
+    pub selection: &'a BTreeSet<String>,
+    pub pending: usize,
+    pub stored: serde_json::Value,
+}

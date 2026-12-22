@@ -1,4 +1,3 @@
-use crate::runs::main::queue::decode_failure::decode_failure;
 use crate::runs::models::UnreadableRun;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
@@ -39,7 +38,6 @@ pub(crate) async fn runs_where<R: serde::de::DeserializeOwned>(
         match decode_row::<R>(row) {
             Ok(run) => runs.push(run),
             Err(error) => {
-                let why = decode_failure(error);
                 let marker: UnreadableRun = decode_row(
                     key.into_iter()
                         .chain([("error".to_owned(), Value::String(why.clone()))])
@@ -51,4 +49,11 @@ pub(crate) async fn runs_where<R: serde::de::DeserializeOwned>(
         }
     }
     Ok((transaction, (runs, unreadable)))
+}
+/// What a row that doesn't decode says went wrong, for its marker or failure reason.
+pub(in crate::runs) fn decode_failure(error: ControlError) -> String {
+    match error {
+        ControlError::Invalid(message) => message,
+        other => other.to_string(),
+    }
 }
