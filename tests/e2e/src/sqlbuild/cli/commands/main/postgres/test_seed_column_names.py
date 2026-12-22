@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    PostgresSeedColumnNamesE2ETestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     build_postgres_project_toml,
     build_unique_schema_name,
@@ -14,7 +17,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     ensure_postgres_schema_ready,
     fetch_postgres_rows,
 )
-from tests.e2e.src.sqlbuild.cli.commands.main.seed._test_types import SeedColumnNamesE2ETestCase
 from tests.e2e.src.sqlbuild.cli.commands.main.seed.helpers import (
     SEED_COLUMN_NAME_ROWS,
     seed_column_name_files,
@@ -24,11 +26,17 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
 
 @pytest.mark.parametrize(
     "test_case",
-    [SeedColumnNamesE2ETestCase("keyword, spaced and mixed-case headers", SEED_COLUMN_NAME_ROWS)],
+    [
+        PostgresSeedColumnNamesE2ETestCase(
+            "keyword, spaced and mixed-case headers", SEED_COLUMN_NAME_ROWS
+        )
+    ],
     ids=lambda case: case.description,
 )
 def test_given_seed_columns_named_like_keywords_or_with_spaces_when_building_on_postgres_then_models_read_them(
-    test_case: SeedColumnNamesE2ETestCase, tmp_path: Path, postgres_e2e_config: dict[str, object]
+    test_case: PostgresSeedColumnNamesE2ETestCase,
+    tmp_path: Path,
+    postgres_e2e_config: dict[str, object],
 ) -> None:
     schema_name: str = build_unique_schema_name(prefix="sqb_seed_columns")
     project_dir: Path = prepare_inline_project(
