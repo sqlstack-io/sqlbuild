@@ -8,7 +8,6 @@ use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
-/// Use authenticated authority, terminal unclaimed cancellation and `origin` (else the lease's) for failure links, in one transaction.
 /// Boxing publication keeps projection and retry futures off the scheduler's launch stack.
 pub(crate) async fn change_run_in(
     transaction: ControlTransaction,
