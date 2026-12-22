@@ -3678,11 +3678,3 @@ def built_source_column_drift_project(*, tmp_path: Path, alter_sql: str) -> Path
     assert first.returncode == 0, first.stdout + first.stderr
     execute_duckdb(db_path=project_dir / _DRIFT_DATABASE, sql=alter_sql)
     return project_dir
-
-
-NUMERIC_VARS_TOML: str = "\n[vars]\ntiny = 0.000001\nhuge = 1e17\nwhole = 3\n"
-NUMERIC_VARS_MODEL: tuple[str, str] = (
-    "sql/models/var_values.sql",
-    "MODEL (description 'Numeric var values.', materialized table);\n\n"
-    "SELECT @@tiny AS tiny, @@huge AS huge, @@whole AS whole\n",
-)

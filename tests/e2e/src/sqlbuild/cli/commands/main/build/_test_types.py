@@ -2773,3 +2773,5 @@ class NumericProjectVarE2ETestCase:
     vars_args: tuple[str, ...]
     # (column, warehouse type, value), in column order.
     expected_columns: tuple[tuple[str, str, object], ...]
+    # Literals the compiled model must contain.
+    expected_literals: tuple[str, ...]
