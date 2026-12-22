@@ -174,6 +174,11 @@ def test_given_removed_interface_when_running_cli_then_reports_unknown_argument(
             prefix="",
         ),
         RemovedConfigTestCase(
+            description="retired cursor filter inputs",
+            content='[path_defaults.staging]\ncursor_filter_inputs = { orders = "event_time" }\n',
+            expected_error="path_defaults['staging'] contains unknown key(s): cursor_filter_inputs",
+        ),
+        RemovedConfigTestCase(
             description="retired recall connection",
             content='[recall]\nconnection = "history"\n',
             expected_error="recall contains unknown key(s): connection",

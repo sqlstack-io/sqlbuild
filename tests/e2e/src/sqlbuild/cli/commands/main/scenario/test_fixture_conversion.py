@@ -179,8 +179,15 @@ def test_given_duckdb_scenario_fixtures_when_testing_then_local_runs_need_only_c
         ),
         LeftoverSnapshotsTestCase(
             description="a local scenario run ignores it too",
-            command=("--no-color", "scenario", "test", "--run-on", "local"),
-            expected_fragments=("PASS",),
+            command=(
+                "--no-color",
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "order_statuses__literal",
+            ),
+            expected_fragments=("PASS=1  FAIL=0  TOTAL=1",),
         ),
     ],
     ids=lambda case: case.description,

@@ -3213,7 +3213,7 @@ def test_given_project_and_local_environment_when_resolving_then_local_values_ov
             repo_files=base_repo_files()
             | {
                 "sqlbuild_project.toml": (
-                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_validation = false\n'
+                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
                 ),
                 "sql/models/orders.sql": (
                     'MODEL (description "Test model orders.");\n\n'
@@ -3236,7 +3236,7 @@ def test_given_project_and_local_environment_when_resolving_then_local_values_ov
             repo_files=base_repo_files()
             | {
                 "sqlbuild_project.toml": (
-                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_validation = false\n'
+                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
                 ),
                 "sql/models/orders.sql": (
                     "MODEL (description 'Test model orders.');\n\n"
@@ -3362,7 +3362,7 @@ order_id
             repo_files=base_repo_files()
             | {
                 "sqlbuild_project.toml": (
-                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_validation = false\n'
+                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
                 ),
                 "sql/models/orders.sql": (
                     'MODEL (description "Test model orders.");\n\nSELECT * FROM __table_fn("customer_orders")(1, 2)\n'
@@ -3386,7 +3386,7 @@ SELECT customer_id AS order_id
             repo_files=base_repo_files()
             | {
                 "sqlbuild_project.toml": (
-                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_validation = false\n'
+                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
                 ),
                 "sql/models/orders.sql": (
                     'MODEL (description "Test model orders.");\n\nSELECT * FROM __table_fn("customer_orders")(1,)\n'
@@ -4259,7 +4259,7 @@ database = "${CTX:schema}"
             repo_files=base_repo_files()
             | {
                 "sqlbuild_project.toml": (
-                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_validation = false\n'
+                    'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
                 ),
                 "sql/models/staging/broken.sql": (
                     'MODEL (description "Test model broken.", post_hooks [sql("dynamic", statement: "")]);\n\nSELECT 1 AS id\n'

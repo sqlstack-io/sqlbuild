@@ -1936,7 +1936,9 @@ def event_loaders():
                     "def raw_orders(ctx):\n    return []\n"
                 ),
             },
-            expected_error_fragment="TBD",
+            expected_error_fragment=(
+                "@loader 'raw_orders': unknown variant `table`, expected one of `append`, `merge`"
+            ),
         ),
         DiscoverProjectInputsErrorTestCase(
             description="raises when task and asset names are duplicated",
