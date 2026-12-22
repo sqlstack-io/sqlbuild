@@ -24,11 +24,11 @@
 	import { app } from '$lib/state/app.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
-	import LogFilter, { type FilterOption } from './log-filter.svelte';
+	import LogFilter, { type FilterOption } from '$lib/shared/run-log/log-filter.svelte';
 	import type { MenuGroup } from '$lib/shared/suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import ActiveFilter from './active-filter.svelte';
+	import ActiveFilter from '$lib/shared/run-log/active-filter.svelte';
 	import { cn } from '@sqlstack/ui-kit/utils';
 	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 

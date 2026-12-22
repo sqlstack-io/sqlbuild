@@ -16,7 +16,7 @@ export type LogLine<N extends RunNode = RunNode> = {
 	at: string;
 	nodeKey: string | null;
 	level: RunEventLevel;
-	/** Which of the app's kinds of row it is; `output` for what the run printed. */
+	/** Which of the app's kinds of row it is; `run` for the run's own events and `output` for what it printed. */
 	category: string;
 	text: string;
 	/** The raw event type and message, for the tooltip. */
