@@ -28,7 +28,8 @@ pub(crate) async fn change_run_in(
         (
             async |transaction| check_finish(transaction, request).await,
             async |transaction, state, origin| {
-                publish_change(transaction, (request, state), origin).await
+                // Keep the projection and retry futures off the scheduler's launch stack.
+                Box::pin(publish_change(transaction, (request, state), origin)).await
             },
         ),
     )
