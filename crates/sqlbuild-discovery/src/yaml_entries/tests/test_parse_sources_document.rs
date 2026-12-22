@@ -1,17 +1,10 @@
 use crate::yaml_entries::_helpers::freshness::freshness_minutes;
 use crate::yaml_entries::tests::helpers::{
-    dlt_group, loaded_sources, map, sources, sources_outcome, text,
+    dlt_group, loaded_sources, map, sources, sources_outcome, text, unknown_source_key,
 };
 use crate::yaml_entries::tests::test_types::{
     FreshnessDurationTestCase, Node, SourcesDocumentTestCase, lines, parse_error,
 };
-
-/// The generic refusal of an unknown key on a source in `/project/sources/shop.yml`.
-fn unknown_source_key(key: &str) -> String {
-    format!(
-        "/project/sources/shop.yml source has unknown keys: {key}; allowed keys: audits, columns, contract, cursor_column, database, description, expression, final, freshness, load_batch_size, managed, meta, name, on_schema_change, schema, table, type_enforcement, unique_key, write_strategy"
-    )
-}
 
 #[test]
 fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors() {

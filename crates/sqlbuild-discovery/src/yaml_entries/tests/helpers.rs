@@ -112,3 +112,10 @@ pub(super) fn loaded_sources(load: Vec<(&str, Node)>, entries: Vec<Vec<(&str, No
         ),
     ])
 }
+
+/// The generic refusal of an unknown key on a source in `/project/sources/shop.yml`.
+pub(super) fn unknown_source_key(key: &str) -> String {
+    format!(
+        "/project/sources/shop.yml source has unknown keys: {key}; allowed keys: audits, columns, contract, cursor_column, database, description, expression, final, freshness, load_batch_size, managed, meta, name, on_schema_change, schema, table, type_enforcement, unique_key, write_strategy"
+    )
+}
