@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.seed._test_types import (
+    SeedColumnNamesE2ETestCase,
     SeedE2ETestCase,
     SeedJsonOutputTestCase,
     SeedTargetTemplateE2ETestCase,
@@ -327,8 +328,13 @@ def test_given_failing_standalone_seed_when_writing_json_file_then_failure_is_ho
     )
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [SeedColumnNamesE2ETestCase("keyword, spaced and mixed-case headers", SEED_COLUMN_NAME_ROWS)],
+    ids=lambda case: case.description,
+)
 def test_given_seed_columns_named_like_keywords_or_with_spaces_when_building_on_duckdb_then_models_read_them(
-    tmp_path: Path,
+    test_case: SeedColumnNamesE2ETestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -354,4 +360,4 @@ def test_given_seed_columns_named_like_keywords_or_with_spaces_when_building_on_
             "ORDER BY payment_id"
         ),
     )
-    assert tuple(rows) == SEED_COLUMN_NAME_ROWS
+    assert tuple(rows) == test_case.expected_rows

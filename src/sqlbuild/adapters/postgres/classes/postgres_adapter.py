@@ -2585,7 +2585,8 @@ class PostgresAdapter(
             )
 
         def seed_column(name: str) -> str:
-            # Quoted as PostgreSQL stores the bare name (ASCII capitals folded), so keywords load.
+            """The header quoted as PostgreSQL stores it bare: ASCII capitals folded."""
+
             if is_quoted_identifier(name):
                 return name
             return self.render_identifier(name.translate(_ASCII_FOLD))
