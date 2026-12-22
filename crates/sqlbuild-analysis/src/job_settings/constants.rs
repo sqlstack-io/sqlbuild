@@ -31,7 +31,7 @@ pub const JOB_SETTINGS: [JobSettingSpec; 60] = [
     },
     JobSettingSpec {
         name: "no_sql_validation",
-        options: &["--no-sql-analysis", "--no-sql-validation"],
+        options: &["--no-sql-analysis"],
         scope: Build,
         python_nodes: false,
         whole_run: false,

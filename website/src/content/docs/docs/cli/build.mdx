@@ -39,7 +39,7 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--no-functions` | Create no functions; models call the ones already in the warehouse ([Building without functions](#building-without-functions)) |
 | `--ignore-audit-failures`, `--no-ignore-audit-failures` | Override `ignore_audit_failures` ([Ignoring audit failures](/docs/concepts/audits#ignoring-audit-failures)); incompatible with `--no-audits` |
 | `--no-python`, `--no-load`, `--load`, `--reload` | Control read-side Python assets and managed source loading (`--reload` passes `ctx.is_reload=True`) |
-| `--no-sql-analysis`, `--no-cache` | Disable SQL analysis (`--no-sql-validation` alias) or bypass compile cache |
+| `--no-sql-analysis`, `--no-cache` | Disable SQL analysis or bypass compile cache |
 | `--discover` | Run `@discover` functions live for this invocation ([Discovered nodes](/docs/concepts/python-nodes/discovered-nodes)) |
 | `--full-refresh` | Drop and rebuild selected models (unless `full_refresh false`) |
 | `--no-job-settings` | Ignore job-level settings when selecting named jobs ([Jobs](/docs/concepts/orchestration/jobs#settings-when-a-build-names-a-job)) |

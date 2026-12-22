@@ -15,10 +15,6 @@ from tests.unit.src.sqlbuild.adapters.databricks.helpers import RecordingDatabri
 @pytest.mark.parametrize(
     "test_case",
     [
-        DatabricksSignInTestCase("old host key", {"host": "example.com"}, "host.*server_hostname"),
-        DatabricksSignInTestCase(
-            "old warehouse key", {"warehouse_id": "demo"}, "warehouse_id.*http_path"
-        ),
         DatabricksSignInTestCase("incomplete pair", {"client_id": "app"}, "client_secret"),
         DatabricksSignInTestCase(
             "mixed methods",

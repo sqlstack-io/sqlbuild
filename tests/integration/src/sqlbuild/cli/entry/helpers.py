@@ -290,12 +290,12 @@ def prepare_custom_rules(directory: Path) -> None:
     (directory / "rules").mkdir(parents=True)
 
 
-def prepare_removed_allow_exceptions(directory: Path) -> None:
-    """Write the project still setting the removed `[rules] allow_exceptions`."""
+def prepare_unknown_rules_key(directory: Path) -> None:
+    """Write the project setting a `[rules]` key the Rules loader does not know."""
 
     _ = write_project(directory)
     _ = (directory / "sqlbuild_project.toml").write_text(
-        PROJECT_FILES["sqlbuild_project.toml"] + "\n[rules]\nallow_exceptions = true\n",
+        PROJECT_FILES["sqlbuild_project.toml"] + '\n[rules]\nseverity = "warn"\n',
         encoding="utf-8",
     )
 

@@ -41,7 +41,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 """
 
 

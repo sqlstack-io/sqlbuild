@@ -12,6 +12,8 @@ pub struct LoadedTable {
     pub warnings: Vec<String>,
     /// Whether a failed load may succeed when run again unchanged.
     pub retryable: bool,
+    /// How its rows moved, as plan named the route: in place, or through the loader; `None` without one.
+    pub route: Option<&'static str>,
 }
 
 /// SQLLoad's plan of a project, as SQLBuild shows and checks it.

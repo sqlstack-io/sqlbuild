@@ -26,7 +26,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 """
 _SOURCES_WITH_AUDIT: str = "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n    table: orders\n    audits:\n      - code_check\n"
 _SEED_WITH_AUDIT: str = (

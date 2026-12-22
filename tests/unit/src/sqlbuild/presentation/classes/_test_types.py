@@ -66,4 +66,5 @@ class StatusReporterExitTestCase:
 class ConsoleLineTestCase:
     description: str
     project_toml: str
+    model_sql: str
     expected_events: tuple[str, ...]

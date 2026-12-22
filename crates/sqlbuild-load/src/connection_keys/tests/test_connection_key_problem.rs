@@ -84,10 +84,12 @@ fn given_a_target_connection_when_checking_its_keys_then_only_keys_no_client_tak
             expected_problem: None,
         },
         ConnectionKeyProblemTestCase {
-            description: "a renamed key names its new name, and the first bad key is the one reported",
+            description: "a retired key is unknown, and the first bad key is the one reported",
             kind: "databricks",
             keys: &["server_hostname", "host", "warehouse_id"],
-            expected_problem: Some("host was renamed server_hostname; write server_hostname = ..."),
+            expected_problem: Some(
+                "host isn't a databricks connection key; check its spelling against the databricks adapter's connection settings",
+            ),
         },
         ConnectionKeyProblemTestCase {
             description: "a DuckDB leftover path, which DuckDB never read (its file is database), is refused",

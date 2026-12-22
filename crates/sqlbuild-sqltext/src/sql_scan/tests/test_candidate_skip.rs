@@ -48,6 +48,14 @@ fn given_any_dialect_and_text_when_ranging_non_code_then_skipping_code_bytes_cha
             expected_ranges: ranges_byte_by_byte,
         },
         CandidateSkipTestCase {
+            description: "a custom comment prefix starts with an ordinary code byte",
+            syntax: LexicalSyntax {
+                line_comment_prefixes: vec!["a*".to_owned()],
+                ..LexicalSyntax::default()
+            },
+            expected_ranges: ranges_byte_by_byte,
+        },
+        CandidateSkipTestCase {
             description: "an empty line comment prefix makes every byte a candidate",
             syntax: LexicalSyntax {
                 line_comment_prefixes: vec![String::new()],

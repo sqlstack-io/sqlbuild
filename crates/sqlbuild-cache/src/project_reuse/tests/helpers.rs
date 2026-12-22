@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::project_reuse::_helpers::entry::write_entry;
-use crate::project_reuse::_helpers::sections::{decode_sections, encode_sections};
+use crate::project_reuse::_helpers::sections::{read_sections, write_sections};
 use crate::project_reuse::models::{SettingsInputs, StoredInputs, StoredOutput, StoredProjectFile};
 use crate::project_reuse::types::ImageSections;
 use crate::project_snapshot::models::PathStamp;
@@ -122,6 +122,20 @@ pub(crate) fn truncate(path: &Path, length: usize) {
     std::fs::write(path, &bytes[..length]).expect("truncated file");
 }
 
+/// Append `bytes` to the file.
+pub(crate) fn append(path: &Path, bytes: &[u8]) {
+    let mut stored = std::fs::read(path).expect("file bytes");
+    stored.extend_from_slice(bytes);
+    std::fs::write(path, stored).expect("extended file");
+}
+
+/// Replace the file's bytes from `offset` with `bytes`.
+pub(crate) fn overwrite(path: &Path, offset: usize, bytes: &[u8]) {
+    let mut stored = std::fs::read(path).expect("file bytes");
+    stored[offset..offset + bytes.len()].copy_from_slice(bytes);
+    std::fs::write(path, stored).expect("overwritten file");
+}
+
 /// Swap in the intact output of a compile that printed something else.
 pub(crate) fn replace_output(path: &Path) {
     let other = path.with_file_name("other.store");
@@ -144,22 +158,19 @@ pub(crate) fn previous_format_slot() -> Vec<u8> {
 
 /// Append a section named `name` to the slot file, as a later release might.
 pub(crate) fn add_slot_section(path: &Path, name: &str, bytes: &[u8]) {
-    let stored = std::fs::read(path).expect("slot bytes");
-    let file = decode_sections(&stored, "project-reuse-slot").expect("slot sections");
+    let file = read_sections(path, "project-reuse-slot").expect("slot sections");
     let mut sections: Vec<(&str, &[u8])> = file
         .sections
         .iter()
-        .map(|(name, bytes)| (name.as_str(), *bytes))
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
         .collect();
     sections.push((name, bytes));
-    let (encoded, _) = encode_sections("project-reuse-slot", &sections);
-    std::fs::write(path, encoded).expect("extended slot");
+    write_sections(path, "project-reuse-slot", &sections).expect("extended slot");
 }
 
 /// The bytes of the slot file's section named `name`.
 pub(crate) fn slot_section(path: &Path, name: &str) -> Option<Vec<u8>> {
-    let stored = std::fs::read(path).expect("slot bytes");
-    let file = decode_sections(&stored, "project-reuse-slot").expect("slot sections");
+    let file = read_sections(path, "project-reuse-slot").expect("slot sections");
     file.section(name).map(<[u8]>::to_vec)
 }
 

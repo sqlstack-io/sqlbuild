@@ -88,12 +88,10 @@ fn given_invalid_sections_when_validated_then_the_message_names_the_key() {
             expected_message_prefix: "recall.max_output_bytes must be",
         },
         InvalidSectionTestCase {
-            description: "the removed connection key names its replacements",
+            description: "the retired connection key is an unknown key",
             value: table(&[("connection", text("history"))]),
             label: "targets.prod.recall",
-            expected_message_prefix: "targets.prod.recall.connection was replaced by write_connection \
-                                      and read_connection: set write_connection = \"history\" and \
-                                      read_connection = \"history\"",
+            expected_message_prefix: "targets.prod.recall contains unknown key(s): connection",
         },
         InvalidSectionTestCase {
             description: "unknown keys are listed",

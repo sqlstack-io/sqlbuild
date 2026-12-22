@@ -99,7 +99,6 @@ pub(crate) fn parse_model_contents(
 ) -> PyResult<(PyObject, String, PyObject)> {
     let options = ModelFileOptions {
         supported_keys: request.supported_keys,
-        removed_keys: request.removed_keys,
         extract_implicit_alias_columns: request.extract_implicit_alias_columns,
         extract_output_column_locations: request.extract_output_column_locations,
         path_filter: None,

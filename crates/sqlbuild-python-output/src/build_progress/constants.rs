@@ -25,3 +25,6 @@ pub(crate) const PLANNING_DETAIL_PREFIXES: [&str; 3] = [
     "Inspected cursor bounds",
     "Gathered cursor bounds",
 ];
+
+/// The `result_metadata` key a load records how its tables moved their rows under.
+pub(crate) const LOAD_ROUTE_KEY: &str = "route";

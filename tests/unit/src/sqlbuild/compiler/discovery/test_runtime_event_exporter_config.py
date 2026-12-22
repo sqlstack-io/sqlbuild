@@ -129,14 +129,14 @@ def test_given_lifecycle_shutdown_timeout_when_discovering_then_exposes_drain_se
             "unknown key.*shutdown_timeout",
         ),
         InvalidEventExporterConfigTestCase(
-            "legacy exporter config",
+            "former exporter section",
             '[event_exporters]\nmin_severity = "info"\n',
-            "event_exporters was replaced by event_sinks.lifecycle",
+            r"the top level contains unknown key\(s\): event_exporters",
         ),
         InvalidEventExporterConfigTestCase(
-            "sinks config from before the rename",
+            "former sinks section",
             '[sinks.lifecycle]\nmin_severity = "info"\n',
-            "sinks was renamed event_sinks",
+            r"the top level contains unknown key\(s\): sinks",
         ),
     ),
     ids=lambda case: case.description,

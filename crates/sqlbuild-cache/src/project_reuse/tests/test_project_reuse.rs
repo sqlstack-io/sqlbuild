@@ -1,20 +1,60 @@
 use crate::project_reuse::_helpers::entry::{read_entry, read_slot, rewrite_inputs, write_entry};
 use crate::project_reuse::_helpers::identity::search_path_stamps;
+use crate::project_reuse::_helpers::target::target_files_unchanged;
 use crate::project_reuse::_helpers::timings::{compile_timings_span, replace_compile_timings};
 use crate::project_reuse::models::{ReuseRules, StoredInputs};
 use crate::project_reuse::tests::helpers::{
-    add_slot_section, damage, leave_orphaned_outputs, output_file, previous_format_slot,
-    replace_output, slot_names, slot_section, store_aged_slots, stored_inputs, stored_output,
-    truncate,
+    add_slot_section, append, damage, leave_orphaned_outputs, output_file, overwrite,
+    previous_format_slot, replace_output, slot_names, slot_section, store_aged_slots,
+    stored_inputs, stored_output, truncate,
 };
 use crate::project_reuse::tests::test_types::{
     EntryReadTestCase, NonUnicodeNameTestCase, SlotPruneTestCase, SlotRefreshTestCase,
-    TimingsSpanTestCase,
+    TargetTreeTestCase, TimingsSpanTestCase,
 };
 use crate::project_snapshot::main::path_text::path_text;
 use crate::project_snapshot::main::snapshot_project_files::snapshot_project_files;
 use crate::project_snapshot::main::text_path::text_path;
 use crate::project_snapshot::models::SnapshotRules;
+
+#[test]
+fn given_unreadable_tree_when_checking_targets_then_it_is_not_an_empty_tree() {
+    let test_cases = [
+        TargetTreeTestCase {
+            description: "absent roots",
+            prepare: |_| {},
+            expected_unchanged: true,
+        },
+        TargetTreeTestCase {
+            description: "a file blocks the directory walk",
+            prepare: |root| std::fs::write(root, "blocked").expect("block tree walk"),
+            expected_unchanged: false,
+        },
+        TargetTreeTestCase {
+            description: "unexpected file in a sibling directory",
+            prepare: |root| {
+                std::fs::create_dir_all(root.join("orders")).expect("orders folder");
+                std::fs::create_dir_all(root.join("products")).expect("products folder");
+                std::fs::write(root.join("products/item.sql"), "select 1").expect("extra file");
+            },
+            expected_unchanged: false,
+        },
+    ];
+    let rules = ReuseRules {
+        compiled_root: "compiled".into(),
+        ..ReuseRules::default()
+    };
+    for test_case in test_cases {
+        let folder = tempfile::tempdir().expect("project folder");
+        (test_case.prepare)(&folder.path().join(&rules.compiled_root));
+        let unchanged = target_files_unchanged(&[], folder.path(), true, &rules);
+        assert_eq!(
+            unchanged, test_case.expected_unchanged,
+            "{}",
+            test_case.description
+        );
+    }
+}
 
 #[test]
 fn given_stored_compile_when_reading_then_only_an_intact_slot_round_trips() {
@@ -47,6 +87,16 @@ fn given_stored_compile_when_reading_then_only_an_intact_slot_round_trips() {
         EntryReadTestCase {
             description: "truncated output",
             edit: |path| truncate(&output_file(path), 60),
+            expected_read: false,
+        },
+        EntryReadTestCase {
+            description: "output with trailing bytes",
+            edit: |path| append(&output_file(path), b"x"),
+            expected_read: false,
+        },
+        EntryReadTestCase {
+            description: "slot whose header claims more bytes than the file holds",
+            edit: |path| overwrite(path, 12, &u64::MAX.to_le_bytes()),
             expected_read: false,
         },
         EntryReadTestCase {
@@ -148,6 +198,13 @@ fn given_report_when_replaying_then_only_a_flat_top_level_timings_object_is_repl
             stdout: "{\n  \"compile_timings\": {\n    \"total_ms\": 900\n  },\n  \"full_compile_reason\": \"project_file_changed\",\n  \"models\": []\n}\n",
             expected_replayed: Some(
                 "{\n  \"compile_timings\": {\n    \"project_reuse_hits\": 1,\n    \"total_ms\": 4\n  },\n  \"full_compile_reason\": null,\n  \"models\": []\n}\n",
+            ),
+        },
+        TimingsSpanTestCase {
+            description: "a final reason has no trailing comma",
+            stdout: "{\n  \"compile_timings\": {\n    \"total_ms\": 900\n  },\n  \"full_compile_reason\": \"project_file_changed\"\n}\n",
+            expected_replayed: Some(
+                "{\n  \"compile_timings\": {\n    \"project_reuse_hits\": 1,\n    \"total_ms\": 4\n  },\n  \"full_compile_reason\": null\n}\n",
             ),
         },
         TimingsSpanTestCase {

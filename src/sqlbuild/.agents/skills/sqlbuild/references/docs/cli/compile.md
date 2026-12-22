@@ -53,7 +53,7 @@ Positional `SELECTOR` arguments work like `--select`.
 | Flag | Description |
 | --- | --- |
 | `SELECTOR ...`, `--select`, `-s`, `--select-file`, `--exclude` | Limit analysis and reporting to selected resources (discovery still validates whole-project refs; `--manifest` and `--dag` always cover the full project) |
-| `--no-sql-analysis` | Disable SQL syntax, binding, type, and semantic checks (`--no-sql-validation` alias) |
+| `--no-sql-analysis` | Disable SQL syntax, binding, type, and semantic checks |
 | `--no-cache` | Bypass compile reuse, delta compile, and Rules cache ([Forcing a fresh compile](#forcing-a-fresh-compile)) |
 | `--discover` | Run `@discover` functions live for this compile ([Discovered nodes](../concepts/python-nodes/discovered-nodes.md)) |
 | `--allow-missing-secrets` | Run without provider secrets ([Secrets](../concepts/python-nodes/providers.md#secrets)) |

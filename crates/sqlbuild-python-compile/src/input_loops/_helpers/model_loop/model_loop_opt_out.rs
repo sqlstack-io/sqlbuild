@@ -42,7 +42,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
-const OPT_OUT_KEYS: [&str; 2] = ["sql_analysis", "sql_validation"];
+const OPT_OUT_KEYS: [&str; 1] = ["sql_analysis"];
 const CURSOR_TYPE_KEY: &str = "cursor_type";
 const PLACEHOLDERS_KEY: &str = "placeholders";
 const INTEGER_CURSOR: &str = "integer";

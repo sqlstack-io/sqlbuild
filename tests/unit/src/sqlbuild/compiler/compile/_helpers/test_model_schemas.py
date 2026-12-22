@@ -46,7 +46,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = true
-sql_validation = true
 """
 
 
@@ -75,7 +74,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 """.strip()
             + "\n",
             "sql/models/customers.sql": model_sql,

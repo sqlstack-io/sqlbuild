@@ -14,10 +14,10 @@ fn given_an_adapter_and_a_kind_of_load_when_reading_its_session_keys_then_the_pi
  {
     let test_cases = [
         SessionOptionKeysTestCase {
-            description: "a Snowflake load stages by the connection's load_method",
+            description: "a Snowflake load stages by the connection's load_method, and reads covered files in place from its file_stage",
             adapter: "snowflake",
             loads: "sources",
-            expected_keys: &["load_method"],
+            expected_keys: &["load_method", "file_stage"],
         },
         SessionOptionKeysTestCase {
             description: "a Snowflake @loader's rows stage by it too",

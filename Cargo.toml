@@ -18,6 +18,7 @@ members = [
     "crates/sqlbuild-model-config",
     "crates/sqlbuild-render",
     "crates/sqlbuild-attachments",
+    "crates/sqlbuild-sql-walk",
     "crates/sqlbuild-analysis",
     "crates/sqlbuild-rules",
     "crates/sqlbuild-refactor",
@@ -60,6 +61,7 @@ order = [
     "sqlbuild-render",
     "sqlbuild-scopes",
     "sqlbuild-attachments",
+    "sqlbuild-sql-walk",
     "sqlbuild-analysis",
     "sqlbuild-rules",
     "sqlbuild-refactor",
@@ -167,8 +169,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.117.0", default-features = false }
-sqlload-python-host = { version = "=0.117.0", default-features = false }
+sqlload = { version = "=0.119.0", default-features = false }
+sqlload-python-host = { version = "=0.119.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -233,6 +235,7 @@ sqlbuild-python-output = { path = "crates/sqlbuild-python-output" }
 sqlbuild-pysource = { path = "crates/sqlbuild-pysource" }
 sqlbuild-recall = { path = "crates/sqlbuild-recall" }
 sqlbuild-scopes = { path = "crates/sqlbuild-scopes" }
+sqlbuild-sql-walk = { path = "crates/sqlbuild-sql-walk" }
 sqlbuild-sqltext = { path = "crates/sqlbuild-sqltext" }
 sqlbuild-state = { path = "crates/sqlbuild-state" }
 # Metric definitions, planned into warehouse SQL (v0.9.0).
@@ -240,7 +243,7 @@ sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "1611c
 # SQL lint Rules, quality Rules and the formatter.
 sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "52419748b1369dca8b1d0a88475433fa8894c61c" }
 # SQL change fingerprints over SQLBabel's tokenizers.
-sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
+sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # Scopes, name resolution, types and lineage for the native analysis route.
 sqlbabel-semantics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # SQLBabel's diagnostics; named only so sqlbuild-build-features can match the extension's features.

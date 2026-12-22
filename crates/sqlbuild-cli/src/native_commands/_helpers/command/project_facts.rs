@@ -106,9 +106,7 @@ fn load_problem(paths: &ConfigPaths, failure: LoadFailure) -> Box<Problem> {
     let name = |file: ConfigFile| -> String {
         let path = match file {
             ConfigFile::Project => &paths.project,
-            ConfigFile::LegacyProject => &paths.legacy_project,
             ConfigFile::Local => &paths.local,
-            ConfigFile::LegacyLocal => &paths.legacy_local,
         };
         path.file_name().map_or_else(
             || path.display().to_string(),

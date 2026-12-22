@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.406.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.405.1...v0.406.0) (2026-12-22)
+
+
+### Features
+
+* load Snowflake files in place beside an internal stage, and show each load's route ([#2710](https://github.com/sqlstack-io/sqlbuild/issues/2710)) ([f37534f](https://github.com/sqlstack-io/sqlbuild/commit/f37534f2627a85fdd7cd2bfb1b1d6a5b797c03ba))
+
+
+### Bug Fixes
+
+* list direct column uses as written and inside CTEs ([#2725](https://github.com/sqlstack-io/sqlbuild/issues/2725)) ([9acb4c4](https://github.com/sqlstack-io/sqlbuild/commit/9acb4c4f8807169823cf404dc14a62e76d321c43))
+
+
+### Performance Improvements
+
+* defer protected SQL ranges and scan for lexical delimiters ([#2720](https://github.com/sqlstack-io/sqlbuild/issues/2720)) ([c81d856](https://github.com/sqlstack-io/sqlbuild/commit/c81d856a3761862a060078725366a3020bdf34bc))
+* use up to eight workers for native compile phases ([#2723](https://github.com/sqlstack-io/sqlbuild/issues/2723)) ([033299f](https://github.com/sqlstack-io/sqlbuild/commit/033299f06ebe55cc4af865f5f465bdd30aadf13b))
+
+## [0.405.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.405.0...v0.405.1) (2026-12-22)
+
+
+### Performance Improvements
+
+* group SQL test filename checks by source path ([#2717](https://github.com/sqlstack-io/sqlbuild/issues/2717)) ([6a17b50](https://github.com/sqlstack-io/sqlbuild/commit/6a17b50276a88eee5f7ded35c93c88890574e6c1))
+* overlap compile reuse checks and copy replay reports once ([#2718](https://github.com/sqlstack-io/sqlbuild/issues/2718)) ([e65ff5c](https://github.com/sqlstack-io/sqlbuild/commit/e65ff5c553b4eb9b3a69f5cb8943ee38a7e57303))
+
 ## [0.405.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.404.0...v0.405.0) (2026-12-22)
 
 

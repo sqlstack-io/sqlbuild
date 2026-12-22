@@ -1,6 +1,5 @@
 pub(crate) mod auditing;
 pub(crate) mod compiled;
-pub(crate) mod config;
 pub(crate) mod constants;
 pub(crate) mod cursors;
 pub(crate) mod discovery;

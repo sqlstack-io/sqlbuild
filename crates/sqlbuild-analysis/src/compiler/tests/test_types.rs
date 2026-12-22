@@ -15,6 +15,12 @@ pub(crate) struct SqlTestPlanningTestCase {
     pub(crate) expected_success: bool,
 }
 
+pub(crate) struct PlanningWorkersTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) request: Value,
+    pub(crate) expected_workers: usize,
+}
+
 pub(crate) struct SqlTestRenderingTestCase {
     pub(crate) description: &'static str,
     pub(crate) run: fn() -> bool,

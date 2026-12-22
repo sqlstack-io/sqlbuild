@@ -1,5 +1,12 @@
 use std::path::Path;
 
+/// Whether an empty artifact set can be verified against the target directory.
+pub(crate) struct TargetTreeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) prepare: fn(&Path),
+    pub(crate) expected_unchanged: bool,
+}
+
 /// One stored slot edited before it is read back.
 pub(crate) struct EntryReadTestCase {
     pub(crate) description: &'static str,

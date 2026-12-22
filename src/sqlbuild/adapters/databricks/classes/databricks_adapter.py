@@ -161,7 +161,6 @@ from sqlbuild.adapters.databricks.constants import (
     NON_ROW_RESULT_COLUMN_NAMES,
     REBUILT_TABLE_HISTORY_LIMIT,
     RELATION_NOT_FOUND_ERROR_CLASSES,
-    RENAMED_CONNECTION_KEYS,
     SERVER_OPERATION_ERROR_CLASS_NAME,
     STAGING_LOCAL_PATH_KEY,
     STRING_LITERAL_ESCAPES,
@@ -1260,11 +1259,6 @@ class DatabricksAdapter(
     def connect(self, config: dict[str, Any]) -> _DatabricksConnection:
         """Open a Databricks SQL connection from the resolved config."""
 
-        for old, new in RENAMED_CONNECTION_KEYS.items():
-            if old in config:
-                raise AdapterUserError(
-                    message=f"Replace Databricks '{old}' with '{new}'.", code="A203"
-                )
         server_hostname: object | None = config.get("server_hostname")
         http_path: object | None = config.get("http_path")
         catalog: object | None = config.get("catalog")

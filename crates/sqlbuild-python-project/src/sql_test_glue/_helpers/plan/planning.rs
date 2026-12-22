@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
+use sqlbuild_analysis::compiler::main::compile_workers::compile_workers;
 use sqlbuild_analysis::compiler::main::sql_test_chains::resolve_sql_test_chains;
 use sqlbuild_analysis::compiler::main::sql_test_glue::plan_sql_test_batch;
 use sqlbuild_analysis::compiler::main::sql_test_plan_errors::sql_test_plan_error_messages;
@@ -25,7 +26,6 @@ use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_front::sqltext::models::LexicalSyntaxInput;
 
 const MODEL_RESOURCE_TYPE: &str = "model";
-const PLANNING_WORKERS: usize = 4;
 
 positional_record! {
     extract;
@@ -131,7 +131,7 @@ fn planning_batch(mut request: PlanningRequest<'_>) -> PyResult<SqlTestPlanBatch
         sql_analysis_dialect: request.sql_analysis_dialect,
         set_difference_operator: request.set_difference_operator,
         requires_derived_table_aliases: request.requires_derived_table_aliases,
-        workers: PLANNING_WORKERS,
+        workers: compile_workers(),
         render_sql: request.render_sql,
         include_plan: request.include_plan,
         lexical_syntax: request.lexical_syntax.into(),

@@ -26,10 +26,7 @@ _ADAPTER_CONTEXT: CompileAdapterContext = CompileAdapterContext(
     sql_lexical_syntax=DuckDbAdapter.sql_lexical_syntax,
     sql_analysis_dialect=DuckDbAdapter.sql_analysis_dialect_name,
 )
-_PROJECT: str = (
-    'name = "orders_project"\nadapter = "duckdb"\n\n'
-    "[settings]\nsql_analysis = false\nsql_validation = false\n"
-)
+_PROJECT: str = 'name = "orders_project"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
 _DISABLED: str = _PROJECT + "\n[references]\nenforce_explicit = false\n"
 _OLD_NAMES_OFF: str = _PROJECT + "\n[migrations]\nold_name_views = false\n"
 _HOOK_PATH: str = "sql/models/marts/_sqlbuild/_hooks/python/lookups.py"

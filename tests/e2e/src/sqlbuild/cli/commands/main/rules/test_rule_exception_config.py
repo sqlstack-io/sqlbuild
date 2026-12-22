@@ -149,14 +149,11 @@ _UPSTREAM_FILES: tuple[tuple[str, str], ...] = (
             ),
         ),
         RuleExceptionConfigCase(
-            description="removed allow_exceptions setting fails with migration help",
+            description="retired allow_exceptions setting is an unknown key",
             rules_toml="allow_exceptions = false\n",
             model_sql=_PLAIN_SQL,
             expected_exit=1,
-            expected_fragments=(
-                "sets [rules] allow_exceptions, which SQLBuild no longer supports",
-                "remove the allow_exceptions line from [rules]",
-            ),
+            expected_fragments=("unknown rules config keys: allow_exceptions",),
         ),
     ],
     ids=lambda case: case.description,

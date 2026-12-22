@@ -89,8 +89,12 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
     attempt.snapshot_ns = now_ns();
     attempt.search_path =
         search_path_stamps(&check.identity.search_path, &check.project_dir, rules);
-    attempt.snapshot = snapshot(&check.project_dir, rules);
-    if let Some(slot) = read_slot(&check.store_path) {
+    let (files, slot) = rayon::join(
+        || snapshot(&check.project_dir, rules),
+        || read_slot(&check.store_path),
+    );
+    attempt.snapshot = files;
+    if let Some(slot) = slot {
         let inputs: &StoredInputs = &slot.inputs;
         let comparison: Comparison = checked(&attempt, inputs, rules);
         attempt.digested_files += comparison.digested_files;
@@ -234,7 +238,6 @@ pub(crate) fn record(
     ) {
         remove_entry(&attempt.store_path);
     }
-    remove_retired(&attempt.store_path, rules);
     result
 }
 
@@ -350,16 +353,6 @@ fn stored_inputs(
         target_tree: record.artifacts_written,
         settings_digest: settings_inputs_digest(settings_inputs, rules),
         settings_inputs: settings_inputs.to_vec(),
-    }
-}
-
-/// Delete stored compiles older releases left in their own directories.
-fn remove_retired(store_path: &Path, rules: &ReuseRules) {
-    let Some(cache_directory) = store_path.parent().and_then(Path::parent) else {
-        return;
-    };
-    for name in &rules.retired_directories {
-        let _ = std::fs::remove_dir_all(cache_directory.join(name));
     }
 }
 

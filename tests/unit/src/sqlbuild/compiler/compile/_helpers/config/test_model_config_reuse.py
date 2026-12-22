@@ -45,7 +45,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 
 [defaults]
 materialized = "table"
@@ -121,7 +120,6 @@ adapter = "duckdb"
 
 [settings]
 sql_analysis = false
-sql_validation = false
 
 [vars]
 identifier_type = "INTEGER"

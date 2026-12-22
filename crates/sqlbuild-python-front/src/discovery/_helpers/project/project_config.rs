@@ -17,18 +17,13 @@ use sqlbuild_python_base::records::main::registry::record_named::record_named;
 use sqlbuild_python_base::records::types::ErrorId;
 use std::path::PathBuf;
 
-const FILE_NAMES: [&str; 4] = [
-    PROJECT_CONFIG_FILENAME,
-    "sqlbuild_project.yml",
-    "sqlbuild_local.toml",
-    "sqlbuild_local.yml",
-];
+const FILE_NAMES: [&str; 2] = [PROJECT_CONFIG_FILENAME, "sqlbuild_local.toml"];
 
 /// The Python module of each `StrEnum` a loaded config holds that is not native.
 const PYTHON_ENUM_MODULES: [(&str, &str); 1] =
     [("AuditSeverity", "sqlbuild.compiler.auditing.types")];
 
-/// The four configuration file paths of a project directory, as Python and native paths.
+/// The two configuration file paths of a project directory, as Python and native paths.
 pub(crate) struct Files<'py> {
     pub(crate) python: Vec<Bound<'py, PyAny>>,
     pub(crate) native: ConfigPaths,
@@ -43,26 +38,19 @@ pub(crate) fn files<'py>(project_dir: &Bound<'py, PyAny>) -> PyResult<Files<'py>
         .iter()
         .map(pyo3::types::PyAnyMethods::extract::<PathBuf>)
         .collect::<PyResult<_>>()?;
-    let [project, legacy_project, local, legacy_local]: [PathBuf; 4] = native
+    let [project, local]: [PathBuf; 2] = native
         .try_into()
         .map_err(|_| PyOSError::new_err("configuration paths"))?;
     Ok(Files {
         python,
-        native: ConfigPaths {
-            project,
-            legacy_project,
-            local,
-            legacy_local,
-        },
+        native: ConfigPaths { project, local },
     })
 }
 
 pub(crate) fn file_index(file: ConfigFile) -> usize {
     match file {
         ConfigFile::Project => 0,
-        ConfigFile::LegacyProject => 1,
-        ConfigFile::Local => 2,
-        ConfigFile::LegacyLocal => 3,
+        ConfigFile::Local => 1,
     }
 }
 

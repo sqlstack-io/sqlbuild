@@ -265,12 +265,6 @@ def test_given_project_when_running_native_model_loop_then_inputs_match_recorded
             expected_code="P001",
         ),
         ModelLoopErrorTestCase(
-            description="conflicting analysis overrides",
-            model_sql="MODEL (sql_analysis true, sql_validation false);\nSELECT 1 AS order_id\n",
-            expected_message="MODEL sql_analysis conflicts with legacy sql_validation",
-            expected_code="P003",
-        ),
-        ModelLoopErrorTestCase(
             description="column rename on a rebuilt table",
             model_sql=(
                 "MODEL (materialized table, columns (revenue (migrate_from amount)));\n"

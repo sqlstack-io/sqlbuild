@@ -5,9 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::digest::types::ContentDigest;
 use crate::project_reuse::_helpers::image::{image_path, prune_images, read_image, write_image};
-use crate::project_reuse::_helpers::sections::{
-    SectionFile, decode_sections, encode_sections, write_atomically,
-};
+use crate::project_reuse::_helpers::sections::{SectionFile, read_sections, write_sections};
 use crate::project_reuse::constants::{
     REUSE_MAX_STORED_IMAGES, REUSE_OUTPUT_SUFFIX, REUSE_STORE_SUFFIX,
 };
@@ -46,18 +44,14 @@ fn output_path(path: &Path) -> PathBuf {
 
 /// The slot's inputs and output identity, or `None` when it is empty, damaged or foreign.
 pub(crate) fn read_slot(path: &Path) -> Option<StoredSlot> {
-    let bytes: Vec<u8> = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(_unreadable) => return None,
-    };
-    let Ok(slot) = decoded_slot(&bytes) else {
+    let Ok(slot) = decoded_slot(path) else {
         return None;
     };
     Some(slot)
 }
 
-fn decoded_slot(bytes: &[u8]) -> Result<StoredSlot, StoreDecodeError> {
-    let file: SectionFile<'_> = decode_sections(bytes, SLOT_ROLE)?;
+fn decoded_slot(path: &Path) -> Result<StoredSlot, StoreDecodeError> {
+    let file: SectionFile = read_sections(path, SLOT_ROLE)?;
     let inputs: StoredInputs = decode_inputs(required(&file, INPUTS_SECTION)?)?;
     let output_identity: ContentDigest = required(&file, OUTPUT_IDENTITY_SECTION)?
         .try_into()
@@ -70,41 +64,34 @@ fn decoded_slot(bytes: &[u8]) -> Result<StoredSlot, StoreDecodeError> {
         inputs,
         output_identity,
         image_identity,
-        sections: file
-            .sections
-            .into_iter()
-            .map(|(name, bytes)| (name, bytes.to_vec()))
-            .collect(),
+        sections: file.sections,
     })
 }
 
-fn required<'a>(file: &SectionFile<'a>, name: &str) -> Result<&'a [u8], StoreDecodeError> {
+fn required<'a>(file: &'a SectionFile, name: &str) -> Result<&'a [u8], StoreDecodeError> {
     file.section(name).ok_or(StoreDecodeError)
 }
 
 /// The output `slot` names, or `None` when it is missing, damaged or another compile's.
 pub(crate) fn read_output(path: &Path, slot: &StoredSlot) -> Option<StoredOutput> {
-    let bytes: Vec<u8> = match std::fs::read(output_path(path)) {
-        Ok(bytes) => bytes,
-        Err(_unreadable) => return None,
-    };
-    let Ok(output) = decoded_output(&bytes, &slot.output_identity) else {
+    let Ok(output) = decoded_output(path, &slot.output_identity) else {
         return None;
     };
     Some(output)
 }
 
-fn decoded_output(
-    bytes: &[u8],
-    identity: &ContentDigest,
-) -> Result<StoredOutput, StoreDecodeError> {
-    let file: SectionFile<'_> = decode_sections(bytes, OUTPUT_ROLE)?;
+fn decoded_output(path: &Path, identity: &ContentDigest) -> Result<StoredOutput, StoreDecodeError> {
+    let file = read_sections(&output_path(path), OUTPUT_ROLE)?;
     if file.identity != *identity {
         return Err(StoreDecodeError);
     }
     let mut output: StoredOutput = decode_output(required(&file, OUTPUT_META_SECTION)?)?;
-    output.stdout = String::from_utf8(required(&file, STDOUT_SECTION)?.to_vec())
-        .map_err(|_| StoreDecodeError)?;
+    let (_, stdout) = file
+        .sections
+        .into_iter()
+        .find(|(name, _)| name == STDOUT_SECTION)
+        .ok_or(StoreDecodeError)?;
+    output.stdout = String::from_utf8(stdout).map_err(|_| StoreDecodeError)?;
     Ok(output)
 }
 
@@ -129,11 +116,7 @@ pub(crate) fn read_delta_base(path: &Path) -> Option<DeltaBase> {
 
 /// The output of the stored compile `base` was read from, or `None` when it no longer is.
 pub(crate) fn read_delta_output(path: &Path, base: &DeltaBase) -> Option<StoredOutput> {
-    let bytes: Vec<u8> = match std::fs::read(output_path(path)) {
-        Ok(bytes) => bytes,
-        Err(_unreadable) => return None,
-    };
-    let Ok(output) = decoded_output(&bytes, &base.output_identity) else {
+    let Ok(output) = decoded_output(path, &base.output_identity) else {
         return None;
     };
     Some(output)
@@ -152,15 +135,14 @@ pub(crate) fn write_entry(
 ) -> std::io::Result<()> {
     let write_output = || -> std::io::Result<ContentDigest> {
         let meta: Vec<u8> = encode_output(output);
-        let (encoded, identity) = encode_sections(
+        write_sections(
+            &output_path(path),
             OUTPUT_ROLE,
             &[
                 (OUTPUT_META_SECTION, &meta),
                 (STDOUT_SECTION, output.stdout.as_bytes()),
             ],
-        );
-        write_atomically(&output_path(path), &encoded)?;
-        Ok(identity)
+        )
     };
     let write_named_image = || -> std::io::Result<Option<ContentDigest>> {
         match image {
@@ -207,8 +189,7 @@ pub(crate) fn rewrite_inputs(path: &Path, slot: &StoredSlot, inputs: &StoredInpu
 }
 
 fn write_slot(path: &Path, sections: &[(&str, &[u8])]) -> std::io::Result<()> {
-    let (encoded, _) = encode_sections(SLOT_ROLE, sections);
-    write_atomically(path, &encoded)
+    write_sections(path, SLOT_ROLE, sections).map(|_| ())
 }
 
 /// Remove the slot, its output and its image.
