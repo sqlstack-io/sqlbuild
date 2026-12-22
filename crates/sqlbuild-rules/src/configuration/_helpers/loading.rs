@@ -1,4 +1,3 @@
-use crate::configuration::_helpers::removed_settings::removed_settings;
 use crate::configuration::errors::RulesConfigLoadError;
 use crate::constants::{
     ALLOWED_PATHS_KEY, ALLOWED_QUALIFIERS_OPTION, MIN_CUSTOM_RULE_TEST_CASES_KEY,
@@ -27,17 +26,9 @@ pub(crate) fn load(project_dir: &Path) -> Result<RulesConfig, RulesConfigLoadErr
             path.display()
         ))
     })?;
-    if root.contains_key("policy") || root.contains_key("lint") || root.contains_key("kata") {
-        return Err(invalid(
-            "unsupported legacy rules configuration; use [rules]".to_owned(),
-        ));
-    }
     let mut config = match root.get("rules") {
         None => RulesConfig::default(),
         Some(value) => {
-            if let Some(error) = value.as_table().and_then(removed_settings) {
-                return Err(RulesConfigLoadError::Policy(error));
-            }
             validate_raw(value).map_err(invalid)?;
             value
                 .clone()

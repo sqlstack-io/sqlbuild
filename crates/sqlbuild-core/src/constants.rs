@@ -166,17 +166,6 @@ pub const CTE_AST_KIND: &str = "cte";
 pub const DEVELOPMENT_CONTROL_FILE_ENV: &str = "SQLBUILD_DEVELOPMENT_CONTROL_FILE";
 /// How `sqb dev` hands its location the folder it writes run output to.
 pub const DEVELOPMENT_OUTPUT_FOLDER_ENV: &str = "SQLBUILD_DEVELOPMENT_OUTPUT_FOLDER";
-/// Flat MODEL header keys that moved into the `clickhouse (...)` layout block.
-pub const CLICKHOUSE_BLOCK_MOVED_KEYS: [&str; 5] = [
-    "engine",
-    "order_by",
-    "partition_by",
-    "primary_key",
-    "table_settings",
-];
-/// Why a flat ClickHouse layout key fails, and where it moved.
-pub const CLICKHOUSE_BLOCK_MOVED_HELP: &str = "table layout moved into a per-warehouse block; write \
-     clickhouse (engine '...', order_by [...]) in the MODEL header";
 /// The plan note code naming which of a model's table layout blocks the target applies.
 pub const TABLE_LAYOUT_NOTE_CODE: &str = "TABLE_LAYOUT_BLOCKS";
 /// The plan warning code of a future cursor end the planner capped.
@@ -189,15 +178,8 @@ pub const SPINNER_FRAMES: [&str; 10] = [
     "\u{2807}", "\u{280f}",
 ];
 
-/// The module SQLBuild's orchestration authoring API is imported from, and the authoring names TOML declarations replaced.
+/// The module SQLBuild's orchestration authoring API is imported from.
 pub const ORCHESTRATION_AUTHORING: AuthoringModule = AuthoringModule {
     name: "sqlbuild.orchestration",
-    removed_names: &[
-        "job",
-        "job_group",
-        "schedule",
-        "calendar_schedule",
-        "on_failure",
-        "resources",
-    ],
+    removed_names: &[],
 };

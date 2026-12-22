@@ -14,7 +14,6 @@ from sqlbuild._native import (
     SourceLocation,
 )
 
-REMOVED_SQL_MODEL_HEADER_KEYS: frozenset[str] = frozenset({"run_despite_unchanged"})
 SQL_MODEL_HEADER_KEYS: frozenset[str] = frozenset(
     {
         "alias",
@@ -77,7 +76,6 @@ SQL_MODEL_HEADER_KEYS: frozenset[str] = frozenset(
         "snapshot_schema_change",
         "snapshot_strategy",
         "sql_analysis",
-        "sql_validation",
         "table_type",
         "tags",
         "time_travel_retention",
@@ -137,7 +135,6 @@ def _parsed_model(
         {
             "file_path": str(file_path),
             "supported_keys": sorted(SQL_MODEL_HEADER_KEYS),
-            "removed_keys": sorted(REMOVED_SQL_MODEL_HEADER_KEYS),
             "extract_implicit_alias_columns": True,
             "extract_output_column_locations": False,
         },

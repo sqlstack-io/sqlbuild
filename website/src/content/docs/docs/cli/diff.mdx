@@ -46,7 +46,7 @@ In query mode, omit `FROM:TO` and model selectors; each query identifies its own
 | `--json-output` | Write structured comparison scope, coverage, and results to a JSON file |
 | `--max-models` | Fail when the selected scope contains more models than this limit |
 | `--max-columns` | Fail when either side of a model has more columns than this limit |
-| `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` is an alias) |
+| `--no-sql-analysis` | Disable compile-time SQL analysis |
 | `--key` | Row key columns, for example `--key order_id line_number`. Repeating the flag also works. Overrides the model's `unique_key` |
 | `--unkeyed` | Compare exact full-row multisets when there is no stable row key |
 | `--exclude-column` | Leave columns out of the comparison; takes several values, and repeating the flag also works |

@@ -10,7 +10,6 @@ from tests.integration.src.sqlbuild.cli.recall._test_types import (
     QueryLayoutTestCase,
     RecallDiagnosticsTestCase,
     RecallUsageErrorTestCase,
-    RemovedFormatTestCase,
     StatementStartTestCase,
     StoreBeingCreatedTestCase,
 )
@@ -75,51 +74,6 @@ def test_given_a_failing_recall_command_with_json_when_run_then_stdout_is_a_json
     assert document["error"]["code"] == test_case.expected_code
     assert isinstance(document["error"]["message"], str)
     assert f"error[{test_case.expected_code}]" in failed.stderr.decode()
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        RemovedFormatTestCase(
-            description="recall query rejects table and points at the default",
-            args=("recall", "query", "--format", "table", "SELECT 1 AS answer"),
-            expected_message=(
-                "'table' was removed; the default output prints a table when the result fits"
-            ),
-        ),
-        RemovedFormatTestCase(
-            description="recall schema rejects table too",
-            args=("recall", "schema", "--format", "table"),
-            expected_message="'table' was removed",
-        ),
-        RemovedFormatTestCase(
-            description="recall query rejects csv and points at json",
-            args=("recall", "query", "--format", "csv", "SELECT 1 AS answer"),
-            expected_message="'csv' was removed; use --json for programs",
-        ),
-        RemovedFormatTestCase(
-            description="query rejects table",
-            args=("query", "--format", "table", "SELECT 1 AS answer"),
-            expected_message="'table' was removed",
-        ),
-        RemovedFormatTestCase(
-            description="query rejects csv",
-            args=("query", "--format", "csv", "SELECT 1 AS answer"),
-            expected_message="'csv' was removed; use --json for programs",
-        ),
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_a_removed_format_when_querying_then_it_is_a_usage_error_naming_the_replacement(
-    test_case: RemovedFormatTestCase, tmp_path: Path
-) -> None:
-    project_dir: Path = write_project(tmp_path / "orders_shop")
-
-    rejected: subprocess.CompletedProcess[bytes] = run(project_dir, *test_case.args)
-
-    assert rejected.returncode == 2
-    assert rejected.stdout == b""
-    assert test_case.expected_message in rejected.stderr.decode()
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,7 @@ use crate::project::_helpers::fields::{
     optional_text_field, string_sequence, text_or_none, value_or_none, variable_values,
 };
 use crate::project::_helpers::keys::{
-    Place, reject_removed_virtual_keys, reject_unknown_mapping_keys, validate_allowed_keys,
+    Place, reject_unknown_mapping_keys, validate_allowed_keys,
 };
 use crate::project::_helpers::sections::{
     cancel_grace, fixed_duration_seconds, item_timeout, run_on,
@@ -438,9 +438,8 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
         file: target.file,
         label: &label,
     };
-    reject_removed_virtual_keys(mapping, &["state", "changes_only"], place)?;
     validate_allowed_keys(mapping, &TARGET_KEYS, place)?;
-    if matches!(target.file, ConfigFile::Local | ConfigFile::LegacyLocal)
+    if matches!(target.file, ConfigFile::Local)
         && get(mapping, POOLS_KEY).is_some()
     {
         return Err(ConfigFailure::at(
@@ -449,7 +448,7 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
         ));
     }
     for key in [ENV_FILE_KEY, ALLOW_MISSING_SECRETS_KEY] {
-        if matches!(target.file, ConfigFile::Local | ConfigFile::LegacyLocal)
+        if matches!(target.file, ConfigFile::Local)
             && get(mapping, key).is_some()
         {
             return Err(ConfigFailure::at(
@@ -623,7 +622,7 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
     let allowed_label = format!("targets.{}.{ALLOW_MISSING_SECRETS_KEY}", target.name);
     fields.push((
         ALLOW_MISSING_SECRETS_KEY,
-        if matches!(target.file, ConfigFile::Local | ConfigFile::LegacyLocal) {
+        if matches!(target.file, ConfigFile::Local) {
             text_or_none(None)
         } else {
             Built::Tuple(string_sequence(

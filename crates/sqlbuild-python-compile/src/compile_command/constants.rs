@@ -18,10 +18,6 @@ use sqlbuild_python_base::records::models::GetterEntry;
 /// The directory under the compiler cache directory holding the native reuse store.
 pub(crate) const NATIVE_REUSE_DIRECTORY_NAME: &str = "project-reuse-v3";
 
-/// The reuse directories older releases kept stored compiles in.
-pub(crate) const RETIRED_REUSE_DIRECTORY_NAMES: [&str; 2] =
-    ["project-reuse-v1", "project-reuse-v2"];
-
 pub(crate) const REUSE_MAX_ENTRY_BYTES: i64 = 512 * 1024 * 1024;
 
 pub(crate) const REUSE_MAX_STORED_ENTRIES: i64 = 8;
@@ -46,8 +42,7 @@ pub(crate) const MISSING_ENVIRONMENT_VALUE: &str = "\0missing";
 
 pub(crate) const MISSING_FILE_DIGEST: &str = "\0missing";
 
-pub(crate) const PROJECT_CONFIG_FILENAMES: [&str; 2] =
-    [PROJECT_CONFIG_FILENAME, "sqlbuild_project.yml"];
+pub(crate) const PROJECT_CONFIG_FILENAMES: [&str; 1] = [PROJECT_CONFIG_FILENAME];
 
 /// The `sqlbuild._native` attribute the reuse check reads its racy window from.
 pub(crate) const RACY_WINDOW_ATTRIBUTE: &str = "COMPILE_REUSE_RACY_WINDOW_NS";
@@ -139,9 +134,6 @@ pub(crate) const REUSE_ATTEMPT_FIELDS: (&[&str], &[&str]) = (
 pub const COMPILE_CACHE_DISABLE_ENV_VAR: &str = "SQLBUILD_DISABLE_COMPILE_CACHE";
 
 pub const COMPILE_CACHE_DISABLE_VALUE: &str = "1";
-
-/// The fact and reference cache directories older releases kept under each retired cache root.
-pub const RETIRED_CACHE_DIRECTORY_NAMES: [&str; 2] = ["facts-v1", "references-v3"];
 
 /// The getter readers of this module's native pyclasses.
 pub const GETTERS: &[GetterEntry] = &[

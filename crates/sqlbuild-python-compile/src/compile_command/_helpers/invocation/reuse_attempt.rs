@@ -42,7 +42,6 @@ use crate::compile_command::constants::NATIVE_REUSE_DIRECTORY_NAME;
 use crate::compile_command::constants::PRESENCE_ONLY_FILE_SUFFIXES;
 use crate::compile_command::constants::PROJECT_CONFIG_FILENAMES;
 use crate::compile_command::constants::PROJECT_ROOT_PATH_MTIME_NS;
-use crate::compile_command::constants::RETIRED_REUSE_DIRECTORY_NAMES;
 use crate::compile_command::constants::REUSE_BYPASS_TIMING;
 use crate::compile_command::constants::REUSE_CHECK_TIMING;
 use crate::compile_command::constants::REUSE_DISABLE_ENV_VAR;
@@ -93,7 +92,6 @@ use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::NativeAttr;
-use sqlbuild_python_front::discovery::main::project::warn_deprecated_settings::warn_deprecated_settings;
 use sqlbuild_python_front::macro_bridge::main::keep_delta_claim::keep_delta_claim;
 
 const REUSE_REQUEST: FacadeHost = FacadeHost::CompileReuseRequest;
@@ -153,7 +151,6 @@ pub(crate) fn reuse_rules(py: Python<'_>) -> PyResult<ReuseRulesPy> {
         missing_path_mtime_ns: MISSING_PATH_MTIME_NS,
         project_root_path_mtime_ns: PROJECT_ROOT_PATH_MTIME_NS,
         compiled_root: PathBuf::from(TARGET_DIRECTORY_NAME).join(COMPILED_DIRECTORY_NAME),
-        retired_directories: RETIRED_REUSE_DIRECTORY_NAMES.map(str::to_owned).into(),
     })
 }
 
@@ -383,7 +380,6 @@ fn replayed<'py>(
         py,
         &format!("{prefix}{seconds:.1}{suffix}").into_bound_py_any(py)?,
     )?;
-    warn_deprecated_settings(py, project_dir)?;
     for line in stderr_lines.try_iter()? {
         print_stderr(py, &line?)?;
     }

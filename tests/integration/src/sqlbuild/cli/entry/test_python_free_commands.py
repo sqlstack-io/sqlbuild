@@ -23,8 +23,8 @@ from tests.integration.src.sqlbuild.cli.entry.helpers import (
     prepare_nothing,
     prepare_project,
     prepare_published_layer_options,
-    prepare_removed_allow_exceptions,
     prepare_stale_skills,
+    prepare_unknown_rules_key,
     python_starts,
     reset_directory,
     restore_default_interrupt,
@@ -293,9 +293,9 @@ def test_given_python_free_invocation_when_running_sqb_then_python_never_starts_
             expected_python_starts=1,
         ),
         PythonStartTestCase(
-            description="removed allow_exceptions setting",
+            description="unknown rules setting",
             args=("rules", "list"),
-            prepare=prepare_removed_allow_exceptions,
+            prepare=prepare_unknown_rules_key,
             expected_python_starts=1,
         ),
         PythonStartTestCase(

@@ -35,7 +35,6 @@ _EMITTING_MACRO: str = "def orders_base():\n    return 'SELECT * FROM __ref(\"st
 _DEPENDENCY_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
-        "sql_validation = false\n"
     ),
     "sql/models/orders_eu.sql": "MODEL (description 'Test model orders_eu.');\nSELECT 1 AS order_id",
     "sql/models/orders_us.sql": "MODEL (description 'Test model orders_us.');\nSELECT 2 AS order_id",

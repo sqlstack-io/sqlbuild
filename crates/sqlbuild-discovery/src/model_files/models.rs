@@ -9,7 +9,6 @@ use sqlbuild_sqltext::compiler::models::AuthoredValue;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelFileOptions {
     pub supported_keys: Vec<String>,
-    pub removed_keys: Vec<String>,
     pub extract_implicit_alias_columns: bool,
     pub extract_output_column_locations: bool,
     /// Discover only these project-relative paths, when given.

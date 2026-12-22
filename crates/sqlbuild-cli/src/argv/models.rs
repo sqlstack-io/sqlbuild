@@ -100,8 +100,6 @@ pub struct ActionSpec {
     /// Sub-command names and their parsers, in order.
     pub parsers: Vec<(String, ParserSpec)>,
     pub choices_help: Vec<ChoiceHelp>,
-    /// Values no longer accepted, each with what to use instead; never listed in help.
-    pub removed_choices: Vec<(String, String)>,
 }
 
 /// One argument group's title and description.
@@ -125,8 +123,6 @@ pub struct ParserSpec {
     /// Each option string's action, in `add_argument` order.
     pub option_actions: Vec<(String, usize)>,
     pub option_index: HashMap<String, usize>,
-    /// Options no longer accepted, each with what to use instead; never listed in help.
-    pub removed_options: Vec<(String, String)>,
 }
 
 /// An `argparse.Namespace`: attributes in assignment order.

@@ -1,21 +1,11 @@
-//! Read `--config` once before any store opens; the replaced flags fail with where their settings went.
+//! Read `--config` once before any store opens.
 
 use dagnet_store::store::errors::ControlError;
 
 use crate::argv::models::{Namespace, Value};
-use crate::server_config::constants::REPLACED_SERVER_FLAGS;
 use crate::server_config::models::ServerConfig;
 
 pub(crate) fn read_server_config(namespace: &Namespace) -> Result<ServerConfig, ControlError> {
-    if let Some((_, flag, section)) = REPLACED_SERVER_FLAGS
-        .iter()
-        .find(|(destination, _, _)| text(namespace, destination).is_some())
-    {
-        return Err(ControlError::Invalid(format!(
-            "{flag} was replaced by --config: put its settings in the {section} section of \
-             server.toml and start the server with --config <path>"
-        )));
-    }
     let Some(path) = text(namespace, "control_config") else {
         return Ok(ServerConfig::default());
     };

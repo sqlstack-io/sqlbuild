@@ -9,7 +9,7 @@ use crate::model_validation::_helpers::incremental::IncrementalValues;
 use crate::model_validation::constants::{
     CAP_FROM_START_ACTION, CURSOR_INPUT_ROLES, DELETE_INSERT_STRATEGY, EFFECTIVE_BATCH_SIZE,
     FILTER_ROLE, INCREMENTAL_MODES, MERGE_STRATEGY, MICROBATCH_LIMIT_ACTIONS,
-    MICROBATCH_LIMIT_KEYS, MICROBATCH_MODE, MICROBATCH_STRATEGIES, REMOVED_CURSOR_INPUT_KEYS,
+    MICROBATCH_LIMIT_KEYS, MICROBATCH_MODE, MICROBATCH_STRATEGIES,
     ROLLING_WINDOW_STRATEGY, TIMESTAMP_CURSOR, UNACCOUNTED_PARTITION_POLICIES,
     WATERMARK_BLOCK_KEYS, WATERMARK_MODES, WATERMARK_ROLE, WATERMARK_STRATEGY,
 };
@@ -109,12 +109,6 @@ fn check_cursor_inputs<N: AuthoredNode>(
     values: &IncrementalValues<N>,
     facts: &ModelValidationFacts<'_>,
 ) -> Check {
-    if let Some(key) = config.first_present(&REMOVED_CURSOR_INPUT_KEYS) {
-        return Err(config.error(format!(
-            "{key} has been removed; declare microbatch_strategy and use strategy-specific \
-             cursor_inputs"
-        )));
-    }
     let microbatch = values.incremental_mode.as_deref() == Some(MICROBATCH_MODE);
     let strategy = values.microbatch_strategy.as_deref();
     let reference_count = facts.references.len();

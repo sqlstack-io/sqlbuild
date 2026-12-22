@@ -12388,8 +12388,6 @@ class SettingsConfig(NativeRecord):
         warehouse_comments: bool = ...,
         require_descriptions: bool = ...,
     ) -> None: ...
-    @property
-    def sql_validation(self) -> bool: ...
 
 class ScopesConfig(NativeRecord):
     """Declaration scope policy configuration."""

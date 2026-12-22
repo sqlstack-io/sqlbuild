@@ -10,7 +10,7 @@ use sqlbuild_core::constants::ORCHESTRATION_AUTHORING;
 use crate::constants::PYTHON_FILE_SUFFIX;
 use crate::orchestration_files::constants::{
     CALENDAR_KIND, PRIVATE_PREFIX, ROLE_FOLDER_DEPTH, SENSOR_DECORATOR_HELP, SENSOR_KIND,
-    SENSOR_NAME_HELP, TOML_JOBS_HELP,
+    SENSOR_NAME_HELP,
 };
 use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::{FilePosition, NamedModule, Positioned};
@@ -99,10 +99,7 @@ pub(crate) fn module_declaration(
         .skip(ROLE_FOLDER_DEPTH)
         .find(|folder| folder.starts_with(PRIVATE_PREFIX));
     let start = SourcePosition { line: 1, column: 1 };
-    let Some(ModuleDeclarations {
-        declarations,
-        removed_imports,
-    }) = orchestration_module_declarations(text, python_version, &ORCHESTRATION_AUTHORING)
+    let Some(ModuleDeclarations { declarations, .. }) = orchestration_module_declarations(text, python_version, &ORCHESTRATION_AUTHORING)
     else {
         return Err(error(
             start,
@@ -113,15 +110,6 @@ pub(crate) fn module_declaration(
             None,
         ));
     };
-    if let Some((name, position)) = removed_imports.into_iter().next() {
-        return Err(error(
-            position,
-            format!(
-                "`{name}` was removed from sqlbuild.orchestration; jobs, job groups and schedules are declared in TOML"
-            ),
-            Some(TOML_JOBS_HELP.to_owned()),
-        ));
-    }
     let (noun, suffix) = label(kind);
     if let Some(other) = declarations
         .iter()

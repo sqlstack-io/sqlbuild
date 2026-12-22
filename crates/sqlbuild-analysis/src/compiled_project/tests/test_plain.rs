@@ -19,15 +19,9 @@ fn given_override_when_gating_analysis_then_project_switches_come_first() {
             expected_gate: AnalysisGate::Disabled,
         },
         AnalysisGateTestCase {
-            description: "conflicting keys",
-            sql_analysis: true,
-            analysis_override: AnalysisOverride::Conflict,
-            expected_gate: AnalysisGate::Conflict,
-        },
-        AnalysisGateTestCase {
-            description: "project disables analysis before the conflict is read",
+            description: "project disables analysis before the override is read",
             sql_analysis: false,
-            analysis_override: AnalysisOverride::Conflict,
+            analysis_override: AnalysisOverride::Enabled,
             expected_gate: AnalysisGate::Disabled,
         },
     ];

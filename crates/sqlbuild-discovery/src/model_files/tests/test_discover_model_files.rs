@@ -67,18 +67,18 @@ fn given_model_files_when_parsing_then_values_locations_and_failures_match_pytho
             ),
         },
         ModelFileTestCase {
-            description: "removed key",
+            description: "a retired key is unsupported like any unknown key",
             contents: "MODEL (run_despite_unchanged true, bogus 1);\nSELECT 1",
             expected_summary: failed(
-                "MODEL() option(s) run_despite_unchanged in '/project/models/orders.sql' were removed with virtual environments; projects run in direct mode",
+                "MODEL() in '/project/models/orders.sql:1' has unsupported keys: run_despite_unchanged, bogus",
                 None,
             ),
         },
         ModelFileTestCase {
-            description: "flat ClickHouse layout keys moved into the clickhouse block",
+            description: "flat ClickHouse layout keys are unsupported outside the clickhouse block",
             contents: "MODEL (materialized table, order_by [id], engine 'MergeTree');\nSELECT 1",
             expected_summary: failed(
-                "MODEL() option(s) order_by, engine in '/project/models/orders.sql': table layout moved into a per-warehouse block; write clickhouse (engine '...', order_by [...]) in the MODEL header",
+                "MODEL() in '/project/models/orders.sql:1' has unsupported keys: order_by, engine",
                 None,
             ),
         },

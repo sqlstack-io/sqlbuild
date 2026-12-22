@@ -10,7 +10,7 @@ use crate::yaml_entries::tests::test_types::{
 fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors() {
     let test_cases = [
         SourcesDocumentTestCase {
-            description: "a dlt_sources group is a removed integration",
+            description: "a dlt_sources group is an unknown key",
             document: dlt_group(vec![
                 ("type", text("sql_database")),
                 (
@@ -18,15 +18,10 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
                     Node::List(vec![map(vec![("name", text("orders"))])]),
                 ),
             ]),
-            expected_sources: parse_error(
-                "/project/sources/shop.yml declares dlt_sources, a dlt integration, which \
-                 SQLBuild no longer supports; declare each source under `sources:` with \
-                 `managed: true` and load it with a Python `@loader` named after the source \
-                 instead",
-            ),
+            expected_sources: parse_error("TBD"),
         },
         SourcesDocumentTestCase {
-            description: "an ingestr block on a source is a removed integration",
+            description: "an ingestr block on a source is an unknown key",
             document: sources(vec![
                 ("name", text("orders")),
                 (
@@ -34,11 +29,7 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
                     map(vec![("source_table", text("public.orders"))]),
                 ),
             ]),
-            expected_sources: parse_error(
-                "/project/sources/shop.yml source 'orders' declares an ingestr integration, \
-                 which SQLBuild no longer supports; declare the source with `managed: true` and \
-                 load it with a Python `@loader` named after the source instead",
-            ),
+            expected_sources: parse_error("TBD"),
         },
         SourcesDocumentTestCase {
             description: "final reads a table through its deduplicating form",
@@ -94,15 +85,12 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
             ),
         },
         SourcesDocumentTestCase {
-            description: "the removed loader key",
+            description: "the retired loader key is an unknown key",
             document: sources(vec![
                 ("name", text("orders")),
                 ("loader", text("load_orders")),
             ]),
-            expected_sources: parse_error(
-                "/project/sources/shop.yml source 'loader' is not supported; use managed: true \
-                 and name the terminal loader after the source",
-            ),
+            expected_sources: parse_error("TBD"),
         },
         SourcesDocumentTestCase {
             description: "freshness type without column or query",

@@ -1,3 +1,4 @@
+pub mod check_project_keys;
 pub mod column_name;
 pub mod configured_changes;
 pub mod configured_dynamic;
@@ -17,10 +18,8 @@ pub mod register_locations;
 pub mod register_project_config;
 pub mod register_project_files;
 pub mod register_project_validation;
-pub mod resolve_config_file_path;
 pub mod seed_csv_settings;
 pub mod stem;
 pub mod validate_local_sql_analysis;
 pub mod validation_error;
-pub mod warn_deprecated_settings;
 pub mod yaml_entry_line;

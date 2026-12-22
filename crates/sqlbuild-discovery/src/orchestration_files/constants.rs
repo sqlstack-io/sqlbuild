@@ -57,17 +57,9 @@ pub const RETRY_DELAY_RANGE: (u32, u32) = (0, 86_400);
 pub(crate) const RETRY_TABLE: &str = "retry";
 pub(crate) const RETRY_ATTEMPTS_KEY: &str = "attempts";
 pub(crate) const RETRY_DELAY_KEY: &str = "delay_seconds";
-/// The removed retry table, and how to write it as `[retry]`.
-pub(crate) const REMOVED_RETRY_TABLE: (&str, &str) = (
-    "on_failure",
-    "`[on_failure]` is now `[retry]`; `attempts = retries + 1`, \
-     `delay_seconds = retry_delay_seconds`",
-);
 /// The tables that make a job a clone or a janitor job instead of a build.
 pub(crate) const CLONE_TABLE: &str = "clone";
 pub(crate) const JANITOR_TABLE: &str = "janitor";
-/// The job setting that moved under `[settings]`.
-pub(crate) const CONCURRENCY_KEY: &str = "concurrency";
 /// The most slots a job or job group may take of one pool.
 pub(crate) const MAX_POOL_AMOUNT: i64 = 10_000;
 /// How close an unknown key must be to a known one to be suggested.

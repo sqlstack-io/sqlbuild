@@ -208,22 +208,22 @@ fn given_invalid_or_conflicting_server_configuration_when_a_standalone_server_st
             expected_error: "[server] attention_snooze can't use years or months",
         },
         ServerConfigurationTestCase {
-            description: "the replaced trusted-proxy flag points to the file",
+            description: "the retired trusted-proxy flag is unrecognized",
             configuration: "",
             arguments: &["--trusted-proxy-config", "proxy.json"],
-            expected_error: "--trusted-proxy-config was replaced by --config: put its settings in the [trusted_proxy] section",
+            expected_error: "unrecognized arguments: --trusted-proxy-config",
         },
         ServerConfigurationTestCase {
-            description: "the replaced OIDC flag points to the file",
+            description: "the retired OIDC flag is unrecognized",
             configuration: "",
             arguments: &["--oidc-config", "oidc.json"],
-            expected_error: "--oidc-config was replaced by --config: put its settings in the [oidc] section",
+            expected_error: "unrecognized arguments: --oidc-config",
         },
         ServerConfigurationTestCase {
-            description: "the replaced launchers flag points to the file",
+            description: "the retired launchers flag is unrecognized",
             configuration: "",
             arguments: &["--launchers", "launchers.json"],
-            expected_error: "--launchers was replaced by --config: put its settings in the [[launchers.docker]] or [[launchers.local]] section",
+            expected_error: "unrecognized arguments: --launchers",
         },
         #[cfg(unix)]
         ServerConfigurationTestCase {

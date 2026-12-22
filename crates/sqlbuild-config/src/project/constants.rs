@@ -1,13 +1,8 @@
 //! Project configuration file names, keys and the vocabularies their values come from.
 
 pub(crate) const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
-pub(crate) const LEGACY_PROJECT_CONFIG_FILENAME: &str = "sqlbuild_project.yml";
-pub(crate) const LEGACY_LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.yml";
 pub(crate) const SQL_ANALYSIS_KEY: &str = "sql_analysis";
-pub(crate) const LEGACY_SQL_VALIDATION_KEY: &str = "sql_validation";
 pub(crate) const CHECK_DECLARED_COLUMNS_KEY: &str = "check_declared_columns";
-/// The deprecated alias of `check_declared_columns`.
-pub(crate) const LEGACY_COLUMN_CONTRACT_MODE_KEY: &str = "column_contract_mode";
 pub(crate) const REQUIRE_SQL_ANALYSIS_KEY: &str = "require_sql_analysis";
 pub(crate) const ALLOW_WAREHOUSE_ROUND_TRIPS_KEY: &str = "allow_warehouse_round_trips";
 /// Whether builds write model, seed and snapshot descriptions to the warehouse as comments.
@@ -23,7 +18,6 @@ pub(crate) const SHARED_POLICY_SETTINGS: [&str; 4] = [
 ];
 pub(crate) const QUERY_CHANGE_TRACKING_KEY: &str = "query_change_tracking";
 pub(crate) const CONCURRENCY_KEY: &str = "concurrency";
-pub(crate) const LEGACY_CONCURRENCY_KEY: &str = "max_concurrency";
 pub(crate) const MAX_BATCHES_KEY: &str = "max_batches";
 pub(crate) const BATCH_CONCURRENCY_KEY: &str = "batch_concurrency";
 pub(crate) const MAX_MICROBATCHES_KEY: &str = "max_microbatches";
@@ -32,9 +26,6 @@ pub(crate) const USD_PER_CREDIT_KEY: &str = "usd_per_credit";
 pub(crate) const RUN_NAMESPACE_KEY: &str = "run_namespace";
 pub(crate) const SHUTDOWN_TIMEOUT_KEY: &str = "shutdown_timeout";
 pub(crate) const MAX_FULL_ROWS_KEY: &str = "max_full_rows";
-pub(crate) const DBT_DEFER_CLONE_KEY: &str = "defer_clone_from";
-pub(crate) const DBT_REUSE_KEYS: [&str; 2] = ["reuse_from", "production_ref"];
-pub(crate) const DBT_REMOVED_KEYS: [&str; 2] = ["defer_clone_from", "replay_on_change"];
 pub(crate) const ON_SCHEMA_CHANGE_KEY: &str = "on_schema_change";
 pub(crate) const REPLAY_ON_CHANGE_KEY: &str = "replay_on_change";
 pub(crate) const CHANGE_POLICY_KEYS: [&str; 2] = [ON_SCHEMA_CHANGE_KEY, REPLAY_ON_CHANGE_KEY];
@@ -154,7 +145,7 @@ pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 79] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 78] = [
     "alias",
     "allow_partial_period",
     "append_cursor_inclusive",
@@ -223,7 +214,6 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 79] = [
     "snapshot_strategy",
     "snowflake",
     "sql_analysis",
-    "sql_validation",
     "sqlserver",
     "table_type",
     "tags",
@@ -342,8 +332,18 @@ pub(crate) const SNAPSHOT_KEYS: [&str; 4] = [
     "wildcard_check_schema_change",
 ];
 pub(crate) const SCENARIO_KEYS: [&str; 1] = [RUN_NAMESPACE_KEY];
-/// `[scenario]` keys only snapshot capture read; capture was removed.
-pub(crate) const SCENARIO_REMOVED_KEYS: [&str; 2] = ["local_type_overrides", "snapshot_limits"];
+/// The keys `[janitor]` accepts.
+pub(crate) const JANITOR_KEYS: [&str; 9] = [
+    "archive_retention_days",
+    "delete_tracked_only",
+    "direct_state_history_versions",
+    "enabled",
+    "exclude_patterns",
+    "in_use_window",
+    "keep_in_use",
+    "prune_loader_schema",
+    "retention_days",
+];
 pub(crate) const DBT_KEYS: [&str; 5] = [
     "project_dir",
     "profiles_dir",
@@ -380,8 +380,6 @@ pub(crate) const SNAPSHOT_SCHEMA_CHANGE_POLICIES: [&str; 3] =
 pub(crate) const UNACCOUNTED_PARTITION_POLICIES: [&str; 3] =
     ["recover_all", "recover_empty", "synthesize"];
 /// `column_contract_mode` values and the `check_declared_columns` value each means.
-pub(crate) const COLUMN_CONTRACT_MODES: [(&str, bool); 2] =
-    [("implicit", true), ("explicit", false)];
 pub(crate) const AUDIT_SEVERITIES: [&str; 2] = ["warn", "error"];
 pub(crate) const COLLECTION_RENDERINGS: [&str; 2] = ["value_list", "array"];
 pub(crate) const FUTURE_CURSOR_ACTIONS: [&str; 2] = ["cap", "error"];
@@ -448,12 +446,6 @@ pub(crate) const PROJECT_TOP_LEVEL_KEYS: [&str; 38] = [
     "format",
     "skills",
 ];
-/// Top-level sections an earlier release read, and what replaced each.
-pub(crate) const RENAMED_SECTIONS: [(&str, &str); 2] = [
-    ("event_exporters", "was replaced by event_sinks.lifecycle"),
-    ("sinks", "was renamed event_sinks"),
-];
-
 /// The most plans a location may run at once, each in its own interpreter.
 pub const MAX_PLAN_SLOTS: i64 = 32;
 /// The target key naming the schema SQLBuild keeps its own tables in when `schema = "preserve"`.

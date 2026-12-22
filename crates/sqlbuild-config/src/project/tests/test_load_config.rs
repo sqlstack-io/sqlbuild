@@ -24,7 +24,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             description: "a valid project and local file load",
             project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\nconcurrency = 4\n\
                       [targets.dev]\nschema = 'analytics'\n[event_sinks.lifecycle]\nshutdown_timeout = '10m'\n",
-            local: "target = 'dev'\n[settings]\nmax_concurrency = 2\n",
+            local: "target = 'dev'\n[settings]\nconcurrency = 2\n",
             expected_failure: None,
         },
         ProjectFailureTestCase {

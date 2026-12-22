@@ -11,18 +11,13 @@ class RemovedInterfaceTestCase:
 
 @dataclass(frozen=True)
 class RemovedConfigTestCase:
+    """A retired key, which the loader now refuses like any key it does not know."""
+
     description: str
     content: str
-    expected_key: str
+    expected_error: str
     filename: str = "sqlbuild_project.toml"
     prefix: str = 'name = "orders"\nadapter = "duckdb"\n'
-    expected_exit_code: int = 1
-
-
-@dataclass(frozen=True)
-class RemovedHookTestCase:
-    description: str
-    expected_error: str
     expected_exit_code: int = 1
 
 

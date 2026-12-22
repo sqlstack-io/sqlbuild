@@ -371,7 +371,7 @@ class FixtureConversionTestCase:
 
 @dataclass(frozen=True)
 class LeftoverSnapshotsTestCase:
-    """A command run in a project that still has a scenario snapshot folder."""
+    """A command run in a project that still has a scenario snapshot folder, which nothing reads."""
 
     description: str
     command: tuple[str, ...]

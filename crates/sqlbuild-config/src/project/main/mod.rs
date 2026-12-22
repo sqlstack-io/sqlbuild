@@ -1,4 +1,4 @@
-pub mod deprecated_setting_warnings;
+pub mod check_project_keys;
 pub mod explicit_references_help;
 pub mod load_changes_config;
 pub mod load_control_config;
@@ -11,7 +11,6 @@ pub mod load_review_config;
 pub mod local_sql_analysis_failure;
 pub mod microbatch_guidance;
 pub mod project_config_paths;
-pub mod resolve_config_file;
 pub mod setting_help_text;
 pub mod snippet_help_text;
 pub mod sql_analysis_off_guidance;

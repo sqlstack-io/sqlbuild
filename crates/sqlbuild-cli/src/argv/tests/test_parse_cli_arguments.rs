@@ -253,7 +253,7 @@ fn given_command_help_when_parsing_then_hidden_options_are_left_out() {
             description: "clone help omits the no-op SQL analysis flag",
             argv: &["clone", "--help"],
             expected_present: &["--from FROM_TARGET", "--select"],
-            expected_absent: &["--no-sql-analysis", "--no-sql-validation"],
+            expected_absent: &["--no-sql-analysis"],
         },
         HelpTextTestCase {
             description: "build help keeps the SQL analysis flag",

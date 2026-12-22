@@ -47,7 +47,6 @@ from tests.unit.src.sqlbuild.cli.commands.main.entry._test_types import (
     InterruptedCommandTestCase,
     MainErrorRenderingTestCase,
     MainTestCase,
-    RemovedScenarioArgumentTestCase,
     SkillFreshnessNoticeTestCase,
     UnreadableErrorTestCase,
 )
@@ -886,7 +885,7 @@ def test_given_execution_command_json_flag_when_running_then_dispatches_json_out
             description="passes freshness flags to handler",
             argv=[
                 "freshness",
-                "--no-sql-validation",
+                "--no-sql-analysis",
                 "--select",
                 "raw_orders",
                 "raw_payments",
@@ -1062,55 +1061,6 @@ def test_given_scenario_command_when_no_sql_validation_flag_passed_then_parser_r
 
     assert exit_code == test_case.expected_exit_code
     assert "unrecognized arguments: --no-sql-validation" in rendered_stderr
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        RemovedScenarioArgumentTestCase(
-            description="the capture command names local conversion instead",
-            argv=["scenario", "capture", "order_totals_pass"],
-            expected_error_fragment=(
-                "'capture' was removed; scenarios now convert their fixture CTEs with SQLBabel"
-            ),
-        ),
-        RemovedScenarioArgumentTestCase(
-            description="snapshot sync names local runs instead",
-            argv=["scenario", "test", "--run-on", "local", "--sync-snapshots"],
-            expected_error_fragment=(
-                "--sync-snapshots was removed; scenarios now convert their fixture CTEs with "
-                "SQLBabel, so there are no snapshots to sync; run sqb scenario test --run-on local"
-            ),
-        ),
-        RemovedScenarioArgumentTestCase(
-            description="a snapshot limit in equals form is still named",
-            argv=["scenario", "test", "--max-snapshot-rows=7"],
-            expected_error_fragment=(
-                "--max-snapshot-rows was removed; scenarios now convert their fixture CTEs with "
-                "SQLBabel, so there are no snapshots to limit; drop the flag"
-            ),
-        ),
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_removed_scenario_arguments_when_running_main_then_error_names_the_replacement(
-    test_case: RemovedScenarioArgumentTestCase,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    dispatched: list[object] = []
-
-    def run_scenario(request: ScenarioTestCommandRequest) -> int:
-        dispatched.append(request)
-        return 0
-
-    exit_code: int = _main_with_dependencies(
-        argv=test_case.argv,
-        handlers=build_handlers(run_scenario=run_scenario),
-    )
-
-    assert exit_code == 2
-    assert dispatched == []
-    assert test_case.expected_error_fragment in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -1536,8 +1486,8 @@ def test_given_stale_configured_skills_when_command_starts_then_notice_precedes_
     "test_case",
     [
         MainTestCase(
-            description="passes no sql validation flag to compile handler",
-            argv=["compile", "--no-sql-validation"],
+            description="passes no sql analysis flag to compile handler",
+            argv=["compile", "--no-sql-analysis"],
             expected_exit_code=3,
             expected_project_dir=None,
             expected_no_sql_validation=True,
@@ -1666,8 +1616,8 @@ def test_given_compile_no_sql_validation_when_running_then_dispatches_expected_f
     "test_case",
     [
         MainTestCase(
-            description="passes dag json and no sql validation flags to handler",
-            argv=["dag", "--json", "--no-sql-validation"],
+            description="passes dag json and no sql analysis flags to handler",
+            argv=["dag", "--json", "--no-sql-analysis"],
             expected_exit_code=3,
             expected_no_sql_validation=True,
         ),

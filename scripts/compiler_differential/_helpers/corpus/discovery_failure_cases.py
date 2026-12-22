@@ -274,9 +274,8 @@ def _yaml_file_cases() -> tuple[FailureCase, ...]:
             },
         ),
         failure_case(
-            name="source-removed-ingestr-block",
+            name="source-retired-ingestr-block",
             expected_code="D006",
-            expected_message="declares an ingestr integration, which SQLBuild no longer supports",
             files={
                 FAILURE_SOURCES_PATH: FAILURE_BASE_FILES[FAILURE_SOURCES_PATH].replace(
                     "    description: Orders feed.\n",
@@ -286,9 +285,8 @@ def _yaml_file_cases() -> tuple[FailureCase, ...]:
             },
         ),
         failure_case(
-            name="sources-removed-dlt-sources",
+            name="sources-retired-dlt-sources",
             expected_code="D006",
-            expected_message="declares dlt_sources, a dlt integration",
             files={
                 "sql/sources/loaded.yml": (
                     "dlt_sources:\n  - type: sql_database\n    resources:\n"

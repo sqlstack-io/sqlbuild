@@ -2,10 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::project::constants::LOCAL_CONFIG_FILENAME;
+use crate::project::main::check_project_keys::check_project_keys;
+use crate::project::models::ConfigPaths;
 use crate::workspace::_helpers::files::read_text;
 use crate::workspace::constants::{
-    CLAUDE_TARGET, DEFAULT_SKILL_TARGETS, GIT_MARKER, OPENCODE_TARGET, SKILL_ENTRY_FILE,
-    SKILL_NAME, UTF8_BYTE_ORDER_MARK, VALID_SKILL_TARGETS,
+    CLAUDE_TARGET, DEFAULT_SKILL_TARGETS, GIT_MARKER, OPENCODE_TARGET, PROJECT_KEYS_CODE,
+    SKILL_ENTRY_FILE, SKILL_NAME, UTF8_BYTE_ORDER_MARK, VALID_SKILL_TARGETS,
 };
 use crate::workspace::errors::WorkspaceError;
 use dagnet_discovery::models::ConfigValue;
@@ -98,6 +101,20 @@ pub(crate) fn load_settings(project_dir: &Path) -> Result<SkillSettings, Workspa
     let ConfigValue::Map(document) = document else {
         return Ok(unconfigured());
     };
+    let paths = ConfigPaths {
+        project: path.clone(),
+        local: project_dir.join(LOCAL_CONFIG_FILENAME),
+    };
+    if let Some(failure) = check_project_keys(&paths)
+        .err()
+        .and_then(|failure| failure.into_config_failure())
+    {
+        return Err(WorkspaceError::user(
+            PROJECT_KEYS_CODE,
+            failure.render(|_| shown.clone()),
+            failure.help.as_deref(),
+        ));
+    }
     let Some(skills) = entry(&document, "skills") else {
         return Ok(unconfigured());
     };

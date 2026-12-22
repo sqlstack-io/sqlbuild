@@ -287,23 +287,6 @@ def load_materialize_function(
     """Execute one python/materializations/ module and return its callable `materialize`, if any."""
 
     _ = _ensure_python_package(project_dir=project_dir)
-    removed_hook_name: str = "prepare_version"
-    removed_hook_message: str = (
-        f"materialization '{file_path.stem}' at {file_path} defines "
-        "'prepare_version', which was removed with virtual environments; "
-        "projects run in direct mode"
-    )
-    try:
-        module_ast: ast.Module = ast.parse(file_path.read_text(encoding="utf-8"))
-    except SyntaxError as error:
-        raise PythonNodeDiscoveryError(
-            f"Failed to import materialization file {file_path.relative_to(project_dir)}: {error}"
-        ) from error
-    if any(
-        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == removed_hook_name
-        for node in module_ast.body
-    ):
-        raise PythonNodeDiscoveryError(removed_hook_message)
     module: ModuleType = _exec_project_module(
         module_name=".".join(
             project_relative_path(path=file_path, project_dir=project_dir).with_suffix("").parts
@@ -313,8 +296,6 @@ def load_materialize_function(
         file_label="materialization",
         error_type=PythonNodeDiscoveryError,
     )
-    if hasattr(module, removed_hook_name):
-        raise PythonNodeDiscoveryError(removed_hook_message)
     materialize_fn: object = getattr(module, "materialize", None)
     return materialize_fn if callable(materialize_fn) else None
 

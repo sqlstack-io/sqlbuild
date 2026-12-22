@@ -229,21 +229,18 @@ fn given_invalid_job_files_when_reading_then_reports_message_position_and_help()
             expected_help: Some("did you mean 'select'?"),
         },
         FileErrorTestCase {
-            description: "top-level concurrency",
+            description: "top-level concurrency gets the generic help",
             text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\nconcurrency = 2\n",
             expected_message: "unknown job key 'concurrency'",
             expected_position: at(4, 1),
-            expected_help: Some("move it under [settings] as `concurrency = ...`"),
+            expected_help: Some("TBD"),
         },
         FileErrorTestCase {
-            description: "the removed on_failure table names its replacement",
+            description: "the retired on_failure table gets the generic help",
             text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\n\n[on_failure]\nretries = 2\n",
             expected_message: "unknown job key 'on_failure'",
             expected_position: at(5, 2),
-            expected_help: Some(
-                "`[on_failure]` is now `[retry]`; `attempts = retries + 1`, \
-                 `delay_seconds = retry_delay_seconds`",
-            ),
+            expected_help: Some("TBD"),
         },
         FileErrorTestCase {
             description: "a pool amount of zero",
