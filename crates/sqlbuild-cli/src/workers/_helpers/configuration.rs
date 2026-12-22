@@ -1,27 +1,7 @@
 use crate::workers::constants::VERSION_CHECK_TIMEOUT;
-use crate::workers::models::Workers;
-use dagnet_server::declarations::models::ServerPoolCaps;
+
 use dagnet_server::launchers::models::Launchers;
 use dagnet_store::store::errors::ControlError;
-impl Workers {
-    /// Each launcher's `pool_caps`, by its resolved location and target.
-    pub(crate) fn pool_caps(&self) -> ServerPoolCaps {
-        ServerPoolCaps {
-            launchers: self
-                .configuration
-                .locations()
-                .map(|launcher| {
-                    let scope = launcher.scope();
-                    (
-                        (scope.location_id, scope.target.to_owned()),
-                        scope.pool_caps.clone(),
-                    )
-                })
-                .collect(),
-        }
-    }
-}
-
 /// Each local launcher's executable runs this server's SQLBuild release, so its workers are never refused mid-run; Docker launchers' executables are in images, which publication checks.
 pub(in crate::workers) async fn check_executable_releases(
     configuration: &Launchers,

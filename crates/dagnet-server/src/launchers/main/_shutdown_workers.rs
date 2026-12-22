@@ -16,7 +16,7 @@ use crate::launchers::models::WorkerChild;
 use crate::launchers::types::SupervisedWorker;
 use dagnet_cli::workers::models::WorkerExit;
 
-pub async fn shutdown_workers<C: SupervisedWorker>(
+pub(in crate::launchers) async fn shutdown_workers<C: SupervisedWorker>(
     (active, max_cancel_grace): (&mut Vec<C>, Duration),
     store: &ControlStore,
     lease: Option<&SchedulerLease>,
@@ -149,7 +149,13 @@ async fn finish_shutdown<C: SupervisedWorker>(
     let state = observe_run::<C::Event>(store, run_id).await?;
     if !state.status.is_terminal() {
         let lease = lease.ok_or(ControlError::Fenced(None))?;
-        claim.report_end((store, lease), &state).await?;
+        claim
+            .report_end(
+                (store, lease),
+                &state,
+                crate::launchers::constants::UNREPORTED_END_KEYS[1],
+            )
+            .await?;
     }
     Ok(())
 }

@@ -15,7 +15,7 @@ use crate::launchers::constants::PRUNE_INTERVAL_SECONDS;
 use crate::launchers::models::Launchers;
 use dagnet_cli::snapshot_files::main::prune_snapshot_files::prune_snapshot_files;
 
-pub async fn prune_worker_snapshots(
+pub(in crate::launchers) async fn prune_worker_snapshots(
     (configuration, folder): (&Launchers, &'static str),
     (days, pruned_at): (u16, Option<Instant>),
     (store, lease): (&ControlStore, &SchedulerLease),

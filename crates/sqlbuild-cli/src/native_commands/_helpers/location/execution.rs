@@ -84,7 +84,7 @@ use crate::snapshot_files::main::write_snapshot_files::write_snapshot_files;
 use crate::workers::main::docker_image_sources::docker_image_sources;
 use crate::workers::main::open_development_workers::open_development_workers;
 use crate::workers::main::open_workers::open_workers;
-use crate::workers::models::Workers;
+use crate::workers::types::Workers;
 use chrono::Utc;
 use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_api::api::errors::ClientError;

@@ -15,7 +15,7 @@ use crate::launchers::models::{Launcher, Launchers, WorkerChild};
 use crate::launchers::types::SupervisedWorker;
 use crate::runs::types::{AdmissionRequest, WorkerClaim};
 use dagnet_process::ownership::models::WorkerNames;
-pub async fn recover_workers<C: SupervisedWorker>(
+pub(in crate::launchers) async fn recover_workers<C: SupervisedWorker>(
     (configuration, names): (&Launchers, WorkerNames),
     (active, recovered_epoch): (&mut Vec<C>, Option<i64>),
     (store, lease): (&ControlStore, &SchedulerLease),

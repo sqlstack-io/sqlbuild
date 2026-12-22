@@ -1,482 +1,215 @@
 //! One privileged owner supervises both launchers; workers receive only claim-scoped HTTP.
 
-use dagnet_cli::workers::main::exited::exited;
 use sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
-use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
-use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
-use dagnet_server::scheduler::models::SchedulerCycle;
 use dagnet_server::worker::constants::STOP_WAIT;
-use dagnet_server::worker::main::kill_due::kill_due;
 use dagnet_server::worker::models::RunObservation;
+use dagnet_server::worker::models::WorkerSignal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
-use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_batch;
-use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
-use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
-use sqlbuild_orchestration::runs::models::{
-    RunChange, RunChangeRequest, RunClaim, RunDispatch, RunReasonCode,
-};
+use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunClaim, RunReasonCode};
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
-use sqlbuild_orchestration::worker::models::WorkerSignal;
 use uuid::Uuid;
 
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::snapshot_files::constants::SNAPSHOT_FILES_DIRECTORY;
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
-use crate::workers::constants::SLOW_SCHEDULER_CYCLE;
 use crate::workers::constants::WORKER_NAMES;
-use crate::workers::models::{ClaimedWorker, Workers};
+use crate::workers::models::ClaimedWorker;
 use dagnet_cli::snapshot_files::main::snapshot_copy::snapshot_copy;
 use dagnet_cli::workers::models::WorkerExit;
 use dagnet_server::launchers::models::{
-    LaunchFailure, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
+    LaunchFailure, LaunchResult, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
 };
 
-impl dagnet_server::scheduler::types::RunLauncher for Workers {
-    async fn poll(
+impl ClaimedWorker {
+    pub(super) async fn start(
         &mut self,
-        store: &ControlStore,
-        lease: Option<&SchedulerLease>,
-    ) -> Result<(), ControlError> {
-        if let Some(lease) = lease {
-            let eligible = self.configuration.dispatch_scopes();
-            for location in self.configuration.locations() {
-                self.entering("advancing job groups", Some(lease));
-                let scope = location.scope();
-                advance_groups(
-                    store,
-                    lease,
-                    (
-                        scope.pool_caps,
-                        RunDispatch {
-                            scope: Some((scope.location_id, scope.target)),
-                            eligible: Some(&eligible),
-                        },
-                    ),
-                )
-                .await?;
-            }
-            self.recovered_epoch = Some(
-                dagnet_server::launchers::main::recover_workers::recover_workers(
-                    (&self.configuration, WORKER_NAMES),
-                    (&mut self.active, self.recovered_epoch),
-                    (store, lease),
-                )
-                .await?,
-            );
-            self.snapshot_files.1 =
-                dagnet_server::launchers::main::prune_worker_snapshots::prune_worker_snapshots(
-                    (&self.configuration, SNAPSHOT_FILES_DIRECTORY),
-                    self.snapshot_files,
-                    (store, lease),
-                )
-                .await?;
-        }
-        let mut renewed = Instant::now();
-        for index in (0..self.active.len()).rev() {
-            self.entering("inspecting a worker", lease);
-            if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS)
-                && let Some(lease) = lease
-            {
-                renew_lease(store, lease).await?;
-                renewed = Instant::now();
-            }
-            let mut state = observe_run(store, self.active[index].claim.request.run_id).await?;
-            if self.active[index].relaunch.is_some() {
-                if let Some(lease) = lease
-                    && self.relaunch((store, lease), index, &state).await?
-                {
-                    self.active.swap_remove(index);
-                }
-                continue;
-            }
-            let exit = match self.active[index].child.as_mut() {
-                Some(child) => child.try_wait().await?,
-                None => None,
-            };
-            if self.active[index].worker().interrupted(exit, &state) {
-                let Some(lease) = lease else {
-                    self.active.swap_remove(index);
-                    continue;
-                };
-                if self.resume_launch((store, lease), index).await? {
-                    self.active.swap_remove(index);
-                }
-                continue;
-            }
-            let worker = &mut self.active[index];
-            if worker.exit.is_none()
-                && let Some(exit) = exit
-            {
-                drop(writeln!(
-                    std::io::stderr().lock(),
-                    "Worker for run {} {}",
-                    worker.claim.request.run_id,
-                    exited(exit)
-                ));
-            }
-            worker.record_exit(exit);
-            if worker.exit.is_none()
-                && let Some(child) = worker.child.as_mut()
-            {
-                if worker.stopping.is_none()
-                    && let Some(cause) = state.stop_reason(worker.relaunched_at)
-                {
-                    drop(writeln!(
-                        std::io::stderr().lock(),
-                        "Stopping worker for run {}: {cause}",
-                        worker.claim.request.run_id
-                    ));
-                    child.terminate().await?;
-                    worker.stopping = Some((Instant::now(), cause));
-                    Box::pin(record_signal(
-                        (store, lease),
-                        (&worker.claim, &state),
-                        WorkerSignal::Terminate,
-                    ))
-                    .await;
-                }
-                let stopping_left: Duration =
-                    state.stopping_until.map_or(Duration::ZERO, |until| {
-                        (until - state.observed_at)
-                            .to_std()
-                            .unwrap_or(Duration::ZERO)
-                    });
-                if state.force_cancel_requested
-                    || worker.stopping.is_some_and(|(at, _)| {
-                        kill_due(at.elapsed(), stopping_left, self.max_cancel_grace)
-                    })
-                {
-                    worker.forced |= state.force_cancel_requested;
-                    child.kill().await?;
-                    if !worker.killed {
-                        worker.killed = true;
-                        Box::pin(record_signal(
-                            (store, lease),
-                            (&worker.claim, &state),
-                            WorkerSignal::Kill,
-                        ))
-                        .await;
-                    }
-                    let exit = child.try_wait().await?;
-                    worker.record_exit(exit);
-                    state = observe_run(store, worker.claim.request.run_id).await?;
-                }
-            }
-            if worker.exit.is_some() || worker.child.is_none() {
-                if !state.status.is_terminal() {
-                    let Some(lease) = lease else {
-                        continue;
-                    };
-                    worker.publish_launch_failure(store, lease).await?;
-                    worker
-                        .finish_unreported((store, lease), &state, UNREPORTED_END_KEYS[0])
-                        .await?;
-                }
-                self.active.swap_remove(index);
-            }
-        }
-        let Some(lease) = lease else {
-            return Ok(());
-        };
-        self.launch_available(store, lease).await
-    }
-
-    /// Never release claims until children have physically stopped, even if shutdown loses its fence.
-    async fn shutdown(
-        &mut self,
-        store: &ControlStore,
-        lease: Option<&SchedulerLease>,
-    ) -> Result<(), ControlError> {
-        dagnet_server::launchers::main::shutdown_workers::shutdown_workers(
-            (&mut self.active, self.max_cancel_grace),
-            store,
-            lease,
-        )
-        .await
-    }
-
-    fn cycled(&mut self, cycle: &SchedulerCycle) {
-        let timings = &cycle.timings;
-        if timings.total() >= SLOW_SCHEDULER_CYCLE {
-            drop(writeln!(
-                std::io::stderr().lock(),
-                "Slow scheduler cycle: {} ms (lease {} ms, triggers {} ms, run monitor {} ms, tick cleanup {} ms, next due {} ms)",
-                timings.total().as_millis(),
-                timings.lease.as_millis(),
-                timings.triggers.as_millis(),
-                timings.monitor.as_millis(),
-                timings.prune.as_millis(),
-                timings.next_due.as_millis(),
-            ));
-        }
-    }
-
-    /// A claim whose commit outcome is unknown is adopted by the next recovery pass.
-    fn retrying(&mut self, error: &ControlError) {
-        let subject = match error {
-            ControlError::Launcher(_) => "Worker launcher unavailable",
-            ControlError::Fenced(_) => "Scheduler fenced",
-            _ => "Control store unavailable",
-        };
-        if !matches!(error, ControlError::Launcher(_)) {
-            self.recovered_epoch = None;
-        }
-        drop(writeln!(
-            std::io::stderr().lock(),
-            "{subject}; the scheduler retries: {error}"
-        ));
-    }
-}
-
-impl Workers {
-    /// Whether workers start through the Docker or Podman API, whose health the server reports.
-    pub(crate) fn uses_container_api(&self) -> bool {
-        !self.configuration.docker.is_empty()
-    }
-}
-
-impl Workers {
-    async fn launch_available(
-        &mut self,
-        store: &ControlStore,
-        lease: &SchedulerLease,
-    ) -> Result<(), ControlError> {
-        let mut renewed = Instant::now();
-        let eligible = self.configuration.dispatch_scopes();
-        for location in self.configuration.locations() {
-            let scope = location.scope();
-            let running = self
-                .active
-                .iter()
-                .filter(|worker| {
-                    worker.claim.request.location_id == scope.location_id
-                        && worker.claim.request.target == scope.target
-                })
-                .count();
-            if running < scope.max_workers.get()
-                && let Launcher::Docker(docker) = location
-            {
-                docker.reachable().await?;
-            }
-            for _ in running..scope.max_workers.get() {
-                dagnet_server::scheduler::types::RunLauncher::entering(
-                    self,
-                    "dispatching a worker",
-                    Some(lease),
-                );
-                if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
-                    renew_lease(store, lease).await?;
-                    renewed = Instant::now();
-                }
-                let Some(claim) = claim_next_run(
-                    store,
-                    lease,
-                    scope.pool_caps,
-                    RunDispatch {
-                        scope: Some((scope.location_id, scope.target)),
-                        eligible: Some(&eligible),
+        (store, lease): (&ControlStore, &SchedulerLease),
+        (location, control_variable): (Launcher<'_>, &str),
+    ) -> Result<LaunchResult, ControlError> {
+        let worker = self;
+        let claim = &worker.claim;
+        if matches!(location, Launcher::Local(_)) && claim.request.image_id.is_some() {
+            worker.launch_failure = Some("local_image_rejected");
+            worker.publish_launch_failure(store, lease).await?;
+            let claim = &worker.claim;
+            publish(
+                store,
+                lease,
+                claim,
+                (
+                    "local-image-rejected",
+                    RunChange::Finished {
+                        outcome: RunOutcome::Failed,
+                        reason:
+                            "image-pinned runs require a Docker launcher, not a local interpreter"
+                                .into(),
+                        reason_code: Some(RunReasonCode::LaunchRejected),
+                        exit_code: None,
+                        help: None,
                     },
-                )
-                .await?
-                else {
-                    break;
-                };
-                drop(writeln!(
-                    std::io::stderr().lock(),
-                    "Run {} claimed",
-                    claim.request.run_id
-                ));
-                let index = self.active.len();
-                self.active.push(ClaimedWorker {
-                    claim,
-                    child: None,
-                    stopping: None,
-                    exit: None,
-                    launch_failure: None,
-                    recovered: false,
-                    forced: false,
-                    killed: false,
-                    group: None,
-                    relaunch: None,
-                    relaunched_at: None,
-                });
-                let worker = &mut self.active[index];
-                let claim = &worker.claim;
-                if matches!(location, Launcher::Local(_)) && claim.request.image_id.is_some() {
-                    worker.launch_failure = Some("local_image_rejected");
+                ),
+            )
+            .await?;
+            return Ok(LaunchResult::Rejected);
+        }
+        let container_id = if let Launcher::Docker(location) = location {
+            match crate::workers::_helpers::docker::prepare(location, claim) {
+                Ok(child) => {
+                    let name = child.name.clone();
+                    worker.child = Some(WorkerChild::Docker(child));
+                    Some(name)
+                }
+                Err(_) => {
+                    worker.launch_failure = Some("docker_configuration_rejected");
                     worker.publish_launch_failure(store, lease).await?;
                     let claim = &worker.claim;
-                    publish(store, lease, claim, ("local-image-rejected", RunChange::Finished { outcome: RunOutcome::Failed, reason: "image-pinned runs require a Docker launcher, not a local interpreter".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None, help: None })).await?;
-                    self.active.swap_remove(index);
-                    continue;
-                }
-                let container_id = if let Launcher::Docker(location) = location {
-                    match crate::workers::_helpers::docker::prepare(location, claim) {
-                        Ok(child) => {
-                            let name = child.name.clone();
-                            worker.child = Some(WorkerChild::Docker(child));
-                            Some(name)
-                        }
-                        Err(_) => {
-                            worker.launch_failure = Some("docker_configuration_rejected");
-                            worker.publish_launch_failure(store, lease).await?;
-                            let claim = &worker.claim;
-                            publish(store, lease, claim, ("docker-image-rejected", RunChange::Finished {
+                    publish(store, lease, claim, ("docker-image-rejected", RunChange::Finished {
                                 outcome: RunOutcome::Failed, reason: "Docker worker requires a pinned image and supported launcher configuration".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None,
                                 help: None,
                             })).await?;
-                            self.active.swap_remove(index);
-                            continue;
+                    return Ok(LaunchResult::Rejected);
+                }
+            }
+        } else {
+            None
+        };
+        let context = AuditContext {
+            actor: format!("scheduler/{}", lease.holder),
+            granting_role: "scheduler".into(),
+            request_id: claim.claim_id,
+            ip_address: None,
+        };
+        let credential = issue_token(
+            store,
+            &context,
+            CredentialScope::Run {
+                run_id: claim.request.run_id,
+                claim_id: claim.claim_id,
+            },
+            Utc::now() + TimeDelta::days(7),
+        )
+        .await?;
+        let local_command = match location {
+            Launcher::Local(location) => {
+                match started_copy(store, location, claim).await.and_then(|copy| {
+                    prepare_spawn(
+                        (location, copy.as_deref()),
+                        claim,
+                        &credential.bearer,
+                        control_variable,
+                    )
+                }) {
+                    Ok(command) => Some(command),
+                    Err(error) => {
+                        worker.launch_failure = Some("local_preparation_failed");
+                        worker.publish_launch_failure(store, lease).await?;
+                        return Err(error);
+                    }
+                }
+            }
+            Launcher::Docker(_) => None,
+        };
+        drop(writeln!(
+            std::io::stderr().lock(),
+            "Worker launch for run {} starting",
+            claim.request.run_id
+        ));
+        publish(
+            store,
+            lease,
+            claim,
+            ("local-launched", RunChange::Launched { container_id }),
+        )
+        .await?;
+        let launched = match local_command {
+            Some(command) => command.spawn().map(|child| {
+                worker.group = child.id();
+                if let Some(group) = worker.group {
+                    stop_switch().register_group(group);
+                }
+                worker.child = Some(WorkerChild::Local(child));
+            }),
+            None => {
+                if let (Launcher::Docker(location), Some(WorkerChild::Docker(child))) =
+                    (location, &worker.child)
+                    && let Err(failure) = crate::workers::_helpers::docker::launch(
+                        child,
+                        (store, location),
+                        (claim, &credential.bearer),
+                        control_variable,
+                    )
+                    .await
+                {
+                    match failure {
+                        LaunchFailure::Unavailable(reason) => {
+                            let ended = worker
+                                .wait_to_launch(
+                                    (store, lease),
+                                    &location.launch_retry,
+                                    (&credential.bearer, reason),
+                                )
+                                .await?;
+                            return Ok(LaunchResult::Unavailable { ended });
+                        }
+                        LaunchFailure::Failed(error) => {
+                            worker.record_exit(Some(WorkerExit::Absent));
+                            worker.launch_failure = Some("docker_launch_failed");
+                            worker.publish_launch_failure(store, lease).await?;
+                            return Err(error);
                         }
                     }
-                } else {
-                    None
-                };
-                let context = AuditContext {
-                    actor: format!("scheduler/{}", lease.holder),
-                    granting_role: "scheduler".into(),
-                    request_id: claim.claim_id,
-                    ip_address: None,
-                };
-                let credential = issue_token(
-                    store,
-                    &context,
-                    CredentialScope::Run {
-                        run_id: claim.request.run_id,
-                        claim_id: claim.claim_id,
-                    },
-                    Utc::now() + TimeDelta::days(7),
-                )
-                .await?;
-                let local_command = match location {
-                    Launcher::Local(location) => {
-                        match started_copy(store, location, claim).await.and_then(|copy| {
-                            prepare_spawn(
-                                (location, copy.as_deref()),
-                                claim,
-                                &credential.bearer,
-                                &self.control_variable,
-                            )
-                        }) {
-                            Ok(command) => Some(command),
-                            Err(error) => {
-                                worker.launch_failure = Some("local_preparation_failed");
-                                worker.publish_launch_failure(store, lease).await?;
-                                return Err(error);
-                            }
-                        }
-                    }
-                    Launcher::Docker(_) => None,
-                };
+                }
+                Ok(())
+            }
+        };
+        match launched {
+            Ok(()) => {
                 drop(writeln!(
                     std::io::stderr().lock(),
-                    "Worker launch for run {} starting",
+                    "Worker launched for run {}",
                     claim.request.run_id
                 ));
+            }
+            Err(_) => {
+                worker.launch_failure = Some("local_spawn_failed");
+                worker.publish_launch_failure(store, lease).await?;
+                let claim = &worker.claim;
                 publish(
                     store,
                     lease,
                     claim,
-                    ("local-launched", RunChange::Launched { container_id }),
+                    (
+                        "local-spawn-failed",
+                        RunChange::Finished {
+                            outcome: RunOutcome::Failed,
+                            reason: "local worker process could not start".into(),
+                            reason_code: Some(RunReasonCode::LaunchFailed),
+                            exit_code: None,
+                            help: None,
+                        },
+                    ),
                 )
                 .await?;
-                let launched = match local_command {
-                    Some(command) => command.spawn().map(|child| {
-                        worker.group = child.id();
-                        if let Some(group) = worker.group {
-                            stop_switch().register_group(group);
-                        }
-                        worker.child = Some(WorkerChild::Local(child));
-                    }),
-                    None => {
-                        if let (Launcher::Docker(location), Some(WorkerChild::Docker(child))) =
-                            (location, &worker.child)
-                            && let Err(failure) = crate::workers::_helpers::docker::launch(
-                                child,
-                                (store, location),
-                                (claim, &credential.bearer),
-                                &self.control_variable,
-                            )
-                            .await
-                        {
-                            match failure {
-                                LaunchFailure::Unavailable(reason) => {
-                                    if worker
-                                        .wait_to_launch(
-                                            (store, lease),
-                                            &location.launch_retry,
-                                            (&credential.bearer, reason),
-                                        )
-                                        .await?
-                                    {
-                                        self.active.swap_remove(index);
-                                    }
-                                    break;
-                                }
-                                LaunchFailure::Failed(error) => {
-                                    worker.record_exit(Some(WorkerExit::Absent));
-                                    worker.launch_failure = Some("docker_launch_failed");
-                                    worker.publish_launch_failure(store, lease).await?;
-                                    return Err(error);
-                                }
-                            }
-                        }
-                        Ok(())
-                    }
-                };
-                match launched {
-                    Ok(()) => {
-                        drop(writeln!(
-                            std::io::stderr().lock(),
-                            "Worker launched for run {}",
-                            claim.request.run_id
-                        ));
-                    }
-                    Err(_) => {
-                        worker.launch_failure = Some("local_spawn_failed");
-                        worker.publish_launch_failure(store, lease).await?;
-                        let claim = &worker.claim;
-                        publish(
-                            store,
-                            lease,
-                            claim,
-                            (
-                                "local-spawn-failed",
-                                RunChange::Finished {
-                                    outcome: RunOutcome::Failed,
-                                    reason: "local worker process could not start".into(),
-                                    reason_code: Some(RunReasonCode::LaunchFailed),
-                                    exit_code: None,
-                                    help: None,
-                                },
-                            ),
-                        )
-                        .await?;
-                        self.active.swap_remove(index);
-                    }
-                }
+                return Ok(LaunchResult::Rejected);
             }
         }
-        Ok(())
+        Ok(LaunchResult::Started)
     }
 }
-
 /// The worker holds its claim's ownership before it runs any code; other platforms never adopt. It leads its own process group, so a terminal's Ctrl+C reaches the server, not the worker, and stopping the worker stops everything it started.
 fn prepare_spawn(
     (location, copy): (&LocalLauncher, Option<&Path>),
@@ -569,7 +302,7 @@ pub(in crate::workers) async fn publish(
 }
 
 /// Record that the run's worker was sent `signal`, while the run is active and this server holds the lease; a failure to record it only logs, so supervision carries on.
-async fn record_signal(
+pub(super) async fn record_signal(
     (store, lease): (&ControlStore, Option<&SchedulerLease>),
     (claim, state): (&RunClaim, &RunObservation),
     signal: WorkerSignal,

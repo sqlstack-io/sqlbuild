@@ -6,3 +6,11 @@ pub(super) const STOPPING_CHECK_INTERVAL: std::time::Duration = std::time::Durat
 pub const INTERRUPTED_LAUNCH_LIMIT: u32 = 3;
 /// The least time between two prunes of one location's copies.
 pub(super) const PRUNE_INTERVAL_SECONDS: u64 = 60 * 60;
+
+/// The keys the scheduler ends a run under, after its worker stopped or was stopped without ending it, taking the end's event ID from them under the run's claim.
+pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
+
+/// A scheduler cycle longer than this, half the lease, is a real overrun and is logged with its phase timings.
+pub(super) const SLOW_SCHEDULER_CYCLE: std::time::Duration = std::time::Duration::from_secs(
+    dagnet_control::scheduler::constants::LEASE_TTL_SECONDS.unsigned_abs() / 2,
+);

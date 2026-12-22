@@ -21,7 +21,7 @@ use crate::native_commands::_helpers::location::execution::{
     open_control_store, open_control_workers,
 };
 use crate::server_config::main::read_server_config::read_server_config;
-use crate::workers::models::Workers;
+use crate::workers::types::Workers;
 use dagnet_commands::argv::models::{Namespace, Stream};
 use dagnet_commands::roles::main::control_roles::control_roles;
 use dagnet_commands::roles::main::start_standby::start_standby;

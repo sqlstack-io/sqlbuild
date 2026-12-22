@@ -27,3 +27,13 @@ pub struct RunObservation {
     #[serde(default)]
     pub stopping_until: Option<DateTime<Utc>>,
 }
+
+/// The signal the server sent a run's worker to stop it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerSignal {
+    /// SIGTERM, or a container's stop: the worker cancels its running statements and reports the run cancelled.
+    Terminate,
+    /// SIGKILL: the worker stops at once.
+    Kill,
+}

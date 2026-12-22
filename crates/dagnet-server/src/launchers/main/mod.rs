@@ -1,4 +1,6 @@
-pub mod prune_worker_snapshots;
-pub mod recover_workers;
-pub mod shutdown_workers;
+pub(in crate::launchers) mod _prune_worker_snapshots;
+pub(in crate::launchers) mod _recover_workers;
+pub(in crate::launchers) mod _shutdown_workers;
 pub mod terminate_child;
+
+pub(in crate::launchers) mod _poll_workers;

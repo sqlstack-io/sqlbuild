@@ -205,12 +205,36 @@ pub struct DockerWorker {
     pub(super) image_id: String,
 }
 
-/// A physical worker borrowed from a host claim for shutdown.
+/// Physical worker state borrowed from the host during polling and shutdown.
 #[derive(Debug)]
 pub struct StoppingWorker<'a> {
     pub run_id: Uuid,
     pub child: &'a mut Option<WorkerChild>,
     pub stopping: &'a mut Option<(Instant, &'static str)>,
     pub exited: bool,
+    pub forced: &'a mut bool,
+    pub killed: &'a mut bool,
+    pub relaunched_at: Option<Instant>,
     pub relaunch: Option<&'a Relaunch>,
+}
+
+/// Physical ownership survives leadership loss; only the current fence changes durable lifecycle.
+#[derive(Debug)]
+pub struct Workers<C> {
+    pub(super) configuration: Launchers,
+    pub(super) active: Vec<C>,
+    pub(super) control_variable: String,
+    pub(super) recovered_epoch: Option<i64>,
+    /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
+    pub(super) snapshot_files: (u16, Option<std::time::Instant>),
+    /// `[server] max_cancel_grace`: the latest a stopping worker is killed, whatever grace its steps report.
+    pub(super) max_cancel_grace: std::time::Duration,
+}
+
+/// Only an unavailable container API stops dispatch to this location for the cycle.
+#[derive(Debug)]
+pub enum LaunchResult {
+    Started,
+    Rejected,
+    Unavailable { ended: bool },
 }
