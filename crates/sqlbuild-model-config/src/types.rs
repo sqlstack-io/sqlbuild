@@ -19,6 +19,11 @@ pub enum NodeKind {
 
 /// Read access to an authored value tree owned by the caller, such as Python objects.
 pub trait AuthoredNode: Clone {
+    /// Identity of a live container for hosts whose values can refer back to themselves.
+    fn container_identity(&self) -> Option<usize> {
+        None
+    }
+
     /// Return this value's kind.
     fn kind(&self) -> NodeKind;
     /// Return an integer that is not a boolean and fits in `i64`, or `None`.

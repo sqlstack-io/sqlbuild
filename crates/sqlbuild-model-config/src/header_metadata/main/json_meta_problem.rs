@@ -10,11 +10,11 @@ pub fn json_meta_problem<N: AuthoredNode>(meta: &N) -> Option<String> {
             meta.python_repr()
         ));
     }
-    mapping_problem(meta, "meta")
+    value_problem(meta, "meta", &[])
         .map(|problem| format!("must map string keys to JSON values; {problem}"))
 }
 
-fn mapping_problem<N: AuthoredNode>(node: &N, path: &str) -> Option<String> {
+fn mapping_problem<N: AuthoredNode>(node: &N, path: &str, ancestors: &[usize]) -> Option<String> {
     for (key, value) in node.entries() {
         let Some(name) = key.text() else {
             return Some(format!(
@@ -22,22 +22,31 @@ fn mapping_problem<N: AuthoredNode>(node: &N, path: &str) -> Option<String> {
                 key.python_repr()
             ));
         };
-        if let Some(problem) = value_problem(&value, &format!("{path}['{name}']")) {
+        if let Some(problem) = value_problem(&value, &format!("{path}['{name}']"), ancestors) {
             return Some(problem);
         }
     }
     None
 }
 
-fn value_problem<N: AuthoredNode>(node: &N, path: &str) -> Option<String> {
-    match node.kind() {
+fn value_problem<N: AuthoredNode>(node: &N, path: &str, ancestors: &[usize]) -> Option<String> {
+    let kind = node.kind();
+    let container = match kind {
+        NodeKind::List | NodeKind::Tuple | NodeKind::Map => node.container_identity(),
+        _ => None,
+    };
+    if container.is_some_and(|id| ancestors.contains(&id)) {
+        return Some(format!("cycle at {path}"));
+    }
+    let inner: Vec<usize> = ancestors.iter().copied().chain(container).collect();
+    match kind {
         NodeKind::Null | NodeKind::Bool(_) | NodeKind::Int { .. } | NodeKind::Str => None,
         NodeKind::List | NodeKind::Tuple => node
             .items()
             .iter()
             .enumerate()
-            .find_map(|(index, item)| value_problem(item, &format!("{path}[{index}]"))),
-        NodeKind::Map => mapping_problem(node, path),
+            .find_map(|(index, item)| value_problem(item, &format!("{path}[{index}]"), &inner)),
+        NodeKind::Map => mapping_problem(node, path, &inner),
         NodeKind::Other => match node.number() {
             Some(number) if number.is_finite() => None,
             _ => Some(format!(
