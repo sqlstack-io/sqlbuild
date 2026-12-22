@@ -375,7 +375,7 @@ Details:
 | `microbatch_limit` | Nested `max_batches` and `action` policy for watermark execution |
 | `unaccounted_partition_policy` | Handling for microbatch partitions with no recorded completion: `synthesize`, `recover_empty`, or `recover_all` |
 | `lookback` | Backward replay extension |
-| `allow_partial_period` | `rolling_window` only: `false` loads a period only after it ends; defaults to `true` |
+| `allow_partial_period` | `rolling_window` and `watermark`: `false` loads a period only after it ends; defaults to `true` |
 | `append_cursor_inclusive` | Include (`true`, default) or exclude (`false`) the current append-cursor boundary |
 | `merge_exclude_columns` | Columns left unchanged by matched-row merge updates |
 | `full_refresh` | Optional model execution override: `false` always runs incrementally, `true` always full-refreshes, and omission follows the command |

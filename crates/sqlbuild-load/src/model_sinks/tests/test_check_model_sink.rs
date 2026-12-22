@@ -23,6 +23,7 @@ const DUCKDB: &str = "[archive]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\n\
 const READ_ONLY: &str =
     "[read_only]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\nread_only = true\n";
 const NAMELESS: &str = "[nameless]\nkind = 'duckdb'\n";
+const FILES: &str = "[files]\nkind = 'filesystem'\nroot = '/srv/delivered'\n";
 
 #[test]
 fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
@@ -108,10 +109,42 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             description: "a sink of a MotherDuck model passes",
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
-            settings: "",
+            settings: "write_strategy = 'replace'\n",
             warehouse: (Warehouse::DuckDb, true),
             expected_success: true,
             expected_fragment: "",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink whose entry sets no write_strategy is refused, naming the entry and \
+                          the line to add",
+            connections: CLICKHOUSE,
+            target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: SNOWFLAKE,
+            expected_success: false,
+            expected_fragment: "the MODEL header's sinks entry `to serving` sets no write_strategy, and \
+                 SQLLoad doesn't choose one. Fix: add write_strategy replace to it; or choose append, \
+                 or merge with a unique_key",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink with a cursor but no write_strategy is told to merge on a key",
+            connections: CLICKHOUSE,
+            target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            settings: "cursor_column = 'updated_at'\n",
+            warehouse: SNOWFLAKE,
+            expected_success: false,
+            expected_fragment: "Fix: add write_strategy merge, unique_key [the key columns] to it; or \
+                 choose delete_insert or append",
+        },
+        CheckModelSinkTestCase {
+            description: "a folder sink with a cursor but no write_strategy is told a strategy a \
+                          folder takes, not merge",
+            connections: FILES,
+            target: "connection = 'files'\n",
+            settings: "cursor_column = 'updated_at'\n",
+            warehouse: SNOWFLAKE,
+            expected_success: false,
+            expected_fragment: "Fix: add write_strategy delete_insert to it; or choose append, which",
         },
         CheckModelSinkTestCase {
             description: "a sink of a ClickHouse model gets SQLLoad's refusal to read it",

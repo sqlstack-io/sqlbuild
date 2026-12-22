@@ -559,6 +559,10 @@ fn config_fields<'py>(
         "append_cursor_inclusive",
         config_flag(py, values, "append_cursor_inclusive")?.unwrap_or(true),
     )?;
+    entry.set_item(
+        "allow_partial_period",
+        config_flag(py, values, "allow_partial_period")?.unwrap_or(true),
+    )?;
     let microbatch: bool = match config_text_object(py, values, "incremental_mode")? {
         Some(mode) => mode.eq(MICROBATCH_MODE)?,
         None => false,

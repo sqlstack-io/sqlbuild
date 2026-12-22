@@ -620,7 +620,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "cancel_running_statements",
     ),
     "statement_activity": (
-        "dagnet.runtime.execution_limits.main.statement_activity",
+        "sqlbuild.runtime.execution_limits.main.statement_activity",
         "statement_activity",
     ),
     "EventDispatcher": (

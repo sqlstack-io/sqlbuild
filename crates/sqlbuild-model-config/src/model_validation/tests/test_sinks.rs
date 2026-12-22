@@ -111,7 +111,7 @@ fn given_model_sinks_when_validating_then_each_target_covers_them() {
             config: table_with(Value::Str("serving")),
             targets: &[("prod", PROJECT, &[("serving", true, PROJECT)])],
             expected_outcome: "model 'orders_daily': sinks must be a list of sink entries such as \
-                               sinks ((to serving, table orders_summary))",
+                               sinks ((to serving, table orders_summary, write_strategy replace))",
         },
         SinkValidateTestCase {
             description: "a sink on a view passes",
