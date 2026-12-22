@@ -58,6 +58,12 @@ sources:
   - name: lake__orders
     description: Orders in the lake
 """
+# A Snowflake session staging through the user stage, with an existing stage over the lake
+# that the lake connection lists.
+_FILE_STAGE: dict[str, object] = {
+    "load_method": {"type": "internal_user_stage"},
+    "file_stage": {"name": "DB.RAW.LAKE_STAGE", "url": "s3://lake-bucket/", "connection": "lake"},
+}
 _SOURCES: str = """load:
   name: shop
   kind: files
@@ -237,6 +243,7 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
             description="no load_method: no stage covers the bucket, so the plan prints "
             "SQLLoad's refusal and its fix, and exits 1",
             connection_config={},
+            load_lines="",
             expected_line_fragment="no external stage covers it",
             expected_exit_code=1,
             expected_completion="Plan failed with errors",
@@ -253,6 +260,33 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
                     "endpoint": "ENDPOINT",
                 }
             },
+            load_lines="",
+            expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+            expected_exit_code=0,
+            expected_completion="Plan complete",
+        ),
+        InPlaceRouteTestCase(
+            description="a file_stage beside an internal load_method: its covered files load in place "
+            "through the lake connection",
+            connection_config=_FILE_STAGE,
+            load_lines="",
+            expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+            expected_exit_code=0,
+            expected_completion="Plan complete",
+        ),
+        InPlaceRouteTestCase(
+            description="in_place_only with only an internal load_method: the files would go through "
+            "the loader, so the plan refuses",
+            connection_config={"load_method": {"type": "internal_user_stage"}},
+            load_lines="  in_place_only: true\n",
+            expected_line_fragment="in_place_only: the destination would not read the files in place",
+            expected_exit_code=1,
+            expected_completion="Plan failed with errors",
+        ),
+        InPlaceRouteTestCase(
+            description="in_place_only with a file_stage over the files: the plan reads them in place",
+            connection_config=_FILE_STAGE,
+            load_lines="  in_place_only: true\n",
             expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
             expected_exit_code=0,
             expected_completion="Plan complete",
@@ -289,7 +323,11 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
         connection_config.update(
             json.loads(json.dumps(test_case.connection_config).replace("ENDPOINT", endpoint))
         )
-        project_dir: Path = write_project(root=tmp_path, sources_yml=_LAKE_LOAD, models={})
+        project_dir: Path = write_project(
+            root=tmp_path,
+            sources_yml=_LAKE_LOAD.replace("sources:", f"{test_case.load_lines}sources:", 1),
+            models={},
+        )
         with (project_dir / "sqlbuild_project.toml").open("a") as project_file:
             project_file.write(
                 '\n[connections.lake]\nkind = "s3"\nbucket = "lake-bucket"\n'

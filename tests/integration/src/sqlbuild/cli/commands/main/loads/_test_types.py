@@ -39,6 +39,8 @@ class InPlaceRouteTestCase:
 
     description: str
     connection_config: dict[str, object]
+    # YAML lines added to the files load, such as its `in_place_only`.
+    load_lines: str
     expected_line_fragment: str
     expected_exit_code: int
     expected_completion: str
