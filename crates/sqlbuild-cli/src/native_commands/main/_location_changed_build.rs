@@ -11,15 +11,16 @@ use sqlbuild_orchestration::runs::models::RunCommand;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::paths::location_files;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::changed_build::{
     changed_build_nodes, changed_build_settings, model_errors,
 };
 use crate::native_commands::_helpers::location::plan_reuse::keep_plan;
 use crate::native_commands::main::_location_plan::plan_location;
 use crate::native_commands::models::{LocationRuntimeRequest, LocationServe, LocationWatch};
+use dagnet_commands::argv::models::Stream;
 
 /// Plan and report; whether the server took the count, or `None` when stopped first.
 pub(super) async fn report_changed_build(

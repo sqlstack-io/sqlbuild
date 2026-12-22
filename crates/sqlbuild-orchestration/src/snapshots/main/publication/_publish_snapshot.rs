@@ -6,7 +6,7 @@ use crate::changes::models::Change;
 use crate::declarations::main::definitions::publish_definitions::publish_definitions;
 use crate::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
-use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
+use crate::snapshots::models::SnapshotInput;
 use dagnet_core::snapshot::models::PreparedSnapshot;
 use dagnet_store::snapshots::main::stage_snapshot::stage_snapshot;
 use dagnet_store::snapshots::main::store_snapshot::store_snapshot;
@@ -56,3 +56,5 @@ pub(crate) async fn publish_snapshot_with_defaults(
     commit(transaction).await?;
     Ok(record)
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

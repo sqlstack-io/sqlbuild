@@ -1,0 +1,372 @@
+{
+  "help": {
+    "kind": "help",
+    "options": [
+      "-h",
+      "--help"
+    ],
+    "dest": "help",
+    "nargs": 0,
+    "default": {
+      "suppress": true
+    },
+    "help": "show this help message and exit",
+    "group": 1
+  },
+  "target": {
+    "kind": "store",
+    "options": [
+      "--target"
+    ],
+    "dest": "target",
+    "group": 1
+  },
+  "json": {
+    "kind": "store_true",
+    "options": [
+      "--json"
+    ],
+    "dest": "json",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "group": 1
+  },
+  "job_settings": {
+    "kind": "store_false",
+    "options": [
+      "--no-job-settings"
+    ],
+    "dest": "job_settings",
+    "nargs": 0,
+    "const": false,
+    "default": true,
+    "help": "ignore the settings of the jobs the selection names, using only the command line's, the target's and the project's",
+    "group": 1
+  },
+  "select": {
+    "kind": "extend",
+    "options": [
+      "--select",
+      "-s"
+    ],
+    "dest": "select",
+    "nargs": "+",
+    "default": [],
+    "group": 1
+  },
+  "select_file": {
+    "kind": "append",
+    "options": [
+      "--select-file"
+    ],
+    "dest": "select_file",
+    "default": [],
+    "group": 1
+  },
+  "exclude": {
+    "kind": "extend",
+    "options": [
+      "--exclude"
+    ],
+    "dest": "exclude",
+    "nargs": "+",
+    "default": [],
+    "group": 1
+  },
+  "positional_select": {
+    "kind": "store",
+    "dest": "positional_select",
+    "nargs": "*",
+    "default": [],
+    "help": "selectors to include, the same as --select; combined with any --select values",
+    "metavar": "SELECTOR",
+    "group": 0
+  },
+  "root_no_color": {
+    "kind": "store_true",
+    "options": [
+      "--no-color"
+    ],
+    "dest": "no_color",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "disable colored output",
+    "group": 1
+  },
+  "root_debug": {
+    "kind": "store_true",
+    "options": [
+      "--debug"
+    ],
+    "dest": "debug",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "enable verbose output and mirror internal diagnostics to stderr",
+    "group": 1
+  },
+  "vars": {
+    "kind": "store",
+    "options": [
+      "--vars"
+    ],
+    "dest": "vars",
+    "default": {
+      "dict": {}
+    },
+    "type": "parse_cli_vars",
+    "group": 1
+  },
+  "no_color": {
+    "kind": "store_true",
+    "options": [
+      "--no-color"
+    ],
+    "dest": "no_color",
+    "nargs": 0,
+    "const": true,
+    "default": {
+      "suppress": true
+    },
+    "help": "disable colored output",
+    "group": 1
+  },
+  "debug": {
+    "kind": "store_true",
+    "options": [
+      "--debug"
+    ],
+    "dest": "debug",
+    "nargs": 0,
+    "const": true,
+    "default": {
+      "suppress": true
+    },
+    "help": "enable verbose output and mirror internal diagnostics to stderr",
+    "group": 1
+  },
+  "fail_fast": {
+    "kind": "store_true",
+    "options": [
+      "--fail-fast"
+    ],
+    "dest": "fail_fast",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "group": 1
+  },
+  "concurrency": {
+    "kind": "store",
+    "options": [
+      "--concurrency"
+    ],
+    "dest": "concurrency",
+    "type": "int",
+    "group": 1
+  },
+  "runs_action": {
+    "kind": "store",
+    "dest": "runs_action",
+    "nargs": "?",
+    "default": "list",
+    "choices": [
+      "list",
+      "show"
+    ],
+    "help": "list (default): the newest runs; show: one run",
+    "group": 0
+  },
+  "runs_run_id": {
+    "kind": "store",
+    "dest": "runs_run_id",
+    "nargs": "?",
+    "metavar": "RUN_ID",
+    "help": "for show: the run's full ID",
+    "group": 0
+  },
+  "runs_status": {
+    "kind": "store",
+    "options": [
+      "--status"
+    ],
+    "dest": "runs_status",
+    "choices": [
+      "queued",
+      "launched",
+      "running",
+      "unresponsive",
+      "success",
+      "warn",
+      "failed",
+      "cancelled",
+      "skipped",
+      "blocked"
+    ],
+    "help": "list only runs with this status",
+    "group": 1
+  },
+  "runs_job": {
+    "kind": "store",
+    "options": [
+      "--job"
+    ],
+    "dest": "runs_job",
+    "help": "list only runs of this job or job group",
+    "group": 1
+  },
+  "runs_limit": {
+    "kind": "store",
+    "options": [
+      "--limit"
+    ],
+    "dest": "runs_limit",
+    "default": 20,
+    "type": "int",
+    "help": "most runs to list (default 20)",
+    "group": 1
+  },
+  "login_ca": {
+    "kind": "store",
+    "options": [
+      "--ca-cert"
+    ],
+    "dest": "login_ca",
+    "help": "additional trusted PEM CA certificate",
+    "group": 1
+  },
+  "person_location": {
+    "kind": "store",
+    "options": [
+      "--location-id"
+    ],
+    "dest": "person_location",
+    "required": true,
+    "help": "published location UUID",
+    "group": 1
+  },
+  "runs_target": {
+    "kind": "store",
+    "options": [
+      "--target"
+    ],
+    "dest": "target",
+    "required": true,
+    "help": "exact published target",
+    "group": 1
+  },
+  "runs_json": {
+    "kind": "store_true",
+    "options": [
+      "--json"
+    ],
+    "dest": "json",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "write JSON to stdout",
+    "group": 1
+  },
+  "logs_run_id": {
+    "kind": "store",
+    "dest": "logs_run_id",
+    "metavar": "RUN_ID",
+    "help": "the run's full ID",
+    "group": 0
+  },
+  "logs_stream": {
+    "kind": "store",
+    "options": [
+      "--stream"
+    ],
+    "dest": "logs_stream",
+    "choices": [
+      "stdout",
+      "stderr"
+    ],
+    "help": "only this stream's lines",
+    "group": 1
+  },
+  "logs_tail": {
+    "kind": "store",
+    "options": [
+      "--tail"
+    ],
+    "dest": "logs_tail",
+    "default": 200,
+    "type": "int",
+    "help": "how many of the last lines to print (default 200, at most 2000)",
+    "group": 1
+  },
+  "logs_follow": {
+    "kind": "store_true",
+    "options": [
+      "--follow",
+      "-f"
+    ],
+    "dest": "logs_follow",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "keep printing new lines until the run ends",
+    "group": 1
+  },
+  "logs_json": {
+    "kind": "store_true",
+    "options": [
+      "--json"
+    ],
+    "dest": "json",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "write each line as a JSON object on its own line",
+    "group": 1
+  },
+  "login_action": {
+    "kind": "store",
+    "dest": "login_action",
+    "nargs": "?",
+    "choices": [
+      "status"
+    ],
+    "help": "verify the saved credential with the live server",
+    "group": 0
+  },
+  "login_no_browser": {
+    "kind": "store_true",
+    "options": [
+      "--no-browser"
+    ],
+    "dest": "login_no_browser",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "print the confirmation URL without opening a browser",
+    "group": 1
+  },
+  "control_config": {
+    "kind": "store",
+    "options": [
+      "--config"
+    ],
+    "dest": "control_config",
+    "metavar": "PATH",
+    "help": "server.toml: [server], [retention], [oidc], [trusted_proxy] and [[launchers.docker]] or [[launchers.local]]; read at start-up, so a change needs a restart. A flag overrides the file",
+    "group": 1
+  },
+  "control_dry_run": {
+    "kind": "store_true",
+    "options": [
+      "--dry-run"
+    ],
+    "dest": "control_dry_run",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "list the migrations that would run without changing the store",
+    "group": 1
+  }
+}

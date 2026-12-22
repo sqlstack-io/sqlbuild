@@ -7,7 +7,7 @@ use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
 use crate::runs::_helpers::requests::permissions::authorize_run_cancel;
-use crate::runs::constants::{STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS};
+use crate::runs::constants::STATEMENTS_CONFIRMED_STOPPED_KEY;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
@@ -115,3 +115,5 @@ pub(crate) async fn confirm_stopped_in(
         },
     ))
 }
+
+use dagnet_server::launchers::constants::UNREPORTED_END_KEYS;

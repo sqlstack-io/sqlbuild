@@ -3,28 +3,31 @@
 use dagnet_server::health::models::ServerHealth;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::control_store::models::ControlPool;
 use sqlbuild_orchestration::platform::main::installation::run_heartbeat::run_heartbeat;
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{
     control_address, control_api_settings, control_output, snapshot_files_days,
 };
-use crate::native_commands::_helpers::command::terminal::write_output;
-use crate::native_commands::_helpers::location::api_standby::{open_store_waiting, start_standby};
+use dagnet_commands::terminal::main::write_output::write_output;
+
+use crate::native_commands::_helpers::location::api_standby::open_store_waiting;
 use crate::native_commands::_helpers::location::api_start::start_api;
 use crate::native_commands::_helpers::location::execution::{
     open_control_store, open_control_workers,
 };
-use crate::native_commands::_helpers::location::shutdown::{
-    control_roles, supervise_control_roles,
-};
-use crate::server_config::main::read_server_config::read_server_config;
-use crate::workers::models::Workers;
+use crate::workers::types::Workers;
+use dagnet_commands::argv::models::{Namespace, Stream};
+use dagnet_commands::roles::main::control_roles::control_roles;
+use dagnet_commands::roles::main::start_standby::start_standby;
+use dagnet_commands::roles::main::supervise_control_roles::supervise_control_roles;
+use dagnet_commands::server_config::main::read_server_config::read_server_config;
+use sqlbuild_orchestration::api::main::serve_standby::serve_standby;
+use sqlbuild_orchestration::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
 
 pub(crate) async fn run_control(
     namespace: &Namespace,
@@ -35,7 +38,14 @@ pub(crate) async fn run_control(
     let (authentication, mut facts) = control_api_settings(namespace, standalone, &config)?;
     let snapshot_files_days: u16 = snapshot_files_days(namespace, &config)?;
     let standby = match address {
-        Some(address) => Some(start_standby(address, &facts.health).await?),
+        Some(address) => Some(
+            start_standby(address, &facts.health, |listener, health, ended| {
+                serve_standby(listener, health, async move {
+                    drop(ended.await);
+                })
+            })
+            .await?,
+        ),
         None => None,
     };
     let pool: ControlPool = ControlPool::for_server(
@@ -54,7 +64,8 @@ pub(crate) async fn run_control(
     )
     .await?;
     facts.pool_caps = workers.pool_caps();
-    let (mut tasks, stop) = control_roles(facts.snapshot_cache);
+    let (mut tasks, stop) =
+        control_roles(|shutdown| snapshot_cache_summaries(facts.snapshot_cache, shutdown));
     let shutdown = stop.subscribe();
     match standby {
         Some(standby) => {
@@ -76,7 +87,10 @@ pub(crate) async fn run_control(
             workers,
         );
     }
-    supervise_control_roles(tasks, stop).await
+    supervise_control_roles(tasks, stop, || {
+        crate::dev_stop::main::stop_switch::stop_switch().kill_all()
+    })
+    .await
 }
 
 /// Check in as a server when no API runs, so the Servers list shows this process and its scheduler lease; with the API, platform maintenance checks in instead.

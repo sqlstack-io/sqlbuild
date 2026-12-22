@@ -2,8 +2,9 @@
 
 use std::hash::Hash;
 
-use crate::effective::_helpers::entries::{lookup, updated};
-use crate::effective::types::Entries;
+use crate::effective::_helpers::entries::lookup;
+use dagnet_project::effective::main::updated::updated;
+use dagnet_project::effective::types::Entries;
 
 /// The local value of one overridden setting.
 fn local_setting<K: Eq + Clone, V: Clone>(local: &[(K, V)], name: &K) -> Option<(K, V)> {

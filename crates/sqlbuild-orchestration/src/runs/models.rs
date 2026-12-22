@@ -1096,7 +1096,7 @@ pub enum RunChange {
     },
     /// The server signalled the run's worker to stop, giving it `grace_seconds` after `terminate` before it kills it.
     WorkerSignalled {
-        signal: crate::worker::models::WorkerSignal,
+        signal: dagnet_server::worker::models::WorkerSignal,
         at: DateTime<Utc>,
         grace_seconds: u32,
     },
@@ -1878,6 +1878,9 @@ impl dagnet_server::runs::types::WorkerClaim for RunClaim {
             request,
             job_group_key,
         }
+    }
+    fn claim_id(&self) -> Uuid {
+        self.claim_id
     }
     fn request(&self) -> &RunRequest {
         &self.request

@@ -1,8 +1,8 @@
 use sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind;
 
-use crate::argv::models::{TypeFailure, Value};
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{CommandOutput, NativeCommand, RulesAction};
+use dagnet_commands::argv::models::{TypeFailure, Value};
 
 /// One converter applied to one command-line string.
 pub(super) struct ConversionTestCase {
@@ -81,13 +81,6 @@ pub(super) fn output_start(output: &CommandOutput, length: usize) -> (String, i3
         output.stdout.chars().take(length).collect(),
         output.exit_code,
     )
-}
-
-/// Bytes a reader no longer takes and what Python's stdout buffer makes of them.
-pub(super) struct LostStdoutTestCase {
-    pub(super) description: &'static str,
-    pub(super) total: usize,
-    pub(super) expected_lost: crate::native_commands::models::LostStdout,
 }
 
 /// A directory `init` meets once the project file exists, and the start of its error.
@@ -310,13 +303,6 @@ pub(super) struct ChangedBuildNodesTestCase {
     pub(super) expected_nodes: Result<[&'static [&'static str]; 5], &'static str>,
 }
 
-pub(super) struct LineResetTestCase {
-    pub(super) description: &'static str,
-    pub(super) shared: bool,
-    pub(super) terminal: bool,
-    pub(super) expected_reset: &'static [u8],
-}
-
 /// One turn of named work and how long the location waits before it checks for work again.
 pub(super) struct WorkCheckTestCase {
     pub(super) description: &'static str,
@@ -460,14 +446,6 @@ pub(super) struct UnsetProviderSecretsTestCase {
     pub(super) expected_unset: Vec<(&'static str, Vec<&'static str>)>,
 }
 
-/// One admin result and what it prints without `--json`.
-pub(crate) struct AdminTextTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) done: crate::native_commands::models::AdminDone,
-    pub(crate) expected_line: Option<&'static str>,
-    pub(crate) expected_stdout: &'static str,
-}
-
 /// A publication after a first one, and the discover functions the location calls again.
 pub(super) struct RediscoverTestCase {
     pub(super) description: &'static str,
@@ -551,26 +529,6 @@ pub(super) struct ModelErrorsTestCase {
     pub(super) description: &'static str,
     pub(super) document: serde_json::Value,
     pub(super) expected_reason: Option<&'static str>,
-}
-
-pub(super) struct WorkRefusalsTestCase {
-    pub(super) description: &'static str,
-    /// One work request a second: refused for a reason, or accepted, as the location loop counts them.
-    pub(super) requests: &'static [WorkRequestStep],
-    /// Per request: `Some(0)` for a logged refusal, `Some(seconds)` for a logged recovery after that long, `None` when nothing is logged.
-    pub(super) expected_logs: &'static [Option<u64>],
-}
-
-/// One work request as the location loop counts it, at the instant it was answered.
-pub(super) type WorkRequestStep =
-    fn(&mut crate::native_commands::models::WorkRefusals, tokio::time::Instant) -> Option<u64>;
-
-pub(super) struct LookupFailuresTestCase {
-    pub(super) description: &'static str,
-    /// Each lookup: `failed` or `answered`, as the location loop calls them.
-    pub(super) lookups:
-        &'static [fn(&mut crate::native_commands::models::GenerationLookups) -> bool],
-    pub(super) expected_reports: &'static [bool],
 }
 
 pub(super) struct LookupFailureHealthTestCase {
@@ -832,10 +790,4 @@ pub(super) struct IdleSlotPollsTestCase {
     pub(super) intervals: u32,
     pub(super) changed_tenths: Option<u32>,
     pub(super) expected_polls: usize,
-}
-
-/// A task run on the scheduler runtime and the bytes of stack it should write.
-pub(super) struct SchedulerStackTestCase {
-    pub(super) description: &'static str,
-    pub(super) expected_written: usize,
 }

@@ -9,8 +9,10 @@ use serde_json::Value as Json;
 
 use crate::argv::_helpers::table::root_parser;
 use crate::argv::constants::CONCURRENCY_DEST;
-use crate::argv::models::{ActionKind, ActionSpec, Default, Nargs, ParserSpec, TypeFailure, Value};
-use crate::argv::types::ArgvHost;
+use dagnet_commands::argv::models::{
+    ActionKind, ActionSpec, Default, Nargs, ParserSpec, TypeFailure, Value,
+};
+use dagnet_commands::argv::types::ArgvHost;
 
 pub(crate) fn setting_argument(
     parser: &ParserSpec,

@@ -3,8 +3,8 @@
 use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_core::dbt_cli::models::DbtParsedFlags;
 
-use crate::argv::models::{Namespace, TypeFailure, Value};
-use crate::argv::types::ArgvHost;
+use dagnet_commands::argv::models::{Namespace, TypeFailure, Value};
+use dagnet_commands::argv::types::ArgvHost;
 
 /// The execution parser declares no converters and no version.
 pub(crate) struct PlainHost;

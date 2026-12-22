@@ -3,10 +3,10 @@
 use crate::contracts::_helpers::effective_config::Pairs;
 use crate::contracts::_helpers::effective_config::dictionary;
 use crate::contracts::_helpers::effective_config::pairs;
+use dagnet_project::effective::main::effective_vars::effective_vars;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use sqlbuild_config::effective::main::effective_vars::effective_vars;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// `build_effective_vars` before template expansion.

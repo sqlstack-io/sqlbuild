@@ -47,3 +47,4 @@ fn given_a_registered_worker_group_when_its_exit_is_seen_then_a_forced_stop_no_l
         drop(worker);
     }
 }
+use dagnet_server::launchers::types::SupervisedWorker;

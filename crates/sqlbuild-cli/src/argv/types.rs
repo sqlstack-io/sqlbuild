@@ -1,13 +1,9 @@
-//! What the parse asks of the interpreter it runs for.
+//! SQLBuild's validation and defaults after the common argument parse.
 
-use crate::argv::models::{TypeFailure, Value};
+use dagnet_commands::argv::models::{Exit, Namespace, ParserSpec, Value};
+use dagnet_commands::argv::types::KnownArgs;
 
-/// The interpreter-owned pieces of a parse: converters, `repr` and version.
-pub trait ArgvHost {
-    /// Apply the `type=` converter named `converter` to `text`.
-    fn convert(&mut self, converter: &str, text: &str) -> Result<Value, TypeFailure>;
-    /// Python's `repr` of a command-line string.
-    fn repr(&self, text: &str) -> String;
-    /// The installed `sqlbuild` version `--version` prints.
-    fn program_version(&mut self) -> String;
+pub(crate) trait SqlArguments {
+    fn normalized(&mut self, parser: &ParserSpec, known: KnownArgs) -> Result<Namespace, Exit>;
+    fn concurrency(&mut self, explicit: &Value) -> Result<Value, String>;
 }

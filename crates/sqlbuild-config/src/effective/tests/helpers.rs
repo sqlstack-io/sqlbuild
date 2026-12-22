@@ -1,7 +1,7 @@
 use crate::effective::main::target_fields::target_fields;
 use crate::effective::models::{FieldValue, MergeRule, TargetLayer};
 use crate::effective::tests::test_types::Pairs;
-use crate::effective::types::Entries;
+use dagnet_project::effective::types::Entries;
 
 pub(super) fn entries(pairs: Pairs) -> Entries<&'static str, i64> {
     pairs.to_vec()

@@ -11,41 +11,9 @@
   }
  ],
  "actions": [
-  {
-   "kind": "help",
-   "options": [
-    "-h",
-    "--help"
-   ],
-   "dest": "help",
-   "nargs": 0,
-   "default": {
-    "suppress": true
-   },
-   "help": "show this help message and exit",
-   "group": 1
-  },
-  {
-   "kind": "extend",
-   "options": [
-    "--select",
-    "-s"
-   ],
-   "dest": "select",
-   "nargs": "+",
-   "default": [],
-   "group": 1
-  },
-  {
-   "kind": "extend",
-   "options": [
-    "--exclude"
-   ],
-   "dest": "exclude",
-   "nargs": "+",
-   "default": [],
-   "group": 1
-  },
+  {"shared": "help"},
+  {"shared": "select"},
+  {"shared": "exclude"},
   {
    "kind": "store",
    "options": [
@@ -113,14 +81,7 @@
    "dest": "profile",
    "group": 1
   },
-  {
-   "kind": "store",
-   "options": [
-    "--target"
-   ],
-   "dest": "target",
-   "group": 1
-  },
+  {"shared": "target"},
   {
    "kind": "store",
    "options": [

@@ -10,8 +10,8 @@ rust-version.workspace = true
 [dependencies]
 dagnet-discovery.workspace = true
 dagnet-core.workspace = true
+dagnet-project.workspace = true
 chrono.workspace = true
-dotenvy.workspace = true
 sqlbuild-core.workspace = true
 
 [dev-dependencies]

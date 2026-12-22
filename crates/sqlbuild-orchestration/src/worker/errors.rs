@@ -1,6 +1,6 @@
 //! Transport failures are distinct from rejected pinned execution inputs.
 
-use crate::worker::constants::MAX_CONTROL_GRACE;
+use dagnet_server::worker::constants::MAX_CONTROL_GRACE;
 use dagnet_server::worker::constants::WORKER_SILENCE_LIMIT;
 use dagnet_worker::worker::errors::OutboxError;
 use dagnet_worker::worker::main::spoken::spoken;

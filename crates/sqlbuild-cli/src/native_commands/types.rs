@@ -57,7 +57,7 @@ pub(crate) type PlanSettings<'a> = (
 
 /// The republish trigger and the location's credential and session, for discovery's checks and health.
 pub(crate) type DiscoveryControls<'a> = (
-    &'a tokio::sync::watch::Sender<crate::native_commands::models::DevControlState>,
+    &'a tokio::sync::watch::Sender<dagnet_commands::location::models::DevControlState>,
     (&'a str, uuid::Uuid),
 );
 
@@ -101,10 +101,14 @@ pub(crate) type WorkPolling<'a> = (
     &'a sqlbuild_orchestration::platform::models::LocationWorkClient,
     (
         &'a dagnet_server::platform::models::LocationWorkPoll,
-        &'a tokio::sync::Mutex<crate::native_commands::models::WorkRefusals>,
+        &'a tokio::sync::Mutex<dagnet_commands::location::models::WorkRefusals>,
     ),
     (
         Option<i64>,
-        &'a tokio::sync::watch::Sender<crate::native_commands::models::DevControlState>,
+        &'a tokio::sync::watch::Sender<dagnet_commands::location::models::DevControlState>,
     ),
 );
+
+pub(crate) type AdminDone = dagnet_commands::admin::models::AdminDone<
+    sqlbuild_orchestration::platform::models::LocationWorkRecord,
+>;

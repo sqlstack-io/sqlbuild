@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 use serde_json::json;
 
 use crate::argv::main::job_settings_arguments::job_settings_arguments;
-use crate::argv::models::{ArgvOutcome, Value};
 use crate::argv::tests::helpers::{parse, strings};
 use crate::argv::tests::test_types::{
     ExitTestCase, HelpTextTestCase, JobSettingsRejectionTestCase, JobSettingsTestCase,
     ParsedValueTestCase,
 };
+use dagnet_commands::argv::models::{ArgvOutcome, Value};
 
 #[test]
 fn given_accepted_arguments_when_parsing_then_attributes_hold_the_parsed_values() {

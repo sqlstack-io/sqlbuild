@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 dagnet-server.workspace = true
+dagnet-project.workspace = true
 dagnet-engine.workspace = true
 dagnet-discovery.workspace = true
 dagnet-history.workspace = true

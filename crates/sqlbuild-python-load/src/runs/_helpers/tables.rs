@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use sqlbuild_load::loads::main::load_message::load_message;
 use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::models::Warehouse;
+use sqlload::load_cancel::constants::LOAD_CANCELLED;
 use sqlload::loader::models::{ProjectPlan, TableOutcome, TablePlan};
 use sqlload::project::models::ProjectConfig;
 
@@ -48,6 +49,22 @@ pub(crate) fn loaded_table(load: Option<&str>, outcome: &TableOutcome) -> Loaded
         warnings,
         retryable: outcome.retryable,
     }
+}
+
+/// Each `required` table, once, as not started, for a run whose plan the build's cancel stopped, so its tables read as cancelled, as those a cancel keeps from starting after the plan do.
+pub(crate) fn cancelled_tables(required: &[String]) -> Vec<LoadedTable> {
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    required
+        .iter()
+        .filter(|table| seen.insert(table.as_str()))
+        .map(|table| LoadedTable {
+            table: table.clone(),
+            loaded: Err(format!("not started: {LOAD_CANCELLED}")),
+            changes: Vec::new(),
+            warnings: Vec::new(),
+            retryable: false,
+        })
+        .collect()
 }
 
 /// A failure for each table `plan` loads that `loaded` holds no outcome for: a blocked table with why SQLLoad blocked it, so a load that never ran is never a success.
