@@ -2089,11 +2089,6 @@ reason = "This focused serde boundary validates the scope metadata schema used b
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSR307"
-path = "crates/sqlbuild-analysis/src/semantic_usage/main.rs"
-reason = "This module owns the existing coarse native SQL usage-analysis boundary exposed through PyO3."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSR307"
 path = "crates/sqlbuild-analysis/src/semantic_validation/main.rs"
 reason = "This module owns the existing coarse native schema-validation boundary exposed through PyO3."
 
@@ -2259,6 +2254,7 @@ crate_names = [
     "sqlbuild-render",
     "sqlbuild-rules",
     "sqlbuild-scopes",
+    "sqlbuild-sql-walk",
     "sqlbuild-sqltext",
     "sqlbuild-state",
 ]

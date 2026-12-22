@@ -7,6 +7,6 @@ pub fn direct_semantic_uses(
     schema: &[RichSchemaResource],
     models: &[(String, String, String)],
     dialect: &str,
-) -> Result<Vec<DirectSemanticUse>, String> {
+) -> Vec<DirectSemanticUse> {
     crate::lineage::_helpers::semantic_uses::direct_semantic_uses(schema, models, dialect)
 }
