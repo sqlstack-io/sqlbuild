@@ -13,13 +13,13 @@ use crate::runs::_helpers::groups::selection::member_dependencies;
 use crate::runs::constants::AUDIT_KEY_PREFIX;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    JobGroupContext, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord, RunOutcome, RunReasonCode,
-    RunRequest,
+    JobGroupContext, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord, RunReasonCode, RunRequest,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
 use dagnet_server::groups::models::DependencyFailure;
 use dagnet_server::groups::models::{JobGroupMember, RunStatus};
 use dagnet_server::runs::models::Cancellation;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.

@@ -6,11 +6,6 @@ pub const BATCH_TEXT_BYTES: usize = 4 * 1024 * 1024;
 /// A worker sends a batch at least this often while output arrives.
 pub const BATCH_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The longest `ctx.log` message a worker reports; longer ones end in an ellipsis.
-pub const NODE_LOG_MESSAGE_BYTES: usize = 4096;
-/// What ends a `ctx.log` message cut to its limit.
-pub const NODE_LOG_ELLIPSIS: char = '\u{2026}';
-
 /// The most `ctx.log` lines a worker reports per node.
 pub const NODE_LOGS_PER_NODE: usize = 200;
 

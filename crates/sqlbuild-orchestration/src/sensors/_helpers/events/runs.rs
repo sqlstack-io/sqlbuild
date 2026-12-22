@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
-use crate::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunOutcome;
+
 use crate::sensors::_helpers::events::conditions::run_url;
 use crate::sensors::constants::{
     CHECK_KEY_PREFIXES, CHECK_ROW_KIND, EVENT_PAGE_SIZE, EXECUTION_NODE_BATCH_SIZE,

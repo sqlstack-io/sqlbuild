@@ -26,6 +26,7 @@ use crate::project_snapshot::types::NodeKeys;
 use dagnet_api::api::errors::ClientError;
 use dagnet_engine::execution_graph::main::skip_reason::skip_reason;
 use dagnet_engine::execution_graph::models::SkipCause;
+use dagnet_server::runs::models::RunOutcome;
 use pyo3::exceptions::PyKeyboardInterrupt;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::exceptions::PyValueError;
@@ -68,7 +69,7 @@ use sqlbuild_orchestration::runs::models::RunChangeRequest;
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::runs::models::RunExecution;
 use sqlbuild_orchestration::runs::models::RunOrigin;
-use sqlbuild_orchestration::runs::models::RunOutcome;
+
 use sqlbuild_orchestration::runs::models::RunReasonCode;
 use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;

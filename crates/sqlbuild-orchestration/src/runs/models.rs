@@ -951,34 +951,7 @@ pub(crate) struct ExecutionMetadata {
     pub(crate) sqb_version: String,
 }
 
-/// Terminal outcomes cannot be confused with a request to change an active status.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RunOutcome {
-    Success,
-    Warn,
-    Failed,
-    Cancelled,
-    /// Only a group sets it, on a member it did not run because a job the member depends on failed.
-    Skipped,
-    /// Only the server sets it, on a member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
-    Blocked,
-}
-
-impl RunOutcome {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Success => "success",
-            Self::Warn => "warn",
-            Self::Failed => "failed",
-            Self::Cancelled => "cancelled",
-            Self::Skipped => "skipped",
-            Self::Blocked => "blocked",
-        }
-    }
-}
-
+use dagnet_server::runs::models::RunOutcome;
 /// Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]

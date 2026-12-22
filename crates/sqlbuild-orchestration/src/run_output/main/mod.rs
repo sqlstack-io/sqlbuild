@@ -1,4 +1,3 @@
-pub mod bounded_log_message;
 pub mod enter_output_node;
 pub mod finish_output_upload;
 pub mod forward_output;

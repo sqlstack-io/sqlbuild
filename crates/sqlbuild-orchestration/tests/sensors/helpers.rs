@@ -12,8 +12,8 @@ use crate::runs::main::{
     execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunCommand, RunKind, RunOutcome,
-    RunReasonCode, RunRequest,
+    JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunCommand, RunKind, RunReasonCode,
+    RunRequest,
 };
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::types::{SensorEvaluationFact, SensorEvaluationRequest};
@@ -22,6 +22,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::SensorResume;
 use dagnet_server::sensors::models::{RequestedRun, SensorFunctionOutcome};
 use dagnet_store::store::main::begin::begin;

@@ -9,7 +9,7 @@ use dagnet_store::store::types::Row;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 /// The Python steps each of `run_ids` reported stopping, by run, each with when its cancel grace ends.
-pub async fn stopping_steps<E: StopEvent>(
+pub(in crate::runs) async fn stopping_steps<E: StopEvent>(
     mut transaction: ControlTransaction,
     run_ids: &[Uuid],
 ) -> Result<

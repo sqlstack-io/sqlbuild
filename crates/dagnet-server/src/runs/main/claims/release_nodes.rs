@@ -8,7 +8,7 @@ use dagnet_store::store::types::Row;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
-/// Release `nodes` the run holds or waits for, or all of them, handing each held node to its earliest waiter.
+/// Hand released nodes to their earliest waiters. A terminal release (`None`) also frees every slot and clears worker ownership.
 pub async fn release_nodes(
     mut transaction: ControlTransaction,
     append_run_events: impl AsyncFnOnce(
@@ -55,7 +55,16 @@ pub async fn release_nodes(
             json!({"waits": waits}),
         ));
     }
-    let (transaction, _) = append_run_events(transaction, events).await?;
+    let (mut transaction, _) = append_run_events(transaction, events).await?;
+    if nodes.is_none() {
+        for statement in [
+            "DELETE FROM {prefix}concurrency_slots WHERE run_id=$1",
+            "UPDATE {prefix}runs SET worker_instance=NULL, container_id=NULL, claimed_at=NULL, \
+             last_heartbeat_at=NULL WHERE run_id=$1",
+        ] {
+            (transaction, _) = query(transaction, statement, vec![Parameter::Id(run_id)]).await?;
+        }
+    }
     Ok(transaction)
 }
 

@@ -14,7 +14,7 @@ use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::RunListing;
-use crate::runs::models::{NodeOutcome, RetryMemberScope, RunChange, RunOutcome, RunReasonCode};
+use crate::runs::models::{NodeOutcome, RetryMemberScope, RunChange, RunReasonCode};
 use crate::runs::models::{RerunRequest, RetryMemberRequest};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::{json_column, respell_stored_member_retry, rows};
@@ -31,6 +31,7 @@ use crate::runs::tests::test_types::{
 use crate::runs::types::RunsListing;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{Parameter, TransactionMode};

@@ -15,9 +15,7 @@ use crate::runs::main::{
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
-};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunReasonCode};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::skipped_because;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -31,6 +29,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 
 #[test]
 fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_outcome_fires_once_while_the_group_runs()

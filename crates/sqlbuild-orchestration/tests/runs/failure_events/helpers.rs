@@ -129,7 +129,7 @@ pub(crate) async fn end_run(
         store,
         claim,
         RunChange::Finished {
-            outcome: crate::runs::models::RunOutcome::Failed,
+            outcome: dagnet_server::runs::models::RunOutcome::Failed,
             reason: "project could not be loaded".into(),
             reason_code: None,
             exit_code: Some(2),

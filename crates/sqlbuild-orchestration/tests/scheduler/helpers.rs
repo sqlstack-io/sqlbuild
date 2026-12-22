@@ -252,7 +252,7 @@ pub(crate) async fn report_run(
     claim: &crate::runs::models::RunClaim,
     (node, run): (
         crate::runs::models::NodeOutcome,
-        crate::runs::models::RunOutcome,
+        dagnet_server::runs::models::RunOutcome,
     ),
 ) -> Vec<String> {
     use crate::runs::models::RunChange;

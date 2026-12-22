@@ -12,7 +12,7 @@ use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome};
+use crate::runs::models::{JobRunRequest, NodeOutcome};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{snapshot, snapshot_node};
 use crate::runs::tests::test_types::RoundTripGroupTestCase;
@@ -20,6 +20,7 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::models::RunOutcome;
 
 #[test]
 fn given_a_round_trip_split_across_jobs_when_the_group_runs_then_members_follow_the_loader_edge() {

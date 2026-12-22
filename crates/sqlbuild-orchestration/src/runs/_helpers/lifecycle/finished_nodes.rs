@@ -11,7 +11,8 @@ use crate::runs::_helpers::lifecycle::retries::queue_retry;
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
 use crate::runs::models::JobGroupRun;
-use crate::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunOutcome;
+
 use crate::runs::models::{NodeAction, RunChange, RunChangeRequest};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

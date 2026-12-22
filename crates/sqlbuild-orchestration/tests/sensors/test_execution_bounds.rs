@@ -14,7 +14,7 @@ use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::complete_starting_job;
@@ -24,6 +24,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 
 #[test]
 fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_must_match_within_a_bounded_evaluation()

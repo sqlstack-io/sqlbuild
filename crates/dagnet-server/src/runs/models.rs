@@ -127,3 +127,65 @@ pub struct RunEvent<'a> {
     pub claim_id: Option<Uuid>,
     pub transition: Transition<'a>,
 }
+
+/// Terminal outcomes cannot be confused with a request to change an active status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunOutcome {
+    Success,
+    Warn,
+    Failed,
+    Cancelled,
+    /// Only a group sets it, on a member it did not run because a job the member depends on failed.
+    Skipped,
+    /// Only the server sets it, on a member that ran, failed nothing of its own, and skipped nodes because another member's nodes did not succeed.
+    Blocked,
+}
+
+impl RunOutcome {
+    #[must_use]
+    pub const fn succeeded(self) -> bool {
+        matches!(self, Self::Success | Self::Warn)
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::Warn => "warn",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Skipped => "skipped",
+            Self::Blocked => "blocked",
+        }
+    }
+}
+
+/// Fields for the durable state projection, whether replaying or applying a new fact.
+#[derive(Debug)]
+pub enum Projection<'a> {
+    Planned,
+    Log {
+        node_key: &'a str,
+        level: &'a str,
+        message: &'a str,
+    },
+    Progress {
+        node_key: &'a str,
+        rows_so_far: i64,
+    },
+    Launched,
+    Started,
+    Unresponsive,
+    Recovered,
+    CancelRequested,
+    WorkerLost {
+        external: &'a str,
+        lost: &'a str,
+    },
+    Finished {
+        outcome: RunOutcome,
+        reason: &'a str,
+        check_blocked: bool,
+    },
+}

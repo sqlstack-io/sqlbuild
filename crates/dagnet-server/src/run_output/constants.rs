@@ -60,3 +60,8 @@ pub(crate) const S3_SCHEME: &str = "s3://";
 pub(crate) const PRUNE_RUNS: i64 = 100;
 pub(crate) const ERROR_WORDS: [&str; 4] = ["error", "exception", "traceback", "fatal"];
 pub(crate) const WARNING_WORDS: [&str; 1] = ["warn"];
+
+/// The longest `ctx.log` message a worker reports; longer ones end in an ellipsis.
+pub const NODE_LOG_MESSAGE_BYTES: usize = 4096;
+/// What ends a `ctx.log` message cut to its limit.
+pub const NODE_LOG_ELLIPSIS: char = '\u{2026}';

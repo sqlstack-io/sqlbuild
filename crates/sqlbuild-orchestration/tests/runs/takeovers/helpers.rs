@@ -12,9 +12,7 @@ use crate::runs::constants::{
     WAREHOUSE_USER_KEY,
 };
 use crate::runs::main::execution::change_run_batch::change_run_batch;
-use crate::runs::models::{
-    NodeOutcome, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
-};
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunClaim, RunReasonCode};
 use crate::runs::tests::claim_helpers::{node_finished, report};
 use crate::runs::tests::helpers::{request, snapshot};
 use crate::runs::tests::monitor_helpers::start_run;
@@ -24,6 +22,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

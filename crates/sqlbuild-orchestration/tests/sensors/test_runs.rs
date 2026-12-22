@@ -17,7 +17,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_rerun::request_rerun;
-use crate::runs::models::{NodeOutcome, RerunRequest, RunKind, RunOrigin, RunOutcome};
+use crate::runs::models::{NodeOutcome, RerunRequest, RunKind, RunOrigin};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::{change, finish_claimed_run, finish_run, snapshot};
@@ -26,6 +26,7 @@ use crate::sensors::tests::test_types::{SensorExecutionTestCase, SensorTestCase}
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::TriggerChange;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
