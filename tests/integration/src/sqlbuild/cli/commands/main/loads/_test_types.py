@@ -115,7 +115,18 @@ class RoundTripLoadTestCase:
     depends_on: str
     producers: tuple[tuple[str, str], ...]
     runs: tuple[tuple[int, str], ...]
-    expected: tuple[tuple[bool, tuple[tuple[Any, ...], ...], int], ...]
+    expected_outcomes: tuple[tuple[bool, tuple[tuple[Any, ...], ...], int], ...]
+
+
+@dataclass(frozen=True)
+class RoundTripPlanTestCase:
+    """A plan of the round-trip project with its landing folder empty, and whether it says the load
+    lists its files later."""
+
+    description: str
+    depends_on: str
+    producers: tuple[tuple[str, str], ...]
+    expected_listed_later: bool
 
 
 @dataclass(frozen=True)

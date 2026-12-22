@@ -30,6 +30,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     PhysicalTableTestCase,
     RaisedAfterCommitTestCase,
     RoundTripLoadTestCase,
+    RoundTripPlanTestCase,
     RoundTripSelectionTestCase,
     StageConnectionTestCase,
     TableReadersTestCase,
@@ -37,9 +38,12 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     UnmatchedTableTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
+    ROUND_TRIPS,
     CliRun,
     land_file,
+    prepared_orders,
     query,
+    round_trip_project,
     run_sqb,
     write_project,
 )
@@ -150,7 +154,6 @@ def export_orders(ctx):
     """Export prepared orders."""
 '''
 _CYCLE_ASSET: str = _SQL_READING_ASSET.replace('model("prep")', 'model("order_names")')
-_ROUND_TRIPS: str = "\n[settings]\nallow_warehouse_round_trips = true\n"
 _OTHER: str = """MODEL (
   materialized view,
   description "A model no load depends on"
@@ -161,8 +164,6 @@ select {value} as id
 _DEPENDS_ON_FIXTURE: Path = (
     Path(__file__).resolve().parents[8] / "benchmarks/duckshop/edge_cases/loads/depends_on"
 )
-_ROUND_TRIP_FIXTURE: Path = _DEPENDS_ON_FIXTURE.parent / "round_trip"
-_EXPORT: str = "python/nodes/export_orders/asset.py"
 _PUBLISH: tuple[tuple[str, str], ...] = (
     ("python/nodes/publish_orders/asset.py", "publish_orders.py"),
 )
@@ -689,7 +690,7 @@ def test_given_a_load_depending_on_nodes_when_reading_the_dag_then_the_load_foll
                 ("python/nodes/export_orders/asset.py", _CYCLE_ASSET),
                 ("sql/models/order_names.sql", _ORDER_NAMES),
             ),
-            project_settings=_ROUND_TRIPS,
+            project_settings=ROUND_TRIPS,
         ),
     ],
     ids=lambda case: case.description,
@@ -1025,38 +1026,6 @@ def test_given_ctrl_c_after_a_load_finished_its_table_when_building_then_its_rea
     assert tuple(readers) == test_case.expected_readers
 
 
-def _round_trip_project(
-    *, root: Path, depends_on: str, producers: tuple[tuple[str, str], ...]
-) -> Path:
-    """The round-trip fixture as a DuckDB project allowing round trips, its landing folder empty."""
-
-    project_dir: Path = write_project(
-        root=root,
-        sources_yml=(_ROUND_TRIP_FIXTURE / "landed_orders.yml")
-        .read_text()
-        .replace("[asset:publish_orders]", depends_on),
-        models={
-            name: (_ROUND_TRIP_FIXTURE / f"{name}.sql").read_text()
-            for name in ("prepare_orders", "order_summary")
-        },
-        files=tuple((path, (_ROUND_TRIP_FIXTURE / name).read_text()) for path, name in producers),
-    )
-    toml: Path = project_dir / "sqlbuild_project.toml"
-    toml.write_text(toml.read_text() + _ROUND_TRIPS)
-    return project_dir
-
-
-def _prepared(*, project_dir: Path, order_id: int, export: str) -> None:
-    """Have the next build prepare `order_id` and export it with the fixture file `export`."""
-
-    (project_dir / "sql" / "models" / "prepare_orders.sql").write_text(
-        (_ROUND_TRIP_FIXTURE / "prepare_orders.sql").read_text().replace("42", str(order_id))
-    )
-    path: Path = project_dir / _EXPORT
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text((_ROUND_TRIP_FIXTURE / export).read_text())
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -1065,21 +1034,21 @@ def _prepared(*, project_dir: Path, order_id: int, export: str) -> None:
             depends_on="[asset:publish_orders]",
             producers=_PUBLISH,
             runs=((42, "export_orders.py"), (43, "export_orders.py")),
-            expected=((True, ((42,),), 1), (True, ((43,),), 2)),
+            expected_outcomes=((True, ((42,),), 1), (True, ((43,),), 2)),
         ),
         RoundTripLoadTestCase(
             description="an exporter the load depends on directly: each build loads its new file",
             depends_on="[asset:export_orders]",
             producers=(),
             runs=((42, "export_ready_orders.py"), (43, "export_ready_orders.py")),
-            expected=((True, ((42,),), 1), (True, ((43,),), 2)),
+            expected_outcomes=((True, ((42,),), 1), (True, ((43,),), 2)),
         ),
         RoundTripLoadTestCase(
             description="a failed export leaves the old file unread: no load and no new summary",
             depends_on="[asset:publish_orders]",
             producers=_PUBLISH,
             runs=((42, "export_orders.py"), (43, "failing_export_orders.py")),
-            expected=((True, ((42,),), 1), (False, ((42,),), 1)),
+            expected_outcomes=((True, ((42,),), 1), (False, ((42,),), 1)),
         ),
     ],
     ids=lambda case: case.description,
@@ -1087,13 +1056,13 @@ def _prepared(*, project_dir: Path, order_id: int, export: str) -> None:
 def test_given_a_load_fed_by_python_reading_sql_when_building_then_it_loads_what_that_python_wrote(
     test_case: RoundTripLoadTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    project_dir: Path = _round_trip_project(
+    project_dir: Path = round_trip_project(
         root=tmp_path, depends_on=test_case.depends_on, producers=test_case.producers
     )
     outcomes: list[tuple[bool, tuple[tuple[Any, ...], ...], int]] = []
     outputs: list[str] = []
     for order_id, export in test_case.runs:
-        _prepared(project_dir=project_dir, order_id=order_id, export=export)
+        prepared_orders(project_dir=project_dir, order_id=order_id, export=export)
         run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
         outputs.append(run.output)
         rows: list[tuple[Any, ...]] = query(
@@ -1108,7 +1077,7 @@ def test_given_a_load_fed_by_python_reading_sql_when_building_then_it_loads_what
         )
         outcomes.append((run.exit_code == 0, tuple(rows), loaded[0][0]))
 
-    assert tuple(outcomes) == test_case.expected, outputs
+    assert tuple(outcomes) == test_case.expected_outcomes, outputs
 
 
 @pytest.mark.parametrize(
@@ -1144,12 +1113,12 @@ def test_given_a_load_fed_by_python_reading_sql_when_building_then_it_loads_what
 def test_given_a_load_fed_by_python_reading_sql_when_selecting_then_the_selection_decides_what_runs(
     test_case: RoundTripSelectionTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    project_dir: Path = _round_trip_project(
+    project_dir: Path = round_trip_project(
         root=tmp_path, depends_on="[asset:publish_orders]", producers=_PUBLISH
     )
-    _prepared(project_dir=project_dir, order_id=42, export="export_orders.py")
+    prepared_orders(project_dir=project_dir, order_id=42, export="export_orders.py")
     first: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
-    _prepared(project_dir=project_dir, order_id=43, export="export_orders.py")
+    prepared_orders(project_dir=project_dir, order_id=43, export="export_orders.py")
 
     run: CliRun = run_sqb(project_dir=project_dir, args=test_case.args, capsys=capsys)
     rows: list[tuple[Any, ...]] = query(
@@ -1164,32 +1133,39 @@ def test_given_a_load_fed_by_python_reading_sql_when_selecting_then_the_selectio
 
 
 @pytest.mark.parametrize(
-    ("depends_on", "producers"),
+    "test_case",
     [
-        pytest.param("[asset:publish_orders]", _PUBLISH, id="an asset publishing the export"),
-        pytest.param(
-            "[loader:ready_orders]",
-            (
+        RoundTripPlanTestCase(
+            description="an asset publishing the export",
+            depends_on="[asset:publish_orders]",
+            producers=_PUBLISH,
+            expected_listed_later=True,
+        ),
+        RoundTripPlanTestCase(
+            description="a round-trip loader after the export",
+            depends_on="[loader:ready_orders]",
+            producers=(
                 ("python/nodes/ready_orders/loader.py", "ready_orders.py"),
                 ("sql/sources/ready_orders.yml", "ready_orders.yml"),
             ),
-            id="a round-trip loader after the export",
+            expected_listed_later=True,
         ),
     ],
+    ids=lambda case: case.description,
 )
 def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_then_it_lists_later(
-    depends_on: str,
-    producers: tuple[tuple[str, str], ...],
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
+    test_case: RoundTripPlanTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    project_dir: Path = _round_trip_project(
-        root=tmp_path, depends_on=depends_on, producers=producers
+    project_dir: Path = round_trip_project(
+        root=tmp_path, depends_on=test_case.depends_on, producers=test_case.producers
     )
-    _prepared(project_dir=project_dir, order_id=42, export="export_orders.py")
+    prepared_orders(project_dir=project_dir, order_id=42, export="export_orders.py")
 
     run: CliRun = run_sqb(
         project_dir=project_dir, args=("plan", "--select", "+order_summary"), capsys=capsys
     )
 
-    assert (run.exit_code, LOAD_LISTED_LATER in run.output) == (0, True), run.output
+    assert (run.exit_code, LOAD_LISTED_LATER in run.output) == (
+        0,
+        test_case.expected_listed_later,
+    ), run.output

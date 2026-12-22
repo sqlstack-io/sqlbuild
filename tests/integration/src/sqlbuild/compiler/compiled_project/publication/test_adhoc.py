@@ -261,7 +261,7 @@ EXPORT_ORDERS: str = (
     "    (landing / '1.csv').write_text('id\\n7\\n8\\n')\n"
 )
 
-_ROUND_TRIP_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/loads/round_trip")
+ROUND_TRIP_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/loads/round_trip")
 # The round-trip fixture's producers write into the landing folder beside the project directory.
 ROUND_TRIP_PROJECT: str = (
     LANDING_PROJECT.replace('root = "landing"', 'root = "../landing"')
@@ -397,15 +397,15 @@ ROUND_TRIP_PROJECT: str = (
             files={
                 "sqlbuild_project.toml": ROUND_TRIP_PROJECT,
                 "sql/sources/landed_orders.yml": (
-                    _ROUND_TRIP_FIXTURE / "landed_orders.yml"
+                    ROUND_TRIP_FIXTURE / "landed_orders.yml"
                 ).read_text(),
                 **{
-                    f"sql/models/{name}.sql": (_ROUND_TRIP_FIXTURE / f"{name}.sql").read_text()
+                    f"sql/models/{name}.sql": (ROUND_TRIP_FIXTURE / f"{name}.sql").read_text()
                     for name in ("prepare_orders", "order_summary")
                 },
                 **{
                     f"python/nodes/{name}/asset.py": (
-                        _ROUND_TRIP_FIXTURE / f"{name}.py"
+                        ROUND_TRIP_FIXTURE / f"{name}.py"
                     ).read_text()
                     for name in ("export_orders", "publish_orders")
                 },

@@ -35,8 +35,7 @@ def plan_loads(
     loader_connection_config: dict[str, object] | None = None,
     deferred: frozenset[str] = frozenset(),
 ) -> PlanOutput:
-    """`plan` with each load's SQLLoad plan, through the sessions the build loads through; a
-    `deferred` load, fed by Python that runs after the SQL, says it lists its files then."""
+    """`plan` with each load's SQLLoad plan; a `deferred` load says it lists its files later."""
     if not plan.load_entries:
         return plan
     config: dict[str, object] = load_config(

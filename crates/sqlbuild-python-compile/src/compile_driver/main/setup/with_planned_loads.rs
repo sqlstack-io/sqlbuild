@@ -12,11 +12,9 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
 
 use crate::compile_driver::_helpers::setup::python_plan_entries::{node_graph, upstream_names};
+use crate::compile_driver::constants::READ_SIDE_PHASE;
 use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
 use crate::compile_driver::models::TargetSettingsValues;
-
-/// The phase of a Python node that runs after the SQL it reads.
-const READ_SIDE_PHASE: &str = "read_side";
 
 /// `pipeline` with SQLLoad's plan lines on each load its plan runs, except a load fed by Python that runs after the SQL, whose files exist only once it has run; planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
 pub fn with_planned_loads<'py>(
@@ -78,11 +76,8 @@ fn after_sql_loads<'py>(
     let mut read_side: BTreeSet<String> = BTreeSet::new();
     for entry in native_field(pipeline, "python_plan_entries")?.try_iter()? {
         let entry: Bound<'py, PyAny> = entry?;
-        if native_field(&entry, "phase")?
-            .getattr("value")?
-            .extract::<String>()?
-            == READ_SIDE_PHASE
-        {
+        let phase: String = native_field(&native_field(&entry, "phase")?, "value")?.extract()?;
+        if phase == READ_SIDE_PHASE {
             read_side.insert(native_field(&entry, "name")?.extract()?);
         }
     }
