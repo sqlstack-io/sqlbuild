@@ -68,8 +68,7 @@
 						{#each facts as f, i (i)}
 							{#if i}<span class="sep">{' · '}</span>{/if}
 							{@render fact(f)}
-						{/each}
-						{#each times as f, i (i)}
+						{/each}{#each times as f, i (i)}
 							<span class="sep">{' · '}</span>
 							{@render fact(f)}
 						{/each}
