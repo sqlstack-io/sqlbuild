@@ -1308,10 +1308,13 @@ def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_t
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
-            description="the plan with the flag plans the rebuild",
+            description="the plan with the flag plans the rebuild and names its statement",
             args=("plan", "--allow-type-change-rebuild", "load:shop"),
             expected_exit_code=0,
-            expected_fragment="rebuild  payload",
+            expected_fragment=(
+                'rebuild  payload json -> native("VARIANT") (VARIANT): '
+                'ALTER TABLE "raw"."shop__orders" ALTER COLUMN "payload" TYPE VARIANT'
+            ),
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
