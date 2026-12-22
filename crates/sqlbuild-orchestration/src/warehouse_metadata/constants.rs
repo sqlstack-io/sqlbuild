@@ -37,14 +37,6 @@ pub(crate) const RANK_PRUNED_AUDIT_RESULTS_SQL: &str = "SELECT event_id FROM \
     (SELECT event_id, ROW_NUMBER() OVER (PARTITION BY location_id, target, state_database, state_schema, \
     COALESCE(binding_key, audit_name) ORDER BY observed_at DESC, event_id DESC) AS version \
     FROM sqb_warehouse_audit_results) ranked WHERE version > $1 LIMIT $2";
-/// Free pages, as a share of the SQLite file, above which pruning returns the space to the disk.
-pub(crate) const SQLITE_RECLAIM_FREE_SHARE: f64 = 0.25;
-/// Free pages below this are not worth reclaiming, whatever their share.
-pub(crate) const SQLITE_RECLAIM_MIN_FREE_PAGES: i64 = 1024;
-/// Free pages one incremental vacuum step returns to the disk.
-pub(crate) const SQLITE_RECLAIM_STEP_PAGES: i64 = 4096;
-/// SQLite's `auto_vacuum` value for incremental mode.
-pub(crate) const SQLITE_AUTO_VACUUM_INCREMENTAL: i64 = 2;
 /// Column-lineage node definitions read per query, well under every backend's bound parameter limit.
 pub(crate) const LINEAGE_DEFINITION_BATCH: usize = 1000;
 /// Mirrored tables a plan preview needs synced cleanly; observations only refine it into knowns.

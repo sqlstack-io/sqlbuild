@@ -8,9 +8,8 @@ use reqwest::StatusCode;
 use reqwest::header::HOST;
 use serde_json::{Value, json};
 
-use crate::api::models::{
-    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
-};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::password_people_helpers::{
     ORIGIN_URL, PASSWORD, browser, password_administrator, password_person, session,
@@ -35,6 +34,7 @@ use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_server::api::models::{TrustedProxyAuthentication, UnknownProxyUsers};
 
 #[test]
 fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_working_keys_authenticate()
@@ -584,7 +584,7 @@ fn given_a_trusted_proxy_when_a_request_carries_the_identity_header_then_only_pr
                             .parse()
                             .expect("peer")]),
                         identities: BTreeMap::from([("ada".into(), ada)]),
-                        username_header: "X-SQB-User".into(),
+                        username_header: Some("X-SQB-User".into()),
                         display_name_header: None,
                         email_header: None,
                         unknown_users: UnknownProxyUsers::Reject,
@@ -641,7 +641,7 @@ fn given_a_proxy_binding_to_a_service_account_when_the_proxy_names_it_then_it_ne
                             "deploy".into(),
                             deploy.account.principal_id,
                         )]),
-                        username_header: "X-SQB-User".into(),
+                        username_header: Some("X-SQB-User".into()),
                         display_name_header: None,
                         email_header: None,
                         unknown_users: UnknownProxyUsers::Reject,

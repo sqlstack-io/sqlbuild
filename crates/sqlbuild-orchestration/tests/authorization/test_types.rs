@@ -111,5 +111,5 @@ pub(crate) struct DecisionMatrixTestCase {
 pub(crate) struct MatrixSubject {
     pub(crate) label: String,
     pub(crate) principal: uuid::Uuid,
-    pub(crate) default_role: crate::authorization::models::DefaultRole,
+    pub(crate) default_role: dagnet_server::api::models::DefaultRole,
 }

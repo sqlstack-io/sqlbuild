@@ -25,53 +25,6 @@ pub struct PersonAccess {
     pub locations: Vec<LocationAccess>,
 }
 
-/// What a target's role overview is built from, read in one transaction.
-#[derive(Debug)]
-pub(crate) struct RoleFacts {
-    pub(crate) custom: Vec<dagnet_store::store::types::Row>,
-    pub(crate) holders: std::collections::BTreeMap<String, u64>,
-    pub(crate) descriptions: std::collections::BTreeMap<String, String>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-pub(crate) struct RoleHolderCount {
-    pub(crate) role_key: String,
-    pub(crate) holders: u64,
-}
-
-#[derive(Debug, serde::Deserialize)]
-pub(crate) struct CurrentSnapshotId {
-    pub(crate) snapshot_id: Uuid,
-}
-
-/// A row whose location and target decide whether a person's target-scoped read may name it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum TargetRow {
-    Run(Uuid),
-    Trigger(Uuid),
-}
-
-/// A role usable on one location target: built in, or published by the location's project.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RoleOverview {
-    pub key: String,
-    pub builtin: bool,
-    /// The project's description; absent for built-in roles.
-    pub description: Option<String>,
-    /// Built-in roles: one grant without selectors, meaning every node. Custom roles: their published grants.
-    pub grants: Vec<RoleOverviewGrant>,
-    /// Active people holding the role here or everywhere, assigned directly or through an SSO group.
-    pub holders: u64,
-}
-
-/// Node selectors, the actions they grant, and the nodes each selector matched when published.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RoleOverviewGrant {
-    pub nodes: Vec<String>,
-    pub permissions: Vec<Action>,
-    pub matched: std::collections::BTreeMap<String, Vec<String>>,
-}
-
 /// Closed permission vocabulary; unknown actions fail deserialization.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
@@ -138,18 +91,4 @@ pub struct RoleDefinition {
 pub(crate) struct RolesFile {
     #[serde(default)]
     pub(crate) roles: std::collections::BTreeMap<String, RoleDefinition>,
-}
-
-/// Installation-owned ambient access; never permits an administrative or execution default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DefaultRole {
-    #[default]
-    None,
-    Viewer,
-    /// A request without credentials that `[server.anonymous_run_reads]` let through: view, and view.evidence when `evidence`. Only the server's configuration grants it.
-    #[serde(skip)]
-    AnonymousRunReader {
-        evidence: bool,
-    },
 }

@@ -2965,7 +2965,7 @@ export interface components {
             logout_url?: string | null;
             /** @description The signed-in person's own UI preferences. */
             preferences: components["schemas"]["PersonPreferences"];
-            /** @description The running SQLBuild version, the same on a server and on `sqb dev`. */
+            /** @description The running version of the host. */
             version: string;
         };
         /**
@@ -4460,7 +4460,7 @@ export interface components {
             text: string;
         };
         /**
-         * @description One process stream.
+         * @description A process output stream.
          * @enum {string}
          */
         OutputStream: "stdout" | "stderr";
@@ -4866,7 +4866,7 @@ export interface components {
              * @description The control store's database size on disk when the replica checked in.
              */
             store_bytes: number;
-            /** @description The server's SQLBuild version; absent from servers that predate it. */
+            /** @description The server's software version; absent from servers that predate it. */
             version?: string | null;
         } | {
             /** @enum {string} */
@@ -6817,7 +6817,7 @@ export interface components {
              * @description The ID it checks in and holds the scheduler lease under.
              */
             server_id: string;
-            /** @description Its SQLBuild version; absent for servers that predate reporting it. */
+            /** @description Its software version; absent for servers that predate reporting it. */
             version?: string | null;
         };
         /** @description How long the server keeps each kind of record. */

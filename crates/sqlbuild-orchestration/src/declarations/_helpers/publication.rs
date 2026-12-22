@@ -11,7 +11,7 @@ use crate::declarations::_helpers::trigger_state::{
 };
 use crate::declarations::models::{Definitions, StoredTriggerState};
 use crate::platform::main::health::record_trigger_problems::record_trigger_problems;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::sensors::main::publish_sensors::publish_sensors;
 use crate::snapshots::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;

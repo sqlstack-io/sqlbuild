@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
 use crate::runs::_helpers::lifecycle::projection::project_change;
 use crate::runs::_helpers::lifecycle::retries::{
@@ -15,7 +15,7 @@ use crate::runs::models::{
     ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
 use crate::store_recall::main::append_control_event::append_control_event;
-use crate::store_recall::models::ControlEvent;
+use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

@@ -9,11 +9,12 @@ use crate::platform::constants::{
     LOCATION_SINK_KIND, SINK_PROVIDERS, SINK_REPORT_LIMIT, SINK_REPORT_WINDOW_DAYS,
 };
 use crate::platform::models::{
-    ActiveLocation, FailingSink, LocationFact, LocationHealth, LocationSinkRow, SinkReport,
-    SinkReportRow, SinkStreak,
+    FailingSink, LocationFact, LocationHealth, LocationSinkRow, SinkReport, SinkReportRow,
+    SinkStreak,
 };
 use crate::runs::constants::SINK_DELIVERIES_EVENT;
 use crate::runs::models::{RunChange, SinkDelivery};
+use dagnet_server::acknowledgements::models::ActiveLocation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

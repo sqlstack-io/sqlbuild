@@ -5,7 +5,7 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
 use crate::platform::main::health::record_trigger_problem::record_trigger_problem;
-use crate::platform::models::PlatformEvent;
+use crate::platform::types::PlatformEvent;
 use crate::scheduler::constants::{
     FAILED_SENSOR, FAILED_SENSOR_RETRY_SECONDS, UNREADABLE_TRIGGER,
     UNREADABLE_TRIGGER_RETRY_SECONDS,

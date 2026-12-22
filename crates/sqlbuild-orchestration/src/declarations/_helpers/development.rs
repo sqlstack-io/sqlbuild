@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::declarations::_helpers::operator_change::change_trigger_in;
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

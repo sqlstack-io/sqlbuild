@@ -20,7 +20,8 @@ use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
-use crate::platform::models::LocationWorkProgress;
+use dagnet_server::platform::models::LocationWorkProgress;
+
 use crate::runs::main::requests::cancel_person_plan::cancel_person_plan;
 use crate::runs::main::requests::leave_person_plan::leave_person_plan;
 use crate::runs::main::requests::request_person_plan::request_person_plan;

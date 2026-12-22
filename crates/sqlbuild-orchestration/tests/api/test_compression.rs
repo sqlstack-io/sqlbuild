@@ -2,7 +2,8 @@
 
 use reqwest::header;
 
-use crate::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::CompressionTestCase;
 use crate::authorization::tests::role_helpers::role_fixture;

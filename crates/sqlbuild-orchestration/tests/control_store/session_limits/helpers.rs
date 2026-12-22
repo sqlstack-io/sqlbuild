@@ -5,9 +5,10 @@ use std::time::Duration;
 use crate::control_store::tests::session_limits::test_types::CutOffReport;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::health::models::ServerHealth;
-use crate::platform::main::health::report_session_cut_offs::report_session_cut_offs;
+use crate::platform::_helpers::health::observations::observe_cut_off;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::health::main::report_session_cut_offs::report_session_cut_offs;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::main::control_cause::control_cause;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -57,7 +58,7 @@ pub(super) async fn cut_off_session(
         .await
         .expect_err("the control database cuts the session off");
     let cause = control_cause(&failed, (&Default::default(), false)).map(|cause| cause.case);
-    let reported = report_session_cut_offs(store, &health)
+    let reported = report_session_cut_offs(store, &health, observe_cut_off)
         .await
         .expect("report the cut-off session");
     let health_case = health.control_cause().map(|cause| cause.case);

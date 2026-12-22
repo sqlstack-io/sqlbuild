@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::api::_helpers::authentication::configure::configure;
-use crate::api::models::{
-    ApiAuthentication, HumanLogin, ServerFacts, TrustedProxyAuthentication, UnknownProxyUsers,
-};
+use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::test_types::TestApi;
+use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_server::api::models::{TrustedProxyAuthentication, UnknownProxyUsers};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -34,7 +34,7 @@ pub(crate) fn settings(
         allowed_hosts: Vec::new(),
         trusted_peers: BTreeSet::from([trusted_peer.parse().expect("peer IP")]),
         identities: BTreeMap::new(),
-        username_header: "X-Example-User".into(),
+        username_header: Some("X-Example-User".into()),
         display_name_header: Some("X-Example-Name".into()),
         email_header: None,
         unknown_users,

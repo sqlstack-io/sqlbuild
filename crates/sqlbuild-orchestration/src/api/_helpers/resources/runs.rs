@@ -1,8 +1,6 @@
 //! Worker resource reports bind to the authenticated run and claim, never a caller-supplied actor.
 
 use crate::api::models::ServerFacts;
-use crate::run_output::main::publish_output_batch::publish_output_batch;
-use crate::run_output::models::{OutputBatch, OutputBatchReceipt};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -12,7 +10,6 @@ use uuid::Uuid;
 
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
-use crate::runs::constants::MAX_RUN_CHANGE_BATCH;
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -26,7 +23,10 @@ use crate::worker::models::HeartbeatResponse;
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;
-use dagnet_auth::credentials::models::{CredentialScope, TokenIdentity};
+use dagnet_auth::credentials::models::TokenIdentity;
+
+use dagnet_server::api::main::machine::require_reports::require_reports;
+use dagnet_server::api::main::machine::require_worker::require_worker;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
@@ -65,17 +65,11 @@ pub(crate) async fn report(
     Path(run_id): Path<Uuid>,
     JsonBody(request): JsonBody<RunChangeRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
-    if request.run_id != run_id || request.claim_id != Some(claim_id) {
-        return Err(ApiError {
-            status: StatusCode::FORBIDDEN,
-            message: "report does not match the authenticated run and claim".into(),
-            decision_id: None,
-            code: None,
-            field: None,
-            cause: None,
-        });
-    }
+    let claim_id = require_reports(
+        &identity,
+        run_id,
+        std::iter::once((request.run_id, request.claim_id)),
+    )?;
     let applied = if matches!(request.change, crate::runs::models::RunChange::Started) {
         liveness
             .started((run_id, claim_id), request.event_id)
@@ -102,34 +96,14 @@ pub(crate) async fn report_batch(
     Path(run_id): Path<Uuid>,
     JsonBody(batch): JsonBody<RunChangeBatch>,
 ) -> Result<Json<RunChangeBatchReceipt>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
-    if batch.changes.len() > MAX_RUN_CHANGE_BATCH {
-        return Err(ApiError {
-            status: StatusCode::BAD_REQUEST,
-            message: format!(
-                "a batch holds at most {MAX_RUN_CHANGE_BATCH} changes, not {}",
-                batch.changes.len()
-            ),
-            decision_id: None,
-            code: None,
-            field: None,
-            cause: None,
-        });
-    }
-    if batch
-        .changes
-        .iter()
-        .any(|request| request.run_id != run_id || request.claim_id != Some(claim_id))
-    {
-        return Err(ApiError {
-            status: StatusCode::FORBIDDEN,
-            message: "report does not match the authenticated run and claim".into(),
-            decision_id: None,
-            code: None,
-            field: None,
-            cause: None,
-        });
-    }
+    let claim_id = require_reports(
+        &identity,
+        run_id,
+        batch
+            .changes
+            .iter()
+            .map(|request| (request.run_id, request.claim_id)),
+    )?;
     let applied = change_run_batch(
         &store,
         (RunAuthority::Worker { run_id, claim_id }, &batch.changes),
@@ -170,37 +144,6 @@ pub(crate) async fn output(
     ))
 }
 
-#[utoipa::path(post, path = "/api/runs/{run_id}/output/batches", params(("run_id" = Uuid, Path)),
-    request_body = OutputBatch,
-    responses((status = 200, body = OutputBatchReceipt), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
-        (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized"),
-        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
-    security(("bearer" = [])))]
-pub(crate) async fn output_batch(
-    (State(store), Extension(facts)): (State<ControlStore>, Extension<ServerFacts>),
-    Extension(identity): Extension<TokenIdentity>,
-    Path(run_id): Path<Uuid>,
-    JsonBody(batch): JsonBody<OutputBatch>,
-) -> Result<Json<OutputBatchReceipt>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
-    let output = facts.output.ok_or_else(no_output_store)?;
-    Ok(Json(
-        publish_output_batch(&store, &output, (run_id, claim_id), batch).await?,
-    ))
-}
-
-/// A server started without an output store refuses output, saying why.
-pub(crate) fn no_output_store() -> ApiError {
-    ApiError {
-        status: StatusCode::SERVICE_UNAVAILABLE,
-        message: "this server keeps no run output store".into(),
-        decision_id: None,
-        code: None,
-        field: None,
-        cause: None,
-    }
-}
-
 #[utoipa::path(post, path = "/api/runs/{run_id}/recall", params(("run_id" = Uuid, Path)),
     request_body = RecallBatch,
     responses((status = 200, body = InsertOutcome), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
@@ -218,21 +161,14 @@ pub(crate) async fn recall(
     ))
 }
 
-fn require_worker(identity: &TokenIdentity, run_id: Uuid) -> Result<Uuid, ApiError> {
-    if let CredentialScope::Run {
-        run_id: permitted,
-        claim_id,
-    } = identity.scope
-        && permitted == run_id
-    {
-        return Ok(claim_id);
+impl dagnet_server::run_output::types::OutputAccess for crate::authorization::models::Action {
+    fn view_evidence() -> Self {
+        Self::ViewEvidence
     }
-    Err(ApiError {
-        status: StatusCode::FORBIDDEN,
-        message: "credential does not authorize this run".into(),
-        decision_id: None,
-        code: None,
-        field: None,
-        cause: None,
-    })
+}
+impl dagnet_server::run_output::types::OutputProgress for ServerFacts {
+    const NOTIFICATIONS: &'static str = crate::control_store::constants::PROGRESS_NOTIFICATIONS;
+    fn progress(run_id: Uuid) -> dagnet_store::store::models::ChangeKey {
+        crate::changes::models::Change::RunProgress(run_id).into()
+    }
 }

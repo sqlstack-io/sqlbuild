@@ -41,7 +41,7 @@ pub(crate) async fn scheduler_cycle(
     };
     timings.lease = phase.elapsed();
     if let Some(health) = &state.health {
-        health.state().lease_renewed_at = state.lease.as_ref().map(|_| tokio::time::Instant::now());
+        health.note_lease(state.lease.as_ref().map(|_| tokio::time::Instant::now()));
     }
     let cycle = SchedulerCycle {
         leader: state.lease.is_some(),

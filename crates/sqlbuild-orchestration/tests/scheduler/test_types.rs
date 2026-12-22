@@ -123,7 +123,7 @@ pub(crate) struct UnreadableScheduleRepublishTestCase {
     /// The schedule as first published.
     pub(crate) published: serde_json::Value,
     /// Operator changes made before the republish.
-    pub(crate) operator_changes: &'static [crate::declarations::models::TriggerChange],
+    pub(crate) operator_changes: &'static [dagnet_server::scheduler::models::TriggerChange],
     /// The stored definition an earlier release left, which no longer decodes.
     pub(crate) earlier_form: serde_json::Value,
     /// The schedule as republished.
@@ -169,7 +169,7 @@ pub(crate) struct UnreadableSkipTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// Changes applied before the skip, such as pausing the sensor.
-    pub(crate) before: &'static [crate::declarations::models::TriggerChange],
+    pub(crate) before: &'static [dagnet_server::scheduler::models::TriggerChange],
     /// The refusal, as the operator reads it.
     pub(crate) expected_refusal: &'static str,
 }

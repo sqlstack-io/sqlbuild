@@ -8,7 +8,7 @@ use tokio::sync::broadcast;
 
 use crate::api::tests::changes_helpers::{notify_change, silencing_proxy};
 use crate::api::tests::test_types::ChangeRelayTestCase;
-use crate::changes::models::ChangeMessage;
+use crate::changes::types::ChangeMessage;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;

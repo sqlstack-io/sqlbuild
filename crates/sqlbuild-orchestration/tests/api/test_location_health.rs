@@ -1,4 +1,3 @@
-use crate::authorization::models::DefaultRole;
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_remote_location_health::report_remote_location_health;
 use crate::platform::models::{
@@ -12,6 +11,7 @@ use chrono::{TimeDelta, Utc};
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

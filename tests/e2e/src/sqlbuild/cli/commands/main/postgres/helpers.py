@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
+import json
+import re
+import signal
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import ChangedWarehouse
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import prepare_changed_project
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    InterruptedLockedBuild,
     PostgresExportedDelivery,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -1434,3 +1441,148 @@ def deliver_into_exported_table(
     finally:
         execute_postgres_sql(sql=f"DROP OWNED BY {bi}; DROP ROLE {bi}", config=config)
     return delivery
+
+
+_BLOCKED_WAIT_SECONDS: float = 120.0
+_INTERRUPTED_BUILD_SECONDS: float = 120.0
+_SINK_MODEL: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders, write_strategy append)),\n);\n\n"
+    "SELECT range AS order_id FROM range(3)\n"
+)
+
+
+def prepare_delivered_sink_project(
+    *, tmp_path: Path, config: dict[str, object], schema: str
+) -> Path:
+    """A DuckDB project whose model's sink has delivered its 3 rows into `schema`.orders once."""
+
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "postgres", **config},
+        sink_keys=f'loader_schema = "{schema}"\n',
+        model_sql=_SINK_MODEL,
+    )
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert first.returncode == 0, first.stdout + first.stderr
+    return project_dir
+
+
+def prepare_postgres_source_load_project(
+    *, tmp_path: Path, config: dict[str, object], schema: str
+) -> Path:
+    """A DuckDB project whose `load:` appends `schema`.orders, 1,000 rows in Postgres, to DuckDB."""
+
+    execute_postgres_sql(
+        sql=f"CREATE SCHEMA {schema}; "
+        f"CREATE TABLE {schema}.orders AS SELECT g AS id FROM generate_series(1, 1000) AS g",
+        config=config,
+    )
+    connection: str = "".join(f"{key} = {json.dumps(value)}\n" for key, value in config.items())
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="load_interrupt",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "load_interrupt"\nadapter = "duckdb"\ndefault_target = "prod"\n\n'
+                f'[connections.shop_db]\nkind = "postgres"\n{connection}\n'
+                '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
+                '[targets.prod]\nconnection = "local"\nschema = "prod"\n'
+            ),
+            "sql/sources/shop.yml": (
+                "load:\n  name: shop\n  kind: postgres\n  connection: shop_db\n"
+                f"  include: [{schema}.orders]\n  write_strategy: append\n"
+                "sources:\n  - name: shop__orders\n    description: Orders from the shop database\n"
+            ),
+        },
+    )
+
+
+def postgres_sink_rows(*, project_dir: Path, config: dict[str, object], schema: str) -> int:
+    """How many rows the sink table `schema`.orders holds."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+        sql=f"SELECT count(*) FROM {schema}.orders", config=config
+    )
+    return int(str(rows[0][0]))
+
+
+def duckdb_loaded_rows(*, project_dir: Path, config: dict[str, object], schema: str) -> int:
+    """How many rows the load wrote to DuckDB's prod.shop__orders."""
+
+    with duckdb.connect(str(project_dir / "shop.duckdb"), read_only=True) as connection:
+        return int(connection.execute("SELECT count(*) FROM prod.shop__orders").fetchall()[0][0])
+
+
+def interrupt_build_waiting_on_lock(
+    *, project_dir: Path, config: dict[str, object], table: str, release_after_seconds: float
+) -> InterruptedLockedBuild:
+    """Send `sqb build` SIGINT once a statement of it waits on `table`, which another session holds
+    `ACCESS EXCLUSIVE` until `release_after_seconds` after the interrupt or the build ends."""
+
+    adapter: PostgresAdapter = PostgresAdapter()
+    locker: Any = adapter.connect(config)
+    try:
+        adapter.execute(connection=locker, sql="BEGIN")
+        adapter.execute(connection=locker, sql=f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE")
+        locker_pid: object = adapter.execute(
+            connection=locker, sql="SELECT pg_backend_pid()"
+        ).fetchall()[0][0]
+        process: subprocess.Popen[str] = subprocess.Popen(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "--no-color",
+                "--project-dir",
+                str(project_dir),
+                "build",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        release: threading.Timer = threading.Timer(
+            release_after_seconds,
+            adapter.execute,
+            kwargs={"connection": locker, "sql": "ROLLBACK"},
+        )
+        try:
+            _wait_until_blocked(process=process, config=config, locker_pid=locker_pid)
+            sigint_ignored: bool = _ignores_sigint(pid=process.pid)
+            interrupted_at: float = time.monotonic()
+            process.send_signal(signal.SIGINT)
+            release.start()
+            output, _ = process.communicate(timeout=_INTERRUPTED_BUILD_SECONDS)
+            stop_seconds: float = time.monotonic() - interrupted_at
+        finally:
+            release.cancel()
+            process.kill()
+    finally:
+        adapter.close(locker)
+    return InterruptedLockedBuild(
+        sigint_ignored=sigint_ignored,
+        returncode=process.returncode,
+        stop_seconds=stop_seconds,
+        output=output,
+    )
+
+
+def _wait_until_blocked(
+    *, process: subprocess.Popen[str], config: dict[str, object], locker_pid: object
+) -> None:
+    deadline: float = time.monotonic() + _BLOCKED_WAIT_SECONDS
+    blocked_sql: str = (
+        f"SELECT count(*) FROM pg_stat_activity WHERE {locker_pid} = ANY(pg_blocking_pids(pid))"
+    )
+    while fetch_postgres_rows(sql=blocked_sql, config=config)[0][0] == 0:
+        assert process.poll() is None, process.communicate()[0]
+        assert time.monotonic() < deadline, "the build never waited on the lock"
+        time.sleep(0.2)
+
+
+def _ignores_sigint(*, pid: int) -> bool:
+    status: str = Path(f"/proc/{pid}/status").read_text()
+    ignored: re.Match[str] | None = re.search(r"^SigIgn:\s*([0-9a-f]+)$", status, re.MULTILINE)
+    assert ignored is not None, status
+    return bool(int(ignored.group(1), 16) & (1 << (signal.SIGINT - 1)))

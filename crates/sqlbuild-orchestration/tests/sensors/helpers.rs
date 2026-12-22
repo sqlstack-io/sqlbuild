@@ -3,9 +3,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::declarations::main::triggers::change_trigger::change_trigger;
-use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
-use crate::platform::models::PlatformEvent;
+use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
+
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
+use crate::platform::types::PlatformEvent;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,
@@ -17,12 +18,12 @@ use crate::runs::models::{
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationFact, SensorEvaluationRequest, SensorFunctionOutcome,
-    SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store_recall::models::ControlEvent;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::events::models::ControlEvent;
+use dagnet_server::scheduler::models::SensorResume;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -627,7 +628,9 @@ pub(crate) async fn member_sensor_change(
     trigger_id: Uuid,
     change: TriggerChange,
 ) -> Result<bool, String> {
-    crate::declarations::main::triggers::change_person_trigger::change_person_trigger(
+    dagnet_server::scheduler::main::change_person_trigger::change_person_trigger::<
+        crate::authorization::models::Action,
+    >(
         store,
         who,
         &TriggerChangeRequest {

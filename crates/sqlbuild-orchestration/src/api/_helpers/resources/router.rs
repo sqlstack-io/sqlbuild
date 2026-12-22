@@ -1,35 +1,30 @@
 //! Machine resource routes share bearer authentication and bounded request bodies.
 
-use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
-use axum::{Extension, Router, middleware};
+use axum::{Extension, Router};
 
-use crate::api::_helpers::authentication::bearer::authenticate;
 use crate::api::_helpers::resources::{
-    changed_builds, changes, location_health, location_work, run_reads, runs, snapshots,
-    trigger_reads, warehouse_metadata,
+    changed_builds, location_health, location_work, run_reads, runs, snapshots, trigger_reads,
+    warehouse_metadata,
 };
-use crate::api::models::ChangeFeed;
-use dagnet_api::api::constants::BODY_BYTES;
+use crate::api::constants::MACHINE_RELEASE;
+use crate::liveness::models::Liveness;
+use dagnet_server::api::main::machine::machine_routes::machine_routes;
+use dagnet_server::api::models::ChangeFeed;
 use dagnet_store::store::models::ControlStore;
 
-pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlStore> {
-    Router::new()
-        .route(
-            "/api/locations/{location_id}/targets/{target}/changes",
-            get(changes::subscribe),
-        )
+pub(crate) fn router(
+    store: &ControlStore,
+    feed: ChangeFeed<crate::changes::models::ChangeTopic>,
+) -> Router<ControlStore> {
+    let routes = Router::new()
         .route(
             "/api/locations/{location_id}/work/poll",
-            post(location_work::poll),
+            location_work::poll(),
         )
         .route(
             "/api/locations/{location_id}/work/{request_id}",
-            get(location_work::result).post(location_work::complete),
-        )
-        .route(
-            "/api/locations/{location_id}/work/{request_id}/progress",
-            post(location_work::progress),
+            location_work::result().merge(location_work::complete()),
         )
         .route(
             "/api/locations/{location_id}/health",
@@ -111,28 +106,26 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             "/api/locations/{location_id}/targets/{target}/triggers",
             get(trigger_reads::current),
         )
-        .route(
-            "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/events",
-            get(trigger_reads::events),
-        )
-        .route(
-            "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
-            get(trigger_reads::ticks),
-        )
         .route("/api/runs/{run_id}/execution", get(runs::execution))
-        .route(crate::api::constants::RUN_EVENT_PATH, post(runs::report))
+        .route(
+            dagnet_server::api::constants::RUN_EVENT_PATH,
+            post(runs::report),
+        )
         .route(
             "/api/runs/{run_id}/events/batches",
             post(runs::report_batch),
         )
-        .route(crate::api::constants::HEARTBEAT_PATH, post(runs::heartbeat))
-        .route("/api/runs/{run_id}/output", post(runs::output))
         .route(
-            "/api/runs/{run_id}/output/batches",
-            post(runs::output_batch),
+            dagnet_server::api::constants::HEARTBEAT_PATH,
+            post(runs::heartbeat),
         )
-        .route("/api/runs/{run_id}/recall", post(runs::recall))
-        .layer(DefaultBodyLimit::max(BODY_BYTES))
-        .layer(Extension(feed))
-        .route_layer(middleware::from_fn_with_state(store.clone(), authenticate))
+        .route("/api/runs/{run_id}/output", post(runs::output))
+        .route("/api/runs/{run_id}/recall", post(runs::recall));
+    machine_routes::<
+        crate::api::models::ServerFacts,
+        Liveness,
+        crate::node_states::models::NodeStatesWatch,
+        crate::platform::models::LocationWorkRecord,
+    >(store, MACHINE_RELEASE, routes)
+    .layer(Extension(feed))
 }

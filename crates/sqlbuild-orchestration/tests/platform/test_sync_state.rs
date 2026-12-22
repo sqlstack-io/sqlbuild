@@ -5,11 +5,11 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::health::failing_syncs::{stalled_sync, sync_state};
 use crate::platform::models::{
-    LocationFact, LocationState, LocationVerdict, ProblemTier, WarehouseReadFailure,
-    WarehouseSyncFailure,
+    LocationFact, LocationState, LocationVerdict, WarehouseReadFailure, WarehouseSyncFailure,
 };
 use crate::platform::tests::helpers::{at, sync, sync_now, sync_report};
 use crate::platform::tests::test_types::{LocationVerdictTestCase, SyncStateTestCase};
+use dagnet_server::acknowledgements::models::ProblemTier;
 
 #[test]
 fn given_sync_reports_when_read_then_a_running_sync_names_its_start_and_stalls_after_ten_minutes() {

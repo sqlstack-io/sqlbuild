@@ -7,8 +7,9 @@ use crate::sensors::_helpers::events::runs::run_event_for;
 use crate::sensors::constants::{EVENT_PAGE_SIZE, MAX_TRIAL_EVENTS};
 use crate::sensors::models::{
     EventScope, RunWatch, SensorCondition, SensorDefinition, SensorEvaluationFact, SensorEvent,
-    SensorEventChoice, SensorTrialEvents,
+    SensorTrialEvents,
 };
+use dagnet_server::scheduler::models::SensorEventChoice;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

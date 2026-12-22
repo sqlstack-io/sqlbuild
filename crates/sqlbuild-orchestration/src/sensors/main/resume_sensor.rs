@@ -5,9 +5,8 @@ use serde_json::{Value, json};
 use crate::sensors::_helpers::ticks::resume::{
     abandon_in_flight, paused_at, paused_backlog, skip_to_now,
 };
-use crate::sensors::models::{
-    EventScope, PausedBacklog, SensorCursor, SensorDefinition, SensorResume,
-};
+use crate::sensors::models::{EventScope, PausedBacklog, SensorCursor, SensorDefinition};
+use dagnet_server::scheduler::models::SensorResume;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

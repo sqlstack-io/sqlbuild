@@ -5,11 +5,11 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::PasswordSessionResponse;
 use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
+use dagnet_server::api::models::PasswordSessionResponse;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) const ORIGIN_URL: &str = "https://control.example.com";

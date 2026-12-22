@@ -4,12 +4,11 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::models::PlatformEvent;
 use crate::platform::tests::helpers::deliver_all;
+use crate::platform::types::PlatformEvent;
 use crate::runs::main::{
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
 };
@@ -21,6 +20,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
 
 const MEMBER_REMOVED: &[(i64, &str, &str)] =
     &[(3, "member_removed", "removes marts_job from the group")];

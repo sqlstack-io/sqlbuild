@@ -3,18 +3,22 @@
 use chrono::Duration;
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
-use crate::platform::_helpers::location::liveness::require_checking_in;
-use crate::platform::_helpers::location::republish_joins::{
-    join_republish, joined_republish, waiting_republish,
-};
 use crate::platform::constants::REPUBLISH_EXPIRY_SECONDS;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::models::{LocationWork, LocationWorkRequest, PersonWorkRequest};
+use crate::platform::models::LocationWorkRecord;
+use crate::platform::models::{LocationWork, LocationWorkRequest};
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::DefaultRole;
+use dagnet_server::platform::main::maintenance::require_checking_in::require_checking_in;
+use dagnet_server::platform::main::republish::{
+    join_republish::join_republish, joined_republish::joined_republish,
+    waiting_republish::waiting_republish,
+};
+use dagnet_server::platform::models::PersonWorkRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -67,9 +71,19 @@ pub async fn request_republish(
         return Ok(false);
     }
     let transaction = require_checking_in(transaction, (location_id, target), "publish").await?;
-    let (transaction, waiting) = waiting_republish(transaction, (location_id, target)).await?;
+    let (transaction, waiting) =
+        waiting_republish::<LocationWorkRecord>(transaction, (location_id, target)).await?;
     if let Some(waiting) = waiting {
-        commit(join_republish(transaction, &context, (&work, waiting)).await?).await?;
+        commit(
+            join_republish(
+                transaction,
+                &context,
+                (location_id, target),
+                (work.request_id, waiting, &work),
+            )
+            .await?,
+        )
+        .await?;
         return Ok(true);
     }
     commit(

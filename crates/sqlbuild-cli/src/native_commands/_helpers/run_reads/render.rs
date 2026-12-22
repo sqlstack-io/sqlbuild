@@ -1,7 +1,7 @@
 //! How `sqb runs` and `sqb logs` print runs and output for a person: one run a line, then a run's details, then output lines as printed.
 
 use chrono::{DateTime, Utc};
-use sqlbuild_orchestration::run_output::models::OutputRow;
+use dagnet_server::run_output::models::OutputRow;
 use sqlbuild_orchestration::runs::models::{RunKind, RunRecord};
 
 use crate::person_login::constants::FAILED_NODE;

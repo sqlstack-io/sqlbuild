@@ -4,7 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-use crate::platform::models::{LocationWorkOutcome, WorkProgress};
+use crate::platform::models::LocationWorkOutcome;
+use dagnet_server::platform::models::WorkProgress;
 
 /// A plan section, read a page at a time beside its summary, in the order the plan reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

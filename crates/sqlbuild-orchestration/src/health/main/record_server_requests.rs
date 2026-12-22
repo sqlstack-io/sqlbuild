@@ -9,9 +9,9 @@ use uuid::Uuid;
 
 use crate::health::_helpers::dropped_requests::log_dropped_requests;
 use crate::health::constants::{SERVER_REQUEST_BATCH, SERVER_REQUEST_QUEUE, SERVER_STOPPED_REASON};
-use crate::health::models::ServerHealth;
 use crate::releases::main::release_version::release_version;
 use crate::store_recall::main::append_recall::append_recall;
+use dagnet_server::health::models::ServerHealth;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;
@@ -46,7 +46,7 @@ async fn write_server_requests(
     mut stopping: watch::Receiver<bool>,
 ) {
     let envelope = RowEnvelope {
-        invocation_id: format!("server/{}", health.server_id),
+        invocation_id: format!("server/{}", health.server_id()),
         invocation_started_at: health
             .started_at
             .to_rfc3339_opts(SecondsFormat::Micros, true),

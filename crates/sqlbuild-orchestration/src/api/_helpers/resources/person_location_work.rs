@@ -9,13 +9,12 @@ use crate::authorization::models::Action;
 use crate::platform::main::work::read_person_action_work::read_person_action_work;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::main::work::request_preview::request_preview;
-use crate::platform::models::{
-    LocationWork, LocationWorkRecord, LocationWorkRequest, PersonWorkRequest,
-};
+use crate::platform::models::{LocationWork, LocationWorkRecord, LocationWorkRequest};
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_server::platform::models::PersonWorkRequest;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/connection-tests",
