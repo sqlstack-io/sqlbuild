@@ -9,7 +9,7 @@ use crate::control_store::tests::store_helpers::{
     close_test_store, in_own_process, open_test_store, open_test_store_with, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::models::{NodeOutcome, RunChange, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunChange};
 use crate::runs::tests::group_finish_helpers::{
     end_cancelling, end_reporting, end_wide_group, end_with_a_finished_group_node, member_finished,
     node_finished, summary, wide_node,
@@ -20,6 +20,7 @@ use crate::runs::tests::test_types::{
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::constants::{WRITER_HOLD_BUDGET, WRITER_STATEMENT_BUDGET};
 use dagnet_store::store::models::StoreHost;
 

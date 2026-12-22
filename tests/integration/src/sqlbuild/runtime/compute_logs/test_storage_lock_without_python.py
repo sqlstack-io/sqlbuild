@@ -36,7 +36,7 @@ _LATE_APPEND_DURING_PRUNE: str = dedent(
         LocalFilesystemComputeLogStorage,
     )
 
-    EXCEPTIONS_MODULE = "sqlbuild.runtime.compute_logs.exceptions"
+    EXCEPTIONS_MODULE = "dagnet.runtime.compute_logs.exceptions"
     importing = threading.Event()
 
 

@@ -14,6 +14,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, ClassVar
 
+from dagnet.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
 from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
 
 from sqlbuild._native import (
@@ -121,7 +122,6 @@ from sqlbuild.adapter.type_system.main.first_arg_nullability import first_arg_nu
 from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize_numeric_family
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.compiler.compile.types import FunctionLanguage
-from sqlbuild.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
@@ -2121,8 +2121,12 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             statement_recorder.record(stmt)
             self.execute(connection=connection, sql=stmt)
             return
-        column_defs: str = ", ".join(f"{col.name} {col.type}" for col in columns)
-        type_map: str = ", ".join(f"'{col.name}': '{col.type}'" for col in columns)
+        column_defs: str = ", ".join(
+            f"{self.render_identifier(col.name)} {col.type}" for col in columns
+        )
+        type_map: str = ", ".join(
+            f"{self._quote_sql_string(col.name)}: '{col.type}'" for col in columns
+        )
         statements: tuple[str, ...] = (
             f"CREATE TABLE {destination} ({column_defs})",
             f"INSERT INTO {destination} SELECT * FROM read_csv('{file_path}', "

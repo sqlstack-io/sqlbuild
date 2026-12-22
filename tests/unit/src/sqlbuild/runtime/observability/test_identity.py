@@ -5,17 +5,22 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import FrozenInstanceError
+from importlib.metadata import version
 from typing import cast
 
 import pytest
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.observability import (
+    EventDispatcher,
     ExecutionIdentity,
+    LifecycleEvent,
     ObservabilityValidationError,
+    RunLifecycle,
     current_execution_identity,
+    dispatcher_scope,
     execution_identity_to_dict,
     identity_scope,
     invocation_scope,
@@ -449,3 +454,38 @@ def test_given_standalone_run_and_conflicting_ambient_context_when_logging_sql_t
     assert str(record_fields["sqlbuild_sql_digest"]).startswith("sha256:")
     assert record_fields["sqlbuild_sql_action"] == "submit"
     assert record_fields["sqlbuild_phase"] == "execute"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        IdentityBehaviorCase(
+            description="restored and standalone runs", expected_invocation_id="worker"
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_invocation_when_restoring_or_starting_a_run_then_events_keep_the_sqlbuild_producer(
+    test_case: IdentityBehaviorCase,
+) -> None:
+    events: list[LifecycleEvent] = []
+    dispatcher: EventDispatcher = EventDispatcher()
+    dispatcher.subscribe_lifecycle(subscriber=events.append, accepts_opaque=False)
+    snapshot: ExecutionIdentity = ExecutionIdentity(
+        invocation_id=test_case.expected_invocation_id, run_id="restored"
+    )
+    for scope in (identity_scope(snapshot), run_scope("standalone")):
+        with scope as identity, dispatcher_scope(dispatcher):
+            with RunLifecycle(
+                run_kind="build", selected_count=1, configured_concurrency=1, worker_count=1
+            ) as run:
+                run.record_pass()
+        assert [
+            (e.event_type, e.producer, e.producer_version, e.invocation_id, e.run_id)
+            for e in events
+        ] == [
+            (kind, "sqlbuild", version("sqlbuild"), identity.invocation_id, identity.run_id)
+            for kind in ("run_started", "run_completed")
+        ]
+        assert current_execution_identity() is None
+        events.clear()

@@ -32,8 +32,8 @@ use crate::runs::tests::test_types::{
     GroupLimitTestCase, PriorityClaimsTestCase, QueueStateTestCase, ScopedClaimTestCase,
     WaitingMembersClaimTestCase,
 };
-use crate::runs::types::RunsListing;
 use dagnet_server::groups::models::QueueWait;
+use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;

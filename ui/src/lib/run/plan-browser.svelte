@@ -13,8 +13,8 @@
 	import { migrationSteps } from './plan-steps';
 	import { MESSAGE_GROUPS, WARNINGS_SHOWN, diffPreview, planGroups, selectedGroup, withoutRows, type PlanGroupKey, type PlanRow, type WarningGroup } from './plan-index';
 	import PlanRenames from './plan-renames.svelte';
-	import PlanCantRun from './plan-cant-run.svelte';
-	import { cantRunKeys, sinkBlocks, willRunCount } from './cant-run';
+	import PlanCantRun from '$lib/shared/plan-cant-run.svelte';
+	import { BINARY, cantRunKeys, sinkBlocks, willRunCount } from './cant-run';
 
 	/**
 	 * `section` is the group shown, kept in the address by the page; `more` adds the next page of a
@@ -323,7 +323,7 @@
 	{#if cantRunShown}
 		<section class="pane" data-section={CANT_RUN}>
 			<header><h3>Can’t run <span class="count">{sinkBlocks(cantRun) ? 'every node' : blocked.length === 1 ? '1 node' : `${blocked.length.toLocaleString()} nodes`}</span></h3></header>
-			<PlanCantRun entries={cantRun} {kindOf} {upstreamOf} />
+			<PlanCantRun entries={cantRun} binary={BINARY} {to} {kindOf} {upstreamOf} />
 		</section>
 	{:else if group}
 		<section class="pane" data-section={group.key}>

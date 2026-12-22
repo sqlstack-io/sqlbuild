@@ -92,21 +92,6 @@ pub(crate) type FrozenCommand = (
     FrozenJobGroup,
 );
 
-/// Which runs of one location and target to list.
-#[derive(Clone, Debug)]
-pub enum RunsListing {
-    /// Newest first: at most this many, after the queue time and ID of a previous page's last run.
-    Newest(u32, Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>),
-    /// Newest first like `Newest`, only the runs that select this node.
-    Selecting(
-        String,
-        u32,
-        Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>,
-    ),
-    /// Queued runs in claim order, at most this many, each with its queue state.
-    Queue(u32),
-}
-
 /// What the API hands runs to workers with: their Docker images and the command planner.
 pub type RunHandoff = (
     Vec<crate::api::models::DockerImageSource>,
@@ -152,3 +137,6 @@ pub(crate) enum GroupVerdict {
 
 /// One scheduler event of a listed run, read once for the listing: its type, its run and its payload.
 pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
+
+pub(crate) type QueueCandidate =
+    dagnet_server::runs::models::QueueCandidate<crate::runs::models::RunRequest>;

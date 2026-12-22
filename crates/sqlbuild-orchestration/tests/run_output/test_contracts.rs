@@ -22,5 +22,3 @@ mod test_reads;
 mod test_retention;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
-#[path = "test_upload.rs"]
-mod test_upload;

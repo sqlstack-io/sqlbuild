@@ -17,7 +17,7 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope, RunChange, RunChangeRequest,
-    RunClaim, RunOutcome,
+    RunClaim,
 };
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::retry_helpers::{
@@ -31,6 +31,7 @@ use crate::worker::main::connect_worker::connect_worker;
 use dagnet_api::api::errors::ClientError;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// A node's settled outcome and the node its skip names.

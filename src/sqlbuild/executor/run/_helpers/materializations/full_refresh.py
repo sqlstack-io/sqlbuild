@@ -6,6 +6,11 @@ import contextlib
 import hashlib
 from typing import Any
 
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
+from dagnet.runtime.observability.models import OperationAttributes
+
 from sqlbuild._native import PREVIOUS_RELATION_PREFIX, REBUILD_RELATION_PREFIX
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -22,11 +27,7 @@ from sqlbuild.executor.run._helpers.execution.promotion import (
 )
 from sqlbuild.executor.run.models import BoundViewGuard, FullRefreshRelations
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
     OperationLifecycle,
-)
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
 )
 
 _TABLE_RENAME_MOVES_VIEWS: frozenset[str] = frozenset(

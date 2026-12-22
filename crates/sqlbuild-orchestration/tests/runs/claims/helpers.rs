@@ -13,9 +13,7 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
-use crate::runs::models::{
-    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
-};
+use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::models::{RunOrigin, RunRequest};
 use crate::runs::tests::helpers::group_snapshot;
 use crate::runs::tests::helpers::snapshot;
@@ -23,6 +21,8 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::models::{ControlStore, Parameter};
 use dagnet_store::store::testing::STATEMENTS;
 use serde_json::json;
@@ -935,7 +935,7 @@ pub(crate) async fn queued_not_before(
     let (transaction, queue) = crate::runs::_helpers::lifecycle::reads::list_runs_in(
         transaction,
         (location, "development"),
-        crate::runs::types::RunsListing::Queue(10),
+        dagnet_server::runs::types::RunsListing::Queue(10),
     )
     .await
     .expect("queue");

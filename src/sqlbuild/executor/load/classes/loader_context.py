@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from dagnet.provider.main.runtime import ProviderContainer
 from sqlload_api import Connection, Context, Http, http
 
 from sqlbuild._native import TargetSettings
@@ -21,7 +22,6 @@ from sqlbuild.executor.load.models import (
 )
 from sqlbuild.executor.node_results.models import NodeResultEnvelope
 from sqlbuild.executor.python_nodes.constants import MISSING_DEFAULT
-from sqlbuild.provider.main.runtime import ProviderContainer
 
 
 class LoaderContext(Context):

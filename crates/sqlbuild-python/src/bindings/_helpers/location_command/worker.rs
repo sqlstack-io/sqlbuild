@@ -19,7 +19,7 @@ use pyo3::types::{PyBool, PyString};
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_orchestration::runs::main::requests::applied_build_settings::applied_build_settings;
-use sqlbuild_orchestration::runs::models::{RunChange, RunCommand, RunOutcome, RunRequest};
+use sqlbuild_orchestration::runs::models::{RunChange, RunCommand, RunRequest};
 use sqlbuild_orchestration::snapshots::main::reads::node_hashes::node_hashes;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
@@ -417,7 +417,7 @@ pub(super) fn execute_worker<'py>(
         outcome
     };
     result.map(|code| {
-        if matches!(outcome, RunOutcome::Success | RunOutcome::Warn) {
+        if outcome.succeeded() {
             code
         } else {
             code.max(1)

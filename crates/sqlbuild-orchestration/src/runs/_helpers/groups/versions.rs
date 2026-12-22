@@ -13,11 +13,9 @@ use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
 use crate::platform::types::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
+use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, reproject_queued_run};
 use crate::runs::_helpers::requests::permissions::rewrites_history;
-use crate::runs::constants::{
-    AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT,
-};
+use crate::runs::constants::{AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING};
 use crate::runs::models::{RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead};
 use crate::runs::types::SchedulerEvent;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -27,6 +25,7 @@ use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store_recall::main::append_control_event::append_control_event;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_server::groups::models::VersionPolicy;
+use dagnet_server::runs::constants::NODES_PER_STATEMENT;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -100,7 +99,7 @@ pub(crate) async fn member_on_newest(
     (transaction, starting.stale_reads) = stale_reads(transaction, (parent_id, &starting)).await?;
     if moved.is_some() {
         let unclaimed;
-        (transaction, unclaimed) = refreeze_queued_run(transaction, &starting).await?;
+        (transaction, unclaimed) = reproject_queued_run(transaction, &starting, None).await?;
         if !unclaimed {
             return Ok((transaction, request.clone()));
         }

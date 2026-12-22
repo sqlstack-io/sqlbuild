@@ -33,8 +33,8 @@ from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
 _ONE_SECOND: ItemTimeoutPolicy = ItemTimeoutPolicy(limit="1s", seconds=1, source="test")
 # Every module that reads the process-wide registry, so a test can give them a fresh one.
 _REGISTRY_READERS: tuple[str, ...] = (
-    "sqlbuild.runtime.execution_limits.main.tracked_statement_connection",
-    "sqlbuild.runtime.execution_limits.main.cancel_running_statements",
+    "dagnet.runtime.execution_limits.main.tracked_statement_connection",
+    "dagnet.runtime.execution_limits._helpers.cancel_active",
     "dagnet.runtime.execution_limits.main.statement_activity",
     "sqlbuild.runtime.execution_limits.main.statement_activity",
 )

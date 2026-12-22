@@ -16,7 +16,8 @@ use crate::platform::models::LocationWorkClient;
 use crate::run_output::models::{
     RecallBatch, RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage, RecallRecord,
 };
-use crate::runs::models::{NodeOutcome, RunChange, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunChange};
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

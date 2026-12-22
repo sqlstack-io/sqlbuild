@@ -10,16 +10,16 @@ use crate::group_outcomes::models::{
     HeldBackKind, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
 };
 use crate::runs::_helpers::groups::selection::member_dependencies;
-use crate::runs::_helpers::lifecycle::cancellations::Cancellation;
 use crate::runs::constants::AUDIT_KEY_PREFIX;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    JobGroupContext, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord, RunOutcome, RunReasonCode,
-    RunRequest,
+    JobGroupContext, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord, RunReasonCode, RunRequest,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
 use dagnet_server::groups::models::DependencyFailure;
 use dagnet_server::groups::models::{JobGroupMember, RunStatus};
+use dagnet_server::runs::models::Cancellation;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.
@@ -156,12 +156,12 @@ pub(crate) fn ignored_audit_failures(group: &JobGroupContext) -> Option<u32> {
     let ignored: i64 = group
         .children
         .iter()
-        .map(|child| child.state.ignored_audit_failures)
+        .map(|child| child.ignored_audit_failures)
         .chain(
             group
                 .unreadable
                 .iter()
-                .map(|member| member.state.ignored_audit_failures),
+                .map(|member| member.ignored_audit_failures),
         )
         .sum();
     (ignored > 0).then(|| u32::try_from(ignored).unwrap_or(u32::MAX))

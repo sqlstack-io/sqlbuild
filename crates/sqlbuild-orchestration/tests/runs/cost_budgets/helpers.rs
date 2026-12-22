@@ -28,7 +28,7 @@ use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
     CancelMemberRequest, JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope,
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
+    RunChange, RunChangeRequest, RunClaim,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
@@ -42,6 +42,8 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

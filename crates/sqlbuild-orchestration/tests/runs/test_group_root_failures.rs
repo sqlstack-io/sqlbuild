@@ -13,7 +13,7 @@ use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome};
+use crate::runs::models::{JobRunRequest, NodeOutcome};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{group_snapshot, json_column, rows};
 use crate::runs::tests::test_types::GroupRootFailureTestCase;
@@ -21,6 +21,7 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{Parameter, TransactionMode};

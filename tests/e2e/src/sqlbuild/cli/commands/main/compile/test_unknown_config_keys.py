@@ -1,4 +1,4 @@
-"""E2E coverage for rejecting unknown MODEL header, model config layer, and source keys and values."""
+"""E2E coverage for rejecting unknown project, MODEL header, model config layer, and source keys and values."""
 
 from __future__ import annotations
 
@@ -46,6 +46,17 @@ _PROJECT_TOML: str = 'name = "orders"\nadapter = "duckdb"\n'
                 "error[D001]",
                 "path_defaults['staging'] contains unknown key(s): materialised",
                 "did you mean 'materialized'?",
+            ),
+        ),
+        ModelHeaderKeyCompileCase(
+            description="unknown top-level project key",
+            repo_files={
+                "sqlbuild_project.toml": _PROJECT_TOML + 'require_sqlbuild_version = ">=999.0.0"\n',
+                "sql/models/stg_orders.sql": "MODEL (description 'Test model stg_orders.');\n\nSELECT 1 AS order_id\n",
+            },
+            expected_fragments=(
+                "error[D001]",
+                "the top level contains unknown key(s): require_sqlbuild_version",
             ),
         ),
         ModelHeaderKeyCompileCase(

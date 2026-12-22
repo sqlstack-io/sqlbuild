@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from sqlbuild.python_nodes.main.apply_discover import apply_discover
-from sqlbuild.python_nodes.main.read_discover_definition import read_discover_definition
-from sqlbuild.python_nodes.models import DiscoverDefinition, Discovered, Item
+from dagnet.python_nodes.main.apply_discover import apply_discover
+from dagnet.python_nodes.main.read_discover_definition import read_discover_definition
+from dagnet.python_nodes.models import DiscoverDefinition, Discovered, Item
 
 __all__ = ("Discovered", "Item", "discover", "get_discover_definition")
 

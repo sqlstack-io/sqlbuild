@@ -546,3 +546,11 @@ class LockedLoadInterruptE2ETestCase:
     # What the build left: the sink table's row count, or the load's tables in DuckDB.
     left: Callable[..., object]
     expected_left: object
+
+
+@dataclass(frozen=True)
+class PostgresSeedColumnNamesE2ETestCase:
+    """A Postgres seed whose headers need quoting, and the rows a model reads back from it."""
+
+    description: str
+    expected_rows: tuple[tuple[object, ...], ...]

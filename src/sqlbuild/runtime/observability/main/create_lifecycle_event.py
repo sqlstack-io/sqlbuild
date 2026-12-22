@@ -4,11 +4,14 @@ from collections.abc import Mapping
 from datetime import datetime
 from types import MappingProxyType
 
-from sqlbuild.runtime.observability._helpers.factory import (
+from dagnet.runtime.observability.main.create_lifecycle_event import (
     create_lifecycle_event as _create_lifecycle_event,
 )
-from sqlbuild.runtime.observability.models import LifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.models import LifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
+
+from sqlbuild._native import validate_lifecycle_producer
+from sqlbuild.runtime.observability.constants import SQLBUILD_PRODUCER
 
 
 def create_lifecycle_event(
@@ -22,6 +25,9 @@ def create_lifecycle_event(
 ) -> LifecycleEvent:
     """Create a validated lifecycle fact from the active execution identity."""
 
+    if producer_version is None:
+        validate_lifecycle_producer(producer=producer, producer_version=None)
+        producer_version = SQLBUILD_PRODUCER[1]
     return _create_lifecycle_event(
         event_type=event_type,
         payload=payload,

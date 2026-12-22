@@ -10,12 +10,13 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::runs::models::{NodeOutcome, RunOutcome};
+use crate::runs::models::NodeOutcome;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::tests::helpers::{evaluate_sensors, finish_narrowed_run, finish_run, snapshot};
 use crate::sensors::tests::test_types::JobScopeSensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::runs::models::RunOutcome;
 
 #[test]
 fn given_a_sensor_on_a_jobs_success_when_a_run_narrowed_at_launch_and_a_full_run_succeed_then_only_the_full_run_fires_it()
