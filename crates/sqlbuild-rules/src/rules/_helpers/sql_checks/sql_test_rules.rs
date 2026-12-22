@@ -196,26 +196,26 @@ fn filenames(
                 });
             if !valid || !behavior_matches {
                 faults.push(path_fault(
-                rule,
-                &test.source_path,
-                format!(
-                    "unit test block {} filename does not follow test_<subject>__<behavior>.sql",
-                    test.block_index
-                ),
-                test.explicit_name
-                    .as_deref()
-                    .and_then(|name| structured_name(name, &allowed))
-                    .map_or_else(
-                        || "Rename this file to test_<subject>__<behavior>.sql.".to_owned(),
-                        |(subject, behavior)| {
-                            format!(
-                                "Rename this file to test_{}__{}.sql.",
-                                slug(subject),
-                                slug(behavior)
-                            )
-                        },
+                    rule,
+                    &test.source_path,
+                    format!(
+                        "unit test block {} filename does not follow test_<subject>__<behavior>.sql",
+                        test.block_index
                     ),
-            ));
+                    test.explicit_name
+                        .as_deref()
+                        .and_then(|name| structured_name(name, &allowed))
+                        .map_or_else(
+                            || "Rename this file to test_<subject>__<behavior>.sql.".to_owned(),
+                            |(subject, behavior)| {
+                                format!(
+                                    "Rename this file to test_{}__{}.sql.",
+                                    slug(subject),
+                                    slug(behavior)
+                                )
+                            },
+                        ),
+                ));
             }
         }
     }
