@@ -240,7 +240,7 @@ sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "1611c
 # SQL lint Rules, quality Rules and the formatter.
 sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "52419748b1369dca8b1d0a88475433fa8894c61c" }
 # SQL change fingerprints over SQLBabel's tokenizers.
-sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
+sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # Scopes, name resolution, types and lineage for the native analysis route.
 sqlbabel-semantics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # SQLBabel's diagnostics; named only so sqlbuild-build-features can match the extension's features.

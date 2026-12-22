@@ -6681,6 +6681,7 @@ source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=6163336397ff1dda20
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-syntax-bigquery",
+ "sqlbabel-syntax-clickhouse",
  "sqlbabel-syntax-databricks",
  "sqlbabel-syntax-duckdb",
  "sqlbabel-syntax-postgres",
