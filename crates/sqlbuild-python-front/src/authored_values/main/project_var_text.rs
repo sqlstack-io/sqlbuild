@@ -14,11 +14,18 @@ pub fn project_var_text(value: &Bound<'_, PyAny>, label: &str) -> PyResult<Strin
     if value.is_instance_of::<PyBool>() {
         return Ok(if value.is_truthy()? { "true" } else { "false" }.to_owned());
     }
-    if value.is_instance_of::<PyString>()
-        || value.is_instance_of::<PyInt>()
-        || value.is_instance_of::<PyFloat>()
-    {
+    if value.is_instance_of::<PyString>() || value.is_instance_of::<PyInt>() {
         return value.str()?.extract();
+    }
+    if value.is_instance_of::<PyFloat>() {
+        let number: f64 = value.extract()?;
+        if !number.is_finite() {
+            return value.str()?.extract();
+        }
+        // The shortest digits that read back as the value, never in exponent form, so the
+        // warehouse reads `0.000001` as the decimal it is rather than as a double.
+        let digits: String = number.to_string();
+        return Ok(if digits.contains('.') { digits } else { format!("{digits}.0") });
     }
     let structure: Option<&str> = if value.is_instance_of::<PyDict>() {
         Some("an object")

@@ -60,7 +60,10 @@ quotes. A build that names a job merges `--vars` with the job's variables the sa
 wins for a variable both set, and the job's other variables still apply.
 
 `@@name` in SQL accepts top-level scalar values only (`null` renders empty; arrays and objects
-fail compilation). Access nested JSON structures through `ctx.vars` in Python macros:
+fail compilation). A decimal renders as a plain decimal literal, never in exponent form, so
+`0.000001` stays `0.000001` and `1e17` renders `100000000000000000.0`. DuckDB, for example, reads
+those as decimals, where `1e-06` would be a double. Access nested JSON structures through
+`ctx.vars` in Python macros:
 
 ```python
 def grant_role(ctx):

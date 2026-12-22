@@ -2763,3 +2763,13 @@ class DuckDbOwnFileSinkE2ETestCase:
     expected_fragment: str
     # The build file's tables after the build, as (schema, table).
     expected_tables: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class NumericProjectVarE2ETestCase:
+    """A build of one table selecting numeric vars, and the column types and values it gets."""
+
+    description: str
+    vars_args: tuple[str, ...]
+    # (column, warehouse type, value), in column order.
+    expected_columns: tuple[tuple[str, str, object], ...]
