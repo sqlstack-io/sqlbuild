@@ -4,15 +4,13 @@
 // models one by one rather than counting them by materialization.
 
 import { retentionStep } from './plan-steps';
-import type { PlanChanged, PlanDocument, PlanModel, PlanPageSection, PlanWarning, Trigger } from '$lib/api';
-import { formatIn } from '@sqlstack/ui-kit/time';
+import type { PlanChanged, PlanDocument, PlanModel, PlanPageSection, PlanWarning } from '$lib/api';
+import { keyName, looseWarnings as looseWarningsBut, type PlanEntry as PlainEntry, type PlanSection as SectionOf } from '$lib/shared/plan';
 
-export type PlanEntry = {
-	name: string;
-	/** What happens to it: an action for a changed model, its materialization otherwise. */
-	value: string;
-	/** Detail lines under it, such as its cursor or the cause of the change. */
-	detail: string[];
+export { changedSections, jobRefreshText, loadedRows, sectionSize, warningText } from '$lib/shared/plan';
+
+/** A plan entry with what a changed model's row shows of its change. */
+export type PlanEntry = PlainEntry & {
 	queryDiff?: string[];
 	configDiff?: string[];
 	/** A config change of at most two plain keys in words, as the server reads it from the config diff. */
@@ -20,19 +18,9 @@ export type PlanEntry = {
 	/** A server page's diff counts, in place of the diff text, which is read on demand. */
 	diffStats?: PlanModel['diff_stats'];
 	schema?: { sign: '+' | '-' | '~'; text: string }[];
-	/** The plan's warnings about this model, such as the CLI's forward-only replay warning, shown with it. */
-	warnings?: PlanWarning[];
 };
 
-/**
- * `collapsed` sections show one line, such as "4 unchanged, skipped by --changed", until opened. A `page`d section
- * holds the rows loaded so far of its `total`; the rest load from the server's plan a page at a time.
- */
-/** `section` is the server's section the rows are; `page` and `total` are set when its rows come a page at a time. */
-export type PlanSection = { title: string; entries: PlanEntry[]; changed: boolean; collapsed?: boolean; section?: PlanPageSection; page?: PlanPageSection; total?: number };
-
-/** The section's size: its paged total, or the rows it holds. */
-export const sectionSize = (s: PlanSection) => s.total ?? s.entries.length;
+export type PlanSection = SectionOf<PlanPageSection, PlanEntry>;
 
 /** The change reasons that get their own section, in the CLI's order. */
 const REASON_GROUPS: [PlanPageSection, string][] = [
@@ -46,17 +34,9 @@ const REASON_GROUPS: [PlanPageSection, string][] = [
 ];
 const ROUTINE = new Set(['no_change', 'normal_incremental']);
 
-/** A node key such as `model:orders` by the name `sqb plan` prints. */
-const keyName = (key: string) => key.slice(key.indexOf(':') + 1);
-
 /** The models the run builds: none the planner skips, and under `--changed` only those it runs. */
 export function builtModels(plan: PlanDocument): PlanModel[] {
 	return plan.models.filter((m) => !m.error && m.action !== 'skip' && runsUnderChanged(plan, `model:${m.name}`));
-}
-
-/** Rows of a paged section the plan holds so far, which is the offset of its next page. */
-export function loadedRows(plan: PlanDocument, section: PlanPageSection): number {
-	return plan.loaded?.[section] ?? 0;
 }
 
 /** The names of every model the run builds, including routine ones a server summary has not loaded yet. */
@@ -201,17 +181,11 @@ export function planSections(plan: PlanDocument): PlanSection[] {
 /** The planner's forward-only replay advice, which the page leaves out: the model's action already says it continues forward. */
 const FORWARD_ONLY = /already-built dates keep their old results/;
 
-/** A warning shown under its model, without the model name the CLI opens it with. */
-export function warningText(w: PlanWarning): string {
-	const text = w.model_name ? w.message : w.message.slice(w.message.indexOf(':') + 1).trim();
-	return text.charAt(0).toUpperCase() + text.slice(1);
-}
+/** Whether a warning is the forward-only advice, which the page leaves out. */
+export const forwardOnly = (w: PlanWarning) => FORWARD_ONLY.test(w.message);
 
 /** The warnings no changed model shows with it, listed on their own after the plan; never the forward-only advice. */
-export function looseWarnings(plan: PlanDocument, sections: PlanSection[]): PlanWarning[] {
-	const shown = new Set(sections.flatMap((s) => s.entries.flatMap((e) => e.warnings ?? [])));
-	return plan.warnings.filter((w) => !shown.has(w) && !FORWARD_ONLY.test(w.message));
-}
+export const looseWarnings = (plan: PlanDocument, sections: PlanSection[]): PlanWarning[] => looseWarningsBut(plan, sections, forwardOnly);
 
 /** The `--changed` run of each model, by name. */
 const changedRuns = (plan: PlanDocument) => new Map((plan.changed?.runs ?? []).map((r) => [keyName(r.node), r]));
@@ -219,30 +193,6 @@ const changedRuns = (plan: PlanDocument) => new Map((plan.changed?.runs ?? []).m
 /** The models a plan changes, as catalog keys, for drawing just the part of a large selection that matters. */
 export function changedModelKeys(plan: PlanDocument): string[] {
 	return builtModels(plan).filter((m) => !ROUTINE.has(m.reason)).map((m) => `model:${m.name}`);
-}
-
-/** The Held back and Unchanged sections of a `--changed` plan; `refresh` words what refreshes a job's nodes. */
-export function changedSections(changed: PlanChanged, refresh: (job: string) => string, pages: PlanDocument['pages'] = {}): PlanSection[] {
-	const sections: PlanSection[] = [];
-	const paged = (page: 'held_back' | 'unchanged') => (pages?.[page] !== undefined ? { page, total: pages[page] } : {});
-	const held = changed.held_back.map((h) => ({ name: keyName(h.node), value: 'refreshed_by' in h ? h.refreshed_by.map(refresh).join(' · ') : `reads ${keyName(h.reads)}, which is held back`, detail: [] }));
-	if (held.length || pages?.held_back) sections.push({ title: 'Held back', entries: held, changed: false, section: 'held_back', ...paged('held_back') });
-	if (changed.unchanged.length || pages?.unchanged) sections.push({ title: 'Unchanged', section: 'unchanged', entries: changed.unchanged.map((key) => ({ name: keyName(key), value: 'skipped by --changed', detail: [] })), changed: false, collapsed: true, ...paged('unchanged') });
-	return sections;
-}
-
-/**
- * What refreshes a node held back for `job` (a job or group the plan names): its next scheduled run, its sensor, or that it is paused.
- * While no server runs the scheduler, a schedule or sensor starts nothing, so the text says the job waits for it instead.
- */
-export function jobRefreshText(job: string, triggers: Pick<Trigger, 'jobKey' | 'type' | 'state' | 'nextDueAt'>[], now: number, schedulerStopped = false): string {
-	const mine = triggers.filter((t) => t.jobKey === job);
-	const live = mine.filter((t) => t.state === 'running');
-	if (mine.length && !live.length) return `job ${job} is paused`;
-	if (schedulerStopped && live.length) return `job ${job} · scheduler stopped`;
-	const next = live.flatMap((t) => (t.nextDueAt ? [t.nextDueAt] : [])).sort()[0];
-	if (next) return `job ${job} · next run ${formatIn(next, now)}`;
-	return live.some((t) => t.type === 'sensor') ? `job ${job} · on sensor` : `job ${job}`;
 }
 
 /** An ad hoc plan's error as the Plan page shows it: without S301's `--defer-to` hints, a flag ad hoc plans don't take. */

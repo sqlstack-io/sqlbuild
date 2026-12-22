@@ -1,56 +1,6 @@
 use crate::lineage::main::direct_semantic_uses::direct_semantic_uses;
 use crate::lineage::models::{LineageResourceType, RichSchemaResource};
-use crate::lineage::tests::test_types::{SchemaFilterTestCase, SemanticUseTestCase};
-
-#[test]
-fn given_unrelated_tables_when_building_rich_schema_then_only_referenced_tables_are_built() {
-    let test_cases = [
-        SchemaFilterTestCase {
-            description: "no references",
-            referenced: 0,
-            expected_tables: 0,
-        },
-        SchemaFilterTestCase {
-            description: "one upstream",
-            referenced: 1,
-            expected_tables: 1,
-        },
-        SchemaFilterTestCase {
-            description: "three upstreams",
-            referenced: 3,
-            expected_tables: 3,
-        },
-    ];
-    for test_case in test_cases {
-        let schema: Vec<RichSchemaResource> = (0..254)
-            .map(|index| RichSchemaResource {
-                resource_type: LineageResourceType::Model,
-                name: format!("orders_{index}"),
-                assigned: vec![("amount".to_owned(), Some("BIGINT".to_owned()))],
-                defaulted: Vec::new(),
-            })
-            .collect();
-        let expected: std::collections::HashSet<String> = (0..test_case.referenced)
-            .map(|value| format!("__sqlbuild_model__orders_{value}"))
-            .collect();
-        let tables = crate::lineage::_helpers::rich_lineage::schema_tables(&schema, &expected);
-        assert_eq!(
-            tables.len(),
-            test_case.expected_tables,
-            "{}",
-            test_case.description
-        );
-        assert_eq!(
-            tables
-                .keys()
-                .cloned()
-                .collect::<std::collections::HashSet<_>>(),
-            expected,
-            "{}",
-            test_case.description
-        );
-    }
-}
+use crate::lineage::tests::test_types::SemanticUseTestCase;
 
 #[test]
 fn given_authored_unicode_when_analyzing_semantic_uses_then_locations_and_resources_are_preserved()

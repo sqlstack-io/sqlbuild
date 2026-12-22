@@ -13,6 +13,7 @@ import type { Capability, Iso, Principal } from '../types';
 import type { Run as SharedRun, RunRow as SharedRunRow } from '$lib/shared/runs';
 import type { VocabularyEntry } from '$lib/shared/selector-suggest';
 import type { PlanCantRun } from '$lib/shared/cant-run';
+import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '$lib/shared/plan';
 import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
 export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '$lib/shared/runs';
 
@@ -675,14 +676,6 @@ export type PlanDiffStats = { added: number; removed: number; whitespace_only: b
 /** One model's diff text, read on demand. */
 export type PlanDiff = { model: string; query_diff?: string[]; config_diff?: string[] };
 
-export type PlanWarning = { severity: string; message: string; model_name?: string; code?: string };
-
-/**
- * One warning template and how many warnings fill it in; `summary` is the template with the values all of them share put
- * back, and `subject` counts the named things it opens with, such as scenarios, when they repeat.
- */
-export type PlanWarningGroup = { template: string; summary?: string; count: number; subject: { noun: string; count: number } | null };
-
 /** What a build does at a moved model's old name: keep a view there (`view`) reading the new one, until `expires_at`. */
 export type PlanOldName = { action: string; view?: string | null; reads?: string | null; expires_at?: string | null };
 
@@ -775,6 +768,7 @@ type PlanFields = {
 };
 
 export type { PlanCantRun } from '$lib/shared/cant-run';
+export type { PlanChanged, PlanSectionNote, PlanWarning, PlanWarningGroup } from '$lib/shared/plan';
 
 /** Every plan section a server summary counts and pages, in plan order. */
 export type PlanPageSection =
@@ -807,11 +801,8 @@ export type PlanPageSection =
 	| 'warnings'
 	| 'notes';
 
-/** A note rows of a section carry, such as `run_reason` "no completed record", and how many rows carry it. */
-export type PlanSectionNote = { kind: string; value: string | null; count: number };
-
 /** A section's size and its most frequent notes, so the page can say a note applies to all rows, or N of M. */
-export type PlanSectionCount = { section: PlanPageSection; total: number; notes: PlanSectionNote[] };
+export type PlanSectionCount = SectionCount<PlanPageSection>;
 
 /**
  * One page of a plan section's rows matching a name filter: `total` matches of the section's `section_total`
@@ -824,18 +815,6 @@ export type PlanPage = {
 	runs: PlanChanged['runs'];
 	warnings: PlanWarning[];
 	cursor_window_starts: Record<string, string>;
-};
-
-/** `sqb plan --changed`'s decision. Nodes are keys such as `model:orders`. */
-export type PlanChanged = {
-	counts: ('definition' | 'source_data')[];
-	reach: 'job' | 'all';
-	/** Each node that runs, with why; `downstream_of` names the changed upstream it runs for. */
-	runs: { node: string; reason: string; downstream_of: string | null }[];
-	/** Nodes left for a job's own run (`refreshed_by`), or that read such a node (`reads`). */
-	held_back: ({ node: string; refreshed_by: string[] } | { node: string; reads: string })[];
-	/** Selected nodes that run only when something they read changed; nothing did. */
-	unchanged: string[];
 };
 
 export type { PlanTimings } from '@sqlstack/dagnet-ui/plan-timings';
