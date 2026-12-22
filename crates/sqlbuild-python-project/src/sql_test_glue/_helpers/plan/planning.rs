@@ -25,7 +25,7 @@ use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_front::sqltext::models::LexicalSyntaxInput;
 
 const MODEL_RESOURCE_TYPE: &str = "model";
-const PLANNING_WORKERS: usize = 4;
+const PLANNING_WORKERS: usize = 8;
 
 positional_record! {
     extract;

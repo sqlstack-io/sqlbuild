@@ -24,7 +24,7 @@ use polyglot_sql::{
 };
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
-const ANALYSIS_WORKERS: usize = 4;
+const ANALYSIS_WORKERS: usize = 8;
 
 const ANALYSIS_WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_BINDING_MESSAGE: &str = "SQL binding failed";

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use crate::compiler::models::SqlTestPlan;
 
 const ERROR_SEVERITY: &str = "error";
-const DEFAULT_WORKERS: usize = 4;
+const DEFAULT_WORKERS: usize = 8;
 
 /// Each distinct error-severity warning message of one planned test, in warning order.
 pub(crate) fn error_messages(plan: &SqlTestPlan) -> Vec<String> {

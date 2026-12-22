@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-const NATIVE_RULE_WORKERS: usize = 4;
+const NATIVE_RULE_WORKERS: usize = 8;
 const NATIVE_RULE_STACK_BYTES: usize = 16 * 1024 * 1024;
 const MODEL_RULES_IDENTITY_SEED: &[u8] = b"sqlbuild-rules-model-v2";
 const CANCELLED: &str = "native rules evaluation was cancelled";

@@ -66,7 +66,7 @@ use crate::constants::{
 use crate::relation_markers::main::markers_as_names::markers_as_names;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-const MAX_WORKERS: usize = 4;
+const MAX_WORKERS: usize = 8;
 const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 const UDF_FUNCTION: &str = "__udf";
 const TABLE_FUNCTION: &str = "__table_fn";
