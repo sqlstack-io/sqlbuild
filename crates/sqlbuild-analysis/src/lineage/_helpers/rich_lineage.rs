@@ -1,262 +1,121 @@
-//! Python's `_build_polyglot_model_column_lineage`: rich lineage from polyglot query analysis.
+//! Rich column lineage: native analysis over typed resource columns, with star columns read as `star`.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
-
-use polyglot_sql::{
-    AnalyzeQueryOptions, ColumnReferenceFact, ComplexityGuardOptions, DialectType, ProjectionFact,
-    ProjectionNullability, QueryAnalysis, ReferenceConfidence, SchemaColumn, SchemaTable,
-    TransformKind, ValidationSchema, analyze_query,
-};
+use std::collections::HashSet;
 
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
+use sqlbabel_semantics::lineage::models::{Nullability, SchemaColumn};
 use sqlbuild_core::panics::main::catch_compiler_panic::catch_compiler_panic;
 
-use crate::lineage::_helpers::references::{
-    PhysicalResource, normalized_sql, physical_resource_name, physical_resources,
-};
-use crate::lineage::_helpers::stars::star_lineage;
-use crate::lineage::constants::{STAR_COLUMN_NAME, UNKNOWN_COLUMN_TYPE};
+use crate::analysis_route::main::lineage_column::lineage_column;
+use crate::analysis_route::main::marker_lineage::marker_lineage;
+use crate::analysis_route::main::schema_column::schema_column;
+use crate::analysis_route::types::NativeDialect;
+use crate::assembly::analysis_session::constants::{NON_NULL_NULLABILITY, NULLABLE_NULLABILITY};
+use crate::lineage::constants::STAR_MODIFIERS;
 use crate::lineage::models::{
-    LineageColumn, LineageConfidence, LineageNullability, LineageResourceType,
-    LineageSchemaResource, LineageSource, LineageTransformKind, RichLineageColumn,
-    RichLineageOutcome, RichSchemaResource,
+    LineageColumn, LineageConfidence, LineageNullability, LineageTransformKind, RichLineageColumn,
+    RichLineageModel, RichLineageOutcome, RichSchemaResource,
 };
-use crate::parse_guard::main::polyglot_complexity_guard::polyglot_complexity_guard;
-
-/// What every model of one request shares: the dialect, the guard and the known tables.
-pub(crate) struct RichContext {
-    dialect: DialectType,
-    guard: ComplexityGuardOptions,
-    /// `_polyglot_schema_tables`: each physical name's columns, sorted by name.
-    tables: HashMap<String, SchemaTable>,
-    /// `_build_schema_mapping`'s column names, in its insertion order, for star expansion.
-    names: HashMap<String, Vec<String>>,
-}
-
-impl RichContext {
-    /// Only tables some model references are built: the wheel is only ever sent those.
-    pub(crate) fn new(
-        dialect: DialectType,
-        schema: &[RichSchemaResource],
-        referenced: &HashSet<String>,
-        names: HashMap<String, Vec<String>>,
-    ) -> Self {
-        Self {
-            dialect,
-            guard: polyglot_complexity_guard(),
-            tables: schema_tables(schema, referenced),
-            names,
-        }
-    }
-}
 
 /// Analyse every model in parallel; the first panic in request order is the request's error.
-pub(crate) fn outcomes_in_order(
-    models: &[String],
-    analyse: impl Fn(&str) -> RichLineageOutcome + Sync,
+pub(crate) fn outcomes_in_order<T: Sync>(
+    models: &[T],
+    analyse: impl Fn(&T) -> RichLineageOutcome + Sync,
 ) -> Result<Vec<RichLineageOutcome>, String> {
     let outcomes: Vec<Result<RichLineageOutcome, String>> = models
         .par_iter()
-        .map(|query_sql| catch_compiler_panic(|| Ok(analyse(query_sql))))
+        .map(|model| catch_compiler_panic(|| Ok(analyse(model))))
         .collect();
     outcomes.into_iter().collect()
 }
 
-/// The column names star expansion reads: assigned then defaulted, first position kept.
-pub(crate) fn schema_names(resource: &RichSchemaResource) -> LineageSchemaResource {
-    LineageSchemaResource {
-        resource_type: resource.resource_type,
-        name: resource.name.clone(),
-        columns: resource
-            .assigned
-            .iter()
-            .chain(&resource.defaulted)
-            .map(|(name, _)| name.clone())
-            .collect(),
-    }
-}
-
-/// The physical name's typed columns; a later resource with columns replaces an earlier one.
-pub(crate) fn schema_tables(
+/// The model's named output columns with their lineage and nullability, or why the native parser cannot read it.
+pub(crate) fn rich_model_lineage(
+    dialect: &dyn NativeDialect,
+    model: &RichLineageModel,
     schema: &[RichSchemaResource],
-    referenced: &HashSet<String>,
-) -> HashMap<String, SchemaTable> {
-    let mut tables: HashMap<String, SchemaTable> = HashMap::with_capacity(referenced.len());
-    for resource in schema {
-        let physical_name = physical_resource_name(resource.resource_type, &resource.name);
-        if !referenced.contains(&physical_name) {
-            continue;
-        }
-        let mut types: HashMap<&str, &str> = HashMap::new();
-        for (name, column_type) in &resource.assigned {
-            let _ = types.insert(name, python_type(column_type.as_deref()));
-        }
-        for (name, column_type) in &resource.defaulted {
-            let _ = types
-                .entry(name)
-                .or_insert_with(|| python_type(column_type.as_deref()));
-        }
-        if types.is_empty() {
-            continue;
-        }
-        let mut columns: Vec<(&str, &str)> = types.into_iter().collect();
-        columns.sort_unstable();
-        let table = SchemaTable {
-            name: physical_name.clone(),
-            schema: None,
-            columns: columns
-                .into_iter()
-                .map(|(name, column_type)| SchemaColumn {
-                    name: name.to_owned(),
-                    data_type: column_type.to_owned(),
-                    nullable: None,
-                    primary_key: false,
-                    unique: false,
-                    references: None,
-                })
-                .collect(),
-            aliases: Vec::new(),
-            primary_key: Vec::new(),
-            unique_keys: Vec::new(),
-            foreign_keys: Vec::new(),
-        };
-        let _ = tables.insert(physical_name, table);
-    }
-    tables
-}
-
-/// Python's `type or "UNKNOWN"`.
-fn python_type(column_type: Option<&str>) -> &str {
-    column_type
-        .filter(|column_type| !column_type.is_empty())
-        .unwrap_or(UNKNOWN_COLUMN_TYPE)
-}
-
-pub(crate) fn rich_model_lineage(query_sql: &str, context: &RichContext) -> RichLineageOutcome {
-    let dialect = context.dialect;
-    let physical = physical_resources(query_sql);
-    let referenced: BTreeSet<&str> = physical
-        .iter()
-        .map(|resource| resource.physical_name.as_str())
-        .collect();
-    let options = AnalyzeQueryOptions {
-        complexity_guard: Some(context.guard),
+) -> RichLineageOutcome {
+    let analysed = marker_lineage(
         dialect,
-        schema: Some(ValidationSchema {
-            tables: referenced
-                .into_iter()
-                .filter_map(|name| context.tables.get(name).cloned())
-                .collect(),
-            strict: None,
-        }),
+        (&model.query_sql, &model.placeholders),
+        |resource_type, name| {
+            let resource: &RichSchemaResource = schema.iter().rev().find(|resource| {
+                resource.resource_type == resource_type
+                    && resource.name == name
+                    && !(resource.assigned.is_empty() && resource.defaulted.is_empty())
+            })?;
+            Some(typed_columns(resource))
+        },
+    );
+    let (sql, native) = match analysed {
+        Ok(analysed) => analysed,
+        Err(reason) => return RichLineageOutcome::Skipped(reason),
     };
-    let analysis: QueryAnalysis = match analyze_query(&normalized_sql(query_sql), options) {
-        Ok(analysis) => analysis,
-        Err(error) => return RichLineageOutcome::Skipped(error.to_string()),
-    };
-    let resource_by_physical_name: HashMap<&str, &PhysicalResource> = physical
-        .iter()
-        .map(|resource| (resource.physical_name.as_str(), resource))
-        .collect();
-    let star_expanded: HashSet<&str> = analysis
-        .star_projections
-        .iter()
-        .flat_map(|star| &star.expanded_columns)
-        .filter(|column| !column.is_empty())
-        .map(String::as_str)
-        .collect();
-    let mut columns: Vec<RichLineageColumn> = Vec::new();
-    for projection in &analysis.projections {
-        if projection.is_star {
+    let mut explicit: Vec<RichLineageColumn> = Vec::new();
+    let mut starred: Vec<RichLineageColumn> = Vec::new();
+    for (index, row) in native.lineage.iter().enumerate() {
+        if row.output_column.is_empty() {
             continue;
         }
-        let Some(output_column) = projection.name.as_deref().filter(|name| !name.is_empty()) else {
-            continue;
-        };
-        if star_expanded.contains(output_column) {
-            continue;
+        let mut column: LineageColumn = sorted_sources(lineage_column(row));
+        let from_star: bool = !column.upstream_columns.is_empty()
+            && row
+                .expression_range
+                .and_then(|(start, end)| sql.get(start..end))
+                .is_some_and(is_star_item);
+        if from_star {
+            column.transform_kind = LineageTransformKind::Star;
+            column.confidence = LineageConfidence::Medium;
         }
-        let (upstream_columns, confidence) =
-            projection_upstreams(&projection.upstream, &resource_by_physical_name);
-        let transform_kind =
-            transform_kind(projection.transform_kind, !upstream_columns.is_empty());
-        let confidence =
-            if !upstream_columns.is_empty() || transform_kind == LineageTransformKind::Constant {
-                confidence
-            } else {
-                LineageConfidence::Unknown
-            };
-        columns.push(RichLineageColumn {
-            column: LineageColumn {
-                output_column: output_column.to_owned(),
-                transform_kind,
-                confidence,
-                upstream_columns,
-            },
-            nullability: nullability(projection),
-        });
-    }
-    let has_star = !star_expanded.is_empty();
-    if has_star {
-        let star_columns = star_lineage(
-            &context.names,
-            &physical,
-            columns
-                .iter()
-                .map(|column| column.column.output_column.as_str()),
-        );
-        columns.extend(star_columns.into_iter().map(|column| RichLineageColumn {
+        let column = RichLineageColumn {
             column,
-            nullability: LineageNullability::Unknown,
-        }));
+            nullability: match native
+                .columns
+                .get(index)
+                .map(|fact| fact.nullability.as_str())
+            {
+                Some(NON_NULL_NULLABILITY) => LineageNullability::NonNull,
+                Some(NULLABLE_NULLABILITY) => LineageNullability::Nullable,
+                _ => LineageNullability::Unknown,
+            },
+        };
+        if from_star {
+            starred.push(column);
+        } else {
+            explicit.push(column);
+        }
     }
-    RichLineageOutcome::Built { columns, has_star }
+    let mut seen: HashSet<String> = HashSet::new();
+    starred.retain(|column| seen.insert(column.column.output_column.clone()));
+    explicit.retain(|column| !seen.contains(&column.column.output_column));
+    let has_star: bool = native.has_star || !starred.is_empty();
+    explicit.extend(starred);
+    RichLineageOutcome::Built {
+        columns: explicit,
+        has_star,
+    }
 }
 
-/// `_projection_upstreams`, including its order: a later unaliased guess overwrites UNKNOWN.
-fn projection_upstreams(
-    upstream: &[ColumnReferenceFact],
-    resource_by_physical_name: &HashMap<&str, &PhysicalResource>,
-) -> (Vec<LineageSource>, LineageConfidence) {
-    let mut sources: Vec<LineageSource> = Vec::new();
-    let mut seen: HashSet<(LineageResourceType, &str, &str)> = HashSet::new();
-    let mut confidence = LineageConfidence::High;
-    for reference in upstream {
-        let column = reference.column.as_str();
-        if column.is_empty() || column == STAR_COLUMN_NAME {
-            continue;
-        }
-        let source_name = reference
-            .source_name
-            .as_deref()
-            .filter(|name| !name.is_empty())
-            .or(reference.table.as_deref())
-            .filter(|name| !name.is_empty());
-        let Some(source_name) = source_name else {
-            confidence = LineageConfidence::Unknown;
-            continue;
-        };
-        let Some(resource) = resource_by_physical_name.get(source_name) else {
-            continue;
-        };
-        if reference.confidence != ReferenceConfidence::Resolved && reference.source_alias.is_none()
-        {
-            confidence = LineageConfidence::Medium;
-        }
-        if !seen.insert((
-            resource.resource_type,
-            resource.resource_name.as_str(),
-            column,
-        )) {
-            continue;
-        }
-        sources.push(LineageSource {
-            resource_type: resource.resource_type,
-            resource_name: resource.resource_name.clone(),
-            column_name: column.to_owned(),
-        });
-    }
-    sources.sort_by(|left, right| {
+/// Whether a projection item's text is a star, bare or qualified, such as `*`, `o.*`, `"order lines".*` or `* EXCLUDE (id)`: only a star modifier may follow it.
+fn is_star_item(text: &str) -> bool {
+    text.find('*').is_some_and(|star| {
+        let qualifier: &str = text[..star].trim();
+        let rest: &str = text[star + 1..].trim_start();
+        let word: &str = rest
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .next()
+            .unwrap_or_default();
+        (qualifier.is_empty() || qualifier.ends_with('.'))
+            && (rest.is_empty()
+                || STAR_MODIFIERS
+                    .iter()
+                    .any(|modifier| word.eq_ignore_ascii_case(modifier)))
+    })
+}
+
+/// `column` with its upstream columns ordered by resource kind, resource and column, as rich lineage has always listed them.
+fn sorted_sources(mut column: LineageColumn) -> LineageColumn {
+    column.upstream_columns.sort_by(|left, right| {
         (
             left.resource_type.as_str(),
             &left.resource_name,
@@ -268,25 +127,28 @@ fn projection_upstreams(
                 &right.column_name,
             ))
     });
-    (sources, confidence)
+    column
 }
 
-/// `_projection_transform_kind`: polyglot's `star` reads as an expression or a constant.
-fn transform_kind(kind: TransformKind, has_upstream: bool) -> LineageTransformKind {
-    match kind {
-        TransformKind::Cast => LineageTransformKind::Cast,
-        TransformKind::Aggregation => LineageTransformKind::Aggregation,
-        TransformKind::Constant => LineageTransformKind::Constant,
-        _ if !has_upstream => LineageTransformKind::Constant,
-        TransformKind::Direct => LineageTransformKind::Direct,
-        TransformKind::Expression | TransformKind::Star => LineageTransformKind::Expression,
+/// The resource's columns as Python's dict built them: `assigned` in order, a repeat keeping its position and taking the later type, then `defaulted` names not yet present; an empty type is unknown.
+fn typed_columns(resource: &RichSchemaResource) -> Vec<SchemaColumn> {
+    let mut columns: Vec<(&str, Option<&str>)> = Vec::new();
+    for (name, column_type) in &resource.assigned {
+        let column_type: Option<&str> = column_type.as_deref().filter(|text| !text.is_empty());
+        match columns.iter_mut().find(|(known, _)| known == name) {
+            Some(column) => column.1 = column_type,
+            None => columns.push((name, column_type)),
+        }
     }
-}
-
-fn nullability(projection: &ProjectionFact) -> LineageNullability {
-    match projection.nullability {
-        ProjectionNullability::NonNull => LineageNullability::NonNull,
-        ProjectionNullability::Nullable => LineageNullability::Nullable,
-        ProjectionNullability::Unknown => LineageNullability::Unknown,
+    for (name, column_type) in &resource.defaulted {
+        if columns.iter().all(|(known, _)| known != name) {
+            columns.push((name, column_type.as_deref().filter(|text| !text.is_empty())));
+        }
     }
+    columns
+        .into_iter()
+        .map(|(name, column_type)| {
+            schema_column(name, column_type.map(str::to_owned), Nullability::Unknown)
+        })
+        .collect()
 }

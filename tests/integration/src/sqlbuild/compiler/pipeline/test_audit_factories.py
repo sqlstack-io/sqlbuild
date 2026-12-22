@@ -44,8 +44,9 @@ from sqlbuild.audits import AuditCase, AuditSeverity, audit_factory
 
 @audit_factory
 def order_quality():
+    fields = ["amount"]
     return [
-        AuditCase(name="positive_amount", definition="expression_is_true", arguments={"expression": "amount > 0"}, severity=AuditSeverity.ERROR),
+        AuditCase(name="positive_amount", definition="expression_is_true", arguments={"expression": "amount > 0"}, severity=AuditSeverity.ERROR, meta={"current": fields, "previous": fields}),
         AuditCase(name="bounded_amount", definition="expression_is_true", arguments={"expression": "amount < 1000"}, severity=AuditSeverity.WARN),
     ]
 """,

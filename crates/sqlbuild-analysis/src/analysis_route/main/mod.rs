@@ -4,6 +4,8 @@ pub mod dialect_type_name;
 pub mod fast_lineage;
 pub mod ignores_identifier_case;
 pub mod key_names_column;
+pub mod lineage_column;
+pub mod marker_lineage;
 pub mod native_gap;
 pub(crate) mod native_outcomes;
 pub mod native_revalidation;

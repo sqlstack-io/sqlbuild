@@ -6,6 +6,8 @@ use sqlbuild_analysis::lineage::models::{
 };
 
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
+use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_project::compiled_views::main::compiled_models::declared_rows::declared_rows;
 use sqlbuild_python_project::compiled_views::main::compiled_models::inferred_rows::inferred_rows;
 
@@ -58,6 +60,12 @@ pub(crate) fn inferred_names(model: &Bound<'_, PyAny>) -> PyResult<Vec<String>> 
 }
 
 fn project_columns(project: &Bound<'_, PyAny>) -> PyResult<Vec<ProjectColumns>> {
+    let binding_catalog: Bound<'_, PyAny> = native_field(project, "binding_catalog")?;
+    let expression_shapes: Option<Bound<'_, PyAny>> = if binding_catalog.is_none() {
+        None
+    } else {
+        Some(native_field(&binding_catalog, "expression_shapes")?)
+    };
     let mut resources: Vec<ProjectColumns> = Vec::new();
     for model in native_field(project, "models")?.try_iter()? {
         let model: Bound<'_, PyAny> = model?;
@@ -74,13 +82,19 @@ fn project_columns(project: &Bound<'_, PyAny>) -> PyResult<Vec<ProjectColumns>> 
     ] {
         for resource in native_field(project, attribute)?.try_iter()? {
             let resource: Bound<'_, PyAny> = resource?;
+            let entry: Bound<'_, PyAny> = native_field(&resource, entry)?;
             let mut typed: TypedColumns = Vec::new();
-            for column in native_field(&native_field(&resource, entry)?, "columns")?.try_iter()? {
+            for column in native_field(&entry, "columns")?.try_iter()? {
                 let column: Bound<'_, PyAny> = column?;
                 typed.push((
                     native_field(&column, "name")?.extract()?,
                     native_field(&column, "type")?.extract()?,
                 ));
+            }
+            if let (true, LineageResourceType::Source, Some(shapes)) =
+                (typed.is_empty(), resource_type, &expression_shapes)
+            {
+                typed = expression_columns(shapes, &entry)?;
             }
             resources.push(ProjectColumns {
                 resource_type,
@@ -91,6 +105,28 @@ fn project_columns(project: &Bound<'_, PyAny>) -> PyResult<Vec<ProjectColumns>> 
         }
     }
     Ok(resources)
+}
+
+/// The columns compile inferred for an undeclared source's `expression`, from the binding catalog's cache.
+fn expression_columns(
+    shapes: &Bound<'_, PyAny>,
+    entry: &Bound<'_, PyAny>,
+) -> PyResult<TypedColumns> {
+    let expression: Bound<'_, PyAny> = native_field(entry, "expression")?;
+    if expression.is_none() {
+        return Ok(Vec::new());
+    }
+    let shape: Bound<'_, PyAny> = mapping_get_or(shapes, expression, entry.py().None())?;
+    if shape.is_none() {
+        return Ok(Vec::new());
+    }
+    mapping_items(&shape)?
+        .try_iter()?
+        .map(|item| {
+            let item: Bound<'_, PyAny> = item?;
+            Ok((item.get_item(0)?.extract()?, item.get_item(1)?.extract()?))
+        })
+        .collect()
 }
 
 fn inferred_columns(model: &Bound<'_, PyAny>) -> PyResult<TypedColumns> {

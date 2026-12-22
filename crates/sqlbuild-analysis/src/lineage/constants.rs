@@ -25,12 +25,6 @@ pub(crate) const REFERENCE_PREFIX: &str = "__";
 pub(crate) const UDF_CALL: &str = "__udf(";
 pub(crate) const PHYSICAL_RESOURCE_PREFIX: &str = "__sqlbuild_";
 pub(crate) const PHYSICAL_NAME_REPLACEMENT: &str = "__";
-/// The column type Python's schema mapping gives a column without one.
-pub(crate) const UNKNOWN_COLUMN_TYPE: &str = "UNKNOWN";
-/// Rich lineage workers, matching the compile's analysis pool.
-pub(crate) const RICH_LINEAGE_WORKERS: usize = 4;
-/// Polyglot analysis recurses deeply on long set-operation chains.
-pub(crate) const RICH_LINEAGE_WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 /// Suffixes (lowercased) of the authored files the relation lineage fingerprint hashes.
 pub(crate) const FINGERPRINT_SUFFIXES: &[&str] = &[".csv", ".py", ".sql", ".toml", ".yaml", ".yml"];
 /// File names hashed wherever they appear, whatever their suffix.
@@ -58,3 +52,6 @@ pub(crate) const DYNAMIC_CONTEXT_SUFFIXES: &[&str] = &[".py", ".toml"];
 pub(crate) const MISSING_ENVIRONMENT_VALUE: &str = "<missing>";
 /// A name directly followed by a byte from here on makes the graph uncacheable.
 pub(crate) const NON_ASCII_BYTE_START: u8 = 128;
+/// The words that may follow a projected star and keep it a star, such as `* EXCLUDE (id)`.
+pub(crate) const STAR_MODIFIERS: [&str; 6] =
+    ["EXCLUDE", "EXCEPT", "REPLACE", "RENAME", "ILIKE", "LIKE"];

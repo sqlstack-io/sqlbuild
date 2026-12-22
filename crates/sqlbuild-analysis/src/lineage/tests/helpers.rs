@@ -5,8 +5,8 @@ use crate::lineage::main::build_rich_lineage::build_rich_lineage;
 use crate::lineage::models::RelationFingerprint;
 use crate::lineage::models::{
     FastLineageModel, FastLineageOutcome, FastLineageRequest, LineageColumn, LineageOutcomeParts,
-    LineageResourceType, LineageSchemaResource, RichLineageColumn, RichLineageRequest,
-    RichSchemaResource,
+    LineageResourceType, LineageSchemaResource, RichLineageColumn, RichLineageModel,
+    RichLineageRequest, RichSchemaResource,
 };
 use crate::semantic_validation::models::ProjectCatalog;
 
@@ -142,7 +142,10 @@ pub(crate) fn rich_outcome(
     let request = RichLineageRequest {
         dialect: dialect.to_owned(),
         schema: rich_schema(),
-        models: vec![sql.to_owned()],
+        models: vec![RichLineageModel {
+            query_sql: sql.to_owned(),
+            placeholders: Vec::new(),
+        }],
     };
     let mut outcomes = build_rich_lineage(&request).expect("the rich lineage pool builds");
     assert_eq!(outcomes.len(), 1);

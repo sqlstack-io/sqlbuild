@@ -52,6 +52,23 @@ def order_quality():
         )
     ]
 """
+_CYCLIC_FACTORY: str = """from sqlbuild.audits import AuditCase, audit_factory
+
+
+@audit_factory
+def order_quality():
+    window = []
+    meta = {"current": window, "previous": window}
+    window.append(meta)
+    return [
+        AuditCase(
+            name="positive_amount",
+            definition="expression_is_true",
+            arguments={"expression": "amount > 0"},
+            meta=meta,
+        )
+    ]
+"""
 _INVALID_HEADER: str = """MODEL (description "Test model orders.", materialized table,
   audits [expression_is_true (expression "amount > 0", meta "emea")]);
 
@@ -175,6 +192,15 @@ def test_given_meta_only_change_when_rebuilding_then_outcomes_and_reruns_match_d
             (
                 "AuditCase 'positive_amount' meta must map string keys to JSON values",
                 "meta['since'] is not JSON-serialisable",
+            ),
+        ),
+        InvalidAuditMetaE2ETestCase(
+            "factory meta that contains itself",
+            "python/nodes/factories/order_quality.py",
+            _CYCLIC_FACTORY,
+            (
+                "AuditCase 'positive_amount' meta must map string keys to JSON values",
+                "cycle at meta['current'][0]",
             ),
         ),
         InvalidAuditMetaE2ETestCase(
