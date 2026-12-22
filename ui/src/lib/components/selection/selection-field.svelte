@@ -11,7 +11,8 @@
 	import { nothingMatches, suggest, typedFragment, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
-	import SelectorLabel from './selector-label.svelte';
+	import SelectorLabel from '$lib/shared/selector-label.svelte';
+	import { SELECTOR_ICONS } from './selector-icons';
 	import { groupedCount, plural } from '$lib/format/plural';
 
 	// One row of the selection bar: SQLBuild's selection syntax typed as text, each finished token
@@ -277,7 +278,7 @@
 					{#each g.items as item (item.insert)}
 						{@const i = items.indexOf(item)}
 						<div class="sg-row" class:active={item === chosen} role="option" aria-selected={item === chosen} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => ((active = i), (keyed = false))}>
-							<SelectorLabel type={item.type} label={item.label} insert={item.insert} complete={item.complete} fragment={typed} recent={g.name === 'Recent'} />
+							<SelectorLabel type={item.type} label={item.label} insert={item.insert} complete={item.complete} fragment={typed} recent={g.name === 'Recent'} icons={SELECTOR_ICONS} />
 							{#if item.hint}<span class="hint">{item.hint}</span>{/if}
 							{#if item.count != null}<span class="tail">{groupedCount(item.count)}</span>{/if}
 							{#if item === chosen && field.text}<span class="tail"><kbd>Tab</kbd></span>{/if}

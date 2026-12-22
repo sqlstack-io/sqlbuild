@@ -3,6 +3,8 @@
 // list stops at a few matches, so a keystroke costs one pass over the values at most. The selector
 // types are the app's: `selectorSuggestions` takes them with their hints and value lists.
 
+import type { Component } from 'svelte';
+
 /** One selector value and how many nodes it selects. */
 export type VocabularyEntry = { value: string; count: number };
 
@@ -11,6 +13,9 @@ export type Vocabulary<List extends string> = { snapshotId: string | null; tags:
 
 /** A selector type the app offers: its one-line hint and, when its values can be listed, their vocabulary list and what the group is called. */
 export type SelectorType<List extends string> = { type: string; hint: string; values?: { list: List; group: string } };
+
+/** The icons of the app's own selector types, by type. */
+export type SelectorIcons = Readonly<Record<string, Component<{ size?: number }>>>;
 
 /** A node name to offer, with where it lives. */
 export type NameEntry = { value: string; hint: string; count?: number };

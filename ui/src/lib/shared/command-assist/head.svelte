@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The line above a list of suggestions: what it lists, how many, and the keys.
-	import type { Assist } from '../assist';
+	import type { Assist } from '../command-assist';
 
 	let { result }: { result: Assist } = $props();
 </script>

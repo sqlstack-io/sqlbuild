@@ -3,10 +3,10 @@
 	// so the arrows preview it, with a ring on the command's other end; a click on a day picks that day. The command
 	// box keeps the focus until Down from the last row moves it into the calendar, whose keys pick a day too.
 	import { untrack } from 'svelte';
-	import { revealRow, withinWindow } from '$lib/shared/suggestion-menu';
-	import { marked } from '$lib/selection/suggest';
-	import { dayItem, type Assist, type Item } from '../assist';
-	import { addDays, daysIn, longDay, shortDay } from '$lib/shared/command-dates';
+	import { revealRow, withinWindow } from '../suggestion-menu';
+	import { marked } from '../selector-suggest';
+	import { dayItem, type Assist, type Item } from '../command-assist';
+	import { addDays, daysIn, longDay, shortDay } from '../command-dates';
 	import Fact from './fact.svelte';
 	import Foot from './foot.svelte';
 	import Head from './head.svelte';

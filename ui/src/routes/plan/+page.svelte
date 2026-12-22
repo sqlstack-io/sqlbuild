@@ -35,11 +35,12 @@
 	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, rangeProblem, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
 	import { applyItem, assist, refusedRange, spans, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
-	import AssistList from '$lib/run/assist/list.svelte';
-	import AssistDetail from '$lib/run/assist/detail.svelte';
-	import AssistDates from '$lib/run/assist/dates.svelte';
+	import AssistList from '$lib/shared/command-assist/list.svelte';
+	import { SELECTOR_ICONS } from '$lib/components/selection/selector-icons';
+	import AssistDetail from '$lib/shared/command-assist/detail.svelte';
+	import AssistDates from '$lib/shared/command-assist/dates.svelte';
 	import { dayOf, numberText, windowText, type CursorKind } from '$lib/shared/command-dates';
-	import Said from '$lib/run/assist/said.svelte';
+	import Said from '$lib/shared/command-assist/said.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CommandText from '$lib/run/command-text.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
@@ -1005,7 +1006,7 @@
 				{:else if assisted.kind === 'date' && assisted.dates}
 					<AssistDates bind:this={datesList} result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} onreturn={() => document.activeElement !== cmdEl && cmdEl?.focus()} onleave={calendarLeft} />
 				{:else}
-					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
+					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} icons={SELECTOR_ICONS} onpick={pick} onhover={hover} />
 				{/if}
 			{/if}
 		</div>
