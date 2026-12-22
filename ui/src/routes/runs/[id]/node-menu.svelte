@@ -3,7 +3,7 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { DEMO } from '$lib/api';
-	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
+	import ConfirmDialog from '$lib/shared/confirm-dialog.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import { nodeLabel } from '$lib/operate/labels';

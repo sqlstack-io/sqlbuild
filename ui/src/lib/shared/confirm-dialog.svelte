@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { errorMessage } from '$lib/platform/labels';
 	import Modal from '@sqlstack/ui-kit/modal.svelte';
 
 	// Asks before an action; a destructive one has the only red button, here. Errors stay in the dialog.
@@ -31,7 +30,7 @@
 			await onconfirm();
 			onclose();
 		} catch (e) {
-			error = errorMessage(e);
+			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			busy = false;
 		}

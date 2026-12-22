@@ -4,7 +4,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
-	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
+	import ConfirmDialog from '$lib/shared/confirm-dialog.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';

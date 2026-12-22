@@ -381,3 +381,9 @@ export type RunRow<R extends Run = Run> = {
 
 /** What didn't succeed in a run and what depends on it, within the run: what run.rerun covers. */
 export const withinRun = (runId: string) => `failed:${runId}+,run:${runId}`;
+
+/** The node states a rerun from failure runs, as the server's `UNFINISHED_NODE_STATUSES`. */
+export const UNFINISHED_NODE_STATUSES: readonly RunNodeStatus[] = ['failed', 'skipped', 'cancelled', 'not_run'];
+
+/** Whether a rerun from failure runs a node in this state. */
+export const isUnfinishedNode = (status: RunNodeStatus) => UNFINISHED_NODE_STATUSES.includes(status);

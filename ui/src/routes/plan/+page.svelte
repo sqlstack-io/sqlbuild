@@ -1255,7 +1255,7 @@
 	</div>
 	{#if confirmingRun}
 		<!-- Loaded on demand, so the Plan page doesn't preload a dialog it rarely opens. -->
-		{#await import('$lib/components/platform/confirm-dialog.svelte') then { default: ConfirmDialog }}
+		{#await import('$lib/shared/confirm-dialog.svelte') then { default: ConfirmDialog }}
 			<ConfirmDialog
 				open
 				title={runsUnplanned ? 'Run without the finished plan?' : canLaunch ? 'The plan is ready' : "The run can't start"}
