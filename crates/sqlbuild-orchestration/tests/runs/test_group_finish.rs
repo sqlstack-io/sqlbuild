@@ -1,8 +1,13 @@
 //! A job group ends in statements that do not grow with its number of nodes, and stores each node as its members left it.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
-use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::tests::store_helpers::{
+    close_test_store, in_own_process, open_test_store, open_test_store_with, run,
+};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::models::{NodeOutcome, RunChange, RunOutcome};
 use crate::runs::tests::group_finish_helpers::{
@@ -11,10 +16,12 @@ use crate::runs::tests::group_finish_helpers::{
 };
 use crate::runs::tests::test_types::{
     FinishedGroupNodeTestCase, GroupCancelTestCase, GroupFinishCostTestCase,
-    GroupFinishRowsTestCase,
+    GroupFinishRowsTestCase, WideGroupEnd,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_store::store::constants::{WRITER_HOLD_BUDGET, WRITER_STATEMENT_BUDGET};
+use dagnet_store::store::models::StoreHost;
 
 #[test]
 fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_same_statements_in_writer_turns_that_grow_linearly()
@@ -28,6 +35,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             expected_group: RunStatus::Success,
             expected_wide_status: "success",
             expected_most_step_growth: 200,
+            rounds: 1,
         },
         GroupFinishCostTestCase {
             description: "SQLite: the seed fails, so every node of the wide member is skipped",
@@ -37,6 +45,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             expected_group: RunStatus::Failed,
             expected_wide_status: "skipped",
             expected_most_step_growth: 200,
+            rounds: 1,
         },
         GroupFinishCostTestCase {
             description: "PostgreSQL: every member succeeds",
@@ -46,6 +55,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             expected_group: RunStatus::Success,
             expected_wide_status: "success",
             expected_most_step_growth: 200,
+            rounds: 3,
         },
         GroupFinishCostTestCase {
             description: "PostgreSQL: the seed fails, so every node of the wide member is skipped",
@@ -55,74 +65,128 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             expected_group: RunStatus::Failed,
             expected_wide_status: "skipped",
             expected_most_step_growth: 200,
+            rounds: 3,
         },
     ];
-    let mut completed = 0;
-    for test_case in test_cases {
-        let mut ended: Vec<(usize, (usize, u64))> = Vec::new();
-        for width in [50, 5000] {
-            let wide_end = run(async {
-                let fixture = open_test_store(test_case.backend)
-                    .await
-                    .expect("required backend");
-                migrate_store(&fixture.store).await.expect("migrate");
-                let wide_end =
-                    end_wide_group(&fixture.store, width, (test_case.seed, test_case.wide_runs))
-                        .await;
-                close_test_store(fixture).await;
-                wide_end
-            });
-            assert_eq!(
-                wide_end.status, test_case.expected_group,
-                "{}: {width} nodes",
-                test_case.description
-            );
-            assert_eq!(
-                wide_end.wide_counts,
-                BTreeMap::from([(
-                    test_case.expected_wide_status.to_owned(),
-                    i64::try_from(width).expect("width")
-                )]),
-                "{}: the wide member's counts at {width} nodes",
-                test_case.description
-            );
-            assert_eq!(
-                wide_end.recorded_skips,
-                usize::try_from(
+    let widths: [usize; 2] = [50, 5000];
+    let end_group = |test_case: &GroupFinishCostTestCase, width: usize| {
+        run(async {
+            let fixture = open_test_store_with(
+                test_case.backend,
+                StoreHost {
+                    stop_over_budget: |writer| {
+                        writer.statements.load(Ordering::Relaxed) > WRITER_STATEMENT_BUDGET
+                    },
+                    ..SQLBUILD_STORE_HOST
+                },
+            )
+            .await
+            .expect("required backend");
+            migrate_store(&fixture.store).await.expect("migrate");
+            let wide_end =
+                end_wide_group(&fixture.store, width, (test_case.seed, test_case.wide_runs)).await;
+            close_test_store(fixture).await;
+            wide_end
+        })
+    };
+    let measured: Vec<[Vec<WideGroupEnd>; 2]> = in_own_process(
+        concat!(
+            module_path!(),
+            "::given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_same_statements_in_writer_turns_that_grow_linearly"
+        ),
+        || {
+            Some(
+                test_cases
+                    .iter()
+                    .map(|test_case| {
+                        let mut ends: [Vec<WideGroupEnd>; 2] = [Vec::new(), Vec::new()];
+                        for _ in 0..test_case.rounds {
+                            for (index, width) in widths.into_iter().enumerate() {
+                                ends[index].push(end_group(test_case, width));
+                            }
+                        }
+                        ends
+                    })
+                    .collect(),
+            )
+        },
+    )
+    .expect("the group-finish cost test needs PostgreSQL");
+    let mut measured = measured.into_iter();
+    for test_case in &test_cases {
+        let [narrow_ends, wide_ends] = measured.next().expect("one measurement per case");
+        for (width, ends) in widths.into_iter().zip([&narrow_ends, &wide_ends]) {
+            for wide_end in ends {
+                assert_eq!(
+                    wide_end.status, test_case.expected_group,
+                    "{}: {width} nodes",
+                    test_case.description
+                );
+                assert_eq!(
+                    wide_end.wide_counts,
+                    BTreeMap::from([(
+                        test_case.expected_wide_status.to_owned(),
+                        i64::try_from(width).expect("width")
+                    )]),
+                    "{}: the wide member's counts at {width} nodes",
+                    test_case.description
+                );
+                assert_eq!(
+                    wide_end.recorded_skips,
+                    usize::try_from(
+                        wide_end
+                            .wide_counts
+                            .get("skipped")
+                            .copied()
+                            .unwrap_or_default()
+                    )
+                    .expect("count"),
+                    "{}: each skipped node names the seed and stores its end and finish",
+                    test_case.description
+                );
+                assert!(
                     wide_end
-                        .wide_counts
-                        .get("skipped")
-                        .copied()
-                        .unwrap_or_default()
-                )
-                .expect("count"),
-                "{}: each skipped node names the seed and stores its end and finish",
+                        .writer_cpu
+                        .is_some_and(|cpu| cpu <= WRITER_HOLD_BUDGET),
+                    "{}: at {width} nodes the writers that ended the group used {:?} of CPU time holding the lock",
+                    test_case.description,
+                    wide_end.writer_cpu
+                );
+                assert!(wide_end.writer_turn.0 <= 50, "{:?}", wide_end.writer_turn);
+            }
+        }
+        // SQLite does all its work in this process, which the CPU time counts. PostgreSQL does part of it in the server, so its median hold may grow no more than its VM steps may: the widths alternate, so load on the machine falls on both alike. Linear work grows about 100 times and measured holds grow 20 to 65 times, so this catches server work that grows faster than linearly but not a linear slowdown of up to a few times; a fixed hold limit would catch that too, but a busy runner exceeds any such limit (PostgreSQL held 2.3 to 2.9 s for 0.5 to 0.7 s of CPU on one shared core).
+        let median_hold = |ends: &[WideGroupEnd]| {
+            let mut held: Vec<Duration> = ends.iter().map(|end| end.writer_held).collect();
+            held.sort();
+            held[held.len() / 2]
+        };
+        let (narrow_hold, wide_hold) = (median_hold(&narrow_ends), median_hold(&wide_ends));
+        assert!(
+            !matches!(test_case.backend, Backend::Postgres)
+                || wide_hold
+                    <= narrow_hold
+                        * u32::try_from(test_case.expected_most_step_growth).expect("growth"),
+            "{}: the writers that ended the group held the lock for {wide_hold:?} at 5,000 nodes and {narrow_hold:?} at 50",
+            test_case.description
+        );
+        for (narrow_end, wide_end) in narrow_ends.iter().zip(&wide_ends) {
+            let (narrow, (narrow_turn, narrow_steps)) =
+                (narrow_end.statements, narrow_end.writer_turn);
+            let (wide, (wide_turn, wide_steps)) = (wide_end.statements, wide_end.writer_turn);
+            assert_eq!(
+                (narrow, wide, wide_turn),
+                (narrow, narrow, narrow_turn),
+                "{}: ending 50 nodes and ending 5,000 issue the same statements, and the same in its costliest writer turn",
                 test_case.description
             );
-            ended.push((wide_end.statements, wide_end.writer_turn));
-            assert!(wide_end.writer_turn.0 <= 50, "{:?}", wide_end.writer_turn);
+            assert!(
+                wide_steps <= narrow_steps * test_case.expected_most_step_growth,
+                "{}: the costliest writer turn took {wide_steps} SQLite VM steps for 5,000 nodes and {narrow_steps} for 50",
+                test_case.description
+            );
         }
-        let [
-            (narrow, (narrow_turn, narrow_steps)),
-            (wide, (wide_turn, wide_steps)),
-        ] = ended[..]
-        else {
-            panic!("{}: both widths end", test_case.description);
-        };
-        assert_eq!(
-            (narrow, wide, wide_turn),
-            (narrow, narrow, narrow_turn),
-            "{}: ending 50 nodes and ending 5,000 issue the same statements, and the same in its costliest writer turn",
-            test_case.description
-        );
-        assert!(
-            wide_steps <= narrow_steps * test_case.expected_most_step_growth,
-            "{}: the costliest writer turn took {wide_steps} SQLite VM steps for 5,000 nodes and {narrow_steps} for 50",
-            test_case.description
-        );
-        completed += 1;
     }
-    assert_eq!(completed, 4, "every case runs on both backends");
 }
 
 #[test]
