@@ -6,9 +6,8 @@
 
 Online: https://sqlbuild.com/docs/concepts/orchestration/
 
-SQLBuild's orchestrator schedules, runs, and monitors your project without an external workflow
-engine. Declare jobs and job groups in TOML and calendars and sensors in Python; `sqb compile`
-validates them, a code location publishes them, and the server and Web UI run and track them.
+Use `sqb` to schedule SQL models and Python nodes together, then monitor runs in the Web UI.
+For Python projects without SQL models, see the [DagNet documentation](https://github.com/sqlstack-io/dagnet/tree/main/docs).
 
 ```toml
 # orchestration/jobs/nightly_orders_job.toml

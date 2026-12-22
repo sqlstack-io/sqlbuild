@@ -843,9 +843,6 @@ ui-selector-wasm:
 
 check-native-layering:
 	uv run python -m scripts.check_native_layering
-	# The two server paths checked by XSB084 now live in the pinned dependency.
-	@manifest=$$(cargo metadata --locked --format-version 1 | jq -er '.packages[] | select(.name == "dagnet-server") | .manifest_path') && \
-	uv run python -m scripts.check_server_liveness --root "$$(dirname "$$manifest")"
 
 
 check-native-stub:

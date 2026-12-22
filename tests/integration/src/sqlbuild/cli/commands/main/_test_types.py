@@ -1463,6 +1463,13 @@ class RuleFailureManifestTestCase:
 
 
 @dataclass(frozen=True)
+class SensorImportTestCase:
+    description: str
+    command: str
+    expected_exit_code: int = 1
+
+
+@dataclass(frozen=True)
 class JobSelectorBuildTestCase:
     description: str
     build_args: tuple[str, ...]

@@ -189,15 +189,34 @@ pub const SPINNER_FRAMES: [&str; 10] = [
     "\u{2807}", "\u{280f}",
 ];
 
-/// The module SQLBuild's orchestration authoring API is imported from, and the authoring names TOML declarations replaced.
+/// The module SQLBuild's orchestration authoring API is imported from, and its public exports from `sqlbuild.orchestration.__all__`.
 pub const ORCHESTRATION_AUTHORING: AuthoringModule = AuthoringModule {
     name: "sqlbuild.orchestration",
-    removed_names: &[
-        "job",
-        "job_group",
-        "schedule",
-        "calendar_schedule",
-        "on_failure",
-        "resources",
+    exported_names: &[
+        "CalendarWindow",
+        "CheckEvent",
+        "CheckEventKind",
+        "NodeEvent",
+        "NodeEventKind",
+        "PlatformEvent",
+        "PlatformEventKind",
+        "RootFailure",
+        "RunEvent",
+        "RunEventKind",
+        "RunRequest",
+        "RunScope",
+        "SensorContext",
+        "SkipReason",
+        "SourceNewDataEvent",
+        "SourceStaleEvent",
+        "calendar",
+        "check_event",
+        "compile_snapshot",
+        "node_event",
+        "platform_event",
+        "run_event",
+        "sensor",
+        "source_new_data",
+        "source_stale",
     ],
 };
