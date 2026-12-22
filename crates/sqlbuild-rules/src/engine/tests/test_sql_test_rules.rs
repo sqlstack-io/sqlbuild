@@ -139,15 +139,28 @@ fn given_sql_test_facts_when_evaluating_project_rules_then_returns_expected_faul
             expected_paths: &["tests/scenarios/daily_revenue.sql", "tests/unit/orders.sql"],
         },
         test_types::SqlTestRulesTestCase {
-            description: "a file of several test blocks needs only the filename grammar",
+            description: "only distinct blocks in the same file waive the behavior match",
             code: "SQBRTEST102",
-            tests: json!([first_edge_case, second_edge_case]),
+            tests: json!([
+                second_edge_case,
+                helpers::sql_test_fact(
+                    "tests/unit/test_stg_orders__paid.sql",
+                    Some("stg_orders__keeps_paid_orders"),
+                    json!(["stg_orders"])
+                ),
+                first_edge_case,
+                helpers::sql_test_fact(
+                    "tests/unit/test_stg_orders__paid.sql",
+                    Some("stg_orders__paid_in_full"),
+                    json!(["stg_orders"])
+                )
+            ]),
             scenarios: json!([]),
             scope_index: scope.clone(),
             config: json!({}),
-            expected_fault_count: 0,
+            expected_fault_count: 1,
             expected_evaluated_models: 0,
-            expected_paths: &[],
+            expected_paths: &["tests/unit/test_stg_orders__paid.sql"],
         },
         test_types::SqlTestRulesTestCase {
             description: "resolved ownership uses LCA, pipeline, and direct resource paths",

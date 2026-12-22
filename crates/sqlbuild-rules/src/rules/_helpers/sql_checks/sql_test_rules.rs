@@ -181,21 +181,21 @@ fn filenames(
     scenarios: &[&SqlScenarioFact],
 ) -> Vec<Fault> {
     let mut faults: Vec<Fault> = Vec::new();
-    for test in tests {
-        let stem = file_stem(&test.source_path);
-        let allowed = allowed_subjects(evaluation, test);
+    // evaluated_project sorts by path and block index, so each file is one contiguous group.
+    for file in tests.chunk_by(|left, right| left.source_path == right.source_path) {
+        let stem = file_stem(&file[0].source_path);
         let valid = stem.strip_prefix("test_").is_some_and(valid_unit_filename);
-        let shares_file: bool = tests.iter().any(|other| {
-            other.source_path == test.source_path && other.block_index != test.block_index
-        });
-        let behavior_matches = shares_file
-            || test.explicit_name.as_deref().is_none_or(|name| {
-                filename_behavior(stem, &allowed)
-                    .zip(structured_name(name, &allowed).map(|(_, behavior)| behavior))
-                    .is_none_or(|(slug, behavior)| behavior_slug_matches(slug, behavior))
-            });
-        if !valid || !behavior_matches {
-            faults.push(path_fault(
+        let shares_file = file[0].block_index != file[file.len() - 1].block_index;
+        for test in file {
+            let allowed = allowed_subjects(evaluation, test);
+            let behavior_matches = shares_file
+                || test.explicit_name.as_deref().is_none_or(|name| {
+                    filename_behavior(stem, &allowed)
+                        .zip(structured_name(name, &allowed).map(|(_, behavior)| behavior))
+                        .is_none_or(|(slug, behavior)| behavior_slug_matches(slug, behavior))
+                });
+            if !valid || !behavior_matches {
+                faults.push(path_fault(
                 rule,
                 &test.source_path,
                 format!(
@@ -216,6 +216,7 @@ fn filenames(
                         },
                     ),
             ));
+            }
         }
     }
     for scenario in scenarios {
