@@ -200,9 +200,9 @@ with SQLLoad's message and leaves the table as it was, unless the sink may widen
 - `auto_widen = true` under `[settings]` in `sqlbuild_project.toml` does it for every sink, load and
   loader; an entry's own `auto_widen false` still refuses.
 
-A change the warehouse can make only by rewriting the table, such as a BigQuery column to a type
-it can't widen in place, also needs `sqb build --allow-type-change-rebuild`. `sqb plan` takes the
-same flag to plan the rebuild.
+By default, a change the warehouse can make only by rewriting the table, such as a BigQuery column
+to a type it can't widen in place, also needs `sqb build --allow-type-change-rebuild`. `sqb plan`
+takes the same flag to plan the rebuild.
 
 ## DuckDB sinks
 

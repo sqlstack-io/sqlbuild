@@ -42,6 +42,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     TargetConnectionTestCase,
     TypeChangeRebuildTestCase,
     UnmatchedTableTestCase,
+    WidenedLoaderTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
     DATABASE_FILE,
@@ -1405,6 +1406,80 @@ def test_given_a_loader_column_turning_variant_when_building_then_only_the_flag_
         sql="SELECT (SELECT data_type FROM information_schema.columns WHERE table_schema = 'raw' "
         "AND table_name = 'raw_events' AND column_name = 'payload'), "
         "(SELECT count(*) FROM raw.raw_events)",
+    )
+
+    assert run.exit_code == test_case.expected_exit_code, run.output
+    assert test_case.expected_fragment in run.output, run.output
+    assert table == [test_case.expected_table], run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WidenedLoaderTestCase(
+            description="an @loader never widens a column by default",
+            project_settings="",
+            loader_keywords="",
+            expected_exit_code=1,
+            expected_fragment="or set auto_widen = true",
+            expected_table=("BOOLEAN", 1),
+        ),
+        WidenedLoaderTestCase(
+            description="the project's auto_widen lets an @loader widen the column it infers",
+            project_settings="auto_widen = true\n",
+            loader_keywords="",
+            expected_exit_code=0,
+            expected_fragment="rows=1",
+            expected_table=("BIGINT", 2),
+        ),
+        WidenedLoaderTestCase(
+            description="an @loader's own auto_widen=False wins over the project's",
+            project_settings="auto_widen = true\n",
+            loader_keywords=", auto_widen=False",
+            expected_exit_code=1,
+            expected_fragment="or set auto_widen = true",
+            expected_table=("BOOLEAN", 1),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_column_outgrowing_its_type_when_building_then_only_auto_widen_widens_it(
+    test_case: WidenedLoaderTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=managed_source("raw_flags"),
+        models={},
+        files=(
+            (
+                "python/nodes/loaders/raw_flags/loader.py",
+                "from sqlbuild.loaders import loader\n\n\n"
+                f"@loader(write_strategy='append'{test_case.loader_keywords})\n"
+                "def raw_flags(ctx):\n"
+                '    """Flags that became counts."""\n'
+                "    return [{'id': 2, 'flag': 3}]\n",
+            ),
+        ),
+    )
+    project_file: Path = project_dir / "sqlbuild_project.toml"
+    project_file.write_text(
+        project_file.read_text() + f"\n[settings]\n{test_case.project_settings}"
+    )
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / DATABASE_FILE))
+    try:
+        connection.execute(
+            "CREATE SCHEMA raw; CREATE TABLE raw.raw_flags (id BIGINT, flag BOOLEAN); "
+            "INSERT INTO raw.raw_flags VALUES (1, true)"
+        )
+    finally:
+        connection.close()
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+    table: list[tuple[Any, ...]] = query(
+        project_dir=project_dir,
+        sql="SELECT (SELECT data_type FROM information_schema.columns WHERE table_schema = 'raw' "
+        "AND table_name = 'raw_flags' AND column_name = 'flag'), "
+        "(SELECT count(*) FROM raw.raw_flags)",
     )
 
     assert run.exit_code == test_case.expected_exit_code, run.output
