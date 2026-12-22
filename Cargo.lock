@@ -1607,6 +1607,7 @@ name = "dagnet-project"
 version = "0.0.0"
 dependencies = [
  "dotenvy",
+ "serde_json",
 ]
 
 [[package]]
@@ -7222,6 +7223,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-history",
+ "dagnet-project",
  "dagnet-selector-syntax",
  "dagnet-server",
  "mimalloc",
