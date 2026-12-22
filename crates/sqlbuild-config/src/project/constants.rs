@@ -449,9 +449,21 @@ pub(crate) const PROJECT_TOP_LEVEL_KEYS: [&str; 38] = [
     "skills",
 ];
 /// Top-level sections an earlier release read, and what replaced each.
-pub(crate) const RENAMED_SECTIONS: [(&str, &str); 2] = [
+pub(crate) const RENAMED_SECTIONS: [(&str, &str); 5] = [
     ("event_exporters", "was replaced by event_sinks.lifecycle"),
     ("sinks", "was renamed event_sinks"),
+    (
+        "policy",
+        "is an unsupported legacy rules configuration; use [rules]",
+    ),
+    (
+        "lint",
+        "is an unsupported legacy rules configuration; use [rules]",
+    ),
+    (
+        "kata",
+        "is an unsupported legacy rules configuration; use [rules]",
+    ),
 ];
 
 /// The most plans a location may run at once, each in its own interpreter.
