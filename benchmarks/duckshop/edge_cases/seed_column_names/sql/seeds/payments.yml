@@ -1,6 +1,6 @@
 seeds:
   - name: payments
-    description: Payments whose columns are a reserved word, a name with a space and a mixed-case name.
+    description: Payments whose columns are a reserved word, a name with a space and mixed-case names.
     columns:
       - name: payment_id
         type: INTEGER
@@ -9,4 +9,6 @@ seeds:
       - name: order note
         type: VARCHAR
       - name: PaymentRef
+        type: VARCHAR
+      - name: Étape
         type: VARCHAR

@@ -77,6 +77,7 @@ from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
@@ -2582,16 +2583,21 @@ class PostgresAdapter(
                 if_exists=True,
                 statement_recorder=statement_recorder,
             )
-        column_defs: str = ", ".join(
-            f"{self.render_identifier(col.name.lower())} {col.type}" for col in columns
-        )
+
+        def seed_column(name: str) -> str:
+            # Quoted as PostgreSQL stores the bare name (ASCII capitals folded), so keywords load.
+            if is_quoted_identifier(name):
+                return name
+            return self.render_identifier(name.translate(_ASCII_FOLD))
+
+        column_defs: str = ", ".join(f"{seed_column(col.name)} {col.type}" for col in columns)
         create_sql: str = f"CREATE TABLE {destination} ({column_defs})"
         statement_recorder.record(create_sql)
         self.execute(connection=connection, sql=create_sql)
 
         column_names: tuple[str, ...] = tuple(col.name for col in columns)
         placeholders: str = ", ".join(["%s"] * len(column_names))
-        column_sql: str = ", ".join(self.render_identifier(name.lower()) for name in column_names)
+        column_sql: str = ", ".join(seed_column(name) for name in column_names)
         insert_sql: str = f"INSERT INTO {destination} ({column_sql}) VALUES ({placeholders})"
         rows: list[tuple[object, ...]] = []
         with file_path.open(

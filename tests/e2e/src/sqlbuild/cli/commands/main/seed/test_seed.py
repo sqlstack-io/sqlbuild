@@ -350,7 +350,7 @@ def test_given_seed_columns_named_like_keywords_or_with_spaces_when_building_on_
     rows: list[tuple[object, ...]] = query_duckdb(
         db_path=project_dir / "shop.duckdb",
         sql=(
-            "SELECT payment_id, authorization_code, order_note, payment_ref FROM main.payment_notes "
+            "SELECT payment_id, authorization_code, order_note, payment_ref, stage FROM main.payment_notes "
             "ORDER BY payment_id"
         ),
     )

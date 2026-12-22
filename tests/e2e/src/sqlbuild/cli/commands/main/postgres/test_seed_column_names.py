@@ -44,7 +44,7 @@ def test_given_seed_columns_named_like_keywords_or_with_spaces_when_building_on_
         rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
             config=postgres_e2e_config,
             sql=(
-                "SELECT payment_id, authorization_code, order_note, payment_ref "
+                "SELECT payment_id, authorization_code, order_note, payment_ref, stage "
                 f'FROM "{schema_name}".payment_notes ORDER BY payment_id'
             ),
         )

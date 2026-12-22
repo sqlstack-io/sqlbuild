@@ -1892,7 +1892,7 @@ def test_given_a_schema_when_ensuring_it_then_only_a_missing_one_is_created(
             description="one table drop clears the old table, with no separate view drop",
             expected_statements=(
                 "DROP TABLE IF EXISTS dev.waffle_types",
-                "CREATE TRANSIENT TABLE dev.waffle_types (id INTEGER, name VARCHAR)",
+                'CREATE TRANSIENT TABLE dev.waffle_types ("ID" INTEGER, "NAME" VARCHAR)',
             ),
         ),
     ],
