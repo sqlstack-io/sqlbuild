@@ -8,7 +8,9 @@ use sqlload::column_types::models::Warehouse;
 use sqlload::loader::models::{ProjectPlan, TableOutcome, TablePlan};
 use sqlload::project::models::ProjectConfig;
 
-use crate::runs::constants::{NO_OUTCOME, PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND};
+use crate::runs::constants::{
+    IN_PLACE_ROUTE, LOADER_ROUTE, NO_OUTCOME, PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND,
+};
 use crate::runs::models::LoadedTable;
 
 /// The destination table of every table `plan` loads or leaves as it is, in plan order.
@@ -27,8 +29,27 @@ pub(crate) fn planned_tables(plan: &ProjectPlan) -> Vec<String> {
         .collect()
 }
 
-/// `outcome` as SQLBuild records it, its error naming the project's `load` as SQLBuild's `load:` does.
-pub(crate) fn loaded_table(load: Option<&str>, outcome: &TableOutcome) -> LoadedTable {
+/// Each table `plan` routes, by the name its outcome reports, with how its rows move.
+pub(crate) fn table_routes(plan: &ProjectPlan) -> HashMap<String, &'static str> {
+    plan.tables
+        .iter()
+        .filter_map(|table| {
+            let route = table.route.as_ref()?;
+            let label = match route.is_direct() {
+                true => IN_PLACE_ROUTE,
+                false => LOADER_ROUTE,
+            };
+            Some((table.outcome_name(), label))
+        })
+        .collect()
+}
+
+/// `outcome` as SQLBuild records it, with its route from `routes`, its error naming the project's `load` as SQLBuild's `load:` does.
+pub(crate) fn loaded_table(
+    load: Option<&str>,
+    routes: &HashMap<String, &'static str>,
+    outcome: &TableOutcome,
+) -> LoadedTable {
     let (loaded, changes, warnings) = match &outcome.loaded {
         Ok(loaded) => (
             Ok(loaded.rows),
@@ -47,6 +68,7 @@ pub(crate) fn loaded_table(load: Option<&str>, outcome: &TableOutcome) -> Loaded
         changes,
         warnings,
         retryable: outcome.retryable,
+        route: routes.get(&outcome.table).copied(),
     }
 }
 
@@ -74,6 +96,7 @@ pub(crate) fn unloaded_tables(
                 changes: Vec::new(),
                 warnings: Vec::new(),
                 retryable: false,
+                route: None,
             }
         })
         .collect()

@@ -19,7 +19,7 @@ use sqlload::table_done::types::TableDone;
 
 use crate::runs::_helpers::stack::on_load_stack;
 use crate::runs::_helpers::tables::{
-    load_messages, loaded_table, missing_tables, planned_tables, required_by_outcome,
+    load_messages, loaded_table, missing_tables, planned_tables, required_by_outcome, table_routes,
     unloaded_tables,
 };
 use crate::runs::models::{LoadedTable, ProjectRun};
@@ -67,6 +67,7 @@ pub fn run_project(
         let load: Option<String> = project.sources.keys().next().cloned();
         let required_by: Arc<HashMap<String, Vec<String>>> =
             Arc::new(required_by_outcome(&plan, &required, warehouse));
+        let routes: Arc<HashMap<String, &'static str>> = Arc::new(table_routes(&plan));
         let tell: Option<TableTold> = heard.map(|heard| {
             let required_by = Arc::clone(&required_by);
             Arc::new(move |table: &LoadedTable| {
@@ -77,14 +78,16 @@ pub fn run_project(
             }) as TableTold
         });
         let table_done: Option<TableDone> = tell.clone().map(|tell| -> TableDone {
-            let load: Option<String> = load.clone();
-            Arc::new(move |outcome: &TableOutcome| tell(&loaded_table(load.as_deref(), outcome)))
+            let (load, routes) = (load.clone(), Arc::clone(&routes));
+            Arc::new(move |outcome: &TableOutcome| {
+                tell(&loaded_table(load.as_deref(), &routes, outcome));
+            })
         });
         let mut tables: Vec<LoadedTable> =
             load_tables(&run, &plan, None, (committed.clone(), table_done))
                 .await
                 .iter()
-                .map(|outcome| loaded_table(load.as_deref(), outcome))
+                .map(|outcome| loaded_table(load.as_deref(), &routes, outcome))
                 .collect();
         let unloaded: Vec<LoadedTable> = unloaded_tables(&project, &plan, &tables);
         if let Some(tell) = &tell {

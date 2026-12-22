@@ -296,6 +296,7 @@ class SnowflakeAdapter(
             "profiles_dir",
             "configured_warehouse",
             "load_method",
+            "file_stage",
         }
     )
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(

@@ -115,8 +115,23 @@ sources:
     └── route  Snowflake COPYs directly from s3://orders-lake/orders/ (nothing through the loader)
 ```
 
-`sqb build` then runs Snowflake's `COPY INTO` from the stage. SQLBuild still lists the files to
-find new ones, and reads them to work out their columns.
+`sqb build` then runs Snowflake's `COPY INTO` from the stage and says so after the load's rows,
+as `rows=40  in place`, or `through the loader` for a table SQLLoad read itself. SQLBuild still
+lists the files to find new ones, and reads them to work out their columns.
+
+To keep every other table off the bucket, stage them in Snowflake's user stage and name the
+external stage in `file_stage` instead:
+
+```toml
+load_method = { type = "internal_user_stage" }
+file_stage = { name = "RAW_DB.LANDING.ORDERS_LAKE", url = "s3://orders-lake/", connection = "lake" }
+```
+
+Files under `file_stage`'s `url` load in place from it, and every other table, such as a Postgres
+load or a `@loader`, uploads through `@~`. SQLLoad only lists and reads under the stage, so its
+`connection` can be read-only. A `file_stage` beside an `external_stage` load method fails. Add
+`in_place_only: true` to a `load:` to fail the plan, naming why, when one of its tables would not
+load in place.
 
 - The stage must exist, and the target's role must be able to see it. A missing or unusable stage
   fails the plan; the load never falls back to reading the files itself.
@@ -130,8 +145,9 @@ find new ones, and reads them to work out their columns.
   `load:`. SQLLoad then downloads the files unchanged and PUTs them to the user stage `@~`, which is
   much slower. Files SQLLoad has to read, such as xlsx, xml or ZIP files, or a table with checks or
   masked columns, still load through SQLLoad.
-- A table with masked columns or checks loads through SQLLoad, which has to see its rows; the plan
-  says why.
+- A table with masked columns loads through SQLLoad, which has to see its rows; the plan says why.
+  A `replace` with checks still loads in place: Snowflake copies the files into a build table, the
+  checks run there, and the table is replaced only when they pass.
 - On MotherDuck, `load_method` takes only `{ type = "local" }`. Warehouses other than Snowflake
   and MotherDuck have no `load_method`: SQLLoad picks each table's route itself, and a connection
   that sets one fails before anything runs.

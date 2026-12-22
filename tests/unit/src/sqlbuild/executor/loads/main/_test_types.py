@@ -26,3 +26,11 @@ class SinkDestinationSessionsTestCase:
     # A fragment of the error the block ends with, with {root} for the test's folder; empty when it
     # ends without one.
     expected_error_fragment: str
+
+
+@dataclass(frozen=True)
+class RoutesSummaryTestCase:
+    description: str
+    # Each table's route, None for a table without one, such as one that failed before loading.
+    routes: tuple[str | None, ...]
+    expected_summary: str | None

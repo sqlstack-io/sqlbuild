@@ -6,7 +6,7 @@ use sqlbuild_load::loads::models::LoadTarget;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::compile_driver::_helpers::load_projects::{
-    WAREHOUSE_SESSION, load_project_text, stage_connection,
+    FILE_STAGE_KEY, LOAD_METHOD_KEY, WAREHOUSE_SESSION, load_project_text, stage_connection,
 };
 use crate::compile_driver::models::ProjectConfiguration;
 
@@ -26,7 +26,16 @@ pub fn planned_load_projects<'py>(
     if planned.is_empty() {
         return Ok(projects);
     }
-    let stage: Option<String> = stage_connection((connection_config, loader_connection_config))?;
+    let stages: [Option<String>; 2] = [
+        stage_connection(
+            (connection_config, loader_connection_config),
+            LOAD_METHOD_KEY,
+        )?,
+        stage_connection(
+            (connection_config, loader_connection_config),
+            FILE_STAGE_KEY,
+        )?,
+    ];
     let effective_vars: Bound<'py, PyAny> = native_field(project, "effective_vars")?;
     let (project_dir, project_config, local_config) = (
         native_field(discovered, "project_dir")?,
@@ -53,7 +62,7 @@ pub fn planned_load_projects<'py>(
                     session: WAREHOUSE_SESSION.to_owned(),
                     loader_schema: loader_schema.map(str::to_owned),
                 },
-                stage.as_deref(),
+                &stages,
             ),
         )?;
         projects.set_item(&name, (text, WAREHOUSE_SESSION))?;

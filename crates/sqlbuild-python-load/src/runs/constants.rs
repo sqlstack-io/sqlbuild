@@ -9,6 +9,10 @@ pub(crate) const SQLLOAD_COMMAND: &str = "  sqlload ";
 /// What a loader's host answers for `rename`: a loader names its columns on the source it fills.
 pub(crate) const RENAME_PROBLEM: &str =
     "a @loader takes no rename function; name its columns on the source it fills";
+/// A table whose destination reads its files where they lie, so no row passes through the loader.
+pub(crate) const IN_PLACE_ROUTE: &str = "in place";
+/// A table whose rows SQLLoad reads and writes itself.
+pub(crate) const LOADER_ROUTE: &str = "through the loader";
 /// Why a table SQLLoad planned and left unblocked fails when its load reports no outcome.
 pub(crate) const NO_OUTCOME: &str =
     "SQLLoad planned this table but reported no outcome for it, so nothing was loaded";

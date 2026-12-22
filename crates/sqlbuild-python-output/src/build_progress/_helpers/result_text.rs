@@ -1,5 +1,6 @@
 //! Executor result objects read into the plain data build progress output renders.
 
+use crate::build_progress::constants::LOAD_ROUTE_KEY;
 use crate::build_progress::main::build_result_text::build_result_text;
 use crate::build_progress::main::test_result_label::test_result_label;
 use std::collections::HashMap;
@@ -255,6 +256,11 @@ pub(crate) fn load_result_text(load: &LoadExecutionResult<Bound<'_, PyAny>>) -> 
             .and_then(|failure| failure.code.clone()),
         destination: (load.resource_kind == ExecutionResourceKind::Sink)
             .then(|| load.target.clone()),
+        route: load
+            .result_metadata
+            .iter()
+            .find(|(key, _)| key == LOAD_ROUTE_KEY)
+            .and_then(|(_, route)| route.extract::<Option<String>>().ok().flatten()),
         warnings: load.warning_messages.clone(),
     }
 }
