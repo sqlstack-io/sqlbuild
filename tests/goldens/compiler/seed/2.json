@@ -59,7 +59,7 @@
        "resource_name": "cte_facts_stg_sales_2",
        "column_name": "amount"
       },
-      "transform": "direct",
+      "transform": "cast",
       "confidence": "high"
      },
      {
@@ -122,7 +122,7 @@
        "resource_name": "cte_facts_stg_sales_2",
        "column_name": "amount"
       },
-      "transform": "direct",
+      "transform": "cast",
       "confidence": "high"
      },
      {

@@ -207,7 +207,8 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_duckdb_attach.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_unbuilt_dependencies.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_validation_failures.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/build/test_quoted_mixed_case_columns.py
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_quoted_mixed_case_columns.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_numeric_project_vars.py
 
 E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/own_change_replay \
@@ -842,6 +843,9 @@ ui-selector-wasm:
 
 check-native-layering:
 	uv run python -m scripts.check_native_layering
+	# The two server paths checked by XSB084 now live in the pinned dependency.
+	@manifest=$$(cargo metadata --locked --format-version 1 | jq -er '.packages[] | select(.name == "dagnet-server") | .manifest_path') && \
+	uv run python -m scripts.check_server_liveness --root "$$(dirname "$$manifest")"
 
 
 check-native-stub:

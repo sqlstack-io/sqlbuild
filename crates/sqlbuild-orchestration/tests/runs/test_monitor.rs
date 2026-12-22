@@ -42,7 +42,6 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
  {
     use crate::api::tests::helpers::{start_api_with_facts, stop_api};
     use crate::control_store::main::open_server_store::open_server_store;
-    use crate::control_store::models::ControlPool;
     use crate::control_store::tests::store_helpers::hold_writer;
     use crate::control_store::tests::store_helpers::release_writer;
     use crate::runs::tests::monitor_helpers::worker_heartbeat;
@@ -51,6 +50,7 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
     use dagnet_control::scheduler::main::renew_lease::renew_lease;
     use dagnet_server::health::main::health_report::health_report;
     use dagnet_server::health::models::ServerHealth;
+    use dagnet_store::store::models::ControlPool;
 
     let test_cases = [LiveWorkerTestCase {
         description: "a blocked monitor keeps its epoch and sees fresh worker heartbeats",

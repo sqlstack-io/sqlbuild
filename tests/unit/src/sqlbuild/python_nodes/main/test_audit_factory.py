@@ -155,5 +155,21 @@ def test_given_non_json_meta_when_constructing_audit_case_then_input_error_names
     assert "AuditCase 'valid_orders'" in str(error.value)
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [InvalidAuditCaseMetaTestCase("recursive list", {}, r"cycle at meta\['current'\]\[0\]")],
+    ids=lambda case: case.description,
+)
+def test_given_shared_values_when_a_cycle_is_added_then_only_the_cycle_fails(
+    test_case: InvalidAuditCaseMetaTestCase,
+) -> None:
+    window: list[object] = []
+    meta: dict[str, object] = {"current": window, "previous": window}
+    AuditCase(name="valid_orders", definition="expression_is_true", meta=meta)
+    window.append(meta)
+    with pytest.raises(SharedInputError, match=test_case.expected_error_fragment):
+        AuditCase(name="valid_orders", definition="expression_is_true", meta=meta)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])

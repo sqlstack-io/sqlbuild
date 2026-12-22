@@ -133,10 +133,10 @@ def make_chain_models(
 def project_column_lineage(
     *,
     project: CompiledProjectView,
-    dialect: str | None = None,
+    dialect: str | None = "duckdb",
     mode: ColumnLineageMode = ColumnLineageMode.RICH,
     model_names: frozenset[str] | None = None,
 ) -> ProjectColumnLineage | None:
-    """The project's native column lineage graph, rich by default."""
+    """The project's native column lineage graph, rich and in DuckDB SQL by default."""
 
     return native.build_project_column_lineage(project, dialect, mode, model_names)

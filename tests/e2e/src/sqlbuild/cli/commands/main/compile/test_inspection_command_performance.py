@@ -112,7 +112,7 @@ _MODEL_LINEAGE_MAX_RSS_BYTES: int = 176 * _MIB
             sqb_args=("lineage", f"{SHARED_DIAMOND_ROLLUP}.amount", "--direction", "upstream"),
             expected_fragments=(
                 f"Column trace  {SHARED_DIAMOND_ROLLUP}.amount  upstream",
-                "shared_orders_l15_s00.amount (cast)",
+                "shared_orders_l15_s00.amount (expression)",
             ),
             expected_max_output_lines=_MODEL_COUNT,
             expected_max_wall_seconds=10.0,

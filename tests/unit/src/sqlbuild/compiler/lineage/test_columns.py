@@ -126,7 +126,7 @@ from tests.unit.src.sqlbuild.compiler.lineage.helpers import (
             expected_transform_kind=ColumnTransformKind.DIRECT,
         ),
         ColumnLineageAnalyzerTestCase(
-            description="infers both branches of a union",
+            description="infers both branches of a union of untyped columns as an expression, as fast lineage does",
             model_name="unioned",
             query_sql='SELECT id FROM __ref("a") UNION ALL SELECT id FROM __ref("b")',
             inferred_columns=("id",),
@@ -134,7 +134,7 @@ from tests.unit.src.sqlbuild.compiler.lineage.helpers import (
             upstream_seed_columns={},
             expected_column="id",
             expected_upstream_columns=("model:a.id", "model:b.id"),
-            expected_transform_kind=ColumnTransformKind.DIRECT,
+            expected_transform_kind=ColumnTransformKind.EXPRESSION,
         ),
         ColumnLineageAnalyzerTestCase(
             description="classifies constants with no upstream columns",
@@ -578,7 +578,7 @@ def test_given_cte_sourced_column_when_building_rich_column_lineage_then_resolve
     "test_case",
     [
         ColumnLineageAnalyzerTestCase(
-            description="normalizes postgres dialect for Polyglot rich lineage",
+            description="reads the postgres alias with the PostgreSQL parser",
             model_name="orders_distinct",
             query_sql=(
                 'SELECT DISTINCT ON (orders.order_id) orders.order_id FROM __ref("orders") orders'
@@ -593,7 +593,7 @@ def test_given_cte_sourced_column_when_building_rich_column_lineage_then_resolve
     ],
     ids=lambda case: case.description,
 )
-def test_given_postgres_dialect_when_building_rich_column_lineage_then_uses_polyglot_name(
+def test_given_postgres_dialect_when_building_rich_column_lineage_then_uses_its_native_parser(
     test_case: ColumnLineageAnalyzerTestCase,
 ) -> None:
     upstream_models: tuple[CompiledModelView, ...] = tuple(

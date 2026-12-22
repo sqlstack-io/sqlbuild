@@ -87,7 +87,9 @@ use `sqb lineage <target> --format json` for the full edge graph. See
 
 ## Limitations
 
-- Requires SQL analysis (`sql_analysis = true`, the default).
+- Requires SQL analysis (`sql_analysis = true`, the default) in a dialect a native parser reads.
+  Models in other dialects get no column lineage in either mode, and compile reports `P026` for
+  them.
 - Deeply nested correlated subqueries, dynamic SQL, and adapter-specific syntax can lower
   confidence.
 - `SELECT *` tracks as a `star` edge rather than a per-column mapping when inputs are open.

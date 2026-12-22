@@ -239,7 +239,7 @@ def test_given_a_warm_store_when_tracing_fast_lineage_then_it_matches_the_uncach
                 "customer_copies": {
                     "available": True,
                     "column_count": 5,
-                    "edge_count": 8,
+                    "edge_count": 5,
                     "has_star": True,
                 },
                 "customer_totals": {

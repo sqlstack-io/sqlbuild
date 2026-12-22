@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -13,6 +14,8 @@ from tests.e2e.src.sqlbuild.cli.commands.main.lineage._test_types import (
     LineageCacheCliTestCase,
     LineageCliTestCase,
     LineageErrorCliTestCase,
+    LineageModeParityCliTestCase,
+    RichColumnTraceCliTestCase,
     SharedSelectorCliTestCase,
     SharedSelectorErrorCliTestCase,
 )
@@ -23,6 +26,8 @@ from tests.e2e.src.sqlbuild.cli.commands.main.lineage.helpers import (
     lineage_node_ids,
     prepare_diamond_lineage_project,
     prepare_lineage_cache_project,
+    prepare_rich_lineage_project,
+    upstream_transforms,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_waffle_shop,
@@ -670,3 +675,104 @@ def test_given_invalid_selector_when_running_lineage_and_compile_then_both_repor
     for result in results:
         assert result.returncode == 1, result.stdout + result.stderr
         assert test_case.expected_fragment in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        RichColumnTraceCliTestCase(
+            description="a qualified star reads only its own table",
+            target="orders_with_customers.customer_id",
+            expected_trace=(("raw_orders", "customer_id", "star", "medium"),),
+        ),
+        RichColumnTraceCliTestCase(
+            description="a joined table's column outside the qualified star is no output",
+            target="orders_with_customers.signup_channel",
+            expected_trace=(),
+        ),
+        RichColumnTraceCliTestCase(
+            description="an explicit column beside the star keeps its direct edge",
+            target="orders_with_customers.customer_name",
+            expected_trace=(("raw_customers", "customer_name", "direct", "high"),),
+        ),
+        RichColumnTraceCliTestCase(
+            description="a CASE condition over an expression source's column is an upstream",
+            target="refund_amounts.refunded",
+            expected_trace=(
+                ("raw_refunds", "amount", "expression", "high"),
+                ("raw_refunds", "refund_id", "expression", "high"),
+            ),
+        ),
+        RichColumnTraceCliTestCase(
+            description="a cast inside a CTE selected unchanged reads as a cast",
+            target="order_amounts.amount",
+            expected_trace=(("raw_orders", "amount", "cast", "high"),),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_stars_and_casts_when_tracing_rich_column_lineage_then_edges_match_the_query(
+    test_case: RichColumnTraceCliTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_rich_lineage_project(tmp_path=tmp_path)
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("lineage", test_case.target, "--direction", "upstream", "--json"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload: dict[str, object] = json.loads(result.stdout)
+    assert payload["metadata"] == {
+        "mode": "rich",
+        "max_depth": None,
+        "analyzed_models": 1,
+        "truncated": False,
+    }
+    trace: list[dict[str, dict[str, str] | str]] = payload["trace"]  # type: ignore[assignment]
+    assert (
+        tuple(
+            (
+                cast(dict[str, str], edge["source"])["resource_name"],
+                cast(dict[str, str], edge["source"])["column_name"],
+                edge["transform"],
+                edge["confidence"],
+            )
+            for edge in trace
+        )
+        == test_case.expected_trace
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        LineageModeParityCliTestCase(
+            description="a cast of one column reads as a cast",
+            target="order_casts.customer_number",
+            expected_transforms=("cast",),
+        ),
+        LineageModeParityCliTestCase(
+            description="a cast of a computed value reads as an expression",
+            target="order_casts.amount_with_customer",
+            expected_transforms=("expression", "expression"),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_cast_column_when_tracing_fast_and_rich_lineage_then_both_label_it_alike(
+    test_case: LineageModeParityCliTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_rich_lineage_project(tmp_path=tmp_path)
+
+    fast: tuple[str, ...] = upstream_transforms(
+        project_dir=project_dir, target=test_case.target, mode="fast"
+    )
+    rich: tuple[str, ...] = upstream_transforms(
+        project_dir=project_dir, target=test_case.target, mode="rich"
+    )
+
+    assert fast == test_case.expected_transforms
+    assert rich == test_case.expected_transforms

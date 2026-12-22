@@ -1,0 +1,12 @@
+name = "decimal_vars"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"
+
+# Floats Python would write in exponent form; past 38 digits a value keeps it.
+[vars]
+tiny = 0.000001
+huge = 1e17
+large = 1e37
+whole = 3
