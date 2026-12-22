@@ -15,7 +15,7 @@ use crate::snapshots::main::publication::publish_development_snapshot::publish_d
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
-use crate::snapshots::models::{CurrentSnapshot, SnapshotInput, SnapshotRecord};
+use crate::snapshots::models::{CurrentSnapshot, SnapshotInput};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_server::api::models::DevelopmentScope;
@@ -110,3 +110,5 @@ pub(crate) async fn metadata(
         })?;
     Ok(Json(record))
 }
+
+use dagnet_server::platform::models::SnapshotRecord;

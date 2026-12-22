@@ -1,7 +1,8 @@
 //! `sqb dev` warns only about providers whose missing secrets stop runs, never one the target allows to miss them.
 
-use sqlbuild_orchestration::dev_events::models::UnsetProviderSecrets;
-use sqlbuild_orchestration::platform::models::{MissingProviderSecrets, MissingProviderSetting};
+use dagnet_server::dev_events::models::MissingProviderSetting;
+use dagnet_server::dev_events::models::UnsetProviderSecrets;
+use sqlbuild_orchestration::platform::models::MissingProviderSecrets;
 
 use crate::native_commands::_helpers::location::provider_secrets::unset_provider_secrets;
 use crate::native_commands::tests::test_types::UnsetProviderSecretsTestCase;

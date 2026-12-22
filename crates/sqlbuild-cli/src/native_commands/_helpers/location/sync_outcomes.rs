@@ -12,8 +12,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 };
 use tokio::time::Instant;
 
-use crate::argv::models::Stream;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::{
     acknowledge_metadata_page, close_metadata_reader, finish_metadata_page, location_warning,
 };
@@ -24,10 +24,11 @@ use crate::native_commands::_helpers::location::history_reconcile::{
 use crate::native_commands::_helpers::location::sync_report::{
     freeze_reporting_left_out, metadata_health, read_failure_line, report_metadata_health,
 };
-use crate::native_commands::_helpers::location::work::refuse_rejected_sign_in;
 use crate::native_commands::constants::{METADATA_FAILURE_LIMIT, METADATA_POLL_SECONDS};
 use crate::native_commands::models::{LocationMetadataSync, ReadFailure, ScanToken};
 use dagnet_api::api::constants::API_REQUEST_TIMEOUT;
+use dagnet_commands::argv::models::Stream;
+use dagnet_commands::location::main::refuse_rejected_sign_in::refuse_rejected_sign_in;
 
 /// A failed server call keeps progress and the exact pending page for a retry; a rejected sign-in stops the location. `delivering` names the page and attempt when the call was a page delivery.
 pub(crate) fn retry_metadata(

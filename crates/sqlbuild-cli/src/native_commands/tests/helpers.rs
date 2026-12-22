@@ -14,7 +14,6 @@ use uuid::Uuid;
 
 use crate::argv::main::namespace_defaults::namespace_defaults;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
-use crate::argv::models::{ArgvOutcome, ArgvSettings};
 use crate::native_commands::_helpers::command::argv_host::NativeArgvHost;
 use crate::native_commands::_helpers::command::paths::location_watch;
 use crate::native_commands::_helpers::location::execution::{
@@ -28,6 +27,7 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::tests::test_types::{FakeControl, FakeServer};
 use crate::native_commands::types::LocationPlan;
+use dagnet_commands::argv::models::{ArgvOutcome, ArgvSettings, Run};
 use dagnet_server::platform::models::LocationWorkPoll;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
 use sqlbuild_orchestration::platform::models::{ConnectionCheckTrigger, LocationWorkClient};
@@ -41,7 +41,7 @@ pub(super) fn parse(argv: &[&str]) -> (ArgvOutcome, NativeArgvHost) {
     };
     let mut host: NativeArgvHost = NativeArgvHost::default();
     let outcome: ArgvOutcome =
-        parse_cli_arguments(&argv, namespace_defaults(), settings, &mut host);
+        parse_cli_arguments(&argv, namespace_defaults(), Run::new(&settings, &mut host));
     (outcome, host)
 }
 
@@ -276,7 +276,7 @@ pub(super) fn discovered_load(ids: &[&str]) -> crate::native_commands::models::L
         tags: std::collections::BTreeMap::new(),
         max_parallel: None,
     };
-    let record = sqlbuild_orchestration::snapshots::models::SnapshotRecord {
+    let record = dagnet_server::platform::models::SnapshotRecord {
         snapshot_id: Uuid::nil(),
         location_id: Uuid::nil(),
         target: "dev".to_owned(),
@@ -339,17 +339,6 @@ pub(super) fn scripted_compiler(script: &str) -> crate::native_commands::models:
         ),
         sinks: crate::native_commands::models::SinkTally::default(),
     }
-}
-
-/// A lookup that failed, as the location loop counts it; true when it is the one to report.
-pub(crate) fn failed(lookups: &mut crate::native_commands::models::GenerationLookups) -> bool {
-    lookups.failed()
-}
-
-/// A lookup the server answered with generation 4; never reported.
-pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationLookups) -> bool {
-    lookups.answered(4);
-    false
 }
 
 /// The client error of a request to a local server that takes the connection and never answers, so the request times out after 100 ms.
@@ -434,32 +423,6 @@ pub(super) fn unreadable_answer() -> dagnet_api::api::errors::ClientError {
 /// The client error of a request a gateway refused with 502.
 pub(super) fn gateway_refused_request() -> dagnet_api::api::errors::ClientError {
     dagnet_api::api::errors::ClientError::Rejected(reqwest::StatusCode::BAD_GATEWAY)
-}
-
-/// A work request refused for not being registered, at `now`; `Some(0)` when the location logs it.
-pub(crate) fn refused_unregistered(
-    refusals: &mut crate::native_commands::models::WorkRefusals,
-    now: tokio::time::Instant,
-) -> Option<u64> {
-    refusals
-        .failed("400 unregistered_instance", now)
-        .then_some(0)
-}
-
-/// A work request the server couldn't take while busy, at `now`; `Some(0)` when the location logs it.
-pub(crate) fn refused_busy(
-    refusals: &mut crate::native_commands::models::WorkRefusals,
-    now: tokio::time::Instant,
-) -> Option<u64> {
-    refusals.failed("503 busy", now).then_some(0)
-}
-
-/// A work request the server answered at `now`; the seconds the failures before it lasted, when it ends a streak.
-pub(crate) fn accepted_work(
-    refusals: &mut crate::native_commands::models::WorkRefusals,
-    now: tokio::time::Instant,
-) -> Option<u64> {
-    refusals.accepted(now).map(|lasted| lasted.as_secs())
 }
 
 /// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": applied}`.

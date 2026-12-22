@@ -3,8 +3,8 @@
 use std::io;
 use std::path::Path;
 
+use dagnet_project::init_command::errors::ScaffoldError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use sqlbuild_core::init_command::errors::ScaffoldError;
 use sqlbuild_core::init_command::main::scaffold_blank_project::scaffold_blank_project as scaffold;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 

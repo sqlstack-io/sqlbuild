@@ -1,11 +1,12 @@
 //! How `sqb runs` and `sqb logs` print runs and output for a person: one run a line, then a run's details, then output lines as printed.
 
 use chrono::{DateTime, Utc};
-use dagnet_server::run_output::models::OutputRow;
+
 use sqlbuild_orchestration::runs::models::{RunKind, RunRecord};
 
 use crate::person_login::constants::FAILED_NODE;
-use crate::person_login::models::RunDetails;
+use crate::person_login::models::RunViews;
+use dagnet_commands::person_login::types::DetailsFor;
 
 /// The runs as a table, newest first, or a line saying there are none.
 pub(crate) fn runs_table(runs: &[RunRecord]) -> String {
@@ -30,7 +31,7 @@ pub(crate) fn runs_table(runs: &[RunRecord]) -> String {
 }
 
 /// One run's status, times and reason, its related runs, root failures and failed nodes, and where to read its output.
-pub(crate) fn run_details(details: &RunDetails) -> String {
+pub(crate) fn run_details(details: &DetailsFor<RunViews>) -> String {
     let run = &details.run;
     let mut text = format!("Run {}  {}  {}\n", run.run_id, status(run), job(run));
     text.push_str(&format!("Queued {}", moment(run.queued_at)));
@@ -93,16 +94,6 @@ pub(crate) fn run_details(details: &RunDetails) -> String {
     }
     text.push('\n');
     text
-}
-
-/// An output row as printed, a folded row as its sample and how many lines it stands for.
-pub(crate) fn output_row(row: &OutputRow) -> String {
-    match row {
-        OutputRow::Line { line } => format!("{}\n", line.text),
-        OutputRow::Similar { count, sample, .. } => {
-            format!("{}  ({count} similar lines)\n", sample.text)
-        }
-    }
 }
 
 /// The run's status as the API writes it, such as `failed`.

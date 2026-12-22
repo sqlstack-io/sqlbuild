@@ -3,13 +3,13 @@
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::path::PathBuf;
 
+use dagnet_project::init_command::main::init_project_name::init_project_name;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyString;
 use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME as PROJECT_FILE;
-use sqlbuild_core::init_command::main::init_project_name::init_project_name;
 use sqlbuild_core::init_command::main::init_project_toml::init_project_toml;
 use sqlbuild_core::init_command::main::render_init_summary::render_init_summary;
 

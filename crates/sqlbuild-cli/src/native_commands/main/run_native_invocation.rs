@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use crate::argv::models::Namespace;
 use crate::native_commands::_helpers::command::decision::native_invocation;
 use crate::native_commands::_helpers::location::execution::run_command;
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::NativeInvocation;
+use dagnet_commands::argv::models::Namespace;
 
 /// The exit status of an invocation `sqb` served, or why the same arguments go to Python.
 pub fn run_native_invocation(

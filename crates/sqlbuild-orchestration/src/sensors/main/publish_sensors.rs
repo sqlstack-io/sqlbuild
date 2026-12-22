@@ -9,7 +9,7 @@ use crate::sensors::_helpers::events::publication::{
 use crate::sensors::_helpers::events::sources::deliver_current_source_events;
 use crate::sensors::_helpers::events::trial::sensor_trigger_id;
 use crate::sensors::models::SensorCondition;
-use crate::snapshots::models::SnapshotRecord;
+use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_server::sensors::main::deployment_skip::deployment_skip;
 use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;

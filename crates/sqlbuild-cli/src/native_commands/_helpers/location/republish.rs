@@ -12,13 +12,11 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
-use crate::native_commands::_helpers::command::terminal::write_output;
-use crate::native_commands::_helpers::location::execution::request_republish;
-use crate::native_commands::models::{
-    DevControlState, LocationWatch, LocationWorkTurn, PendingRepublish,
-};
+use dagnet_commands::terminal::main::write_output::write_output;
+
+use crate::native_commands::models::{LocationWatch, LocationWorkTurn, PendingRepublish};
 use crate::native_commands::types::LoadOutcome;
+use dagnet_commands::argv::models::Stream;
 
 /// How long one result is retried while the watcher waits.
 const REPORT_RETRY_WINDOW: Duration = Duration::from_secs(30);
@@ -153,3 +151,5 @@ async fn report_republish(
         "The republish's result could not be reported to the server.\n",
     )]));
 }
+use dagnet_commands::location::main::request_republish::request_republish;
+use dagnet_commands::location::models::DevControlState;

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::argv::_helpers::table::{command_parser, option_nargs};
 use crate::argv::constants::OPTIONS_TERMINATOR;
-use crate::argv::models::Nargs;
+use dagnet_commands::argv::models::Nargs;
 
 /// The indexes of `command`'s words, the verb first, that an option taking one value reads as its value: the word after `--warehouse` or an abbreviation of it, never a value attached with `=` or a word after `--`.
 #[must_use]

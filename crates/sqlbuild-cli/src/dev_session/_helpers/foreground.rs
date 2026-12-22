@@ -4,17 +4,17 @@ use std::fs::File;
 use std::io::Read;
 use std::process::Stdio;
 
-use sqlbuild_core::screen_text::models::WarehouseState;
+use dagnet_commands::screen_text::models::WarehouseState;
 use sqlbuild_orchestration::dev_events::constants::{DEBUG_REPORT_VARIABLE, DEV_EVENTS_VARIABLE};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::dev_screen::models::{DevStep, KeyInput, ScreenMessage};
 use crate::dev_session::_helpers::connection::{connection_outcome, split_debug_output};
 use crate::dev_session::constants::{CONNECTING, DEBUG_DRAIN, NO_REPORT};
 use crate::dev_session::models::DevProject;
 use crate::dev_stop::main::stop_switch::stop_switch;
+use dagnet_commands::dev_screen::models::{DevStep, KeyInput, ScreenMessage};
 use sqlbuild_core::process_environment::main::apply_environment_overlay::apply_environment_overlay;
 
 /// Run `sqb debug --json`, showing the client's own text as a prompt above the live steps; the connection's state.

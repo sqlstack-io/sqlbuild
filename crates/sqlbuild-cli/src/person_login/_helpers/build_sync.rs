@@ -1,4 +1,6 @@
 //! The post-build sync's phases: read the configured location, sign in, and ask for the sync.
+use dagnet_commands::person_login::main::connect::connect;
+use dagnet_commands::person_login::main::load_credential::load_credential;
 
 use std::env::VarError;
 use std::path::{Path, PathBuf};
@@ -7,11 +9,11 @@ use sqlbuild_config::project::main::load_control_config::load_control_config;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_orchestration::api::main::parse_origin::parse_origin;
 
-use crate::person_login::_helpers::{credentials, transport};
+use crate::person_login::_helpers::transport;
 use crate::person_login::constants::{
     CONTROL_CA_CERT_ENV, CONTROL_LOCATION_ENV, CONTROL_SERVER_ENV,
 };
-use crate::person_login::models::{PersonClient, PersonCredential};
+use dagnet_commands::person_login::models::{PersonClient, PersonCredential};
 
 /// The configured server and location name, from the environment or `[control]`; `None` when neither is set.
 pub(crate) fn configured_location(
@@ -45,11 +47,12 @@ pub(crate) fn sign_in_and_sync(
     target: &str,
 ) -> Result<Option<String>, std::io::Error> {
     let origin = parse_origin(&server, "CLI").map_err(std::io::Error::other)?;
-    let Some(credential) = credentials::load(&origin)? else {
+    let Some(credential) = load_credential(crate::person_login::constants::LOGIN_HOST, &origin)?
+    else {
         return Ok(None);
     };
     let ca = std::env::var_os(CONTROL_CA_CERT_ENV).map(PathBuf::from);
-    let client = transport::connect(&origin, ca.as_deref())?;
+    let client = connect(&origin, ca.as_deref())?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

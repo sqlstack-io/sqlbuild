@@ -50,10 +50,16 @@ fn given_an_exit_without_a_report_when_the_supervisor_stopped_the_worker_then_it
                     .expect("local child");
                 child.wait().await.expect("exit before shutdown");
                 worker.child = Some(WorkerChild::Local(child));
-                worker
-                    .reap(None, (None, std::time::Duration::ZERO))
+                use dagnet_server::launchers::types::SupervisedWorker;
+                let exit = worker
+                    .worker()
+                    .reap::<sqlbuild_orchestration::runs::models::RunChangeRequest>(
+                        None,
+                        (None, std::time::Duration::ZERO),
+                    )
                     .await
                     .expect("reap on shutdown");
+                worker.record_exit(exit);
             });
         let (code, reason) = worker.exit_reason(test_case.cancelled);
         assert_eq!(

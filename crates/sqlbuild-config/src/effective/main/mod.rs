@@ -6,7 +6,6 @@ pub mod effective_connection;
 pub mod effective_ignore_audit_failures;
 pub mod effective_settings;
 pub mod effective_target_name;
-pub mod effective_vars;
 pub mod merged_target;
 pub mod target_fields;
 pub mod warehouse_connection_problem;

@@ -81,27 +81,6 @@ pub(crate) const INIT_COMMAND: &str = "init";
 
 pub(crate) const SKILLS_COMMAND: &str = "skills";
 
-pub(crate) const SERVER_COMMAND: &str = "server";
-
-pub(crate) const SCHEDULER_COMMAND: &str = "scheduler";
-
-pub(crate) const ADMIN_COMMAND: &str = "admin";
-
-/// How long `sqb admin` opens its store in silence; a migration or a busy store takes longer.
-pub(crate) const ADMIN_OPEN_NOTICE: std::time::Duration = std::time::Duration::from_secs(1);
-/// Printed when opening the control store starts.
-pub(crate) const OPENING_STORE: &str = "Opening control store...\n";
-/// Printed when the control store is open.
-pub(crate) const STORE_READY: &str = "Control store ready\n";
-/// The first wait before opening an unreachable control store again; each retry doubles it up to `STORE_RETRY_MAX`.
-pub(crate) const STORE_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
-pub(crate) const STORE_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(30);
-/// An admin command committed, and its result didn't reach stdout.
-pub(crate) const ADMIN_DELIVERY_FAILED: &str =
-    "Control administration result delivery failed; changes may already be committed\n";
-/// How a table shows a value that is absent.
-pub(crate) const NO_VALUE: &str = "-";
-
 pub(crate) const RULES_COMMAND: &str = "rules";
 
 pub(crate) const RULES_LIST_ACTION: &str = "list";
@@ -159,19 +138,6 @@ pub(crate) const DIGIT_SEPARATOR: char = '_';
 
 /// Where a loaded project configuration names its lifecycle sinks.
 pub(crate) const LIFECYCLE_SINK_PATH: [&str; 3] = ["event_sinks", "lifecycle", "named"];
-
-/// CPython's default buffer size for a piped stdout.
-pub(crate) const PYTHON_STDOUT_BUFFER_SIZE: usize = 8192;
-
-pub(crate) const BROKEN_PIPE_EXCEPTION: &str = "BrokenPipeError: [Errno 32] Broken pipe";
-
-/// What Python prints when the final flush of a lost stdout fails, and the status it exits with.
-pub(crate) const EXIT_FLUSH_FAILURE: &str =
-    "Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>";
-
-pub(crate) const EXIT_FLUSH_FAILURE_STATUS: i32 = 120;
-
-pub(crate) const UNCAUGHT_EXCEPTION_STATUS: i32 = 1;
 
 /// The largest answer a sensor's interpreter may send back.
 pub(crate) const SENSOR_RESULT_BYTES: u64 = 1_048_576;
@@ -248,18 +214,12 @@ pub(crate) const METADATA_OVERLAP_SECONDS: i64 = 300;
 /// A source-key cursor can repeat the last row's base64-encoded definition beside the records.
 pub(crate) const METADATA_REPLY_BYTES: u64 = 3 * dagnet_api::api::constants::BODY_BYTES as u64;
 
-/// Bound piped terminal input independently of the credential owner's password policy.
-pub(crate) const PASSWORD_INPUT_BYTES: u64 = 4096;
-
 /// The command a location runs to answer a plan request.
 pub(crate) const PLAN_COMMAND: &str = "plan";
 
 /// How much `sqb plan --json` output a location reads; model diffs over the server's cap are dropped.
 pub(crate) const PLAN_OUTPUT_BYTES: usize =
     8 * sqlbuild_orchestration::platform::constants::PLAN_DOCUMENT_BYTES;
-
-/// `sqb dev` names at most this many changed inputs per change event.
-pub(crate) const CHANGED_PATHS_SHOWN: usize = 3;
 
 /// Seconds a state-table or catalog page may take; its byte budget bounds the transfer.
 pub(crate) const METADATA_PAGE_SECONDS: u64 = 120;
@@ -288,9 +248,6 @@ pub(crate) const REUSED_PLAN_AGE: chrono::TimeDelta = chrono::TimeDelta::minutes
 pub(crate) const PLAN_NOT_PRODUCED: &str =
     "sqb plan did not produce a plan; see the location's log";
 
-/// Return to the start of the line and erase it: a child's spinner may be drawn there.
-pub(crate) const CLEAR_TERMINAL_LINE: &str = "\r\u{1b}[K";
-
 /// The setting of `--changed`, which makes a plan read the synced copy's consumption.
 pub(crate) const CHANGED_SETTING: &str = "changed";
 /// A load's node kind; a plan request selects a load by its key, since its bare name selects nothing.
@@ -302,28 +259,8 @@ pub(crate) const SINK_KIND: &str = "sink";
 /// A model's node kind; a model's name has no `.`, so a sink key's model is its name before the first one.
 pub(crate) const MODEL_KIND: &str = "model";
 
-/// What a second signal during worker shutdown prints before it kills the workers.
-pub(crate) const FORCED_WORKER_STOP: &str =
-    "Stopping now: killing the workers' process groups instead of waiting for them\n";
-
-/// The command `sqb sensor` answers.
-pub(crate) const SENSOR_COMMAND: &str = "sensor";
-/// Exit status of a misused command, as for other usage errors.
-pub(crate) const SENSOR_USAGE_EXIT: i32 = 2;
-/// Exit status when the function failed, timed out, or there was nothing to call it with.
-pub(crate) const SENSOR_FAILED_EXIT: i32 = 1;
-
-/// The commands that read runs and their output from the control server.
-pub(crate) const RUNS_COMMAND: &str = "runs";
-pub(crate) const LOGS_COMMAND: &str = "logs";
-
 /// The environment variable `sqb location republish` reads an API key from; never an argument.
 pub(crate) const API_KEY_VARIABLE: &str = "SQLBUILD_API_KEY";
-/// How long one `--wait` poll holds its response open, inside both clients' request timeouts.
-pub(crate) const REPUBLISH_POLL_SECONDS: u64 = 10;
-/// How long `sqb location republish --wait` waits unless told otherwise.
-pub(crate) const REPUBLISH_TIMEOUT_SECONDS: u64 = 600;
-
 /// How `sqb dev` hands its location the resolved folder of run output, which the watch leaves out.
 pub(crate) const DEVELOPMENT_OUTPUT_FOLDER: &str =
     sqlbuild_core::constants::DEVELOPMENT_OUTPUT_FOLDER_ENV;
@@ -333,9 +270,6 @@ pub(crate) const DEVELOPMENT_CONTROL_FILE: &str =
 
 /// `sqb location health` while the newest location instance has not finished its first load.
 pub(crate) const STARTING_EXIT_CODE: i32 = 3;
-
-/// Failed generation lookups in a row, while the location still checks in, after which it reports a failed load.
-pub(crate) const LOOKUP_FAILURES_REPORTED: u32 = 3;
 
 /// The most characters of a failed load's error a location reports; the server refuses more.
 pub(crate) const MAX_LOAD_ERROR_CHARS: usize = 4000;
@@ -364,18 +298,7 @@ pub(crate) const REPUBLISH_WAITING_STEP: &str = "Waiting for the current compile
 /// The progress step a claimed republish reports while it compiles and publishes.
 pub(crate) const REPUBLISH_COMPILING_STEP: &str = "Compiling and publishing";
 
-/// The trigger changes that take `--cursor`, `--event`, and `--catch-up` or `--skip`, by their `kind`.
-pub(crate) const SET_CURSOR_CHANGE: &str = "set_cursor";
-
-pub(crate) const SKIP_EVENT_CHANGE: &str = "skip_event";
-
-pub(crate) const ENABLE_CHANGE: &str = "enable";
-
-pub(crate) const RESET_DEFAULT_CHANGE: &str = "reset_default";
 /// The variable holding the control database URL unless `database_env` or `--database-env` names another.
 pub(crate) const DEFAULT_CONTROL_DATABASE_VARIABLE: &str = "SQLBUILD_CONTROL_DATABASE_URL";
 /// Added to the control database variable's name, the variable naming a file that holds the URL instead.
 pub(crate) const CONTROL_URL_FILE_SUFFIX: &str = "_FILE";
-
-/// Each worker's stack on runtimes that run the scheduler loop, whose debug launch path needs 1.7 MiB.
-pub(crate) const SCHEDULER_THREAD_STACK: usize = 8 << 20;

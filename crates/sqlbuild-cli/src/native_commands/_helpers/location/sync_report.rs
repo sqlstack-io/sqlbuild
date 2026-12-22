@@ -13,8 +13,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
-use crate::native_commands::_helpers::command::terminal::write_output;
+use dagnet_commands::terminal::main::write_output::write_output;
+
 use crate::native_commands::_helpers::location::execution::{
     freeze_history_page, location_warning, stop_location_runtime,
 };
@@ -23,6 +23,7 @@ use crate::native_commands::constants::{
     METADATA_ERROR_CHARS, METADATA_POLL_SECONDS, STATISTICS_RELATION_SECONDS,
 };
 use crate::native_commands::models::{LocationMetadataSync, ReadFailure};
+use dagnet_commands::argv::models::Stream;
 use dagnet_store::store::errors::ControlError;
 
 /// One table's line as its scan completes, e.g. `Warehouse history 3/14: audit results, 1,204 rows in 0.8 s`.

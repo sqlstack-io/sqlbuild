@@ -3,7 +3,8 @@
 mod _helpers;
 mod constants;
 pub(crate) mod main;
-pub(crate) mod models;
+mod models;
+pub(crate) mod types;
 
 #[cfg(test)]
 mod tests;
