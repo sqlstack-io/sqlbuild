@@ -9,7 +9,7 @@
 	import { auditCaveat } from '$lib/status';
 	import RunSummary from './run-summary.svelte';
 	import RerunMenu from './rerun-menu.svelte';
-	import SkippedVersions from './skipped-versions.svelte';
+	import SkippedVersions from '$lib/shared/run-head/skipped-versions.svelte';
 	import { retriedMembers } from './utils';
 	import type { RunDetailState } from './state.svelte';
 
@@ -19,6 +19,16 @@
 	/** `rerun`: whether the Rerun menu is drawn yet; the page draws it once its first paint is out. */
 	let { view, runId, rerun }: { view: RunDetailState; runId: string; rerun: boolean } = $props();
 
+	/** Why a version can't serve a job, as a few words after its number. */
+	const SKIP_WHY: Record<string, string> = {
+		writes_more: 'writes more',
+		rewrites_history: 'rewrites history',
+		member_removed: 'removes a job',
+		group_removed: 'removes the job group',
+		selection_removed: 'removes nodes',
+		database_file_changed: 'changes the database file',
+		unreadable: 'couldn’t be read'
+	};
 	const run = $derived(view.run);
 	const cancelRequested = $derived(!!view.detail?.cancel && !view.detail.cancel.terminatedAt);
 	const retried = $derived(retriedMembers(view.detail?.children ?? []));
@@ -81,7 +91,7 @@
 	details={{ open: view.showDetails, title: 'Command, version, worker, cost and related runs', toggle: () => view.toggleDetails() }}
 	actionError={view.actionError}
 >
-	{#snippet note()}{#if run}<SkippedVersions {run} {view} />{/if}{/snippet}
+	{#snippet note()}{#if run}<SkippedVersions {run} children={view.detail?.children ?? []} newestUsed={view.newestStarted} publication={view.publication} why={SKIP_WHY} {to} clock={app} />{/if}{/snippet}
 	{#snippet actions()}{#if run && rerun && (!view.active || run.kind === 'job_group')}<RerunMenu {view} />{/if}{/snippet}
 	<RunSummary {view} />
 </Header>

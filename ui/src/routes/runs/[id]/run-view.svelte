@@ -10,10 +10,11 @@
 	import { untrack } from 'svelte';
 	import { afterPaint } from '$lib/browser/paint';
 	import { browser } from '$app/environment';
+	import { goto } from '$app/navigation';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
-	import RunStarting from './run-starting.svelte';
+	import RunStarting from '$lib/shared/run-head/run-starting.svelte';
 	import { launches } from '$lib/run/launches.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
@@ -67,6 +68,12 @@
 	const detail = $derived(view.detail);
 	/** The Plan page's start of this run, until the server lists it. */
 	const launch = $derived(launches.get(runId));
+	function backToPlan() {
+		// Forgetting the launch takes its card away, so its plan's address is read first.
+		const plan = launch?.back;
+		launches.delete(runId);
+		if (plan) void goto(to(plan), { replaceState: true });
+	}
 	/** Starting until the server answers and the read after it does: the page then shows what that read found, errors among it. */
 	const starting = $derived(!detail && !!launch);
 	$effect(() => {
@@ -467,7 +474,7 @@
 		</div>
 
 	{:else if starting && launch}
-		<RunStarting {runId} {launch} />
+		<RunStarting {launch} clock={app} back={backToPlan} />
 	{:else if view.detailRes.loading}
 		<div class="empty" data-testid="run-loading"><Loading lines={4} /></div>
 	{:else if view.detailRes.error}
