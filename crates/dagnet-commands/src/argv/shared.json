@@ -1,0 +1,86 @@
+{
+  "help": {
+    "kind": "help",
+    "options": [
+      "-h",
+      "--help"
+    ],
+    "dest": "help",
+    "nargs": 0,
+    "default": {
+      "suppress": true
+    },
+    "help": "show this help message and exit",
+    "group": 1
+  },
+  "target": {
+    "kind": "store",
+    "options": [
+      "--target"
+    ],
+    "dest": "target",
+    "group": 1
+  },
+  "json": {
+    "kind": "store_true",
+    "options": [
+      "--json"
+    ],
+    "dest": "json",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "group": 1
+  },
+  "job_settings": {
+    "kind": "store_false",
+    "options": [
+      "--no-job-settings"
+    ],
+    "dest": "job_settings",
+    "nargs": 0,
+    "const": false,
+    "default": true,
+    "help": "ignore the settings of the jobs the selection names, using only the command line's, the target's and the project's",
+    "group": 1
+  },
+  "select": {
+    "kind": "extend",
+    "options": [
+      "--select",
+      "-s"
+    ],
+    "dest": "select",
+    "nargs": "+",
+    "default": [],
+    "group": 1
+  },
+  "select_file": {
+    "kind": "append",
+    "options": [
+      "--select-file"
+    ],
+    "dest": "select_file",
+    "default": [],
+    "group": 1
+  },
+  "exclude": {
+    "kind": "extend",
+    "options": [
+      "--exclude"
+    ],
+    "dest": "exclude",
+    "nargs": "+",
+    "default": [],
+    "group": 1
+  },
+  "positional_select": {
+    "kind": "store",
+    "dest": "positional_select",
+    "nargs": "*",
+    "default": [],
+    "help": "selectors to include, the same as --select; combined with any --select values",
+    "metavar": "SELECTOR",
+    "group": 0
+  }
+}

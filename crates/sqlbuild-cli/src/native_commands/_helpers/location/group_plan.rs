@@ -20,7 +20,6 @@ use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
 use crate::native_commands::_helpers::location::held_copy::{
@@ -42,6 +41,7 @@ use crate::native_commands::types::{
     LocationPlan, LocationPlanDiffs, MemberRequests, SharePlanner,
 };
 use crate::native_commands::types::{PlanSelection, PlanSettings};
+use dagnet_commands::argv::models::Stream;
 
 /// A group's plan from one read of the synced copy, its members planned across `runtime` and the location's idle plan runtimes as [`plan_members`] deals them; never kept.
 pub(crate) async fn plan_group(

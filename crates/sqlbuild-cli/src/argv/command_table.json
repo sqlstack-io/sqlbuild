@@ -9,20 +9,7 @@
   }
  ],
  "actions": [
-  {
-   "kind": "help",
-   "options": [
-    "-h",
-    "--help"
-   ],
-   "dest": "help",
-   "nargs": 0,
-   "default": {
-    "suppress": true
-   },
-   "help": "show this help message and exit",
-   "group": 1
-  },
+  {"shared": "help"},
   {
    "kind": "version",
    "options": [
@@ -85,7 +72,7 @@
       "description": "Use your saved sqb login session to read one exact node's current published SQL, or to ask a location to sync from the warehouse now. Results are JSON; progress goes to stderr. No project or warehouse connection is opened.",
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
-       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"shared": "help"},
        {"kind": "store", "dest": "person_action", "choices": ["sql", "sync"], "help": "sql: inspect published raw and compiled SQL; sync: ask the location to read SQLBuild's state and catalog from the warehouse now", "group": 0},
        {"kind": "store", "dest": "person_node", "nargs": "?", "help": "for sql: exact published node key, for example model:orders (not a selector)", "group": 0},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin used by sqb login", "group": 1},
@@ -102,7 +89,7 @@
       "description": "List a location target's runs on the control server, newest first, or show one run with its related runs, nodes and failures. Reads as SQLBUILD_API_KEY, else your saved sqb login session, else without credentials where the server allows it.",
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
-       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"shared": "help"},
        {"kind": "store", "dest": "runs_action", "nargs": "?", "default": "list", "choices": ["list", "show"], "help": "list (default): the newest runs; show: one run", "group": 0},
        {"kind": "store", "dest": "runs_run_id", "nargs": "?", "metavar": "RUN_ID", "help": "for show: the run's full ID", "group": 0},
        {"kind": "store", "options": ["--status"], "dest": "runs_status", "choices": ["queued", "launched", "running", "unresponsive", "success", "warn", "failed", "cancelled", "skipped", "blocked"], "help": "list only runs with this status", "group": 1},
@@ -123,7 +110,7 @@
       "description": "Print a run's output from the control server: its last lines, or one node's or stream's, and with --follow new lines until the run ends. Output and error text need view.evidence. Reads as SQLBUILD_API_KEY, else your saved sqb login session, else without credentials where the server allows it.",
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
-       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"shared": "help"},
        {"kind": "store", "dest": "logs_run_id", "metavar": "RUN_ID", "help": "the run's full ID", "group": 0},
        {"kind": "store", "options": ["--node"], "dest": "logs_node", "help": "only this node's output, by exact key, such as model:orders", "group": 1},
        {"kind": "store", "options": ["--stream"], "dest": "logs_stream", "choices": ["stdout", "stderr"], "help": "only this stream's lines", "group": 1},
@@ -145,7 +132,7 @@
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "mutex_groups": [false],
       "actions": [
-       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"shared": "help"},
        {"kind": "store", "options": [], "dest": "sensor_action", "required": true, "choices": ["try"], "help": "try: list the sensor's recent events, or call its function with one", "group": 0},
        {"kind": "store", "options": [], "dest": "sensor_name", "required": true, "help": "the sensor's name, such as orders_failed_sensor", "group": 0},
        {"kind": "store", "options": ["--event"], "dest": "sensor_event", "help": "call the function with this event ID, as a tick or the listing shows it", "group": 1, "mutex_group": 0},
@@ -168,7 +155,7 @@
       "description": "Sign in through your browser, or verify a saved live CLI session. Credentials stay in your user credential store, never in the project or terminal output.",
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
-       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"shared": "help"},
        {"kind": "store", "dest": "login_action", "nargs": "?", "choices": ["status"], "help": "verify the saved credential with the live server", "group": 0},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin", "group": 1},
        {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
@@ -183,7 +170,7 @@
       "description": "Revoke the saved CLI session and remove local credentials. Remote failures are reported, never silently treated as successful revocation.",
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
-       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"shared": "help"},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin", "group": 1},
        {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1}
       ]
@@ -196,7 +183,7 @@
       "description": "Run the local control API, scheduler and reloadable code location. There is no sign-in, so it listens on loopback and takes only local names unless --host or --allow-host opens it up; triggers start paused. The web UI is served at the same address.",
       "groups": [{"title": "positional arguments"}, {"title": "options"}],
       "actions": [
-       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"shared": "help"},
        {"kind": "store", "options": ["--project-dir", "--sqb-project-dir"], "dest": "project_dir", "default": {"suppress": true}, "help": "SQLBuild project directory", "group": 1},
        {"kind": "store", "options": ["--target"], "dest": "target", "help": "target to compile and run (default: configured target)", "group": 1},
        {"kind": "store", "options": ["--port"], "dest": "control_port", "default": 8000, "type": "int", "help": "TCP port, or 0 to choose a free port (default: 8000)", "group": 1},
@@ -223,15 +210,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": ["-h", "--help"],
-        "dest": "help",
-        "nargs": 0,
-        "default": {"suppress": true},
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "options": [],
@@ -368,20 +347,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "options": [
@@ -412,20 +378,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -453,20 +406,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -488,7 +428,7 @@
            "description": "Set or reset an active person's password through direct control-store ownership. Reads hidden, confirmed terminal input or one line from standard input; never grants roles.",
            "groups": [{"title": "positional arguments"}, {"title": "options"}],
            "actions": [
-            {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+            {"shared": "help"},
             {"kind": "store", "options": [], "dest": "admin_subject", "metavar": "PRINCIPAL_ID", "required": true, "help": "active person UUID; password is read from the terminal or standard input, never an argument", "group": 0},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
             {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
@@ -502,7 +442,7 @@
            "description": "Initialize the first installation administrator through local control-store ownership. Available once only; losing administrators never reopens bootstrap. Password provisioning is separate.",
            "groups": [{"title": "positional arguments"}, {"title": "options"}],
            "actions": [
-            {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+            {"shared": "help"},
             {"kind": "store", "options": [], "dest": "admin_subject", "metavar": "NAME", "required": true, "help": "first administrator's person name", "group": 0},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
             {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
@@ -516,7 +456,7 @@
            "description": "Restore an existing person as installation administrator through local control-store ownership, for example after the last administrator is lost. Enables the person and revokes their sessions; never reopens bootstrap. Password provisioning is separate.",
            "groups": [{"title": "positional arguments"}, {"title": "options"}],
            "actions": [
-            {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+            {"shared": "help"},
             {"kind": "store", "options": [], "dest": "admin_subject", "metavar": "PRINCIPAL_ID", "required": true, "help": "existing person UUID to enable and grant installation admin", "group": 0},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
             {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
@@ -536,20 +476,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -587,20 +514,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -622,7 +536,7 @@
            "description": "Replace a live credential atomically through direct control-store ownership, retaining its exact scope and expiry. Prints the new bearer once, alone on stdout; the old credential stops now unless --overlap-minutes keeps it working a little longer.",
            "groups": [{"title": "positional arguments"}, {"title": "options"}],
            "actions": [
-            {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+            {"shared": "help"},
             {"kind": "store", "options": [], "dest": "admin_subject", "metavar": "TOKEN_ID", "required": true, "help": "live credential UUID, never its bearer secret", "group": 0},
             {"kind": "store", "options": ["--overlap-minutes"], "dest": "admin_overlap_minutes", "type": "int", "help": "minutes the replaced credential keeps working, 0 to 1440 (default: 0)", "group": 1},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
@@ -644,15 +558,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": ["-h", "--help"],
-             "dest": "help",
-             "nargs": 0,
-             "default": {"suppress": true},
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -715,20 +621,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -848,15 +741,7 @@
             {"title": "options"}
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": ["-h", "--help"],
-             "dest": "help",
-             "nargs": 0,
-             "default": {"suppress": true},
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -905,15 +790,7 @@
             {"title": "options"}
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": ["-h", "--help"],
-             "dest": "help",
-             "nargs": 0,
-             "default": {"suppress": true},
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -942,20 +819,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -1005,20 +869,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -1057,20 +908,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -1156,20 +994,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -1233,20 +1058,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -1285,20 +1097,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -1327,20 +1126,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [],
@@ -1369,20 +1155,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
             {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
            ]
@@ -1504,20 +1277,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "options": [
@@ -1705,20 +1465,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store_true",
              "options": [
@@ -1760,20 +1507,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "options": [
@@ -1814,20 +1548,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -1873,25 +1594,8 @@
         "dest": "defer_to",
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "target"},
+       {"shared": "json"},
        {
         "kind": "store_true",
         "options": [
@@ -1976,45 +1680,10 @@
         "help": "Diagnostic: skip writing target/compiled artifacts",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -2141,20 +1810,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -2168,17 +1824,7 @@
         "help": "disable SQL syntax, binding, type inference, and semantic validation",
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "json"},
        {
         "kind": "store",
         "options": [
@@ -2296,20 +1942,7 @@
        false
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -2377,14 +2010,7 @@
         "help": "read warehouse state live, or from the target's synced copy checked against the warehouse first (default: the target's plan_from, else live)",
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -2394,17 +2020,7 @@
         "help": "Preview the plan as another configured target through the active target's connection; inspection only",
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "json"},
        {
         "kind": "store_true",
         "options": [
@@ -2416,18 +2032,7 @@
         "default": false,
         "group": 1
        },
-       {
-        "kind": "store_false",
-        "options": [
-         "--no-job-settings"
-        ],
-        "dest": "job_settings",
-        "nargs": 0,
-        "const": false,
-        "default": true,
-        "help": "ignore the settings of the jobs the selection names, using only the command line's, the target's and the project's",
-        "group": 1
-       },
+       {"shared": "job_settings"},
        {
         "kind": "store",
         "options": [
@@ -2615,36 +2220,9 @@
         "type": "_positive_integer",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -2672,15 +2250,7 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -2807,20 +2377,7 @@
        false
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -2896,25 +2453,8 @@
         "help": "read warehouse state live, or from the target's synced copy checked against the warehouse first (default: the target's plan_from, else live)",
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "target"},
+       {"shared": "json"},
        {
         "kind": "store_true",
         "options": [
@@ -3150,18 +2690,7 @@
         "default": false,
         "group": 1
        },
-       {
-        "kind": "store_false",
-        "options": [
-         "--no-job-settings"
-        ],
-        "dest": "job_settings",
-        "nargs": 0,
-        "const": false,
-        "default": true,
-        "help": "ignore the settings of the jobs the selection names, using only the command line's, the target's and the project's",
-        "group": 1
-       },
+       {"shared": "job_settings"},
        {
         "kind": "store",
         "options": [
@@ -3286,36 +2815,9 @@
         "default": false,
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -3343,15 +2845,7 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -3483,20 +2977,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -3510,17 +2991,7 @@
         "help": "disable SQL syntax, binding, type inference, and semantic validation",
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "json"},
        {
         "kind": "store_true",
         "options": [
@@ -3532,14 +3003,7 @@
         "default": false,
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "target"},
        {
         "kind": "store_true",
         "options": [
@@ -3571,45 +3035,10 @@
         "type": "Path",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -3735,20 +3164,7 @@
        false
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -3762,25 +3178,8 @@
         "help": "disable SQL syntax, binding, type inference, and semantic validation",
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "json"},
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -3904,36 +3303,9 @@
         "type": "Path",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -3961,15 +3333,7 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -4092,20 +3456,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -4119,25 +3470,8 @@
         "help": "disable SQL syntax, binding, type inference, and semantic validation",
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "json"},
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -4147,36 +3481,9 @@
         "type": "Path",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -4204,15 +3511,7 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -4323,20 +3622,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -4358,14 +3644,7 @@
         "dest": "defer_to",
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -4375,17 +3654,7 @@
         "type": "int",
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "json"},
        {
         "kind": "store",
         "options": [
@@ -4395,36 +3664,9 @@
         "type": "Path",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -4452,15 +3694,7 @@
         "help": "published location UUID; required with --server",
         "group": 1
        },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -4583,31 +3817,8 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "help"},
+       {"shared": "json"},
        {
         "kind": "store_true",
         "options": [
@@ -4675,36 +3886,9 @@
         "metavar": "PATH",
         "group": 0
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -4774,20 +3958,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -4799,25 +3970,8 @@
         "default": false,
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "json"},
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -4836,36 +3990,9 @@
         "type": "Path",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -5012,39 +4139,9 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "help"},
+       {"shared": "json"},
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -5063,45 +4160,10 @@
         "type": "Path",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -5192,20 +4254,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -5271,36 +4320,9 @@
         "default": false,
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -5444,20 +4466,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "target_range",
@@ -5749,36 +4758,9 @@
         "type": "Path",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -5857,20 +4839,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -5963,25 +4932,8 @@
         "help": "also write the review as Markdown to PATH",
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "json"},
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -5991,26 +4943,8 @@
         "type": "int",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "dest": "positional_select",
-        "nargs": "*",
-        "default": [],
-        "help": "selectors to include, the same as --select; combined with any --select values",
-        "metavar": "SELECTOR",
-        "group": 0
-       },
+       {"shared": "select"},
+       {"shared": "positional_select"},
        {
         "kind": "store",
         "options": [
@@ -6092,20 +5026,7 @@
        false
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "scope_target",
@@ -6284,17 +5205,7 @@
         ],
         "group": 1
        },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "json"},
        {
         "kind": "store_true",
         "options": [
@@ -6387,39 +5298,9 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "help"},
+       {"shared": "json"},
+       {"shared": "target"},
        {
         "kind": "store_true",
         "options": [
@@ -6509,20 +5390,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "cost_selector",
@@ -6683,20 +5551,7 @@
        false
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "query_sql",
@@ -6712,14 +5567,7 @@
         "dest": "query_file",
         "group": 1
        },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -6844,20 +5692,7 @@
       ],
       "mutex_groups": [],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "preview_model",
@@ -6866,14 +5701,7 @@
         "help": "the model whose query to preview",
         "group": 0
        },
-       {
-        "kind": "store",
-        "options": [
-         "--target"
-        ],
-        "dest": "target",
-        "group": 1
-       },
+       {"shared": "target"},
        {
         "kind": "store",
         "options": [
@@ -6964,20 +5792,7 @@
       ],
       "mutex_groups": [],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "parsers",
         "dest": "metrics_command",
@@ -6999,20 +5814,7 @@
            ],
            "mutex_groups": [],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "dest": "metrics_name",
@@ -7112,20 +5914,7 @@
            ],
            "mutex_groups": [],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -7321,20 +6110,7 @@
            ],
            "mutex_groups": [],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -7523,20 +6299,7 @@
        false
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "lineage_targets",
@@ -7634,36 +6397,9 @@
         "help": "Column lineage mode: rich (default) or fast",
         "group": 1
        },
-       {
-        "kind": "extend",
-        "options": [
-         "--select",
-         "-s"
-        ],
-        "dest": "select",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "append",
-        "options": [
-         "--select-file"
-        ],
-        "dest": "select_file",
-        "default": [],
-        "group": 1
-       },
-       {
-        "kind": "extend",
-        "options": [
-         "--exclude"
-        ],
-        "dest": "exclude",
-        "nargs": "+",
-        "default": [],
-        "group": 1
-       },
+       {"shared": "select"},
+       {"shared": "select_file"},
+       {"shared": "exclude"},
        {
         "kind": "store",
         "options": [
@@ -7745,20 +6481,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "parsers",
         "dest": "contract_command",
@@ -7779,20 +6502,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -7802,47 +6512,10 @@
              "required": true,
              "group": 1
             },
-            {
-             "kind": "store_true",
-             "options": [
-              "--json"
-             ],
-             "dest": "json",
-             "nargs": 0,
-             "const": true,
-             "default": false,
-             "group": 1
-            },
-            {
-             "kind": "extend",
-             "options": [
-              "--select",
-              "-s"
-             ],
-             "dest": "select",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "append",
-             "options": [
-              "--select-file"
-             ],
-             "dest": "select_file",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "extend",
-             "options": [
-              "--exclude"
-             ],
-             "dest": "exclude",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
+            {"shared": "json"},
+            {"shared": "select"},
+            {"shared": "select_file"},
+            {"shared": "exclude"},
             {
              "kind": "store",
              "options": [
@@ -7921,20 +6594,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -7944,47 +6604,10 @@
              "required": true,
              "group": 1
             },
-            {
-             "kind": "store_true",
-             "options": [
-              "--json"
-             ],
-             "dest": "json",
-             "nargs": 0,
-             "const": true,
-             "default": false,
-             "group": 1
-            },
-            {
-             "kind": "extend",
-             "options": [
-              "--select",
-              "-s"
-             ],
-             "dest": "select",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "append",
-             "options": [
-              "--select-file"
-             ],
-             "dest": "select_file",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "extend",
-             "options": [
-              "--exclude"
-             ],
-             "dest": "exclude",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
+            {"shared": "json"},
+            {"shared": "select"},
+            {"shared": "select_file"},
+            {"shared": "exclude"},
             {
              "kind": "store",
              "options": [
@@ -8132,20 +6755,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "refactor_target",
@@ -8273,20 +6883,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "refactor_target",
@@ -8403,20 +7000,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "options": [
@@ -8474,20 +7058,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -8661,20 +7232,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "options": [
@@ -8732,20 +7290,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store",
         "dest": "playground_path",
@@ -8827,20 +7372,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "parsers",
         "dest": "scenario_command",
@@ -8890,20 +7422,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -9010,17 +7529,7 @@
              "help": "show where each scenario would run and why, without connecting or running it",
              "group": 1
             },
-            {
-             "kind": "store_true",
-             "options": [
-              "--json"
-             ],
-             "dest": "json",
-             "nargs": 0,
-             "const": true,
-             "default": false,
-             "group": 1
-            },
+            {"shared": "json"},
             {
              "kind": "store",
              "options": [
@@ -9030,36 +7539,9 @@
              "type": "Path",
              "group": 1
             },
-            {
-             "kind": "extend",
-             "options": [
-              "--select",
-              "-s"
-             ],
-             "dest": "select",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "append",
-             "options": [
-              "--select-file"
-             ],
-             "dest": "select_file",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "extend",
-             "options": [
-              "--exclude"
-             ],
-             "dest": "exclude",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
+            {"shared": "select"},
+            {"shared": "select_file"},
+            {"shared": "exclude"},
             {
              "kind": "store",
              "options": [
@@ -9179,20 +7661,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "parsers",
         "dest": "dbt_command",
@@ -9260,20 +7729,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            }
+            {"shared": "help"}
            ]
           }
          },
@@ -9290,20 +7746,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -9399,20 +7842,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "store_true",
         "options": [
@@ -9506,31 +7936,8 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
-       {
-        "kind": "store_true",
-        "options": [
-         "--json"
-        ],
-        "dest": "json",
-        "nargs": 0,
-        "const": true,
-        "default": false,
-        "group": 1
-       },
+       {"shared": "help"},
+       {"shared": "json"},
        {
         "kind": "parsers",
         "dest": "rules_command",
@@ -9551,20 +7958,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -9622,20 +8016,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "dest": "rules_rule_selector",
@@ -9699,56 +8080,16 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "dest": "rules_rule_selector",
              "required": true,
              "group": 0
             },
-            {
-             "kind": "extend",
-             "options": [
-              "--select",
-              "-s"
-             ],
-             "dest": "select",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "append",
-             "options": [
-              "--select-file"
-             ],
-             "dest": "select_file",
-             "default": [],
-             "group": 1
-            },
-            {
-             "kind": "extend",
-             "options": [
-              "--exclude"
-             ],
-             "dest": "exclude",
-             "nargs": "+",
-             "default": [],
-             "group": 1
-            },
+            {"shared": "select"},
+            {"shared": "select_file"},
+            {"shared": "exclude"},
             {
              "kind": "store",
              "options": [
@@ -9818,20 +8159,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store_true",
              "options": [
@@ -9947,20 +8275,7 @@
        }
       ],
       "actions": [
-       {
-        "kind": "help",
-        "options": [
-         "-h",
-         "--help"
-        ],
-        "dest": "help",
-        "nargs": 0,
-        "default": {
-         "suppress": true
-        },
-        "help": "show this help message and exit",
-        "group": 1
-       },
+       {"shared": "help"},
        {
         "kind": "parsers",
         "dest": "recall_command",
@@ -9984,20 +8299,7 @@
             false
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "dest": "recall_sql",
@@ -10154,20 +8456,7 @@
             false
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "options": [
@@ -10318,20 +8607,7 @@
             }
            ],
            "actions": [
-            {
-             "kind": "help",
-             "options": [
-              "-h",
-              "--help"
-             ],
-             "dest": "help",
-             "nargs": 0,
-             "default": {
-              "suppress": true
-             },
-             "help": "show this help message and exit",
-             "group": 1
-            },
+            {"shared": "help"},
             {
              "kind": "store",
              "dest": "recall_invocation",

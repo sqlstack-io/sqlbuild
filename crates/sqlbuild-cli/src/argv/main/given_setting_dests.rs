@@ -7,9 +7,9 @@ use sqlbuild_analysis::job_settings::constants::VARS_SETTING;
 use sqlbuild_analysis::job_settings::main::given_setting_names::given_setting_names;
 
 use crate::argv::_helpers::job_settings::IntegerHost;
-use crate::argv::_helpers::values::merge_vars;
+
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
-use crate::argv::models::{ArgvSettings, Namespace, Value};
+use dagnet_commands::argv::models::{ArgvSettings, Namespace, Value};
 
 /// The destination of every option `argv` writes, however abbreviated, and each variable of `--vars` on its own; `None` if it fails to parse.
 #[must_use]
@@ -30,7 +30,7 @@ pub fn given_setting_dests(argv: &[String]) -> Option<BTreeSet<String>> {
         .map(|dest| {
             let value: Json = match namespace.get(&dest) {
                 Some(Value::Str(vars)) if dest == VARS_SETTING => {
-                    merge_vars(&[vars]).map_or(Json::Null, Json::Object)
+                    Value::merge_vars(&[vars]).map_or(Json::Null, Json::Object)
                 }
                 _ => Json::Null,
             };

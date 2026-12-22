@@ -1492,6 +1492,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-commands"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "dagnet-api",
+ "dagnet-auth",
+ "dagnet-cli",
+ "dagnet-core",
+ "dagnet-server",
+ "getrandom 0.4.3",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-control"
 version = "0.4.1"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=3d67072983c2ee9c507d4a707eb69d09ba537c0e#3d67072983c2ee9c507d4a707eb69d09ba537c0e"
@@ -6958,6 +6976,7 @@ dependencies = [
  "dagnet-api",
  "dagnet-auth",
  "dagnet-cli",
+ "dagnet-commands",
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
@@ -6967,7 +6986,6 @@ dependencies = [
  "dagnet-server",
  "dagnet-store",
  "futures-util",
- "getrandom 0.4.3",
  "reqwest 0.13.5",
  "rpassword",
  "rusqlite",
@@ -7139,6 +7157,7 @@ dependencies = [
  "chrono",
  "dagnet-api",
  "dagnet-cli",
+ "dagnet-commands",
  "dagnet-control",
  "dagnet-core",
  "dagnet-discovery",

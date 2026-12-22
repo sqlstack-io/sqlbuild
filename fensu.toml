@@ -2180,7 +2180,7 @@ reason = "Sign-in models redact passwords, approval codes, exchange secrets and 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
-path = "crates/sqlbuild-cli/src/person_login/models.rs"
+path = "crates/dagnet-commands/src/person_login/models.rs"
 symbols = ["PersonCredential", "LoginFlow"]
 reason = "Person credential and handoff models implement Debug manually to redact bearer, CSRF and approval secrets."
 
@@ -2335,6 +2335,7 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
     "dagnet-server",
+    "dagnet-commands",
     "dagnet-smoke",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
@@ -4216,7 +4217,7 @@ symbols = ["attached"]
 reason = "A worker process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the worker; the uploader is attached once when the run starts and taken once when it finishes."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-analysis/src/sql_tokens/main/normalized_query_text.rs", "crates/sqlbuild-cache/src/digest/_helpers/distributions.rs", "crates/sqlbuild-cli/src/argv/_helpers/text_wrap.rs", "crates/dagnet-server/src/run_output/_helpers/store/chunks.rs"]
+paths = ["crates/sqlbuild-analysis/src/sql_tokens/main/normalized_query_text.rs", "crates/sqlbuild-cache/src/digest/_helpers/distributions.rs", "crates/dagnet-commands/src/argv/_helpers/text_wrap.rs", "crates/dagnet-server/src/run_output/_helpers/store/chunks.rs"]
 reason = "Each collapses runs of one character class into a single marker for its own purpose: whitespace in query text, distribution keys and wrapped help text, digits in printed lines so similar lines fold. They live in crates that do not depend on each other; only the run-collapsing loop is alike."
 
 [[dupes.allowlist]]

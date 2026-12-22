@@ -2,9 +2,9 @@
 
 use dagnet_store::store::errors::ControlError;
 
-use crate::argv::models::{Namespace, Value};
 use crate::server_config::constants::REPLACED_SERVER_FLAGS;
 use crate::server_config::models::ServerConfig;
+use dagnet_commands::argv::models::{Namespace, Value};
 
 pub(crate) fn read_server_config(namespace: &Namespace) -> Result<ServerConfig, ControlError> {
     if let Some((_, flag, section)) = REPLACED_SERVER_FLAGS

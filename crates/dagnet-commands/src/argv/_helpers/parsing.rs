@@ -1,6 +1,6 @@
 //! `ArgumentParser.parse_known_args`, reproduced over the command table.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
 
@@ -8,42 +8,13 @@ use crate::argv::_helpers::formatting::{format_help, format_usage, format_versio
 use crate::argv::_helpers::patterns::match_groups;
 use crate::argv::_helpers::values::{action_name, argument_error, merged_vars};
 use crate::argv::constants::{
-    ERROR_PREFIX, ERROR_STRONG_STYLE, HELP_EXIT, OPTIONS_TERMINATOR, PARSER_ERROR_EXIT,
-    PREFIX_CHARS, STYLE_RESET, USAGE_ERROR_EXITS,
+    ERROR_PREFIX, ERROR_STRONG_STYLE, HELP_EXIT, OPTIONS_TERMINATOR, PREFIX_CHARS, STYLE_RESET,
 };
 use crate::argv::models::{
-    ActionKind, ActionSpec, ArgvSettings, Default, HelpText, Namespace, Nargs, ParserSpec, Stream,
-    UsageFailure, Value,
+    ActionKind, ActionSpec, Default, Exit, Failure, HelpText, Namespace, Nargs, ParserSpec, Run,
+    Stream, UsageFailure, Value,
 };
-use crate::argv::types::ArgvHost;
-
-/// One parse: the caller's settings and host, and everything written so far.
-pub(crate) struct Run<'a> {
-    pub(crate) settings: &'a ArgvSettings,
-    pub(crate) host: &'a mut dyn ArgvHost,
-    pub(crate) writes: Vec<(Stream, String)>,
-    /// The `prog` of the deepest sub-command parser entered so far.
-    pub(crate) command_prog: Option<String>,
-    pub(crate) usage_failure: Option<UsageFailure>,
-    /// The destination of every option the arguments wrote or excluded, at any parser level.
-    pub(crate) given: BTreeSet<String>,
-}
-
-/// `SystemExit` with this status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Exit(pub(crate) i64);
-
-/// What stops `_parse_known_args`: an `ArgumentError`'s text, or `SystemExit`.
-pub(crate) enum Failure {
-    Argument(String),
-    Exit(Exit),
-}
-
-impl From<Exit> for Failure {
-    fn from(exit: Exit) -> Self {
-        Self::Exit(exit)
-    }
-}
+use crate::argv::types::KnownArgs;
 
 /// One interpretation of an option string: action, option, separator and explicit argument.
 #[derive(Debug, Clone)]
@@ -54,19 +25,16 @@ struct OptionTuple {
     explicit: Option<String>,
 }
 
-/// A parsed namespace and the strings no action consumed.
-pub(crate) type KnownArgs = (Namespace, Vec<String>);
-
 impl Run<'_> {
     /// `_print_message`: write non-empty text to `stream`.
-    pub(crate) fn write(&mut self, stream: Stream, text: String) {
+    pub fn write(&mut self, stream: Stream, text: String) {
         if !text.is_empty() {
             self.writes.push((stream, text));
         }
     }
 
-    /// `SqlbuildArgumentParser.error`: usage, then the coded message, to stderr; the usage exit.
-    pub(crate) fn error(&mut self, parser: &ParserSpec, message: &str) -> Exit {
+    /// `ArgumentParser.error`: usage, then the coded message, to stderr; the usage exit.
+    pub fn error(&mut self, parser: &ParserSpec, message: &str) -> Exit {
         let usage: String = format_usage(self.settings, parser);
         self.write(Stream::Stderr, usage);
         let prefix: String = if self.settings.use_color {
@@ -82,10 +50,7 @@ impl Run<'_> {
             .command_prog
             .clone()
             .unwrap_or_else(|| parser.prog.clone());
-        let status: i64 = USAGE_ERROR_EXITS
-            .iter()
-            .find(|(prog, _)| *prog == command)
-            .map_or(PARSER_ERROR_EXIT, |(_, status)| *status);
+        let status: i64 = self.host.usage_exit(&command);
         self.usage_failure = Some(UsageFailure {
             prog: command,
             message: message.to_owned(),
@@ -94,7 +59,7 @@ impl Run<'_> {
     }
 
     /// `parse_known_args(args, namespace)`: the namespace and unrecognised strings, or the exit.
-    pub(crate) fn parse_known_args(
+    pub fn parse_known_args(
         &mut self,
         parser: &ParserSpec,
         args: Vec<String>,
@@ -108,7 +73,7 @@ impl Run<'_> {
     }
 
     /// `parse_known_args` for a parser whose `error` raises: the `ArgumentError` text, not an exit.
-    pub(crate) fn known_args(
+    pub fn known_args(
         &mut self,
         parser: &ParserSpec,
         args: Vec<String>,

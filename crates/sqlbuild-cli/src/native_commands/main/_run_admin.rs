@@ -9,7 +9,6 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
-use crate::argv::models::Namespace;
 use crate::native_commands::_helpers::admin::people::{provide_password, restore_admin};
 use crate::native_commands::_helpers::admin::requests::{
     confirm_stopped, override_trigger, queue_job_run, queue_rerun, read_request,
@@ -21,6 +20,7 @@ use crate::native_commands::_helpers::command::admin_actions::{
 };
 use crate::native_commands::_helpers::command::decision::control_admin;
 use crate::native_commands::models::{AdminDone, ControlAdmin};
+use dagnet_commands::argv::models::Namespace;
 
 pub(crate) async fn run_admin(namespace: &Namespace) -> Result<AdminDone, ControlError> {
     let action: ControlAdmin = control_admin(namespace)?;

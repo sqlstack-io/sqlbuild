@@ -5,11 +5,13 @@ use std::collections::BTreeSet;
 use sqlbuild_core::dbt_cli::models::DbtParsedFlags;
 
 use crate::argv::_helpers::dbt_execution::{PlainHost, parsed_flags};
-use crate::argv::_helpers::parsing::{Failure, KnownArgs, Run};
 use crate::argv::_helpers::table::dbt_execution_parser;
 use crate::argv::constants::DBT_EXECUTION_SEPARATOR;
-use crate::argv::models::{
-    ArgvSettings, DbtExecutionFailure, DbtExecutionOutcome, Namespace, ParserSpec,
+use crate::argv::models::{DbtExecutionFailure, DbtExecutionOutcome};
+use dagnet_commands::argv::models::{ArgvSettings, Namespace, ParserSpec};
+use dagnet_commands::argv::{
+    models::{Failure, Run},
+    types::KnownArgs,
 };
 
 /// Parse the declared flags before the first `--`; everything after it is passed to dbt.

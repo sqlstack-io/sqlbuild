@@ -4,10 +4,10 @@ use std::path::PathBuf;
 
 use dagnet_server::scheduler::models::SensorEventChoice;
 
-use crate::argv::models::{Namespace, Value};
 use crate::native_commands::_helpers::command::decision::{flag, text};
 use crate::native_commands::main::effective_target::effective_target;
 use crate::native_commands::models::{EventSource, SensorTrialArguments};
+use dagnet_commands::argv::models::{Namespace, Value};
 
 /// The trial `namespace` asks for; the error is the message of a usage error.
 pub(crate) fn trial_arguments(namespace: &Namespace) -> Result<SensorTrialArguments, String> {

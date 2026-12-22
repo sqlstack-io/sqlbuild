@@ -1,7 +1,7 @@
 //! Where a command's verb is, after the options `sqb` itself takes.
 
 use crate::argv::_helpers::table::root_parser;
-use crate::argv::models::{ActionSpec, Nargs};
+use dagnet_commands::argv::models::{ActionSpec, Nargs};
 
 /// The index of `command`'s verb: after `sqb`'s own options, such as `--project-dir`, and the value of each that takes one; `None` when it has no verb.
 #[must_use]

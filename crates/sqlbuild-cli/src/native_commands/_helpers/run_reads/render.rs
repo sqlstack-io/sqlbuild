@@ -5,7 +5,8 @@ use dagnet_server::run_output::models::OutputRow;
 use sqlbuild_orchestration::runs::models::{RunKind, RunRecord};
 
 use crate::person_login::constants::FAILED_NODE;
-use crate::person_login::models::RunDetails;
+use crate::person_login::models::RunViews;
+use dagnet_commands::person_login::types::DetailsFor;
 
 /// The runs as a table, newest first, or a line saying there are none.
 pub(crate) fn runs_table(runs: &[RunRecord]) -> String {
@@ -30,7 +31,7 @@ pub(crate) fn runs_table(runs: &[RunRecord]) -> String {
 }
 
 /// One run's status, times and reason, its related runs, root failures and failed nodes, and where to read its output.
-pub(crate) fn run_details(details: &RunDetails) -> String {
+pub(crate) fn run_details(details: &DetailsFor<RunViews>) -> String {
     let run = &details.run;
     let mut text = format!("Run {}  {}  {}\n", run.run_id, status(run), job(run));
     text.push_str(&format!("Queued {}", moment(run.queued_at)));

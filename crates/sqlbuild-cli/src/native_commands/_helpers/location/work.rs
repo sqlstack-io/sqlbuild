@@ -15,12 +15,12 @@ use sqlbuild_orchestration::platform::models::{
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::paths::location_files;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::models::{LocationWorkTurn, WorkRefusals};
 use crate::native_commands::types::WatchedFiles;
+use dagnet_commands::argv::models::Stream;
 
 /// A misconfigured or rejected sign-in stops the location instead of being retried.
 pub(crate) fn refuse_rejected_sign_in(error: &ClientError) -> Result<(), ControlError> {

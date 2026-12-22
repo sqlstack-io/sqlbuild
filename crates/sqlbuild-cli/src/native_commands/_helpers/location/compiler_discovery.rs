@@ -13,7 +13,6 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
 use crate::native_commands::_helpers::location::execution::{
@@ -23,6 +22,7 @@ use crate::native_commands::models::{
     LocationCompiler, LocationLoad, LocationRuntimeRequest, LocationServe,
 };
 use crate::native_commands::types::DiscoveryControls;
+use dagnet_commands::argv::models::Stream;
 
 /// How often a running check looks for shutdown or a waiting request.
 const REQUEST_POLL: std::time::Duration = std::time::Duration::from_millis(100);

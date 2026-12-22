@@ -200,7 +200,7 @@ pub struct UnreadableRun {
     pub error: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 pub struct FamilyPage<R> {
     pub version: i64,
     pub full: bool,

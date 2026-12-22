@@ -10,13 +10,13 @@ use tokio::time::Instant;
 
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::{
     exchange_reply, report_location_health, stop_location_runtime,
 };
 use crate::native_commands::constants::{SINK_CHECK_SECONDS, SINK_CHECK_TIMEOUT_SECONDS};
 use crate::native_commands::models::{LocationCompiler, LocationServe, SinkTally};
+use dagnet_commands::argv::models::Stream;
 
 use crate::native_commands::constants::STARTING_EXIT_CODE;
 

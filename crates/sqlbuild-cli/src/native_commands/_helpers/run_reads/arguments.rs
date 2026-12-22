@@ -6,9 +6,9 @@ use dagnet_server::groups::models::RunStatus;
 use dagnet_server::run_output::models::OutputStream;
 use uuid::Uuid;
 
-use crate::argv::models::{Namespace, Value};
 use crate::native_commands::_helpers::command::decision::{flag, text};
-use crate::person_login::models::{LogsRequest, RunsFilter};
+use dagnet_commands::argv::models::{Namespace, Value};
+use dagnet_commands::person_login::models::{LogsRequest, RunsFilter};
 
 /// The server, its extra CA, and the location target every run read names.
 pub(crate) struct RunScope {

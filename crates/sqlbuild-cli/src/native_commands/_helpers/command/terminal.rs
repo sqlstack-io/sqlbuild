@@ -1,6 +1,5 @@
 //! The process's terminal: its width, colour support and stream writes.
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::argv_host::python_int;
 use crate::native_commands::constants::CLEAR_TERMINAL_LINE;
 use crate::native_commands::constants::{
@@ -10,6 +9,7 @@ use crate::native_commands::constants::{
 };
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::LostStdout;
+use dagnet_commands::argv::models::Stream;
 use dagnet_store::store::errors::ControlError;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};

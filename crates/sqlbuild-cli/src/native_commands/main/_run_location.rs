@@ -17,7 +17,6 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::paths::{
     exclude_location_databases, location_watch, observe_location_inputs,
 };
@@ -47,6 +46,7 @@ use crate::native_commands::models::{
     LocationWorkTurn, PlanSlotClaims, WorkRefusals,
 };
 use crate::native_commands::types::{PlanInputsSender, WorkPolling};
+use dagnet_commands::argv::models::Stream;
 
 pub(super) async fn run_location(
     options: LocationServe,

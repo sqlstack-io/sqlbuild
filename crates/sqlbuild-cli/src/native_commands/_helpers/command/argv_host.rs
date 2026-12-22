@@ -4,13 +4,13 @@ use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
 use dagnet_core::text::main::python_isspace::python_isspace;
 use dagnet_core::text::main::python_str_repr::python_str_repr;
 
-use crate::argv::models::{TypeFailure, Value};
-use crate::argv::types::ArgvHost;
 use crate::launcher::constants::PROGRAM_VERSION;
 use crate::native_commands::constants::{
     DIGIT_SEPARATOR, INT_ASCII_SPACES, INT_CONVERTER, NEGATIVE_SIGN, POSITIVE_INTEGER_CONVERTER,
     POSITIVE_INTEGER_MESSAGE, POSITIVE_SIGN, PYTHON_INT_MAX_STR_DIGITS, ZERO_TEXT,
 };
+use dagnet_commands::argv::models::{TypeFailure, Value};
+use dagnet_commands::argv::types::ArgvHost;
 
 /// The ASCII text CPython parses: other decimal digits become ASCII, other spaces a space.
 fn ascii_digits_and_spaces(text: &str) -> Option<String> {

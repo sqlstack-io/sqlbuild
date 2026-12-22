@@ -24,6 +24,7 @@ dagnet-python.workspace = true
 dagnet-control.workspace = true
 dagnet-server.workspace = true
 dagnet-cli.workspace = true
+dagnet-commands.workspace = true
 dagnet-api.workspace = true
 sqlbuild-python-load.workspace = true
 chrono.workspace = true

@@ -12,11 +12,11 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
     WarehouseScanTokenSave, WarehouseScanTokenState,
 };
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::location_warning;
 use crate::native_commands::_helpers::location::work::refuse_rejected_sign_in;
 use crate::native_commands::models::{LocationMetadataSync, ScanToken};
+use dagnet_commands::argv::models::Stream;
 
 /// What a location says when its server doesn't know a reconcile request.
 pub(crate) const OLDER_SERVER: &str = "the control server is older than this location and can't reconcile warehouse history by record; upgrade the server before its locations";

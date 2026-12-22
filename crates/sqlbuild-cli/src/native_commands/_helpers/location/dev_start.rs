@@ -11,7 +11,6 @@ use sqlbuild_core::screen_text::models::{Problem, ProblemLevel, ResultLine};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::argv::models::Namespace;
 use crate::dev_screen::models::{DevStep, ScreenEnd, ScreenMessage};
 use crate::dev_screen::types::DevScreenParts;
 use crate::dev_stop::constants::{RUN_FAILURE_STATUS, START_FAILURE_STATUS};
@@ -25,6 +24,7 @@ use crate::native_commands::_helpers::location::execution::{
     announced_store, run_development_roles,
 };
 use dagnet_cli::dev_stop::models::{DevEnd, StopReason};
+use dagnet_commands::argv::models::Namespace;
 
 /// Open the store and the port, each a step that can fail, then run every role; a stop before then ends it cleanly.
 pub(crate) async fn start_roles(

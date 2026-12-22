@@ -3,8 +3,8 @@
 use dagnet_core::text::main::python_str_repr::python_str_repr;
 use serde_json::{Map, Value as Json};
 
-use crate::argv::_helpers::parsing::Run;
 use crate::argv::constants::{OPTIONS_TERMINATOR, PATH_CONVERTER, PREFIX_CHARS};
+use crate::argv::models::Run;
 use crate::argv::models::{ActionSpec, Default, Nargs, ParserSpec, TypeFailure, Value};
 
 const VARS_OPTION: &str = "--vars";
@@ -198,7 +198,8 @@ pub(crate) fn merged_vars(parser: &ParserSpec, args: Vec<String>) -> Result<Vec<
     }
     let texts: Vec<&str> = values.iter().map(|(value, _)| value.as_str()).collect();
     let merged: Json = Json::Object(
-        merge_vars(&texts).map_err(|message| format!("argument {VARS_OPTION}: {message}"))?,
+        Value::merge_vars(&texts)
+            .map_err(|message| format!("argument {VARS_OPTION}: {message}"))?,
     );
     kept.splice(first..first, [VARS_OPTION.to_owned(), merged.to_string()]);
     kept.extend(args[end..].iter().cloned());
@@ -248,26 +249,28 @@ fn shell_fault(text: &str, rest: &[String]) -> Option<String> {
 }
 
 /// The variables `--vars` values set, each a JSON object or `KEY=VALUE`, merged so a later one wins per key.
-pub(crate) fn merge_vars<S: AsRef<str>>(values: &[S]) -> Result<Map<String, Json>, String> {
-    let mut merged: Map<String, Json> = Map::new();
-    for value in values {
-        let value: &str = value.as_ref();
-        if value.trim_start().starts_with('{') {
-            match serde_json::from_str::<Json>(value) {
-                Ok(Json::Object(object)) => merged.extend(object),
-                Ok(_) => return Err("--vars must be a JSON object".to_owned()),
-                Err(error) => return Err(format!("--vars must be valid JSON: {error}")),
+impl Value {
+    pub fn merge_vars<S: AsRef<str>>(values: &[S]) -> Result<Map<String, Json>, String> {
+        let mut merged: Map<String, Json> = Map::new();
+        for value in values {
+            let value: &str = value.as_ref();
+            if value.trim_start().starts_with('{') {
+                match serde_json::from_str::<Json>(value) {
+                    Ok(Json::Object(object)) => merged.extend(object),
+                    Ok(_) => return Err("--vars must be a JSON object".to_owned()),
+                    Err(error) => return Err(format!("--vars must be valid JSON: {error}")),
+                }
+                continue;
             }
-            continue;
+            let Some((key, text)) = value.split_once('=').filter(|(key, _)| !key.is_empty()) else {
+                return Err(format!(
+                    "--vars must be a JSON object or KEY=VALUE, such as --vars '{{\"day\": 7}}' or --vars day=7, not {value:?}"
+                ));
+            };
+            let parsed: Json =
+                serde_json::from_str(text).unwrap_or_else(|_| Json::String(text.to_owned()));
+            merged.insert(key.to_owned(), parsed);
         }
-        let Some((key, text)) = value.split_once('=').filter(|(key, _)| !key.is_empty()) else {
-            return Err(format!(
-                "--vars must be a JSON object or KEY=VALUE, such as --vars '{{\"day\": 7}}' or --vars day=7, not {value:?}"
-            ));
-        };
-        let parsed: Json =
-            serde_json::from_str(text).unwrap_or_else(|_| Json::String(text.to_owned()));
-        merged.insert(key.to_owned(), parsed);
+        Ok(merged)
     }
-    Ok(merged)
 }

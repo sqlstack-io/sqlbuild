@@ -9,11 +9,11 @@ use dagnet_server::platform::models::{
 
 use uuid::Uuid;
 
-use crate::argv::models::{Namespace, Stream, Value};
 use crate::native_commands::_helpers::command::decision::{flag, text};
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::republish_caller::{call_as, republish_caller};
 use crate::native_commands::constants::{REPUBLISH_POLL_SECONDS, REPUBLISH_TIMEOUT_SECONDS};
+use dagnet_commands::argv::models::{Namespace, Stream, Value};
 
 pub(crate) fn run_republish(namespace: &Namespace) -> i32 {
     drop(write_output(&[(

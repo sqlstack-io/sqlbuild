@@ -1,4 +1,5 @@
 //! A saved person session can read a published sensor's events for `sqb sensor try`; reading changes nothing.
+use dagnet_commands::person_login::main::with_person_session::with_person_session;
 
 use std::path::Path;
 
@@ -14,7 +15,11 @@ pub(crate) fn read_sensor_events(
     (location, target, name): (Uuid, &str, &str),
     choice: &SensorEventChoice,
 ) -> Result<SensorTrialEvents, std::io::Error> {
-    transport::with_person_session(server, async |client, credential| {
-        transport::sensor_events(client, credential, (location, target, name), choice).await
-    })
+    with_person_session(
+        crate::person_login::constants::LOGIN_HOST,
+        server,
+        async |client, credential| {
+            transport::sensor_events(client, credential, (location, target, name), choice).await
+        },
+    )
 }

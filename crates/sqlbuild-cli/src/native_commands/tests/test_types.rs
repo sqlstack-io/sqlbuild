@@ -1,8 +1,8 @@
 use sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind;
 
-use crate::argv::models::{TypeFailure, Value};
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{CommandOutput, NativeCommand, RulesAction};
+use dagnet_commands::argv::models::{TypeFailure, Value};
 
 /// One converter applied to one command-line string.
 pub(super) struct ConversionTestCase {

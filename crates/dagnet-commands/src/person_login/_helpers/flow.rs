@@ -12,6 +12,7 @@ use crate::person_login::models::{LoginFlow, PersonClient, PersonCredential};
 use dagnet_cli::person_login::main::open_browser::open_browser;
 
 pub(crate) async fn login(
+    program: &str,
     client: &PersonClient,
     no_browser: bool,
     report: &impl Fn(&str),
@@ -72,7 +73,9 @@ pub(crate) async fn login(
             .send()
             .await
             .map_err(|_| {
-                std::io::Error::other("could not complete CLI sign-in; start sqb login again")
+                std::io::Error::other(format!(
+                    "could not complete CLI sign-in; start {program} login again"
+                ))
             })?;
         match response.status() {
             reqwest::StatusCode::ACCEPTED => {
@@ -84,15 +87,15 @@ pub(crate) async fn login(
                 });
             }
             _ => {
-                return Err(std::io::Error::other(
-                    "CLI sign-in was cancelled, expired or is unavailable; start sqb login again",
-                ));
+                return Err(std::io::Error::other(format!(
+                    "CLI sign-in was cancelled, expired or is unavailable; start {program} login again"
+                )));
             }
         }
     }
-    Err(std::io::Error::other(
-        "CLI sign-in expired; start sqb login again",
-    ))
+    Err(std::io::Error::other(format!(
+        "CLI sign-in expired; start {program} login again"
+    )))
 }
 
 /// Whether the server answers that only service account keys call it.

@@ -1,4 +1,5 @@
 //! A saved person session asks a location to read the warehouse now; the server checks the target.
+use dagnet_commands::person_login::main::with_person_session::with_person_session;
 
 use std::path::Path;
 
@@ -10,13 +11,17 @@ pub(crate) fn request_warehouse_sync(
     server: (&str, Option<&Path>),
     (location, target): (Uuid, &str),
 ) -> Result<bool, std::io::Error> {
-    transport::with_person_session(server, async |client, credential| {
-        transport::warehouse_sync(
-            client,
-            credential,
-            (location, target),
-            "Requested from the CLI",
-        )
-        .await
-    })
+    with_person_session(
+        crate::person_login::constants::LOGIN_HOST,
+        server,
+        async |client, credential| {
+            transport::warehouse_sync(
+                client,
+                credential,
+                (location, target),
+                "Requested from the CLI",
+            )
+            .await
+        },
+    )
 }

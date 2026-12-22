@@ -9,7 +9,6 @@ use sqlbuild_orchestration::sensors::constants::TRY_SENSOR_REQUEST;
 use sqlbuild_orchestration::sensors::models::{SensorTrial, SensorTrialEvents};
 use uuid::Uuid;
 
-use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::text;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::sensor_function::run_sensor_function;
@@ -20,6 +19,7 @@ use crate::native_commands::_helpers::sensor_trial::report::{
 };
 use crate::native_commands::constants::{SENSOR_COMMAND, SENSOR_FAILED_EXIT, SENSOR_USAGE_EXIT};
 use crate::native_commands::models::{EventSource, LocationServe, SensorTrialArguments};
+use dagnet_commands::argv::models::{Namespace, Stream};
 
 /// The exit status of `sqb sensor`, or `None` for another command; `script` starts the project's interpreter.
 pub(crate) fn run_sensor_invocation(namespace: &Namespace, script: Option<&Path>) -> Option<i32> {

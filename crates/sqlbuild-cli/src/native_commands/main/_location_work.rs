@@ -12,7 +12,6 @@ use sqlbuild_orchestration::platform::models::{
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::check_location_connection;
 use crate::native_commands::_helpers::location::plan_reuse::keep_plan;
@@ -28,6 +27,7 @@ use crate::native_commands::models::{
     LocationRuntimeRequest, LocationServe, LocationWorkTurn, PlanToKeep, WorkRefusals,
 };
 use crate::native_commands::types::{LocationRuntime, WatchedFiles};
+use dagnet_commands::argv::models::Stream;
 
 /// Perform claimed work and report its result, retrying the exact completed result without rerunning it, and counting `refusals` of its report; `None` when stopped first, and a turn's `sync` asks the metadata loop to sync.
 pub(crate) async fn run_location_work(

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::native_commands::constants::API_KEY_VARIABLE;
 use crate::native_commands::models::RepublishCaller;
-use crate::person_login::main::call_republish::call_republish;
+use dagnet_commands::person_login::main::call_republish::call_republish;
 
 /// `SQLBUILD_API_KEY`, when set; refused when it is blank or not UTF-8.
 pub(crate) fn environment_api_key() -> Result<Option<String>, Error> {
@@ -60,9 +60,12 @@ pub(crate) fn call_as(
                 call,
             ))
             .map_err(Error::other)?,
-        RepublishCaller::Session { server, ca } => {
-            call_republish((server, ca.as_deref()), scope, call)?
-        }
+        RepublishCaller::Session { server, ca } => call_republish(
+            crate::person_login::constants::LOGIN_HOST,
+            (server, ca.as_deref()),
+            scope,
+            call,
+        )?,
     };
     status.ok_or_else(|| Error::other("the server has no such republish request"))
 }

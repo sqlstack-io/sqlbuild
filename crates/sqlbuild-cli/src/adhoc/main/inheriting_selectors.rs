@@ -2,7 +2,7 @@
 
 use crate::adhoc::_helpers::planner::{parse, texts};
 use crate::adhoc::constants::INHERIT_DEST;
-use crate::argv::models::Value;
+use dagnet_commands::argv::models::Value;
 
 /// `argv`'s `--select` and positional selectors when its command takes a past run's settings, empty when it passes `--no-inherit` or doesn't take them; an error when the ad-hoc grammar can't read it.
 pub fn inheriting_selectors(argv: &[String]) -> Result<Vec<String>, String> {

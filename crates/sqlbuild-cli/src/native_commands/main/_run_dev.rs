@@ -5,7 +5,6 @@ use std::time::Instant;
 
 use sqlbuild_core::screen_text::models::Problem;
 
-use crate::argv::models::{Namespace, Stream};
 use crate::dev_screen::main::start_dev_screen::start_dev_screen;
 use crate::dev_screen::models::{DevScreenHandle, DevStep, ScreenMessage};
 use crate::dev_stop::constants::{RUNTIME_SHUTDOWN, START_FAILURE_STATUS};
@@ -19,6 +18,7 @@ use crate::native_commands::_helpers::location::dev_start::{
 use crate::native_commands::_helpers::location::execution::screen_setup;
 use dagnet_cli::dev_stop::main::watch_signals::watch_signals;
 use dagnet_cli::dev_stop::models::{DevEnd, StopReason};
+use dagnet_commands::argv::models::{Namespace, Stream};
 
 /// Run `sqb dev` until it is stopped or fails, leave its result line, and return its exit status.
 async fn run_dev(namespace: &Namespace) -> i32 {

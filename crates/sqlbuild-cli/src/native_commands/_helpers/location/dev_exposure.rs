@@ -5,9 +5,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use dagnet_server::api::models::DevelopmentScope;
 use dagnet_store::store::errors::ControlError;
 
-use crate::argv::models::Namespace;
 use crate::native_commands::_helpers::command::decision::{control_address, text, texts};
 use dagnet_cli::server_config::models::ServerSection;
+use dagnet_commands::argv::models::Namespace;
 
 /// The address `sqb dev` listens on: loopback, unless `--host` says otherwise.
 pub(crate) fn development_address(namespace: &Namespace) -> Result<SocketAddr, ControlError> {

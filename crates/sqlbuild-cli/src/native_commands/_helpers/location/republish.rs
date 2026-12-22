@@ -12,13 +12,13 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::request_republish;
 use crate::native_commands::models::{
     DevControlState, LocationWatch, LocationWorkTurn, PendingRepublish,
 };
 use crate::native_commands::types::LoadOutcome;
+use dagnet_commands::argv::models::Stream;
 
 /// How long one result is retried while the watcher waits.
 const REPORT_RETRY_WINDOW: Duration = Duration::from_secs(30);

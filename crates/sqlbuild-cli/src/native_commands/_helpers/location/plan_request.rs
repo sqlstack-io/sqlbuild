@@ -10,7 +10,6 @@ use sqlbuild_orchestration::runs::models::{PinnedJob, RunCommand};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::argv::main::accepted_settings_arguments::accepted_settings_arguments;
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::{
     plan_error, plan_failure, without_diffs,
@@ -22,6 +21,7 @@ use crate::native_commands::constants::{
 use crate::native_commands::constants::{PLAN_COMMAND, PLAN_NOT_PRODUCED};
 use crate::native_commands::models::{LocationPlanRequest, LocationRuntimeRequest, LocationServe};
 use crate::native_commands::types::LocationPlan;
+use dagnet_commands::argv::models::Stream;
 
 /// The command line a location's runtime plans a frozen request with: `sqb plan` for a build, else the clone or janitor command it previews; its node names travel beside it.
 pub(crate) fn plan_arguments(

@@ -2,7 +2,6 @@
 
 use std::io::Error;
 
-use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{flag, text};
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::republish_caller::environment_api_key;
@@ -11,10 +10,14 @@ use crate::native_commands::_helpers::run_reads::arguments::{
 };
 use crate::native_commands::_helpers::run_reads::render::{output_row, run_details, runs_table};
 use crate::native_commands::constants::{LOGS_COMMAND, RUNS_COMMAND};
-use crate::person_login::main::list_runs::list_runs;
-use crate::person_login::main::read_logs::read_logs;
-use crate::person_login::main::show_run::show_run;
-use crate::person_login::models::{LogsRequest, RunsFilter};
+use crate::person_login::constants::LOGIN_HOST;
+use crate::person_login::models::RunViews;
+use dagnet_commands::argv::models::{Namespace, Stream};
+use dagnet_commands::person_login::main::list_runs::list_runs;
+use dagnet_commands::person_login::main::read_logs::read_logs;
+use dagnet_commands::person_login::main::show_run::show_run;
+use dagnet_commands::person_login::models::{LogsRequest, RunsFilter};
+use sqlbuild_orchestration::releases::main::client_release::client_release;
 
 /// The exit code of `sqb runs` or `sqb logs`; `None` for any other command.
 pub(crate) fn run_reads_invocation(namespace: &Namespace) -> Option<i32> {
@@ -75,7 +78,11 @@ fn runs(
     let target = (scope.location, scope.target.as_str());
     match run_id {
         Some(run_id) => {
-            let details = show_run(server, key.as_deref(), (target, run_id))?;
+            let details = show_run::<RunViews>(
+                (LOGIN_HOST, client_release()),
+                (server, key.as_deref()),
+                (target, run_id),
+            )?;
             stdout(&if json {
                 format!(
                     "{}\n",
@@ -86,7 +93,12 @@ fn runs(
             })
         }
         None => {
-            let runs = list_runs(server, key.as_deref(), target, &filter)?;
+            let runs = list_runs::<RunViews>(
+                (LOGIN_HOST, client_release()),
+                (server, key.as_deref()),
+                target,
+                &filter,
+            )?;
             stdout(&if json {
                 format!("{}\n", serde_json::to_string(&runs).map_err(Error::other)?)
             } else {
@@ -98,9 +110,9 @@ fn runs(
 
 fn logs(scope: &RunScope, request: &LogsRequest, json: bool) -> Result<(), Error> {
     let key = environment_api_key()?;
-    read_logs(
-        (scope.server.as_str(), scope.ca.as_deref()),
-        key.as_deref(),
+    read_logs::<RunViews>(
+        (LOGIN_HOST, client_release()),
+        ((scope.server.as_str(), scope.ca.as_deref()), key.as_deref()),
         ((scope.location, scope.target.as_str()), request),
         |row| {
             stdout(&if json {

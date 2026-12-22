@@ -4,7 +4,6 @@ use std::ffi::OsString;
 
 use crate::argv::main::namespace_defaults::namespace_defaults;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
-use crate::argv::models::{ArgvOutcome, ArgvSettings, Namespace};
 use crate::native_commands::_helpers::command::argv_host::NativeArgvHost;
 use crate::native_commands::_helpers::command::decision::{review_json_failure, text};
 use crate::native_commands::_helpers::command::terminal::{
@@ -13,6 +12,7 @@ use crate::native_commands::_helpers::command::terminal::{
 use crate::native_commands::constants::{FALLBACK_COLUMNS, NO_COLOR_OPTION};
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::NativeParse;
+use dagnet_commands::argv::models::{ArgvOutcome, ArgvSettings, Namespace};
 
 pub(crate) fn parse_native_invocation(arguments: &[OsString]) -> Result<NativeParse, PythonNeeded> {
     let arguments: Vec<String> = arguments

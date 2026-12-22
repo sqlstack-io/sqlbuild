@@ -10,11 +10,11 @@ use sqlbuild_orchestration::platform::main::health::unallowed_secret_count::unal
 use sqlbuild_orchestration::platform::models::{LocationHealth, MissingProviderSecrets};
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::report_location_health;
 use crate::native_commands::models::LocationServe;
 use crate::native_commands::types::GenerationSecrets;
+use dagnet_commands::argv::models::Stream;
 
 /// The providers whose missing secrets stop runs, with what needs each: a provider the target allows to miss secrets is left out.
 pub(crate) fn unset_provider_secrets(

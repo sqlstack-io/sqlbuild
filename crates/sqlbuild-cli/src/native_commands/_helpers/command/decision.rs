@@ -37,7 +37,6 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 use uuid::Uuid;
 
 use crate::argv::constants::{JSON_OPTION, REVIEW_PROG};
-use crate::argv::models::{ArgvOutcome, Namespace, Stream, Value};
 use crate::dispatch::main::invocation_policy::invocation_policy;
 use crate::dispatch::models::{CommandFacts, InvocationPolicy};
 use crate::native_commands::_helpers::command::terminal::read_password;
@@ -55,6 +54,7 @@ use crate::server_config::models::ServerConfig;
 use dagnet_cli::server_config::models::{
     AnonymousRunReadsSection, RunReadPermission, ServerSection,
 };
+use dagnet_commands::argv::models::{ArgvOutcome, Namespace, Stream, Value};
 use dagnet_server::health::models::ServerHealth;
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
 use sqlbuild_orchestration::health::models::{

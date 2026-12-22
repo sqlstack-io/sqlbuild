@@ -9,11 +9,11 @@ use sqlbuild_orchestration::platform::models::LocationHealth;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::report_location_health;
 use crate::native_commands::constants::MAX_LOAD_ERROR_CHARS;
 use crate::native_commands::models::{GenerationLookups, LocationServe, LocationWatch};
+use dagnet_commands::argv::models::Stream;
 
 /// Retry the lookup in 5 seconds and, at the third failure in a row, report a failed load with `error`; `None` when stopped first.
 pub(crate) async fn failed_lookup(

@@ -23,11 +23,11 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 };
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::argv::models::Namespace;
 use crate::native_commands::constants::{
     METADATA_BUSY_FIRST_WAIT, METADATA_BUSY_LONGEST_WAIT, METADATA_FAILURE_LIMIT,
     METADATA_SLOW_SERVER_FAILING_AFTER,
 };
+use dagnet_commands::argv::models::Namespace;
 
 /// Privileged local operations require direct ownership of the control database.
 pub(crate) enum ControlAdmin {
