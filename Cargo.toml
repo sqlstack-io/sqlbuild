@@ -2,7 +2,6 @@
 members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
-    "crates/dagnet-smoke",
     "crates/dagnet-project",
     "crates/dagnet-commands",
     "crates/sqlbuild-core",
@@ -43,7 +42,6 @@ resolver = "2"
 # of product-prefix (SQLBuild) crates and features. See crates/README.md.
 [workspace.metadata.native-layers]
 order = [
-    "dagnet-smoke",
     "dagnet-project",
     "dagnet-commands",
     "sqlbuild-build-features",

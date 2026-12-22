@@ -28,6 +28,43 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             expected_failure: None,
         },
         ProjectFailureTestCase {
+            description: "the rules engine's, formatter's and skills' own sections load at the top level",
+            project: "name = 'orders'\nadapter = 'duckdb'\nenv_file = ''\nextra_paths = []\n\
+                      [rules]\nselect = []\n[format]\nline_width = 100\n[skills]\nauto_update = false\n",
+            local: "",
+            expected_failure: None,
+        },
+        ProjectFailureTestCase {
+            description: "an unknown top-level key is refused by name, like an unknown settings key",
+            project: "name = 'orders'\nadapter = 'duckdb'\nrequire_sqlbuild_version = '>=999.0.0'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "the top level contains unknown key(s): require_sqlbuild_version. Allowed keys: \
+                 adapter, changes, connection, connections, constants, control, cost, cursors, dbt, \
+                 default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
+                 git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
+                 pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
+                 skills, snapshots, targets, testing, vars",
+                Some("remove the key; see the reference for supported keys"),
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a misspelt top-level key suggests the nearest one",
+            project: "name = 'orders'\nadapter = 'duckdb'\ndefault_targt = 'dev'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "the top level contains unknown key(s): default_targt. Allowed keys: \
+                 adapter, changes, connection, connections, constants, control, cost, cursors, dbt, \
+                 default_target, defaults, diff, dynamic, env_file, event_sinks, extra_paths, format, \
+                 git, janitor, materialization_defaults, microbatches, migrations, name, path_defaults, \
+                 pools, recall, references, review, rules, scenario, scopes, semantic, settings, \
+                 skills, snapshots, targets, testing, vars",
+                Some("did you mean 'default_target'?"),
+            ),
+        },
+        ProjectFailureTestCase {
             description: "cancel_grace takes a fixed duration in settings and a target's limits",
             project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\ncancel_grace = '2m'\n\
                       [targets.dev.execution_limits]\ncancel_grace = '30s'\n",

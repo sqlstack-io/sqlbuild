@@ -245,7 +245,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              crates/dagnet-commands/*|scripts/test_dagnet.sh|crates/sqlbuild-orchestration/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
+              crates/dagnet-commands/*|scripts/dagnet_cargo.sh|scripts/test_dagnet_ui.sh|crates/sqlbuild-orchestration/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
                 ui_faults=true
                 ;;
@@ -740,13 +740,13 @@ jobs:
         run: uv python install 3.12
       - name: Run the DagNet fixture host before installing product dependencies
         run: |
-          cargo tree --locked -p dagnet-smoke --prefix none > "$RUNNER_TEMP/dagnet-tree"
+          bash scripts/dagnet_cargo.sh tree -p dagnet-smoke --prefix none > "$RUNNER_TEMP/dagnet-tree"
           if grep '^sqlbuild-' "$RUNNER_TEMP/dagnet-tree"; then
             echo 'The fixture host depends on a product crate' >&2
             exit 1
           fi
           pin=$(grep -oE "dagnet==[0-9.]+" pyproject.toml)
-          uv run --isolated --no-project --with "$pin" --python 3.12 cargo test --locked -p dagnet-smoke
+          uv run --isolated --no-project --with "$pin" --python 3.12 bash scripts/dagnet_cargo.sh test -p dagnet-smoke --features installed-engine
       - uses: ./.github/actions/setup-node
         with:
           node-version: "24.24.0"
@@ -756,11 +756,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx svelte-kit sync
-          export DAGNET_FIXTURE_HOST="$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)/debug/fixture-host"
-          test -f node_modules/@sqlstack/dagnet-ui/smoke.test.ts
-          npx vitest run --config vitest.dagnet.config.ts
-          npm --prefix ../clients/typescript ci --ignore-scripts
-          npm --prefix ../clients/typescript run generate -- --dagnet --check
+          bash ../scripts/test_dagnet_ui.sh
       - name: Install native test dependencies without rebuilding the packages
         run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
       - name: Run native checks
@@ -971,7 +967,7 @@ jobs:
           save-if: false
       - name: Test the native discovery crates (walk, junctions, ordering, read errors)
         run: |
-          bash scripts/test_dagnet.sh -p dagnet-discovery
+          bash scripts/dagnet_cargo.sh test -p dagnet-discovery
           cargo test --locked -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
@@ -1052,7 +1048,7 @@ jobs:
           "${bin}/pg_ctl" -D "${data}" -o "-p 5433 -c listen_addresses=127.0.0.1" \
             -l "${RUNNER_TEMP}/postgres.log" -w start
       - name: Worker claim ownership, recovery and stop
-        run: bash scripts/test_dagnet.sh -p dagnet-process
+        run: bash scripts/dagnet_cargo.sh test -p dagnet-process
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
         run: cargo test --locked -p sqlbuild-cli --test launcher
       # Selected alone, so the control store tests build with their own dependency features; a
@@ -1873,12 +1869,8 @@ jobs:
       - name: Render the shared UI against the fixture host
         if: needs.changes.outputs.standalone_ui == 'true'
         run: |
-          cargo build --locked -p dagnet-smoke --bin fixture-host
-          export DAGNET_FIXTURE_HOST="$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)/debug/fixture-host"
-          test -f node_modules/@sqlstack/dagnet-ui/smoke.test.ts
-          npx vitest run --config vitest.dagnet.config.ts
-          npm --prefix ../clients/typescript ci --ignore-scripts
-          npm --prefix ../clients/typescript run generate -- --dagnet --check
+          bash ../scripts/dagnet_cargo.sh build -p dagnet-smoke --bin fixture-host
+          bash ../scripts/test_dagnet_ui.sh
       - name: The selector parser's WebAssembly shim builds (unit tests check the committed build against sqb's corpus)
         run: cargo build --release --locked --target wasm32-unknown-unknown --manifest-path wasm/selector-syntax/Cargo.toml --target-dir ../target/selector-wasm
       - name: Check the UI fixture against the pinned selector parser

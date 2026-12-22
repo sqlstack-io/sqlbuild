@@ -12,6 +12,15 @@ from decimal import Decimal, InvalidOperation
 from functools import partial
 from typing import Any
 
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.runtime.observability.classes.microbatch_lifecycle import (
+    MicrobatchLifecycle,
+)
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
+from dagnet.runtime.observability.models import MicrobatchLifecycleContext, OperationAttributes
+
 from sqlbuild._native import (
     DELTA_RELATION_SUFFIX,
     MICROBATCH_PENDING_PREFIX,
@@ -71,7 +80,6 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
     resolve_relation_location_qualified_name,
 )
 from sqlbuild.cursor_algebra.types import Bound, BoundSentinel, CursorScalar
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
@@ -180,17 +188,9 @@ from sqlbuild.microbatches.types import (
     ReplayRequirementState,
     UnaccountedPartitionPolicy,
 )
-from sqlbuild.runtime.observability.classes.microbatch_lifecycle import (
-    MicrobatchLifecycle,
-)
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
     OperationLifecycle,
 )
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
-)
-from sqlbuild.runtime.observability.models import MicrobatchLifecycleContext
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
 _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")

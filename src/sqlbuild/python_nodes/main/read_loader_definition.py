@@ -2,7 +2,8 @@
 
 from collections.abc import Callable
 
-from sqlbuild.python_nodes._helpers.attachment import read_attached_definition
+from dagnet.python_nodes._helpers.attachment import read_attached_definition
+
 from sqlbuild.python_nodes.models import LoaderDefinition
 
 

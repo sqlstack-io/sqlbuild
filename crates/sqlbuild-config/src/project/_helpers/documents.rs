@@ -11,7 +11,7 @@ use crate::project::_helpers::fields::{
 use crate::project::_helpers::help::{
     Setting, SettingValue, join_helps, setting_help, setting_note,
 };
-use crate::project::_helpers::keys::Place;
+use crate::project::_helpers::keys::{Place, validate_allowed_keys};
 use crate::project::_helpers::sections::{
     load_changes, load_constants, load_control, load_cost, load_cursors, load_dbt, load_diff,
     load_dynamic, load_git, load_janitor, load_local_dbt, load_microbatches, load_migrations,
@@ -26,8 +26,8 @@ use crate::project::_helpers::values::is_truthy;
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, COLUMN_CONTRACT_MODES, ENV_FILE_KEY, EXTRA_PATHS_KEY,
     LEGACY_COLUMN_CONTRACT_MODE_KEY, LOCAL_CONFIG_FILENAME, PARENT_SEGMENT, POOLS_KEY,
-    QUERY_CHANGE_TRACKING_KEY, RENAMED_SECTIONS, REQUIRE_SQL_ANALYSIS_KEY, SHARED_POLICY_SETTINGS,
-    SQL_ANALYSIS_KEY,
+    PROJECT_TOP_LEVEL_KEYS, QUERY_CHANGE_TRACKING_KEY, RENAMED_SECTIONS, REQUIRE_SQL_ANALYSIS_KEY,
+    SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
 };
 use crate::project::errors::{ConfigFailure, FailureClass, LoadFailure, MessagePiece};
 use crate::project::models::{
@@ -319,6 +319,14 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
     {
         return Err(ConfigFailure::at(PROJECT_FILE, format!("{key} {message}")));
     }
+    validate_allowed_keys(
+        payload,
+        &PROJECT_TOP_LEVEL_KEYS,
+        Place {
+            file: PROJECT_FILE,
+            label: "the top level",
+        },
+    )?;
     if let Some(recall) = get(payload, RECALL_SECTION) {
         recall_section(recall, RECALL_SECTION)
             .map_err(|message| ConfigFailure::at(PROJECT_FILE, message))?;

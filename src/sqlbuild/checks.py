@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from typing import cast
+
+from dagnet.python_nodes.main.apply_check import apply_check
+from dagnet.python_nodes.main.read_check_definition import read_check_definition
+from dagnet.python_nodes.models import CheckDefinition, NodeSetRef
+from dagnet.python_nodes.types import PythonCheckSeverity
 
 from sqlbuild.executor.python_nodes.models import CheckContext, PythonCheckResult
-from sqlbuild.python_nodes.main.apply_check import apply_check
-from sqlbuild.python_nodes.main.read_check_definition import read_check_definition
-from sqlbuild.python_nodes.models import CheckDefinition, NodeSetRef, SqlResourceRef
-from sqlbuild.python_nodes.types import PythonCheckSeverity
+from sqlbuild.python_nodes.models import SqlResourceRef
 
 __all__ = ("CheckContext", "PythonCheckResult", "check", "get_check_definition")
 
@@ -31,7 +34,11 @@ def check(
     """Mark a Python function as a SQLBuild check."""
 
     return apply_check(
-        depends_on=depends_on,
+        depends_on=tuple(
+            cast(list[Callable[..., object] | SqlResourceRef | NodeSetRef], depends_on)
+        )
+        if isinstance(depends_on, list)
+        else depends_on,
         name=name,
         severity=severity,
         tags=tags,

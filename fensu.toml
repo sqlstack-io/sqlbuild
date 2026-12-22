@@ -53,11 +53,6 @@ symbols = ["discovered_result_json"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_discover_definition"]
-symbols = ["read_discover_definition"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.python_nodes._helpers.discovered_results"]
 symbols = ["item_dependency_refs"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
@@ -328,21 +323,6 @@ symbols = ["BoundSentinel"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics._helpers.process_resources"]
-symbols = ["read_process_resources"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.constants"]
-symbols = ["SQL_PRIVATE_RECORD_MARKER"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.main.diagnostics_context"]
-symbols = ["diagnostics_context"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.diagnostics.main.log_debug_event"]
 symbols = ["log_debug_event"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
@@ -355,11 +335,6 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.diagnostics.main.process_resource_reporting"]
 symbols = ["process_resource_reporting"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.diagnostics.models"]
-symbols = ["ProcessResourceUsage"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -683,23 +658,8 @@ symbols = ["RELATION_RENDERER"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_asset_definition"]
-symbols = ["read_asset_definition"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.python_nodes.main.read_audit_factory_definition"]
 symbols = ["read_audit_factory_definition"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_check_definition"]
-symbols = ["read_check_definition"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.python_nodes.main.read_factory_definition"]
-symbols = ["read_factory_definition"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -714,12 +674,12 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.python_nodes.models"]
-symbols = ["AuditCase", "NodeSetRef", "SqlResourceRef"]
+symbols = ["AuditCase", "SqlResourceRef"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.python_nodes.types"]
-symbols = ["AuditSeverity", "PythonCheckSeverity", "SqlResourceRefKind"]
+symbols = ["AuditSeverity", "SqlResourceRefKind"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -730,26 +690,6 @@ reason = "Native code resolves these through the sqlbuild._native_host name tabl
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.rule_engine._helpers.engine.custom_payloads"]
 symbols = ["custom_rule_payloads"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.classes.text_tee"]
-symbols = ["TextComputeLogTee"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.exceptions"]
-symbols = ["CaptureAlreadyExistsError", "CaptureNotFoundError", "CaptureStateError", "ComputeLogMetadataError", "ComputeLogPathError", "InvalidCaptureIdError", "InvalidComputeLogCursorError", "InvalidComputeLogLimitError"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.models"]
-symbols = ["CaptureByteCounts", "CaptureInventory", "CaptureInventoryItem", "CaptureMetadata", "ComputeLogReadChunk", "FinalCaptureMetadata", "PruneResult"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.compute_logs.types"]
-symbols = ["ComputeLogStream"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -818,11 +758,6 @@ symbols = ["statement_activity"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.classes.event_dispatcher"]
-symbols = ["EventDispatcher"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.runtime.observability.classes.operation_lifecycle"]
 symbols = ["OperationLifecycle"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
@@ -833,43 +768,18 @@ symbols = ["StatementLifecycle"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.exceptions"]
-symbols = ["ObservabilityValidationError"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.runtime.observability.main.create_lifecycle_event"]
 symbols = ["create_lifecycle_event"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.current_execution_identity"]
-symbols = ["current_execution_identity"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.current_event_dispatcher"]
-symbols = ["current_event_dispatcher"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.diagnostic_log_to_json"]
-symbols = ["diagnostic_log_to_json"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.dispatcher_scope"]
-symbols = ["dispatcher_scope"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.invocation_external_context_scope"]
-symbols = ["invocation_external_context_scope"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.runtime.observability.main.invocation_scope"]
 symbols = ["invocation_scope"]
+reason = "Native code resolves these through the sqlbuild._native_host name table."
+
+[[targets.python.dead_code.roots]]
+modules = ["sqlbuild.runtime.observability.main.run_scope"]
+symbols = ["run_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -883,43 +793,13 @@ symbols = ["LostRunStatements"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.lifecycle_event_from_json"]
-symbols = ["lifecycle_event_from_json"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.lifecycle_event_to_json"]
-symbols = ["lifecycle_event_to_json"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.main.run_scope"]
-symbols = ["run_scope"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.observability.models"]
-symbols = ["DiagnosticLog", "LifecycleEvent", "OperationAttributes"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.exceptions"]
-symbols = ["CommandOutputValidationError", "OutputCaptureInputError"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.runtime.output_capture.main.configured_output_capture_scope"]
 symbols = ["configured_output_capture_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
 modules = ["sqlbuild.runtime.output_capture.models"]
-symbols = ["BoundCommandOutputSink", "CommandOutputCaptureSummary", "CommandOutputRecord", "OutputCaptureContext"]
-reason = "Native code resolves these through the sqlbuild._native_host name table."
-
-[[targets.python.dead_code.roots]]
-modules = ["sqlbuild.runtime.output_capture.types"]
-symbols = ["CommandOutputStream", "OutputRecordPriority"]
+symbols = ["CommandOutputRecord"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
@@ -1747,6 +1627,66 @@ reason = "Documented public sqlbuild.providers facade over the dagnet SDK that i
 
 [[targets.python.rule_exceptions]]
 rule = "FFR307"
+path = "src/sqlbuild/assets.py"
+reason = "Documented public sqlbuild.assets facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/checks.py"
+reason = "Documented public sqlbuild.checks facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/discovery.py"
+reason = "Documented public sqlbuild.discovery facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/factories.py"
+reason = "Documented public sqlbuild.factories facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/refs.py"
+reason = "Documented public sqlbuild.refs facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/retries.py"
+reason = "Documented public sqlbuild.retries facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/retries.py"
+reason = "Documented public sqlbuild.retries facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/compute_logs.py"
+reason = "Documented public sqlbuild.compute_logs facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/observability.py"
+reason = "Documented public sqlbuild.observability facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/observability.py"
+reason = "Documented public sqlbuild.observability facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/sqlbuild/event_sinks.py"
+reason = "Documented public sqlbuild.event_sinks facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/event_sinks.py"
+reason = "Documented public sqlbuild.event_sinks facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
 path = "src/sqlbuild/rules/testing.py"
 reason = "sqlbuild.rules.testing is the documented public custom-rule harness module."
 
@@ -2272,7 +2212,6 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
-    "dagnet-smoke",
     "dagnet-commands",
     "dagnet-project",
     "sqlbuild-analysis",
@@ -4115,7 +4054,7 @@ paths = ["crates/sqlbuild-analysis/src/sql_tree/_helpers/source_map.rs"]
 reason = "source_start and source_end apply opposite boundary rules: a start inside a rewrite maps to the start of the replaced text, while an exclusive end inside or closing one maps to its end, and an end at a removal maps to where the removed text began. Only the partition-and-shift shape is alike."
 
 [[dupes.allowlist]]
-paths = ["src/sqlbuild/python_nodes/main/_apply_loader.py", "src/sqlbuild/python_nodes/main/apply_asset.py", "src/sqlbuild/python_nodes/main/apply_check.py", "src/sqlbuild/python_nodes/main/apply_hook.py", "src/sqlbuild/python_nodes/main/apply_task.py", "src/sqlbuild/assets.py", "src/sqlbuild/python_nodes/_helpers/loader_authoring.py"]
+paths = ["src/sqlbuild/python_nodes/main/_apply_loader.py", "src/sqlbuild/python_nodes/main/apply_hook.py", "src/sqlbuild/assets.py", "src/sqlbuild/python_nodes/_helpers/loader_authoring.py"]
 reason = "Each is one public Python node decorator with its own keyword arguments and definition record. Dependency normalisation and description resolution go through the shared normalize_python_node_dependencies and resolve_description; only the decorate-and-attach shape is alike."
 
 [[dupes.allowlist]]

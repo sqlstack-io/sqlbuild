@@ -15,6 +15,8 @@ from types import TracebackType
 from typing import Any, Self, cast
 
 import pytest
+from dagnet.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
 
 from sqlbuild._native import (
     CURRENT_EVENT_LOG_SCHEMA_VERSION,
@@ -40,8 +42,6 @@ from sqlbuild.execution_history import (
     project_runs,
     validate_page_limit,
 )
-from sqlbuild.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
 from sqlbuild.sqlite_history import SQLiteExecutionHistory
 from tests.unit.src.sqlbuild.runtime.execution_history.conformance._test_types import BackendCase
 

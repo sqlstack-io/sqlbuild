@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import cast
 
+from dagnet.runtime.observability.models import LifecycleEvent
+
 from sqlbuild._native import (
     ExecutionEventWriter,
     IntegrationResultEnvelope,
@@ -22,7 +24,6 @@ from sqlbuild.executor.build.types import BuildStatus
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.testing.models import SqlTestExecutionResult, StepResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
-from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.unit.src.sqlbuild.cli.output.main.plan.helpers import build_plan_output
 from tests.unit.src.sqlbuild.runtime.observability.helpers import lifecycle_event
 

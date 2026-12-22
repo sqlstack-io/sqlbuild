@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from dagnet.runtime.observability.models import LifecycleEvent
 
 from sqlbuild._native import (
     IntegrationCheckResult,
@@ -21,7 +22,6 @@ from sqlbuild.compiler.auditing.types import (
 )
 from sqlbuild.compiler.compile.types import AttachedAuditTargetKind
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.runtime.observability.models import LifecycleEvent
 from tests.integration.src.sqlbuild.cli.output._test_types import (
     AttachmentKindEnvelopeTestCase,
     MeasurementEnvelopeTestCase,

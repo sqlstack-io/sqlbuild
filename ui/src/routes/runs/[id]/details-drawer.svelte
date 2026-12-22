@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CopyButton from '$lib/shared/copy-button.svelte';
-	import CommandText from '$lib/run/command-text.svelte';
+	import CommandText from '$lib/shared/command-text.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Run } from '$lib/api';
@@ -8,6 +8,7 @@
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
+	import { commandUnits } from '$lib/run/command';
 	import { shortImage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
@@ -50,7 +51,7 @@
 
 		<InspectorSection title="What ran">
 			<dl>
-				{#if p?.command}<dt>Command</dt><dd><span class="copyable"><code title={p.command}><CommandText text={p.command} /></code><CopyButton value={p.command} label="Copy command" showValue={false} /></span></dd>{/if}
+				{#if p?.command}<dt>Command</dt><dd><span class="copyable"><code title={p.command}><CommandText units={commandUnits(p.command)} /></code><CopyButton value={p.command} label="Copy command" showValue={false} /></span></dd>{/if}
 				{#if selection.length}
 					<dt>Selection</dt>
 					<dd>

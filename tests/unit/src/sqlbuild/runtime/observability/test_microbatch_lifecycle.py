@@ -6,6 +6,12 @@ from contextvars import copy_context
 from typing import cast
 
 import pytest
+from dagnet.runtime.observability.classes.microbatch_lifecycle import (
+    MicrobatchLifecycle,
+)
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.main.is_terminal_event import is_terminal_event
+from dagnet.runtime.observability.models import MicrobatchLifecycleContext
 
 from sqlbuild.observability import (
     dispatcher_scope,
@@ -13,12 +19,6 @@ from sqlbuild.observability import (
     resource_attempt_scope,
     run_scope,
 )
-from sqlbuild.runtime.observability.classes.microbatch_lifecycle import (
-    MicrobatchLifecycle,
-)
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.main.is_terminal_event import is_terminal_event
-from sqlbuild.runtime.observability.models import MicrobatchLifecycleContext
 from tests.unit.src.sqlbuild.runtime.observability._test_types import (
     LifecycleErrorCase,
     OperationLifecycleCase,

@@ -5,11 +5,11 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from dagnet.provider.classes.container import ProviderContainer
+from dagnet.provider.classes.session import ProviderSession
 from dagnet.provider.exceptions import ProviderInjectionError
 
-from sqlbuild.provider._helpers.injection import call_with_provider_injection
-from sqlbuild.provider.classes.container import ProviderContainer
-from sqlbuild.provider.classes.session import ProviderSession
+from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.providers import Provider
 from tests.unit.src.sqlbuild.provider._helpers._test_types import (
     ProviderInjectionErrorTestCase,
@@ -45,7 +45,7 @@ from tests.unit.src.sqlbuild.provider._helpers.helpers import (
 def test_given_context_only_function_when_calling_with_provider_injection_then_context_is_preserved(
     test_case: ProviderInjectionTestCase,
 ) -> None:
-    result: object = call_with_provider_injection(
+    result: object = invoke_with_providers(
         function=test_case.function,
         context="runtime-context",
         providers=ProviderSession({}).providers,
@@ -85,7 +85,7 @@ def test_given_provider_parameter_when_calling_with_provider_injection_then_prov
 ) -> None:
     providers: ProviderContainer = ProviderSession({"slack_provider": SlackProvider()}).providers
 
-    result: object = call_with_provider_injection(
+    result: object = invoke_with_providers(
         function=test_case.function,
         context="runtime-context",
         providers=providers,
@@ -110,7 +110,7 @@ def test_given_unannotated_provider_parameter_when_name_matches_then_provider_is
 ) -> None:
     providers: ProviderContainer = ProviderSession({"slack_provider": SlackProvider()}).providers
 
-    result: object = call_with_provider_injection(
+    result: object = invoke_with_providers(
         function=test_case.function,
         context="runtime-context",
         providers=providers,
@@ -147,7 +147,7 @@ def test_given_invalid_provider_parameter_when_calling_then_errors_clearly(
     providers: ProviderContainer = ProviderSession({"slack_provider": SlackProvider()}).providers
 
     with pytest.raises(ProviderInjectionError, match=test_case.expected_error_fragment):
-        call_with_provider_injection(
+        invoke_with_providers(
             function=test_case.function,
             context="runtime-context",
             providers=providers,
@@ -173,7 +173,7 @@ def test_given_provider_name_conflicts_with_context_parameter_when_calling_then_
     providers: ProviderContainer = ProviderSession({"ctx": SlackProvider()}).providers
 
     with pytest.raises(ProviderInjectionError, match=test_case.expected_error_fragment):
-        call_with_provider_injection(
+        invoke_with_providers(
             function=test_case.function,
             context="runtime-context",
             providers=providers,
@@ -230,7 +230,7 @@ def test_given_provider_class_imported_through_alias_when_calling_then_guides_us
         ).providers
 
         with pytest.raises(ProviderInjectionError, match=test_case.expected_error_fragment):
-            call_with_provider_injection(
+            invoke_with_providers(
                 function=marker_consumer,
                 context="runtime-context",
                 providers=providers,

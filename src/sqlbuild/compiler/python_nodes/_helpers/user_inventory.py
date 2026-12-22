@@ -6,17 +6,14 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from pathlib import Path
 
+from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
+from dagnet.python_nodes.main.read_check_definition import read_check_definition
+from dagnet.python_nodes.models import AssetDefinition, CheckDefinition, DiscoveredItemRef
+
 from sqlbuild._native import PYTHON_NODE_ROOT, PythonNodeIdentity
 from sqlbuild.compiler.python_nodes._helpers.identity import build_python_identity, identity_pass
-from sqlbuild.python_nodes.main.read_asset_definition import read_asset_definition
-from sqlbuild.python_nodes.main.read_check_definition import read_check_definition
 from sqlbuild.python_nodes.main.read_loader_definition import read_loader_definition
-from sqlbuild.python_nodes.models import (
-    AssetDefinition,
-    CheckDefinition,
-    DiscoveredItemRef,
-    LoaderDefinition,
-)
+from sqlbuild.python_nodes.models import LoaderDefinition
 
 
 def python_identity_pass() -> AbstractContextManager[None]:

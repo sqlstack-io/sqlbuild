@@ -15,11 +15,13 @@ from functools import partial
 from typing import Any, cast
 from uuid import uuid4
 
+from dagnet.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.runtime.observability.classes.run_lifecycle import RunLifecycle
+
 from sqlbuild._native import AuditPlanEntry, CostContext, PlanOutput, audit_resource_id
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.auditing.types import AuditOutcome, AuditRunScope
-from sqlbuild.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.executor.auditing.main._execute import execute_audit
 from sqlbuild.executor.auditing.main._project_results import project_audit_result_batch
 from sqlbuild.executor.auditing.main._record_audit_progress_outcome import (
@@ -51,7 +53,6 @@ from sqlbuild.runtime.contracts.types import ConnectionElapsedCallback
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
-from sqlbuild.runtime.observability.classes.run_lifecycle import RunLifecycle
 from sqlbuild.runtime.observability.main.run_scope import run_scope
 
 

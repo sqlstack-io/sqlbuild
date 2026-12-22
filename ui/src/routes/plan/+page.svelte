@@ -32,7 +32,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, rangeProblem, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
+	import { commandJob, commandTokens, commandUnits, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, rangeProblem, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
 	import { applyItem, assist, refusedRange, spans, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/shared/command-assist/list.svelte';
@@ -42,7 +42,7 @@
 	import { dayOf, numberText, windowText, type CursorKind } from '$lib/shared/command-dates';
 	import Said from '$lib/shared/command-assist/said.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import CommandText from '$lib/run/command-text.svelte';
+	import CommandText from '$lib/shared/command-text.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
@@ -1030,7 +1030,7 @@
 			<p>The demo shows plans recorded from DuckShop. Run <code>sqb dev</code> on your own project to plan any command.</p>
 			<ul>
 				{#each demoPlans ?? [] as command (command.join(' '))}
-					<li><a class="mono" href={to(`/plan?cmd=${encodeURIComponent(['sqb', ...command].map(shellQuote).join(' '))}`)}><CommandText text={['sqb', ...command].join(' ')} /></a></li>
+					<li><a class="mono" href={to(`/plan?cmd=${encodeURIComponent(['sqb', ...command].map(shellQuote).join(' '))}`)}><CommandText units={commandUnits(['sqb', ...command].join(' '))} /></a></li>
 				{/each}
 			</ul>
 		</div>

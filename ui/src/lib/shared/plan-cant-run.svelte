@@ -1,21 +1,23 @@
 <script lang="ts">
 	// The nodes a plan can't run because a provider they use is missing secrets: one problem block per
 	// provider (what it needs, what it stops, how to fix it), then a row per node with why it can't run.
-	import type { PlanCantRun } from '$lib/api';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import { to } from '$lib/paths';
-	import { cantRunRows, keyName } from './cant-run';
+	import { cantRunRows, keyName, type PlanCantRun } from './cant-run';
 	import CantRunProblem from './cant-run-problem.svelte';
 
-	/** `kindOf` and `upstreamOf` read the catalog; `then` ends the fix, such as "plan again". */
+	/** `kindOf` and `upstreamOf` read the catalog; `then` ends the fix, such as "plan again"; `binary` and `to` are the app's command and links. */
 	let {
 		entries,
+		binary,
+		to,
 		kindOf = () => '',
 		upstreamOf = () => [],
 		then = 'plan again'
 	}: {
 		entries: PlanCantRun[];
+		binary: string;
+		to: (path: string) => string;
 		kindOf?: (key: string) => string;
 		upstreamOf?: (key: string) => string[];
 		then?: string;
@@ -32,7 +34,7 @@
 </script>
 
 <div class="cant-run" data-testid="plan-cant-run">
-	{#each entries as e (e.provider)}<CantRunProblem entry={e} {then} />{/each}
+	{#each entries as e (e.provider)}<CantRunProblem entry={e} {binary} {to} {then} />{/each}
 	<DataTable class="static compact" embedded {columns} {rows} key={(r) => r.key} empty="No nodes.">
 		{#snippet row(r)}
 			<tr class:uses={r.uses}>

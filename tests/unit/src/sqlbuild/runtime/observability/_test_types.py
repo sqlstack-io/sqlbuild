@@ -4,8 +4,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlbuild.runtime.observability.models import OpaqueLifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.models import OpaqueLifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
 
 
 @dataclass(frozen=True)

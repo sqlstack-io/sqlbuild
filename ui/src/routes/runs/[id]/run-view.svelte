@@ -20,8 +20,8 @@
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';
 	import RootCauses from './root-causes.svelte';
-	import CantRunProblem from '$lib/run/cant-run-problem.svelte';
-	import { runDetailCantRun } from '$lib/run/cant-run';
+	import CantRunProblem from '$lib/shared/cant-run-problem.svelte';
+	import { BINARY, runDetailCantRun } from '$lib/run/cant-run';
 	import IgnoredAuditsPanel from './ignored-audits-panel.svelte';
 	import NodeDrawer from './node-drawer.svelte';
 	import JobDrawer from './job-drawer.svelte';
@@ -377,7 +377,7 @@
 		{#if view.run}<LostRunBlocks {runId} status={view.run.status} />{/if}
 		{#if cantRun.length}
 			<div class="cant-run" data-testid="run-cant-run">
-				{#each cantRun as entry (`${entry.provider}:${entry.variables}`)}<CantRunProblem {entry} title="Couldn't run:" then="the next run works" />{/each}
+				{#each cantRun as entry (`${entry.provider}:${entry.variables}`)}<CantRunProblem {entry} binary={BINARY} {to} title="Couldn't run:" then="the next run works" />{/each}
 			</div>
 		{/if}
 		<IgnoredAuditsPanel {view} />

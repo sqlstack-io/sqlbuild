@@ -3,7 +3,8 @@
 from collections.abc import Callable
 from typing import Any, cast
 
-from sqlbuild.python_nodes._helpers.attachment import attach_definition
+from dagnet.python_nodes._helpers.attachment import attach_definition
+
 from sqlbuild.python_nodes.models import AuditFactoryDefinition
 
 
