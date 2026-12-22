@@ -262,8 +262,11 @@ least one node, or compiling fails at its line. `depends_on` only orders the bui
 change what the load loads, and editing it doesn't make the load a `--changed` node.
 
 An asset or loader a load depends on runs before the SQL, with the Python upstream selected with it,
-so the load reads what it writes. It can't read SQL, itself or upstream, even with
-`allow_warehouse_round_trips`; compiling fails. `load:shop` selects the load alone, `+load:shop`
+so the load reads what it writes. One that reads SQL, itself or upstream, is a
+[warehouse round trip](python-nodes/overview.md#warehouse-round-trips): compiling
+fails unless `allow_warehouse_round_trips` is set, and the build then runs that SQL, the Python, the
+load and the models reading it, in that order. `sqb plan` lists such a load's files only once the
+Python has run, so its folder can start empty. `load:shop` selects the load alone, `+load:shop`
 adds what it runs after, and `asset:export_orders+` reaches the load and what reads it.
 
 **When it fails.** A failed asset or loader skips the load and the models reading its tables. A

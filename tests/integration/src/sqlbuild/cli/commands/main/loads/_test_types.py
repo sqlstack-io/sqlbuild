@@ -106,6 +106,29 @@ class DependsOnRefusalTestCase:
 
 
 @dataclass(frozen=True)
+class RoundTripLoadTestCase:
+    """A files load fed by Python that reads SQL: its producers, each build's prepared order id and
+    export file, and after each build whether it passed, `order_summary`'s rows and how many of the
+    load's runs succeeded."""
+
+    description: str
+    depends_on: str
+    producers: tuple[tuple[str, str], ...]
+    runs: tuple[tuple[int, str], ...]
+    expected: tuple[tuple[bool, tuple[tuple[Any, ...], ...], int], ...]
+
+
+@dataclass(frozen=True)
+class RoundTripSelectionTestCase:
+    """A build of the round-trip project after one full build, and what its summary says ran."""
+
+    description: str
+    args: tuple[str, ...]
+    expected_summary: str
+    expected_rows: tuple[tuple[Any, ...], ...]
+
+
+@dataclass(frozen=True)
 class AssetDependencyBuildTestCase:
     """A build of a load depending on an asset and a model: its selection, what ran and loaded."""
 

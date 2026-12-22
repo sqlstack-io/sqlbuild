@@ -1,8 +1,8 @@
 use crate::python_selection::tests::helpers::{
-    expected_round_trip, round_trip_graph_error, round_trip_run,
+    expected_round_trip, load_round_trip_error, round_trip_graph_error, round_trip_run,
 };
 use crate::python_selection::tests::test_types::{
-    CycleTestCase, RoundTripNodeSpec, RoundTripTestCase,
+    CycleTestCase, LoadRoundTripTestCase, RoundTripNodeSpec, RoundTripTestCase,
 };
 
 const DIRECT_CYCLE: &str = "loader 'partner_scores' is in a dependency cycle: loader 'partner_scores' -> \
@@ -13,7 +13,7 @@ const PARTNER_SCORES: RoundTripNodeSpec = ("partner_scores", "loader", &["score_
 const HELP: &str = "if this is intended, set `allow_warehouse_round_trips = true` under [settings] \
                     in sqlbuild_project.toml";
 const CYCLE_HELP: &str = "each arrow points to what a node depends on; an asset upstream \
-                          of a loader cannot read anything built from the source that loader fills";
+                          of a loader or load cannot read anything built from the source it fills";
 
 #[test]
 fn given_a_loader_depending_on_python_that_reads_sql_when_selecting_then_the_setting_decides() {
@@ -314,6 +314,85 @@ fn given_an_intermediate_loader_when_selecting_downstream_then_its_terminal_sour
                 test_case.select
             ),
             expected_round_trip(test_case.expected_selection),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_load_depending_on_python_that_reads_sql_when_checking_the_graph_then_the_setting_decides()
+ {
+    const EXPORT_ORDERS: RoundTripNodeSpec = (
+        "export_orders",
+        "asset",
+        &[],
+        &[("model", "prepare_orders")],
+    );
+    let test_cases = [
+        LoadRoundTripTestCase {
+            description: "a direct SQL-reading producer is refused by default",
+            nodes: &[EXPORT_ORDERS],
+            load_deps: &["export_orders"],
+            allow_warehouse_round_trips: false,
+            expected_error: Some(
+                "load 'orders_file' depends on asset 'export_orders', which reads SQL; a SQLLoad \
+                 load can't run that SQL upstream inline",
+            ),
+        },
+        LoadRoundTripTestCase {
+            description: "a transitive SQL-reading producer is refused by default and named with its path",
+            nodes: &[
+                EXPORT_ORDERS,
+                ("publish_orders", "asset", &["export_orders"], &[]),
+            ],
+            load_deps: &["publish_orders"],
+            allow_warehouse_round_trips: false,
+            expected_error: Some(
+                "load 'orders_file' depends on asset 'export_orders' (through asset \
+                 'publish_orders'), which reads SQL; a SQLLoad load can't run that SQL upstream \
+                 inline",
+            ),
+        },
+        LoadRoundTripTestCase {
+            description: "the setting allows a direct SQL-reading producer",
+            nodes: &[EXPORT_ORDERS],
+            load_deps: &["export_orders"],
+            allow_warehouse_round_trips: true,
+            expected_error: None,
+        },
+        LoadRoundTripTestCase {
+            description: "the setting allows a transitive SQL-reading producer",
+            nodes: &[
+                EXPORT_ORDERS,
+                ("publish_orders", "asset", &["export_orders"], &[]),
+            ],
+            load_deps: &["publish_orders"],
+            allow_warehouse_round_trips: true,
+            expected_error: None,
+        },
+        LoadRoundTripTestCase {
+            description: "a producer reading SQL built from the load's own source closes a cycle the setting doesn't allow",
+            nodes: &[("export_orders", "asset", &[], &[("model", "order_summary")])],
+            load_deps: &["export_orders"],
+            allow_warehouse_round_trips: true,
+            expected_error: Some(
+                "load 'orders_file' is in a dependency cycle: load 'orders_file' -> asset \
+                 'export_orders' -> model 'order_summary' -> source 'orders_file' -> load \
+                 'orders_file'",
+            ),
+        },
+    ];
+
+    for test_case in test_cases {
+        let error: Option<String> = load_round_trip_error(
+            test_case.nodes,
+            (test_case.load_deps, test_case.allow_warehouse_round_trips),
+        );
+
+        assert_eq!(
+            error.as_deref(),
+            test_case.expected_error,
             "{}",
             test_case.description
         );

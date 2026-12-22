@@ -15,6 +15,7 @@ import sqlbuild.executor.loads.main.plan_loads as plan_loads_module
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR, run_cli
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.executor.loads.constants import LOAD_LISTED_LATER
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     AssetDependencyBuildTestCase,
@@ -28,6 +29,8 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     MissingTableTestCase,
     PhysicalTableTestCase,
     RaisedAfterCommitTestCase,
+    RoundTripLoadTestCase,
+    RoundTripSelectionTestCase,
     StageConnectionTestCase,
     TableReadersTestCase,
     TargetConnectionTestCase,
@@ -146,6 +149,8 @@ from sqlbuild.refs import model
 def export_orders(ctx):
     """Export prepared orders."""
 '''
+_CYCLE_ASSET: str = _SQL_READING_ASSET.replace('model("prep")', 'model("order_names")')
+_ROUND_TRIPS: str = "\n[settings]\nallow_warehouse_round_trips = true\n"
 _OTHER: str = """MODEL (
   materialized view,
   description "A model no load depends on"
@@ -155,6 +160,11 @@ select {value} as id
 """
 _DEPENDS_ON_FIXTURE: Path = (
     Path(__file__).resolve().parents[8] / "benchmarks/duckshop/edge_cases/loads/depends_on"
+)
+_ROUND_TRIP_FIXTURE: Path = _DEPENDS_ON_FIXTURE.parent / "round_trip"
+_EXPORT: str = "python/nodes/export_orders/asset.py"
+_PUBLISH: tuple[tuple[str, str], ...] = (
+    ("python/nodes/publish_orders/asset.py", "publish_orders.py"),
 )
 # A Snowflake project loading the lake through stage DB.RAW.LAKE_STAGE over the bucket that
 # connection stage_bucket reaches; ENDPOINT and STAGE_KEYS are filled in by the test.
@@ -659,14 +669,27 @@ def test_given_a_load_depending_on_nodes_when_reading_the_dag_then_the_load_foll
             expected_fragment="load 'shop' depends on tag 'hourly', which no node carries",
         ),
         DependsOnRefusalTestCase(
-            description="an asset that reads SQL, even with round trips allowed",
+            description="an asset that reads SQL, without round trips allowed",
             depends_on="[asset:export_orders]",
             expected_fragment=(
                 "load 'shop' depends on asset 'export_orders', which reads SQL; a SQLLoad load "
                 "can't run that SQL upstream inline"
             ),
             files=(("python/nodes/export_orders/asset.py", _SQL_READING_ASSET),),
-            project_settings="\n[settings]\nallow_warehouse_round_trips = true\n",
+        ),
+        DependsOnRefusalTestCase(
+            description="an asset reading SQL built from the load's own source, with round trips "
+            "allowed, is a cycle",
+            depends_on="[asset:export_orders]",
+            expected_fragment=(
+                "load 'shop' is in a dependency cycle: load 'shop' -> asset 'export_orders' -> "
+                "model 'order_names' -> source 'shop__orders' -> load 'shop'"
+            ),
+            files=(
+                ("python/nodes/export_orders/asset.py", _CYCLE_ASSET),
+                ("sql/models/order_names.sql", _ORDER_NAMES),
+            ),
+            project_settings=_ROUND_TRIPS,
         ),
     ],
     ids=lambda case: case.description,
@@ -1000,3 +1023,156 @@ def test_given_ctrl_c_after_a_load_finished_its_table_when_building_then_its_rea
         )
 
     assert tuple(readers) == test_case.expected_readers
+
+
+def _round_trip_project(
+    *, root: Path, depends_on: str, producers: tuple[tuple[str, str], ...]
+) -> Path:
+    """The round-trip fixture as a DuckDB project allowing round trips, its landing folder empty."""
+
+    project_dir: Path = write_project(
+        root=root,
+        sources_yml=(_ROUND_TRIP_FIXTURE / "orders_file.yml")
+        .read_text()
+        .replace("[asset:publish_orders]", depends_on),
+        models={
+            name: (_ROUND_TRIP_FIXTURE / f"{name}.sql").read_text()
+            for name in ("prepare_orders", "order_summary")
+        },
+        files=tuple((path, (_ROUND_TRIP_FIXTURE / name).read_text()) for path, name in producers),
+    )
+    toml: Path = project_dir / "sqlbuild_project.toml"
+    toml.write_text(toml.read_text() + _ROUND_TRIPS)
+    return project_dir
+
+
+def _prepared(*, project_dir: Path, order_id: int, export: str) -> None:
+    """Have the next build prepare `order_id` and export it with the fixture file `export`."""
+
+    (project_dir / "sql" / "models" / "prepare_orders.sql").write_text(
+        (_ROUND_TRIP_FIXTURE / "prepare_orders.sql").read_text().replace("42", str(order_id))
+    )
+    path: Path = project_dir / _EXPORT
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text((_ROUND_TRIP_FIXTURE / export).read_text())
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RoundTripLoadTestCase(
+            description="a producer publishing the export: each build loads the file it just wrote",
+            depends_on="[asset:publish_orders]",
+            producers=_PUBLISH,
+            runs=((42, "export_orders.py"), (43, "export_orders.py")),
+            expected=((True, ((42,),), 1), (True, ((43,),), 2)),
+        ),
+        RoundTripLoadTestCase(
+            description="an exporter the load depends on directly: each build loads its new file",
+            depends_on="[asset:export_orders]",
+            producers=(),
+            runs=((42, "export_ready_orders.py"), (43, "export_ready_orders.py")),
+            expected=((True, ((42,),), 1), (True, ((43,),), 2)),
+        ),
+        RoundTripLoadTestCase(
+            description="a failed export leaves the old file unread: no load and no new summary",
+            depends_on="[asset:publish_orders]",
+            producers=_PUBLISH,
+            runs=((42, "export_orders.py"), (43, "failing_export_orders.py")),
+            expected=((True, ((42,),), 1), (False, ((42,),), 1)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_fed_by_python_reading_sql_when_building_then_it_loads_what_that_python_wrote(
+    test_case: RoundTripLoadTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = _round_trip_project(
+        root=tmp_path, depends_on=test_case.depends_on, producers=test_case.producers
+    )
+    outcomes: list[tuple[bool, tuple[tuple[Any, ...], ...], int]] = []
+    outputs: list[str] = []
+    for order_id, export in test_case.runs:
+        _prepared(project_dir=project_dir, order_id=order_id, export=export)
+        run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+        outputs.append(run.output)
+        rows: list[tuple[Any, ...]] = query(
+            project_dir=project_dir, sql="SELECT id FROM dev.order_summary"
+        )
+        loaded: list[tuple[Any, ...]] = query(
+            project_dir=project_dir,
+            sql=(
+                "SELECT count(*) FROM raw._sqlbuild_node_results "
+                "WHERE node_type = 'load' AND status = 'success'"
+            ),
+        )
+        outcomes.append((run.exit_code == 0, tuple(rows), loaded[0][0]))
+
+    assert tuple(outcomes) == test_case.expected, outputs
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RoundTripSelectionTestCase(
+            description="the load alone runs only the load, on the file already there",
+            args=("build", "--select", "load:orders_file"),
+            expected_summary="PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1",
+            expected_rows=((42,),),
+        ),
+        RoundTripSelectionTestCase(
+            description="the summary's upstream runs the SQL, both producers and the load first",
+            args=("build", "--select", "+model:order_summary"),
+            expected_summary="PASS=5  WARN=0  FAIL=0  SKIP=0  TOTAL=5",
+            expected_rows=((43,),),
+        ),
+        RoundTripSelectionTestCase(
+            description="the prepared model's downstream runs everything after it",
+            args=("build", "--select", "prepare_orders+"),
+            expected_summary="PASS=5  WARN=0  FAIL=0  SKIP=0  TOTAL=5",
+            expected_rows=((43,),),
+        ),
+        RoundTripSelectionTestCase(
+            description="excluding the publisher loads the file the last build published",
+            args=("build", "--select", "+model:order_summary", "--exclude", "asset:publish_orders"),
+            expected_summary="PASS=4  WARN=0  FAIL=0  SKIP=0  TOTAL=4",
+            expected_rows=((42,),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_fed_by_python_reading_sql_when_selecting_then_the_selection_decides_what_runs(
+    test_case: RoundTripSelectionTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = _round_trip_project(
+        root=tmp_path, depends_on="[asset:publish_orders]", producers=_PUBLISH
+    )
+    _prepared(project_dir=project_dir, order_id=42, export="export_orders.py")
+    first: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+    _prepared(project_dir=project_dir, order_id=43, export="export_orders.py")
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=test_case.args, capsys=capsys)
+    rows: list[tuple[Any, ...]] = query(
+        project_dir=project_dir, sql="SELECT id FROM dev.order_summary"
+    )
+
+    assert first.exit_code == 0, first.output
+    assert (test_case.expected_summary in run.output, tuple(rows)) == (
+        True,
+        test_case.expected_rows,
+    ), run.output
+
+
+def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_then_it_lists_later(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = _round_trip_project(
+        root=tmp_path, depends_on="[asset:publish_orders]", producers=_PUBLISH
+    )
+    _prepared(project_dir=project_dir, order_id=42, export="export_orders.py")
+
+    run: CliRun = run_sqb(
+        project_dir=project_dir, args=("plan", "--select", "+model:order_summary"), capsys=capsys
+    )
+
+    assert (run.exit_code, LOAD_LISTED_LATER in run.output) == (0, True), run.output

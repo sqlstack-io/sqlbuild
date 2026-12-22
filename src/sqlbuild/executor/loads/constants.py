@@ -1,6 +1,7 @@
 """Load codes and keys: a plan missing a source's table, sink keys, a cancelled sink."""
 
 MISSING_LOAD_TABLE_CODE: str = "S304"
+LOAD_LISTED_LATER: str = "files listed once the Python it depends on has run"
 PLAN_ERRORS_HEADING: str = "Errors ("
 ATTACH_KEY: str = "attach"
 ATTACH_PATH_KEY: str = "path"

@@ -9,8 +9,8 @@ use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::EdgeDirection;
 use crate::python_selection::_helpers::nodes::error;
 use crate::python_selection::constants::{
-    ASSET_KIND, CHECK_KIND, LOADER_KIND, MODEL_RESOURCE, PLANNER_DEFAULT_CODE, SOURCE_RESOURCE,
-    SQL_MODEL_DEPENDENCY_TYPES,
+    ASSET_KIND, CHECK_KIND, LOAD_KIND, LOADER_KIND, MODEL_RESOURCE, PLANNER_DEFAULT_CODE,
+    SOURCE_RESOURCE, SQL_MODEL_DEPENDENCY_TYPES,
 };
 use crate::python_selection::models::{Atom, SelectionContext, SqlSelectionGraph};
 use dagnet_selector_syntax::selector::errors::SelectorError;
@@ -137,7 +137,7 @@ fn validate_python_sql_refs(context: &SelectionContext<'_>) -> Result<(), Select
     Ok(())
 }
 
-/// The dependency cycle through a loader, which every cycle across SQL and Python passes.
+/// The dependency cycle through a loader or a load, which every cycle across SQL and Python passes.
 fn dependency_cycle(context: &SelectionContext<'_>) -> Option<SelectorError> {
     let cycle: Vec<String> = round_trip_cycle(context, &loader_names(context))?;
     Some(SelectorError {
@@ -149,7 +149,7 @@ fn dependency_cycle(context: &SelectionContext<'_>) -> Option<SelectorError> {
         ),
         help: Some(
             "each arrow points to what a node depends on; an asset upstream of a \
-             loader cannot read anything built from the source that loader fills"
+             loader or load cannot read anything built from the source it fills"
                 .to_owned(),
         ),
     })
@@ -218,8 +218,11 @@ fn validate_loader_upstreams(context: &SelectionContext<'_>) -> Result<(), Selec
     Ok(())
 }
 
-/// Refuse a load whose `depends_on` Python reads SQL, itself or upstream, whatever `allow_warehouse_round_trips` says.
+/// Refuse a load whose `depends_on` Python reads SQL, itself or upstream, unless `allow_warehouse_round_trips` is set; a build then runs that Python after its SQL and the load after it.
 fn validate_load_upstreams(context: &SelectionContext<'_>) -> Result<(), SelectorError> {
+    if context.sql.allow_warehouse_round_trips {
+        return Ok(());
+    }
     for (load, deps) in context.sql.loads {
         let starts: Vec<&str> = deps.iter().map(String::as_str).collect();
         let Some(path) = sql_reading_upstream(context, (&starts, "")) else {
@@ -301,12 +304,19 @@ enum RoundTripNode {
     Sql(ObjectKey),
 }
 
-/// The first cycle through a loader, its Python upstreams, the SQL they read and the source it fills.
+/// The first cycle through a loader or, once round trips are allowed (a load's SQL-reading upstreams are refused otherwise), a load, its Python upstreams, the SQL they read and the source it fills.
 fn round_trip_cycle(context: &SelectionContext<'_>, loaders: &[&str]) -> Option<Vec<String>> {
     let source_loaders: HashMap<&str, &str> = source_loaders(context.sql).into_iter().collect();
-    let roots = loaders
-        .iter()
-        .map(|name| RoundTripNode::Python((*name).to_owned()));
+    let load_deps: HashMap<&str, &[String]> = (context.sql.loads.iter())
+        .map(|(load, deps)| (load.as_str(), deps.as_slice()))
+        .collect();
+    let roots = (loaders.iter())
+        .map(|name| RoundTripNode::Python((*name).to_owned()))
+        .chain(
+            (context.sql.loads.iter())
+                .filter(|_| context.sql.allow_warehouse_round_trips)
+                .map(|(load, _)| RoundTripNode::Sql((LOAD_KIND.to_owned(), load.clone()))),
+        );
     let path: Vec<RoundTripNode> = find_dependency_cycle(roots, |node| match node {
         RoundTripNode::Python(name) => {
             let mut next: Vec<RoundTripNode> = context
@@ -335,6 +345,11 @@ fn round_trip_cycle(context: &SelectionContext<'_>, loaders: &[&str]) -> Option<
                 && let Some(loader) = source_loaders.get(key.1.as_str())
             {
                 next.push(RoundTripNode::Python((*loader).to_owned()));
+            }
+            if key.0 == LOAD_KIND
+                && let Some(deps) = load_deps.get(key.1.as_str())
+            {
+                next.extend(deps.iter().cloned().map(RoundTripNode::Python));
             }
             next
         }

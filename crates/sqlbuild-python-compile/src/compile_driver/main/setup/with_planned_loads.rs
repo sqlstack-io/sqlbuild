@@ -1,6 +1,9 @@
 //! A plan pipeline whose loads carry SQLLoad's plan of them, planned through the target's sessions.
 
+use std::collections::BTreeSet;
+
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::PyFrozenSet;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -11,7 +14,10 @@ use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_
 use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
 use crate::compile_driver::models::TargetSettingsValues;
 
-/// `pipeline` with SQLLoad's plan lines on each load its plan runs, planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
+/// The phase of a Python node that runs after the SQL it reads.
+const READ_SIDE_PHASE: &str = "read_side";
+
+/// `pipeline` with SQLLoad's plan lines on each load its plan runs, except a load fed by Python that runs after the SQL, whose files exist only once it has run; planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
 pub fn with_planned_loads<'py>(
     discovered: &Bound<'py, PyAny>,
     pipeline: &Bound<'py, PyAny>,
@@ -41,6 +47,8 @@ pub fn with_planned_loads<'py>(
         (&target_name, target.loader_schema()),
         (connection_config, loader_connection_config),
     )?;
+    let deferred: Bound<'py, PyAny> =
+        PyFrozenSet::new(py, after_sql_loads(pipeline, &plan)?)?.into_any();
     let planned: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::PlanLoads)?,
         &[
@@ -50,6 +58,7 @@ pub fn with_planned_loads<'py>(
             ("connection_config", connection_config.clone()),
             ("loader_connection_config", loader_connection_config.clone()),
             ("base_connection", py.None().into_bound(py)),
+            ("deferred", deferred),
             (
                 "database",
                 pyo3::IntoPyObjectExt::into_bound_py_any(target.database.clone(), py)?,
@@ -57,4 +66,31 @@ pub fn with_planned_loads<'py>(
         ],
     )?;
     replaced(pipeline, &[("plan_output", planned)])
+}
+
+/// The loads `plan` runs that depend on a Python node `pipeline` runs after the SQL it reads.
+fn after_sql_loads<'py>(
+    pipeline: &Bound<'py, PyAny>,
+    plan: &Bound<'py, PyAny>,
+) -> PyResult<BTreeSet<String>> {
+    let mut read_side: BTreeSet<String> = BTreeSet::new();
+    for entry in native_field(pipeline, "python_plan_entries")?.try_iter()? {
+        let entry: Bound<'py, PyAny> = entry?;
+        if native_field(&entry, "phase")?
+            .getattr("value")?
+            .extract::<String>()?
+            == READ_SIDE_PHASE
+        {
+            read_side.insert(native_field(&entry, "name")?.extract()?);
+        }
+    }
+    let mut loads: BTreeSet<String> = BTreeSet::new();
+    for entry in native_field(plan, "load_entries")?.try_iter()? {
+        let entry: Bound<'py, PyAny> = entry?;
+        let deps: Vec<String> = native_field(&entry, "python_deps")?.extract()?;
+        if deps.iter().any(|dep| read_side.contains(dep)) {
+            loads.insert(native_field(&entry, "name")?.extract()?);
+        }
+    }
+    Ok(loads)
 }

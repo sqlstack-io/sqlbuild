@@ -1,0 +1,12 @@
+load:
+  name: orders_file
+  kind: files
+  connection: landing
+  path: ready/
+  format: csv
+  table_name: orders_file
+  write_strategy: replace
+  depends_on: [asset:publish_orders]
+sources:
+  - name: orders_file
+    description: Orders prepared by an upstream asset
