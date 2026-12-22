@@ -11,7 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
     LockedLoadInterruptE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
-    duckdb_prod_tables,
+    duckdb_loaded_tables,
     interrupt_build_waiting_on_lock,
     postgres_sink_rows,
     prepare_delivered_sink_project,
@@ -37,7 +37,7 @@ _PROMPT_STOP_SECONDS: float = 20.0
             description="a load whose read waits on a lock stops before it creates its table",
             prepare=prepare_postgres_source_load_project,
             release_after_seconds=2.0,
-            left=duckdb_prod_tables,
+            left=duckdb_loaded_tables,
             expected_left=(),
         ),
     ],

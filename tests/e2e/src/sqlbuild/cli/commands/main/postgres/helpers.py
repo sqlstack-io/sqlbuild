@@ -1509,14 +1509,15 @@ def postgres_sink_rows(*, project_dir: Path, config: dict[str, object], schema: 
     return int(str(rows[0][0]))
 
 
-def duckdb_prod_tables(
+def duckdb_loaded_tables(
     *, project_dir: Path, config: dict[str, object], schema: str
 ) -> tuple[str, ...]:
-    """The tables in DuckDB's prod schema, such as the load's shop__orders, by name."""
+    """The load's table in DuckDB, prod.shop__orders, when the load created it."""
 
     with duckdb.connect(str(project_dir / "shop.duckdb"), read_only=True) as connection:
         rows: list[tuple[str]] = connection.execute(
-            "SELECT table_name FROM duckdb_tables() WHERE schema_name = 'prod' ORDER BY 1"
+            "SELECT table_name FROM duckdb_tables() "
+            "WHERE schema_name = 'prod' AND table_name = 'shop__orders'"
         ).fetchall()
         return tuple(name for (name,) in rows)
 
