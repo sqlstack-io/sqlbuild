@@ -112,7 +112,7 @@ fn expression_columns(
     shapes: &Bound<'_, PyAny>,
     entry: &Bound<'_, PyAny>,
 ) -> PyResult<TypedColumns> {
-    let expression: Bound<'_, PyAny> = entry.getattr("expression")?;
+    let expression: Bound<'_, PyAny> = native_field(entry, "expression")?;
     if expression.is_none() {
         return Ok(Vec::new());
     }
