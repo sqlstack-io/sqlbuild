@@ -32,6 +32,11 @@ pub(crate) fn name_key(resolved: &str) -> String {
     resolved.to_lowercase()
 }
 
+/// The names of `identifiers`, as written.
+fn identifier_names(identifiers: &[Identifier]) -> Vec<String> {
+    identifiers.iter().map(|name| name.name.clone()).collect()
+}
+
 /// The CTEs of a WITH clause, or none.
 pub(crate) fn defined(with: Option<&With>) -> &[Cte] {
     with.map(|with| with.ctes.as_slice()).unwrap_or_default()
@@ -48,12 +53,7 @@ pub(crate) fn with_ctes(
         let columns: Option<Vec<String>> = if cte.columns.is_empty() {
             output_columns(&cte.this, &ctes, input)
         } else {
-            Some(
-                cte.columns
-                    .iter()
-                    .map(|column| column.name.clone())
-                    .collect(),
-            )
+            Some(identifier_names(&cte.columns))
         };
         ctes.push(VisibleCte {
             name: resolved_name(input, &cte.alias),
@@ -130,13 +130,8 @@ fn relation_source(
     match relation {
         Expression::Table(table) => {
             let alias: String = resolved_name(input, table.alias.as_ref().unwrap_or(&table.name));
-            let renamed: Option<Vec<String>> = (!table.column_aliases.is_empty()).then(|| {
-                table
-                    .column_aliases
-                    .iter()
-                    .map(|column| column.name.clone())
-                    .collect()
-            });
+            let renamed: Option<Vec<String>> =
+                (!table.column_aliases.is_empty()).then(|| identifier_names(&table.column_aliases));
             let cte: Option<&VisibleCte> = table
                 .schema
                 .is_none()
@@ -174,13 +169,7 @@ fn relation_source(
             columns: if subquery.column_aliases.is_empty() {
                 output_columns(&subquery.this, ctes, input)
             } else {
-                Some(
-                    subquery
-                        .column_aliases
-                        .iter()
-                        .map(|column| column.name.clone())
-                        .collect(),
-                )
+                Some(identifier_names(&subquery.column_aliases))
             },
         },
         Expression::Alias(alias) => {
@@ -191,13 +180,7 @@ fn relation_source(
                 columns: if alias.column_aliases.is_empty() {
                     inner.columns
                 } else {
-                    Some(
-                        alias
-                            .column_aliases
-                            .iter()
-                            .map(|column| column.name.clone())
-                            .collect(),
-                    )
+                    Some(identifier_names(&alias.column_aliases))
                 },
             }
         }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use sqlbabel_syntax::Expression;
 use sqlbabel_syntax::ExpressionWalk;
 use sqlbabel_syntax::expressions::names::models::{Column, Identifier};
-use sqlbabel_syntax::expressions::queries::models::{Select, With};
+use sqlbabel_syntax::expressions::queries::models::{Ordered, Select, With};
 
 use crate::semantic_usage::_helpers::sources::{
     defined, derived_tables, level_relations, name_key, names_relation, query_sources,
@@ -99,32 +99,16 @@ fn select_uses(select: &Select, outer: &[VisibleCte], input: UsageInput<'_>) -> 
             });
         }
     }
-    if let Some(clause) = &select.where_clause {
-        found.push(level.clause(&clause.this, WHERE));
-    }
-    for expression in select
-        .group_by
+    let clauses = select
+        .where_clause
         .iter()
-        .flat_map(|clause| &clause.expressions)
-    {
-        found.push(level.clause(expression, GROUP_BY));
-    }
-    if let Some(clause) = &select.having {
-        found.push(level.clause(&clause.this, HAVING));
-    }
-    if let Some(clause) = &select.qualify {
-        found.push(level.clause(&clause.this, QUALIFY));
-    }
-    for ordered in select
-        .order_by
-        .iter()
-        .flat_map(|clause| &clause.expressions)
-    {
-        found.push(level.clause(&ordered.this, ORDER_BY));
-    }
-    for item in &select.expressions {
-        found.push(level.windows(item));
-    }
+        .map(|clause| (&clause.this, WHERE))
+        .chain(groups(select).map(|expression| (expression, GROUP_BY)))
+        .chain(select.having.iter().map(|clause| (&clause.this, HAVING)))
+        .chain(select.qualify.iter().map(|clause| (&clause.this, QUALIFY)))
+        .chain(orders(select).map(|ordered| (&ordered.this, ORDER_BY)));
+    found.extend(clauses.map(|(expression, context)| level.clause(expression, context)));
+    found.extend(select.expressions.iter().map(|item| level.windows(item)));
     let reads: Reads<'_> = Reads::merged(found);
     let mut uses: Vec<UsageFact> = reads.uses;
     uses.extend(cte_uses(select.with.as_ref(), outer, input));
@@ -132,6 +116,20 @@ fn select_uses(select: &Select, outer: &[VisibleCte], input: UsageInput<'_>) -> 
         uses.extend(query_uses(query, &ctes, input));
     }
     uses
+}
+
+fn groups(select: &Select) -> impl Iterator<Item = &Expression> {
+    select
+        .group_by
+        .iter()
+        .flat_map(|clause| &clause.expressions)
+}
+
+fn orders(select: &Select) -> impl Iterator<Item = &Ordered> {
+    select
+        .order_by
+        .iter()
+        .flat_map(|clause| &clause.expressions)
 }
 
 /// The uses a clause reads at its own query level, and the queries inside it that are levels of their own.

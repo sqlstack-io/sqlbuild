@@ -13,7 +13,6 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _EDGE_CASES: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases"
-_USE_LINE: re.Pattern[str] = re.compile(r"^  (\S+) \[(\w+)\] (\S+) <- (.+)$", re.MULTILINE)
 
 
 def prepare_lineage_cache_project(*, tmp_path: Path) -> Path:
@@ -55,11 +54,10 @@ def prepare_edge_case_project(*, tmp_path: Path, edge_case: str) -> Path:
 def direct_uses(*, stdout: str, model: str) -> list[tuple[str, str, str]]:
     """`(clause, relation column, expression)` of each direct use listed for `model`."""
 
-    return [
-        (clause, column, expression)
-        for owner, clause, column, expression in _USE_LINE.findall(stdout)
-        if owner == model
-    ]
+    line: re.Pattern[str] = re.compile(
+        rf"^  {re.escape(model)} \[(\w+)\] (\S+) <- (.+)$", re.MULTILINE
+    )
+    return line.findall(stdout)
 
 
 def lineage_node_ids(*, payload: dict[str, object]) -> tuple[str, ...]:
