@@ -818,15 +818,6 @@ class LocalPlacementE2ETestCase:
 
 
 @dataclass(frozen=True)
-class RetiredConversionCacheE2ETestCase:
-    """A local run in a project that may still hold SQLQuack's conversion folder."""
-
-    description: str
-    folder: str
-    expected_note_count: int
-
-
-@dataclass(frozen=True)
 class ExpectedReferenceShapeE2ETestCase:
     """A Snowflake `__expected__` CTE body reading a model through `__ref()`."""
 

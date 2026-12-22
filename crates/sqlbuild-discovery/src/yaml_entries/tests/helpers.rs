@@ -41,7 +41,7 @@ pub(super) fn sources(entry: Vec<(&str, Node)>) -> Node {
     map(vec![("sources", Node::List(vec![map(entry)]))])
 }
 
-/// A `dlt_sources` document with one group, which SQLBuild rejects.
+/// A `dlt_sources` document with one group, a key sources files don't have.
 pub(super) fn dlt_group(group: Vec<(&str, Node)>) -> Node {
     map(vec![("dlt_sources", Node::List(vec![map(group)]))])
 }
@@ -111,4 +111,11 @@ pub(super) fn loaded_sources(load: Vec<(&str, Node)>, entries: Vec<Vec<(&str, No
             Node::List(entries.into_iter().map(map).collect()),
         ),
     ])
+}
+
+/// The generic refusal of an unknown key on a source in `/project/sources/shop.yml`.
+pub(super) fn unknown_source_key(key: &str) -> String {
+    format!(
+        "/project/sources/shop.yml source has unknown keys: {key}; allowed keys: audits, columns, contract, cursor_column, database, description, expression, final, freshness, load_batch_size, managed, meta, name, on_schema_change, schema, table, type_enforcement, unique_key, write_strategy"
+    )
 }

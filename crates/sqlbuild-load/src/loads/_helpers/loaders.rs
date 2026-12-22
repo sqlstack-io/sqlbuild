@@ -9,12 +9,12 @@ use sqlload::python_sources::models::PythonSource;
 
 use crate::loads::_helpers::settings::{column_types, refuse_warehouse_name};
 use crate::loads::constants::{
-    COLUMNS, CONNECTION, LOADER_OWNED_KEYS, NAMING, ON_SCHEMA_CHANGE, RENAMED_STRATEGY,
-    REPLACE_STRATEGY, SNAKE_CASE_NAMING, SOURCE_NAMING, TABLE_NAME, TABLES, WRITE_STRATEGY,
+    COLUMNS, CONNECTION, LOADER_OWNED_KEYS, NAMING, ON_SCHEMA_CHANGE, SNAKE_CASE_NAMING,
+    SOURCE_NAMING, TABLE_NAME, TABLES, WRITE_STRATEGY,
 };
 use crate::loads::models::{LoadCheck, LoadProblem, LoaderDeclaration};
 
-/// An option SQLBuild decides itself, or SQLBuild's old name for the replace strategy.
+/// An option SQLBuild decides itself.
 pub(crate) fn refused_option(loader: &LoaderDeclaration) -> Result<(), LoadProblem> {
     for (key, instead) in LOADER_OWNED_KEYS {
         if loader.settings.contains_key(key) {
@@ -31,19 +31,6 @@ pub(crate) fn refused_option(loader: &LoaderDeclaration) -> Result<(), LoadProbl
                  sources file"
             ),
             path: vec![ON_SCHEMA_CHANGE.to_owned()],
-        });
-    }
-    if loader
-        .settings
-        .get(WRITE_STRATEGY)
-        .and_then(toml::Value::as_str)
-        == Some(RENAMED_STRATEGY)
-    {
-        return Err(LoadProblem {
-            message: format!(
-                "write_strategy \"{RENAMED_STRATEGY}\" is now \"{REPLACE_STRATEGY}\", as SQLLoad names it"
-            ),
-            path: vec![WRITE_STRATEGY.to_owned()],
         });
     }
     Ok(())

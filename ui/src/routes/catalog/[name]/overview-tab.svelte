@@ -7,7 +7,7 @@
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
-	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
+	import OutcomeStrip from '$lib/shared/outcome-strip.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { checkOutcomeLabel, checkOutcomeTone, nodeOutcomeTone, staleReasonDetail, staleReasonLabel } from '$lib/status';

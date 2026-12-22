@@ -9,6 +9,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     ModelHeaderKeyCompileCase,
+    ProjectKeyCommandCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -128,6 +129,47 @@ def test_given_unknown_model_config_key_when_compiling_then_fails_naming_key_and
     output: str = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert all(fragment in output for fragment in test_case.expected_fragments), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProjectKeyCommandCase(
+            description=f"{name} refuses an unknown top-level key as compile does",
+            command=("--no-color", *arguments),
+            expected_fragments=(
+                "D001",
+                "the top level contains unknown key(s): lint",
+            ),
+        )
+        for name, arguments in (
+            ("compile", ("compile",)),
+            ("format", ("format", "--check")),
+            ("skills", ("skills",)),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_unknown_top_level_key_when_running_command_then_loader_check_refuses_it(
+    test_case: ProjectKeyCommandCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="orders",
+        repo_files={
+            "sqlbuild_project.toml": _PROJECT_TOML + '\n[lint]\nselect = ["SQLCLEAN"]\n',
+            "sql/models/stg_orders.sql": "MODEL (description 'Test model stg_orders.');\n\nSELECT 1 AS order_id\n",
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command, project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert all(fragment in output for fragment in test_case.expected_fragments), output
+    assert not (project_dir / ".agents").exists(), output
 
 
 @pytest.mark.parametrize(

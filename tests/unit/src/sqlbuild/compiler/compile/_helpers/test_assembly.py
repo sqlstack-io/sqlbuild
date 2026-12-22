@@ -971,7 +971,7 @@ def test_given_connection_location_when_assembling_project_then_models_and_loade
         AssembleSqlHookValidationTestCase(
             description="skips named and inline Polyglot validation for model opt out",
             model_sql=(
-                'MODEL (description "Test model.", sql_validation false, pre_hooks [sql("vendor_hook")], '
+                'MODEL (description "Test model.", sql_analysis false, pre_hooks [sql("vendor_hook")], '
                 'post_hooks [inline_sql("DBCC CHECKIDENT (orders, RESEED, 0)")]);'
                 "\n\nSELECT 1 AS id\n"
             ),

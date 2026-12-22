@@ -11,9 +11,7 @@ pub(super) fn project_directory(project: &str, local: &str) -> (TempDir, ConfigP
     std::fs::write(directory.path().join("sqlbuild_local.toml"), local).expect("local");
     let paths = ConfigPaths {
         project: directory.path().join("sqlbuild_project.toml"),
-        legacy_project: directory.path().join("sqlbuild_project.yml"),
         local: directory.path().join("sqlbuild_local.toml"),
-        legacy_local: directory.path().join("sqlbuild_local.yml"),
     };
     (directory, paths)
 }

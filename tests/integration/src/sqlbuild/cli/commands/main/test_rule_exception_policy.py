@@ -28,7 +28,7 @@ _PRINTED_ENTRY: str = (
     '            path = "sql/models/customers.sql"\n'
     '            reason = "the sample intentionally keeps one row"'
 )
-_REMOVED: str = "sets [rules] allow_exceptions, which SQLBuild no longer supports"
+_RETIRED: str = "unknown rules config keys: allow_exceptions"
 
 
 @pytest.mark.parametrize(
@@ -47,18 +47,11 @@ _REMOVED: str = "sets [rules] allow_exceptions, which SQLBuild no longer support
             ),
         ),
         RuleExceptionPolicyTestCase(
-            description="allow_exceptions false is a removed setting",
+            description="retired allow_exceptions is an unknown key",
             rules_toml=f"allow_exceptions = false\n\n{_EXCEPTION}",
             directive="",
             expected_exit_code=1,
-            expected_fragments=(_REMOVED, "remove the allow_exceptions line from [rules]"),
-        ),
-        RuleExceptionPolicyTestCase(
-            description="allow_exceptions true is a removed setting",
-            rules_toml="allow_exceptions = true\n",
-            directive="",
-            expected_exit_code=1,
-            expected_fragments=(_REMOVED,),
+            expected_fragments=(_RETIRED,),
         ),
         RuleExceptionPolicyTestCase(
             description="configured exception",
@@ -112,11 +105,11 @@ def test_given_rule_exception_mechanism_when_compiling_then_only_configuration_a
     "test_case",
     [
         FormatExceptionPolicyTestCase(
-            description="removed setting is rejected like compile",
+            description="retired setting is rejected like compile",
             setting="allow_exceptions = false",
             expected_exit_code=1,
-            expected_fragment=_REMOVED,
-            expected_compile_fragment=_REMOVED,
+            expected_fragment=_RETIRED,
+            expected_compile_fragment=_RETIRED,
         ),
         FormatExceptionPolicyTestCase(
             description="inline directive is rejected like compile",

@@ -416,17 +416,6 @@ def test_given_contract_errors_when_running_compile_json_then_serializes_diagnos
             expected_stderr_fragment="deprecated",
             expected_stderr_count=0,
         ),
-        CompileColumnContractModeTestCase(
-            description="deprecated explicit mode warns and retains column audit",
-            settings_toml='column_contract_mode = "explicit"',
-            expected_audit_name="not_null",
-            expected_column_name="customer_id",
-            expected_stderr_fragment=(
-                "Warning: settings.column_contract_mode in sqlbuild_project.toml is deprecated; "
-                "replace it with settings.check_declared_columns = false"
-            ),
-            expected_stderr_count=1,
-        ),
     ],
     ids=lambda case: case.description,
 )

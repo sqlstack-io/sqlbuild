@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { app } from '$lib/state/app.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { to } from '$lib/paths';
 
 	// A Python node's exception, in place: the exception and the last part of its traceback,
 	// with links from the node's own frames to its code. The full context is the output viewer, opened
@@ -9,16 +7,15 @@
 	let {
 		detail,
 		file,
-		runId,
-		nodeKey,
+		output,
 		onframe
 	}: {
 		/** The whole traceback, as the node printed it. */
 		detail: string;
 		/** The node's own file, such as `models/ml/score_customers_v2.py`: its frames link to its code. */
 		file: string | null;
-		runId: string;
-		nodeKey: string;
+		/** The page that shows the node's whole output at the error line; null where the app has none. */
+		output: string | null;
 		/** A frame in the node's own code: show that line in the drawer. */
 		onframe?: (line: number) => void;
 	} = $props();
@@ -45,7 +42,7 @@
 {/each}</pre>
 	<div class="acts">
 		{#if lines.length > TAIL}<Button variant="link" size="inline" class="text-[12px]" onclick={() => (all = !all)}>{all ? 'Show the last lines' : `Show all ${lines.length} lines`}</Button>{/if}
-		{#if app.client.supports('getNodeOutputIndex')}<a href={to(`/runs/${runId}/output/${nodeKey}?at=error`)} title="The node's whole output, at the error line">Open in output →</a>{/if}
+		{#if output}<a href={output} title="The node's whole output, at the error line">Open in output →</a>{/if}
 	</div>
 </div>
 

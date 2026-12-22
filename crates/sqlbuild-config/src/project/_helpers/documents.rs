@@ -24,10 +24,9 @@ use crate::project::_helpers::targets::{
 };
 use crate::project::_helpers::values::is_truthy;
 use crate::project::constants::{
-    ALLOW_MISSING_SECRETS_KEY, COLUMN_CONTRACT_MODES, ENV_FILE_KEY, EXTRA_PATHS_KEY,
-    LEGACY_COLUMN_CONTRACT_MODE_KEY, LOCAL_CONFIG_FILENAME, PARENT_SEGMENT, POOLS_KEY,
-    PROJECT_TOP_LEVEL_KEYS, QUERY_CHANGE_TRACKING_KEY, RENAMED_SECTIONS, REQUIRE_SQL_ANALYSIS_KEY,
-    SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
+    ALLOW_MISSING_SECRETS_KEY, ENV_FILE_KEY, EXTRA_PATHS_KEY, LOCAL_CONFIG_FILENAME,
+    PARENT_SEGMENT, POOLS_KEY, PROJECT_TOP_LEVEL_KEYS, QUERY_CHANGE_TRACKING_KEY,
+    REQUIRE_SQL_ANALYSIS_KEY, SHARED_POLICY_SETTINGS, SQL_ANALYSIS_KEY,
 };
 use crate::project::errors::{ConfigFailure, FailureClass, LoadFailure, MessagePiece};
 use crate::project::models::{
@@ -52,34 +51,8 @@ const LOCAL_FILE: ConfigFile = ConfigFile::Local;
 pub(crate) fn path_of(paths: &ConfigPaths, file: ConfigFile) -> &Path {
     match file {
         ConfigFile::Project => &paths.project,
-        ConfigFile::LegacyProject => &paths.legacy_project,
         ConfigFile::Local => &paths.local,
-        ConfigFile::LegacyLocal => &paths.legacy_local,
     }
-}
-
-/// The TOML file to read, rejecting a legacy YAML file that has no TOML replacement.
-pub(crate) fn resolve(paths: &ConfigPaths, local: bool) -> Result<ConfigFile, ConfigFailure> {
-    let (file, legacy, name) = if local {
-        (
-            ConfigFile::Local,
-            ConfigFile::LegacyLocal,
-            LOCAL_CONFIG_FILENAME,
-        )
-    } else {
-        (
-            ConfigFile::Project,
-            ConfigFile::LegacyProject,
-            PROJECT_CONFIG_FILENAME,
-        )
-    };
-    if path_of(paths, file).exists() || !path_of(paths, legacy).exists() {
-        return Ok(file);
-    }
-    Err(ConfigFailure::at(
-        legacy,
-        format!("is no longer supported. Rename it to {name} and convert the contents to TOML."),
-    ))
 }
 
 fn invalid_toml(file: ConfigFile, error: &ConfigError) -> ConfigFailure {
@@ -312,13 +285,7 @@ fn operations(payload: &Entries) -> Loaded<Fields> {
     ])
 }
 
-fn project_fields(payload: &Entries) -> Loaded<Fields> {
-    if let Some((key, message)) = RENAMED_SECTIONS
-        .iter()
-        .find(|(key, _)| get(payload, key).is_some())
-    {
-        return Err(ConfigFailure::at(PROJECT_FILE, format!("{key} {message}")));
-    }
+fn top_level_keys(payload: &Entries) -> Loaded<()> {
     validate_allowed_keys(
         payload,
         &PROJECT_TOP_LEVEL_KEYS,
@@ -326,7 +293,11 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
             file: PROJECT_FILE,
             label: "the top level",
         },
-    )?;
+    )
+}
+
+fn project_fields(payload: &Entries) -> Loaded<Fields> {
+    top_level_keys(payload)?;
     if let Some(recall) = get(payload, RECALL_SECTION) {
         recall_section(recall, RECALL_SECTION)
             .map_err(|message| ConfigFailure::at(PROJECT_FILE, message))?;
@@ -359,7 +330,7 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
 
 /// `load_project_config`: the validated `ProjectConfig`.
 pub(crate) fn project_config(paths: &ConfigPaths) -> Result<Built, LoadFailure> {
-    let file = resolve(paths, false)?;
+    let file = PROJECT_FILE;
     let table = load_toml_mapping(paths, file)?;
     let payload = table.as_map().unwrap_or_default();
     Ok(object("ProjectConfig", project_fields(payload)?))
@@ -448,7 +419,7 @@ fn local_fields(payload: &Entries) -> Loaded<Fields> {
 
 /// `load_local_config`: the validated `LocalConfig`, or the default when the file is absent.
 pub(crate) fn local_config(paths: &ConfigPaths) -> Result<Built, LoadFailure> {
-    let file = resolve(paths, true)?;
+    let file = LOCAL_FILE;
     if !path_of(paths, file).exists() {
         return Ok(object("LocalConfig", Vec::new()));
     }
@@ -467,18 +438,12 @@ fn require_setting(value: bool) -> Setting<'static> {
 }
 
 /// `validate_local_sql_analysis_policy` over (required, overridden, enabled) SQL analysis flags.
-pub(crate) fn local_sql_analysis_failure(
-    paths: &ConfigPaths,
-    flags: (bool, bool, bool),
-) -> Option<ConfigFailure> {
+pub(crate) fn local_sql_analysis_failure(flags: (bool, bool, bool)) -> Option<ConfigFailure> {
     let (required, overridden, enabled) = flags;
     if !required || !overridden || enabled {
         return None;
     }
-    let file = match resolve(paths, true) {
-        Ok(file) => file,
-        Err(failure) => return Some(failure),
-    };
+    let file = LOCAL_FILE;
     let help = join_helps(&[
         format!(
             "remove {SQL_ANALYSIS_KEY} from [settings] in {LOCAL_CONFIG_FILENAME}; to skip SQL \
@@ -508,7 +473,7 @@ fn project_section<T>(
     section: &str,
     load: fn(Option<&ConfigValue>, ConfigFile) -> Loaded<T>,
 ) -> Result<T, LoadFailure> {
-    let file = resolve(paths, false)?;
+    let file = PROJECT_FILE;
     let table = load_toml_mapping(paths, file)?;
     let payload = table.as_map().unwrap_or_default();
     Ok(load(get(payload, section), PROJECT_FILE)?)
@@ -561,7 +526,7 @@ fn pool_limits(payload: &Entries) -> Loaded<PoolLimits> {
 
 /// `[pools]` of `sqlbuild_project.toml` and every target's limits.
 pub(crate) fn pool_limits_config(paths: &ConfigPaths) -> Result<PoolLimits, LoadFailure> {
-    let file = resolve(paths, false)?;
+    let file = PROJECT_FILE;
     let table = load_toml_mapping(paths, file)?;
     Ok(pool_limits(table.as_map().unwrap_or_default())?)
 }
@@ -569,6 +534,12 @@ pub(crate) fn pool_limits_config(paths: &ConfigPaths) -> Result<PoolLimits, Load
 /// `[git]` of `sqlbuild_project.toml`.
 pub(crate) fn git_config(paths: &ConfigPaths) -> Result<GitConfig, LoadFailure> {
     project_section(paths, "git", load_git)
+}
+
+/// Refuse unknown top-level keys of `sqlbuild_project.toml` without loading its sections.
+pub(crate) fn project_top_level_keys(paths: &ConfigPaths) -> Result<(), LoadFailure> {
+    let table = load_toml_mapping(paths, PROJECT_FILE)?;
+    Ok(top_level_keys(table.as_map().unwrap_or_default())?)
 }
 
 /// `[control]` of `sqlbuild_project.toml`.
@@ -589,39 +560,6 @@ pub(crate) fn dynamic_config(paths: &ConfigPaths) -> Result<DynamicConfig, LoadF
 /// `[review]` of `sqlbuild_project.toml`.
 pub(crate) fn review_config(paths: &ConfigPaths) -> Result<ReviewConfig, LoadFailure> {
     project_section(paths, "review", load_review)
-}
-
-/// One warning line per configuration file whose `[settings]` still sets `column_contract_mode`.
-pub(crate) fn deprecated_setting_warnings(paths: &ConfigPaths) -> Result<Vec<String>, LoadFailure> {
-    let mut warnings: Vec<String> = Vec::new();
-    for (local, name) in [
-        (false, PROJECT_CONFIG_FILENAME),
-        (true, LOCAL_CONFIG_FILENAME),
-    ] {
-        let file = resolve(paths, local)?;
-        if !path_of(paths, file).exists() {
-            continue;
-        }
-        if let Some(checked) = legacy_column_contract_mode(&load_toml_mapping(paths, file)?) {
-            warnings.push(format!(
-                "Warning: settings.column_contract_mode in {name} is deprecated; replace it with \
-                 settings.check_declared_columns = {checked}"
-            ));
-        }
-    }
-    Ok(warnings)
-}
-
-/// The `check_declared_columns` value a valid `[settings] column_contract_mode` alias maps to.
-fn legacy_column_contract_mode(table: &ConfigValue) -> Option<bool> {
-    let settings = get(table.as_map()?, SETTINGS_SECTION)?.as_map()?;
-    let ConfigValue::String(mode) = get(settings, LEGACY_COLUMN_CONTRACT_MODE_KEY)? else {
-        return None;
-    };
-    COLUMN_CONTRACT_MODES
-        .iter()
-        .find(|(value, _)| value == mode)
-        .map(|(_, checked)| *checked)
 }
 
 /// `extra_paths`: the relative entries inside the project that the layout check allows.

@@ -1,31 +1,32 @@
-<script lang="ts">
-	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
-	import type { RunNode } from '$lib/api';
+<script lang="ts" generics="R extends Run, N extends RunNode">
+	import InspectorSection from '../inspector-section.svelte';
+	import type { Run, RunNode } from '../runs';
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
-	import { nodeLabel, outcomeCounts, shortRunId, waitTechnical } from '$lib/operate/labels';
-	import { groupedCount } from '$lib/format/plural';
-	import { to } from '$lib/paths';
-	import { app } from '$lib/state/app.svelte';
-	import { createResource } from '$lib/state/resource.svelte';
-	import { isActiveRun, runStatusLabel, runStatusTone } from '$lib/status';
-	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
-	import { errorHeadline, formatSpan, pythonPlace } from './utils';
+	import { waitTechnical } from '@sqlstack/dagnet-ui/queue';
+	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
+	import { isActiveRun, runStatusLabel, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
+	import { groupedCount } from '@sqlstack/ui-kit/counts';
+	import OutcomeStrip from '../outcome-strip.svelte';
+	import { nodeLabel } from '../run-labels';
+	import { formatSpan } from '../run-tree/axis';
+	import { errorHeadline, pythonPlace } from './node-errors';
 	import RunDrawer from './run-drawer.svelte';
-	import type { RunDetailState } from './state.svelte';
-	import { countsText, type TreeRow } from './utils/run-tree';
-	import { heldBy, rootFailed } from './utils/job-outcomes';
-	import { attemptFailure, failureLine, failureMessage, sentence, unrunFact } from '$lib/shared/run-failure';
+	import type { JobDrawerHost, JobDrawerView } from './job-drawer';
+	import { countsText, type TreeRow } from '../run-tree/run-tree';
+	import { heldBy, rootFailed } from '../run-tree/job-outcomes';
+	import { attemptFailure, failureLine, failureMessage, outcomeCounts, sentence, unrunFact } from '../run-failure';
 	import Modal from '@sqlstack/ui-kit/modal.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
-	import { memberReach } from '$lib/lineage/member-graph';
-	import { latestAttempts } from './utils/members';
+	import { latestAttempts } from '../run-tree/members';
+	import { untrack } from 'svelte';
 
 	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
 	// now, its slowest nodes), why it failed or was blocked, how its last runs went and how long it usually
 	// takes, and the way to the job itself and to its own run. A node clicked here opens in the panel.
 	let {
+		host,
 		view,
 		job,
 		outcome,
@@ -39,16 +40,19 @@
 		onclose,
 		onrerun
 	}: {
-		view: RunDetailState;
-		job: TreeRow;
+		/** What the app adds: its links, its clock, what the reader may do, and its reads of the job. */
+		host: JobDrawerHost<R>;
+		/** The run page's state, as far as this panel reads it. */
+		view: JobDrawerView<R, N>;
+		job: TreeRow<R, N>;
 		/** Its outcome in the group: failed, blocked, running, queued, succeeded… */
 		outcome: string;
 		/** Its own failed nodes. */
-		failures: RunNode[];
+		failures: N[];
 		/** What blocked it, when it failed with no failure of its own. */
 		blocker: string | null;
 		/** The job's nodes in this run. */
-		nodes: RunNode[];
+		nodes: N[];
 		/** It built nothing and its group run is under way, so it can be retried on its own. */
 		retriable: boolean;
 		/** The line a retry names what it resumes with; null when nothing waits for this job alone. */
@@ -79,14 +83,14 @@
 	const ms = (iso: string | null) => (iso ? Date.parse(iso) : null);
 	const took = (n: RunNode) => {
 		const s = ms(n.startedAt);
-		return s === null ? 0 : (ms(n.endedAt) ?? app.now) - s;
+		return s === null ? 0 : (ms(n.endedAt) ?? host.now()) - s;
 	};
 	const running = $derived(nodes.filter((n) => n.status === 'running').sort((a, b) => took(b) - took(a)));
 	const slowest = $derived(nodes.filter((n) => n.endedAt && n.startedAt).sort((a, b) => took(b) - took(a)).slice(0, 5));
 
 	// Its last runs, oldest first, for the strip and its usual time: the median of those that finished well.
 	const RECENT = 15;
-	const recent = createResource((client, scope) => client.listRuns(scope, { jobKey, limit: RECENT + 1 }), ['runs']);
+	const recent = untrack(() => host.recentRuns)(() => jobKey, RECENT + 1);
 	// The read is cached per page, not per job, so another job's answer may show until this one's arrives.
 	const past = $derived((recent.data ?? []).filter((r) => r.jobKey === jobKey && r.id !== job.runId).slice(0, RECENT).reverse());
 	const usual = $derived.by(() => {
@@ -101,13 +105,13 @@
 		const at = view.publishedAt(generation);
 		return generation === null ? '' : `Project version ${generation}${at ? `, published ${formatStamp(at)}` : ''}`;
 	};
-	const thisTook = $derived(run?.startedAt ? (ms(run.endedAt) ?? app.now) - Date.parse(run.startedAt) : null);
+	const thisTook = $derived(run?.startedAt ? (ms(run.endedAt) ?? host.now()) - Date.parse(run.startedAt) : null);
 
 	// Cancelling this job alone: a queued one leaves the queue, a running one stops, and the jobs after it wait until
 	// it is retried. Once its cancel is under way, forcing it stops its worker without waiting.
 	const live = $derived(!!run && isActiveRun(run.status));
 	const cancelling = $derived(live && !!run?.cancelRequestedAt);
-	const canCancel = $derived(app.can('run.cancel'));
+	const canCancel = $derived(host.canCancel());
 	let confirming = $state(false);
 	/** The jobs still to end in this run that wait for this one, directly or through others; null while being read. */
 	let heldBack = $state<string[] | null>(null);
@@ -127,13 +131,11 @@
 		confirming = true;
 		heldBack = null;
 		cancelError = null;
-		const scope = app.scope;
 		const groupKey = view.detail?.run.jobKey;
-		const members = scope && groupKey ? ((await app.client.getJob(scope, groupKey).catch(() => null))?.groupMembers ?? []) : [];
+		const after = groupKey ? await host.jobsAfter(groupKey, job) : [];
 		if (job !== jobKey) return;
-		const after = memberReach(members).down.get(job) ?? new Set<string>();
 		const unended = new Set(latestAttempts(view.detail?.children ?? []).filter((r) => isActiveRun(r.status)).map((r) => r.jobKey));
-		heldBack = members.filter((m) => after.has(m.jobKey) && unended.has(m.jobKey)).map((m) => m.jobKey);
+		heldBack = after.filter((k) => unended.has(k));
 	}
 
 	function closeCancel() {
@@ -162,7 +164,7 @@
 		<div class="meta">
 			<span class="outcome o-{outcome}">{outcome}</span>
 			{#if run?.snapshotGeneration != null}<span class="version" title={versionTitle(run.snapshotGeneration)}>v{run.snapshotGeneration}</span>{/if}
-			{#if run?.startedAt}<span title="Started {formatStamp(run.startedAt)}">{formatAgo(run.startedAt, app.now)}</span><span>{run.endedAt ? 'took' : 'running for'} {formatDuration(run.startedAt, run.endedAt, app.now)}</span>{/if}
+			{#if run?.startedAt}<span title="Started {formatStamp(run.startedAt)}">{formatAgo(run.startedAt, host.now())}</span><span>{run.endedAt ? 'took' : 'running for'} {formatDuration(run.startedAt, run.endedAt, host.now())}</span>{/if}
 		</div>
 		{#if live && (cancelling || canCancel)}
 			<div class="cancel" data-testid="job-cancel">
@@ -201,8 +203,8 @@
 		{/if}
 	{/snippet}
 	{#snippet actions()}
-		<a class="link" href={to(`/jobs/${jobKey}`)} title="Open the job: its runs, schedule and nodes">Job ↗</a>
-		<a class="link" href={to(`/runs/${job.runId}`)} title="Open this job group's run of {jobKey}, run {shortRunId(job.runId)}">Its run ↗</a>
+		<a class="link" href={host.to(`/jobs/${jobKey}`)} title="Open the job: its runs, schedule and nodes">Job ↗</a>
+		<a class="link" href={host.to(`/runs/${job.runId}`)} title="Open this job group's run of {jobKey}, run {shortRunId(job.runId)}">Its run ↗</a>
 	{/snippet}
 	<InspectorSection title="In this run">
 		{#if run?.cancelForced}
@@ -274,14 +276,14 @@
 		{#if run && view.queued?.get(run.id)?.notBefore}
 			{@const held = view.queued.get(run.id)!.notBefore!}
 			<!-- Held on purpose, not stuck: the time it starts at, and how soon. -->
-			<p class="aside" data-testid="job-not-before" title={waitTechnical(held)}>Waiting until {held.time} {held.timezone} · {formatIn(held.dueAt, app.now)}</p>
+			<p class="aside" data-testid="job-not-before" title={waitTechnical(held)}>Waiting until {held.time} {held.timezone} · {formatIn(held.dueAt, host.now())}</p>
 		{/if}
 		{#if run?.notWaitedFor.length}
 			<!-- Chosen on purpose, so no warning: each upstream it reads without waiting for, as it stood when this one started.
 			     One the viewer can't see, or that had no attempt, is named alone. -->
 			<p class="aside muted" data-testid="job-not-waited">
 				Not waited for (by design):
-				{#each run.notWaitedFor as n, i (n.jobKey)}{#if i}{', '}{/if}<span class="mono">{n.jobKey}</span>{#if n.status && n.runId}{' '}<a class="link" href={to(`/runs/${n.runId}`)}>▸ {runStatusLabel[n.status].toLowerCase()} at start</a>{/if}{/each}
+				{#each run.notWaitedFor as n, i (n.jobKey)}{#if i}{', '}{/if}<span class="mono">{n.jobKey}</span>{#if n.status && n.runId}{' '}<a class="link" href={host.to(`/runs/${n.runId}`)}>▸ {runStatusLabel[n.status].toLowerCase()} at start</a>{/if}{/each}
 			</p>
 		{/if}
 		<div class="bar" title={countsText(job.counts, view.active)} aria-hidden="true">
@@ -294,10 +296,10 @@
 			<ul class="attempts" data-testid="job-attempts">
 				{#each attempts as a (a.id)}
 					<li class:current={a.id === job.runId}>
-						<a href={to(`/runs/${a.id}`)} title="Open attempt {attemptOf(a)}, run {shortRunId(a.id)}">Attempt {attemptOf(a)}</a>
+						<a href={host.to(`/runs/${a.id}`)} title="Open attempt {attemptOf(a)}, run {shortRunId(a.id)}">Attempt {attemptOf(a)}</a>
 						<span class="o-{a.status}">{runStatusLabel[a.status].toLowerCase()}</span>
 						{#if a.snapshotGeneration !== null}<span class="version" title={versionTitle(a.snapshotGeneration)}>v{a.snapshotGeneration}</span>{/if}
-						{#if a.startedAt}<span class="faint" title="Started {formatStamp(a.startedAt)}">{formatAgo(a.startedAt, app.now)}</span>{/if}
+						{#if a.startedAt}<span class="faint" title="Started {formatStamp(a.startedAt)}">{formatAgo(a.startedAt, host.now())}</span>{/if}
 						<!-- Each attempt's own outcome: what it failed or didn't run, or why it stopped before any node. -->
 						{#if !isActiveRun(a.status)}{@const said = a.failure ? failureLine(a.failure) : outcomeCounts(a.nodeCounts) || (a.status === 'failed' ? a.statusReason : null)}{#if said}<span class="attempt-said" data-testid="attempt-outcome">{said}</span>{/if}{/if}
 					</li>

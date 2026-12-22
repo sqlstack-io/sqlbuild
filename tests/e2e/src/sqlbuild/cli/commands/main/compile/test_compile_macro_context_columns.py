@@ -466,7 +466,7 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
                 "probe.sql': model 'order_columns' declares no columns, and its columns cannot"
                 " be inferred: its SQL is not analysed",
             ),
-            args=("--no-sql-validation",),
+            args=("--no-sql-analysis",),
         ),
         MacroColumnsRefusalTestCase(
             description="unknown_source",

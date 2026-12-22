@@ -118,13 +118,17 @@ if __name__ == "__main__":
     (
         ConsoleLineTestCase(
             description="a native console line clears and then redraws the live spinner",
-            project_toml=(
-                'name = "orders"\nadapter = "duckdb"\n[settings]\ncolumn_contract_mode = "implicit"\n'
+            project_toml='name = "orders"\nadapter = "duckdb"\n',
+            model_sql=(
+                "MODEL (\n  materialized table,\n  model_schema order_shape,\n"
+                "  keys (primary [order_id]),\n"
+                "  semantic (\n    entities (\n      order (column order_id),\n    ),\n  ),\n);\n\n"
+                "SELECT 1 AS order_id\n"
             ),
             expected_events=(
                 "clear",
-                "write:Warning: settings.column_contract_mode in sqlbuild_project.toml is "
-                "deprecated; replace it with settings.check_declared_columns = true\n",
+                "write:note: semantic references aren't checked: model 'fct_orders' binds a "
+                "model_schema whose columns its keys name, which compile checks later\n",
                 "redraw",
             ),
         ),
@@ -138,6 +142,9 @@ def test_given_live_spinner_when_native_code_writes_a_console_line_then_line_nev
     owner: RecordingSpinnerOwner = RecordingSpinnerOwner(events=events)
     coordinator: TransientLineCoordinator = shared_transient_line_coordinator()
     _ = (tmp_path / "sqlbuild_project.toml").write_text(test_case.project_toml, encoding="utf-8")
+    models_dir: Path = tmp_path / "sql" / "models"
+    models_dir.mkdir(parents=True)
+    _ = (models_dir / "fct_orders.sql").write_text(test_case.model_sql, encoding="utf-8")
     monkeypatch.setattr(sys, "stderr", RecordingStream(events=events, tty=True))
     coordinator.claim(stream=RecordingStream(events=[], tty=True), owner=owner)
 

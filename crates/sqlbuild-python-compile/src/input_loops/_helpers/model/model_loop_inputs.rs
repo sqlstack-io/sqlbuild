@@ -9,7 +9,6 @@ use sqlbuild_sqltext::sql_references::models::SqlReference;
 use sqlbuild_project::models::ReferenceRow;
 
 const SQL_ANALYSIS_KEY: &str = "sql_analysis";
-const SQL_VALIDATION_KEY: &str = "sql_validation";
 pub(crate) const HOOK_KEYS: [&str; 2] = ["pre_hooks", "post_hooks"];
 
 /// Whether either hook key holds a value.
@@ -22,20 +21,9 @@ pub(crate) fn hook_presence(values: &Bound<'_, PyDict>) -> PyResult<bool> {
     Ok(false)
 }
 
-/// The override `_is_sql_validation_enabled` reads: unequal keys conflict, a non-bool inherits.
+/// The override `sql_analysis` sets; a non-bool inherits.
 pub(crate) fn analysis_override(values: &Bound<'_, PyDict>) -> PyResult<AnalysisOverride> {
-    let analysis: Option<Bound<'_, PyAny>> = present(values, SQL_ANALYSIS_KEY)?;
-    let legacy: Option<Bound<'_, PyAny>> = present(values, SQL_VALIDATION_KEY)?;
-    let chosen: Option<Bound<'_, PyAny>> = match (analysis, legacy) {
-        (Some(analysis), Some(legacy)) => {
-            if analysis.ne(&legacy)? {
-                return Ok(AnalysisOverride::Conflict);
-            }
-            Some(analysis)
-        }
-        (Some(value), None) | (None, Some(value)) => Some(value),
-        (None, None) => None,
-    };
+    let chosen: Option<Bound<'_, PyAny>> = present(values, SQL_ANALYSIS_KEY)?;
     Ok(
         match chosen.map(pyo3::Bound::<pyo3::PyAny>::cast_into::<PyBool>) {
             Some(Ok(flag)) if flag.is_true() => AnalysisOverride::Enabled,

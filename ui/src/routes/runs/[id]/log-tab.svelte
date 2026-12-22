@@ -13,7 +13,7 @@
 	import type { RunEventLevel, RunNode, RunStatement } from '$lib/api';
 	import CheckList from './check-list.svelte';
 	import QueryPanel from './query-panel.svelte';
-	import TracebackPanel from './traceback-panel.svelte';
+	import TracebackPanel from '$lib/shared/run-drawers/traceback-panel.svelte';
 	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import type { LogEntry } from './utils';
@@ -491,7 +491,7 @@
 						{/if}
 						{#if e.node && tracebackOf(e.long)}
 							<!-- A Python failure in place: the exception and the last of its traceback; the output viewer for the rest. -->
-							<div class="inline-wrap"><TracebackPanel detail={tracebackOf(e.long)!} file={e.node.errorLocation?.file ?? null} runId={e.runId} nodeKey={e.node.nodeKey} onframe={onframe ? (line) => onframe(e.node!.nodeKey, line) : undefined} /></div>
+							<div class="inline-wrap"><TracebackPanel detail={tracebackOf(e.long)!} file={e.node.errorLocation?.file ?? null} output={app.client.supports('getNodeOutputIndex') ? to(`/runs/${e.runId}/output/${e.node.nodeKey}?at=error`) : null} onframe={onframe ? (line) => onframe(e.node!.nodeKey, line) : undefined} /></div>
 						{:else if e.node?.status === 'failed' && queriesOf(e).some((q) => q.status === 'failed')}
 							<!-- A SQL failure in place: the statement as it ran and its error. -->
 							{#each queriesOf(e).filter((q) => q.status === 'failed') as q (q.id)}
