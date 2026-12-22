@@ -23,13 +23,13 @@ use crate::runs::tests::test_types::{
     UnaddressableQueuedRunTestCase, UnreadableCancelTestCase, UnreadableGroupMemberTestCase,
     UnreadableQueuedRunTestCase, UnreadableRunTestCase,
 };
-use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

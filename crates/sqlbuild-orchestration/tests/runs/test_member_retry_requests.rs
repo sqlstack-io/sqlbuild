@@ -28,10 +28,10 @@ use crate::runs::tests::test_types::{
     ReplacedMemberRetryTestCase, RerunGroupMemberRetryTestCase, ResumeDenialTestCase,
     ResumedMemberRetryTestCase, SkippedMemberResumeTestCase, UnstartedMemberRetryTestCase,
 };
-use crate::runs::types::RunsListing;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{Parameter, TransactionMode};

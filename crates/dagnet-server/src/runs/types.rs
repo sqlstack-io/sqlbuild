@@ -15,3 +15,25 @@ pub type QueuedPage<R> = (
     Vec<(crate::runs::models::QueueCandidate<R>, Option<String>, bool)>,
     Option<(Uuid, String)>,
 );
+
+/// Which runs of one location and target to list.
+#[derive(Clone, Debug)]
+pub enum RunsListing {
+    /// Newest first: at most this many, after the queue time and ID of a previous page's last run.
+    Newest(u32, Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>),
+    /// Newest first like `Newest`, only the runs that select this node.
+    Selecting(
+        String,
+        u32,
+        Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>,
+    ),
+    /// Queued runs in claim order, at most this many, each with its queue state.
+    Queue(u32),
+}
+
+pub trait FamilyMember: serde::de::DeserializeOwned {
+    fn run_id(&self) -> Uuid;
+    fn version(&self) -> i64;
+    fn status(&self) -> crate::groups::models::RunStatus;
+    fn is_group(&self) -> bool;
+}

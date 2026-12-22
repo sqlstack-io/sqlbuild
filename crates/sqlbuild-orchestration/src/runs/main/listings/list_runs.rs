@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_run;
 use crate::runs::models::RunListing;
-use crate::runs::types::RunsListing;
+use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

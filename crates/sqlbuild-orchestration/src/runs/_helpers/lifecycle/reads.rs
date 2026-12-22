@@ -14,59 +14,38 @@ use crate::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_eve
 use crate::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 use crate::runs::_helpers::lifecycle::worker_stops::worker_stops;
-use dagnet_server::runs::main::queue::decode_failure::decode_failure;
 
 use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{
-    RunEdgeRecord, RunFamily, RunKind, RunListing, RunNodeChanges, RunNodeRecord, RunNodesRecord,
-    RunRecord, UnreadableRun,
+    RunEdgeRecord, RunFamily, RunListing, RunNodeChanges, RunNodeRecord, RunNodesRecord, RunRecord,
 };
-use crate::runs::types::RunsListing;
 use crate::snapshots::constants::SOURCE_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
-use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::types::RunsListing;
+
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-use dagnet_store::store::types::Row;
 
+const RUN_FIELDS: &str = "s.sqb_version, r.request_json AS rewrite_history, r.ignored_audit_failures, r.request_json AS narrowing, r.request_json AS backfill_window, r.request_json AS member_attempt, r.authored_json AS command, \
+         r.request_json AS work, r.request_json AS stale_reads, r.request_json AS settings, r.request_json AS adhoc_jobs";
 /// Newest first after an optional cursor, optionally only the runs with a row for one node (queueing writes one per selected node), or the queue in claim order with each run's queue state. A row that can't be read is named by a marker rather than left out or failing the listing.
 pub(crate) async fn list_runs_in(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
     listing: RunsListing,
 ) -> Result<(ControlTransaction, RunListing), ControlError> {
-    let (limit, before, node) = match &listing {
-        RunsListing::Newest(limit, before) => (*limit, *before, None),
-        RunsListing::Selecting(node, limit, before) => (*limit, *before, Some(node.clone())),
-        RunsListing::Queue(limit) => (*limit, None, None),
-    };
-    let mut parameters = vec![
-        Parameter::Id(location_id),
-        Parameter::Text(target.into()),
-        Parameter::Integer(i64::from(limit.min(1000))),
-    ];
-    let filter = match (&listing, before) {
-        (RunsListing::Queue(_), _) => {
-            "AND r.status='queued' AND r.worker_instance IS NULL ORDER BY r.priority DESC, r.queued_at, r.run_id".to_owned()
-        }
-        (_, before) => {
-            let selecting = node.map_or(String::new(), |node| {
-                parameters.push(Parameter::Text(node));
-                format!("AND EXISTS (SELECT 1 FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.node_key=${} AND n.kind='node') ", parameters.len())
-            });
-            let after = before.map_or(String::new(), |(queued_at, run_id)| {
-                parameters.extend([Parameter::Time(queued_at), Parameter::Id(run_id)]);
-                let (time, id) = (parameters.len() - 1, parameters.len());
-                format!("AND (r.queued_at<${time} OR (r.queued_at=${time} AND r.run_id<${id})) ")
-            });
-            format!("{selecting}{after}ORDER BY r.queued_at DESC, r.run_id DESC")
-        }
-    };
-    let (transaction, (runs, unreadable)) = runs_where(transaction, &filter, parameters).await?;
+    let (transaction, (runs, unreadable)) =
+        dagnet_server::runs::main::history::list_runs::list_runs::<RunRecord>(
+            transaction,
+            (location_id, target),
+            &listing,
+            RUN_FIELDS,
+        )
+        .await?;
     let queue = matches!(listing, RunsListing::Queue(_));
     let (transaction, runs) =
         describe_runs(transaction, (location_id, target), runs, queue).await?;
@@ -79,132 +58,28 @@ pub(crate) async fn run_family_in(
     (location_id, target): (Uuid, &str),
     (run_id, since): (Uuid, Option<i64>),
 ) -> Result<(ControlTransaction, Option<RunFamily>), ControlError> {
-    let parameters = vec![
-        Parameter::Id(location_id),
-        Parameter::Text(target.into()),
-        Parameter::Integer(1000),
-        Parameter::Id(run_id),
-    ];
-    let filter = "AND r.run_id IN (SELECT run_id FROM sqb_runs WHERE run_id=$4 \
-         UNION SELECT run_id FROM sqb_runs WHERE parent_run_id=$4 \
-         UNION SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$4 \
-         UNION SELECT parent_run_id FROM sqb_runs WHERE run_id=$4 \
-         UNION SELECT rerun_of_run_id FROM sqb_runs WHERE run_id=$4) \
-         ORDER BY r.queued_at DESC, r.run_id DESC";
-    let (mut transaction, (mut runs, unreadable)) =
-        runs_where(transaction, filter, parameters).await?;
-    if let Some(run) = unreadable.into_iter().next() {
-        return Err(ControlError::Invalid(run.error));
-    }
-    if !runs.iter().any(|run| run.run_id == run_id) {
+    let (transaction, page) =
+        dagnet_server::runs::main::history::run_family::run_family::<RunRecord>(
+            transaction,
+            (location_id, target),
+            (run_id, since),
+            RUN_FIELDS,
+        )
+        .await?;
+    let Some(page) = page else {
         return Ok((transaction, None));
-    }
-    let version = runs
-        .iter()
-        .map(|run| run.last_event_storage_id)
-        .max()
-        .unwrap_or(0);
-    let since = since.filter(|since| *since <= version);
-    let run_ids: Vec<Uuid> = runs.iter().map(|run| run.run_id).collect();
-    if let Some(since) = since {
-        let unmoved: Vec<Uuid> = runs
-            .iter()
-            .filter(|run| run.last_event_storage_id <= since && !run.status.is_terminal())
-            .map(|run| run.run_id)
-            .collect();
-        let claimed: BTreeSet<Uuid>;
-        (transaction, claimed) = claimed_runs(transaction, &unmoved).await?;
-        runs.retain(|run| {
-            run.last_event_storage_id > since
-                || (!run.status.is_terminal()
-                    && (run.kind == RunKind::JobGroup
-                        || run.status != RunStatus::Queued
-                        || claimed.contains(&run.run_id)))
-        });
-    }
+    };
     let (transaction, runs) =
-        describe_runs(transaction, (location_id, target), runs, false).await?;
+        describe_runs(transaction, (location_id, target), page.runs, false).await?;
     Ok((
         transaction,
         Some(RunFamily {
-            version,
-            full: since.is_none(),
-            run_ids,
+            version: page.version,
+            full: page.full,
+            run_ids: page.run_ids,
             runs,
         }),
     ))
-}
-
-/// Which of `run_ids` a worker has claimed.
-async fn claimed_runs(
-    transaction: ControlTransaction,
-    run_ids: &[Uuid],
-) -> Result<(ControlTransaction, BTreeSet<Uuid>), ControlError> {
-    if run_ids.is_empty() {
-        return Ok((transaction, BTreeSet::new()));
-    }
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT run_id FROM sqb_runs WHERE worker_instance IS NOT NULL AND run_id IN ({})",
-            Parameter::placeholders(1..=run_ids.len())
-        ),
-        run_ids.iter().copied().map(Parameter::Id).collect(),
-    )
-    .await?;
-    let claimed: Result<BTreeSet<Uuid>, ControlError> = rows
-        .iter()
-        .filter_map(|row| row.get("run_id").and_then(Value::as_str))
-        .map(|id| Uuid::parse_str(id).map_err(|error| ControlError::Invalid(error.to_string())))
-        .collect();
-    Ok((transaction, claimed?))
-}
-
-/// The runs `filter` keeps, after the location and target in `$1` and `$2` and at most `$3` of them, each decoded on its own: the rows that decode, and a marker for each that doesn't, in the order the filter sets.
-async fn runs_where(
-    transaction: ControlTransaction,
-    filter: &str,
-    parameters: Vec<Parameter>,
-) -> Result<(ControlTransaction, (Vec<RunRecord>, Vec<UnreadableRun>)), ControlError> {
-    let (transaction, rows) = query(transaction, &format!(
-        "SELECT r.run_id, r.location_id, r.target, r.snapshot_id, s.generation AS snapshot_generation, s.git_revision, \
-         s.git_dirty, s.sqb_version, r.image_id, r.job_key, r.kind, r.origin, r.parent_run_id, r.root_run_id, \
-         r.trigger_id, t.name AS trigger_name, r.tick_id, r.rerun_of_run_id, r.requested_by, p.name AS requester_name, r.priority, \
-         r.request_json AS rewrite_history, r.status, r.status_reason, r.queued_at, r.launched_at, r.started_at, r.ended_at, r.cancel_requested_at, \
-         r.last_heartbeat_at, r.node_counts_json, r.ignored_audit_failures, r.last_event_storage_id, r.request_json AS narrowing, r.request_json AS backfill_window, r.request_json AS member_attempt, r.authored_json AS command, \
-         r.request_json AS work, r.request_json AS stale_reads, r.request_json AS settings, r.request_json AS adhoc_jobs \
-         FROM sqb_runs r LEFT JOIN sqb_triggers t ON t.trigger_id=r.trigger_id \
-         LEFT JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id \
-         LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
-         WHERE r.location_id=$1 AND r.target=$2 {filter} LIMIT $3"),
-        parameters).await?;
-    let mut runs: Vec<RunRecord> = Vec::with_capacity(rows.len());
-    let mut unreadable: Vec<UnreadableRun> = Vec::new();
-    for row in rows {
-        let key: Row = [("run_id", &row), ("queued_at", &row)]
-            .into_iter()
-            .map(|(column, row)| {
-                (
-                    column.to_owned(),
-                    row.get(column).cloned().unwrap_or(Value::Null),
-                )
-            })
-            .collect();
-        match decode_row::<RunRecord>(row) {
-            Ok(run) => runs.push(run),
-            Err(error) => {
-                let why = decode_failure(error);
-                let marker: UnreadableRun = decode_row(
-                    key.into_iter()
-                        .chain([("error".to_owned(), Value::String(why.clone()))])
-                        .collect(),
-                )
-                .map_err(|_| ControlError::Invalid(why))?;
-                unreadable.push(marker);
-            }
-        }
-    }
-    Ok((transaction, (runs, unreadable)))
 }
 
 /// What `runs` reads from beyond their own rows: version policies, failure causes, reason codes, cancellations, and the nodes each waits on, or with `queue`, its place in the queue.

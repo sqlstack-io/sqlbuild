@@ -690,16 +690,7 @@ pub struct RunFamily {
     pub runs: Vec<RunRecord>,
 }
 
-/// A run row the store holds but can't read, such as one whose stored request no longer decodes. Listings name it here rather than leave it out or fail whole.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct UnreadableRun {
-    pub run_id: Uuid,
-    /// When it was queued; a page counts it with its runs when it pages on.
-    pub queued_at: DateTime<Utc>,
-    /// Why the row couldn't be read.
-    pub error: String,
-}
-
+use dagnet_server::runs::models::UnreadableRun;
 /// A listing of runs: those it read, and a marker for each row in the same window it couldn't read.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunListing {
@@ -1870,5 +1861,20 @@ impl dagnet_server::runs::types::AdmissionRequest for RunRequest {
             pools: &self.pools,
             write_set: &self.write_set,
         }
+    }
+}
+
+impl dagnet_server::runs::types::FamilyMember for RunRecord {
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn version(&self) -> i64 {
+        self.last_event_storage_id
+    }
+    fn status(&self) -> RunStatus {
+        self.status
+    }
+    fn is_group(&self) -> bool {
+        self.kind == RunKind::JobGroup
     }
 }

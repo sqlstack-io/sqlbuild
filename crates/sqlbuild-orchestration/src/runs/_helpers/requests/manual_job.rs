@@ -7,9 +7,7 @@ use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
-use crate::runs::_helpers::requests::publication::{
-    publish_request, record_authored, request_retry,
-};
+use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{MANUAL_JOB_AUDIT_TAG, UNUSED_WINDOW_HELP};
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
@@ -22,6 +20,8 @@ use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::history::record_authored::record_authored;
+use dagnet_server::runs::main::history::request_retry::request_retry;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

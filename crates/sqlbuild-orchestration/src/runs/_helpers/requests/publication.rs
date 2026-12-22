@@ -2,70 +2,13 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::{Value, json};
-use uuid::Uuid;
-
 use crate::runs::_helpers::lifecycle::queued::stored_request;
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{RunCommand, RunRequest};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
-use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-
-/// Check the original authored request before reading mutable publication pointers or outcomes.
-pub(crate) async fn request_retry(
-    transaction: ControlTransaction,
-    context: &AuditContext,
-    (run_id, request): (Uuid, &serde_json::Value),
-) -> Result<(ControlTransaction, bool), ControlError> {
-    let (transaction, previous) = query(
-        transaction,
-        "SELECT authored_json FROM sqb_runs WHERE run_id=$1",
-        vec![Parameter::Id(run_id)],
-    )
-    .await?;
-    let Some(previous) = previous.first() else {
-        return Ok((transaction, false));
-    };
-    if current_spelling(previous["authored_json"].clone())
-        != json!({"actor": context.actor, "request": request})
-    {
-        return Err(ControlError::Invalid(
-            "run ID already has different request content".into(),
-        ));
-    }
-    Ok((transaction, true))
-}
-
-/// A stored authored request as this release writes it; member retries stored before the `job_group` rename say `group_run_id`.
-fn current_spelling(mut authored: Value) -> Value {
-    if let Some(request) = authored.get_mut("request").and_then(Value::as_object_mut)
-        && let Some(group_run_id) = request.remove("group_run_id")
-    {
-        request.insert("job_group_run_id".into(), group_run_id);
-    }
-    authored
-}
-
-/// Keep who asked for a manual run and exactly what they sent, for retries of the same run ID.
-pub(crate) async fn record_authored(
-    transaction: ControlTransaction,
-    context: &AuditContext,
-    (run_id, request): (Uuid, &serde_json::Value),
-) -> Result<ControlTransaction, ControlError> {
-    let (transaction, _) = query(
-        transaction,
-        "UPDATE sqb_runs SET authored_json=$1 WHERE run_id=$2",
-        vec![
-            Parameter::Json(json!({"actor": context.actor, "request": request})),
-            Parameter::Id(run_id),
-        ],
-    )
-    .await?;
-    Ok(transaction)
-}
 
 /// Publishes `request` once. Refused without an actor, without a selection, or with a write set outside it; a janitor selects nothing, and a group run whose members rerun failed audits alone may select no node of its own.
 pub(crate) async fn publish_request(

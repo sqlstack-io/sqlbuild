@@ -15,7 +15,9 @@ use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_even
 use crate::runs::_helpers::lifecycle::queued::queue_members;
 use crate::runs::_helpers::lifecycle::retries::{member_unfinished, unfinished_nodes};
 use crate::runs::_helpers::requests::permissions::{authorize_execution, execution_scopes};
-use crate::runs::_helpers::requests::publication::{record_authored, request_retry};
+use dagnet_server::runs::main::history::record_authored::record_authored;
+use dagnet_server::runs::main::history::request_retry::request_retry;
+
 use crate::runs::_helpers::requests::rerun::rerun_scope;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{

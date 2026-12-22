@@ -189,3 +189,21 @@ pub enum Projection<'a> {
         check_blocked: bool,
     },
 }
+
+/// A run row the store holds but can't read, such as one whose stored request no longer decodes. Listings name it here rather than leave it out or fail whole.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct UnreadableRun {
+    pub run_id: Uuid,
+    /// When it was queued; a page counts it with its runs when it pages on.
+    pub queued_at: DateTime<Utc>,
+    /// Why the row couldn't be read.
+    pub error: String,
+}
+
+#[derive(Debug)]
+pub struct FamilyPage<R> {
+    pub version: i64,
+    pub full: bool,
+    pub run_ids: Vec<Uuid>,
+    pub runs: Vec<R>,
+}

@@ -3,3 +3,5 @@ pub mod liveness;
 pub mod queue;
 
 pub mod changes;
+
+pub mod history;
