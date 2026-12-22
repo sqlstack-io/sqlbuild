@@ -2,10 +2,11 @@
 
 use crate::authored_values::_helpers::project_vars::preview_json;
 use crate::authored_values::_helpers::project_vars::shared_input_error;
+use crate::authored_values::constants::MAX_DECIMAL_DIGITS;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTypeMethods};
 
-/// One project var value as interpolated text; structured values are rejected.
+/// One project var value as text; a float is a plain decimal within 38 digits, else Python's.
 pub fn project_var_text(value: &Bound<'_, PyAny>, label: &str) -> PyResult<String> {
     let py: Python<'_> = value.py();
     if value.is_none() {
@@ -14,11 +15,24 @@ pub fn project_var_text(value: &Bound<'_, PyAny>, label: &str) -> PyResult<Strin
     if value.is_instance_of::<PyBool>() {
         return Ok(if value.is_truthy()? { "true" } else { "false" }.to_owned());
     }
-    if value.is_instance_of::<PyString>()
-        || value.is_instance_of::<PyInt>()
-        || value.is_instance_of::<PyFloat>()
-    {
+    if value.is_instance_of::<PyString>() || value.is_instance_of::<PyInt>() {
         return value.str()?.extract();
+    }
+    if value.is_instance_of::<PyFloat>() {
+        let number: f64 = value.extract()?;
+        if !number.is_finite() {
+            return value.str()?.extract();
+        }
+        let plain: String = number.to_string();
+        let plain: String = if plain.contains('.') {
+            plain
+        } else {
+            format!("{plain}.0")
+        };
+        if plain.bytes().filter(u8::is_ascii_digit).count() > MAX_DECIMAL_DIGITS {
+            return value.str()?.extract();
+        }
+        return Ok(plain);
     }
     let structure: Option<&str> = if value.is_instance_of::<PyDict>() {
         Some("an object")
