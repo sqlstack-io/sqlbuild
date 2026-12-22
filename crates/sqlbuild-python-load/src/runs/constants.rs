@@ -11,7 +11,7 @@ pub(crate) const RENAME_PROBLEM: &str =
     "a @loader takes no rename function; name its columns on the source it fills";
 /// A table whose destination reads its files where they lie, so no row passes through the loader.
 pub(crate) const IN_PLACE_ROUTE: &str = "in place";
-/// A table whose rows SQLLoad reads and writes itself.
+/// A files table whose files pass through the loader: SQLLoad reads them, or copies them to the destination's stage first.
 pub(crate) const LOADER_ROUTE: &str = "through the loader";
 /// Why a table SQLLoad planned and left unblocked fails when its load reports no outcome.
 pub(crate) const NO_OUTCOME: &str =

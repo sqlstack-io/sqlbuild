@@ -116,8 +116,10 @@ sources:
 ```
 
 `sqb build` then runs Snowflake's `COPY INTO` from the stage and says so after the load's rows,
-as `rows=40  in place`, or `through the loader` for a table SQLLoad read itself. SQLBuild still
-lists the files to find new ones, and reads them to work out their columns.
+as `rows=40  in place`. A files load whose files pass through the loader, because SQLLoad reads
+them or `copy_to_internal_stage` copies them to the stage, shows `through the loader` instead;
+loads of other sources show no route. SQLBuild still lists the files to find new ones, and reads
+them to work out their columns.
 
 To keep every other table off the bucket, stage them in Snowflake's user stage and name the
 external stage in `file_stage` instead:
