@@ -38,14 +38,14 @@ jobs:
         id: arm64
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: dist-macos-arm64-dist
+          shared-key: dist-macos-arm64-dist-one-unit-deps
           lookup-only: true
           save-if: false
       - name: Look up the macOS x86_64 cache
         id: x86_64
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: dist-macos-x86_64-dist
+          shared-key: dist-macos-x86_64-dist-one-unit-deps
           lookup-only: true
           save-if: false
 
