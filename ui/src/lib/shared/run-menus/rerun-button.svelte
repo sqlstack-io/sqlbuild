@@ -21,7 +21,7 @@
 		separated,
 		rowBlocked,
 		rowNote,
-		footnote = null
+		footnote
 	}: {
 		label: string;
 		/** Drawn quietly, as when the run succeeded and a rerun is seldom wanted. */
