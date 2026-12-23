@@ -373,6 +373,8 @@ const R_DEFAULTS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("cursor_watermark_mode", FieldDefault::None),
         FieldSpec::new("cursor_format", FieldDefault::None),
         FieldSpec::new("merge_exclude_columns", FieldDefault::EmptyTuple),
+        FieldSpec::new("newest_by", FieldDefault::None),
+        FieldSpec::new("on_duplicate_keys", FieldDefault::None),
         FieldSpec::new("full_refresh", FieldDefault::None),
         FieldSpec::new("append_cursor_inclusive", FieldDefault::None),
         FieldSpec::new("cursor_start", FieldDefault::None),

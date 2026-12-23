@@ -5,6 +5,7 @@ pub mod checked_text;
 pub mod checked_texts;
 pub mod config_entry;
 pub mod inserted_entry;
+pub mod kept_repeated_key_settings;
 pub mod layered_config;
 pub mod plain_scalar_text;
 pub mod same_config_key;

@@ -89,6 +89,39 @@ fn given_two_layers_when_merged_then_overrides_keep_order_and_unions_merge() {
             )],
             expected_unioned_keys: vec!["row_diff_tolerances"],
         },
+        LayeredConfigTestCase {
+            description: "an overlay newest_by drops the base's on_duplicate_keys",
+            base: vec![
+                (text("on_duplicate_keys"), text("fail")),
+                (text("schema"), text("raw")),
+            ],
+            overlay: vec![(text("newest_by"), text("updated_at"))],
+            expected_entries: vec![
+                (text("schema"), text("raw")),
+                (text("newest_by"), text("updated_at")),
+            ],
+            expected_unioned_keys: vec![],
+        },
+        LayeredConfigTestCase {
+            description: "an overlay on_duplicate_keys drops the base's newest_by",
+            base: vec![(text("newest_by"), texts(&["mod_date", "mod_time"]))],
+            overlay: vec![(text("on_duplicate_keys"), text("fail"))],
+            expected_entries: vec![(text("on_duplicate_keys"), text("fail"))],
+            expected_unioned_keys: vec![],
+        },
+        LayeredConfigTestCase {
+            description: "an overlay setting both keeps both for validation to refuse",
+            base: vec![(text("newest_by"), text("updated_at"))],
+            overlay: vec![
+                (text("newest_by"), text("loaded_at")),
+                (text("on_duplicate_keys"), text("fail")),
+            ],
+            expected_entries: vec![
+                (text("newest_by"), text("loaded_at")),
+                (text("on_duplicate_keys"), text("fail")),
+            ],
+            expected_unioned_keys: vec![],
+        },
     ];
     for test_case in test_cases {
         let text = |_: &Node| -> Result<String, ()> { Err(()) };

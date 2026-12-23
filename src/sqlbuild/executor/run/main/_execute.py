@@ -303,12 +303,16 @@ def _staged_lifecycle(
             hook_results=state.hook_results,
         )
 
-    if (
-        window_refusal := first_build_window_refusal(
-            context=context, built_qualified=staging_qualified, promoted=False, state=state
-        )
-    ) is not None:
-        return window_refusal
+    if isinstance(
+        first_build_notes := first_build_window_refusal(
+            context=context,
+            built=(staging_qualified, targets.staging_table),
+            promoted=False,
+            state=state,
+        ),
+        ModelExecutionResult,
+    ):
+        return first_build_notes
 
     final_audit_run: FinalAuditRun = run_final_model_audits(
         relation_overrides={entry.name: staging_qualified},
@@ -391,7 +395,9 @@ def _staged_lifecycle(
             promoted_relation=target_qualified,
         )
 
-    return finish_table_lifecycle(context=context, targets=targets, state=state)
+    return finish_table_lifecycle(
+        context=context, targets=targets, state=state, notes=first_build_notes
+    )
 
 
 def _immediate_lifecycle(
@@ -483,12 +489,16 @@ def _immediate_lifecycle(
             hook_results=hook_results,
         )
 
-    if (
-        window_refusal := first_build_window_refusal(
-            context=context, built_qualified=target_qualified, promoted=True, state=state
-        )
-    ) is not None:
-        return window_refusal
+    if isinstance(
+        first_build_notes := first_build_window_refusal(
+            context=context,
+            built=(target_qualified, targets.target_table),
+            promoted=True,
+            state=state,
+        ),
+        ModelExecutionResult,
+    ):
+        return first_build_notes
 
     immediate_audit_run: FinalAuditRun = run_final_model_audits(
         relation_overrides=None,
@@ -545,4 +555,6 @@ def _immediate_lifecycle(
             promoted_relation=target_qualified,
         )
 
-    return finish_table_lifecycle(context=context, targets=targets, state=state)
+    return finish_table_lifecycle(
+        context=context, targets=targets, state=state, notes=first_build_notes
+    )

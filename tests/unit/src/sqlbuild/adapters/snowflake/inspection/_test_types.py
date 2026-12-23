@@ -222,6 +222,17 @@ class SessionDatabaseSwitchTestCase:
 
 
 @dataclass(frozen=True)
+class UnqualifiedListingTestCase:
+    """A relation listing that names no database, on a session with or without one."""
+
+    description: str
+    session_database: str | None
+    expected_names: tuple[str, ...]
+    expected_error: str
+    expected_metadata_reads: int
+
+
+@dataclass(frozen=True)
 class PartedListingTestCase:
     """Schemas whose tables and views are listed by separate reads running together."""
 

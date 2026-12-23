@@ -21,6 +21,7 @@ from typing import Any, cast
 
 from tests.e2e.src.sqlbuild.cli.commands.shared._test_types import (
     DeclaredNullabilityE2ETestCase,
+    RepeatedUniqueKeyE2ETestCase,
 )
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[7]
@@ -1063,3 +1064,179 @@ def sink_delivery_project(
             "sql/models/orders.sql": model_sql,
         },
     )
+
+
+_KEYED_MERGE: str = "incremental_strategy merge,\n  unique_key [id],"
+_KEYED_NEWEST: str = f"{_KEYED_MERGE}\n  newest_by updated_at,"
+_KEYED_DELETE_INSERT: str = "incremental_strategy delete_insert,\n  unique_key [id],"
+_SQB_BUILD: tuple[str, ...] = ("--no-color", "build")
+REPEATED_UNIQUE_KEY_CASES: tuple[RepeatedUniqueKeyE2ETestCase, ...] = (
+    RepeatedUniqueKeyE2ETestCase(
+        description="a merge refuses a new key the batch repeats and writes nothing",
+        strategy=_KEYED_MERGE,
+        initial_rows="(1, 0, 1, 1), (2, 0, 2, 2)",
+        loaded_rows="(3, 0, 2, 3), (3, 0, 2, 4)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=1,
+        expected_fragments=("R018", "id=3 (2 rows)", "No rows from this replay were written"),
+        expected_rows=((1, 1, 1), (2, 2, 2)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="a merge refuses an existing key the batch repeats",
+        strategy=_KEYED_MERGE,
+        initial_rows="(1, 0, 1, 1), (2, 0, 2, 2)",
+        loaded_rows="(1, 0, 2, 3), (1, 0, 2, 4)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=1,
+        expected_fragments=("R018", "id=1 (2 rows)"),
+        expected_rows=((1, 1, 1), (2, 2, 2)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="a keyed delete_insert refuses a repeated key and writes nothing",
+        strategy=_KEYED_DELETE_INSERT,
+        initial_rows="(1, 0, 1, 1)",
+        loaded_rows="(1, 0, 2, 3), (1, 0, 3, 4), (2, 0, 1, 5)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=1,
+        expected_fragments=("R018", "id=1 (2 rows)"),
+        expected_rows=((1, 1, 1),),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by keeps the highest value, a NULL losing, and counts skipped rows",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 5, 10), (2, 0, 5, 20)",
+        loaded_rows=(
+            "(1, 0, 7, 11), (1, 0, 6, 12), (1, 0, NULL, 13), (2, 0, 4, 21), (3, 0, NULL, 30)"
+        ),
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("3 older rows skipped: newest_by updated_at",),
+        expected_rows=((1, 7, 11), (2, 5, 20), (3, None, 30)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by lets a tie with the table overwrite and a NULL never overwrite",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 5, 10), (2, 0, 5, 20)",
+        loaded_rows="(1, 0, 5, 11), (2, 0, NULL, 21)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((1, 5, 11), (2, 5, 20)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by on a delete_insert keeps each key's newest row over the table",
+        strategy=f"{_KEYED_DELETE_INSERT}\n  newest_by updated_at,",
+        initial_rows="(1, 0, 5, 10), (2, 0, 5, 20)",
+        loaded_rows="(1, 0, 6, 11), (1, 0, 8, 12), (2, 0, 4, 21)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("2 older rows skipped: newest_by updated_at",),
+        expected_rows=((1, 8, 12), (2, 5, 20)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by on a delete_insert keeps a newer NULL-key row over an older one",
+        strategy=f"{_KEYED_DELETE_INSERT}\n  newest_by updated_at,",
+        initial_rows="(NULL, 0, 5, 10)",
+        loaded_rows="(NULL, 0, 3, 11)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((None, 5, 10),),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="a cursor delete_insert compares only with rows outside the replaced window",
+        strategy=(
+            f"{_KEYED_DELETE_INSERT}\n  cursor loaded_at,\n  cursor_type integer,\n"
+            "  newest_by updated_at,"
+        ),
+        initial_rows="(1, 5, 9, 10), (2, 1, 9, 20)",
+        loaded_rows="(1, 5, 3, 11), (2, 6, 4, 21)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((1, 3, 11), (2, 9, 20)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by keeps a key's newest row on the first build, then merges onto it",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 1, 1), (1, 0, 3, 3), (1, 0, 2, 2), (2, 0, 1, 4)",
+        loaded_rows="(1, 0, 2, 5), (3, 0, 1, 6)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((1, 3, 3), (2, 1, 4), (3, 1, 6)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by refuses rows of one key that tie on every newest_by column",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 5, 10)",
+        loaded_rows="(1, 0, 7, 11), (1, 0, 7, 12)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=1,
+        expected_fragments=("R018", "tie on newest_by (updated_at)", "id=1 (2 rows)"),
+        expected_rows=((1, 5, 10),),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="an append model keeps every repeated row",
+        strategy="incremental_strategy append,",
+        initial_rows="(1, 0, 1, 1)",
+        loaded_rows="(1, 0, 2, 2), (1, 0, 2, 3)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=(),
+        expected_rows=((1, 1, 1), (1, 2, 2), (1, 2, 3)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="a full refresh rebuilds a merge model's repeated rows unchanged",
+        strategy=_KEYED_MERGE,
+        initial_rows="(1, 0, 1, 1)",
+        loaded_rows="(1, 0, 2, 2), (1, 0, 2, 3)",
+        second_command=(*_SQB_BUILD, "--full-refresh"),
+        expected_second_exit_code=0,
+        expected_fragments=(),
+        expected_rows=((1, 2, 2), (1, 2, 3)),
+    ),
+)
+
+
+def repeated_key_project_files(
+    *, strategy: str, project_toml: str, source_schema: str
+) -> dict[str, str]:
+    """A project whose incremental `merged` model reads source `orders` (table `raw_orders`)."""
+
+    return {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw.yml": "sources:\n  - name: orders\n    description: Order updates.\n"
+        f"    schema: {source_schema}\n    table: raw_orders\n",
+        "sql/models/merged.sql": 'MODEL (description "Latest amount per order.",\n'
+        f"  materialized incremental,\n  {strategy}\n);\n\n"
+        'SELECT id, loaded_at, updated_at, amount FROM __source("orders")\n',
+    }
+
+
+def run_repeated_key_builds(
+    *,
+    rows: tuple[str, str],
+    second_command: tuple[str, ...],
+    expected: tuple[int, tuple[str, ...]],
+    project_dir: Path,
+    load: Callable[[str], None],
+) -> subprocess.CompletedProcess[str]:
+    """Build over `rows[0]`, `load` `rows[1]`, and run `second_command` with its `expected` result.
+
+    `load` replaces the source table's rows with the `VALUES` list it is given; `expected` is the
+    second command's exit code and output fragments.
+    """
+
+    load(rows[0])
+    first: subprocess.CompletedProcess[str] = run_sqb(command=_SQB_BUILD, project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    load(rows[1])
+    second: subprocess.CompletedProcess[str] = run_sqb(
+        command=second_command, project_dir=project_dir
+    )
+    output: str = second.stdout + second.stderr
+    exit_code, fragments = expected
+    assert second.returncode == exit_code, output
+    assert all(fragment in output for fragment in fragments), output
+    return second

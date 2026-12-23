@@ -8,8 +8,8 @@ WITH __seed__edge_quantity_steps AS (
 ),
 
 __expected__rpt_edge_scheduled_function AS (
-  SELECT v.quantity
+  SELECT v.quantity, v.quantity_after_two_steps
   FROM VALUES
-    (-1),
-    (24) AS v(quantity)
+    (-1, 0),
+    (24, 25) AS v(quantity, quantity_after_two_steps)
 )

@@ -168,10 +168,13 @@ pub(crate) fn model_result_text(
         replay_requirement_state: model.microbatch_replay_requirement_state.clone(),
         audits: audits(&model.audit_results),
         warnings: model.warning_messages.clone(),
-        cap_notes: cursor_cap_notes(
+        notes: cursor_cap_notes(
             model.future_cursor_safety.as_ref(),
             model.maximum_start_safety.as_ref(),
-        )?,
+        )?
+        .into_iter()
+        .chain(model.notes.iter().cloned())
+        .collect(),
         events: events(&model.lifecycle_events),
         hooks: model.hook_results.iter().map(hook_text).collect(),
         skip: SkipText {

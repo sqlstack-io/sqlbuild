@@ -45,6 +45,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     execute_duckdb,
     prepare_inline_project,
     query_duckdb,
+    repeated_key_project_files,
     row_count,
     run_sqb,
 )
@@ -62,6 +63,10 @@ DECLARED_ORDER_SOURCE_SQL: str = (
 )
 _FINGERPRINT_TABLE_DDL: str = DuckDbAdapter().render_create_fingerprint_table_sql(
     database=None, schema="main"
+)
+_REPEATED_KEYS_TOML: str = (
+    'name = "repeated_keys"\nadapter = "duckdb"\n\n'
+    '[connection]\ndatabase = "repeated_keys.duckdb"\n'
 )
 
 
@@ -3678,3 +3683,30 @@ def built_source_column_drift_project(*, tmp_path: Path, alter_sql: str) -> Path
     assert first.returncode == 0, first.stdout + first.stderr
     execute_duckdb(db_path=project_dir / _DRIFT_DATABASE, sql=alter_sql)
     return project_dir
+
+
+def prepare_repeated_keys_project(*, strategy: str, tmp_path: Path) -> tuple[Path, Path]:
+    """A DuckDB project over an empty `main.raw_orders`, with its directory and database."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="repeated_keys",
+        repo_files=repeated_key_project_files(
+            strategy=strategy, project_toml=_REPEATED_KEYS_TOML, source_schema="main"
+        ),
+    )
+    db_path: Path = project_dir / "repeated_keys.duckdb"
+    with duckdb.connect(str(db_path)) as connection:
+        connection.execute(
+            "CREATE TABLE main.raw_orders "
+            "(id INTEGER, loaded_at INTEGER, updated_at INTEGER, amount INTEGER)"
+        )
+    return project_dir, db_path
+
+
+def load_repeated_keys_rows(db_path: Path, rows: str) -> None:
+    """Replace `main.raw_orders`' rows with the `VALUES` list `rows`."""
+
+    with duckdb.connect(str(db_path)) as connection:
+        connection.execute("DELETE FROM main.raw_orders")
+        connection.execute(f"INSERT INTO main.raw_orders VALUES {rows}")

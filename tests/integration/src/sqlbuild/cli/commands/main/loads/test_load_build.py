@@ -19,6 +19,7 @@ import sqlbuild.executor.loads.main.plan_loads as plan_loads_module
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR, run_cli
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.snowflake.classes.snowflake_connection import _SnowflakeConnection
 from sqlbuild.executor.loads.constants import LOAD_LISTED_LATER
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
@@ -40,6 +41,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     StageConnectionTestCase,
     TableReadersTestCase,
     TargetConnectionTestCase,
+    TargetDatabaseTestCase,
     TypeChangeRebuildTestCase,
     UnmatchedTableTestCase,
     WidenedLoaderTestCase,
@@ -56,6 +58,10 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
     round_trip_project,
     run_sqb,
     write_project,
+)
+from tests.unit.src.sqlbuild.adapters.snowflake.inspection.helpers import (
+    FakeRelation,
+    RecordingSnowflakeWarehouse,
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
     RecordingSnowflake,
@@ -123,6 +129,20 @@ sources:
     description: Orders
     table: shop__orders
 """
+)
+_NAMED_TABLE: str = (
+    _FILES_LOAD
+    + """  table_name: shop_orders
+sources:
+  - name: shop_orders
+    description: Orders
+"""
+)
+# Tables named like the load's table where an unqualified name would find them.
+_SHOP_ORDERS_DECOYS: str = (
+    "CREATE SCHEMA dev; "
+    "CREATE TABLE main.shop_orders AS SELECT 9 AS id, 'main decoy' AS name; "
+    "CREATE TABLE dev.shop_orders AS SELECT 8 AS id, 'dev decoy' AS name"
 )
 _RENAMED_TABLE: str = (
     _FILES_LOAD
@@ -215,6 +235,40 @@ bucket = "lake-bucket"
 region = "us-east-1"
 endpoint = "ENDPOINT"
 STAGE_KEYS
+"""
+
+
+# A Snowflake project whose target alone names the database: its connection has none.
+_TARGET_DATABASE_PROJECT: str = """name = "lake_project"
+adapter = "snowflake"
+default_target = "live"
+
+[connections.warehouse]
+account = "example"
+user = "builder"
+load_method = { type = "internal_user_stage" }
+file_stage = { name = "DB.RAW.LAKE_STAGE", url = "s3://lake-bucket/", connection = "lake" }
+
+[connections.lake]
+kind = "s3"
+bucket = "lake-bucket"
+region = "us-east-1"
+endpoint = "ENDPOINT"
+access_key_id = "lake-key"
+secret_access_key = "lake-secret"
+
+[targets.live]
+connection = "warehouse"
+database = "DB"
+schema = "RAW"
+"""
+_LAKE_ORDERS_LOAD: str = _LAKE_LOAD.replace("lake__orders", "lake_orders")
+_LAKE_ORDER_COUNT: str = """MODEL (
+  materialized table,
+  description "Orders in the lake"
+);
+
+select count(*) as orders from __source("lake_orders")
 """
 
 
@@ -471,6 +525,75 @@ def test_given_a_snowflake_load_method_naming_a_stage_connection_when_planning_t
 @pytest.mark.parametrize(
     "test_case",
     [
+        TargetDatabaseTestCase(
+            description="a session with no current database reads the target's database",
+            relation=FakeRelation(database="DB", schema="PUBLIC", name="LAKE_ORDERS"),
+            expected_scope='"DB".information_schema',
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_target_naming_the_only_database_when_planning_a_table_name_source_then_it_reads_there(
+    test_case: TargetDatabaseTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    warehouse: RecordingSnowflakeWarehouse = RecordingSnowflakeWarehouse(
+        relations=(test_case.relation,),
+        current_database=None,
+    )
+    monkeypatch.setattr(
+        SnowflakeAdapter,
+        "connect",
+        lambda _adapter, _config: _SnowflakeConnection(warehouse.raw_connection()),
+    )
+    snowflake: RecordingSnowflake = RecordingSnowflake()
+
+    def snowflake_sessions(
+        *,
+        session: str,
+        loads: str,
+        connection_config: dict[str, object],
+        table: str | None = None,
+        **_: Any,
+    ) -> dict[str, dict[str, object]]:
+        return load_sessions(
+            session=session,
+            adapter=cast(BaseAdapter, snowflake),
+            connection_config=connection_config,
+            base_connection=None,
+            database="DB",
+            loads=loads,
+            table=table,
+        )
+
+    monkeypatch.setattr(plan_loads_module, "load_sessions", snowflake_sessions)
+    with stub_bucket("lake-bucket", {"src/1.csv": "id,amount\n1,10\n"}) as endpoint:
+        project_dir: Path = tmp_path / "project"
+        (project_dir / "sql" / "sources").mkdir(parents=True)
+        (project_dir / "sql" / "models").mkdir(parents=True)
+        _ = (project_dir / "sql" / "sources" / "lake.yml").write_text(_LAKE_ORDERS_LOAD)
+        _ = (project_dir / "sql" / "models" / "lake_order_count.sql").write_text(_LAKE_ORDER_COUNT)
+        _ = (project_dir / "sqlbuild_project.toml").write_text(
+            _TARGET_DATABASE_PROJECT.replace("ENDPOINT", endpoint)
+        )
+        run: CliRun = run_sqb(
+            project_dir=project_dir, args=("plan", "+lake_order_count"), capsys=capsys
+        )
+
+    metadata: list[str] = list(
+        filter(lambda sql: "information_schema" in sql, warehouse.attempted_sql)
+    )
+    assert run.exit_code == 0, run.output
+    assert "Plan complete" in run.output, run.output
+    assert metadata, warehouse.attempted_sql
+    assert all(test_case.expected_scope in sql for sql in metadata), metadata
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         LoadBuildTestCase(
             description="a build loads the files, then the model reads them",
             landed=((("1.csv", "id,name\n1,first\n2,second\n"),),),
@@ -605,6 +728,30 @@ def test_given_a_model_reading_a_table_the_load_lacks_when_running_then_it_fails
             expected_edge=("load:shop", "source:entry_state"),
             expected_rows=((1, "first"), (2, "second")),
         ),
+        PhysicalTableTestCase(
+            description="a files load's table_name fills the source named after it",
+            sources_yml=_NAMED_TABLE,
+            source="shop_orders",
+            expected_edge=("load:shop", "source:shop_orders"),
+            expected_rows=((1, "first"), (2, "second")),
+        ),
+        PhysicalTableTestCase(
+            description="a model reads a files load's table_name table without listing its source",
+            sources_yml=_FILES_LOAD + "  table_name: shop_orders\n",
+            source="shop_orders",
+            expected_edge=("load:shop", "source:shop_orders"),
+            expected_rows=((1, "first"), (2, "second")),
+            decoys=_SHOP_ORDERS_DECOYS,
+        ),
+        PhysicalTableTestCase(
+            description="the source a table_name fills reads the load's table, not a same-named "
+            "table in another schema",
+            sources_yml=_NAMED_TABLE,
+            source="shop_orders",
+            expected_edge=("load:shop", "source:shop_orders"),
+            expected_rows=((1, "first"), (2, "second")),
+            decoys=_SHOP_ORDERS_DECOYS,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -616,6 +763,11 @@ def test_given_a_source_named_apart_from_its_table_when_building_then_the_load_f
         root=tmp_path, sources_yml=test_case.sources_yml, models={"order_names": model}
     )
     land_file(root=tmp_path, name="1.csv", text="id,name\n1,first\n2,second\n")
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / DATABASE_FILE))
+    try:
+        _ = connection.execute(test_case.decoys)
+    finally:
+        connection.close()
 
     dag: CliRun = run_sqb(project_dir=project_dir, args=("dag", "--json"), capsys=capsys)
     build: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
@@ -1318,10 +1470,10 @@ def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_t
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
-            description="the build refuses the rebuild and keeps the table",
+            description="the build refuses the rebuild, names the flag and keeps the table",
             args=("build",),
             expected_exit_code=1,
-            expected_fragment="needs a table rebuild",
+            expected_fragment="pass --allow-type-change-rebuild to allow the table rebuild",
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
@@ -1365,10 +1517,10 @@ def test_given_a_loaded_column_turning_variant_when_running_then_only_the_flag_r
     "test_case",
     [
         TypeChangeRebuildTestCase(
-            description="an @loader's build refuses the rebuild and keeps the table",
+            description="an @loader's build refuses the rebuild, names the flag and keeps the table",
             args=("build",),
             expected_exit_code=1,
-            expected_fragment="needs a table rebuild",
+            expected_fragment="pass --allow-type-change-rebuild to allow the table rebuild",
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
