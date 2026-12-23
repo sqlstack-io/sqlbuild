@@ -26,6 +26,29 @@ class LoadBuildTestCase:
 
 
 @dataclass(frozen=True)
+class WindowedLoadTestCase:
+    """A cursor window over a daily load: its plan line and the days a build loads."""
+
+    description: str
+    window: tuple[str, str]
+    expected_plan_fragment: str
+    expected_ids: tuple[int, ...]
+    day_type: str = "bigint"
+    # Each day's folder name, formatted with the day N.
+    folder: str = "{day}"
+
+
+@dataclass(frozen=True)
+class RefusedLoadTestCase:
+    """A daily load a build can't run: its build flags, the days landed, and why it fails."""
+
+    description: str
+    args: tuple[str, ...]
+    days: int
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
 class TargetConnectionTestCase:
     """Folders a target's `[targets.dev.connections.landing]` points the load at, by config file."""
 

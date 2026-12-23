@@ -89,6 +89,32 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
             expected_text: "\nWarnings:\n\n  retention\n    N013 connection reset\n\n✓ Completed with warnings  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1  (1.50s)",
         },
         FooterTestCase {
+            description: "a load: node's warnings name its kind, and a @loader's name its loader",
+            result: BuildResultText {
+                loads: vec![
+                    LoadRowText {
+                        source_name: "events".to_owned(),
+                        resource_kind: "load".to_owned(),
+                        status: "success".to_owned(),
+                        warnings: vec!["late file".to_owned()],
+                        ..LoadRowText::default()
+                    },
+                    LoadRowText {
+                        source_name: "orders".to_owned(),
+                        loader_name: "fetch_orders".to_owned(),
+                        resource_kind: "loader".to_owned(),
+                        status: "success".to_owned(),
+                        warnings: vec!["slow page".to_owned()],
+                        ..LoadRowText::default()
+                    },
+                ],
+                ..BuildResultText::default()
+            },
+            python: Vec::new(),
+            use_color: false,
+            expected_text: "\nWarnings:\n\n  events  (load)\n    late file\n\n  orders  (loader fetch_orders)\n    slow page\n\n✓ Completed with warnings  PASS=0  WARN=2  FAIL=0  SKIP=0  TOTAL=2  (1.50s)",
+        },
+        FooterTestCase {
             description: "a model its audit failed counts once as a node and once as a check, and both are listed",
             result: BuildResultText {
                 failed: true,

@@ -312,3 +312,12 @@ class DatabricksKeptTableGrantsTestCase:
     destination_owner: str
     destination_rows: tuple[tuple[str, str, str, str], ...]
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class VolumeFolderRemovalTestCase:
+    description: str
+    status: int
+    body: str
+    # The class name of what removing it raises, `NoneType` when nothing is raised.
+    expected_error: str

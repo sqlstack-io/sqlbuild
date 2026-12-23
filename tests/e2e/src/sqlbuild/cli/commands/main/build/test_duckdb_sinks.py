@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DuckDbSinkCollisionE2ETestCase,
     DuckDbSinkE2ETestCase,
     DuckDbWidenedSinkE2ETestCase,
+    DuckDbWindowedSinkPlanE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     execute_duckdb,
@@ -63,11 +65,85 @@ _CHECKED: str = (
     "SELECT unnest([{rows}]) AS order_id\n"
 )
 _FIVE: tuple[tuple[object, ...], ...] = ((1,), (2,), (3,), (4,), (5,))
+_ENDS_EARLIER: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders, write_strategy delete_insert,\n"
+    "    cursor_column order_id{entry})),\n);\n\n"
+    "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id\n"
+)
+# A model holding orders 1 to 6, delivered to a cursor delete_insert sink.
+_SIX: str = _ENDS_EARLIER.replace(
+    "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id",
+    "SELECT unnest([1, 2, 3, 4, 5, 6]) AS order_id",
+)
+# Replaces the build's sink run with one raising a RuntimeError that has no message.
+_SINK_RAISES: str = """
+import sqlbuild.executor.build._helpers.load_node as load_node
+
+
+def _raised(**arguments):
+    raise RuntimeError()
+
+
+load_node.run_sink = _raised
+"""
+_HELD: str = (
+    "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id INTEGER); "
+    "INSERT INTO serving.orders VALUES (1), (5), (9)"
+)
 _WIDER: str = (
     "MODEL (\n  description 'One row per order',\n  materialized table,\n"
     "  sinks ((to serving, table orders, write_strategy append{entry})),\n);\n\n"
     "SELECT CAST(3000000000 AS DECIMAL(38, 0)) AS order_id\n"
 )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbWindowedSinkPlanE2ETestCase(
+            description="a cursor delete_insert sink takes the window, and the plan names it",
+            sink_entry=", write_strategy delete_insert, cursor_column order_id",
+            expected_fragment="orders sink serving · window from 2 through 4 ",
+            unexpected_fragment="no selected node uses a cursor",
+        ),
+        DuckDbWindowedSinkPlanE2ETestCase(
+            description="a cursor merge sink takes no window, and the plan names none",
+            sink_entry=", write_strategy merge, unique_key [order_id], cursor_column order_id",
+            expected_fragment="orders sink serving ",
+            unexpected_fragment="window from",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_window_when_planning_a_sink_then_the_plan_names_the_window_it_covers(
+    tmp_path: Path, test_case: DuckDbWindowedSinkPlanE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_ORDERS.format(entry=test_case.sink_entry),
+    )
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "plan",
+            "--select",
+            "+sink:orders.serving",
+            "--start-cursor",
+            "2",
+            "--end-cursor",
+            "4",
+        ),
+        project_dir=project_dir,
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+
+    assert run.returncode == 0, output
+    assert test_case.expected_fragment in output, output
+    assert test_case.unexpected_fragment not in output, output
 
 
 @pytest.mark.parametrize(
@@ -469,11 +545,17 @@ def test_given_a_sink_with_checks_when_building_then_only_a_delivery_within_them
             expected_tables=(("DailyOrders", 7),),
         ),
         DuckDbSinkCollisionE2ETestCase(
-            description="without that table, each sink delivers to its own table",
+            description=(
+                "without that table, DailyOrders would still load into the dailyorders table "
+                "the other sink creates, so both are refused"
+            ),
             existing="CREATE SCHEMA serving",
-            expected_exit_code=0,
-            expected_fragment="orders.backup OK",
-            expected_tables=(("daily_orders", 1), ("dailyorders", 1)),
+            expected_exit_code=1,
+            expected_fragment=(
+                "sink 'orders.serving' (table DailyOrders) plans serving.daily_orders and sink "
+                "'orders.backup' (table dailyorders) plans serving.dailyorders on one connection"
+            ),
+            expected_tables=(),
         ),
     ],
     ids=lambda case: case.description,
@@ -510,3 +592,130 @@ def test_given_two_sinks_compile_accepts_when_their_connection_resolves_them_the
     assert run.returncode == test_case.expected_exit_code, output
     assert test_case.expected_fragment in output, output
     assert tuple(tables) == test_case.expected_tables, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbEmptySinkE2ETestCase(
+            description="a model ending before the sink's table fails, naming both, and the table keeps its rows",
+            sink_entry="",
+            expected_exit_code=1,
+            expected_fragment="the source ends at order_id 2, but the table holds rows up to 9",
+            expected_rows=((1,), (5,), (9,)),
+        ),
+        DuckDbEmptySinkE2ETestCase(
+            description="allow_empty trims the table to the model's newest value and replaces it",
+            sink_entry=", allow_empty true",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (2,)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_ending_before_its_cursor_sink_when_building_then_only_allow_empty_trims_the_table(
+    tmp_path: Path, test_case: DuckDbEmptySinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_ENDS_EARLIER.format(entry=test_case.sink_entry),
+    )
+    execute_duckdb(db_path=project_dir / _ARCHIVE, sql=_HELD)
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbEmptySinkE2ETestCase(
+            description="a window replaces only the table's rows inside it and keeps the rest",
+            sink_entry="",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (2,), (3,), (4,), (5,), (9,)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_window_when_building_a_cursor_sink_then_it_replaces_only_the_window(
+    tmp_path: Path, test_case: DuckDbEmptySinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_SIX.format(entry=test_case.sink_entry),
+    )
+    execute_duckdb(db_path=project_dir / _ARCHIVE, sql=_HELD)
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--start-cursor", "2", "--end-cursor", "4"),
+        project_dir=project_dir,
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbEmptySinkE2ETestCase(
+            description="a sink run raising a bare RuntimeError fails naming it, not as delivered",
+            sink_entry=", write_strategy append",
+            expected_exit_code=1,
+            expected_fragment="RuntimeError raised without a message",
+            expected_rows=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_sink_that_raises_without_a_message_when_building_then_it_fails_naming_it(
+    tmp_path: Path, test_case: DuckDbEmptySinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_ORDERS.format(entry=test_case.sink_entry),
+    )
+    extlib: Path = tmp_path / "extlib"
+    extlib.mkdir()
+    _ = (extlib / "sitecustomize.py").write_text(_SINK_RAISES, encoding="utf-8")
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"),
+        project_dir=project_dir,
+        env={
+            "PYTHONPATH": os.pathsep.join(
+                filter(None, (str(extlib), os.environ.get("PYTHONPATH")))
+            ),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert _DELIVERED not in output, output

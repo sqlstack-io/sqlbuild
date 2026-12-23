@@ -185,6 +185,15 @@ class LoadSession:
             )
         return rows
 
+    def remove_volume_directory(self, *, path: str) -> None:
+        """Remove the empty Databricks volume folder `path`; a folder that holds anything stays."""
+        if self._adapter.adapter_name != DATABRICKS_ADAPTER:
+            raise LoadSessionError(
+                f"a {self._adapter.adapter_name} session cannot remove a volume's folders"
+            )
+        with self._refusals(statement=f"remove volume folder {path}"):
+            self._context.copy().run(self._connection.remove_volume_directory, path)
+
     def close(self) -> None:
         """Close the session's connection."""
         self._adapter.close(self._connection)

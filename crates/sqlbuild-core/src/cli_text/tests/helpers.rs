@@ -89,5 +89,6 @@ pub(super) fn sink(model: &str, name: &str, action: &str, reason: Option<&str>) 
         sink: name.to_owned(),
         action: action.to_owned(),
         reason: reason.map(str::to_owned),
+        window: None,
     }
 }

@@ -8,6 +8,7 @@ use crate::cli_text::main::semantic_coverage_notice::semantic_coverage_notice;
 use crate::cli_text::models::{
     CliStyle, CompileTextReport, DbtInteropPlanText, DbtLsNodeText, DiagnosticText, DisplayLimit,
     LineageNote, ModelLine, ModelPlanText, PlanTextReport, PlanWarningText, RelatedText,
+    SinkPlanText,
 };
 use crate::cli_text::tests::helpers::{diagnostic, location, plan_report, sink, table_model};
 use crate::cli_text::tests::test_types::{
@@ -368,6 +369,24 @@ fn given_plan_report_when_rendering_then_groups_models_by_reason() {
             },
             expected_text: "Plan ready  full refresh, 1 selected, 2 sinks to deliver\n\nFull refresh (1)\n    1 table\n\nSinks (2)\n  orders               sink serving \u{b7} reload (full refresh)\n  orders               sink crm \u{b7} not reloaded (full_refresh false)",
             expected_completion: "\u{2713} Plan complete  full refresh, 1 selected, 2 sinks to deliver",
+        },
+        PlanTextTestCase {
+            description: "a windowed cursor sink names the window it covers, after how it delivers",
+            report: PlanTextReport {
+                sinks: vec![
+                    SinkPlanText {
+                        window: Some("window from 2026-02-01 through 2026-02-28".to_owned()),
+                        ..sink("orders", "serving", "deliver", None)
+                    },
+                    SinkPlanText {
+                        window: Some("window from 2026-02-01".to_owned()),
+                        ..sink("orders", "crm", "existing_table", None)
+                    },
+                ],
+                ..plan_report(vec![table_model("orders", "no_change")])
+            },
+            expected_text: "Plan ready  1 selected, 2 sinks to deliver\n\nModels (1)\n\u{2514}\u{2500}\u{2500} orders               table\n\nSinks (2)\n\u{251c}\u{2500}\u{2500} orders               sink serving \u{b7} window from 2026-02-01 through 2026-02-28\n\u{2514}\u{2500}\u{2500} orders               sink crm \u{b7} from the existing table \u{b7} window from 2026-02-01",
+            expected_completion: "\u{2713} Plan complete  1 selected, 2 sinks to deliver",
         },
     ];
 
