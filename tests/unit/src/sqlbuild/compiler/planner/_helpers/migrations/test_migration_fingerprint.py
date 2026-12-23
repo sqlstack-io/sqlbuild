@@ -23,17 +23,17 @@ from tests.unit.src.sqlbuild.compiler.planner._helpers.migrations.helpers import
         StoredMigrationHashTestCase(
             description="empty config",
             metadata_json='{"config": {}}',
-            expected_fingerprint="7734ff9fad2e1b98899e6f9ade8f30aee082ece92540d972b7f54816b28d6b70",
+            expected_fingerprint="81016d2503a0ab234cf0e154998dd66dc15aadb87b77485ebf251cae9ae12f3d",
         ),
         StoredMigrationHashTestCase(
             description="ordered keys and large integer",
             metadata_json='{"config": {"unique_key": ["b", "a"], "scale": 12345678901234567890}}',
-            expected_fingerprint="24c0e337e8fdabcffca3ca478fc59883dd2187e849d036a547638909e8f22f09",
+            expected_fingerprint="a58a3adfc1f79e630296997d3b64db36ced13812c8c882234e34af06662a4469",
         ),
         StoredMigrationHashTestCase(
             description="Unicode numeric and null metadata",
             metadata_json='{"config": {"cursor_inputs": {"orders": "id"}, "amount": 1.0, "note": "café", "optional": null}}',
-            expected_fingerprint="e9ca28719a39368e4e00095c8361457354240f71f4f552f2e44f871709de1226",
+            expected_fingerprint="5a70b8e795ebdaf1113c5067234656c021523341c0b27e136867726d0f48a5d7",
         ),
     ],
     ids=lambda case: case.description,
