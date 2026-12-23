@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.408.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.408.0...v0.408.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* build on SQLBabel 0.139.0, SQLMetric 0.21.1 and SQLClean 0.28.0 ([43ddea1](https://github.com/sqlstack-io/sqlbuild/commit/43ddea1c5f032896ab8167b9dd1574be2bf75392))
+* give an ORDER BY or HAVING name that two select items output its own B003 help ([43ddea1](https://github.com/sqlstack-io/sqlbuild/commit/43ddea1c5f032896ab8167b9dd1574be2bf75392))
+* stop a false B230 on ORDER BY of an aggregate output that an ungrouped input column also names ([43ddea1](https://github.com/sqlstack-io/sqlbuild/commit/43ddea1c5f032896ab8167b9dd1574be2bf75392))
+
 ## [0.408.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.407.0...v0.408.0) (2026-12-23)
 
 
