@@ -13,7 +13,7 @@ from sqlbuild._native import (
     fit_auxiliary_relation_name,
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.constants import KEY_MATCH, NULL_SAFE_KEY_MATCH
+from sqlbuild.adapter.contract.constants import KEY_MATCH
 from sqlbuild.adapter.contract.models import ReplacementKey
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
@@ -71,7 +71,6 @@ def refuse_repeated_keys(
     ).fetchall()[0]
     if int(row[0]) == 0:
         return int(row[1] or 0)
-    # Read each result whole: SQL Server refuses a statement while another's rows are pending.
     examples: list[str] = [
         _example(entry=entry, row=tuple(found))
         for found in adapter.execute(
@@ -236,7 +235,7 @@ def _keys(*, adapter: Any, entry: ModelPlanEntry, alias: str | None) -> str:
 def _key_match(*, adapter: Any, entry: ModelPlanEntry, left: str, right: str, nulls: bool) -> str:
     """`left` and `right` hold one key: by `=`, or with `nulls` also a NULL matching a NULL."""
 
-    pattern: str = NULL_SAFE_KEY_MATCH if nulls else KEY_MATCH
+    pattern: str = adapter.null_safe_join_key_match if nulls else KEY_MATCH
     rendered: tuple[str, ...] = tuple(adapter.render_identifier(key) for key in entry.unique_key)
     return " AND ".join(
         pattern.format(target=f"{left}.{key}", source=f"{right}.{key}") for key in rendered
