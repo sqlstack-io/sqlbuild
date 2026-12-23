@@ -1,8 +1,27 @@
 //! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
 
+use std::time::Instant;
+
+use chrono::TimeDelta;
+
+use crate::api::tests::recall_delivery_helpers::seed_ended_runs;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
+use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
+use crate::runs::models::SqlRunHost;
+use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;
+use crate::runs::tests::load_gate_helpers::{analyze_recall, sequential_recall_scans};
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 use crate::runs::tests::load_gate_test_types::LoadScenario;
-use crate::runs::tests::test_types::{LoadCancelTestCase, LoadGateTestCase};
+use crate::runs::tests::test_types::{
+    LoadCancelTestCase, LoadGateTestCase, RecallHistoryGateTestCase,
+};
 
 /// Selects which size of the scenario runs; unset, none does.
 const GATE_VARIABLE: &str = "SQLBUILD_TEST_LOAD_GATE";
@@ -207,5 +226,80 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             test_case.description,
             observed.cancel_settled_ms
         );
+    }
+}
+
+#[test]
+fn given_a_target_holding_heavy_recall_history_on_postgresql_when_its_location_lists_deliveries_then_it_answers_within_budget_without_scanning_a_recall_table()
+ {
+    let test_cases = [
+        RecallHistoryGateTestCase {
+            description: "500 runs, 1,000 rows in each invocation",
+            gate: "pull_request",
+            runs: 500,
+            rows_per_invocation: 1_000,
+            expected_listed: 2_000,
+            expected_listing_ms_at_most: 1_000,
+        },
+        RecallHistoryGateTestCase {
+            description: "2,000 runs, 1,000 rows in each invocation",
+            gate: "nightly",
+            runs: 2_000,
+            rows_per_invocation: 1_000,
+            expected_listed: 8_000,
+            expected_listing_ms_at_most: 2_000,
+        },
+    ];
+    let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
+    for test_case in test_cases {
+        let true = test_case.gate == gate else {
+            continue;
+        };
+        run(async {
+            let fixture = open_test_store(Backend::Postgres)
+                .await
+                .expect("SQLBUILD_TEST_LOAD_GATE needs SQLBUILD_TEST_CONTROL_POSTGRES_URL");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let publication = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let ended = seed_ended_runs(
+                store,
+                (location, publication.snapshot_id),
+                (test_case.runs, test_case.rows_per_invocation),
+            )
+            .await;
+            analyze_recall(store).await;
+            let started = Instant::now();
+            let transaction = begin(store, TransactionMode::Read)
+                .await
+                .expect("begin");
+            let (transaction, listed) = recall_deliveries_in::<SqlRunHost>(
+                transaction,
+                (location, "development"),
+                ended - TimeDelta::minutes(1),
+            )
+            .await
+            .expect("list");
+            let listing_ms = started.elapsed().as_millis();
+            let (transaction, scanned) = sequential_recall_scans(transaction).await;
+            commit(transaction).await.expect("commit");
+            eprintln!("{}: {} listed in {listing_ms} ms", test_case.description, listed.len());
+            assert_eq!(
+                (
+                    listed.len(),
+                    listing_ms <= test_case.expected_listing_ms_at_most,
+                    scanned,
+                ),
+                (test_case.expected_listed, true, Vec::<String>::new()),
+                "{}: every invocation is listed within budget and no statement reads a Recall table whole; {listing_ms} ms",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
     }
 }

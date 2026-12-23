@@ -16,6 +16,17 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
+/// The transaction with PostgreSQL's JIT compilation off until it ends: the listing's statements are short index walks whose estimated cost passes the JIT threshold, and compiling them takes ten times as long as running them.
+pub(crate) async fn without_jit(
+    transaction: ControlTransaction,
+) -> Result<ControlTransaction, ControlError> {
+    let true = transaction.is_postgres() else {
+        return Ok(transaction);
+    };
+    let (transaction, _) = query(transaction, "SET LOCAL jit = off", vec![]).await?;
+    Ok(transaction)
+}
+
 /// Runs of the location target that ended at or after `since`, oldest first.
 pub(crate) async fn ended_runs(
     transaction: ControlTransaction,

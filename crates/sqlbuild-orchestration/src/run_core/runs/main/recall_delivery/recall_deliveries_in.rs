@@ -1,7 +1,7 @@
 //! `recall_deliveries_in`: runs that ended at or after `since`, oldest first, each run's scheduler decisions after its worker's invocations, so a pass that stops early never holds the decisions alone; each invocation once, with its earliest start.
 
 use crate::run_core::runs::_helpers::recall_delivery::listing::{
-    claimed_invocations, ended_runs, scheduler_decisions, worker_claims,
+    claimed_invocations, ended_runs, scheduler_decisions, without_jit, worker_claims,
 };
 use crate::run_core::runs::constants::SCHEDULER_INVOCATION_PREFIX;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
@@ -18,6 +18,7 @@ pub(crate) async fn recall_deliveries_in<H: RunHost>(
     (location_id, target): (Uuid, &str),
     since: DateTime<Utc>,
 ) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
+    let transaction = without_jit(transaction).await?;
     let (transaction, ended) = ended_runs(transaction, (location_id, target), since).await?;
     let run_ids: Vec<Uuid> = ended.iter().map(|(run_id, _)| *run_id).collect();
     let (transaction, namespaces) = runs_invocations(transaction, &run_ids).await?;

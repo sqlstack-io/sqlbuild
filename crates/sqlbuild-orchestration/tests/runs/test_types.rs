@@ -1883,6 +1883,16 @@ pub(crate) struct LoadGateTestCase {
     pub(crate) expected_history: (u64, u64, u64, u64),
 }
 
+pub(crate) struct RecallHistoryGateTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) gate: &'static str,
+    pub(crate) runs: usize,
+    pub(crate) rows_per_invocation: usize,
+    pub(crate) expected_listed: usize,
+    /// The longest the whole listing may take on the seeded store.
+    pub(crate) expected_listing_ms_at_most: u128,
+}
+
 pub(crate) struct LoadCancelTestCase {
     pub(crate) description: &'static str,
     pub(crate) gate: &'static str,

@@ -318,11 +318,11 @@ pub(crate) async fn seed_ended_runs(
             Parameter::Text(claim.clone()),
             Parameter::Text("run_claimed".into()),
             Parameter::Text(scheduler.clone()),
-            Parameter::Text(STARTED_AT.into()),
+            Parameter::Time(STARTED_AT.parse().expect("start")),
         ])
         .await
         .expect("claim");
-        let started = Parameter::Text(STARTED_AT.into());
+        let started = Parameter::Time(STARTED_AT.parse().expect("start"));
         for (invocation_id, _) in std::iter::once((scheduler.clone(), false)).chain(sessions.clone()) {
             for sql in [SEEDED_EVENTS, SEEDED_OUTPUT] {
                 (transaction, _) = query(transaction, sql, vec![
@@ -338,7 +338,7 @@ pub(crate) async fn seed_ended_runs(
             Parameter::Text(format!("{scheduler}/decision")),
             Parameter::Text("run_node_waits".into()),
             Parameter::Text(scheduler.clone()),
-            Parameter::Text(STARTED_AT.into()),
+            Parameter::Time(STARTED_AT.parse().expect("start")),
         ])
         .await
         .expect("delivered decision");

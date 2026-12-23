@@ -53,7 +53,10 @@ use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlPool;
-use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// Set in the child process that runs the scenario alone, so no other test shares its machine or its counts.
 const CHILD_VARIABLE: &str = "SQLBUILD_TEST_LOAD_GATE_CHILD";
@@ -767,4 +770,32 @@ async fn delayed(
         let _ = to.shutdown().await;
     };
     tokio::join!(reading, writing);
+}
+
+/// The Recall tables holding rows that `transaction` has read with a sequential scan so far, by name; an empty table is rightly scanned.
+pub(crate) async fn sequential_recall_scans(
+    transaction: ControlTransaction,
+) -> (ControlTransaction, Vec<String>) {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT relname FROM pg_class WHERE relkind = 'r' AND relname LIKE 'recall\\_%' \
+         AND reltuples > 0 AND pg_stat_get_xact_numscans(oid) > 0 ORDER BY relname",
+        vec![],
+    )
+    .await
+    .expect("sequential scans");
+    let scanned = rows
+        .iter()
+        .map(|row| row["relname"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    (transaction, scanned)
+}
+
+/// Fresh planner statistics for the seeded Recall tables, as autovacuum keeps them in a live store.
+pub(crate) async fn analyze_recall(store: &ControlStore) {
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(transaction, "ANALYZE", vec![])
+        .await
+        .expect("analyze");
+    commit(transaction).await.expect("commit");
 }
