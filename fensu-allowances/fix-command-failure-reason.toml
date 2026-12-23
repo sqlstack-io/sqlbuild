@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 18
-reason = "The CLI records an expected error's message and help for a worker, which reports them as the run's reason and help."
