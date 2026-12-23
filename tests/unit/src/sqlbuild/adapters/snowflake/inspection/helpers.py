@@ -58,6 +58,10 @@ _STAGED_WINDOW_PATTERN: re.Pattern[str] = re.compile(r"^SELECT COUNT\(\*\), COUN
 _NULL_MERGE_KEY_PATTERN: re.Pattern[str] = re.compile(
     r"^SELECT COUNT\(CASE WHEN .* IS NULL THEN 1 END\)"
 )
+# A keyed write's count of keys it stages more than once; the double stages each key once.
+_REPEATED_KEY_PATTERN: re.Pattern[str] = re.compile(
+    r"^SELECT COUNT\(CASE WHEN __sqlbuild_winners > 1 THEN 1 END\)"
+)
 _CURSOR_BATCH_BRANCH: re.Pattern[str] = re.compile(
     r"^SELECT (?P<read>\d+) AS _read, (?P<select>.*?)(?:\s+FROM\s+(?P<relation>[^\s()]+))?$",
     re.IGNORECASE | re.DOTALL,
@@ -364,6 +368,7 @@ class RecordingSnowflakeWarehouse:
             (_SHOW_SCHEMAS_PATTERN, self._answer_show_schemas),
             (_STAGED_WINDOW_PATTERN, _answer_empty_staged_window),
             (_NULL_MERGE_KEY_PATTERN, _answer_no_null_merge_keys),
+            (_REPEATED_KEY_PATTERN, _answer_no_repeated_keys),
             (_ANY_PATTERN, _answer_status),
         )
         route: tuple[re.Pattern[str], Callable[..., Any]] = next(
@@ -742,6 +747,13 @@ def _answer_no_null_merge_keys(
     del params
     counts: int = sql.count("COUNT(CASE WHEN ")
     return [(0,) * counts], tuple((f"_{index}",) for index in range(counts))
+
+
+def _answer_no_repeated_keys(
+    *, sql: str, params: tuple[object, ...]
+) -> tuple[list[tuple[Any, ...]], Any]:
+    del sql, params
+    return [(0, 0)], (("_0",), ("_1",))
 
 
 def _answer_status(*, sql: str, params: tuple[object, ...]) -> tuple[list[tuple[Any, ...]], Any]:
