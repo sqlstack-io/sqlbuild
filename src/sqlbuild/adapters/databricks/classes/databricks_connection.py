@@ -4,6 +4,7 @@ import math
 import threading
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from dagnet.runtime.execution_limits.main.current_execution_deadline import (
@@ -17,12 +18,14 @@ from sqlbuild.adapters.databricks.classes.tagged_databricks_cursor import Tagged
 from sqlbuild.adapters.databricks.constants import (
     CANCEL_STATEMENT_PATH,
     CLUSTER_HISTORY_MESSAGE,
+    NOT_FOUND_STATUS,
     QUERY_HISTORY_PAGE_SIZE,
     QUERY_HISTORY_PATH,
     QUERY_TAG_VALUE_CHARACTERS,
     REST_TIMEOUT_SECONDS,
     RUN_QUERY_TAG_KEY,
     UNFINISHED_QUERY_STATUSES,
+    VOLUME_DIRECTORY_PATH,
     WAREHOUSE_HTTP_PATH_PREFIXES,
 )
 
@@ -100,6 +103,22 @@ class _DatabricksConnection:
         """Ask Databricks to cancel one statement, whichever session started it."""
 
         _ = self._rest(method="POST", path=CANCEL_STATEMENT_PATH.format(statement_id=statement_id))
+
+    def remove_volume_directory(self, path: str) -> None:
+        """Delete the empty volume folder `path`; Databricks refuses one that holds anything."""
+
+        import requests
+
+        try:
+            _ = self._rest(method="DELETE", path=VOLUME_DIRECTORY_PATH.format(path=quote(path)))
+        except requests.HTTPError as error:
+            response: Any = error.response
+            detail: str = f"{error}: {response.text}" if response is not None else str(error)
+            if response is not None and response.status_code == NOT_FOUND_STATUS:
+                from databricks.sdk.errors import NotFound
+
+                raise NotFound(detail) from error
+            raise requests.HTTPError(detail, response=response) from error
 
     def _rest(self, *, method: str, path: str, params: dict[str, object] | None = None) -> Any:
         import requests

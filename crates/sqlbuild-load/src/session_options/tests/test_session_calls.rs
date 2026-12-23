@@ -37,10 +37,15 @@ fn given_each_warehouse_when_reading_the_calls_its_session_needs_then_the_pinned
             expected_calls: &["query_named", "stage_files"],
         },
         SessionCallsTestCase {
-            description: "Databricks also puts and removes files in its volume, and reads query \
-                          results as Arrow",
+            description: "Databricks also puts and removes files in its volume, reads query \
+                          results as Arrow, and removes emptied staging folders",
             adapter: "databricks",
-            expected_calls: &["query_named", "volume_files", "query_arrow"],
+            expected_calls: &[
+                "query_named",
+                "volume_files",
+                "query_arrow",
+                "remove_volume_directory",
+            ],
         },
         SessionCallsTestCase {
             description: "an adapter SQLLoad has no session for needs none",
