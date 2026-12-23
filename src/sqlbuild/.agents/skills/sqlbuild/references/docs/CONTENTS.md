@@ -30,6 +30,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Loading Data](concepts/loading-data.md) (`concepts/loading-data`) - Choose how data gets into your warehouse: a load, a Python loader, or a loader that writes its own table.
 - [Seeds](concepts/seeds.md) (`concepts/seeds`) - Load static CSV data into your pipeline as tables.
 - [Incremental Models](concepts/incremental.md) (`concepts/incremental`) - Cursor-based incremental strategies, microbatch execution, and backfill policies.
+- [Repeated keys](concepts/repeated-keys.md) (`concepts/repeated-keys`) - What a keyed incremental write does when its rows repeat a key, and how newest_by picks one.
 - [Snapshots (SCD Type 2)](concepts/snapshots.md) (`concepts/snapshots`) - Preserve row history over time using SCD Type 2 semantics with timestamp or check-based change detection.
 - [Dynamic models](concepts/models/dynamic.md) (`concepts/models/dynamic`) - Let the warehouse keep a model up to date on a schedule, paused safely while builds run.
 - [Model sinks](concepts/models/sinks.md) (`concepts/models/sinks`) - Declare where a model's table is delivered on each target, checked when the project compiles.
