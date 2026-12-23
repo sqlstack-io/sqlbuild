@@ -10,8 +10,8 @@ use sqlbuild_core::cost_allocation::models::{
 };
 use sqlbuild_host::entries::models::ExecutorHost;
 
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

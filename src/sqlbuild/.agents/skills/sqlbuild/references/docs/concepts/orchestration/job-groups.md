@@ -263,12 +263,15 @@ pin_version = true
 | `true` | The snapshot the group run started on |
 
 - A running member finishes on its snapshot; a retry starts on the newest compatible snapshot.
-- A member skips a newer snapshot that removes the job group or member, drops a queued node, widens
-  what the job writes or replays, or moves the target to another local database file, and starts
-  on the newest snapshot that fits. A retry starts on the
-  newest snapshot that fits it, which can be one the member skipped. When none fits, start a new run
-  of the group or job to get the fix.
-- A skip shows in the group run's header (for example `2 jobs kept v20 · v21 writes more`), in
+- A member that starts on a newer snapshot builds what its job selects there, so a node that
+  snapshot adds to the job is built in the same group run.
+- A member skips a newer snapshot that removes the job group or member, changes the group's members
+  or the order between them, drops a node the member was queued with, needs access the person who
+  started the group run doesn't have, or moves the target to another local database file. It starts
+  on the newest snapshot that fits. A group run a schedule or sensor started passes the access
+  check. A retry starts on the newest snapshot that fits it, which can be one the member skipped.
+  When none fits, start a new run of the group or job to get the fix.
+- A skip shows in the group run's header (for example `2 jobs kept v20 · v21 removes a job`), in
   its log, and as a `version_skipped` [platform event](server.md#receive-platform-events)
   for webhooks and `platform_event` sensors, sent once per job and snapshot as the member starts.
 - If a later member reads a node an earlier member built on an older snapshot that has since

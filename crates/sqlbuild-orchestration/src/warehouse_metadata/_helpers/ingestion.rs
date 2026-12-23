@@ -4,7 +4,6 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::warehouse_metadata::constants::{
     CATALOG_EVENT_TABLE, CATALOG_MIRROR, IGNORED_KEY, MAX_HISTORY_PAGE_RECORDS, MAX_HISTORY_RECORDS,
 };
@@ -12,6 +11,7 @@ use crate::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseSyncResponse,
 };
 use dagnet_server::api::main::machine::require_instance::require_instance;
+use dagnet_server::changes::models::Change;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

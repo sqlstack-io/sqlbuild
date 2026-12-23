@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use serde_json::{Value, json};
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
 use crate::authorization::types::PermissionScope;

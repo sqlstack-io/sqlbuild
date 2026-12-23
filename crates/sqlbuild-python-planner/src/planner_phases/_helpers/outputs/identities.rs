@@ -5,6 +5,7 @@ use crate::planner_identity::main::direct_model_version_identities::direct_model
 use crate::planner_phases::_helpers::inputs::contexts::class_field;
 use crate::planner_phases::models::IdentityWork;
 use crate::planner_phases::models::PlannerIdentityContext;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
@@ -12,7 +13,6 @@ use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{Py, PyRefMut, Python};
 use sqlbuild_analysis::planner_scope::constants::MODEL;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;

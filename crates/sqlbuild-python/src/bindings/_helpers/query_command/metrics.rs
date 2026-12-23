@@ -6,9 +6,9 @@ use crate::bindings::_helpers::query_command::metrics_compile::{
 };
 use crate::bindings::_helpers::query_command::metrics_project::loaded_project;
 use crate::bindings::_helpers::query_command::metrics_query::{Destination, query};
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlmetric::catalog::models::Detail;
 use sqlmetric::planner::types::Dialect;

@@ -146,6 +146,8 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     state_timestamp_type: ClassVar[str | None] = None
     untyped_column_type: ClassVar[str | None] = None
     stored_bare_text_type: ClassVar[str | None] = None
+    null_safe_join_key_match: ClassVar[str] = NULL_SAFE_KEY_MATCH
+    """The OR form, because PostgreSQL cannot hash-join on `IS NOT DISTINCT FROM`."""
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TIMESTAMP",
         distinct_condition=render_is_distinct_from,

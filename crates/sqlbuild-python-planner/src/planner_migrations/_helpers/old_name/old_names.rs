@@ -3,13 +3,13 @@
 use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::planner_migrations::_helpers::old_name::old_name_objects::relation;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PySet, PyTuple};
 use sqlbuild_analysis::planner_migrations::main::{
     declared_column_aliases as aliases, old_name_claim_message as claim, old_name_schemas,
 };
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;

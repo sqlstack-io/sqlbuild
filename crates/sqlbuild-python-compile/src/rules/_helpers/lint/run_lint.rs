@@ -19,7 +19,7 @@ use crate::rules::_helpers::lint::lint_pipeline::lint;
 use crate::rules::_helpers::lint::lint_pipeline::lint_sources;
 use crate::rules::models::LintFile;
 use crate::rules::models::LintOutcome;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_front::render::models::SqlExpansionInputs;
 
 /// The selected paths, or `None` for every file.

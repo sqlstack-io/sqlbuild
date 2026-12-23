@@ -14,12 +14,25 @@ use sqlbuild_sqltext::sql_scan::models::{LexicalSyntax, Unclosed};
 
 pub(crate) fn replace_callable_markers<F>(
     sql: &str,
-    (pattern, drop_lateral, table_call): (&Regex, bool, bool),
+    options: (&Regex, bool, bool),
     syntax: &LexicalSyntax,
-    mut replacement: F,
+    replacement: F,
 ) -> Result<(String, HashSet<String>), String>
 where
-    F: FnMut(&str, &str) -> Option<(String, bool)>,
+    F: Fn(&str, &str) -> Option<(String, bool)>,
+{
+    replace_calls(sql, options, syntax, &replacement)
+}
+
+/// [`replace_callable_markers`], with the calls nested in each replaced call's arguments replaced first.
+fn replace_calls<F>(
+    sql: &str,
+    (pattern, drop_lateral, table_call): (&Regex, bool, bool),
+    syntax: &LexicalSyntax,
+    replacement: &F,
+) -> Result<(String, HashSet<String>), String>
+where
+    F: Fn(&str, &str) -> Option<(String, bool)>,
 {
     let mut protected = ProtectedRanges::new(syntax, sql);
     let mut output = String::with_capacity(sql.len());
@@ -46,10 +59,16 @@ where
         let Some(name) = captures.get(1).map(|value| value.as_str()) else {
             continue;
         };
-        let call_suffix = &sql[suffix_start..suffix_end];
-        let Some((value, records_reach)) = replacement(name, call_suffix) else {
+        let (call_suffix, nested) = replace_calls(
+            &sql[suffix_start..suffix_end],
+            (pattern, drop_lateral, table_call),
+            syntax,
+            replacement,
+        )?;
+        let Some((value, records_reach)) = replacement(name, &call_suffix) else {
             continue;
         };
+        reached.extend(nested);
         let start = if drop_lateral {
             lateral_start(sql, full.start(), |index| !protected.contains(index))
                 .filter(|lateral| *lateral >= cursor)

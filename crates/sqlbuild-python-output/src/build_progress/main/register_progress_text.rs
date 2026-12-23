@@ -6,10 +6,10 @@ use crate::build_progress::_helpers::progress_text::format_expectation_detail;
 use crate::build_progress::_helpers::progress_text::format_expectation_name;
 use crate::build_progress::main::format_execution_header::format_execution_header;
 use crate::build_progress::main::write_execution_header::write_execution_header;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult};
 use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 

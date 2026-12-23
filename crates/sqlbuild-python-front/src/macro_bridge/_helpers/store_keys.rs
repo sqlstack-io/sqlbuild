@@ -1,6 +1,5 @@
 //! Value-based text of everything a stored macro call result depends on besides its call text.
 
-use crate::macro_bridge::main::text::text;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyRecursionError, PyUnicodeEncodeError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
@@ -8,6 +7,7 @@ use pyo3::types::{
     PyBool, PyBytes, PyDict, PyFloat, PyFrozenSet, PyInt, PyList, PySet, PyString, PyStringMethods,
     PyTuple, PyTypeMethods,
 };
+use sqlbuild_python_base::frontier::main::json_text::json_text;
 
 use dagnet_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_cache::macro_store_keys::main::canonical_sort_text::canonical_sort_text;
@@ -111,7 +111,7 @@ impl<'py> CanonicalTypes<'py> {
             return Ok(JsonValue::Bool(pyo3::types::PyBoolMethods::is_true(flag)));
         }
         if let Ok(string) = value.cast::<PyString>() {
-            return text(string);
+            return json_text(string);
         }
         if value.is_instance_of::<PyInt>() {
             return Ok(tagged(
@@ -196,7 +196,7 @@ impl<'py> CanonicalTypes<'py> {
                 let name: Bound<'py, PyAny> = native_field(&field?, "name")?;
                 let item: Bound<'py, PyAny> = value.getattr(name.cast::<PyString>()?)?;
                 fields.push(JsonValue::Array(vec![
-                    text(name.cast::<PyString>()?)?,
+                    json_text(name.cast::<PyString>()?)?,
                     self.canonical(&item, depth + 1)?,
                 ]));
             }
@@ -225,7 +225,7 @@ pub(crate) fn canonical_context<'py>(
             types.canonical(&value, 0)?
         };
         fields.push(JsonValue::Array(vec![
-            text(name.cast::<PyString>()?)?,
+            json_text(name.cast::<PyString>()?)?,
             canonical,
         ]));
     }
@@ -238,7 +238,7 @@ pub(crate) fn canonical_context<'py>(
 /// An inaccessible declaration name, which is always a string, as JSON.
 pub(crate) fn plain_json(value: &Bound<'_, PyAny>) -> PyResult<JsonValue> {
     match value.cast::<PyString>() {
-        Ok(string) => text(string),
+        Ok(string) => json_text(string),
         Err(_) => Err(pyo3::exceptions::PyTypeError::new_err(format!(
             "Object of type {} is not JSON serializable",
             value.get_type().name()?

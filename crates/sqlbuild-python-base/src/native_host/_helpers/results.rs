@@ -183,7 +183,7 @@ record!(ModelExecutionResult<V> {
     batch_count, batch_size, rows_affected, table_rows, cursor_range_start, cursor_range_end,
     cursor_type,
     cursor_grain, empty_cursor_inputs, waiting_on_empty_inputs, future_cursor_safety,
-    maximum_start_safety, audit_results, warning_messages, lifecycle_events, hook_results,
+    maximum_start_safety, audit_results, warning_messages, notes, lifecycle_events, hook_results,
     skip_mode, skip_reason, skipped_because_of, build_stopped, error_code, error_help, error_message, failed_sql,
     microbatch_run_type, microbatch_strategy, microbatch_plan_reason,
     microbatch_recovery_batch_count, microbatch_known_gap_count,

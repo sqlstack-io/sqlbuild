@@ -14,10 +14,10 @@ use crate::model_validation::constants::{
     APPEND_STRATEGY, BOUNDED_REPLAY_PREFIX, CALENDAR_GRAINS, CURSOR_GRAIN_BATCH_SIZES,
     CURSOR_INPUT_KEYS, CURSOR_POLICY_DISABLED, CURSOR_TYPES, DATE_FORMATS, DELETE_INSERT_STRATEGY,
     EFFECTIVE_BATCH_SIZE, ENFORCED_CONTRACT, FUTURE_CURSOR_ACTIONS, INCREMENTAL_MATERIALIZATION,
-    INCREMENTAL_STRATEGIES, MERGE_STRATEGY, MICROBATCH_MODE, ON_SCHEMA_CHANGE_EXAMPLE,
-    ON_SCHEMA_CHANGE_POLICIES, REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE,
-    REPLAY_ON_CHANGE_VALID_VALUES, TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, TIMESTAMP_FORMATS,
-    VIEW_MATERIALIZATION,
+    INCREMENTAL_STRATEGIES, MERGE_STRATEGY, MICROBATCH_MODE, NEWEST_BY_KEY, ON_DUPLICATE_KEYS_FAIL,
+    ON_DUPLICATE_KEYS_KEY, ON_SCHEMA_CHANGE_EXAMPLE, ON_SCHEMA_CHANGE_POLICIES,
+    REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE, REPLAY_ON_CHANGE_VALID_VALUES,
+    TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, TIMESTAMP_FORMATS, VIEW_MATERIALIZATION,
 };
 use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
@@ -52,6 +52,8 @@ pub(crate) struct IncrementalValues<N> {
     pub(crate) max_microbatches: Option<N>,
     pub(crate) microbatch_limit: Option<N>,
     pub(crate) merge_exclude_columns: Option<N>,
+    pub(crate) newest_by: Option<N>,
+    pub(crate) on_duplicate_keys: Option<N>,
 }
 
 impl<N: AuthoredNode> IncrementalValues<N> {
@@ -89,6 +91,8 @@ impl<N: AuthoredNode> IncrementalValues<N> {
             max_microbatches: node("max_microbatches"),
             microbatch_limit: node("microbatch_limit"),
             merge_exclude_columns: node("merge_exclude_columns"),
+            newest_by: node(NEWEST_BY_KEY),
+            on_duplicate_keys: node(ON_DUPLICATE_KEYS_KEY),
         })
     }
 
@@ -463,10 +467,88 @@ fn check_write_strategy<N: AuthoredNode>(
             )));
         }
     }
+    check_repeated_key_settings(config, values)?;
     match config.get("full_refresh").map(AuthoredNode::kind) {
         None | Some(NodeKind::Bool(_)) => Ok(()),
         Some(_) => Err(config.error("full_refresh must be a boolean")),
     }
+}
+
+/// Check `newest_by` and `on_duplicate_keys`, which only a merge or a `unique_key` delete_insert reads.
+fn check_repeated_key_settings<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    values: &IncrementalValues<N>,
+) -> Check {
+    let key: &str = if values.newest_by.is_some() {
+        NEWEST_BY_KEY
+    } else if values.on_duplicate_keys.is_some() {
+        ON_DUPLICATE_KEYS_KEY
+    } else {
+        return Ok(());
+    };
+    let strategy = values.strategy.as_deref();
+    let keyed: bool = strategy == Some(MERGE_STRATEGY)
+        || (strategy == Some(DELETE_INSERT_STRATEGY)
+            && has_config_value(values.unique_key.as_ref()));
+    if !keyed || values.incremental_mode.as_deref() == Some(MICROBATCH_MODE) {
+        return Err(config.error(format!(
+            "{key} requires incremental_strategy merge, or delete_insert with unique_key, outside microbatch"
+        )));
+    }
+    if values.newest_by.is_some() && values.on_duplicate_keys.is_some() {
+        return Err(config.error(
+            "set either newest_by (keep the newest row of a repeated key) or on_duplicate_keys (fail), not both",
+        ));
+    }
+    if let Some(policy) = &values.on_duplicate_keys
+        && !policy.is_text(ON_DUPLICATE_KEYS_FAIL)
+    {
+        return Err(config.error(format!(
+            "on_duplicate_keys must be '{ON_DUPLICATE_KEYS_FAIL}'; set newest_by to keep the newest row of a repeated key instead"
+        )));
+    }
+    let Some(newest_by) = &values.newest_by else {
+        return Ok(());
+    };
+    let valid: bool = if newest_by.kind() == NodeKind::Str {
+        non_blank_string_check(newest_by)
+    } else {
+        is_non_empty_string_list(newest_by) && !newest_by.items().is_empty()
+    };
+    if !valid {
+        return Err(config.error("newest_by must be a column name or a list of column names"));
+    }
+    let columns: Vec<String> = string_sequence(Some(newest_by));
+    let lowered: Vec<String> = columns.iter().map(|column| python_lower(column)).collect();
+    if lowered.iter().collect::<HashSet<&String>>().len() != lowered.len() {
+        return Err(config.error("newest_by contains duplicate columns"));
+    }
+    for (key, listed) in [
+        ("unique_key", &values.unique_key),
+        ("merge_exclude_columns", &values.merge_exclude_columns),
+    ] {
+        let overlap: Vec<&str> = shared_columns(&columns, listed.as_ref());
+        if !overlap.is_empty() {
+            return Err(config.error(format!(
+                "newest_by cannot include {key} column(s): {}",
+                overlap.join(", ")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The `columns` that `listed` also names, compared case-insensitively.
+fn shared_columns<'a, N: AuthoredNode>(columns: &'a [String], listed: Option<&N>) -> Vec<&'a str> {
+    let listed: HashSet<String> = string_sequence(listed)
+        .iter()
+        .map(|column| python_lower(column))
+        .collect();
+    columns
+        .iter()
+        .filter(|column| listed.contains(&python_lower(column)))
+        .map(String::as_str)
+        .collect()
 }
 
 /// Return whether a value is a list or tuple of non-empty strings, as `_validated_string_sequence`.
@@ -510,6 +592,12 @@ fn check_contract_columns<N: AuthoredNode>(
         config,
         "merge_exclude_columns",
         &string_sequence(values.merge_exclude_columns.as_ref()),
+        (&declared, project),
+    )?;
+    require_declared(
+        config,
+        NEWEST_BY_KEY,
+        &string_sequence(values.newest_by.as_ref()),
         (&declared, project),
     )
 }

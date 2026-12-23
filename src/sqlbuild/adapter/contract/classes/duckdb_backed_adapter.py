@@ -1358,21 +1358,21 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             )
             if answered:
                 return listed is not None
-        query: str = (
-            "SELECT 1 FROM information_schema.tables "
-            f"WHERE table_name = {_duckdb_string_literal(name)}"
-        )
+        scope: str = "information_schema.tables WHERE true"
         if schema is not None:
-            query += f" AND table_schema = {_duckdb_string_literal(schema)}"
-            query += _catalog_filter(column="table_catalog", database=database)
+            scope += f" AND table_schema = {_duckdb_string_literal(schema)}"
+            scope += _catalog_filter(column="table_catalog", database=database)
         else:
-            query += (
+            scope += (
                 " AND lower(table_schema) IN "
                 "(SELECT lower(search_schema) FROM "
                 "(SELECT UNNEST(current_schemas(true)) AS search_schema))"
             )
             if database is not None:
-                query += _catalog_filter(column="table_catalog", database=database)
+                scope += _catalog_filter(column="table_catalog", database=database)
+        query: str = _name_match(
+            scope=scope, condition=f"table_name = {_duckdb_string_literal(name)}"
+        )
         result: Any = self.execute(connection=connection, sql=query).fetchone()
         return result is not None
 
@@ -1391,8 +1391,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted: str = ", ".join(_duckdb_string_literal(schema) for schema in schemas)
             query += f" AND table_schema IN ({quoted})"
         if names:
-            quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
-            query += f" AND table_name IN ({quoted_names})"
+            query += _names_filter(column="table_name", names=names)
         query += _catalog_filter(column="table_catalog", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(
@@ -1428,8 +1427,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted: str = ", ".join(_duckdb_string_literal(schema) for schema in schemas)
             query += f" AND schema_name IN ({quoted})"
         if names:
-            quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
-            query += f" AND function_name IN ({quoted_names})"
+            query += _names_filter(column="function_name", names=names)
         if database is not None:
             query += _catalog_filter(column="database_name", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
@@ -1494,8 +1492,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted: str = ", ".join(_duckdb_string_literal(schema) for schema in schemas)
             query += f" AND table_schema IN ({quoted})"
         if names:
-            quoted_names: str = ", ".join(_duckdb_string_literal(name) for name in names)
-            query += f" AND table_name IN ({quoted_names})"
+            query += _names_filter(column="table_name", names=names)
         query += _catalog_filter(column="table_catalog", database=database)
         query += " ORDER BY table_name, ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
@@ -1871,10 +1868,12 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         database_sql: str = (
             _duckdb_string_literal(qualifiers[-2]) if len(qualifiers) > 1 else "current_database()"
         )
-        query: str = (
-            "SELECT 1 FROM duckdb_views() WHERE NOT internal "
-            f"AND view_name = {_duckdb_string_literal(name)} "
-            f"AND schema_name = {schema_sql} AND database_name = {database_sql}"
+        query: str = _name_match(
+            scope=(
+                "duckdb_views() WHERE NOT internal "
+                f"AND schema_name = {schema_sql} AND database_name = {database_sql}"
+            ),
+            condition=f"view_name = {_duckdb_string_literal(name)}",
         )
         return self.execute(connection=connection, sql=query).fetchone() is not None
 
@@ -1978,9 +1977,8 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             connection=connection,
             sql=(
                 "SELECT view_name, sql FROM duckdb_views() WHERE schema_name = "
-                f"{_duckdb_string_literal(schema)} AND view_name IN ("
-                + ", ".join(_duckdb_string_literal(name) for name in names)
-                + ")"
+                + _duckdb_string_literal(schema)
+                + _names_filter(column="view_name", names=names)
                 + database_filter
             ),
         ).fetchall()
@@ -2426,7 +2424,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         name: str,
         metadata_only: bool = False,
     ) -> RelationRowCountEstimate:
-        """Read DuckDB's estimated table size from the catalog."""
+        """Read DuckDB's estimated table size; the name is matched as `_name_match` does."""
 
         database_filter: str = (
             "database_name = current_database()"
@@ -2441,9 +2439,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         row: tuple[Any, ...] | None = self.execute(
             connection=connection,
             sql=(
-                "SELECT estimated_size FROM duckdb_tables() WHERE "
-                f"{database_filter} AND {schema_filter} "
-                f"AND lower(table_name) = lower({_duckdb_string_literal(name)})"
+                "SELECT max(estimated_size) FILTER "
+                f"(WHERE lower(table_name) = lower({_duckdb_string_literal(name)})) "
+                f"FROM duckdb_tables() WHERE {database_filter} AND {schema_filter}"
             ),
         ).fetchone()
         if row is None or row[0] is None:
@@ -2984,6 +2982,22 @@ def _without_catalog_qualifier(*, text: str, catalog: str) -> str:
 
 def _duckdb_string_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _names_filter(*, column: str, names: tuple[str, ...]) -> str:
+    """Match ``column`` to ``names`` by a semi-join, which stays fast on large DuckDB catalogs."""
+
+    listed: str = ", ".join(_duckdb_string_literal(name) for name in names)
+    return f" AND {column} IN (SELECT unnest([{listed}]))"
+
+
+def _name_match(*, scope: str, condition: str) -> str:
+    """One row when a ``scope`` row meets ``condition``, compared in an aggregate, not the scan."""
+
+    return (
+        f"SELECT 1 FROM (SELECT count(*) FILTER (WHERE {condition}) AS matched FROM {scope}) "
+        "WHERE matched > 0"
+    )
 
 
 def _catalog_filter(*, column: str, database: str | None) -> str:

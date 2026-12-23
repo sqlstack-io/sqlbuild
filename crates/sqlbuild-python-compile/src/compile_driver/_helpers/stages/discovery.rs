@@ -13,11 +13,11 @@ use sqlbuild_python_front::discovery::models::TargetAllowedSecretsScope;
 
 use sqlbuild_host::entries::models::{ExecutorHost, UserCodeHost};
 
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::IntoPyObjectExt;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::event_exporting::main::configure_discovered_event_exporters::configure_discovered_event_exporters;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;

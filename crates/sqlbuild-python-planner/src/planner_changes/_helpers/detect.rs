@@ -45,10 +45,10 @@ use crate::planner_identity::main::compiled_function_fingerprint_sql::compiled_f
 use crate::planner_identity::main::function_local_hashes::function_local_hashes;
 use crate::planner_identity::main::model_declared_columns_hash::model_declared_columns_hash;
 use crate::planner_identity::main::model_version_identity_metadata_json::model_version_identity_metadata_json;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_project::types::InferredRow;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;

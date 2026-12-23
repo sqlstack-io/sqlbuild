@@ -143,3 +143,15 @@ class TemporalSourceContractTestCase:
     warehouse_type: str
     expected_models: tuple[str, ...]
     expected_error: str = ""
+
+
+@dataclass(frozen=True)
+class RepeatedMergeKeyTestCase:
+    """Rows the simulated warehouse reports as repeating a merge key, and what the build does."""
+
+    description: str
+    repeated_keys: tuple[tuple[int, int], ...]
+    expected_failed: tuple[str, ...]
+    expected_error_code: str | None
+    expected_message_fragment: str
+    expected_merges: int

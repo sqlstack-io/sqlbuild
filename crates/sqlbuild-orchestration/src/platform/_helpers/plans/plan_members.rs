@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use serde_json::{Value, json};
 use sqlbuild_core::plan_display::main::plan_summary::plan_summary;
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::platform::constants::{PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY};
 use crate::platform::models::PlanMember;

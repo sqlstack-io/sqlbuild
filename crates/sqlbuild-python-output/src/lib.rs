@@ -3,7 +3,6 @@
 #![forbid(unsafe_code)]
 
 pub mod build_progress;
-pub mod compute_logs;
 pub mod cost_telemetry;
 pub mod dbt_events;
 pub mod event_exporting;

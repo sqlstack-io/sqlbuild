@@ -2,7 +2,6 @@
 
 use crate::boundary::main::call_with::call_with;
 use crate::boundary::main::context_variable::context_variable;
-use crate::boundary::models::KeywordArguments;
 use crate::event_exporting::_helpers::closed_export::record_closed_export;
 use crate::event_exporting::_helpers::scope::CURRENT_SCOPE;
 use crate::event_exporting::_helpers::scope::ProviderSessionCloser;
@@ -22,6 +21,7 @@ use crate::event_exporting::_helpers::values::text_repr;
 use crate::event_exporting::constants::SCOPE_CONTEXT_VARIABLE;
 use crate::native_host::main::host_entry::host_entry;
 use crate::records::main::fields::field::field as native_field;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;

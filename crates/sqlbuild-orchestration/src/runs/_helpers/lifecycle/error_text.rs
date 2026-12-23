@@ -3,8 +3,8 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
+use dagnet_core::redaction::main::bounded_warnings::bounded_warnings;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::runs::models::RunChange;
 use dagnet_store::store::errors::ControlError;

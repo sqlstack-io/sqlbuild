@@ -6,13 +6,12 @@ use chrono::SecondsFormat;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::declarations::_helpers::trigger_state::{
-    previous_state, retain_calendar_ticks, trigger_timing,
-};
+use crate::declarations::_helpers::trigger_state::{previous_state, retain_calendar_ticks};
 use crate::declarations::models::{Definitions, StoredTriggerState};
 use crate::platform::main::health::record_trigger_problems::record_trigger_problems;
 use crate::platform::types::PlatformEvent;
 use crate::sensors::main::publish_sensors::publish_sensors;
+use dagnet_server::declarations::main::trigger_timing::trigger_timing;
 use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;

@@ -378,6 +378,8 @@ Details:
 | `allow_partial_period` | `rolling_window` and `watermark`: `false` loads a period only after it ends; defaults to `true` |
 | `append_cursor_inclusive` | Include (`true`, default) or exclude (`false`) the current append-cursor boundary |
 | `merge_exclude_columns` | Columns left unchanged by matched-row merge updates |
+| `newest_by` | Merge or keyed `delete_insert`: the columns whose highest values pick a repeated key's row ([Repeated keys](../repeated-keys.md)) |
+| `on_duplicate_keys` | `fail` (default): a repeated key fails the run with `R018` |
 | `full_refresh` | Optional model execution override: `false` always runs incrementally, `true` always full-refreshes, and omission follows the command |
 | `on_schema_change` | `append_new_columns`, `sync_all_columns`, `ignore`, or `fail` |
 | `replay_on_change` | `forward`, `full`, or `bounded-<duration>` |

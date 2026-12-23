@@ -2,11 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
 use crate::warehouse_metadata::_helpers::mirror_pages::{namespace, reconciled_table};
 use crate::warehouse_metadata::constants::{RECORD_HASH_CHARS, RECORD_REMOVAL_CHUNK};
 use crate::warehouse_metadata::models::{WarehouseRecordRemoval, WarehouseSyncResponse};
+use dagnet_server::changes::models::Change;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
