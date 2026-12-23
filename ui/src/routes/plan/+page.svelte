@@ -39,7 +39,9 @@
 	import { SELECTOR_ICONS } from '$lib/components/selection/selector-icons';
 	import AssistDetail from '$lib/shared/command-assist/detail.svelte';
 	import AssistDates from '$lib/shared/command-assist/dates.svelte';
-	import { dayOf, numberText, windowText, type CursorKind } from '$lib/shared/command-dates';
+	import { dayOf, type CursorKind } from '$lib/shared/command-dates';
+	import { refusalDisplay } from '$lib/shared/refusal-display.svelte';
+	import { planOptionChips } from '$lib/shared/plan';
 	import Said from '$lib/shared/command-assist/said.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CommandText from '$lib/shared/command-text.svelte';
@@ -602,7 +604,7 @@
 		acIndex = 0;
 		acMoved = false;
 		acTyping = !!item.next;
-		edited(!!item.next);
+		display.edited(!!item.next);
 		queueMicrotask(() => {
 			cmdEl?.focus();
 			cmdEl?.setSelectionRange(next.caret, next.caret);
@@ -619,7 +621,7 @@
 		if (to === cmdEl || !document.hasFocus()) return;
 		cmdFocused = false;
 		overWord = false;
-		settle();
+		display.settle();
 		acOpen = false;
 	}
 
@@ -633,7 +635,7 @@
 		if (e.key === 'Escape') acOpen = false;
 		// Enter keeps a list open that says nothing matches, or that waits for a row to be chosen.
 		if (e.key === 'Enter' && !open) {
-			settle();
+			display.settle();
 			if (wholeAsk) wholeOk = true;
 		}
 		// Beside a calendar, Down from the last row, or with no row to move to, goes into it: on the day already typed
@@ -656,7 +658,7 @@
 			e.preventDefault();
 			pick(items[0]);
 		} else if (e.key === 'Enter') {
-			settle();
+			display.settle();
 			if (assisted?.done) acOpen = false;
 		}
 	}
@@ -756,44 +758,19 @@
 		}
 		return refusalOf(shownError(problem) ?? problem, refusedWord, refusedWord ? cmd.slice(refusedWord.start, refusedWord.end) : undefined);
 	});
-	/** When a refusal shows. Nothing is judged at once; the word still being typed is judged last. */
-	let judging = $state<'none' | 'others' | 'all'>('all');
-	/** The last change to the command was typed, and the caret hasn't moved since. */
-	let typingHere = $state(false);
 	let cmdFocused = $state(false);
 	let overWord = $state(false);
 	let squiggleEl = $state<HTMLElement>();
-	let judgeTimers: ReturnType<typeof setTimeout>[] = [];
-	/** A refusal shown before the last edit, about a word the edit came after. */
-	let carried = $state<Refusal | null>(null);
-	let lastShown: { refusal: Refusal; text: string } | null = null;
-	/** The command changed: other words are judged after a pause, the one being typed after a longer one. */
-	function edited(typing: boolean) {
-		judgeTimers.forEach(clearTimeout);
-		// An underline already on screen stays while the typing goes on after its word, as a spell check's does.
-		const word = lastShown?.refusal.word;
-		carried = lastShown && word && caret > word.end && cmd.slice(word.start, word.end) === lastShown.text ? lastShown.refusal : null;
-		judging = 'none';
-		typingHere = typing;
-		judgeTimers = [setTimeout(() => (judging = 'others'), 800), setTimeout(() => (judging = 'all'), 1600)];
-	}
-	/** Enter with the list closed, or leaving the command: it is judged as it stands. */
-	function settle() {
-		judgeTimers.forEach(clearTimeout);
-		judging = 'all';
-		typingHere = false;
-	}
-	const caretInWord = $derived(!!refusal?.word && caret >= refusal.word.start && caret <= refusal.word.end);
-	const refusalShown = $derived.by(() => {
-		// The word being typed waits longer, and as long as the list still offers ways to finish it.
-		const unfinished = typingHere && cmdFocused && caretInWord && (judging === 'others' || (listShowing && !!assisted?.items.length));
-		if (refusal && judging !== 'none' && !unfinished) return refusal;
-		return carried && judging !== 'all' && !(fresh && !problem) ? carried : null;
+	/** When the refusal shows: nothing is judged at once, and the word still being typed is judged last. */
+	const display = refusalDisplay({
+		refusal: () => refusal,
+		command: () => cmd,
+		caret: () => caret,
+		focused: () => cmdFocused,
+		offering: () => listShowing && !!assisted?.items.length,
+		cleared: () => fresh && !problem
 	});
-	$effect(() => {
-		const word = refusalShown?.word;
-		lastShown = refusalShown && word ? { refusal: refusalShown, text: cmd.slice(word.start, word.end) } : null;
-	});
+	const refusalShown = $derived(display.shown);
 	$effect(() => {
 		if (!listShowing || !lineEl) return;
 		const measure = () => {
@@ -805,7 +782,7 @@
 		return () => removeEventListener('resize', measure);
 	});
 	/** The note on the refused word: under the pointer, or while the caret is in the word and no list is open. */
-	const noteOpen = $derived(!!refusalShown?.word && !listShowing && (overWord || (cmdFocused && caretInWord)));
+	const noteOpen = $derived(!!refusalShown?.word && !listShowing && (overWord || (cmdFocused && display.caretInWord)));
 	/**
 	 * Where the note hangs under the refused word, in the command line's box: from the word's left end, or from its right
 	 * end in the right half of the screen. It sits outside the underline's clip, so it shows whole while the command
@@ -843,20 +820,7 @@
 		void refusalShown;
 		if (cmdEl) textBox = { left: cmdEl.offsetLeft, top: cmdEl.offsetTop, width: cmdEl.clientWidth };
 	});
-	/**
-	 * The options the plan was made with, then a chip per variable, by name alone where its value is withheld; all but
-	 * the first four are counted. A date or cursor range is one chip in words, first; hovering it gives the options as typed.
-	 */
-	const optionChips = $derived.by(() => {
-		const settings: Record<string, unknown> = shown?.settings ?? {};
-		const pair = [['start_cursor_ts', 'end_cursor_ts'], ['start_cursor_int', 'end_cursor_int'], ['start_cursor', 'end_cursor']].find(([start, end]) => start in settings || end in settings);
-		const said = pair ? (windowText(settings[pair[0]], settings[pair[1]], today) ?? numberText(settings[pair[0]], settings[pair[1]])) : null;
-		const range = pair && said ? { text: said[0].toUpperCase() + said.slice(1), title: pair.filter((name) => name in settings).map((name) => `--${name.replaceAll('_', '-')} ${settings[name]}`).join(' ') } : null;
-		const options = Object.entries(settings).filter(([name]) => !range || !pair!.includes(name)).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
-		const variables = (shown?.variables ?? []).map((v) => ({ lead: 'vars', text: 'value' in v ? `${v.name}=${typeof v.value === 'string' ? v.value : JSON.stringify(v.value)}` : v.name, withheld: !('value' in v) }));
-		const all: { lead?: string; text: string; withheld?: boolean }[] = [...options, ...variables];
-		return { range, shown: all.slice(0, range ? 3 : 4), more: all.slice(range ? 3 : 4) };
-	});
+	const optionChips = $derived(planOptionChips(shown?.settings ?? {}, shown?.variables ?? [], today));
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
 		blank || problem ? null : jobWork ? (workPlanning && !workShown ? 'plan' : null) : kindPending || !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
@@ -966,10 +930,10 @@
 					// A pasted or dropped line break would split the copied command in a shell; a command is one line.
 					if (/[\r\n]/.test(cmd)) cmd = cmd.replace(/[\r\n]+/g, ' ');
 					track(true);
-					edited(true);
+					display.edited(true);
 				}}
-				onclick={() => ((typingHere = false), track())}
-				onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && ((typingHere = false), track())}
+				onclick={() => (display.moved(), track())}
+				onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && (display.moved(), track())}
 				onkeydown={onKeydown}
 				onfocus={() => (cmdFocused = true)}
 				onblur={(e) => {
@@ -977,7 +941,7 @@
 					if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('[data-testid=assist-dates]')) return;
 					cmdFocused = false;
 					overWord = false;
-					settle();
+					display.settle();
 					// A starting point puts the focus back and opens its suggestions, which this must not then close.
 					setTimeout(() => document.activeElement !== cmdEl && (acOpen = false), 120);
 				}}
