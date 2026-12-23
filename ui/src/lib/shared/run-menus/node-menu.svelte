@@ -1,30 +1,29 @@
-<script lang="ts">
+<script lang="ts" generics="R extends Run, N extends RunNode">
 	import ListIcon from '@lucide/svelte/icons/list';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { DEMO } from '$lib/api';
-	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
+	import { isActiveRun } from '@sqlstack/dagnet-ui/run-status';
+	import { groupedCount, plural } from '@sqlstack/ui-kit/counts';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
-	import { groupedCount, plural } from '$lib/format/plural';
-	import { nodeLabel } from '$lib/operate/labels';
-	import { app } from '$lib/state/app.svelte';
-	import { isActiveRun } from '$lib/status';
-	import type { RunDetailState } from './state.svelte';
-	import { restartableJobs, retriableJobs, retryVersion } from './utils/group-retry-rows';
-	import { resumedBy, resumesLine } from './utils/job-outcomes';
-	import { latestAttempts } from './utils/members';
-	import { keysUnder, type TreeRow } from './utils/run-tree';
-	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
+	import ConfirmDialog from '../confirm-dialog.svelte';
+	import { nodeLabel } from '../run-labels';
+	import { resumedBy, resumesLine } from '../run-tree/job-outcomes';
+	import { latestAttempts } from '../run-tree/members';
+	import { keysUnder, type TreeRow } from '../run-tree/run-tree';
+	import type { Run, RunNode } from '../runs';
+	import { restartableJobs, retriableJobs, retryVersion } from './group-retry';
+	import type { NodeMenuHost, NodeMenuView } from './node-menu';
+	import { nodeRerunChoices, type NodeRerunChoice } from './node-rerun';
 
 	// The run page's right-click menu, on a row of the tree or the timeline or a card of the graph. A right-click on
 	// something unselected selects it alone; on the selection, the menu is for the whole selection. An ended run
 	// reruns the nodes as a new run linked as its rerun. Inside a group run still going, each job that has ended can
 	// be retried in the run, and a job still queued or running can be cancelled.
-	let { view, tree }: { view: RunDetailState; tree: readonly TreeRow[] } = $props();
+	let { host, view, tree }: { host: NodeMenuHost<R>; view: NodeMenuView<R, N>; tree: readonly TreeRow<R, N>[] } = $props();
 
 	const rows = $derived.by(() => {
-		const out = new Map<string, TreeRow>();
-		const walk = (r: TreeRow) => (out.set(r.id, r), r.children.forEach(walk));
+		const out = new Map<string, TreeRow<R, N>>();
+		const walk = (r: TreeRow<R, N>) => (out.set(r.id, r), r.children.forEach(walk));
 		tree.forEach(walk);
 		return out;
 	});
@@ -47,7 +46,7 @@
 	});
 
 	/** What an element names: a tree row (a node, or a job's or folder's nodes), a timeline row or a graph card. */
-	function targetOf(el: Element): { label: string; keys: string[]; row: TreeRow | null; job: string | null } | null {
+	function targetOf(el: Element): { label: string; keys: string[]; row: TreeRow<R, N> | null; job: string | null } | null {
 		const id = el.closest('[data-row]')?.getAttribute('data-row');
 		if (id && rows.has(id)) {
 			const r = rows.get(id)!;
@@ -58,7 +57,7 @@
 	}
 
 	function oncontextmenu(e: MouseEvent) {
-		if (DEMO || !view.run) return;
+		if (host.off || !view.run) return;
 		const t = targetOf(e.target as Element);
 		if (!t || (!t.keys.length && !t.job)) return;
 		e.preventDefault();
@@ -84,19 +83,19 @@
 
 	/** The selection bar's Rerun: the menu for the selection, under the button. */
 	export function openSelection(el: HTMLElement) {
-		if (DEMO) return;
+		if (host.off) return;
 		const keys = view.selected.filter((k) => inRun.has(k));
 		menu = { ...below(el), label: `${plural(keys.length, 'node')} selected`, keys, jobs: jobsOf(keys) };
 	}
 	/** The job panel's Rerun: the menu for one job of a group run and its nodes, under the button. */
 	export function openJob(job: string, el: HTMLElement) {
-		if (DEMO) return;
+		if (host.off) return;
 		menu = { ...below(el), label: job, keys: view.countedNodes.filter((n) => jobOfNode.get(n.nodeKey) === job).map((n) => n.nodeKey), jobs: [job] };
 	}
 
 	/** A running job's row or panel: the same confirm as the menu's "Rerun (stops this job first)", without the menu. */
 	export function restartJob(job: string) {
-		if (!DEMO) restart([job]);
+		if (!host.off) restart([job]);
 	}
 
 	// ---- what the menu offers ----
@@ -106,11 +105,11 @@
 	/** A new ad-hoc build: an ad-hoc run's rerun, and a group run's with no job of its own, which an ad-hoc build naming several jobs starts. */
 	const newBuild = $derived(adhoc || (group && !view.run?.jobKey));
 	const rerunNeeds = $derived(newBuild ? 'run.adhoc' : group ? 'job.run' : 'run.rerun');
-	const canRerun = $derived(app.can('run.rerun'));
-	const canLaunch = $derived(app.can(rerunNeeds));
-	const canCancel = $derived(app.can('run.cancel'));
-	// Only a build reruns by node: a clone, janitor, test or seed run reruns from the header's Rerun.
-	const builds = $derived(view.run?.work.command === 'build' && (!adhoc || view.run.command?.[0] === 'build'));
+	const canRerun = $derived(host.can('run.rerun'));
+	const canLaunch = $derived(host.can(rerunNeeds));
+	const canCancel = $derived(host.can('run.cancel'));
+	// Not every run reruns by node: the app says which do, and the rest rerun from the header's Rerun.
+	const builds = $derived(!!view.run && host.rerunsByNode(view.run));
 	const choices = $derived(menu && !view.active && builds ? nodeRerunChoices(menu.keys, view.countedNodes, view.edges) : []);
 	/** While the run's lineage is still being read, what depends on the nodes is unknown, so the downstream choices show no count. */
 	const counted = (c: NodeRerunChoice) => !c.downstream || view.edgesKnown;
@@ -132,7 +131,7 @@
 		return [failed && `${groupedCount(failed)} didn't succeed`, c.succeeded && `${groupedCount(c.succeeded)} built fine`].filter(Boolean).join(' · ');
 	};
 	/** An ad-hoc build's own flags, which its rerun keeps; a job's run takes the job's settings. */
-	const carried = $derived(newBuild ? carriedFlags(view.run?.command ?? null) : []);
+	const carried = $derived(newBuild ? host.carriedFlags(view.run?.command ?? null) : []);
 	const owner = $derived(view.run?.jobKey ? `${group ? 'group' : 'job'} ${view.run.jobKey}` : 'an ad-hoc build');
 
 	function rerun(c: NodeRerunChoice) {
@@ -166,15 +165,15 @@
 		};
 	}
 	// Read from each job's latest attempt while the dialog is open, so a version published meanwhile shows.
-	const versionNote = $derived(shown?.retrying && view.run ? retryVersion(shown.retrying.flatMap((j) => (members.has(j) ? [members.get(j)!] : [])), view.run.versionPolicy, app.snapshot?.generation ?? null) : null);
+	const versionNote = $derived(shown?.retrying && view.run ? retryVersion(shown.retrying.flatMap((j) => (members.has(j) ? [members.get(j)!] : [])), view.run.versionPolicy, host.newestVersion()) : null);
 	function cancel(jobs: string[], force: boolean) {
 		ask = {
 			title: `${force ? 'Force cancel' : 'Cancel'} ${names(jobs)}?`,
 			body: force
-				? `Stops ${jobs.length === 1 ? 'its worker' : 'their workers'} now, without waiting for running queries to end.`
+				? `Stops ${jobs.length === 1 ? 'its worker' : 'their workers'} now, ${host.words.unwaited}.`
 				: group
-					? `Its running queries are cancelled and its worker stops. The jobs after ${jobs.length === 1 ? 'it' : 'them'} wait until ${jobs.length === 1 ? 'it is' : 'they are'} retried.`
-					: 'Its running queries are cancelled and its worker stops.',
+					? `${host.words.cancels} The jobs after ${jobs.length === 1 ? 'it' : 'them'} wait until ${jobs.length === 1 ? 'it is' : 'they are'} retried.`
+					: host.words.cancels,
 			confirm: force ? 'Force cancel' : jobs.length === 1 ? 'Cancel job' : 'Cancel jobs',
 			destructive: true,
 			go: async () => {

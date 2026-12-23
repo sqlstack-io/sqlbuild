@@ -1,20 +1,20 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { app } from '$lib/state/app.svelte';
-	import { to } from '$lib/paths';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import SpinnerCard from '@sqlstack/ui-kit/spinner-card.svelte';
-	import { launches, type Launch } from '$lib/run/launches.svelte';
 
 	/** A run the Plan page asked for that the server doesn't list yet: it says the run is starting, or why the server refused it. */
-	let { runId, launch }: { runId: string; launch: Launch } = $props();
-
-	function back() {
-		// Forgetting the launch takes this card away, so its plan's address is read first.
-		const plan = launch.back;
-		launches.delete(runId);
-		void goto(to(plan), { replaceState: true });
-	}
+	let {
+		launch,
+		clock,
+		back
+	}: {
+		/** What starts, as the card names it; when Run was pressed, in ms since the epoch; the server's refusal, once it refused. */
+		launch: { what: string; at: number; error: string | null };
+		/** The app's clock, in ms since the epoch. */
+		clock: { readonly now: number };
+		/** Goes back to the plan the run was started from. */
+		back: () => void;
+	} = $props();
 </script>
 
 <div class="starting" role="status" data-testid="run-starting">
@@ -25,7 +25,7 @@
 		</SpinnerCard>
 	{:else}
 		<SpinnerCard title="Starting the {launch.what}…">
-			<div class="progress-step">Sent to the server · {Math.max(0, Math.round((app.now - launch.at) / 1000))}s</div>
+			<div class="progress-step">Sent to the server · {Math.max(0, Math.round((clock.now - launch.at) / 1000))}s</div>
 		</SpinnerCard>
 	{/if}
 </div>

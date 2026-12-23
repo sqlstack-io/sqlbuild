@@ -1,13 +1,9 @@
 import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
 import { plural } from '@sqlstack/ui-kit/counts';
 import { shortName } from '$lib/build-area/labels';
-import type { NodeCounts, NodeOutcome, StaleReason, RunNodeStatus, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
+import type { NodeCounts, NodeOutcome, StaleReason, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
 
-/** The node states a rerun from failure runs, as the server's `UNFINISHED_NODE_STATUSES`. */
-export const UNFINISHED_NODE_STATUSES: readonly RunNodeStatus[] = ['failed', 'skipped', 'cancelled', 'not_run'];
-
-/** Whether a rerun from failure runs a node in this state. */
-export const isUnfinishedNode = (status: RunNodeStatus) => UNFINISHED_NODE_STATUSES.includes(status);
+export { UNFINISHED_NODE_STATUSES, isUnfinishedNode } from '$lib/shared/runs';
 
 export { isActiveRun, isProblemRun, memberRunLabel, runStatusHelp, runStatusLabel, runStatusRank, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import type { Account } from '$lib/api';
-	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
+	import ConfirmDialog from '$lib/shared/confirm-dialog.svelte';
 	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import { app } from '$lib/state/app.svelte';
