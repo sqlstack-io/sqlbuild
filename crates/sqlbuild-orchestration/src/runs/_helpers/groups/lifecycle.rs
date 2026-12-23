@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::declarations::models::Definitions;
 use crate::run_core::runs::_helpers::groups::admission::{admitted, limit_waiters};
+use crate::run_core::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::context::{
     advance_rows, member_page, page_context, with_members,
 };
@@ -16,7 +17,6 @@ use crate::runs::_helpers::groups::decisions::{
     group_step, group_verdict, ignored_audit_failures, member_node_rows, member_skipped,
     members_to_skip, skip_reason,
 };
-use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
 use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publish_node_finishes};
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
@@ -249,7 +249,8 @@ async fn finish_group(
     let nodes: BTreeMap<String, (RunNodeRecord, bool)> =
         groups.remove(&parent_id).unwrap_or_default();
     let failures;
-    (transaction, failures) = member_failures(transaction, parent_id).await?;
+    (transaction, failures) =
+        member_failures::<crate::runs::models::RunChange>(transaction, parent_id).await?;
     let (changes, outcomes, facts) =
         group_node_results(&parent.request_json.selection, &nodes, failures)?;
     let cancelled = cancelled_members(group);

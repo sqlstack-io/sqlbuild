@@ -5,14 +5,13 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
-use crate::run_core::runs::types::NodeFailure;
-use crate::runs::models::RunChange;
+use crate::run_core::runs::types::{NodeFailure, RunChangeKind};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Each node a member of group run `parent_id` failed, by key, from the latest member attempt that failed it.
-pub(in crate::runs) async fn member_failures(
+pub(crate) async fn member_failures<C: RunChangeKind>(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, BTreeMap<String, NodeFailure>), ControlError> {
@@ -27,7 +26,7 @@ pub(in crate::runs) async fn member_failures(
     let mut failures: BTreeMap<String, NodeFailure> = BTreeMap::new();
     for row in rows {
         let key: String = row["node_key"].as_str().unwrap_or_default().to_owned();
-        let Ok(failure) = finished_failure::<RunChange>(&row["payload"]) else {
+        let Ok(failure) = finished_failure::<C>(&row["payload"]) else {
             failures.insert(key, (None, None));
             continue;
         };
