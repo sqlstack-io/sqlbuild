@@ -8,6 +8,5 @@ pub(in crate::runs) mod reads;
 pub(in crate::runs) mod recall;
 pub(in crate::runs) mod retry_reads;
 pub(in crate::runs) mod run_failure;
-pub(in crate::runs) mod waits;
 pub(crate) mod warehouses;
 pub(crate) mod withheld_vars;

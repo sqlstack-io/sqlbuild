@@ -31,7 +31,7 @@ pub(crate) enum GroupVerdict {
 }
 
 /// One scheduler event of a listed run, read once for the listing: its type, its run and its payload.
-pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
+pub type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
 
 /// Each listed node's materialization, by snapshot and node key.
 pub type NodeMaterializations = BTreeMap<Uuid, BTreeMap<String, String>>;
@@ -42,6 +42,9 @@ pub type FailurePolicy =
 
 /// The nodes a run builds, and the nodes it writes.
 pub type NodeScope = (BTreeSet<String>, BTreeSet<String>);
+
+/// A run's and its member runs' nodes changed since a version: the version the answer brings a page to, whether it holds every node, and the runs' nodes.
+pub type NodeChanges<N> = (i64, bool, Vec<N>);
 
 /// A host hook's future, boxed so a hook may publish run changes that call hooks again.
 pub type HookFuture<'a, T> =
@@ -122,6 +125,10 @@ pub trait RunRecordFields: Send + Sync {
     fn parent_run_id(&self) -> Option<Uuid>;
     /// Record the node counts by status a started group shows.
     fn set_node_counts(&mut self, counts: BTreeMap<String, i64>);
+    /// The run's place in the queue and why it waits there.
+    fn set_queue(&mut self, queue: crate::run_core::runs::models::RunQueueState);
+    /// The nodes the run waits to write, with the runs holding them.
+    fn set_waiting_for(&mut self, waits: Vec<dagnet_server::runs::models::NodeWait>);
     /// Record how the server stopped the run's worker.
     fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>);
     /// Record what a group member read without waiting for when it started.
@@ -158,6 +165,9 @@ pub trait ListedRunNodesFields: Send + Sync {
     fn run_id(&self) -> Uuid;
     fn nodes(&self) -> &[Self::Node];
     fn nodes_mut(&mut self) -> &mut [Self::Node];
+    /// Run `run_id`'s `nodes`, all of them when `whole`.
+    fn listed(run_id: Uuid, whole: bool, nodes: Vec<Self::Node>) -> Self;
+    fn into_nodes(self) -> Vec<Self::Node>;
 }
 
 /// What storing one run event did, as the run core settles it.
@@ -189,6 +199,24 @@ pub trait RunHost: Send + Sync + 'static {
         transaction: ControlTransaction,
         snapshot_id: Uuid,
     ) -> impl Future<Output = Result<(ControlTransaction, Option<String>), ControlError>> + Send;
+    /// A run's row, as its listings show it.
+    type Record: RunRecordFields + dagnet_server::runs::types::FamilyMember + Send;
+    /// The columns a listed run's row reads beyond the run core's own, from `runs r` and `snapshots s`.
+    const RUN_FIELDS: &'static str;
+    /// A run's listed nodes.
+    type RunNodes: ListedRunNodesFields<Node = Self::NodeRecord>;
+    /// The tables a worker invocation's rows are stored in, each with an `invocation_id` and an `invocation_started_at`.
+    fn invocation_tables() -> Vec<&'static str>;
+    /// Add to listed `runs` what the host reads about them from its own stores.
+    fn describe_records(
+        transaction: ControlTransaction,
+        runs: &mut [Self::Record],
+    ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+    /// Add to listed `runs` what the host reads from their scheduler `events`.
+    fn describe_events(
+        runs: &mut [Self::Record],
+        events: &[SchedulerEvent],
+    ) -> Result<(), ControlError>;
     /// A run's node row, as its listings show it.
     type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug + serde::de::DeserializeOwned;
     /// The jobs, groups and triggers a snapshot declares, as the run core reads them.

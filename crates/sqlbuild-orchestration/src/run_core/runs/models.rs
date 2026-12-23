@@ -558,3 +558,14 @@ pub enum RunAction {
     /// Stop it.
     Cancel,
 }
+
+/// A finished run's worker invocation the server still holds, for its location to copy into the target's own Recall store.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryInvocation {
+    pub invocation_id: String,
+    /// RFC 3339, as the invocation's rows carry it.
+    pub invocation_started_at: String,
+    pub run_id: uuid::Uuid,
+    pub run_ended_at: chrono::DateTime<chrono::Utc>,
+}

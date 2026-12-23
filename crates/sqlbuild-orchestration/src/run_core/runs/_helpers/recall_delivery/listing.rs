@@ -3,20 +3,46 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
-use sqlbuild_recall::schema::constants::INVOCATION_TABLES;
-use sqlbuild_recall::schema::main::table_spec::table_spec;
 use uuid::Uuid;
 
-use crate::run_output::models::RecallDeliveryInvocation;
-use crate::runs::constants::{DELIVERED_SCHEDULER_EVENTS, RECALL_DELIVERY_CLAIMS_PER_STATEMENT};
+use crate::run_core::runs::constants::{
+    DELIVERED_SCHEDULER_EVENTS, RECALL_DELIVERY_CLAIMS_PER_STATEMENT, SCHEDULER_INVOCATION_PREFIX,
+};
+use crate::run_core::runs::models::RecallDeliveryInvocation;
+use crate::run_core::runs::types::RunHost;
+use dagnet_server::evidence::main::runs_invocations::runs_invocations;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
+/// Runs that ended at or after `since`, oldest first, each run's scheduler decisions after its worker's invocations, so a pass that stops early never holds the decisions alone; each invocation once, with its earliest start. An invocation counts when any of its rows remains, so one whose worker never wrote its invocations row is listed too; a run's `scheduler/<run>` counts when it recorded a delivered decision.
+pub(crate) async fn recall_deliveries_in<H: RunHost>(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+    since: DateTime<Utc>,
+) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
+    let (transaction, ended) = ended_runs(transaction, (location_id, target), since).await?;
+    let run_ids: Vec<Uuid> = ended.iter().map(|(run_id, _)| *run_id).collect();
+    let (transaction, namespaces) = runs_invocations(transaction, &run_ids).await?;
+    let (transaction, mut deliveries) =
+        claimed_invocations::<H>(transaction, &worker_claims(&ended, &namespaces)).await?;
+    let (transaction, decisions) = scheduler_decisions(transaction, &ended).await?;
+    deliveries.extend(decisions);
+    deliveries.sort_by_key(|delivery| {
+        (
+            delivery.run_ended_at,
+            delivery
+                .invocation_id
+                .starts_with(SCHEDULER_INVOCATION_PREFIX),
+            delivery.invocation_id.clone(),
+        )
+    });
+    Ok((transaction, deliveries))
+}
+
 /// Runs of the location target that ended at or after `since`, oldest first.
-pub(in crate::runs) async fn ended_runs(
+async fn ended_runs(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
     since: DateTime<Utc>,
@@ -50,7 +76,7 @@ fn ended_run(run: &Row) -> Result<(Uuid, DateTime<Utc>), ControlError> {
 }
 
 /// Each run's `worker/<claim>` namespaces, with the run and when it ended, in run order.
-pub(in crate::runs) fn worker_claims(
+fn worker_claims(
     ended: &[(Uuid, DateTime<Utc>)],
     namespaces: &BTreeMap<Uuid, Vec<String>>,
 ) -> Vec<(String, Uuid, DateTime<Utc>)> {
@@ -66,7 +92,7 @@ pub(in crate::runs) fn worker_claims(
 }
 
 /// Each run's `scheduler/<run>` invocation that recorded a decision its location delivers, a bounded number of runs per statement.
-pub(in crate::runs) async fn scheduler_decisions(
+async fn scheduler_decisions(
     mut transaction: ControlTransaction,
     ended: &[(Uuid, DateTime<Utc>)],
 ) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
@@ -103,14 +129,14 @@ pub(in crate::runs) async fn scheduler_decisions(
 }
 
 /// The delivered scheduler event types, quoted for an SQL `IN` list.
-pub(in crate::runs) fn delivered_scheduler_events() -> String {
+pub(crate) fn delivered_scheduler_events() -> String {
     DELIVERED_SCHEDULER_EVENTS
         .map(|kind| format!("'{kind}'"))
         .join(",")
 }
 
 /// The invocations stored under the claims, a bounded number of claims per statement.
-pub(in crate::runs) async fn claimed_invocations(
+async fn claimed_invocations<H: RunHost>(
     mut transaction: ControlTransaction,
     workers: &[(String, Uuid, DateTime<Utc>)],
 ) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
@@ -119,7 +145,7 @@ pub(in crate::runs) async fn claimed_invocations(
         let rows;
         (transaction, rows) = query(
             transaction,
-            &claims_query(chunk.len()),
+            &claims_query::<H>(chunk.len()),
             claims_parameters(chunk),
         )
         .await?;
@@ -129,7 +155,7 @@ pub(in crate::runs) async fn claimed_invocations(
 }
 
 /// Each invocation once, with its earliest start, stored under any of `claims` namespaces: the namespace itself and `worker/<claim>/<session>`, whose byte-ordered range reads the index. An invocation counts when any of its rows remains.
-fn claims_query(claims: usize) -> String {
+fn claims_query<H: RunHost>(claims: usize) -> String {
     let filter: String = (0..claims)
         .map(|claim| {
             let first = claim * 3 + 1;
@@ -141,13 +167,10 @@ fn claims_query(claims: usize) -> String {
         })
         .collect::<Vec<_>>()
         .join(" OR ");
-    let selects: Vec<String> = INVOCATION_TABLES
+    let selects: Vec<String> = H::invocation_tables()
         .iter()
         .map(|table| {
-            format!(
-                "SELECT invocation_id, invocation_started_at FROM {} WHERE {filter}",
-                table_spec(*table).name
-            )
+            format!("SELECT invocation_id, invocation_started_at FROM {table} WHERE {filter}")
         })
         .collect();
     format!(

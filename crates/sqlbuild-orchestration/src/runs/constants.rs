@@ -19,8 +19,6 @@ pub(crate) const RECALL_DELIVERY_TABLES: [sqlbuild_recall::schema::models::Table
 pub(crate) const RECALL_DELIVERY_PAGE_ROWS: usize = 500;
 /// A delivery page stops adding rows once their text and bytes pass this size; it always holds at least one row.
 pub(crate) const RECALL_DELIVERY_PAGE_BYTES: usize = 2 * 1024 * 1024;
-/// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
-pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
@@ -70,15 +68,6 @@ pub(crate) const WAREHOUSE_DEADLINE_EVENT: &str = "run_warehouse_deadline";
 pub(crate) const LOST_RUN_BLOCK_CLEARED_EVENT: &str = "run_lost_run_block_cleared";
 /// The record, on a lost run, that a person confirmed its warehouse statements stopped.
 pub(crate) const STATEMENTS_CONFIRMED_STOPPED_EVENT: &str = "run_statements_confirmed_stopped";
-/// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
-pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
-/// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.
-pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
-    NODES_HELD_BACK_EVENT,
-    NODE_WAITS_EVENT,
-    NODE_WAITS_CLEARED_EVENT,
-    "run_worker_lost",
-];
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;
@@ -125,9 +114,6 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor_int",
     "end_cursor_int",
 ];
-
-use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
-use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 
 /// The actor prefix of a run a person started, before their principal ID.
 pub(crate) const PRINCIPAL_ACTOR_PREFIX: &str = "principal:";

@@ -13,6 +13,7 @@ use crate::declarations::models::ShownVariable;
 use crate::run_core::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::run_core::lost_runs::models::ConfirmedFrom;
 use crate::run_core::runs::_helpers::lifecycle::error_text::bounded_error_text;
+use crate::run_core::runs::constants::NODES_HELD_BACK_EVENT;
 use crate::run_core::runs::constants::RUN_TERMINATED_EVENT;
 use crate::run_core::runs::constants::UNTAGGED_STATEMENTS_EVENT;
 use crate::run_core::runs::models::{
@@ -21,7 +22,7 @@ use crate::run_core::runs::models::{
 };
 use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
-    LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT,
+    LOST_RUN_BLOCK_CLEARED_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT,
     STATEMENTS_CONFIRMED_STOPPED_EVENT, WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
@@ -1800,6 +1801,12 @@ impl crate::run_core::runs::types::RunRecordFields for RunRecord {
     fn set_node_counts(&mut self, counts: BTreeMap<String, i64>) {
         self.node_counts_json = counts;
     }
+    fn set_queue(&mut self, queue: RunQueueState) {
+        self.queue = Some(queue);
+    }
+    fn set_waiting_for(&mut self, waits: Vec<NodeWait>) {
+        self.waiting_for = waits;
+    }
 
     fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>) {
         self.worker_stop = stop;
@@ -1864,6 +1871,16 @@ impl crate::run_core::runs::types::ListedRunNodesFields for RunNodesRecord {
     fn nodes_mut(&mut self) -> &mut [RunNodeRecord] {
         &mut self.nodes
     }
+    fn listed(run_id: Uuid, whole: bool, nodes: Vec<RunNodeRecord>) -> Self {
+        Self {
+            run_id,
+            whole,
+            nodes,
+        }
+    }
+    fn into_nodes(self) -> Vec<RunNodeRecord> {
+        self.nodes
+    }
 }
 
 /// SQLBuild as the host of the run core: its runs' events go to Recall.
@@ -1922,6 +1939,37 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
             });
         Ok((transaction, reason))
     }
+    type Record = RunRecord;
+    const RUN_FIELDS: &'static str = "s.sqb_version, r.request_json AS rewrite_history, r.ignored_audit_failures, r.request_json AS narrowing, r.request_json AS backfill_window, r.request_json AS member_attempt, r.authored_json AS command, \
+         r.request_json AS work, r.request_json AS stale_reads, r.request_json AS settings, r.request_json AS adhoc_jobs";
+    type RunNodes = RunNodesRecord;
+
+    fn invocation_tables() -> Vec<&'static str> {
+        sqlbuild_recall::schema::constants::INVOCATION_TABLES
+            .iter()
+            .map(|table| sqlbuild_recall::schema::main::table_spec::table_spec(*table).name)
+            .collect()
+    }
+
+    async fn describe_records(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        runs: &mut [RunRecord],
+    ) -> Result<
+        dagnet_store::store::models::ControlTransaction,
+        dagnet_store::store::errors::ControlError,
+    > {
+        let transaction =
+            crate::runs::_helpers::groups::versions::version_policies(transaction, runs).await?;
+        crate::runs::_helpers::lifecycle::failure_causes::failure_causes(transaction, runs).await
+    }
+
+    fn describe_events(
+        runs: &mut [RunRecord],
+        events: &[crate::run_core::runs::types::SchedulerEvent],
+    ) -> Result<(), dagnet_store::store::errors::ControlError> {
+        crate::runs::_helpers::groups::versions::skipped_versions(runs, events)
+    }
+
     type NodeRecord = RunNodeRecord;
     type Definitions = crate::declarations::models::Definitions;
     type Job = crate::declarations::types::JobDefinition;

@@ -12,8 +12,8 @@ use sqlbuild_recall::schema::models::{ColumnSpec, ColumnType, Table};
 use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
+use crate::run_core::runs::_helpers::recall_delivery::listing::delivered_scheduler_events;
 use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
-use crate::runs::_helpers::recall_delivery::listing::delivered_scheduler_events;
 use crate::runs::constants::{
     RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
 };

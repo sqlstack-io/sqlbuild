@@ -7,11 +7,11 @@ use uuid::Uuid;
 use crate::run_core::runs::_helpers::groups::admission::limit_waiters;
 use crate::run_core::runs::_helpers::groups::context::held_group;
 use crate::run_core::runs::_helpers::groups::selection::group_child_waits;
+use crate::run_core::runs::models::JobGroupContext;
 use crate::run_core::runs::models::{
     QueueHolder, RunOrigin, RunQueueState, RunningJob, WaitingNode,
 };
-use crate::runs::models::{JobGroupContext, RunRecord};
-use crate::runs::types::QueueCandidate;
+use crate::run_core::runs::types::{RunHost, RunRecordFields, RunRequestFields};
 use dagnet_server::groups::models::QueueWait;
 use dagnet_server::runs::main::queue::earlier_waiters::earlier_waiters;
 use dagnet_server::runs::main::queue::readable_rows::readable_rows;
@@ -19,6 +19,7 @@ use dagnet_server::runs::main::queue::slot_file::slot_file;
 use dagnet_server::runs::main::queue::slot_pool::slot_pool;
 use dagnet_server::runs::models::LimitWaiter;
 use dagnet_server::runs::models::NodeWait;
+use dagnet_server::runs::models::QueueCandidate;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
@@ -26,21 +27,21 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
 /// Set each run's position and waits; `runs` are this scope's queued runs in claim order. Each group is read once, however many of its members wait. A queued row that doesn't decode has no place here; its listing names it.
-pub(crate) async fn queue_states(
+pub(crate) async fn queue_states<H: RunHost, R: RunRecordFields>(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    runs: &mut [RunRecord],
+    runs: &mut [R],
 ) -> Result<ControlTransaction, ControlError> {
     let scope = vec![Parameter::Id(location_id), Parameter::Text(target.into())];
-    let (transaction, waiters) =
-        limit_waiters::<crate::runs::models::SqlRunHost>(transaction, None).await?;
+    let (transaction, waiters) = limit_waiters::<H>(transaction, None).await?;
     let (transaction, rows) = query(transaction,
         "SELECT r.request_json, r.queued_at FROM {prefix}runs r WHERE r.status='queued' AND r.worker_instance IS NULL AND r.location_id=$1 AND r.target=$2",
         scope.clone()).await?;
-    let candidates: BTreeMap<Uuid, QueueCandidate> = readable_rows::<QueueCandidate>(rows)?
-        .into_iter()
-        .map(|run| (run.request_json.run_id, run))
-        .collect();
+    let candidates: BTreeMap<Uuid, QueueCandidate<H::Request>> =
+        readable_rows::<QueueCandidate<H::Request>>(rows)?
+            .into_iter()
+            .map(|run| (run.request_json.run_id(), run))
+            .collect();
     let (transaction, rows) = query(
         transaction,
         "SELECT s.group_key AS held, CASE WHEN r.location_id=$1 AND r.target=$2 THEN s.run_id END AS run_id \
@@ -54,24 +55,21 @@ pub(crate) async fn queue_states(
          AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running'))",
         scope).await?;
     let running: Vec<RunningJob> = decoded(rows)?;
-    let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
+    let mut groups: BTreeMap<Uuid, JobGroupContext<H>> = BTreeMap::new();
     for (position, run) in (1..).zip(runs.iter_mut()) {
-        let Some(candidate) = candidates.get(&run.run_id) else {
+        let Some(candidate) = candidates.get(&run.run_id()) else {
             continue;
         };
         let request = &candidate.request_json;
         let mut waits: Vec<QueueWait> = Vec::new();
-        if let Some(parent_id) = request.parent_run_id {
-            (transaction, groups) =
-                held_group::<crate::runs::models::SqlRunHost>(transaction, parent_id, groups)
-                    .await?;
-            waits = group_child_waits::<crate::runs::models::SqlRunHost>(
-                &groups[&parent_id],
-                request,
-                transaction.now,
-            )?;
+        if let Some(parent_id) = request.parent_run_id() {
+            (transaction, groups) = held_group::<H>(transaction, parent_id, groups).await?;
+            waits = group_child_waits::<H>(&groups[&parent_id], request, transaction.now)?;
         }
-        if let Some(retry) = request.retry.filter(|_| !request.due(transaction.now)) {
+        if let Some(retry) = request
+            .retry()
+            .filter(|retry| retry.not_before > transaction.now)
+        {
             waits.push(QueueWait::RetryDelay {
                 attempt: retry.attempt,
                 due_at: retry.not_before,
@@ -81,29 +79,29 @@ pub(crate) async fn queue_states(
             running
                 .iter()
                 .filter(|job| {
-                    request.origin != RunOrigin::Rerun
-                        && job.run_id != request.run_id
-                        && request.job_key.as_deref() == Some(job.job_key.as_str())
+                    request.origin() != RunOrigin::Rerun
+                        && job.run_id != request.run_id()
+                        && request.job_key() == Some(job.job_key.as_str())
                 })
                 .map(|job| QueueWait::JobRunning { run_id: job.run_id }),
         );
         let limits: BTreeSet<String> = waiters
             .iter()
-            .find(|waiter| waiter.run_id == request.run_id)
+            .find(|waiter| waiter.run_id == request.run_id())
             .map(|waiter| waiter.limits.clone())
             .unwrap_or_default();
-        waits.extend(held_limits(&slots, (request.run_id, &limits)));
+        waits.extend(held_limits(&slots, (request.run_id(), &limits)));
         waits.extend(earlier_runs(&waiters, (candidate, &limits), &candidates));
-        run.queue = Some(RunQueueState { position, waits });
+        run.set_queue(RunQueueState { position, waits });
     }
     Ok(transaction)
 }
 
 /// Set what each listed run waits to write and the run and job holding it, in one statement for the scope however many nodes wait.
-pub(crate) async fn node_waits(
+pub(crate) async fn node_waits<R: RunRecordFields>(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    runs: &mut [RunRecord],
+    runs: &mut [R],
 ) -> Result<ControlTransaction, ControlError> {
     let order = transaction.byte_order("w.node_key");
     let (transaction, rows) = query(transaction,
@@ -122,7 +120,7 @@ pub(crate) async fn node_waits(
         });
     }
     for run in runs.iter_mut() {
-        run.waiting_for = waits.remove(&run.run_id).unwrap_or_default();
+        run.set_waiting_for(waits.remove(&run.run_id()).unwrap_or_default());
     }
     Ok(transaction)
 }
@@ -167,10 +165,10 @@ fn held_limits(
 }
 
 /// The first earlier waiter on each shared limit; one queued outside this scope is not named.
-fn earlier_runs(
+fn earlier_runs<Q: RunRequestFields>(
     waiters: &[LimitWaiter],
-    (candidate, limits): (&QueueCandidate, &BTreeSet<String>),
-    here: &BTreeMap<Uuid, QueueCandidate>,
+    (candidate, limits): (&QueueCandidate<Q>, &BTreeSet<String>),
+    here: &BTreeMap<Uuid, QueueCandidate<Q>>,
 ) -> Vec<QueueWait> {
     let mut ahead: BTreeSet<&String> = BTreeSet::new();
     let mut waits: Vec<QueueWait> = Vec::new();

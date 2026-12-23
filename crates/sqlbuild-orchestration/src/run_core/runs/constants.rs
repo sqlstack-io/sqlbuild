@@ -73,3 +73,23 @@ pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
 
 /// A run-failure event names at most this many failed nodes and reports the full count beside them.
 pub(crate) const RUN_FAILURE_NODE_LIMIT: i64 = 20;
+
+/// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
+pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
+
+/// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
+pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
+
+/// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.
+pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
+    NODES_HELD_BACK_EVENT,
+    NODE_WAITS_EVENT,
+    NODE_WAITS_CLEARED_EVENT,
+    "run_worker_lost",
+];
+
+/// How a scheduler invocation, which holds the scheduler's events about one run, names it.
+pub(crate) const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
+
+use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
+use dagnet_server::runs::constants::NODE_WAITS_EVENT;
