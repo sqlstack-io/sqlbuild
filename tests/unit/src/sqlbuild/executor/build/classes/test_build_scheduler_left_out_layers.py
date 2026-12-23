@@ -1,8 +1,6 @@
-"""Waits through nodes a build leaves out: ended nodes, and linear time at 10K models."""
+"""Waits through nodes a build leaves out: ended nodes, and linear work at 10K models."""
 
 from __future__ import annotations
-
-from time import perf_counter
 
 import pytest
 
@@ -11,7 +9,9 @@ from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
     LeftOutLayerScaleTestCase,
 )
 from tests.unit.src.sqlbuild.executor.build.classes.helpers import (
+    drain_counting_reads,
     drain_selected_build,
+    graph_size,
     left_out_hub_chain,
     wide_left_out_layer,
 )
@@ -26,32 +26,30 @@ from tests.unit.src.sqlbuild.executor.build.classes.helpers import (
             graph=wide_left_out_layer,
             expected_ready_at_start=3000,
             expected_dispatched=6000,
-            expected_max_seconds=1.5,
+            expected_max_reads_per_node_and_edge=8,
         ),
         LeftOutLayerScaleTestCase(
             description="2,500 readers behind a left-out hub of 4,999 selected roots",
             graph=left_out_hub_chain,
             expected_ready_at_start=4999,
             expected_dispatched=7499,
-            expected_max_seconds=1.5,
+            expected_max_reads_per_node_and_edge=8,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_10k_models_with_left_out_layers_when_scheduling_then_readers_wait_in_linear_time(
+def test_given_10k_models_with_left_out_layers_when_scheduling_then_readers_wait_in_linear_work(
     test_case: LeftOutLayerScaleTestCase,
 ) -> None:
     graph: tuple[dict[str, tuple[str, ...]], frozenset[str]] = test_case.graph()
-    started: float = perf_counter()
 
-    ready_at_start, dispatched = drain_selected_build(graph)
+    ready_at_start, dispatched, reads = drain_counting_reads(graph)
 
-    elapsed: float = perf_counter() - started
-    assert (ready_at_start, len(dispatched)) == (
+    assert (ready_at_start, dispatched) == (
         test_case.expected_ready_at_start,
         test_case.expected_dispatched,
     )
-    assert elapsed < test_case.expected_max_seconds
+    assert reads <= test_case.expected_max_reads_per_node_and_edge * graph_size(graph)
 
 
 @pytest.mark.parametrize(

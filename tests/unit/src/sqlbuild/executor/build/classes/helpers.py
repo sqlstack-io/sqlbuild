@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from queue import Queue
@@ -514,14 +514,58 @@ def drain_selected_build(
 ) -> tuple[int, tuple[str, ...]]:
     """How many nodes are ready at the start, and the order they run when each ends at once."""
 
+    ready_at_start, dispatched, _reads = _drain(graph, ended)
+    return ready_at_start, dispatched
+
+
+def drain_counting_reads(
+    graph: tuple[dict[str, tuple[str, ...]], frozenset[str]],
+) -> tuple[int, int, int]:
+    """How many nodes are ready at the start, how many run, and the dependency reads it took."""
+
+    ready_at_start, dispatched, reads = _drain(graph, frozenset())
+    return ready_at_start, len(dispatched), reads
+
+
+def graph_size(graph: tuple[dict[str, tuple[str, ...]], frozenset[str]]) -> int:
+    """How many nodes and edges `graph` has."""
+
+    return len(graph[0]) + sum(map(len, graph[0].values()))
+
+
+class _CountedDeps(Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]]):
+    """Dependency lists that count each lookup, and each dependency it returns, as reads."""
+
+    def __init__(self, deps: Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]]) -> None:
+        self._deps: Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = deps
+        self.reads: int = 0
+
+    def __getitem__(self, key: CompiledObjectKey) -> tuple[CompiledObjectKey, ...]:
+        self.reads += 1
+        found: tuple[CompiledObjectKey, ...] = self._deps[key]
+        self.reads += len(found)
+        return found
+
+    def __iter__(self) -> Iterator[CompiledObjectKey]:
+        return iter(self._deps)
+
+    def __len__(self) -> int:
+        return len(self._deps)
+
+
+def _drain(
+    graph: tuple[dict[str, tuple[str, ...]], frozenset[str]], ended: frozenset[str]
+) -> tuple[int, tuple[str, ...], int]:
     names, selected = graph
-    upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
+    deps: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
         model_key(name): tuple(map(model_key, reads)) for name, reads in names.items()
     }
+    upstream: _CountedDeps = _CountedDeps(deps)
+    downstream: _CountedDeps = _CountedDeps(build_downstream_deps(deps))
     scheduler: Any = bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=1)
     scheduler._plan = SimpleNamespace(
         upstream_deps=upstream,
-        downstream_deps=build_downstream_deps(upstream),
+        downstream_deps=downstream,
         execution_order=tuple(map(model_key, filter(selected.__contains__, names))),
     )
     scheduler._selected_execution_keys = scheduler._engine.selected = frozenset(
@@ -537,7 +581,7 @@ def drain_selected_build(
         key: CompiledObjectKey = scheduler._engine.ready.popleft()
         dispatched.append(key.name)
         scheduler._engine.mark_complete(key)
-    return ready_at_start, tuple(dispatched)
+    return ready_at_start, tuple(dispatched), upstream.reads + downstream.reads
 
 
 def run_subwork(
