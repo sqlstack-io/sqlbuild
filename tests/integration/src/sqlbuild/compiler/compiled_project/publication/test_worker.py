@@ -1077,33 +1077,72 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_a_pers
             f"{name}, {variant}",
             backend,
             republished_amount=amount,
+            republished_group=group_files,
             expected_generation=generation,
+            expected_functions=functions,
             expected_skipped=skipped,
-            expected_nodes=[("model:broken_orders", "success"), ("udf:order_double", "success")],
-            expected_amounts=[(34,)],
+            expected_nodes=nodes,
+            expected_amounts=[(amount_built,)],
         )
-        for (name, backend), (variant, amount, generation, skipped) in product(
+        for (name, backend), (
+            variant,
+            amount,
+            group_files,
+            generation,
+            functions,
+            skipped,
+            nodes,
+            amount_built,
+        ) in product(
             (("SQLite", "sqlite"), ("PostgreSQL", "postgres")),
             (
                 (
                     "a newer version that changes another member",
                     '__udf("order_double")(CAST(value AS INTEGER))',
+                    {},
                     2,
+                    ["udf:order_double"],
                     [],
+                    [("model:broken_orders", "success"), ("udf:order_double", "success")],
+                    34,
                 ),
                 (
                     "a newer version on which the failed model also calls another function",
                     '__udf("order_bonus")(__udf("order_double")(CAST(value AS INTEGER)))',
+                    {},
+                    2,
+                    ["udf:order_bonus", "udf:order_double"],
+                    [],
+                    [
+                        ("model:broken_orders", "success"),
+                        ("udf:order_bonus", "success"),
+                        ("udf:order_double", "success"),
+                    ],
+                    35,
+                ),
+                (
+                    # Both unfinished members stay on the version the group started on.
+                    "a newer version that removes another member from the group",
+                    '__udf("order_bonus")(__udf("order_double")(CAST(value AS INTEGER)))',
+                    {
+                        "orchestration/job_groups/annual_orders_job_group.toml": (
+                            'name = "annual_orders_job_group"\n'
+                            'description = "Stage, build marts, then the gated orders."\n'
+                            'jobs = ["marts_job", "staging_job"]\n'
+                        )
+                    },
                     1,
-                    # marts_job's totals call no function, so only staging_job writes more.
-                    [(2, "writes_more", "makes staging_job also write udf:order_bonus")],
+                    ["udf:order_double"],
+                    [(2, "group_changed", "changes the job group's members or their order")] * 2,
+                    [("model:broken_orders", "success"), ("udf:order_double", "success")],
+                    34,
                 ),
             ),
         )
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries_its_unfinished_nodes_then_the_retry_builds_the_function_on_the_newest_version_that_writes_no_more(
+def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries_its_unfinished_nodes_then_the_retry_builds_its_functions_on_the_newest_version_it_fits(
     test_case: MemberRetryFunctionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     files: dict[str, str] = member_retry_function_files(
@@ -1119,7 +1158,8 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
                     'name = "gate_job"\ndescription = "Build after marts, again."\n'
                     'select = "gate_orders"\n'
                 )
-            },
+            }
+            | test_case.republished_group,
         )
         published: subprocess.CompletedProcess[str] = publish_generation(
             group.worker.project, group.worker.api, 2
@@ -1162,13 +1202,16 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
                 group.database, "SELECT job_key, run_id FROM sqb_runs WHERE origin='rerun'"
             )
         } == {
-            "staging_job": (["udf:order_double"], ["udf:order_double"]),
+            "staging_job": (test_case.expected_functions, test_case.expected_functions),
             "marts_job": ([], []),
         }
-        assert [
-            (skip["generation"], skip["reason_code"], skip["message"])
-            for skip in ended["skipped_versions"]
-        ] == test_case.expected_skipped
+        assert (
+            sorted(
+                (skip["generation"], skip["reason_code"], skip["message"])
+                for skip in ended["skipped_versions"]
+            )
+            == test_case.expected_skipped
+        )
         # Each job that stayed on the old version is one alert, though the group succeeded.
         alerts: list[dict[str, Any]] = version_skip_alerts(group)
         assert (
