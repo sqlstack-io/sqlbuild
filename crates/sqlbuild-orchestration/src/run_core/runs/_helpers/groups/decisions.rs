@@ -1,5 +1,9 @@
 //! What a group run does next, decided from its loaded members and node facts alone; `lifecycle` reads the facts and applies each decision with SQL.
 
+use crate::run_core::runs::models::{JobGroupContext, JobGroupRun};
+use crate::run_core::runs::types::MemberSkip;
+use crate::run_core::runs::types::{ListedNodeFields, RunChangeKind, RunHost, RunRequestFields};
+use dagnet_server::runs::types::AdmissionRequest;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
@@ -9,13 +13,10 @@ use crate::run_core::group_outcomes::models::EndedNode;
 use crate::run_core::group_outcomes::models::{
     HeldBackKind, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
 };
+use crate::run_core::runs::_helpers::groups::selection::member_dependencies;
 use crate::run_core::runs::main::execution::run_verdict::run_verdict;
-use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
+use crate::run_core::runs::models::{NodeEnd, NodeOutcome, RunReasonCode};
 use crate::run_core::runs::types::{GroupNodeFacts, GroupVerdict, NodeFailure};
-use crate::runs::_helpers::groups::selection::member_dependencies;
-use crate::runs::constants::AUDIT_KEY_PREFIX;
-use crate::runs::models::{JobGroupContext, JobGroupRun, RunChange, RunNodeRecord, RunRequest};
-use crate::runs::types::MemberSkip;
 use dagnet_server::groups::models::DependencyFailure;
 use dagnet_server::groups::models::{JobGroupMember, RunStatus};
 use dagnet_server::runs::models::Cancellation;
@@ -23,7 +24,9 @@ use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.
-pub(crate) fn members_to_skip(group: &JobGroupContext) -> Vec<MemberSkip<'_>> {
+pub(crate) fn members_to_skip<H: RunHost>(
+    group: &JobGroupContext<H>,
+) -> Vec<MemberSkip<'_, H::Request>> {
     let Some(declaration) = group.declaration() else {
         return Vec::new();
     };
@@ -32,7 +35,7 @@ pub(crate) fn members_to_skip(group: &JobGroupContext) -> Vec<MemberSkip<'_>> {
         .iter()
         .filter_map(|child| {
             let request = &child.request_json;
-            let name = request.job_key.as_deref()?;
+            let name = request.job_key()?;
             let skips = child.state.status == RunStatus::Queued
                 && child.state.cancel_requested_at.is_none()
                 && declaration.member_dependency_failure(name) == DependencyFailure::Skip;
@@ -63,13 +66,16 @@ pub(crate) fn skip_reason(
     }
 }
 
+/// The node changes to store, the statuses seen, and each node's facts for the run verdict.
+type GroupNodeResults<C> = (Vec<C>, BTreeSet<String>, GroupNodeFacts);
+
 /// The group's own node results as its members left them, in the group's selection order, with each failed node's error: the node changes to store, the statuses seen, and each node's outcome and cause for the run verdict.
-pub(crate) fn group_node_results(
+pub(crate) fn group_node_results<H: RunHost>(
     selection: &BTreeSet<String>,
-    nodes: &BTreeMap<String, (RunNodeRecord, bool)>,
+    nodes: &BTreeMap<String, (H::NodeRecord, bool)>,
     mut failures: BTreeMap<String, NodeFailure>,
-) -> Result<(Vec<RunChange>, BTreeSet<String>, GroupNodeFacts), ControlError> {
-    let mut changes: Vec<RunChange> = Vec::new();
+) -> Result<GroupNodeResults<H::Change>, ControlError> {
+    let mut changes: Vec<H::Change> = Vec::new();
     let mut outcomes: BTreeSet<String> = BTreeSet::new();
     let mut facts = GroupNodeFacts::new();
     for key in selection {
@@ -77,35 +83,35 @@ pub(crate) fn group_node_results(
             .get(key)
             .and_then(|(node, ran)| ran.then_some(node))
             .ok_or_else(|| ControlError::Invalid("group node has no child evidence".into()))?;
-        outcomes.insert(node.status.clone());
-        let outcome: NodeOutcome = serde_json::from_value(serde_json::json!(node.status))
+        outcomes.insert(node.status().to_owned());
+        let outcome: NodeOutcome = serde_json::from_value(serde_json::json!(node.status()))
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        facts.insert(key.clone(), (outcome, node.skipped_because_of.clone()));
+        facts.insert(
+            key.clone(),
+            (outcome, node.skipped_because_of().map(str::to_owned)),
+        );
         let (error_message, phase) = if outcome == NodeOutcome::Failed {
             failures.remove(key).unwrap_or_default()
         } else {
             (None, None)
         };
-        changes.push(RunChange::NodeFinished {
+        changes.push(H::Change::node_ended(NodeEnd {
             node_key: key.clone(),
             outcome,
-            rows_affected: node.rows_affected,
-            table_rows: node.table_rows,
-            no_change_reason: node.no_change_reason.clone(),
-            error_code: node.error_code.clone(),
-            skipped_because_of: node.skipped_because_of.clone(),
+            rows_affected: node.rows_affected(),
+            table_rows: node.table_rows(),
+            no_change_reason: node.no_change_reason().map(str::to_owned),
+            error_code: node.error_code().map(str::to_owned),
+            skipped_because_of: node.skipped_because_of().map(str::to_owned),
             error_message,
             phase,
-            action: None,
-            warnings: Vec::new(),
-            soft_skip: false,
-        });
+        }));
     }
     Ok((changes, outcomes, facts))
 }
 
 /// The members that ended cancelled.
-pub(crate) fn cancelled_members(group: &JobGroupContext) -> Vec<JobGroupMember<'_>> {
+pub(crate) fn cancelled_members<H: RunHost>(group: &JobGroupContext<H>) -> Vec<JobGroupMember<'_>> {
     group
         .members()
         .filter(|member| member.status == RunStatus::Cancelled)
@@ -113,8 +119,8 @@ pub(crate) fn cancelled_members(group: &JobGroupContext) -> Vec<JobGroupMember<'
 }
 
 /// How a settled group ends. A cancel of the group ends it cancelled; a failed member fails it, as does a cancelled one that failed earlier in the group run (`earlier_failure`); otherwise a cancelled member, and what it held back, ends it cancelled; then a warning warns it.
-pub(crate) fn group_verdict(
-    group: &JobGroupContext,
+pub(crate) fn group_verdict<H: RunHost>(
+    group: &JobGroupContext<H>,
     (outcomes, facts): (&BTreeSet<String>, &GroupNodeFacts),
     earlier_failure: bool,
 ) -> GroupVerdict {
@@ -152,7 +158,7 @@ pub(crate) fn group_verdict(
 }
 
 /// The audit failures the group's members ignored between them, when there were any.
-pub(crate) fn ignored_audit_failures(group: &JobGroupContext) -> Option<u32> {
+pub(crate) fn ignored_audit_failures<H: RunHost>(group: &JobGroupContext<H>) -> Option<u32> {
     let ignored: i64 = group
         .children
         .iter()
@@ -168,7 +174,7 @@ pub(crate) fn ignored_audit_failures(group: &JobGroupContext) -> Option<u32> {
 }
 
 /// The change that ends the group run with its verdict's outcome and `reason`.
-pub(crate) fn group_finished(verdict: &GroupVerdict, reason: String) -> RunChange {
+pub(crate) fn group_finished<C: RunChangeKind>(verdict: &GroupVerdict, reason: String) -> C {
     let (outcome, reason_code) = match verdict {
         GroupVerdict::Failed => (RunOutcome::Failed, Some(RunReasonCode::MemberFailed)),
         GroupVerdict::Cancelled | GroupVerdict::MembersCancelled => {
@@ -177,13 +183,7 @@ pub(crate) fn group_finished(verdict: &GroupVerdict, reason: String) -> RunChang
         GroupVerdict::Warn => (RunOutcome::Warn, None),
         GroupVerdict::Success => (RunOutcome::Success, None),
     };
-    RunChange::Finished {
-        outcome,
-        reason,
-        reason_code,
-        exit_code: None,
-        help: None,
-    }
+    C::run_ended(outcome, reason, reason_code)
 }
 
 /// Whether the node key names a load, whose relation the member's build may find missing, so a kept load is its own root.
@@ -274,14 +274,17 @@ pub(crate) enum GroupStep {
 }
 
 /// The group's next step at `now`, from `parent` alone; whether it then ends is `member_states`.
-pub(crate) fn group_step(parent: &JobGroupRun, now: DateTime<Utc>) -> GroupStep {
+pub(crate) fn group_step<H: RunHost>(
+    parent: &JobGroupRun<H::Request>,
+    now: DateTime<Utc>,
+) -> GroupStep {
     if parent.state.status.is_terminal() {
         GroupStep::Ended
     } else if parent.state.cancel_requested_at.is_some() {
         GroupStep::Cancel
     } else if parent.state.status == RunStatus::Running {
         GroupStep::Skip
-    } else if parent.state.status == RunStatus::Queued && parent.request_json.due(now) {
+    } else if parent.state.status == RunStatus::Queued && parent.request_json.ready_at(now) {
         GroupStep::Start
     } else {
         GroupStep::Wait
@@ -289,37 +292,34 @@ pub(crate) fn group_step(parent: &JobGroupRun, now: DateTime<Utc>) -> GroupStep 
 }
 
 /// A blocked member's end: each of its nodes skipped because of `cause`, then the member skipped for `reason`; a failed audit it was to rerun alone has no node row to skip.
-pub(crate) fn member_skipped(
-    request: &RunRequest,
+pub(crate) fn member_skipped<H: RunHost>(
+    request: &H::Request,
     cause: Option<&str>,
     reason: String,
-) -> (Vec<RunChange>, RunChange) {
-    let nodes: Vec<RunChange> = request
-        .selection
+) -> (Vec<H::Change>, H::Change) {
+    let nodes: Vec<H::Change> = request
+        .selection()
         .iter()
-        .filter(|key| !key.starts_with(AUDIT_KEY_PREFIX))
-        .map(|node_key| RunChange::NodeFinished {
-            node_key: node_key.clone(),
-            outcome: NodeOutcome::Skipped,
-            rows_affected: None,
-            table_rows: None,
-            no_change_reason: None,
-            error_code: None,
-            skipped_because_of: cause.map(str::to_owned),
-            error_message: None,
-            phase: None,
-            action: None,
-            warnings: Vec::new(),
-            soft_skip: false,
+        .filter(|key| !key.starts_with(H::CHECK_KEY_PREFIX))
+        .map(|node_key| {
+            H::Change::node_ended(NodeEnd {
+                node_key: node_key.clone(),
+                outcome: NodeOutcome::Skipped,
+                rows_affected: None,
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: cause.map(str::to_owned),
+                error_message: None,
+                phase: None,
+            })
         })
         .collect();
-    let finished = RunChange::Finished {
-        outcome: RunOutcome::Skipped,
+    let finished = H::Change::run_ended(
+        RunOutcome::Skipped,
         reason,
-        reason_code: Some(RunReasonCode::UpstreamNotSucceeded),
-        exit_code: None,
-        help: None,
-    };
+        Some(RunReasonCode::UpstreamNotSucceeded),
+    );
     (nodes, finished)
 }
 
@@ -343,10 +343,10 @@ pub(crate) fn cancelled_after_failure(
 }
 
 /// A group's `own` nodes as its members ran them: each node's record from the member whose `latest` attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own record.
-pub(crate) fn member_node_rows(
-    own: Vec<RunNodeRecord>,
-    latest: impl IntoIterator<Item = RunNodeRecord>,
-) -> BTreeMap<String, (RunNodeRecord, bool)> {
+pub(crate) fn member_node_rows<H: RunHost>(
+    own: Vec<H::NodeRecord>,
+    latest: impl IntoIterator<Item = H::NodeRecord>,
+) -> BTreeMap<String, (H::NodeRecord, bool)> {
     let rank = |status: &str| match status {
         "failed" => 6,
         "cancelled" => 5,
@@ -356,19 +356,19 @@ pub(crate) fn member_node_rows(
         "running" => 1,
         _ => 0,
     };
-    let mut ran: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
+    let mut ran: BTreeMap<String, H::NodeRecord> = BTreeMap::new();
     for node in latest {
         if ran
-            .get(&node.node_key)
-            .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
+            .get(node.node_key())
+            .is_none_or(|previous| rank(node.status()) > rank(previous.status()))
         {
-            ran.insert(node.node_key.clone(), node);
+            ran.insert(node.node_key().to_owned(), node);
         }
     }
     own.into_iter()
-        .map(|node| match ran.remove(&node.node_key) {
-            Some(member) => (node.node_key, (member, true)),
-            None => (node.node_key.clone(), (node, false)),
+        .map(|node| match ran.remove(node.node_key()) {
+            Some(member) => (node.node_key().to_owned(), (member, true)),
+            None => (node.node_key().to_owned(), (node, false)),
         })
         .collect()
 }

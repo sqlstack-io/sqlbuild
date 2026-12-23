@@ -56,6 +56,14 @@ pub trait RunChangeKind:
     fn node_key(&self) -> Option<&str>;
     /// The node or check the change finishes, and how it ended.
     fn finished_node(&self) -> Option<(&str, NodeOutcome)>;
+    /// The change that ends a node the run core decided on, such as a group's node as its members left it: no action, warnings or soft skip.
+    fn node_ended(end: crate::run_core::runs::models::NodeEnd) -> Self;
+    /// The change that ends a run the run core decided on, without an exit code or help.
+    fn run_ended(
+        outcome: dagnet_server::runs::models::RunOutcome,
+        reason: String,
+        reason_code: Option<crate::run_core::runs::models::RunReasonCode>,
+    ) -> Self;
 }
 
 /// A worker's or the server's change to one run, as the run core reads it.
@@ -102,6 +110,12 @@ pub trait RunRecordFields: Send + Sync {
 /// A node of a listed run, as the run core reads and fills it in.
 pub trait ListedNodeFields: Send + Sync {
     fn node_key(&self) -> &str;
+    fn status(&self) -> &str;
+    fn rows_affected(&self) -> Option<i64>;
+    fn table_rows(&self) -> Option<i64>;
+    fn no_change_reason(&self) -> Option<&str>;
+    fn skipped_because_of(&self) -> Option<&str>;
+    fn warning_count(&self) -> i64;
     fn started_at(&self) -> Option<chrono::DateTime<chrono::Utc>>;
     fn error_code(&self) -> Option<&str>;
     /// Record the worker's message for a node that failed unstarted for a missing secret.
@@ -129,7 +143,27 @@ pub struct AppendedEvent {
 /// The host a run core stores its runs' events in.
 pub trait RunHost: Send + Sync + 'static {
     /// A run's frozen request, as its row stores it.
-    type Request: RunRequestFields;
+    type Request: RunRequestFields + std::fmt::Debug + serde::de::DeserializeOwned;
+    /// A change to a run, as its events store it.
+    type Change: RunChangeKind;
+    /// A run's node row, as its listings show it.
+    type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug;
+    /// The jobs, groups and triggers a snapshot declares, as the run core reads them.
+    type Definitions: std::fmt::Debug + Send + Sync;
+    /// A job's own declaration, which a group's flattens.
+    type Job: std::fmt::Debug + Send + Sync;
+    /// The group a group run runs, from its request or the snapshot's `definitions`.
+    fn group_declaration<'a>(
+        request: &'a Self::Request,
+        definitions: &'a Self::Definitions,
+    ) -> Option<&'a dagnet_server::groups::models::JobGroupDefinition<Self::Job>>;
+    /// The document kinds a snapshot's declarations are stored as.
+    const DEFINITION_DOCUMENTS: &'static [&'static str];
+    /// The declarations snapshot `snapshot_id` froze.
+    fn definitions(
+        transaction: ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> impl Future<Output = Result<(ControlTransaction, Self::Definitions), ControlError>> + Send;
     /// How the plan the run reports may change its nodes.
     fn planned_nodes(request: &Self::Request) -> crate::run_core::runs::models::PlannedNodes;
     /// How the keys of checks, which get their node rows from their facts once they run, start.
@@ -183,6 +217,18 @@ pub trait RunRequestFields:
     fn write_set(&self) -> &BTreeSet<String>;
     /// The target the run builds.
     fn target(&self) -> &str;
+    fn location_id(&self) -> Uuid;
+    /// The job the run runs, when it runs one.
+    fn job_key(&self) -> Option<&str>;
+    /// The group run a member belongs to.
+    fn parent_run_id(&self) -> Option<Uuid>;
+    /// Which attempt of its job a group member is.
+    fn member_attempt(&self) -> Option<u8>;
+    /// The automatic retry the run is, when it is one.
+    fn retry(&self) -> Option<crate::run_core::runs::models::RunRetry>;
+    /// The run this one reruns.
+    fn rerun_of_run_id(&self) -> Option<Uuid>;
+    fn origin(&self) -> crate::run_core::runs::models::RunOrigin;
     /// The request as its queued row stores it, with `pending` nodes and the `stored` request.
     fn queued_run(
         &self,
@@ -190,3 +236,6 @@ pub trait RunRequestFields:
         stored: serde_json::Value,
     ) -> dagnet_server::runs::models::QueuedRun<'_>;
 }
+
+/// A queued member that ends skipped, with the job it depends on that ended without success, the root cause first.
+pub(crate) type MemberSkip<'a, R> = (&'a R, dagnet_server::groups::models::JobGroupMember<'a>);

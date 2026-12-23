@@ -4,7 +4,7 @@ use crate::discovered_sets::types::DiscoveredSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use dagnet_server::groups::models::{JobGroupMember, RunStatus, VersionPolicy};
+use dagnet_server::groups::models::{RunStatus, VersionPolicy};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -1250,6 +1250,31 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             _ => None,
         }
     }
+    fn node_ended(end: crate::run_core::runs::models::NodeEnd) -> Self {
+        Self::NodeFinished {
+            node_key: end.node_key,
+            outcome: end.outcome,
+            rows_affected: end.rows_affected,
+            table_rows: end.table_rows,
+            no_change_reason: end.no_change_reason,
+            error_code: end.error_code,
+            skipped_because_of: end.skipped_because_of,
+            error_message: end.error_message,
+            phase: end.phase,
+            action: None,
+            warnings: Vec::new(),
+            soft_skip: false,
+        }
+    }
+    fn run_ended(outcome: RunOutcome, reason: String, reason_code: Option<RunReasonCode>) -> Self {
+        Self::Finished {
+            outcome,
+            reason,
+            reason_code,
+            exit_code: None,
+            help: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1277,82 +1302,8 @@ impl crate::run_core::runs::types::ChangeRequestFields for RunChangeRequest {
     }
 }
 
-use dagnet_server::runs::models::ChangingRun;
-/// Virtual parents and physical children use the same lifecycle evidence during group progress.
-#[derive(Debug, Deserialize)]
-pub(crate) struct JobGroupRun {
-    pub(crate) request_json: RunRequest,
-    pub(crate) queued_at: DateTime<Utc>,
-    #[serde(default)]
-    pub(crate) ignored_audit_failures: i64,
-    #[serde(flatten)]
-    pub(crate) state: ChangingRun,
-}
-
-/// A group member whose stored request no longer decodes, as its own columns say: it counts with the group's other members by its job and status, and runs, retries and admits nothing.
-#[derive(Debug, Deserialize)]
-pub(crate) struct UnreadableMember {
-    pub(crate) run_id: Uuid,
-    pub(crate) job_key: String,
-    #[serde(default)]
-    pub(crate) ignored_audit_failures: i64,
-    #[serde(flatten)]
-    pub(crate) state: ChangingRun,
-}
-
-#[derive(Debug)]
-pub(crate) struct JobGroupContext {
-    pub(crate) parent: JobGroupRun,
-    /// The members whose stored request decodes.
-    pub(crate) children: Vec<JobGroupRun>,
-    /// The members whose stored request doesn't.
-    pub(crate) unreadable: Vec<UnreadableMember>,
-    pub(crate) definitions: crate::declarations::models::Definitions,
-    /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
-    pub(crate) started_for: Option<DateTime<Utc>>,
-    /// The member attempts in the group run that a person started, which ignore `start_by`: a person's retry, and any automatic retry of one; read only when `started_for` is set.
-    pub(crate) started_by_person: BTreeSet<Uuid>,
-}
-
-impl JobGroupContext {
-    /// The group the run runs, declared or ad hoc.
-    pub(crate) fn declaration(&self) -> Option<&crate::declarations::types::JobGroupDefinition> {
-        self.parent
-            .request_json
-            .group_declaration(&self.definitions)
-    }
-
-    /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
-    pub(crate) fn members(&self) -> impl Iterator<Item = JobGroupMember<'_>> + Clone {
-        let readable = self.children.iter().filter_map(|child| {
-            Some(JobGroupMember {
-                run_id: child.request_json.run_id,
-                job_key: child.request_json.job_key.as_deref()?,
-                status: child.state.status,
-                attempt: child.request_json.member_attempt,
-            })
-        });
-        let unreadable = self.unreadable.iter().map(|member| JobGroupMember {
-            run_id: member.run_id,
-            job_key: &member.job_key,
-            status: member.state.status,
-            attempt: None,
-        });
-        readable.chain(unreadable)
-    }
-
-    /// Why a person can't retry or cancel `job` in this group run: it isn't a member, or its stored record can't be read.
-    pub(crate) fn no_member(&self, job: &str) -> dagnet_store::store::errors::ControlError {
-        let message = if self.unreadable.iter().any(|member| member.job_key == job) {
-            format!(
-                "{job}'s stored run record can't be read, so this job group run can't retry or cancel it; start a new run instead"
-            )
-        } else {
-            format!("{job} is not a member of this job group run")
-        };
-        dagnet_store::store::errors::ControlError::Invalid(message)
-    }
-}
+pub(crate) type JobGroupRun = crate::run_core::runs::models::JobGroupRun<RunRequest>;
+pub(crate) type JobGroupContext = crate::run_core::runs::models::JobGroupContext<SqlRunHost>;
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct ClaimMetadata {
@@ -1877,6 +1828,24 @@ impl crate::run_core::runs::types::ListedNodeFields for RunNodeRecord {
     fn node_key(&self) -> &str {
         &self.node_key
     }
+    fn status(&self) -> &str {
+        &self.status
+    }
+    fn rows_affected(&self) -> Option<i64> {
+        self.rows_affected
+    }
+    fn table_rows(&self) -> Option<i64> {
+        self.table_rows
+    }
+    fn no_change_reason(&self) -> Option<&str> {
+        self.no_change_reason.as_deref()
+    }
+    fn skipped_because_of(&self) -> Option<&str> {
+        self.skipped_because_of.as_deref()
+    }
+    fn warning_count(&self) -> i64 {
+        self.warning_count
+    }
     fn started_at(&self) -> Option<DateTime<Utc>> {
         self.started_at
     }
@@ -1902,6 +1871,7 @@ impl crate::run_core::runs::types::ListedRunNodesFields for RunNodesRecord {
 }
 
 /// SQLBuild as the host of the run core: its runs' events go to Recall.
+#[derive(Debug)]
 pub(crate) struct SqlRunHost;
 
 impl From<crate::store_recall::models::RecallAppendOutcome>
@@ -1918,6 +1888,38 @@ impl From<crate::store_recall::models::RecallAppendOutcome>
 
 impl crate::run_core::runs::types::RunHost for SqlRunHost {
     type Request = RunRequest;
+    type Change = RunChange;
+    type NodeRecord = RunNodeRecord;
+    type Definitions = crate::declarations::models::Definitions;
+    type Job = crate::declarations::types::JobDefinition;
+    const DEFINITION_DOCUMENTS: &'static [&'static str] =
+        &crate::declarations::constants::DEFINITION_DOCUMENTS;
+
+    fn group_declaration<'a>(
+        request: &'a RunRequest,
+        definitions: &'a Self::Definitions,
+    ) -> Option<&'a crate::declarations::types::JobGroupDefinition> {
+        request.group_declaration(definitions)
+    }
+
+    async fn definitions(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            Self::Definitions,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        let (transaction, mut frozen) =
+            crate::declarations::main::definitions::frozen_definitions::frozen_definitions(
+                transaction,
+                [snapshot_id],
+            )
+            .await?;
+        Ok((transaction, frozen.take(snapshot_id)?))
+    }
 
     fn planned_nodes(request: &RunRequest) -> crate::run_core::runs::models::PlannedNodes {
         use crate::run_core::runs::models::PlannedNodes;
@@ -2068,6 +2070,27 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     }
     fn target(&self) -> &str {
         &self.target
+    }
+    fn location_id(&self) -> Uuid {
+        self.location_id
+    }
+    fn job_key(&self) -> Option<&str> {
+        self.job_key.as_deref()
+    }
+    fn parent_run_id(&self) -> Option<Uuid> {
+        self.parent_run_id
+    }
+    fn member_attempt(&self) -> Option<u8> {
+        self.member_attempt
+    }
+    fn retry(&self) -> Option<RunRetry> {
+        self.retry
+    }
+    fn rerun_of_run_id(&self) -> Option<Uuid> {
+        self.rerun_of_run_id
+    }
+    fn origin(&self) -> RunOrigin {
+        self.origin
     }
     fn queued_run(
         &self,

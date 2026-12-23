@@ -1,14 +1,15 @@
 //! Failed nodes block only their lineage dependents inside a group, unless the member's policy says otherwise.
 
+use crate::run_core::runs::models::JobGroupContext;
+use crate::run_core::runs::types::{RunHost, RunRequestFields};
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::run_core::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
-use crate::runs::_helpers::groups::context::{held_group, load_group};
-use crate::runs::_helpers::groups::decisions::upstream_seeds;
-use crate::runs::models::{JobGroupContext, RunRequest};
+use crate::run_core::runs::_helpers::groups::context::{held_group, load_group};
+use crate::run_core::runs::_helpers::groups::decisions::upstream_seeds;
 use dagnet_server::groups::models::DependencyFailure;
 use dagnet_server::groups::models::{JobGroupMember, QueueWait, RunStatus};
 use dagnet_store::store::errors::ControlError;
@@ -18,21 +19,27 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
 /// `groups`, holding `request`'s group when it has one, and whether nothing holds `request` back, its group read once into `groups`, so a claim reads each group once however many of its members it passes over. A caller that changes a member's status in the same transaction drops its read of that member's group first.
-pub(crate) async fn child_ready(
+pub(crate) async fn child_ready<H: RunHost>(
     transaction: ControlTransaction,
-    request: &RunRequest,
-    groups: BTreeMap<Uuid, JobGroupContext>,
+    request: &H::Request,
+    groups: BTreeMap<Uuid, JobGroupContext<H>>,
     file: Option<&str>,
-) -> Result<(ControlTransaction, (BTreeMap<Uuid, JobGroupContext>, bool)), ControlError> {
-    let Some(parent_id) = request.parent_run_id else {
+) -> Result<
+    (
+        ControlTransaction,
+        (BTreeMap<Uuid, JobGroupContext<H>>, bool),
+    ),
+    ControlError,
+> {
+    let Some(parent_id) = request.parent_run_id() else {
         return Ok((transaction, (groups, true)));
     };
     let now = transaction.now;
-    let (transaction, groups) = held_group(transaction, parent_id, groups).await?;
+    let (transaction, groups) = held_group::<H>(transaction, parent_id, groups).await?;
     let group = &groups[&parent_id];
     let waits = group_child_waits(group, request, now)?;
     let file_busy = file.is_some()
-        && group.parent.request_json.snapshot_id == request.snapshot_id
+        && group.parent.request_json.snapshot_id() == request.snapshot_id()
         && group
             .children
             .iter()
@@ -41,15 +48,14 @@ pub(crate) async fn child_ready(
 }
 
 /// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running; before its `not_before` time, that time too.
-pub(crate) fn group_child_waits(
-    group: &JobGroupContext,
-    request: &RunRequest,
+pub(crate) fn group_child_waits<H: RunHost>(
+    group: &JobGroupContext<H>,
+    request: &H::Request,
     now: DateTime<Utc>,
 ) -> Result<Vec<QueueWait>, ControlError> {
-    let parent_id = group.parent.request_json.run_id;
+    let parent_id = group.parent.request_json.run_id();
     let name = request
-        .job_key
-        .as_ref()
+        .job_key()
         .ok_or_else(|| ControlError::Invalid("group child has no job".into()))?;
     let declaration = group
         .declaration()
@@ -64,15 +70,18 @@ pub(crate) fn group_child_waits(
         (name, started_for(group, request), now),
     )
 }
-fn started_for(group: &JobGroupContext, request: &RunRequest) -> Option<DateTime<Utc>> {
+fn started_for<H: RunHost>(
+    group: &JobGroupContext<H>,
+    request: &H::Request,
+) -> Option<DateTime<Utc>> {
     group
         .started_for
-        .filter(|_| !group.started_by_person.contains(&request.run_id))
+        .filter(|_| !group.started_by_person.contains(&request.run_id()))
 }
 /// Whether the deadline of `request`, member `name` of `group`'s run, has passed at `now`, so it no longer waits for the members it runs after; never in a run or a member retry a person started.
-pub(crate) fn past_start_by(
-    group: &JobGroupContext,
-    (request, name): (&RunRequest, &str),
+pub(crate) fn past_start_by<H: RunHost>(
+    group: &JobGroupContext<H>,
+    (request, name): (&H::Request, &str),
     now: DateTime<Utc>,
 ) -> Result<bool, ControlError> {
     let Some(declaration) = group.declaration() else {
@@ -82,14 +91,14 @@ pub(crate) fn past_start_by(
 }
 
 /// Each upstream member `request`, a group member, reads without waiting for, with its latest attempt and that attempt's status now; empty outside a group or when it excludes none.
-pub(crate) async fn not_waited_for(
+pub(crate) async fn not_waited_for<H: RunHost>(
     transaction: ControlTransaction,
-    request: &RunRequest,
+    request: &H::Request,
 ) -> Result<(ControlTransaction, Vec<NotWaitedFor>), ControlError> {
-    let (Some(parent_id), Some(name)) = (request.parent_run_id, request.job_key.as_deref()) else {
+    let (Some(parent_id), Some(name)) = (request.parent_run_id(), request.job_key()) else {
         return Ok((transaction, Vec::new()));
     };
-    let (transaction, group) = load_group(transaction, parent_id).await?;
+    let (transaction, group) = load_group::<H>(transaction, parent_id).await?;
     let Some(excluded) = group
         .declaration()
         .and_then(|declaration| declaration.not_waited_for.get(name))
@@ -117,7 +126,10 @@ fn not_waited_fact(job: &str, member: Option<&JobGroupMember<'_>>) -> NotWaitedF
 }
 
 /// The members `name` waits for, through the group's ordering.
-pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) -> BTreeSet<&'a str> {
+pub(crate) fn member_dependencies<'a, H: RunHost>(
+    group: &'a JobGroupContext<H>,
+    name: &str,
+) -> BTreeSet<&'a str> {
     group
         .declaration()
         .map(|declaration| declaration.upstream_jobs(name))
@@ -125,19 +137,19 @@ pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) ->
 }
 
 /// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job, by its place among the job's retries rather than when it ended, that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended, unless its `start_by` deadline passed, when it reads what those members have committed.
-pub(crate) async fn upstream_outcomes(
+pub(crate) async fn upstream_outcomes<H: RunHost>(
     transaction: ControlTransaction,
-    request: &RunRequest,
+    request: &H::Request,
 ) -> Result<(ControlTransaction, Vec<UpstreamOutcome>), ControlError> {
-    let (Some(parent_id), Some(_)) = (request.parent_run_id, request.job_key.as_deref()) else {
+    let (Some(parent_id), Some(_)) = (request.parent_run_id(), request.job_key()) else {
         return Ok((transaction, Vec::new()));
     };
-    let (transaction, group) = load_group(transaction, parent_id).await?;
+    let (transaction, group) = load_group::<H>(transaction, parent_id).await?;
     let (transaction, mut outcomes) =
         group_upstream_outcomes(transaction, &group, &[request]).await?;
     Ok((
         transaction,
-        outcomes.remove(&request.run_id).unwrap_or_default(),
+        outcomes.remove(&request.run_id()).unwrap_or_default(),
     ))
 }
 
@@ -152,15 +164,15 @@ struct Attempt {
 }
 
 /// Read each upstream attempt's nodes once, even when several workers saw the same failure.
-pub(crate) async fn group_upstream_outcomes(
+pub(crate) async fn group_upstream_outcomes<H: RunHost>(
     transaction: ControlTransaction,
-    group: &JobGroupContext,
-    requests: &[&RunRequest],
+    group: &JobGroupContext<H>,
+    requests: &[&H::Request],
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, Vec<UpstreamOutcome>>), ControlError> {
     let members: BTreeSet<&str> = group.members().map(|member| member.job_key).collect();
-    let mut needed: Vec<(&RunRequest, &str, BTreeSet<&str>)> = Vec::new();
+    let mut needed: Vec<(&H::Request, &str, BTreeSet<&str>)> = Vec::new();
     for &request in requests {
-        let Some(name) = request.job_key.as_deref() else {
+        let Some(name) = request.job_key() else {
             continue;
         };
         let upstream: BTreeSet<_> = member_dependencies(group, name)
@@ -177,7 +189,7 @@ pub(crate) async fn group_upstream_outcomes(
     }
     let (mut transaction, rows) = query(transaction,
         "SELECT run_id, job_key, status, claimed_at, ended_at, rerun_of_run_id FROM {prefix}runs WHERE parent_run_id=$1 ORDER BY ended_at, run_id",
-        vec![Parameter::Id(group.parent.request_json.run_id)]).await?;
+        vec![Parameter::Id(group.parent.request_json.run_id())]).await?;
     let history: Vec<Attempt> = rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
     let previous: BTreeMap<_, _> = history
         .iter()
@@ -188,7 +200,7 @@ pub(crate) async fn group_upstream_outcomes(
     for (request, name, upstream) in needed {
         let cutoff = history
             .iter()
-            .find(|run| run.run_id == request.run_id)
+            .find(|run| run.run_id == request.run_id())
             .and_then(|run| run.claimed_at)
             .unwrap_or(transaction.now);
         let attempts: Vec<_> = history
@@ -231,14 +243,14 @@ pub(crate) async fn group_upstream_outcomes(
             attempts,
             (&previous, &nodes),
         )?;
-        outcomes.insert(request.run_id, seeds);
+        outcomes.insert(request.run_id(), seeds);
     }
     Ok((transaction, outcomes))
 }
 
-fn visible_outcomes(
-    (group, now): (&JobGroupContext, DateTime<Utc>),
-    (request, name, upstream): (&RunRequest, &str, BTreeSet<&str>),
+fn visible_outcomes<H: RunHost>(
+    (group, now): (&JobGroupContext<H>, DateTime<Utc>),
+    (request, name, upstream): (&H::Request, &str, BTreeSet<&str>),
     mut attempts: Vec<(String, Uuid, RunStatus)>,
     (previous, nodes): (&BTreeMap<Uuid, Uuid>, &BTreeMap<Uuid, Vec<Row>>),
 ) -> Result<Vec<UpstreamOutcome>, ControlError> {

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::runs::constants::SUPERSEDED_CHILD;
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use dagnet_server::runs::models::RunOutcome;
 

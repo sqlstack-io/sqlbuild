@@ -7,6 +7,8 @@ use dagnet_server::groups::models::QueueWait;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::run_core::runs::types::RunRequestFields as _;
+
 /// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -380,4 +382,99 @@ pub struct Takeover {
     pub untagged_statements: u32,
     /// When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
     pub clears_at: DateTime<Utc>,
+}
+
+/// Virtual parents and physical children use the same lifecycle evidence during group progress.
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct JobGroupRun<R> {
+    pub(crate) request_json: R,
+    pub(crate) queued_at: chrono::DateTime<chrono::Utc>,
+    #[serde(default)]
+    pub(crate) ignored_audit_failures: i64,
+    #[serde(flatten)]
+    pub(crate) state: dagnet_server::runs::models::ChangingRun,
+}
+
+/// A group member whose stored request no longer decodes, as its own columns say: it counts with the group's other members by its job and status, and runs, retries and admits nothing.
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct UnreadableMember {
+    pub(crate) run_id: uuid::Uuid,
+    pub(crate) job_key: String,
+    #[serde(default)]
+    pub(crate) ignored_audit_failures: i64,
+    #[serde(flatten)]
+    pub(crate) state: dagnet_server::runs::models::ChangingRun,
+}
+
+#[derive(Debug)]
+pub(crate) struct JobGroupContext<H: crate::run_core::runs::types::RunHost> {
+    pub(crate) parent: JobGroupRun<H::Request>,
+    /// The members whose stored request decodes.
+    pub(crate) children: Vec<JobGroupRun<H::Request>>,
+    /// The members whose stored request doesn't.
+    pub(crate) unreadable: Vec<UnreadableMember>,
+    pub(crate) definitions: H::Definitions,
+    /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
+    pub(crate) started_for: Option<chrono::DateTime<chrono::Utc>>,
+    /// The member attempts in the group run that a person started, which ignore `start_by`: a person's retry, and any automatic retry of one; read only when `started_for` is set.
+    pub(crate) started_by_person: BTreeSet<uuid::Uuid>,
+}
+
+impl<H: crate::run_core::runs::types::RunHost> JobGroupContext<H> {
+    /// The group the run runs, declared or ad hoc.
+    pub(crate) fn declaration(
+        &self,
+    ) -> Option<&dagnet_server::groups::models::JobGroupDefinition<H::Job>> {
+        H::group_declaration(&self.parent.request_json, &self.definitions)
+    }
+
+    /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
+    pub(crate) fn members(
+        &self,
+    ) -> impl Iterator<Item = dagnet_server::groups::models::JobGroupMember<'_>> + Clone {
+        let readable = self.children.iter().filter_map(|child| {
+            Some(dagnet_server::groups::models::JobGroupMember {
+                run_id: child.request_json.run_id(),
+                job_key: child.request_json.job_key()?,
+                status: child.state.status,
+                attempt: child.request_json.member_attempt(),
+            })
+        });
+        let unreadable =
+            self.unreadable
+                .iter()
+                .map(|member| dagnet_server::groups::models::JobGroupMember {
+                    run_id: member.run_id,
+                    job_key: &member.job_key,
+                    status: member.state.status,
+                    attempt: None,
+                });
+        readable.chain(unreadable)
+    }
+
+    /// Why a person can't retry or cancel `job` in this group run: it isn't a member, or its stored record can't be read.
+    pub(crate) fn no_member(&self, job: &str) -> dagnet_store::store::errors::ControlError {
+        let message = if self.unreadable.iter().any(|member| member.job_key == job) {
+            format!(
+                "{job}'s stored run record can't be read, so this job group run can't retry or cancel it; start a new run instead"
+            )
+        } else {
+            format!("{job} is not a member of this job group run")
+        };
+        dagnet_store::store::errors::ControlError::Invalid(message)
+    }
+}
+
+/// A node's end the run core decided on.
+#[derive(Clone, Debug)]
+pub struct NodeEnd {
+    pub node_key: String,
+    pub outcome: NodeOutcome,
+    pub rows_affected: Option<i64>,
+    pub table_rows: Option<i64>,
+    pub no_change_reason: Option<String>,
+    pub error_code: Option<String>,
+    pub skipped_because_of: Option<String>,
+    pub error_message: Option<String>,
+    pub phase: Option<String>,
 }

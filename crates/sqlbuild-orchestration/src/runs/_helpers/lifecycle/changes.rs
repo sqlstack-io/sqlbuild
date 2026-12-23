@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::run_core::runs::_helpers::groups::selection::upstream_outcomes;
 use crate::run_core::runs::main::execution::intended_roots::intended_roots;
 use crate::run_core::runs::main::execution::run_verdict::run_verdict;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::_helpers::groups::selection::upstream_outcomes;
 use crate::runs::models::{RunChange, RunChangeRequest, RunRequest};
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
@@ -193,7 +193,8 @@ pub(crate) async fn check_finish(
             .transpose()
             .map_err(|error| ControlError::Invalid(error.to_string()))?
             .ok_or_else(mismatch)?;
-        let (transaction, upstream) = upstream_outcomes(transaction, &run).await?;
+        let (transaction, upstream) =
+            upstream_outcomes::<crate::runs::models::SqlRunHost>(transaction, &run).await?;
         (transaction, intended_roots(&upstream))
     } else {
         (transaction, BTreeSet::new())

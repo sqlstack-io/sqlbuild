@@ -1,18 +1,17 @@
 //! Group membership and failure policy from the parent's publication; a retried member counts once, and a member whose stored request doesn't decode counts by its own columns.
 
+use crate::run_core::runs::models::{JobGroupContext, JobGroupRun};
+use crate::run_core::runs::types::{RunHost, RunRequestFields};
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::declarations::constants::DEFINITION_DOCUMENTS;
-use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
-use crate::declarations::models::Definitions;
+use crate::run_core::runs::_helpers::groups::selection::member_dependencies;
+use crate::run_core::runs::constants::{MEMBER_CHANGES_PER_TURN, SUPERSEDED_CHILD};
+use crate::run_core::runs::models::UnreadableMember;
 use crate::run_core::runs::models::{RunOrigin, RunRetry};
-use crate::runs::_helpers::groups::selection::member_dependencies;
-use crate::runs::constants::{MEMBER_CHANGES_PER_TURN, SUPERSEDED_CHILD};
-use crate::runs::models::{JobGroupContext, JobGroupRun, RunRequest, UnreadableMember};
 use dagnet_server::runs::main::queue::unreadable_run_id::unreadable_run_id;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
@@ -25,8 +24,8 @@ const RUN_COLUMNS: &str = "r.request_json, r.queued_at, r.status, r.cancel_reque
 
 /// A run that may have started a group run on its own: its request, when it was queued, and the time its schedule tick was due, when it has one.
 #[derive(Debug, Deserialize)]
-struct GroupRunStart {
-    request_json: RunRequest,
+struct GroupRunStart<R> {
+    request_json: R,
     queued_at: DateTime<Utc>,
     scheduled_for: Option<DateTime<Utc>>,
 }
@@ -48,26 +47,27 @@ struct MemberAttemptRow {
 }
 
 /// `groups` holding group run `parent_id`, loaded the first time a caller asks for it, so one transaction reads each group once however many of its members it looks at.
-pub(crate) async fn held_group(
+pub(crate) async fn held_group<H: RunHost>(
     transaction: ControlTransaction,
     parent_id: Uuid,
-    mut groups: BTreeMap<Uuid, JobGroupContext>,
-) -> Result<(ControlTransaction, BTreeMap<Uuid, JobGroupContext>), ControlError> {
+    mut groups: BTreeMap<Uuid, JobGroupContext<H>>,
+) -> Result<(ControlTransaction, BTreeMap<Uuid, JobGroupContext<H>>), ControlError> {
     if groups.contains_key(&parent_id) {
         return Ok((transaction, groups));
     }
-    let (transaction, group) = load_group(transaction, parent_id).await?;
+    let (transaction, group) = load_group::<H>(transaction, parent_id).await?;
     groups.insert(parent_id, group);
     Ok((transaction, groups))
 }
 
+/// Members whose stored request decodes, and those whose doesn't.
+type DecodedMembers<R> = (Vec<JobGroupRun<R>>, Vec<UnreadableMember>);
+
 /// Member rows split into those whose stored request decodes and those whose doesn't.
-fn decode_members(
-    rows: Vec<Row>,
-) -> Result<(Vec<JobGroupRun>, Vec<UnreadableMember>), ControlError> {
+fn decode_members<H: RunHost>(rows: Vec<Row>) -> Result<DecodedMembers<H::Request>, ControlError> {
     let (mut children, mut unreadable) = (Vec::new(), Vec::new());
     for row in rows {
-        match decode_row::<JobGroupRun>(row.clone()) {
+        match decode_row::<JobGroupRun<H::Request>>(row.clone()) {
             Ok(child) => children.push(child),
             Err(ControlError::Invalid(detail)) => {
                 if unreadable_run_id(&row, &detail).is_some() {
@@ -80,32 +80,31 @@ fn decode_members(
     Ok((children, unreadable))
 }
 
-pub(crate) async fn load_group(
+pub(crate) async fn load_group<H: RunHost>(
     transaction: ControlTransaction,
     parent_id: Uuid,
-) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
+) -> Result<(ControlTransaction, JobGroupContext<H>), ControlError> {
     let (transaction, rows) = query(
         transaction,
         &format!("SELECT {RUN_COLUMNS} FROM {{prefix}}runs r WHERE r.run_id=$1 AND r.kind='group'"),
         vec![Parameter::Id(parent_id)],
     )
     .await?;
-    let parent: JobGroupRun = decode_row(
+    let parent: JobGroupRun<H::Request> = decode_row(
         rows.into_iter()
             .next()
             .ok_or_else(|| ControlError::Invalid("group run is missing".into()))?,
     )?;
-    let (transaction, mut frozen) =
-        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
-    let definitions = frozen.take(parent.request_json.snapshot_id)?;
-    with_members(transaction, (parent, definitions)).await
+    let (transaction, definitions) =
+        H::definitions(transaction, parent.request_json.snapshot_id()).await?;
+    with_members::<H>(transaction, (parent, definitions)).await
 }
 
-pub(crate) async fn with_members(
+pub(crate) async fn with_members<H: RunHost>(
     transaction: ControlTransaction,
-    (parent, definitions): (JobGroupRun, Definitions),
-) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
-    let parent_id = parent.request_json.run_id;
+    (parent, definitions): (JobGroupRun<H::Request>, H::Definitions),
+) -> Result<(ControlTransaction, JobGroupContext<H>), ControlError> {
+    let parent_id = parent.request_json.run_id();
     let (transaction, rows) = query(
         transaction,
         &format!(
@@ -115,13 +114,11 @@ pub(crate) async fn with_members(
         vec![Parameter::Id(parent_id)],
     )
     .await?;
-    let (children, unreadable) = decode_members(rows)?;
-    let has_deadlines = parent
-        .request_json
-        .group_declaration(&definitions)
+    let (children, unreadable) = decode_members::<H>(rows)?;
+    let has_deadlines = H::group_declaration(&parent.request_json, &definitions)
         .is_some_and(|group| !group.start_by.is_empty() || !group.not_before.is_empty());
     let (transaction, started_for) = if has_deadlines {
-        started_for(transaction, parent_id).await?
+        started_for::<H>(transaction, parent_id).await?
     } else {
         (transaction, None)
     };
@@ -184,18 +181,18 @@ pub(crate) async fn member_page(
 }
 
 /// The group as a page of its members needs it to decide which to skip: `parent` with its frozen `definitions`, the `page`, and every member of a job a page member runs after, with the run ids of the page's own members. The rest of the group's members are not read.
-pub(crate) async fn page_context(
+pub(crate) async fn page_context<H: RunHost>(
     transaction: ControlTransaction,
-    (parent, definitions): (JobGroupRun, Definitions),
+    (parent, definitions): (JobGroupRun<H::Request>, H::Definitions),
     page: Vec<Row>,
-) -> Result<(ControlTransaction, JobGroupContext, BTreeSet<Uuid>), ControlError> {
-    let (mut children, mut unreadable) = decode_members(page)?;
+) -> Result<(ControlTransaction, JobGroupContext<H>, BTreeSet<Uuid>), ControlError> {
+    let (mut children, mut unreadable) = decode_members::<H>(page)?;
     let paged: BTreeSet<Uuid> = children
         .iter()
-        .map(|child| child.request_json.run_id)
+        .map(|child| child.request_json.run_id())
         .chain(unreadable.iter().map(|member| member.run_id))
         .collect();
-    let parent_id = parent.request_json.run_id;
+    let parent_id = parent.request_json.run_id();
     let mut group = JobGroupContext {
         parent,
         children: Vec::new(),
@@ -206,7 +203,7 @@ pub(crate) async fn page_context(
     };
     let upstream: BTreeSet<String> = children
         .iter()
-        .filter_map(|child| child.request_json.job_key.as_deref())
+        .filter_map(|child| child.request_json.job_key())
         .flat_map(|name| member_dependencies(&group, name))
         .map(str::to_owned)
         .collect();
@@ -225,11 +222,11 @@ pub(crate) async fn page_context(
             parameters,
         )
         .await?;
-        let (upstream_children, upstream_unreadable) = decode_members(rows)?;
+        let (upstream_children, upstream_unreadable) = decode_members::<H>(rows)?;
         children.extend(
             upstream_children
                 .into_iter()
-                .filter(|child| !paged.contains(&child.request_json.run_id)),
+                .filter(|child| !paged.contains(&child.request_json.run_id())),
         );
         unreadable.extend(
             upstream_unreadable
@@ -243,7 +240,7 @@ pub(crate) async fn page_context(
 }
 
 /// Lock only the parent. Its pinned definitions and member flags cost one round trip regardless of group size.
-pub(crate) async fn advance_rows(
+pub(crate) async fn advance_rows<H: RunHost>(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
@@ -254,7 +251,11 @@ pub(crate) async fn advance_rows(
     };
     let body = transaction.hex_column("b.body");
     let mut parameters = vec![Parameter::Id(parent_id)];
-    parameters.extend(DEFINITION_DOCUMENTS.map(|kind| Parameter::Text(kind.into())));
+    parameters.extend(
+        H::DEFINITION_DOCUMENTS
+            .iter()
+            .map(|kind| Parameter::Text((*kind).into())),
+    );
     let kinds = Parameter::placeholders(2..=parameters.len());
     let member =
         format!("FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}");
@@ -307,7 +308,7 @@ async fn started_by_person(
 }
 
 /// When a schedule or sensor had the group run `run_id` start: the time its schedule tick was due, or failing that when it was queued, as a sensor's run is queued when the sensor asks for it. An automatic retry takes the time of the run it retries, so it keeps that run's deadlines; `None` for any other run, which a person started.
-async fn started_for(
+async fn started_for<H: RunHost>(
     mut transaction: ControlTransaction,
     mut run_id: Uuid,
 ) -> Result<(ControlTransaction, Option<DateTime<Utc>>), ControlError> {
@@ -323,9 +324,9 @@ async fn started_for(
         let Some(row) = rows.into_iter().next() else {
             return Ok((transaction, None));
         };
-        let start: GroupRunStart = decode_row(row)?;
+        let start: GroupRunStart<H::Request> = decode_row(row)?;
         let request = &start.request_json;
-        match (request.retry, request.rerun_of_run_id, request.origin) {
+        match (request.retry(), request.rerun_of_run_id(), request.origin()) {
             (Some(_), Some(source), _) => run_id = source,
             (None, _, RunOrigin::Schedule) => {
                 return Ok((

@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::groups::admission::limit_waiters;
+use crate::run_core::runs::_helpers::groups::context::held_group;
+use crate::run_core::runs::_helpers::groups::selection::group_child_waits;
 use crate::run_core::runs::models::{
     QueueHolder, RunOrigin, RunQueueState, RunningJob, WaitingNode,
 };
-use crate::runs::_helpers::groups::context::held_group;
-use crate::runs::_helpers::groups::selection::group_child_waits;
 use crate::runs::models::{JobGroupContext, RunRecord};
 use crate::runs::types::QueueCandidate;
 use dagnet_server::groups::models::QueueWait;
@@ -62,8 +62,14 @@ pub(crate) async fn queue_states(
         let request = &candidate.request_json;
         let mut waits: Vec<QueueWait> = Vec::new();
         if let Some(parent_id) = request.parent_run_id {
-            (transaction, groups) = held_group(transaction, parent_id, groups).await?;
-            waits = group_child_waits(&groups[&parent_id], request, transaction.now)?;
+            (transaction, groups) =
+                held_group::<crate::runs::models::SqlRunHost>(transaction, parent_id, groups)
+                    .await?;
+            waits = group_child_waits::<crate::runs::models::SqlRunHost>(
+                &groups[&parent_id],
+                request,
+                transaction.now,
+            )?;
         }
         if let Some(retry) = request.retry.filter(|_| !request.due(transaction.now)) {
             waits.push(QueueWait::RetryDelay {

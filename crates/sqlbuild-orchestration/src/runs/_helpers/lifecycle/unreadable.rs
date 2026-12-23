@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
+use crate::run_core::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::run_core::runs::models::RunReasonCode;
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
-use crate::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::snapshots::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;

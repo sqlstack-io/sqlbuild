@@ -39,3 +39,8 @@ pub(crate) const STATEMENTS_CONFIRMED_STOPPED_KEY: &str = "statements-confirmed-
 
 /// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
 pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
+
+/// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
+pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
+/// Whether group child `r` was retried inside its group: a later attempt of the same member reruns it.
+pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM {prefix}runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";

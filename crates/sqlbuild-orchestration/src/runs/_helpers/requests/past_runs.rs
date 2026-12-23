@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
+use crate::run_core::runs::_helpers::groups::context::load_group;
+use crate::run_core::runs::_helpers::groups::selection::member_dependencies;
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
 use crate::run_core::runs::models::RunKind;
-use crate::runs::_helpers::groups::context::load_group;
-use crate::runs::_helpers::groups::selection::member_dependencies;
 use crate::runs::constants::{
     AUDIT_KEY_PREFIX, CHECK_KIND, FAILED_RUN_NODE_STATUSES, MAX_LISTED_RUN_MATCHES,
-    MIN_RUN_ID_PREFIX, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT, SUPERSEDED_CHILD,
+    MIN_RUN_ID_PREFIX, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT,
 };
 use crate::runs::main::requests::place_member_audits::place_member_audits;
 use crate::runs::main::requests::window_settings::window_settings;
@@ -199,7 +200,8 @@ async fn run_results(
         results.selected.insert(key.to_owned());
     }
     let (transaction, group, outcomes) = if under_way_group {
-        let (transaction, group) = load_group(transaction, run_id).await?;
+        let (transaction, group) =
+            load_group::<crate::runs::models::SqlRunHost>(transaction, run_id).await?;
         let (transaction, members) = query(
             transaction,
             &format!(

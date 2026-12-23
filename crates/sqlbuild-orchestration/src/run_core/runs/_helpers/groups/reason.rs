@@ -1,14 +1,15 @@
 //! Why a group run ended as it did, from its members' latest attempts: the one line its run record, alerts and Recall carry.
 
+use crate::run_core::runs::models::JobGroupContext;
+use crate::run_core::runs::types::{ListedNodeFields, RunHost, RunRequestFields};
 use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
 use crate::run_core::group_outcomes::models::GroupReason;
 use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
 use crate::run_core::runs::types::GroupVerdict;
-use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::models::{JobGroupContext, RunChange, RunNodeRecord};
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::liveness::cancellations::cancellations;
 use dagnet_store::store::errors::ControlError;
@@ -21,12 +22,12 @@ const NAMED_PER_PART: usize = 3;
 const MESSAGE_CHARS: usize = 120;
 
 /// The reason group run `group` ends with `verdict`, given its own node rows `nodes`: what failed, who cancelled, what that skipped or blocked, which members succeeded on a later attempt, what was skipped on purpose, which members select nothing on its target, and its warnings.
-pub(crate) async fn group_reason(
+pub(crate) async fn group_reason<H: RunHost>(
     transaction: ControlTransaction,
-    (group, verdict): (&JobGroupContext, &GroupVerdict),
-    nodes: &BTreeMap<String, (RunNodeRecord, bool)>,
+    (group, verdict): (&JobGroupContext<H>, &GroupVerdict),
+    nodes: &BTreeMap<String, (H::NodeRecord, bool)>,
 ) -> Result<(ControlTransaction, String), ControlError> {
-    let parent_id = group.parent.request_json.run_id;
+    let parent_id = group.parent.request_json.run_id();
     let (transaction, members) = query(
         transaction,
         &format!(
@@ -61,7 +62,7 @@ pub(crate) async fn group_reason(
         let (Some(job), Some(key)) = (row["job_key"].as_str(), row["node_key"].as_str()) else {
             continue;
         };
-        let message: Option<String> = match finished_failure::<RunChange>(&row["payload"]) {
+        let message: Option<String> = match finished_failure::<H::Change>(&row["payload"]) {
             Ok((Some(message), _)) => first_line(&message),
             Ok((None, _)) | Err(_) => None,
         };
@@ -149,7 +150,7 @@ pub(crate) async fn group_reason(
             .cloned()
             .collect();
     }
-    reason.warnings = nodes.values().map(|(node, _)| node.warning_count).sum();
+    reason.warnings = nodes.values().map(|(node, _)| node.warning_count()).sum();
     Ok((transaction, render(&reason, verdict)))
 }
 

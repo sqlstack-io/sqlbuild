@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
-use crate::runs::_helpers::groups::context::load_group;
+use crate::run_core::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::_helpers::requests::permissions::{authorize_execution, authorize_run_cancel};
 use crate::runs::models::{CancelMemberRequest, CancelRunRequest, RunChange, RunChangeRequest};
@@ -62,7 +62,9 @@ pub(crate) async fn cancel_member_in(
         .await?;
         return Err(ControlError::Invalid("group run was not found".into()));
     }
-    let (transaction, group) = load_group(transaction, request.job_group_run_id).await?;
+    let (transaction, group) =
+        load_group::<crate::runs::models::SqlRunHost>(transaction, request.job_group_run_id)
+            .await?;
     let job = &request.job_key;
     let member = group
         .children

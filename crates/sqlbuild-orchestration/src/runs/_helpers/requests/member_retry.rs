@@ -8,11 +8,13 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
+use crate::run_core::runs::_helpers::groups::context::load_group;
+use crate::run_core::runs::_helpers::groups::selection::{
+    group_upstream_outcomes, member_dependencies,
+};
 use crate::run_core::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
 use crate::run_core::runs::_helpers::lifecycle::queued::queue_members;
-use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
-use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
 use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
 use dagnet_server::runs::main::retries::unfinished_nodes::unfinished_nodes;
 
@@ -20,11 +22,11 @@ use crate::runs::_helpers::requests::permissions::{authorize_execution, executio
 use dagnet_server::runs::main::history::record_authored::record_authored;
 use dagnet_server::runs::main::history::request_retry::request_retry;
 
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
 use crate::run_core::runs::models::RunOrigin;
 use crate::runs::_helpers::requests::rerun::rerun_scope;
 use crate::runs::constants::{
     BUILT_NODE_STATUSES, MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT,
-    SUPERSEDED_CHILD,
 };
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
@@ -61,7 +63,9 @@ pub(crate) async fn member_retry_in(
         let (read, before) =
             group_version(read, (request.job_group_run_id, &request.job_key)).await?;
         let prepared = if !before.is_empty() {
-            let (read, group) = load_group(read, request.job_group_run_id).await?;
+            let (read, group) =
+                load_group::<crate::runs::models::SqlRunHost>(read, request.job_group_run_id)
+                    .await?;
             let plan = plan_retry(read, &group, request).await;
             Some((group, plan))
         } else {
@@ -337,7 +341,9 @@ async fn resumed_attempts(
         })
         .map(|member| &member.request_json)
         .collect();
-    let (transaction, outcomes) = group_upstream_outcomes(transaction, group, &running).await?;
+    let (transaction, outcomes) =
+        group_upstream_outcomes::<crate::runs::models::SqlRunHost>(transaction, group, &running)
+            .await?;
     let (transaction, rows) = query(
         transaction,
         &format!("SELECT r.run_id, r.request_json FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD}"),
@@ -586,7 +592,8 @@ pub(crate) async fn resume_held(
     else {
         return Ok(transaction);
     };
-    let (transaction, group) = load_group(transaction, group_id).await?;
+    let (transaction, group) =
+        load_group::<crate::runs::models::SqlRunHost>(transaction, group_id).await?;
     let (mut transaction, own) =
         member_unfinished(transaction, ended.run_id, &ended.selection).await?;
     if !own.is_empty()

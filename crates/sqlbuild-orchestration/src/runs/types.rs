@@ -107,11 +107,8 @@ pub(crate) type SnapshotSlots = crate::snapshots::models::SnapshotCells<
     std::sync::Arc<CachedPublication>,
 >;
 
-/// A queued member that ends skipped, with the job it depends on that ended without success, the root cause first.
-pub(crate) type MemberSkip<'a> = (
-    &'a crate::runs::models::RunRequest,
-    dagnet_server::groups::models::JobGroupMember<'a>,
-);
+pub(crate) type MemberSkip<'a> =
+    crate::run_core::runs::types::MemberSkip<'a, crate::runs::models::RunRequest>;
 
 pub(crate) type QueueCandidate =
     dagnet_server::runs::models::QueueCandidate<crate::runs::models::RunRequest>;

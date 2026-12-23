@@ -11,7 +11,7 @@ use crate::authorization::types::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 
-use crate::runs::constants::SUPERSEDED_CHILD;
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{
     RunAuditFailure, RunChange, RunNodeErrorKey, RunNodeErrorRead, RunNodeFailure,
 };

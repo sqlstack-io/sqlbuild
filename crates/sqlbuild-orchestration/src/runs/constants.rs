@@ -5,9 +5,6 @@ pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
 /// A busy group must not keep a retry request planning indefinitely.
 pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
-/// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
-pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
-
 pub(crate) const OUTPUT_BATCH_CHUNKS: usize = 256;
 pub(crate) const OUTPUT_BATCH_BYTES: usize = 1_048_576;
 pub(crate) const RECALL_BATCH_ROWS: usize = 500;
@@ -67,8 +64,6 @@ pub(crate) const LOAD_VERB: &str = "load";
 /// The ad-hoc setting that carries `--vars`.
 pub(crate) const VARS_SETTING: &str = "vars";
 
-/// Whether group child `r` was retried inside its group: a later attempt of the same member reruns it.
-pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM {prefix}runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
 /// The group run event recorded when a failed member is queued to run again.
 pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
 /// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.

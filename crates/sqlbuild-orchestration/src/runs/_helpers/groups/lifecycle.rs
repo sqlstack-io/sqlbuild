@@ -8,16 +8,16 @@ use uuid::Uuid;
 
 use crate::declarations::models::Definitions;
 use crate::run_core::runs::_helpers::groups::admission::{admitted, limit_waiters};
-use crate::run_core::runs::_helpers::groups::member_failures::member_failures;
-use crate::runs::_helpers::groups::context::{
+use crate::run_core::runs::_helpers::groups::context::{
     advance_rows, member_page, page_context, with_members,
 };
-use crate::runs::_helpers::groups::decisions::{
+use crate::run_core::runs::_helpers::groups::decisions::{
     GroupStep, cancelled_after_failure, cancelled_members, group_finished, group_node_results,
     group_step, group_verdict, ignored_audit_failures, member_node_rows, member_skipped,
     members_to_skip, skip_reason,
 };
-use crate::runs::_helpers::groups::reason::group_reason;
+use crate::run_core::runs::_helpers::groups::member_failures::member_failures;
+use crate::run_core::runs::_helpers::groups::reason::group_reason;
 use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publish_node_finishes};
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use dagnet_server::runs::constants::UNFINISHED_NODE_STATUSES;
@@ -82,7 +82,8 @@ pub(crate) async fn advance_group(
     limits: &BTreeMap<String, NonZeroU32>,
     eligible: Option<&BTreeSet<(Uuid, String)>>,
 ) -> Result<(ControlTransaction, Option<Uuid>), ControlError> {
-    let (mut transaction, mut rows) = advance_rows(transaction, parent_id).await?;
+    let (mut transaction, mut rows) =
+        advance_rows::<crate::runs::models::SqlRunHost>(transaction, parent_id).await?;
     let Some(first) = rows.first() else {
         let (transaction, rows) = query(
             transaction,
@@ -101,7 +102,7 @@ pub(crate) async fn advance_group(
     let settled = first["settled"].as_i64() == Some(1);
     let unsuccessful = first["unsuccessful"].as_i64() == Some(1);
     let parent = decode_row(first.clone())?;
-    let step = group_step(&parent, transaction.now);
+    let step = group_step::<crate::runs::models::SqlRunHost>(&parent, transaction.now);
     if step == GroupStep::Ended {
         return Ok((transaction, None));
     }
@@ -109,7 +110,9 @@ pub(crate) async fn advance_group(
     let documents = tokio::task::spawn_blocking(move || decode_documents(rows)).await??;
     let definitions = Definitions::frozen(parent.request_json.snapshot_id, &documents)?;
     if settled && (step != GroupStep::Start || after == Some(parent_id)) {
-        let (transaction, group) = with_members(transaction, (parent, definitions)).await?;
+        let (transaction, group) =
+            with_members::<crate::runs::models::SqlRunHost>(transaction, (parent, definitions))
+                .await?;
         return Ok((finish_group(transaction, &group, origin).await?, None));
     }
     let mut next = None;
@@ -140,18 +143,25 @@ pub(crate) async fn advance_group(
             let page;
             (transaction, page, next) = member_page(transaction, (parent_id, after), false).await?;
             let (group, paged);
-            (transaction, group, paged) =
-                page_context(transaction, (parent, definitions), page).await?;
-            let skips: Vec<MemberSkip<'_>> = members_to_skip(&group)
-                .into_iter()
-                .filter(|(request, _)| paged.contains(&request.run_id))
-                .collect();
+            (transaction, group, paged) = page_context::<crate::runs::models::SqlRunHost>(
+                transaction,
+                (parent, definitions),
+                page,
+            )
+            .await?;
+            let skips: Vec<MemberSkip<'_>> =
+                members_to_skip::<crate::runs::models::SqlRunHost>(&group)
+                    .into_iter()
+                    .filter(|(request, _)| paged.contains(&request.run_id))
+                    .collect();
             transaction = skip_blocked_members(transaction, skips, origin).await?;
         }
         GroupStep::Skip => {}
         GroupStep::Start => {
             let (group, held_back);
-            (transaction, group) = with_members(transaction, (parent, definitions)).await?;
+            (transaction, group) =
+                with_members::<crate::runs::models::SqlRunHost>(transaction, (parent, definitions))
+                    .await?;
             (transaction, held_back) =
                 start_group(transaction, (&group, origin), limits, eligible).await?;
             if !held_back && settled {
@@ -230,7 +240,8 @@ async fn skip_blocked_members(
                 .or_else(|| row["node_key"].as_str())
                 .map(str::to_owned)
         });
-        let (nodes, finished) = member_skipped(request, cause.as_deref(), reason);
+        let (nodes, finished) =
+            member_skipped::<crate::runs::models::SqlRunHost>(request, cause.as_deref(), reason);
         transaction = publish_node_finishes(transaction, request.run_id, nodes).await?;
         transaction = group_change(transaction, (request.run_id, finished), origin).await?;
     }
@@ -251,20 +262,27 @@ async fn finish_group(
     let failures;
     (transaction, failures) =
         member_failures::<crate::runs::models::RunChange>(transaction, parent_id).await?;
-    let (changes, outcomes, facts) =
-        group_node_results(&parent.request_json.selection, &nodes, failures)?;
+    let (changes, outcomes, facts) = group_node_results::<crate::runs::models::SqlRunHost>(
+        &parent.request_json.selection,
+        &nodes,
+        failures,
+    )?;
     let cancelled = cancelled_members(group);
     let earlier_failure;
     (transaction, earlier_failure) =
         failed_before_cancel(transaction, (parent_id, &cancelled)).await?;
     let verdict = group_verdict(group, (&outcomes, &facts), earlier_failure);
     let reason;
-    (transaction, reason) = group_reason(transaction, (group, &verdict), &nodes).await?;
+    (transaction, reason) =
+        group_reason::<crate::runs::models::SqlRunHost>(transaction, (group, &verdict), &nodes)
+            .await?;
     let mut tail: Vec<RunChange> = Vec::new();
     if let Some(count) = ignored_audit_failures(group) {
         tail.push(RunChange::AuditFailuresIgnored { count });
     }
-    tail.push(group_finished(&verdict, reason));
+    tail.push(group_finished::<crate::runs::models::RunChange>(
+        &verdict, reason,
+    ));
     publish_group_end(transaction, parent, (changes, tail), origin).await
 }
 
@@ -340,7 +358,10 @@ async fn group_node_rows(
     let mut groups: BTreeMap<Uuid, BTreeMap<String, (RunNodeRecord, bool)>> = BTreeMap::new();
     for (group_id, own) in own {
         let latest = latest_attempts(members.remove(&group_id).unwrap_or_default())?;
-        groups.insert(group_id, member_node_rows(own, latest.into_values()));
+        groups.insert(
+            group_id,
+            member_node_rows::<crate::runs::models::SqlRunHost>(own, latest.into_values()),
+        );
     }
     Ok((transaction, groups))
 }

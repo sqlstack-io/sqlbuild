@@ -6,8 +6,8 @@ use std::ops::ControlFlow;
 
 use uuid::Uuid;
 
+use crate::run_core::runs::_helpers::groups::selection::child_ready;
 use crate::run_core::runs::models::RunDispatch;
-use crate::runs::_helpers::groups::selection::child_ready;
 use crate::runs::_helpers::groups::versions::member_on_newest;
 use crate::runs::_helpers::lifecycle::claims::{begin_scan, committed_claim, end_scan};
 use crate::runs::_helpers::lifecycle::unreadable::{fail_other_release, fail_unreadable_run};
@@ -77,10 +77,14 @@ async fn claim_once(
             }
             let run_id = candidate.request_json.run_id;
             let ready;
-            (transaction, (groups, ready)) =
-                child_ready(transaction, &candidate.request_json, groups, file)
-                    .await
-                    .map_err(|error| error.for_run(run_id))?;
+            (transaction, (groups, ready)) = child_ready::<crate::runs::models::SqlRunHost>(
+                transaction,
+                &candidate.request_json,
+                groups,
+                file,
+            )
+            .await
+            .map_err(|error| error.for_run(run_id))?;
             if !ready {
                 after = Some(candidate);
                 continue;

@@ -3,9 +3,9 @@
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::groups::admission::limit_waiters;
+use crate::run_core::runs::_helpers::groups::selection::not_waited_for;
 use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::run_core::runs::models::RunDispatch;
-use crate::runs::_helpers::groups::selection::not_waited_for;
 use crate::runs::_helpers::lifecycle::unreadable::{
     fail_unreadable_record, logged_unreadable_records,
 };
@@ -49,7 +49,7 @@ pub(crate) async fn publish_claim(
     dagnet_server::runs::main::claims::publish_claim::publish_claim(
         transaction,
         request,
-        not_waited_for,
+        not_waited_for::<crate::runs::models::SqlRunHost>,
         append_run_event::<crate::runs::models::SqlRunHost>,
     )
     .await
