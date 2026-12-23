@@ -9,7 +9,6 @@ use pyo3::types::{PyString, PyStringMethods};
 use pyo3::{PyErr, pyfunction};
 use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxFailure, SyntaxMode};
 
-pub(crate) const SYNTAX_CHECK_CONTEXT: &str = "native SQL syntax check";
 
 /// Python's syntax error message for one SQL string, None where it parses.
 #[pyfunction]
