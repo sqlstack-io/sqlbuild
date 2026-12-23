@@ -17,6 +17,7 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::store_migrations::_helpers::migration::COMPONENTS;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
+use crate::store_migrations::_helpers::migration::SQLBUILD_MIGRATIONS;
 use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::constants::BASELINE_VERSION;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -74,6 +75,11 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         34,
         "00c4a5cd5044988b1e35bd1ff146bf8f42c0e3c8ea86eb08d52717fd50bf2506",
     ),
+    (
+        "sqlbuild",
+        35,
+        "71850412f7a41750e6ad19e503bf09f5949a7a6e6c34db0924a1b87aecd94134",
+    ),
 ];
 
 /// Each PostgreSQL component's checksum by version: append one with each of its migrations and never edit one.
@@ -107,6 +113,11 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "sqlbuild",
         34,
         "40038efc0f7b414b551e8984b12d3368f8d3c7fc72552fed2122083d35ca493c",
+    ),
+    (
+        "sqlbuild",
+        35,
+        "8723f8c756a9d1e15da65a3439e2cf8ef22b8d8e878a47da1e772987aa69da55",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
@@ -1013,8 +1024,9 @@ fn given_the_shipped_migration_files_when_listed_then_each_number_names_the_one_
     }];
     for test_case in test_cases {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(test_case.directory);
+        let shipped: Vec<Migration> = MIGRATIONS.iter().chain(SQLBUILD_MIGRATIONS).copied().collect();
         assert_eq!(
-            migration_file_mismatches(&directory, BASELINE_VERSION, MIGRATIONS),
+            migration_file_mismatches(&directory, BASELINE_VERSION, &shipped),
             test_case.expected_mismatches,
             "{}",
             test_case.description

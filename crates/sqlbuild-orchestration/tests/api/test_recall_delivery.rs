@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::store::main::ensure_sqlite_schema::ensure_sqlite_schema;
 use sqlbuild_recall::store::main::open_sqlite_store::open_sqlite_store;
@@ -13,9 +13,10 @@ use uuid::Uuid;
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
+use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{RunChange, RunChangeRequest};
+use crate::runs::models::{RunChange, RunChangeRequest, SqlRunHost};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -27,16 +28,23 @@ use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::recall_delivery_helpers::{
     STARTED_AT, cells, copy, count, envelope, finish, lifecycle_batch, lifecycle_payload_fields,
-    server_count, server_invocations_rows, stored_worker_invocations,
+    seed_ended_runs, server_count, server_invocations_rows, stored_worker_invocations,
 };
 use crate::api::tests::recall_helpers::recall_contract;
-use crate::api::tests::test_types::{RecallDeliveryTestCase, SchedulerDecisionDeliveryTestCase};
+use crate::api::tests::test_types::{
+    RecallDeliveryTestCase, RecallListingWorkTestCase, SchedulerDecisionDeliveryTestCase,
+};
 use crate::authorization::tests::location_helpers::create_location;
-use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_helpers::{
+    close_test_store, costliest_writer_turn, open_test_store, run,
+};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::{keys, node_finished, report, succeed};
 use crate::runs::tests::helpers::{queue, request, snapshot};
@@ -454,6 +462,74 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
             );
             stop_api(api).await;
             holder.abort();
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+/// Runs the listing-work test seeds; read row by row, 2,000 rows in each of their invocations take hundreds of times the steps of 10.
+const LISTED_RUNS: usize = 20;
+/// The listing's SQLite steps for `LISTED_RUNS` runs, with room for planner changes but far below a read of every row.
+const LISTING_STEPS: u64 = 30_000;
+
+#[test]
+fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_them_then_the_listing_takes_no_more_steps_than_for_few_rows()
+ {
+    let test_cases = [
+        RecallListingWorkTestCase {
+            description: "10 rows in each invocation",
+            rows_per_invocation: 10,
+            expected_listed: LISTED_RUNS * 4,
+            expected_steps_at_most: LISTING_STEPS,
+        },
+        RecallListingWorkTestCase {
+            description: "2,000 rows in each invocation",
+            rows_per_invocation: 2_000,
+            expected_listed: LISTED_RUNS * 4,
+            expected_steps_at_most: LISTING_STEPS,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Sqlite).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let publication = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let ended = seed_ended_runs(
+                store,
+                (location, publication.snapshot_id),
+                (LISTED_RUNS, test_case.rows_per_invocation),
+            )
+            .await;
+            let (listed, (_, steps)) = costliest_writer_turn(async {
+                let transaction = begin(store, TransactionMode::Write)
+                    .await
+                    .expect("begin");
+                let (transaction, listed) = recall_deliveries_in::<SqlRunHost>(
+                    transaction,
+                    (location, "development"),
+                    ended - TimeDelta::minutes(1),
+                )
+                .await
+                .expect("list");
+                commit(transaction).await.expect("commit");
+                listed
+            })
+            .await;
+            eprintln!("{}: {} listed in {steps} steps", test_case.description, listed.len());
+            assert_eq!(
+                (listed.len(), steps <= test_case.expected_steps_at_most),
+                (test_case.expected_listed, true),
+                "{}: every worker invocation and scheduler decision is listed, reading a few index entries per invocation rather than its rows; {steps} steps",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

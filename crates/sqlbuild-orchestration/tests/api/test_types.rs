@@ -66,6 +66,14 @@ pub(crate) struct WorkerDeadlineTestCase {
     pub(crate) expected_arrival: bool,
 }
 
+pub(crate) struct RecallListingWorkTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) rows_per_invocation: usize,
+    pub(crate) expected_listed: usize,
+    /// The most SQLite VM steps the whole listing may take, the same however many rows each invocation holds.
+    pub(crate) expected_steps_at_most: u64,
+}
+
 pub(crate) struct RecallDeliveryTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

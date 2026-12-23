@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "dagnet-selector-syntax"
 version = "0.9.1"
-source = "git+https://github.com/sqlstack-io/dagnet.git?rev=84d12825141d82bfa212cf5603d4bc5a603ea4ea#84d12825141d82bfa212cf5603d4bc5a603ea4ea"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=cb1a01350af603ea6b27189da78eef354797a140#cb1a01350af603ea6b27189da78eef354797a140"
 
 [[package]]
 name = "sqlbuild-selector-wasm"
