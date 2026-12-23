@@ -1147,6 +1147,16 @@ REPEATED_UNIQUE_KEY_CASES: tuple[RepeatedUniqueKeyE2ETestCase, ...] = (
         expected_rows=((1, 3, 11), (2, 9, 20)),
     ),
     RepeatedUniqueKeyE2ETestCase(
+        description="newest_by keeps a key's newest row on the first build, then merges onto it",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 1, 1), (1, 0, 3, 3), (1, 0, 2, 2), (2, 0, 1, 4)",
+        loaded_rows="(1, 0, 2, 5), (3, 0, 1, 6)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((1, 3, 3), (2, 1, 4), (3, 1, 6)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
         description="newest_by refuses rows of one key that tie on every newest_by column",
         strategy=_KEYED_NEWEST,
         initial_rows="(1, 0, 5, 10)",
