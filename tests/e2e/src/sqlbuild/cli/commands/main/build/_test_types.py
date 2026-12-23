@@ -1712,6 +1712,15 @@ class QuotedContractE2ETestCase:
 
 
 @dataclass(frozen=True)
+class QuotedIncrementalWriteE2ETestCase:
+    """A DuckShop incremental model whose output column name needs quoting, built twice."""
+
+    description: str
+    model: str
+    expected_rows: list[tuple[object, ...]]
+
+
+@dataclass(frozen=True)
 class QuotedConfiguredColumnsE2ETestCase:
     """A snapshot key and a microbatch cursor configured with quoted camelCase names."""
 

@@ -1,0 +1,5 @@
+sources:
+  - name: raw_events
+    description: Store events by day.
+    schema: main
+    table: raw_events

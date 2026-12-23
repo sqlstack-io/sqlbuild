@@ -171,7 +171,8 @@ def newest_rows(
     entry: ModelPlanEntry = context.entry
     delta_qualified, _ = relations
     keys: str = _keys(adapter=adapter, entry=entry, alias=None)
-    projection: str = ", ".join(columns)
+    rendered: tuple[str, ...] = tuple(adapter.render_identifier(column) for column in columns)
+    projection: str = ", ".join(rendered)
     incoming: str = (
         f"(SELECT {projection}, ROW_NUMBER() OVER (PARTITION BY {keys} ORDER BY "
         f"{_newest_first(adapter=adapter, entry=entry, alias=None)}) AS {_RANK} "
@@ -195,7 +196,7 @@ def newest_rows(
         + "))"
         for name, _ in arms
     )
-    selected: str = ", ".join(f"__sqlbuild_incoming.{column}" for column in columns)
+    selected: str = ", ".join(f"__sqlbuild_incoming.{column}" for column in rendered)
     sql: str = (
         f"SELECT {selected} FROM {incoming}{joins} WHERE __sqlbuild_incoming.{_RANK} = 1{kept}"
     )
