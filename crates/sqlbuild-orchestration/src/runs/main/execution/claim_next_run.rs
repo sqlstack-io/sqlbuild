@@ -8,9 +8,11 @@ use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::groups::selection::child_ready;
 use crate::run_core::runs::_helpers::groups::versions::member_on_newest;
+use crate::run_core::runs::_helpers::lifecycle::claims::{begin_scan, committed_claim, end_scan};
+use crate::run_core::runs::_helpers::lifecycle::unreadable::{
+    fail_other_release, fail_unreadable_run,
+};
 use crate::run_core::runs::models::RunDispatch;
-use crate::runs::_helpers::lifecycle::claims::{begin_scan, committed_claim, end_scan};
-use crate::runs::_helpers::lifecycle::unreadable::{fail_other_release, fail_unreadable_run};
 use crate::runs::models::{JobGroupContext, RunClaim, RunRequest};
 use crate::runs::types::QueueCandidate;
 use dagnet_control::scheduler::models::SchedulerLease;
@@ -34,7 +36,9 @@ pub async fn claim_next_run<'a>(
             Err(ControlError::UnreadableSnapshot {
                 run_id: Some(run_id),
                 ..
-            }) => fail_unreadable_run(store, lease, run_id).await?,
+            }) => {
+                fail_unreadable_run::<crate::runs::models::SqlRunHost>(store, lease, run_id).await?
+            }
             Ok(ControlFlow::Continue(())) => continue,
             Ok(ControlFlow::Break(claim)) => return Ok(claim),
             Err(error) => return Err(error),
@@ -48,7 +52,8 @@ async fn claim_once(
     limits: &BTreeMap<String, NonZeroU32>,
     dispatch: RunDispatch<'_>,
 ) -> Result<ControlFlow<Option<RunClaim>>, ControlError> {
-    let (mut transaction, waiters) = begin_scan(store, lease, dispatch).await?;
+    let (mut transaction, waiters) =
+        begin_scan::<crate::runs::models::SqlRunHost>(store, lease, dispatch).await?;
     let mut after: Option<QueueCandidate> = None;
     let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
     loop {
@@ -62,7 +67,7 @@ async fn claim_once(
         .await?;
         if page.is_empty() {
             let retry = unreadable.is_some();
-            end_scan(transaction, lease, unreadable).await?;
+            end_scan::<crate::runs::models::SqlRunHost>(transaction, lease, unreadable).await?;
             return Ok(if retry {
                 ControlFlow::Continue(())
             } else {
@@ -102,14 +107,22 @@ async fn claim_once(
                 continue;
             };
             let other_release;
-            (transaction, other_release) =
-                fail_other_release(transaction, lease, (run_id, starting.snapshot_id)).await?;
+            (transaction, other_release) = fail_other_release::<crate::runs::models::SqlRunHost>(
+                transaction,
+                lease,
+                (run_id, starting.snapshot_id),
+            )
+            .await?;
             if other_release {
-                end_scan(transaction, lease, None).await?;
+                end_scan::<crate::runs::models::SqlRunHost>(transaction, lease, None).await?;
                 return Ok(ControlFlow::Continue(()));
             }
-            let claim =
-                committed_claim(transaction, (&candidate.request_json, starting), lease).await?;
+            let claim = committed_claim::<crate::runs::models::SqlRunHost>(
+                transaction,
+                (&candidate.request_json, starting),
+                lease,
+            )
+            .await?;
             return Ok(ControlFlow::Break(Some(claim)));
         }
     }

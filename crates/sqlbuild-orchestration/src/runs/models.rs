@@ -1916,6 +1916,42 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     type Request = RunRequest;
     type Change = RunChange;
     type ChangeRequest = RunChangeRequest;
+    type Claim = RunClaim;
+    const UNREADABLE_SNAPSHOT: &'static str = crate::snapshots::constants::UNREADABLE_SNAPSHOT;
+    const RUN_RECORD_UNREADABLE: &'static str = crate::snapshots::constants::RUN_RECORD_UNREADABLE;
+
+    async fn release_mismatch(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            Option<String>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        let Some(server) = crate::releases::main::release_version::release_version() else {
+            return Ok((transaction, None));
+        };
+        let (transaction, rows) = dagnet_store::store::main::query::query(
+            transaction,
+            "SELECT sqb_version FROM {prefix}snapshots WHERE snapshot_id=$1",
+            vec![dagnet_store::store::models::Parameter::Id(snapshot_id)],
+        )
+        .await?;
+        let published_by: Option<&str> = rows
+            .first()
+            .and_then(|row| row.get("sqb_version"))
+            .and_then(serde_json::Value::as_str);
+        let reason = published_by
+            .filter(|published_by| *published_by != server)
+            .map(|published_by| {
+                format!(
+                    "this run's snapshot was published by SQLBuild {published_by} and the server runs SQLBuild {server}; publish it again from a location that runs SQLBuild {server}"
+                )
+            });
+        Ok((transaction, reason))
+    }
     type NodeRecord = RunNodeRecord;
     type Definitions = crate::declarations::models::Definitions;
     type Job = crate::declarations::types::JobDefinition;

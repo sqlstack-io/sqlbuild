@@ -162,6 +162,17 @@ pub trait RunHost: Send + Sync + 'static {
     type Change: RunChangeKind;
     /// A worker's or the server's change to one run.
     type ChangeRequest: ChangeRequestFields<Change = Self::Change>;
+    /// A worker's claim on a run.
+    type Claim: dagnet_server::runs::types::WorkerClaim<Request = Self::Request>;
+    /// The reason a run whose snapshot can't be read ends failed.
+    const UNREADABLE_SNAPSHOT: &'static str;
+    /// How the reason of a run whose stored record can't be read starts.
+    const RUN_RECORD_UNREADABLE: &'static str;
+    /// Why the server can't run snapshot `snapshot_id`, because another release than its own published it; none when it can.
+    fn release_mismatch(
+        transaction: ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> impl Future<Output = Result<(ControlTransaction, Option<String>), ControlError>> + Send;
     /// A run's node row, as its listings show it.
     type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug + serde::de::DeserializeOwned;
     /// The jobs, groups and triggers a snapshot declares, as the run core reads them.

@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
 use crate::run_core::runs::_helpers::groups::lifecycle::advance_group;
+use crate::run_core::runs::_helpers::lifecycle::unreadable::fail_unreadable_group;
 use crate::run_core::runs::models::RunDispatch;
-use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group;
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
@@ -84,7 +84,10 @@ pub async fn advance_groups<'a>(
                         members_after = Some(cursor);
                     }
                     Err(ControlError::UnreadableSnapshot { .. }) => {
-                        fail_unreadable_group(store, lease, run_id).await?;
+                        fail_unreadable_group::<crate::runs::models::SqlRunHost>(
+                            store, lease, run_id,
+                        )
+                        .await?;
                         break;
                     }
                     Err(error) => return Err(error),

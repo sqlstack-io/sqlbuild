@@ -17,8 +17,8 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
 use crate::run_core::runs::_helpers::groups::lifecycle::advance_group;
+use crate::run_core::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -602,7 +602,7 @@ pub(crate) async fn locked_unreadable_group() -> (BTreeMap<String, usize>, BTree
 {
     let (fixture, lease, group, location) = unreadable_group(Backend::Postgres, 1).await;
     let store = &fixture.store;
-    fail_unreadable_group_page(store, &lease, group)
+    fail_unreadable_group_page::<crate::runs::models::SqlRunHost>(store, &lease, group)
         .await
         .expect("cancel the member");
     let ControlStore::Postgres(pool) = store else {
@@ -616,7 +616,7 @@ pub(crate) async fn locked_unreadable_group() -> (BTreeMap<String, usize>, BTree
         .expect("lock the parent");
     let turn = tokio::time::timeout(
         Duration::from_secs(3),
-        fail_unreadable_group_page(store, &lease, group),
+        fail_unreadable_group_page::<crate::runs::models::SqlRunHost>(store, &lease, group),
     )
     .await;
     lock.rollback().await.expect("release the parent");
@@ -641,7 +641,7 @@ pub(crate) async fn interrupted_unreadable_group(
 ) {
     let (fixture, lease, group, location) = unreadable_group(backend, members).await;
     let store = &fixture.store;
-    let more = fail_unreadable_group_page(store, &lease, group)
+    let more = fail_unreadable_group_page::<crate::runs::models::SqlRunHost>(store, &lease, group)
         .await
         .expect("fail one page");
     let stopped = group_statuses(store, group).await;

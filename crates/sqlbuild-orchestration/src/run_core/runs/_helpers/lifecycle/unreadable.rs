@@ -4,13 +4,11 @@ use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
-use crate::releases::main::release_version::release_version;
 use crate::run_core::runs::_helpers::groups::lifecycle::group_change;
 use crate::run_core::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::run_core::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::run_core::runs::models::RunReasonCode;
-use crate::runs::models::{RunChange, RunChangeRequest};
-use crate::snapshots::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
+use crate::run_core::runs::types::{ChangeRequestFields, RunChangeKind, RunHost};
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
@@ -26,35 +24,29 @@ use dagnet_store::store::models::{
 };
 
 /// The run's failure, as the scheduler records it.
-fn failed() -> RunChange {
-    failed_with(
-        UNREADABLE_SNAPSHOT.into(),
+fn failed<H: RunHost>() -> H::Change {
+    failed_with::<H>(
+        H::UNREADABLE_SNAPSHOT.into(),
         RunReasonCode::SnapshotUnreadable,
     )
 }
 
-fn failed_with(reason: String, reason_code: RunReasonCode) -> RunChange {
-    RunChange::Finished {
-        outcome: RunOutcome::Failed,
-        reason,
-        reason_code: Some(reason_code),
-        exit_code: None,
-        help: None,
-    }
+fn failed_with<H: RunHost>(reason: String, reason_code: RunReasonCode) -> H::Change {
+    H::Change::run_ended(RunOutcome::Failed, reason, Some(reason_code))
 }
 
 /// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease. The caller logs it once that transaction commits.
-pub(crate) async fn fail_unreadable_record(
+pub(crate) async fn fail_unreadable_record<H: RunHost>(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
     (run_id, detail): (Uuid, &str),
 ) -> Result<ControlTransaction, ControlError> {
-    fail_queued(
+    fail_queued::<H>(
         transaction,
         lease,
         (run_id, b"unreadable-run-record"),
         (
-            format!("{RUN_RECORD_UNREADABLE}: {detail}"),
+            format!("{}: {detail}", H::RUN_RECORD_UNREADABLE),
             RunReasonCode::RunRecordUnreadable,
         ),
     )
@@ -62,34 +54,19 @@ pub(crate) async fn fail_unreadable_record(
 }
 
 /// Under the savepoint `candidate_claim`, end the queued run `run_id` failed before launch when another SQLBuild release than the server's published its snapshot `snapshot_id`, rolling the savepoint back and releasing it; whether it did.
-pub(crate) async fn fail_other_release(
+pub(crate) async fn fail_other_release<H: RunHost>(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
     (run_id, snapshot_id): (Uuid, Uuid),
 ) -> Result<(ControlTransaction, bool), ControlError> {
-    let Some(server) = release_version() else {
+    let (transaction, reason) = H::release_mismatch(transaction, snapshot_id).await?;
+    let Some(reason) = reason else {
         return Ok((transaction, false));
     };
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT sqb_version FROM {prefix}snapshots WHERE snapshot_id=$1",
-        vec![Parameter::Id(snapshot_id)],
-    )
-    .await?;
-    let published_by: Option<&str> = rows
-        .first()
-        .and_then(|row| row.get("sqb_version"))
-        .and_then(serde_json::Value::as_str);
-    let Some(published_by) = published_by.filter(|published_by| *published_by != server) else {
-        return Ok((transaction, false));
-    };
-    let reason: String = format!(
-        "this run's snapshot was published by SQLBuild {published_by} and the server runs SQLBuild {server}; publish it again from a location that runs SQLBuild {server}"
-    );
     let (transaction, _) =
         query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
     let (transaction, _) = query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
-    let transaction = fail_queued(
+    let transaction = fail_queued::<H>(
         transaction,
         lease,
         (run_id, b"other-release-snapshot"),
@@ -100,22 +77,21 @@ pub(crate) async fn fail_other_release(
 }
 
 /// End the queued run `run_id` failed with `reason` and `code` under the scheduler's lease; `cause` names the change, so a retried claim records it once.
-async fn fail_queued(
+async fn fail_queued<H: RunHost>(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
     (run_id, cause): (Uuid, &[u8]),
     (reason, code): (String, RunReasonCode),
 ) -> Result<ControlTransaction, ControlError> {
-    let (transaction, _) = change_run_in::<crate::runs::models::SqlRunHost>(
+    let (transaction, _) = change_run_in::<H>(
         transaction,
         (
             RunAuthority::Scheduler(lease),
-            &RunChangeRequest {
-                event_id: Uuid::new_v5(&run_id, cause),
-                run_id,
-                claim_id: None,
-                change: failed_with(reason, code),
-            },
+            &H::ChangeRequest::server_change(
+                Uuid::new_v5(&run_id, cause),
+                (run_id, None),
+                failed_with::<H>(reason, code),
+            ),
         ),
         None,
     )
@@ -133,7 +109,7 @@ pub(crate) fn logged_unreadable_records(failed: Option<(Uuid, String)>) {
 }
 
 /// End the unclaimed run `run_id` failed, in its own transaction under the scheduler's lease.
-pub(crate) async fn fail_unreadable_run(
+pub(crate) async fn fail_unreadable_run<H: RunHost>(
     store: &ControlStore,
     lease: &SchedulerLease,
     run_id: Uuid,
@@ -147,16 +123,15 @@ pub(crate) async fn fail_unreadable_run(
         },
     )
     .await?;
-    let (transaction, _) = change_run_in::<crate::runs::models::SqlRunHost>(
+    let (transaction, _) = change_run_in::<H>(
         transaction,
         (
             RunAuthority::Scheduler(lease),
-            &RunChangeRequest {
-                event_id: Uuid::new_v5(&run_id, b"unreadable-snapshot"),
-                run_id,
-                claim_id: None,
-                change: failed(),
-            },
+            &H::ChangeRequest::server_change(
+                Uuid::new_v5(&run_id, b"unreadable-snapshot"),
+                (run_id, None),
+                failed::<H>(),
+            ),
         ),
         None,
     )
@@ -176,13 +151,13 @@ pub(crate) async fn fail_unreadable_run(
 }
 
 /// Fail group `group_id`, whose snapshot can't be read, under the scheduler's lease, a page of members per writer turn so other writers go between turns. The group ends failed only once no member is open, so a member still running keeps its pool slots until it ends; a later pass, which meets the same unreadable snapshot, finishes the group.
-pub(crate) async fn fail_unreadable_group(
+pub(crate) async fn fail_unreadable_group<H: RunHost>(
     store: &ControlStore,
     lease: &SchedulerLease,
     group_id: Uuid,
 ) -> Result<(), ControlError> {
     let mut renewed = Instant::now();
-    while fail_unreadable_group_page(store, lease, group_id).await? {
+    while fail_unreadable_group_page::<H>(store, lease, group_id).await? {
         if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
             renew_lease(store, lease).await?;
             renewed = Instant::now();
@@ -192,7 +167,7 @@ pub(crate) async fn fail_unreadable_group(
 }
 
 /// In one transaction under the scheduler's lease, ask up to `MEMBER_CHANGES_PER_TURN` unfinished members of group `group_id` to cancel, and end the group failed once none is open; whether members are left for another turn. A scheduler that stops between turns meets the same unreadable snapshot on its next pass, before it claims a member, and carries on. A member that never launched ends cancelled before launch, a running one is asked to stop.
-pub(crate) async fn fail_unreadable_group_page(
+pub(crate) async fn fail_unreadable_group_page<H: RunHost>(
     store: &ControlStore,
     lease: &SchedulerLease,
     group_id: Uuid,
@@ -221,14 +196,11 @@ pub(crate) async fn fail_unreadable_group_page(
     for member in members {
         let member_id: Uuid = serde_json::from_value(member["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        transaction = group_change::<crate::runs::models::SqlRunHost>(
+        transaction = group_change::<H>(
             transaction,
             (
                 member_id,
-                RunChange::CancelRequested {
-                    actor: "system:group".into(),
-                    reason: UNREADABLE_SNAPSHOT.into(),
-                },
+                H::Change::cancel_requested("system:group".into(), H::UNREADABLE_SNAPSHOT.into()),
             ),
             lease.origin.as_deref(),
         )
@@ -250,9 +222,9 @@ pub(crate) async fn fail_unreadable_group_page(
         )
         .await?;
         if !open.is_empty() {
-            transaction = group_change::<crate::runs::models::SqlRunHost>(
+            transaction = group_change::<H>(
                 transaction,
-                (group_id, failed()),
+                (group_id, failed::<H>()),
                 lease.origin.as_deref(),
             )
             .await?;
