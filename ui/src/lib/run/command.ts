@@ -2,7 +2,7 @@
 // jobs only SQLBuild has, a clone job and a janitor job, read from a command. Pure: no side effects.
 
 import type { LaunchVerb } from '$lib/api';
-import { commandJob as buildJob, jobBuildTokens, shellQuote, type CommandParts as SharedCommandParts } from '$lib/shared/command';
+import { commandJob as buildJob, jobBuildTokens, shellQuote, type CommandParts as SharedCommandParts } from '@sqlstack/dagnet-ui/command';
 import { flagSpec, grammar, verbSpec } from './command-table';
 
 export {
@@ -23,7 +23,7 @@ export {
 	type ChangedBuildCounts,
 	type ChangedBuildLabel,
 	type TokenContext
-} from '$lib/shared/command';
+} from '@sqlstack/dagnet-ui/command';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
 export type CommandParts = SharedCommandParts<LaunchVerb>;

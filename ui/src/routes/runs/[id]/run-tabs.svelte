@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { attemptsByRun, earlierOf, foldedByRun, latestFailed, withoutFolded } from '$lib/shared/run-log/attempts';
-	import Pane from '$lib/shared/run-log/run-tabs.svelte';
+	import { attemptsByRun, earlierOf, foldedByRun, latestFailed, withoutFolded } from '@sqlstack/dagnet-ui/run-pane/attempts';
+	import Pane from '@sqlstack/dagnet-ui/run-pane/run-tabs.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import LogTab from './log-tab.svelte';
 	import type { RunDetailState } from './state.svelte';
@@ -16,7 +16,7 @@
 	import type { RunTerm } from './utils/run-terms';
 	import type { NodelessJobs } from './utils/run-tree';
 
-	// SQLBuild's pane under a run's tree (lib/shared/run-log/run-tabs.svelte): its Log, Statements and Cost tabs, each
+	// SQLBuild's pane under a run's tree (@sqlstack/dagnet-ui/run-pane/run-tabs.svelte): its Log, Statements and Cost tabs, each
 	// following the nodes the tree shows.
 	let {
 		view,

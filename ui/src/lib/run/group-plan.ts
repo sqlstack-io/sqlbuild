@@ -1,10 +1,10 @@
 import type { GroupPlanMember } from '$lib/api';
-import { stageTotals as stageTotalsOf } from '$lib/shared/group-plan';
+import { stageTotals as stageTotalsOf } from '@sqlstack/dagnet-ui/group-plan';
 import { willRunCount } from './cant-run';
 import { migrationSteps } from './plan-steps';
 import { planSectionCounts, planTotals } from './plan-totals';
 
-export { memberFailure, memberFailureReason, memberRelations, memberTimeNote, memberTitle, plannedWaits, planStages, type MemberRelation } from '$lib/shared/group-plan';
+export { memberFailure, memberFailureReason, memberRelations, memberTimeNote, memberTitle, plannedWaits, planStages, type MemberRelation } from '@sqlstack/dagnet-ui/group-plan';
 
 /** The nodes a member's plan will run, as its plan's index heads them. */
 export function memberWillRun(member: GroupPlanMember): number | null {

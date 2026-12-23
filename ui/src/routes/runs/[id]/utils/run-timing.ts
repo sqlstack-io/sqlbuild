@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-tree/run-timing';
+export * from '@sqlstack/dagnet-ui/run-tree/run-timing';

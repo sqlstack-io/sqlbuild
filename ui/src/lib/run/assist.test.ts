@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectiveWarehouse, SelectionVariable, SelectionVocabulary, SnapshotNode } from '$lib/api';
 import { applyItem, assist, dayItem, refusedRange, type AssistData } from './assist';
-import { dateRows, numberText, windowText } from '$lib/shared/command-dates';
+import { dateRows, numberText, windowText } from '@sqlstack/dagnet-ui/command-dates';
 
 const node = (key: string, kind: SnapshotNode['kind']): SnapshotNode => ({ key, kind, group: '', tags: [], path: '', cursor: null, upstream: [] });
 const entries = (...pairs: [string, number][]) => pairs.map(([value, count]) => ({ value, count }));

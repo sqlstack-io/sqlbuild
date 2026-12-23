@@ -3,8 +3,8 @@
 	// its own Renames and migrations pane.
 	import { to } from '$lib/paths';
 	import { mergePlanPage, type PlanDiff, type PlanDocument, type PlanPage, type PlanPageSection } from '$lib/api';
-	import Browser from '$lib/shared/plan-browser.svelte';
-	import type { PlanBrowserHost } from '$lib/shared/plan-browser';
+	import Browser from '@sqlstack/dagnet-ui/plan-browser.svelte';
+	import type { PlanBrowserHost } from '@sqlstack/dagnet-ui/plan-browser';
 	import { BINARY } from './cant-run';
 	import { listed, planGroups, planSectionCounts, planTotals, withoutRows, wontGroups, type PlanGroupKey } from './plan-index';
 	import PlanRenames from './plan-renames.svelte';

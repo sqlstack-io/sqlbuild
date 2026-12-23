@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { to } from '$lib/paths';
-	import NodeOutput from '$lib/shared/node-output.svelte';
+	import NodeOutput from '@sqlstack/dagnet-ui/node-output.svelte';
 	import { app } from '$lib/state/app.svelte';
 
 	const host = {

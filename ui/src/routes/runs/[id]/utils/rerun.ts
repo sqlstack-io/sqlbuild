@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-menus/rerun-choices';
+export * from '@sqlstack/dagnet-ui/run-menus/rerun-choices';

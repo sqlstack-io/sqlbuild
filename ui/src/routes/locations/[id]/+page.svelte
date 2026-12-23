@@ -1,5 +1,5 @@
 <script lang="ts">
-	import LocationDetail from '$lib/shared/location-detail.svelte';
+	import LocationDetail from '@sqlstack/dagnet-ui/location-detail.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
 	import AppTopbar from '$lib/components/app-topbar.svelte';

@@ -1,1 +1,1 @@
-export * from '$lib/shared/stamps';
+export * from '@sqlstack/dagnet-ui/stamps';

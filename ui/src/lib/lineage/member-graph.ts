@@ -4,7 +4,7 @@
 
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
-import { directWaits, memberReach, notWaitedLinks, pairKey, publishedLinks, transitiveReduction, waitsWithin } from '$lib/shared/group-waits';
+import { directWaits, memberReach, notWaitedLinks, pairKey, publishedLinks, transitiveReduction, waitsWithin } from '@sqlstack/dagnet-ui/group-waits';
 import { closedAround, folderTree, itemsIn, layoutFolderGraph, placeFolders, scopeGraph, type FolderTree } from './folder-graph';
 import { loopsOf } from './job-graph';
 import { needsBuilding, type NeedsBuilding } from './view-summary';
@@ -64,7 +64,7 @@ export type MemberEdgeData = {
 
 
 
-export { directWaits, memberReach, notWaitedLinks, pairKey, transitiveReduction, waitReasons } from '$lib/shared/group-waits';
+export { directWaits, memberReach, notWaitedLinks, pairKey, transitiveReduction, waitReasons } from '@sqlstack/dagnet-ui/group-waits';
 
 export const memberNodeId = (jobKey: string) => `member:${jobKey}`;
 /** A node, folder card or folder box drawn inside an expanded member. Members may share nodes, so ids carry the member. */

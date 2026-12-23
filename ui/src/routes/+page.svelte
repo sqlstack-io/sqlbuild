@@ -11,8 +11,8 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { errorMessage, requestedLabel } from '$lib/platform/labels';
 	import ActionStatus from '$lib/components/platform/action-status.svelte';
-	import OverviewView from '$lib/shared/overview.svelte';
-	import type { FolderRows } from '$lib/shared/overview';
+	import OverviewView from '@sqlstack/dagnet-ui/overview.svelte';
+	import type { FolderRows } from '@sqlstack/dagnet-ui/overview';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import { readTimeline } from '$lib/operate/timeline';
 	import { app } from '$lib/state/app.svelte';

@@ -2,4 +2,4 @@
 // headings: counted from the same sections the index shows (plan-sections.ts).
 
 export { planSectionCounts, planTotals } from './plan-index';
-export type { PlanTotals, TotalPart } from '$lib/shared/plan-index';
+export type { PlanTotals, TotalPart } from '@sqlstack/dagnet-ui/plan-index';
