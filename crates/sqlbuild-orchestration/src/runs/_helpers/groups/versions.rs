@@ -49,7 +49,7 @@ pub(crate) async fn member_on_newest(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(parent_id)],
     )
     .await?;
@@ -68,9 +68,9 @@ pub(crate) async fn member_on_newest(
     let (mut transaction, versions) = query(
         transaction,
         "SELECT s.snapshot_id, s.image_id, s.generation, o.generation AS own_generation, g.generation AS group_generation \
-         FROM sqb_current_snapshots c JOIN sqb_snapshots n ON n.snapshot_id=c.snapshot_id \
-         JOIN sqb_snapshots o ON o.snapshot_id=$3 JOIN sqb_snapshots g ON g.snapshot_id=$4 \
-         JOIN sqb_snapshots s ON s.location_id=c.location_id AND s.target=c.target \
+         FROM {prefix}current_snapshots c JOIN {prefix}snapshots n ON n.snapshot_id=c.snapshot_id \
+         JOIN {prefix}snapshots o ON o.snapshot_id=$3 JOIN {prefix}snapshots g ON g.snapshot_id=$4 \
+         JOIN {prefix}snapshots s ON s.location_id=c.location_id AND s.target=c.target \
          AND (s.snapshot_id=c.snapshot_id OR (s.generation>o.generation AND s.generation<n.generation)) \
          WHERE c.location_id=$1 AND c.target=$2 ORDER BY s.generation DESC",
         vec![
@@ -601,7 +601,7 @@ async fn stale_reads(
         .collect();
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT generation FROM sqb_snapshots WHERE snapshot_id=$1",
+        "SELECT generation FROM {prefix}snapshots WHERE snapshot_id=$1",
         vec![Parameter::Id(request.snapshot_id)],
     )
     .await?;
@@ -615,8 +615,8 @@ async fn stale_reads(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT n.node_key, r.run_id, s.generation FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
-                 JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id WHERE r.parent_run_id=$1 AND r.run_id<>$2 \
+                "SELECT n.node_key, r.run_id, s.generation FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
+                 JOIN {{prefix}}snapshots s ON s.snapshot_id=r.snapshot_id WHERE r.parent_run_id=$1 AND r.run_id<>$2 \
                  AND n.kind='node' AND n.status IN ({BUILT_NODE_STATUSES}) AND n.node_key IN ({}) ORDER BY n.ended_at, r.run_id",
                 Parameter::placeholders(3..=chunk.len() + 2)
             ),
@@ -647,7 +647,7 @@ async fn stale_reads(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT n.node_key, s.generation, n.node_hash FROM sqb_snapshot_nodes n JOIN sqb_snapshots s ON s.snapshot_id=n.snapshot_id \
+                "SELECT n.node_key, s.generation, n.node_hash FROM {{prefix}}snapshot_nodes n JOIN {{prefix}}snapshots s ON s.snapshot_id=n.snapshot_id \
                  WHERE s.location_id=$1 AND s.target=$2 AND s.generation BETWEEN $3 AND $4 AND n.node_key IN ({})",
                 Parameter::placeholders(5..=chunk.len() + 4)
             ),

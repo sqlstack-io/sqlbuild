@@ -26,8 +26,8 @@ pub(crate) async fn claim_envelope(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT r.claimed_at, s.sqb_version{progress} FROM sqb_runs r \
-         JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id \
+            "SELECT r.claimed_at, s.sqb_version{progress} FROM {{prefix}}runs r \
+         JOIN {{prefix}}snapshots s ON s.snapshot_id=r.snapshot_id \
          WHERE r.run_id=$1 AND r.worker_instance=$2"
         ),
         vec![Parameter::Id(run_id), Parameter::Id(claim_id)],

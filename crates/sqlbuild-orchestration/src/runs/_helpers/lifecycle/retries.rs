@@ -57,8 +57,8 @@ pub(crate) async fn queue_retry(
         transaction,
         &format!(
             "SELECT r.request_json, r.cancel_requested_at, \
-             (SELECT COUNT(*) FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES})) AS retryable \
-             FROM sqb_runs r WHERE r.run_id=$1"
+             (SELECT COUNT(*) FROM {{prefix}}run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES})) AS retryable \
+             FROM {{prefix}}runs r WHERE r.run_id=$1"
         ),
         vec![Parameter::Id(run_id)],
     )
@@ -103,7 +103,7 @@ pub(crate) async fn queue_retry(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT node_key, status FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({UNFINISHED_NODE_STATUSES})"
+            "SELECT node_key, status FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({UNFINISHED_NODE_STATUSES})"
         ),
         vec![Parameter::Id(run_id)],
     )
@@ -155,7 +155,7 @@ async fn queue_group_retry(
     let retry_id = Uuid::new_v5(&source.run_id, b"retry");
     let (transaction, taken) = query(
         transaction,
-        "SELECT 1 FROM sqb_runs WHERE run_id=$1",
+        "SELECT 1 FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(retry_id)],
     )
     .await?;
@@ -193,7 +193,7 @@ pub(crate) async fn queue_node_retry(
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json, cancel_requested_at FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json, cancel_requested_at FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -327,7 +327,7 @@ async fn retry_nodes(
     let not_before = transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds));
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' AND worker_instance IS NULL AND parent_run_id IS NULL",
+        "SELECT request_json FROM {prefix}runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' AND worker_instance IS NULL AND parent_run_id IS NULL",
         vec![Parameter::Id(source.run_id), Parameter::Text(RETRY_ACTOR.into())],
     )
     .await?;
@@ -369,7 +369,7 @@ async fn retry_nodes(
     } else {
         let (transaction, taken) = query(
             transaction,
-            "SELECT 1 FROM sqb_runs WHERE run_id=$1",
+            "SELECT 1 FROM {prefix}runs WHERE run_id=$1",
             vec![Parameter::Id(retry_id)],
         )
         .await?;
@@ -421,7 +421,7 @@ async fn retry_nodes(
     .await?;
     (transaction, _) = query(
         transaction,
-        "UPDATE sqb_runs SET node_set_storage_id=$1, last_event_storage_id=$1 WHERE run_id=$2",
+        "UPDATE {prefix}runs SET node_set_storage_id=$1, last_event_storage_id=$1 WHERE run_id=$2",
         vec![Parameter::Integer(cursor), Parameter::Id(retry_run_id)],
     )
     .await?;
@@ -435,7 +435,7 @@ pub(crate) async fn cancel_queued_retries(
 ) -> Result<ControlTransaction, ControlError> {
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' \
+        "SELECT run_id FROM {prefix}runs WHERE rerun_of_run_id=$1 AND requested_by=$2 AND status='queued' \
          AND parent_run_id IS NULL AND cancel_requested_at IS NULL ORDER BY run_id",
         vec![Parameter::Id(run_id), Parameter::Text(RETRY_ACTOR.into())],
     )
@@ -466,7 +466,7 @@ pub(crate) async fn replace_queued_retries(
 ) -> Result<ControlTransaction, ControlError> {
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE requested_by=$1 AND status='queued' AND worker_instance IS NULL \
+        "SELECT request_json FROM {prefix}runs WHERE requested_by=$1 AND status='queued' AND worker_instance IS NULL \
          AND parent_run_id IS NULL AND kind<>'group' AND cancel_requested_at IS NULL AND location_id=$2 AND target=$3 \
          AND run_id<>$4 ORDER BY run_id",
         vec![
@@ -534,7 +534,7 @@ pub(crate) async fn replace_queued_retries(
         .await?;
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_runs SET node_set_storage_id=$1, last_event_storage_id=$1 WHERE run_id=$2",
+            "UPDATE {prefix}runs SET node_set_storage_id=$1, last_event_storage_id=$1 WHERE run_id=$2",
             vec![Parameter::Integer(cursor), Parameter::Id(retry.run_id)],
         )
         .await?;
@@ -553,7 +553,7 @@ async fn not_retried(
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, _) = query(
         transaction,
-        "UPDATE sqb_runs SET status_reason=CASE WHEN status_reason IS NULL OR status_reason='' THEN $2 \
+        "UPDATE {prefix}runs SET status_reason=CASE WHEN status_reason IS NULL OR status_reason='' THEN $2 \
          ELSE status_reason || '; not retried: ' || $2 END \
          WHERE run_id=$1 AND (status_reason IS NULL OR status_reason<>$2)",
         vec![
@@ -587,14 +587,14 @@ async fn queue_member_retry(
     let attempt = source.member_attempt.unwrap_or(1).saturating_add(1);
     let (transaction, parent) = query(
         transaction,
-        "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND status='running' AND cancel_requested_at IS NULL",
+        "SELECT 1 FROM {prefix}runs WHERE run_id=$1 AND status='running' AND cancel_requested_at IS NULL",
         vec![Parameter::Id(parent_id)],
     )
     .await?;
     let retry_id = Uuid::new_v5(&source.run_id, b"retry");
     let (transaction, taken) = query(
         transaction,
-        "SELECT 1 FROM sqb_runs WHERE run_id=$1",
+        "SELECT 1 FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(retry_id)],
     )
     .await?;
@@ -660,7 +660,7 @@ pub(crate) async fn record_member_recovery(
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;

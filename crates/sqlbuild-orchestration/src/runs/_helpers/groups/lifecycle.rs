@@ -48,7 +48,7 @@ pub(crate) async fn group_change(
     origin: Option<&str>,
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, rows) = query(transaction,
-        "SELECT r.status, r.cancel_requested_at, r.node_counts_json, r.worker_instance FROM sqb_runs r WHERE r.run_id=$1",
+        "SELECT r.status, r.cancel_requested_at, r.node_counts_json, r.worker_instance FROM {prefix}runs r WHERE r.run_id=$1",
         vec![Parameter::Id(run_id)]).await?;
     let state: ChangingRun = decode_row(
         rows.into_iter()
@@ -86,7 +86,7 @@ pub(crate) async fn advance_group(
     let Some(first) = rows.first() else {
         let (transaction, rows) = query(
             transaction,
-            "SELECT run_id FROM sqb_runs WHERE run_id=$1 AND kind='group'",
+            "SELECT run_id FROM {prefix}runs WHERE run_id=$1 AND kind='group'",
             vec![Parameter::Id(parent_id)],
         )
         .await?;
@@ -220,7 +220,7 @@ async fn skip_blocked_members(
         let order = transaction.byte_order("n.node_key");
         let rows;
         (transaction, rows) = query(transaction,
-            &format!("SELECT n.node_key, n.skipped_because_of FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
+            &format!("SELECT n.node_key, n.skipped_because_of FROM {{prefix}}run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
              AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, {order} LIMIT 1"),
             vec![Parameter::Id(upstream.run_id)]).await?;
         let cause: Option<String> = rows.first().and_then(|row| {
@@ -276,7 +276,7 @@ async fn failed_before_cancel(
     }
     let (transaction, rows) = query(
         transaction,
-        "SELECT run_id, rerun_of_run_id, status FROM sqb_runs WHERE parent_run_id=$1",
+        "SELECT run_id, rerun_of_run_id, status FROM {prefix}runs WHERE parent_run_id=$1",
         vec![Parameter::Id(parent_id)],
     )
     .await?;
@@ -298,7 +298,7 @@ pub(crate) async fn latest_member_nodes(
 ) -> Result<(ControlTransaction, BTreeMap<(Uuid, String), RunNodeRecord>), ControlError> {
     let (transaction, rows) = query(transaction,
         "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of, r.rerun_of_run_id AS previous_attempt \
-         FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
          WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
         vec![Parameter::Id(parent_id)]).await?;
     Ok((transaction, latest_attempts(rows)?))
@@ -322,7 +322,7 @@ async fn group_node_rows(
     let (transaction, rows) = query(transaction, &format!(
         "SELECT n.run_id, n.node_key, n.status, n.rows_affected, n.table_rows, n.no_change_reason, n.error_code, n.skipped_because_of, \
          n.warning_count, r.rerun_of_run_id AS previous_attempt, COALESCE(r.parent_run_id, r.run_id) AS group_run_id \
-         FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
          WHERE (r.parent_run_id IN ({placeholders}) OR r.run_id IN ({placeholders})) AND n.kind='node' ORDER BY r.run_id, n.node_key"),
         parent_ids.iter().copied().map(Parameter::Id).collect()).await?;
     let mut own: BTreeMap<Uuid, Vec<RunNodeRecord>> = BTreeMap::new();

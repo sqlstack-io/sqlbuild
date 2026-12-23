@@ -154,7 +154,7 @@ async fn known_job(
     request: &JobRunRequest,
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, jobs) = query(transaction,
-        "SELECT j.job_key FROM sqb_jobs j JOIN sqb_current_snapshots c ON c.location_id=j.location_id \
+        "SELECT j.job_key FROM {prefix}jobs j JOIN {prefix}current_snapshots c ON c.location_id=j.location_id \
          AND c.target=j.target AND c.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3",
         vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone()), Parameter::Text(request.job_key.clone())]).await?;
     if jobs.is_empty() {

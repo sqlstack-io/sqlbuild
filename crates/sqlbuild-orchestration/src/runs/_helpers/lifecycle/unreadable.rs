@@ -72,7 +72,7 @@ pub(crate) async fn fail_other_release(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT sqb_version FROM sqb_snapshots WHERE snapshot_id=$1",
+        "SELECT sqb_version FROM {prefix}snapshots WHERE snapshot_id=$1",
         vec![Parameter::Id(snapshot_id)],
     )
     .await?;
@@ -209,7 +209,7 @@ pub(crate) async fn fail_unreadable_group_page(
     let members;
     (transaction, members) = query(
         transaction,
-        "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1 AND cancel_requested_at IS NULL \
+        "SELECT run_id FROM {prefix}runs WHERE parent_run_id=$1 AND cancel_requested_at IS NULL \
          AND status IN ('queued','launched','running','unresponsive') ORDER BY run_id LIMIT $2",
         vec![
             Parameter::Id(group_id),
@@ -243,8 +243,8 @@ pub(crate) async fn fail_unreadable_group_page(
         let open;
         (transaction, open) = query(
             transaction,
-            &format!("SELECT 1 AS open FROM sqb_runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
-             AND NOT EXISTS (SELECT 1 FROM sqb_runs m WHERE m.parent_run_id=$1 \
+            &format!("SELECT 1 AS open FROM {{prefix}}runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
+             AND NOT EXISTS (SELECT 1 FROM {{prefix}}runs m WHERE m.parent_run_id=$1 \
              AND m.status IN ('queued','launched','running','unresponsive')){locking}"),
             vec![Parameter::Id(group_id)],
         )

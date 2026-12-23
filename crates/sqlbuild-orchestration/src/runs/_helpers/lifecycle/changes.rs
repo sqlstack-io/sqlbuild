@@ -158,7 +158,7 @@ pub(crate) async fn check_finish(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node'",
+        "SELECT node_key, status, skipped_because_of FROM {prefix}run_nodes WHERE run_id=$1 AND kind='node'",
         vec![Parameter::Id(request.run_id)],
     )
     .await?;
@@ -182,7 +182,7 @@ pub(crate) async fn check_finish(
     let (transaction, intended) = if elsewhere {
         let (transaction, rows) = query(
             transaction,
-            "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+            "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
             vec![Parameter::Id(request.run_id)],
         )
         .await?;

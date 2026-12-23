@@ -41,7 +41,7 @@ pub async fn list_person_run_warehouses(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -53,7 +53,7 @@ pub async fn list_person_run_warehouses(
         let (transaction, members) = query(
             transaction,
             &format!(
-                "SELECT r.request_json FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} \
+                "SELECT r.request_json FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} \
                  ORDER BY r.queued_at, r.run_id"
             ),
             vec![Parameter::Id(run_id)],

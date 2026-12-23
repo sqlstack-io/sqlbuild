@@ -43,9 +43,9 @@ pub(crate) async fn publish_run_failure(
         transaction,
         "SELECT r.node_counts_json, r.kind, r.job_key, r.location_id, r.target, r.snapshot_id, r.origin, t.name AS trigger_name, \
          p.name AS requester_name, s.principal_id AS service_account, r.status_reason, r.launched_at, r.started_at, r.ended_at \
-         FROM sqb_runs r LEFT JOIN sqb_triggers t ON t.trigger_id=r.trigger_id \
-         LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
-         LEFT JOIN sqb_service_accounts s ON s.principal_id=p.principal_id WHERE r.run_id=$1",
+         FROM {prefix}runs r LEFT JOIN {prefix}triggers t ON t.trigger_id=r.trigger_id \
+         LEFT JOIN {prefix}principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
+         LEFT JOIN {prefix}service_accounts s ON s.principal_id=p.principal_id WHERE r.run_id=$1",
         vec![Parameter::Id(request.run_id)],
     )
     .await?;
@@ -66,7 +66,7 @@ pub(crate) async fn publish_run_failure(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT n.node_key, n.error_code, e.payload FROM sqb_run_nodes n \
+            "SELECT n.node_key, n.error_code, e.payload FROM {{prefix}}run_nodes n \
              LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
              WHERE n.run_id=$1 AND n.kind='node' AND n.status='failed' ORDER BY {failed_order} LIMIT $2"
         ),
@@ -79,7 +79,7 @@ pub(crate) async fn publish_run_failure(
     let (transaction, skipped) = query(
         transaction,
         &format!(
-            "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='skipped' \
+            "SELECT node_key FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' AND status='skipped' \
              ORDER BY {skipped_order} LIMIT $2"
         ),
         vec![

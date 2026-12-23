@@ -115,7 +115,7 @@ pub(crate) async fn run_nodes_in(
     let order = transaction.byte_order("node_key");
     let (transaction, nodes) = query_records(transaction,
         &format!("SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
-         materialization, action, error_code, warning_count, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY {order}"),
+         materialization, action, error_code, warning_count, skipped_because_of FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' ORDER BY {order}"),
         vec![Parameter::Id(run_id)]).await?;
     let (transaction, mut runs) = with_missing_secrets(
         transaction,
@@ -139,7 +139,7 @@ pub(crate) async fn node_changes_in(
 ) -> Result<(ControlTransaction, RunNodeChanges), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT run_id, last_event_storage_id, node_set_storage_id FROM sqb_runs \
+        "SELECT run_id, last_event_storage_id, node_set_storage_id FROM {prefix}runs \
          WHERE run_id=$1 OR parent_run_id=$1 ORDER BY queued_at, run_id",
         vec![Parameter::Id(run_id)],
     )
@@ -182,13 +182,13 @@ pub(crate) async fn node_changes_in(
         let mut parameters: Vec<Parameter> = members.iter().copied().map(Parameter::Id).collect();
         let changed_since = since.map_or(String::new(), |since| {
             parameters.push(Parameter::Integer(since));
-            format!(" AND sqb_run_nodes.changed_storage_id>${}", count + 1)
+            format!(" AND {{prefix}}run_nodes.changed_storage_id>${}", count + 1)
         });
         let order = transaction.byte_order("node_key");
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT run_id, node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, \
-             no_change_reason, materialization, action, error_code, warning_count, skipped_because_of FROM sqb_run_nodes \
+             no_change_reason, materialization, action, error_code, warning_count, skipped_because_of FROM {{prefix}}run_nodes \
              WHERE run_id IN ({}) AND kind='node'{changed_since} ORDER BY run_id, {order}",
              Parameter::placeholders(1..=count)),
             parameters).await?;
@@ -293,8 +293,8 @@ async fn pinned_node_keys(
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, BTreeSet<String>>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT DISTINCT r.snapshot_id, n.node_key FROM sqb_runs r \
-         JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' \
+        "SELECT DISTINCT r.snapshot_id, n.node_key FROM {prefix}runs r \
+         JOIN {prefix}run_nodes n ON n.run_id=r.run_id AND n.kind='node' \
          WHERE r.run_id=$1 OR r.parent_run_id=$1",
         vec![Parameter::Id(run_id)],
     )

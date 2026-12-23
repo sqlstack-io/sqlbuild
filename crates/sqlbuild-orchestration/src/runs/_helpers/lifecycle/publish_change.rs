@@ -85,7 +85,7 @@ pub(crate) async fn publish_change(
         let rows;
         (transaction, rows) = query(
             transaction,
-            "SELECT status, parent_run_id, (SELECT COUNT(*) FROM sqb_runs WHERE rerun_of_run_id=$1 AND parent_run_id IS NOT NULL) AS successors FROM sqb_runs WHERE run_id=$1",
+            "SELECT status, parent_run_id, (SELECT COUNT(*) FROM {prefix}runs WHERE rerun_of_run_id=$1 AND parent_run_id IS NOT NULL) AS successors FROM {prefix}runs WHERE run_id=$1",
             vec![Parameter::Id(request.run_id)],
         )
         .await?;
@@ -108,7 +108,7 @@ pub(crate) async fn publish_change(
                 let next_attempts;
                 (transaction, next_attempts) = query(
                     transaction,
-                    "SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$1",
+                    "SELECT run_id FROM {prefix}runs WHERE rerun_of_run_id=$1",
                     vec![Parameter::Id(request.run_id)],
                 )
                 .await?;
@@ -148,7 +148,7 @@ pub(crate) async fn publish_change(
     if matches!(request.change, RunChange::WorkerLost { .. }) {
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND kind='node' \
+            "UPDATE {prefix}run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND kind='node' \
              AND status='failed' AND error_code IN ($3,$4) AND finished_storage_id IS NULL",
             vec![
                 Parameter::Integer(cursor),
@@ -162,7 +162,7 @@ pub(crate) async fn publish_change(
     if let Some((node_key, _)) = request.change.finished_node() {
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND node_key=$3",
+            "UPDATE {prefix}run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND node_key=$3",
             vec![
                 Parameter::Integer(cursor),
                 Parameter::Id(request.run_id),
@@ -177,7 +177,7 @@ pub(crate) async fn publish_change(
         let rows;
         (transaction, rows) = query(
             transaction,
-            "SELECT kind FROM sqb_runs WHERE run_id=$1",
+            "SELECT kind FROM {prefix}runs WHERE run_id=$1",
             vec![Parameter::Id(request.run_id)],
         )
         .await?;
@@ -213,7 +213,7 @@ pub(crate) async fn publish_change(
     }
     let (transaction, _) = query(
         transaction,
-        "UPDATE sqb_runs SET last_event_storage_id=$1 WHERE run_id=$2",
+        "UPDATE {prefix}runs SET last_event_storage_id=$1 WHERE run_id=$2",
         vec![Parameter::Integer(cursor), Parameter::Id(request.run_id)],
     )
     .await?;

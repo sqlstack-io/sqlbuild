@@ -96,8 +96,8 @@ async fn matching_run(
     (location_id, target): (Uuid, &str),
     id: &str,
 ) -> Result<(ControlTransaction, Result<Uuid, String>), ControlError> {
-    let prefix = id.to_ascii_lowercase();
-    if prefix.len() < MIN_RUN_ID_PREFIX {
+    let id_start = id.to_ascii_lowercase();
+    if id_start.len() < MIN_RUN_ID_PREFIX {
         return Ok((
             transaction,
             Err(format!(
@@ -105,7 +105,7 @@ async fn matching_run(
             )),
         ));
     }
-    if !prefix
+    if !id_start
         .bytes()
         .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
     {
@@ -114,14 +114,14 @@ async fn matching_run(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT run_id FROM sqb_runs WHERE location_id=$1 AND target=$2 \
+            "SELECT run_id FROM {{prefix}}runs WHERE location_id=$1 AND target=$2 \
              AND CAST(run_id AS TEXT) LIKE $3 ORDER BY run_id LIMIT {}",
             MAX_LISTED_RUN_MATCHES + 1
         ),
         vec![
             Parameter::Id(location_id),
             Parameter::Text(target.to_owned()),
-            Parameter::Text(format!("{prefix}%")),
+            Parameter::Text(format!("{id_start}%")),
         ],
     )
     .await?;
@@ -164,7 +164,7 @@ async fn run_results(
 ) -> Result<(ControlTransaction, PastRunResults), ControlError> {
     let (transaction, runs) = query(
         transaction,
-        "SELECT kind, status, snapshot_id, request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT kind, status, snapshot_id, request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -179,7 +179,7 @@ async fn run_results(
         !status.is_terminal() && run["kind"].as_str() == Some(RunKind::JobGroup.as_str());
     let (transaction, rows) = query(
         transaction,
-        "SELECT node_key, status, kind FROM sqb_run_nodes WHERE run_id=$1",
+        "SELECT node_key, status, kind FROM {prefix}run_nodes WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -203,7 +203,7 @@ async fn run_results(
         let (transaction, members) = query(
             transaction,
             &format!(
-                "SELECT n.node_key, n.status, n.kind FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+                "SELECT n.node_key, n.status, n.kind FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
                  WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
             ),
             vec![Parameter::Id(run_id)],
@@ -284,7 +284,7 @@ async fn member_audit_jobs(
     let (transaction, members) = query(
         transaction,
         &format!(
-            "SELECT r.run_id, r.job_key FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
+            "SELECT r.run_id, r.job_key FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
         ),
         vec![Parameter::Id(run_id)],
     )

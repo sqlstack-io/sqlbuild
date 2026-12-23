@@ -22,7 +22,7 @@ pub(crate) async fn keep_source_job(
     }
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(source_run_id)],
     )
     .await?;
@@ -63,7 +63,7 @@ pub(crate) async fn link_group_rerun(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json, status FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json, status FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(source_run_id)],
     )
     .await?;

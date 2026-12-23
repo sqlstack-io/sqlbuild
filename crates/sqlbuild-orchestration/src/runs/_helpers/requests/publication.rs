@@ -33,7 +33,7 @@ pub(crate) async fn publish_request(
     }
     let (transaction, previous) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(request.run_id)],
     )
     .await?;
@@ -52,8 +52,8 @@ pub(crate) async fn publish_request(
     }
     let (transaction, nodes) = query(
         transaction,
-        "SELECT node_key FROM sqb_snapshot_nodes WHERE snapshot_id=$1 AND EXISTS \
-         (SELECT 1 FROM sqb_snapshots WHERE snapshot_id=$1 AND location_id=$2 AND target=$3 \
+        "SELECT node_key FROM {prefix}snapshot_nodes WHERE snapshot_id=$1 AND EXISTS \
+         (SELECT 1 FROM {prefix}snapshots WHERE snapshot_id=$1 AND location_id=$2 AND target=$3 \
          AND image_id IS NOT DISTINCT FROM $4)",
         vec![
             Parameter::Id(request.snapshot_id),

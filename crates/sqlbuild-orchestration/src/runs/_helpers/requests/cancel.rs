@@ -48,7 +48,7 @@ pub(crate) async fn cancel_member_in(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND kind='group'",
+        "SELECT 1 FROM {prefix}runs WHERE run_id=$1 AND kind='group'",
         vec![Parameter::Id(request.job_group_run_id)],
     )
     .await?;
@@ -85,7 +85,7 @@ pub(crate) async fn cancel_member_in(
     };
     let (transaction, replayed) = query(
         transaction,
-        "SELECT r.run_id FROM recall_events e JOIN sqb_runs r ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) \
+        "SELECT r.run_id FROM recall_events e JOIN {prefix}runs r ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) \
          WHERE e.event_id=$1 AND r.parent_run_id=$2 AND r.job_key=$3",
         vec![
             Parameter::Text(request.event_id.to_string()),

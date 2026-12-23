@@ -18,7 +18,7 @@ pub(crate) async fn check_execution_history(
         _ => return Err(ControlError::Invalid("check fact required".into())),
     };
     let (transaction, nodes) = query(transaction,
-        "SELECT n.node_kind FROM sqb_runs r JOIN sqb_snapshot_nodes n ON n.snapshot_id=r.snapshot_id \
+        "SELECT n.node_kind FROM {prefix}runs r JOIN {prefix}snapshot_nodes n ON n.snapshot_id=r.snapshot_id \
          WHERE r.run_id=$1 AND n.node_key=$2 AND n.node_kind IN ('check','audit','sql_test') LIMIT 1",
         vec![Parameter::Id(request.run_id), Parameter::Text(node_key.clone())]).await?;
     let attached = nodes
@@ -36,7 +36,7 @@ pub(crate) async fn check_execution_history(
     }
     let (transaction, previous) = query(
         transaction,
-        "SELECT status FROM sqb_run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='check'",
+        "SELECT status FROM {prefix}run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='check'",
         vec![
             Parameter::Id(request.run_id),
             Parameter::Text(node_key.clone()),
@@ -60,7 +60,7 @@ pub(crate) async fn check_execution_history(
     let status = outcome.map_or(NODE_RUNNING, |outcome| outcome.as_str());
     let (transaction, _) = query(
         transaction,
-        "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, started_at, ended_at, kind) \
+        "INSERT INTO {prefix}run_nodes (run_id, node_key, status, writes, started_at, ended_at, kind) \
          VALUES ($1,$2,$3,FALSE,$4,$5,'check') ON CONFLICT (run_id, node_key) \
          DO UPDATE SET status=excluded.status, ended_at=excluded.ended_at",
         vec![

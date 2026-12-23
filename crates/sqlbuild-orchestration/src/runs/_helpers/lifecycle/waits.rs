@@ -34,7 +34,7 @@ pub(crate) async fn queue_states(
     let scope = vec![Parameter::Id(location_id), Parameter::Text(target.into())];
     let (transaction, waiters) = limit_waiters(transaction, None).await?;
     let (transaction, rows) = query(transaction,
-        "SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.worker_instance IS NULL AND r.location_id=$1 AND r.target=$2",
+        "SELECT r.request_json, r.queued_at FROM {prefix}runs r WHERE r.status='queued' AND r.worker_instance IS NULL AND r.location_id=$1 AND r.target=$2",
         scope.clone()).await?;
     let candidates: BTreeMap<Uuid, QueueCandidate> = readable_rows::<QueueCandidate>(rows)?
         .into_iter()
@@ -43,13 +43,13 @@ pub(crate) async fn queue_states(
     let (transaction, rows) = query(
         transaction,
         "SELECT s.group_key AS held, CASE WHEN r.location_id=$1 AND r.target=$2 THEN s.run_id END AS run_id \
-         FROM sqb_concurrency_slots s LEFT JOIN sqb_runs r ON r.run_id=s.run_id",
+         FROM {prefix}concurrency_slots s LEFT JOIN {prefix}runs r ON r.run_id=s.run_id",
         scope.clone(),
     )
     .await?;
     let slots: Vec<QueueHolder> = decoded(rows)?;
     let (mut transaction, rows) = query(transaction,
-        "SELECT r.run_id, r.job_key FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key IS NOT NULL \
+        "SELECT r.run_id, r.job_key FROM {prefix}runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key IS NOT NULL \
          AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running'))",
         scope).await?;
     let running: Vec<RunningJob> = decoded(rows)?;
@@ -102,8 +102,8 @@ pub(crate) async fn node_waits(
     let (transaction, rows) = query(transaction,
         &format!("SELECT w.run_id, w.node_key, CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN c.run_id END AS holder, \
          CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN h.job_key END AS holder_job \
-         FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
-         JOIN sqb_write_claims c ON c.target=w.target AND c.node_key=w.node_key JOIN sqb_runs h ON h.run_id=c.run_id \
+         FROM {{prefix}}write_claim_waits w JOIN {{prefix}}runs r ON r.run_id=w.run_id \
+         JOIN {{prefix}}write_claims c ON c.target=w.target AND c.node_key=w.node_key JOIN {{prefix}}runs h ON h.run_id=c.run_id \
          WHERE r.location_id=$1 AND r.target=$2 ORDER BY w.run_id, {order}"),
         vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await?;
     let mut waits: BTreeMap<Uuid, Vec<NodeWait>> = BTreeMap::new();

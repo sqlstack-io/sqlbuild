@@ -176,7 +176,7 @@ pub(crate) async fn group_upstream_outcomes(
         return Ok((transaction, outcomes));
     }
     let (mut transaction, rows) = query(transaction,
-        "SELECT run_id, job_key, status, claimed_at, ended_at, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1 ORDER BY ended_at, run_id",
+        "SELECT run_id, job_key, status, claimed_at, ended_at, rerun_of_run_id FROM {prefix}runs WHERE parent_run_id=$1 ORDER BY ended_at, run_id",
         vec![Parameter::Id(group.parent.request_json.run_id)]).await?;
     let history: Vec<Attempt> = rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
     let previous: BTreeMap<_, _> = history
@@ -211,7 +211,7 @@ pub(crate) async fn group_upstream_outcomes(
             transaction,
             &format!(
                 "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of, e.payload \
-             FROM sqb_run_nodes n LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             FROM {{prefix}}run_nodes n LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
              WHERE n.run_id IN ({}) AND n.kind='node'",
                 Parameter::placeholders(1..=ids.len())
             ),

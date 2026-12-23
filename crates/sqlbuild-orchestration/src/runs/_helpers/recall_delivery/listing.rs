@@ -23,7 +23,7 @@ pub(in crate::runs) async fn ended_runs(
 ) -> Result<(ControlTransaction, Vec<(Uuid, DateTime<Utc>)>), ControlError> {
     let (transaction, runs) = query(
         transaction,
-        "SELECT run_id, ended_at FROM sqb_runs WHERE location_id=$1 AND target=$2 \
+        "SELECT run_id, ended_at FROM {prefix}runs WHERE location_id=$1 AND target=$2 \
          AND ended_at IS NOT NULL AND ended_at>=$3 ORDER BY ended_at, run_id",
         vec![
             Parameter::Id(location_id),

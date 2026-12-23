@@ -17,7 +17,7 @@ pub(in crate::runs) async fn member_failures(
 ) -> Result<(ControlTransaction, BTreeMap<String, NodeFailure>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT n.node_key, e.payload FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+        "SELECT n.node_key, e.payload FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
          LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
          WHERE r.parent_run_id=$1 AND n.kind='node' AND n.status='failed' ORDER BY r.queued_at, r.run_id",
         vec![Parameter::Id(parent_id)],

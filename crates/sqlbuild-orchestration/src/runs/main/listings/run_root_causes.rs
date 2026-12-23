@@ -20,12 +20,12 @@ pub(crate) async fn run_root_causes(
     let (transaction, rows) = query(
         transaction,
         "SELECT r.kind, r.job_key, r.parent_run_id, r.status, \
-         (SELECT COUNT(*) FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='failed') AS failed, \
-         (SELECT COUNT(*) FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped') AS skipped, \
-         (SELECT COUNT(*) FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped' \
+         (SELECT COUNT(*) FROM {prefix}run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='failed') AS failed, \
+         (SELECT COUNT(*) FROM {prefix}run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped') AS skipped, \
+         (SELECT COUNT(*) FROM {prefix}run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped' \
           AND r.parent_run_id IS NOT NULL AND n.skipped_because_of IS NOT NULL AND NOT EXISTS \
-          (SELECT 1 FROM sqb_run_nodes o WHERE o.run_id=n.run_id AND o.node_key=n.skipped_because_of)) AS upstream \
-         FROM sqb_runs r WHERE r.run_id=$1",
+          (SELECT 1 FROM {prefix}run_nodes o WHERE o.run_id=n.run_id AND o.node_key=n.skipped_because_of)) AS upstream \
+         FROM {prefix}runs r WHERE r.run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;

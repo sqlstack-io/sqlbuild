@@ -123,7 +123,7 @@ pub(in crate::runs) async fn request_plan_in(
         let now = transaction.now;
         let (transaction, _) = query(
             transaction,
-            "UPDATE sqb_location_work SET last_polled_at=$2, left_at=NULL WHERE request_id=$1",
+            "UPDATE {prefix}location_work SET last_polled_at=$2, left_at=NULL WHERE request_id=$1",
             vec![Parameter::Id(request_id), Parameter::Time(now)],
         )
         .await?;
@@ -138,8 +138,8 @@ pub(in crate::runs) async fn request_plan_in(
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
             "SELECT \
-             (SELECT COUNT(*) FROM sqb_location_instances i WHERE i.location_id=$1 AND i.target=$2 AND i.last_seen_at>=$3) AS live, \
-             (SELECT COUNT(*) FROM sqb_location_work w WHERE w.location_id=$1 AND w.target=$2 \
+             (SELECT COUNT(*) FROM {prefix}location_instances i WHERE i.location_id=$1 AND i.target=$2 AND i.last_seen_at>=$3) AS live, \
+             (SELECT COUNT(*) FROM {prefix}location_work w WHERE w.location_id=$1 AND w.target=$2 \
               AND w.completed_at IS NULL AND w.expires_at>$4 AND w.request_json->'work'->>'kind'='plan') AS queued",
             vec![Parameter::Id(location_id), Parameter::Text(target.to_owned()),
                 Parameter::Time(now - Duration::seconds(LOCATION_SILENCE_SECONDS)), Parameter::Time(now)]).await?;
@@ -211,7 +211,7 @@ async fn unfinished_plans(
     let (mut transaction, rows) = query(
         transaction,
         "SELECT w.request_id, CASE WHEN w.snapshot_id=c.snapshot_id THEN 1 ELSE 0 END AS current \
-         FROM sqb_location_work w LEFT JOIN sqb_current_snapshots c \
+         FROM {prefix}location_work w LEFT JOIN {prefix}current_snapshots c \
          ON c.location_id=w.location_id AND c.target=w.target \
          WHERE w.location_id=$1 AND w.target=$2 AND w.completed_at IS NULL AND w.expires_at>$3 \
          AND w.request_json->'work'->>'kind'='plan' AND w.requested_by=$4 \
@@ -258,7 +258,7 @@ pub(crate) async fn own_unfinished_plan(
     .await?;
     let (transaction, rows) = query(
         transaction,
-        "SELECT w.session_id FROM sqb_location_work w WHERE w.request_id=$1 AND w.location_id=$2 \
+        "SELECT w.session_id FROM {prefix}location_work w WHERE w.request_id=$1 AND w.location_id=$2 \
          AND w.target=$3 AND w.requested_by=$4 AND w.completed_at IS NULL \
          AND w.request_json->'work'->>'kind'='plan'",
         vec![

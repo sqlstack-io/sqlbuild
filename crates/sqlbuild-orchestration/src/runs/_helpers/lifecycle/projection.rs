@@ -34,7 +34,7 @@ pub(crate) async fn project_change(
     if let RunChange::Launched { container_id } = &request.change {
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_runs SET container_id=$1 WHERE run_id=$2 AND worker_instance IS NOT NULL",
+            "UPDATE {prefix}runs SET container_id=$1 WHERE run_id=$2 AND worker_instance IS NOT NULL",
             vec![
                 Parameter::OptionalText(container_id.clone()),
                 Parameter::Id(request.run_id),
@@ -107,7 +107,7 @@ pub(crate) async fn project_run_state(
         RunChange::AuditFailuresIgnored { count } => {
             (transaction, _) = query(
                 transaction,
-                "UPDATE sqb_runs SET ignored_audit_failures=$1 WHERE run_id=$2",
+                "UPDATE {prefix}runs SET ignored_audit_failures=$1 WHERE run_id=$2",
                 vec![
                     Parameter::Integer(i64::from(*count)),
                     Parameter::Id(request.run_id),
@@ -152,9 +152,9 @@ async fn blocked_member(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.request_json FROM sqb_runs r WHERE r.run_id=$1 AND r.parent_run_id IS NOT NULL \
-         AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes c WHERE c.run_id=r.run_id AND c.kind<>'node' AND c.status IN ('failed','running')) \
-         AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes s WHERE s.run_id=r.run_id AND s.kind='node' AND s.status='skipped' AND s.skipped_because_of IS NULL)",
+        "SELECT r.request_json FROM {prefix}runs r WHERE r.run_id=$1 AND r.parent_run_id IS NOT NULL \
+         AND NOT EXISTS (SELECT 1 FROM {prefix}run_nodes c WHERE c.run_id=r.run_id AND c.kind<>'node' AND c.status IN ('failed','running')) \
+         AND NOT EXISTS (SELECT 1 FROM {prefix}run_nodes s WHERE s.run_id=r.run_id AND s.kind='node' AND s.status='skipped' AND s.skipped_because_of IS NULL)",
         vec![Parameter::Id(run_id)],
     )
     .await?;

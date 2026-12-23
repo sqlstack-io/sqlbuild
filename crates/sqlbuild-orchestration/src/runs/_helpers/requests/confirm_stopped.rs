@@ -30,7 +30,7 @@ pub(crate) async fn confirm_stopped_in(
     let context = &context;
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json, location_id, target FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json, location_id, target FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;

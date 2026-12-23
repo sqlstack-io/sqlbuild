@@ -59,7 +59,7 @@ pub(crate) async fn publish_group_end(
         if let RunChange::Finished { outcome, .. } = request.change {
             (transaction, _) = query(
                 transaction,
-                "DELETE FROM sqb_concurrency_slots WHERE run_id=$1",
+                "DELETE FROM {prefix}concurrency_slots WHERE run_id=$1",
                 vec![Parameter::Id(run_id)],
             )
             .await?;
@@ -155,7 +155,7 @@ async fn project_finishes(
     };
     let now = transaction.now;
     let (transaction, updated) = query(transaction, &format!(
-        "{finishes_sql}UPDATE sqb_run_nodes AS n SET status=j.status, ended_at=$2, rows_affected=j.rows_affected, error_code=j.error_code, \
+        "{finishes_sql}UPDATE {{prefix}}run_nodes AS n SET status=j.status, ended_at=$2, rows_affected=j.rows_affected, error_code=j.error_code, \
          skipped_because_of=j.skipped_because_of, table_rows=j.table_rows, no_change_reason=j.no_change_reason, action=j.action, \
          changed_storage_id=j.storage_id, finished_storage_id=j.storage_id, warning_count=j.warning_count FROM {source} \
          WHERE n.run_id=$3 AND n.kind='node' AND n.node_key=j.node_key AND n.status IN ('{NODE_PENDING}', '{NODE_RUNNING}') \

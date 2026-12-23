@@ -227,7 +227,7 @@ async fn group_version(
     query(transaction, "SELECT run_id, status, worker_instance, \
         CASE WHEN job_key IS DISTINCT FROM $2 AND worker_instance IS NOT NULL AND status IN ('launched', 'running', 'unresponsive') \
         THEN NULL ELSE last_event_storage_id END AS last_event_storage_id, node_set_storage_id, cancel_requested_at \
-        FROM sqb_runs WHERE (run_id=$1 AND kind='group') OR parent_run_id=$1 ORDER BY run_id",
+        FROM {prefix}runs WHERE (run_id=$1 AND kind='group') OR parent_run_id=$1 ORDER BY run_id",
         vec![Parameter::Id(group), Parameter::Text(job.to_owned())]).await
 }
 
@@ -340,7 +340,7 @@ async fn resumed_attempts(
     let (transaction, outcomes) = group_upstream_outcomes(transaction, group, &running).await?;
     let (transaction, rows) = query(
         transaction,
-        &format!("SELECT r.run_id, r.request_json FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD}"),
+        &format!("SELECT r.run_id, r.request_json FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD}"),
         vec![Parameter::Id(group_id)],
     )
     .await?;
@@ -354,7 +354,7 @@ async fn resumed_attempts(
         })
         .collect();
     let (mut transaction, rows) = query(transaction, &format!(
-        "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+        "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES})"),
         vec![Parameter::Id(group_id)]).await?;
     let mut unfinished: BTreeMap<Uuid, Vec<dagnet_store::store::types::Row>> = BTreeMap::new();
@@ -569,7 +569,7 @@ pub(crate) async fn resume_held(
     }
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json, cancel_requested_at FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json, cancel_requested_at FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -596,7 +596,7 @@ pub(crate) async fn resume_held(
     let skipped;
     (transaction, skipped) = query(
         transaction,
-        "SELECT node_key, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status=$2",
+        "SELECT node_key, skipped_because_of FROM {prefix}run_nodes WHERE run_id=$1 AND kind='node' AND status=$2",
         vec![
             Parameter::Id(run_id),
             Parameter::Text(SKIPPED_RUN_NODE_STATUS.into()),
@@ -635,7 +635,7 @@ pub(crate) async fn resume_held(
     let taken;
     (transaction, taken) = query(
         transaction,
-        "SELECT 1 FROM sqb_runs WHERE rerun_of_run_id=$1 AND parent_run_id=$2",
+        "SELECT 1 FROM {prefix}runs WHERE rerun_of_run_id=$1 AND parent_run_id=$2",
         vec![Parameter::Id(run_id), Parameter::Id(group_id)],
     )
     .await?;
@@ -710,7 +710,7 @@ async fn unbuilt(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({BUILT_NODE_STATUSES})"
+            "SELECT node_key FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({BUILT_NODE_STATUSES})"
         ),
         vec![Parameter::Id(running.run_id)],
     )
@@ -735,7 +735,7 @@ async fn first_attempt(
 ) -> Result<(ControlTransaction, RunRequest), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1 AND parent_run_id=$2",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1 AND parent_run_id=$2",
         vec![
             Parameter::Id(Uuid::new_v5(&group_run_id, job_key.as_bytes())),
             Parameter::Id(group_run_id),

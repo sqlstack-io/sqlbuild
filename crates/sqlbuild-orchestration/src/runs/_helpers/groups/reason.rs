@@ -30,7 +30,7 @@ pub(crate) async fn group_reason(
     let (transaction, members) = query(
         transaction,
         &format!(
-            "SELECT r.job_key, r.status_reason FROM sqb_runs r \
+            "SELECT r.job_key, r.status_reason FROM {{prefix}}runs r \
              WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
         ),
         vec![Parameter::Id(parent_id)],
@@ -44,7 +44,7 @@ pub(crate) async fn group_reason(
         transaction,
         &format!(
             "SELECT r.job_key, n.node_key, n.status, n.error_code, e.payload \
-             FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+             FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
              LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
              WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND n.kind='node' \
              AND (n.status='failed' OR (r.status IN ('success', 'warn') \

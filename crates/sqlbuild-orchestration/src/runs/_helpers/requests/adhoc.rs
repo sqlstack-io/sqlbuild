@@ -157,7 +157,7 @@ pub(crate) async fn frozen_publication_request(
     let writers = held_write_set(&publication.writers, (&plan.selection, &effective));
     let (transaction, images) = query(
         transaction,
-        "SELECT image_id FROM sqb_snapshots WHERE snapshot_id=$1",
+        "SELECT image_id FROM {prefix}snapshots WHERE snapshot_id=$1",
         vec![Parameter::Id(snapshot_id)],
     )
     .await?;
@@ -276,7 +276,7 @@ async fn named_runs(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT run_id, kind, origin, rerun_of_run_id, status, request_json FROM sqb_runs WHERE run_id IN ({})",
+            "SELECT run_id, kind, origin, rerun_of_run_id, status, request_json FROM {{prefix}}runs WHERE run_id IN ({})",
             places.join(",")
         ),
         ids.into_iter().map(Parameter::Id).collect(),

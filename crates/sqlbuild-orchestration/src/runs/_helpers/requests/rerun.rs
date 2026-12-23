@@ -49,7 +49,7 @@ pub(crate) async fn frozen_retry(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT priority FROM sqb_runs WHERE run_id=$1",
+        "SELECT priority FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(source_run_id)],
     )
     .await?;
@@ -77,7 +77,7 @@ async fn freeze(
 ) -> Result<(ControlTransaction, (AuditContext, RunRequest)), ControlError> {
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT request_json, status FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json, status FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(request.source_run_id)],
     )
     .await?;
@@ -120,7 +120,7 @@ async fn freeze(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({UNFINISHED_NODE_STATUSES})"
+                "SELECT node_key FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({UNFINISHED_NODE_STATUSES})"
             ),
             vec![Parameter::Id(request.source_run_id)],
         )

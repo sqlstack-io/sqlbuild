@@ -57,7 +57,7 @@ pub(crate) async fn project_node(
     let now = transaction.now;
     let (transaction, nodes) = query(
         transaction,
-        "SELECT status FROM sqb_run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='node'",
+        "SELECT status FROM {prefix}run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='node'",
         vec![Parameter::Id(request.run_id), Parameter::Text(node.clone())],
     )
     .await?;
@@ -92,7 +92,7 @@ pub(crate) async fn project_node(
     }
     *counts.entry(status.into()).or_default() += 1;
     let (transaction, _) = query(transaction,
-        "UPDATE sqb_run_nodes SET status=$1, started_at=CASE WHEN $1='running' THEN $2 ELSE started_at END, \
+        "UPDATE {prefix}run_nodes SET status=$1, started_at=CASE WHEN $1='running' THEN $2 ELSE started_at END, \
          ended_at=$3, rows_affected=$4, error_code=$5, skipped_because_of=$6, table_rows=$9, no_change_reason=$10, action=$11, \
          changed_storage_id=$12, warning_count=$13 WHERE run_id=$7 AND node_key=$8 AND kind='node'",
         vec![Parameter::Text(status.into()), Parameter::Time(now), Parameter::OptionalTime((status != NODE_RUNNING).then_some(now)),
@@ -102,7 +102,7 @@ pub(crate) async fn project_node(
             Parameter::Integer(cursor), Parameter::Integer(warning_count)]).await?;
     let (transaction, _) = query(
         transaction,
-        "UPDATE sqb_runs SET node_counts_json=$1 WHERE run_id=$2",
+        "UPDATE {prefix}runs SET node_counts_json=$1 WHERE run_id=$2",
         vec![
             Parameter::Json(json!(counts)),
             Parameter::Id(request.run_id),
@@ -119,7 +119,7 @@ pub(crate) async fn project_planned(
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, runs) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -135,7 +135,7 @@ pub(crate) async fn project_planned(
     }
     let (transaction, rows) = query(
         transaction,
-        "SELECT node_key, status, started_at FROM sqb_run_nodes WHERE run_id=$1 AND kind='node'",
+        "SELECT node_key, status, started_at FROM {prefix}run_nodes WHERE run_id=$1 AND kind='node'",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -166,7 +166,7 @@ pub(crate) async fn project_planned(
         if !node_keys.contains(key) {
             (transaction, _) = query(
                 transaction,
-                "DELETE FROM sqb_run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='node'",
+                "DELETE FROM {prefix}run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='node'",
                 vec![Parameter::Id(run_id), Parameter::Text(key.to_owned())],
             )
             .await?;
@@ -175,7 +175,7 @@ pub(crate) async fn project_planned(
     for key in joining {
         (transaction, _) = query(
             transaction,
-            "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind) VALUES ($1,$2,$3,TRUE,'node')",
+            "INSERT INTO {prefix}run_nodes (run_id, node_key, status, writes, kind) VALUES ($1,$2,$3,TRUE,'node')",
             vec![Parameter::Id(run_id), Parameter::Text(key.clone()), Parameter::Text(NODE_PENDING.into())],
         )
         .await?;

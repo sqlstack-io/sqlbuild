@@ -28,9 +28,9 @@ pub(crate) async fn frozen_job_request(
 ) -> Result<(ControlTransaction, RunRequest), ControlError> {
     let (transaction, jobs) = query(
         transaction,
-        "SELECT j.snapshot_id, j.definition_json, j.kind, s.image_id FROM sqb_jobs j \
-         JOIN sqb_current_snapshots c ON c.location_id=j.location_id AND c.target=j.target AND c.snapshot_id=j.snapshot_id \
-         JOIN sqb_snapshots s ON s.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3",
+        "SELECT j.snapshot_id, j.definition_json, j.kind, s.image_id FROM {prefix}jobs j \
+         JOIN {prefix}current_snapshots c ON c.location_id=j.location_id AND c.target=j.target AND c.snapshot_id=j.snapshot_id \
+         JOIN {prefix}snapshots s ON s.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3",
         vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone()), Parameter::Text(request.job_key.clone())],
     ).await?;
     let row = jobs.first().ok_or_else(|| {

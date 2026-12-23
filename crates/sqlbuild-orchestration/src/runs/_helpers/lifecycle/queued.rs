@@ -84,7 +84,7 @@ pub(crate) async fn record_stale_reads(
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, _) = query(
         transaction,
-        "UPDATE sqb_runs SET request_json=$2 WHERE run_id=$1",
+        "UPDATE {prefix}runs SET request_json=$2 WHERE run_id=$1",
         vec![
             Parameter::Id(request.run_id),
             Parameter::Json(stored_request(request)),

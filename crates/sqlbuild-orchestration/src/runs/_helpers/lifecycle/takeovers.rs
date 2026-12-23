@@ -45,7 +45,7 @@ pub(crate) async fn granted_takeovers(
     let waits_event = Uuid::new_v5(&claim_id, NODE_WAITS_EVENT.as_bytes());
     let (transaction, rows) = query(
         transaction,
-        "SELECT e.payload, r.target FROM recall_events e JOIN sqb_runs r ON r.run_id=$2 WHERE e.event_id=$1",
+        "SELECT e.payload, r.target FROM recall_events e JOIN {prefix}runs r ON r.run_id=$2 WHERE e.event_id=$1",
         vec![Parameter::Text(waits_event.to_string()), Parameter::Id(run_id)],
     )
     .await?;
@@ -121,8 +121,8 @@ pub(crate) async fn lost_run_blocks(
     let now = transaction.now;
     let (transaction, rows) = query(
         transaction,
-        "SELECT node_key FROM sqb_run_nodes WHERE kind='node' AND error_code=$2 \
-         AND (run_id=$1 OR run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1))",
+        "SELECT node_key FROM {prefix}run_nodes WHERE kind='node' AND error_code=$2 \
+         AND (run_id=$1 OR run_id IN (SELECT run_id FROM {prefix}runs WHERE parent_run_id=$1))",
         vec![
             Parameter::Id(run_id),
             Parameter::Text(LOST_RUN_STATEMENTS_ERROR_CODE.into()),
@@ -164,7 +164,7 @@ pub(crate) async fn target_lost_run_blocks(
 ) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT run_id FROM sqb_runs WHERE location_id=$1 AND target=$2 \
+        "SELECT run_id FROM {prefix}runs WHERE location_id=$1 AND target=$2 \
          AND ended_at IS NOT NULL AND status IN ('failed', 'cancelled')",
         vec![
             Parameter::Id(location_id),
@@ -235,7 +235,7 @@ async fn unstarted(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' \
+                "SELECT node_key FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' \
                  AND started_at IS NOT NULL AND node_key IN ({})",
                 Parameter::placeholders(2..=chunk.len() + 1)
             ),
@@ -271,10 +271,10 @@ async fn left_running(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT n.run_id, n.node_key FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+                "SELECT n.run_id, n.node_key FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
                  WHERE r.target=$1 AND n.run_id<>$2 AND {UNFINISHED_WRITE} \
                  AND n.node_key IN ({}) AND NOT EXISTS (\
-                 SELECT 1 FROM sqb_run_nodes m JOIN sqb_runs q ON q.run_id=m.run_id \
+                 SELECT 1 FROM {{prefix}}run_nodes m JOIN {{prefix}}runs q ON q.run_id=m.run_id \
                  WHERE m.node_key=n.node_key AND m.kind='node' AND m.run_id<>$2 \
                  AND q.target=r.target AND m.started_at>n.started_at)",
                 Parameter::placeholders(5..=chunk.len() + 4),
@@ -305,8 +305,8 @@ pub(crate) async fn blocked_nodes(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT n.node_key FROM sqb_run_nodes n WHERE n.run_id=$1 AND {UNFINISHED_WRITE} \
-             AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes m JOIN sqb_runs q ON q.run_id=m.run_id \
+            "SELECT n.node_key FROM {{prefix}}run_nodes n WHERE n.run_id=$1 AND {UNFINISHED_WRITE} \
+             AND NOT EXISTS (SELECT 1 FROM {{prefix}}run_nodes m JOIN {{prefix}}runs q ON q.run_id=m.run_id \
              WHERE m.node_key=n.node_key AND m.kind='node' AND m.run_id<>$1 \
              AND q.target=$2 AND m.started_at>n.started_at)"
         ),
@@ -421,7 +421,7 @@ async fn statement_owner(
     }
     let (transaction, rows) = query(
         transaction,
-        "SELECT ended_at FROM sqb_runs WHERE run_id=$1",
+        "SELECT ended_at FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run)],
     )
     .await?;

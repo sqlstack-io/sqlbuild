@@ -99,7 +99,7 @@ pub(crate) async fn launched_run_warehouses(
 ) -> Result<(ControlTransaction, Vec<EffectiveWarehouse>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;

@@ -48,7 +48,7 @@ pub(crate) async fn root_failures(
 ) -> Result<(ControlTransaction, Vec<JobGroupRootFailure>), ControlError> {
     let (transaction, members): (_, Vec<Member>) = query_records(
         transaction,
-        "SELECT run_id, job_key, status, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1",
+        "SELECT run_id, job_key, status, rerun_of_run_id FROM {prefix}runs WHERE parent_run_id=$1",
         vec![Parameter::Id(parent_id)],
     )
     .await?;
@@ -58,7 +58,7 @@ pub(crate) async fn root_failures(
     }
     let (transaction, failed_nodes): (_, Vec<FailedNode>) = query_records(
         transaction,
-        "SELECT n.run_id, n.node_key FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+        "SELECT n.run_id, n.node_key FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
          WHERE r.parent_run_id=$1 AND n.kind='node' AND n.status=$2",
         vec![
             Parameter::Id(parent_id),

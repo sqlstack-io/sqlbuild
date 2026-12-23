@@ -86,7 +86,7 @@ pub(crate) async fn load_group(
 ) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        &format!("SELECT {RUN_COLUMNS} FROM sqb_runs r WHERE r.run_id=$1 AND r.kind='group'"),
+        &format!("SELECT {RUN_COLUMNS} FROM {{prefix}}runs r WHERE r.run_id=$1 AND r.kind='group'"),
         vec![Parameter::Id(parent_id)],
     )
     .await?;
@@ -109,7 +109,7 @@ pub(crate) async fn with_members(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+            "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM {{prefix}}runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} ORDER BY r.run_id"
         ),
         vec![Parameter::Id(parent_id)],
@@ -165,7 +165,7 @@ pub(crate) async fn member_page(
         )
     };
     let (transaction, mut rows) = query(transaction,
-        &format!("SELECT {columns} FROM sqb_runs r \
+        &format!("SELECT {columns} FROM {{prefix}}runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND {status} AND r.cancel_requested_at IS NULL \
          AND ($2 IS NULL OR r.run_id>$2) ORDER BY {order} LIMIT $3"),
         vec![
@@ -218,7 +218,7 @@ pub(crate) async fn page_context(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+                "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM {{prefix}}runs r \
              WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND r.job_key IN ({}) ORDER BY r.run_id",
                 Parameter::placeholders(2..=parameters.len())
             ),
@@ -256,14 +256,15 @@ pub(crate) async fn advance_rows(
     let mut parameters = vec![Parameter::Id(parent_id)];
     parameters.extend(DEFINITION_DOCUMENTS.map(|kind| Parameter::Text(kind.into())));
     let kinds = Parameter::placeholders(2..=parameters.len());
-    let member = format!("FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}");
+    let member =
+        format!("FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}");
     query(transaction,
-        &format!("WITH parent AS (SELECT {RUN_COLUMNS}, r.snapshot_id FROM sqb_runs r WHERE r.run_id=$1 AND r.kind='group'{locking}) \
+        &format!("WITH parent AS (SELECT {RUN_COLUMNS}, r.snapshot_id FROM {{prefix}}runs r WHERE r.run_id=$1 AND r.kind='group'{locking}) \
          SELECT p.*, d.kind, {body} AS body, CASE WHEN EXISTS(SELECT 1 {member}) AND NOT EXISTS(SELECT 1 {member} \
-         AND r.status IN ('queued','launched','running','unresponsive')) AND NOT EXISTS(SELECT 1 FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD} AND r.status IN ('launched','running','unresponsive')) THEN 1 ELSE 0 END AS settled, \
+         AND r.status IN ('queued','launched','running','unresponsive')) AND NOT EXISTS(SELECT 1 FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD} AND r.status IN ('launched','running','unresponsive')) THEN 1 ELSE 0 END AS settled, \
          CASE WHEN EXISTS(SELECT 1 {member} AND r.status IN ('failed','cancelled','skipped','blocked')) \
          THEN 1 ELSE 0 END AS unsuccessful FROM parent p \
-         LEFT JOIN (sqb_snapshot_documents d JOIN sqb_documents b ON b.document_hash=d.document_hash) \
+         LEFT JOIN ({{prefix}}snapshot_documents d JOIN {{prefix}}documents b ON b.document_hash=d.document_hash) \
          ON d.snapshot_id=p.snapshot_id AND d.kind IN ({kinds})"), parameters).await
 }
 
@@ -274,7 +275,7 @@ async fn started_by_person(
 ) -> Result<(ControlTransaction, BTreeSet<Uuid>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.request_json FROM sqb_runs r WHERE r.parent_run_id=$1",
+        "SELECT r.request_json FROM {prefix}runs r WHERE r.parent_run_id=$1",
         vec![Parameter::Id(parent_id)],
     )
     .await?;
@@ -314,8 +315,8 @@ async fn started_for(
         let rows;
         (transaction, rows) = query(
             transaction,
-            "SELECT r.request_json, r.queued_at, t.scheduled_for FROM sqb_runs r \
-             LEFT JOIN sqb_ticks t ON t.tick_id=r.tick_id WHERE r.run_id=$1",
+            "SELECT r.request_json, r.queued_at, t.scheduled_for FROM {prefix}runs r \
+             LEFT JOIN {prefix}ticks t ON t.tick_id=r.tick_id WHERE r.run_id=$1",
             vec![Parameter::Id(run_id)],
         )
         .await?;

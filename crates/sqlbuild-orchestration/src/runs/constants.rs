@@ -68,7 +68,7 @@ pub(crate) const LOAD_VERB: &str = "load";
 pub(crate) const VARS_SETTING: &str = "vars";
 
 /// Whether group child `r` was retried inside its group: a later attempt of the same member reruns it.
-pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM sqb_runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
+pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM {prefix}runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
 /// The group run event recorded when a failed member is queued to run again.
 pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
 /// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.
