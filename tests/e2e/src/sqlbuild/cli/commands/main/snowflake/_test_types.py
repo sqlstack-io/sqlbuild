@@ -230,3 +230,10 @@ class SnowflakeWideningGovernanceE2ETestCase:
     expected_return_code: int
     expected_fragments: tuple[str, ...]
     expected_column: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeQuotedMergeE2ETestCase:
+    description: str
+    model: str
+    expected_rows: tuple[tuple[object, ...], ...]

@@ -41,6 +41,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeInvalidSecondaryRolesTestCase,
     SnowflakeLoadSeedTestCase,
     SnowflakeMergeExclusionTestCase,
+    SnowflakeMergeStoredNamesTestCase,
     SnowflakeMoveOrCopyRelationTestCase,
     SnowflakePlatformDetectionTestCase,
     SnowflakePruneSqlTestCase,
@@ -1124,6 +1125,49 @@ def test_given_composite_key_and_case_different_exclusion_when_rendering_merge_t
     assert '"ORDER_ID" = __source."ORDER_ID"' not in update_assignments
     assert '"UPDATED_AT" = __source."UPDATED_AT"' not in update_assignments
     assert test_case.expected_update_assignment in update_assignments
+    assert insert_clause == test_case.expected_insert_clause
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeMergeStoredNamesTestCase(
+            description="lower-case and mixed-case stored names keep their spelling",
+            stored_names=("ORDER_ID", "country code", "orderTotal"),
+            expected_update_assignments=(
+                '"country code" = __source."country code", "orderTotal" = __source."orderTotal"'
+            ),
+            expected_insert_clause=(
+                ' ("ORDER_ID", "country code", "orderTotal") VALUES '
+                '(__source."ORDER_ID", __source."country code", __source."orderTotal")'
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_stored_column_names_when_merging_then_snowflake_writes_each_as_stored(
+    test_case: SnowflakeMergeStoredNamesTestCase,
+) -> None:
+    adapter: SnowflakeAdapter = SnowflakeAdapter()
+    cursor: FakeSnowflakeDescribeCursor = FakeSnowflakeDescribeCursor(
+        tuple((name,) for name in test_case.stored_names)
+    )
+    connection: FakeSnowflakeDescribeConnection = FakeSnowflakeDescribeConnection(cursor)
+
+    adapter.merge(
+        connection=connection,
+        destination="ANALYTICS.ORDERS",
+        sql="SELECT * FROM ANALYTICS.ORDERS__DELTA",
+        unique_key=("order_id",),
+        statement_recorder=StatementRecorder(),
+    )
+    update_clause, insert_clause = connection.executed_sql[-1].split(
+        "WHEN NOT MATCHED THEN INSERT", maxsplit=1
+    )
+
+    assert update_clause.split("WHEN MATCHED THEN UPDATE SET ", maxsplit=1)[1].rstrip() == (
+        test_case.expected_update_assignments
+    )
     assert insert_clause == test_case.expected_insert_clause
 
 
