@@ -4118,6 +4118,10 @@ paths = ["crates/sqlbuild-orchestration/src/runs/main/execution/change_run_batch
 reason = "SQLBuild's public entry points for one change and for a worker's batch each call their own generic run-core entry point with SqlRunHost; only the wrapper shape is alike."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/host/run_host.rs"]
+reason = "SqlRunHost's run-core hooks each hand one call to a different SQLBuild function, such as the authorization, version, snapshot and Recall reads and writes; only the hook signature and delegation shape are alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/run_core/runs/_helpers/requests/member_retry.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
 reason = "unbuilt reads a running attempt's built run nodes and keeps the selected nodes not among them; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
 
