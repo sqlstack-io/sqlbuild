@@ -6,8 +6,7 @@ use std::collections::HashMap;
 use crate::planner_fixtures::_helpers::declared_columns::declares;
 use crate::planner_fixtures::_helpers::resolved_reads::resolved_reads;
 use crate::planner_fixtures::models::{
-    FixtureReadCache, FixtureReadModel, FixtureReadRequirements, FixtureReadSchemas,
-    FixtureStarRelation, RequiredColumn,
+    FixtureReadCache, FixtureReadModel, FixtureReadRequirements, FixtureReadSchemas, RequiredColumn,
 };
 use crate::required_columns::errors::RequiredColumnsError;
 
