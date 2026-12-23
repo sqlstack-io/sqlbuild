@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { to } from '$lib/paths';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import HourglassIcon from '@lucide/svelte/icons/hourglass';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import type { Banner } from './types';
+	import type { Banner } from './banner';
 
-	let { banners }: { banners: Banner[] } = $props();
+	/** `to` turns an app path into a link. */
+	let { banners, to }: { banners: Banner[]; to: (path: string) => string } = $props();
 </script>
 
 {#each banners as b (b.key)}
