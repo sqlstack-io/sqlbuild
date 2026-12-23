@@ -318,12 +318,18 @@ pub enum ChangeView<'a> {
         reason: &'a str,
     },
     WorkerLost,
-    WorkerSignalled,
+    WorkerSignalled {
+        signal: dagnet_server::worker::models::WorkerSignal,
+        at: chrono::DateTime<chrono::Utc>,
+        grace_seconds: u32,
+    },
     Finished {
         outcome: dagnet_server::runs::models::RunOutcome,
         reason: &'a str,
         reason_code: Option<RunReasonCode>,
         exit_code: Option<i64>,
+        /// What the worker suggests doing about the failure, when it sent any.
+        help: Option<&'a str>,
     },
     ClaimsReleased {
         node_keys: &'a BTreeSet<String>,

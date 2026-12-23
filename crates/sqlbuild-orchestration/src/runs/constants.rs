@@ -79,10 +79,6 @@ pub(crate) const RETRYING_EVENT: &str = "run_retrying";
 pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
-/// The event a run's end is recorded as, holding its outcome, reason and reason code.
-pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
-/// The server signalled a run's worker to stop.
-pub(crate) const WORKER_SIGNALLED_EVENT: &str = "run_worker_signalled";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// A worker's report of the warehouse user it connected as.

@@ -6,20 +6,20 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::lifecycle::cancellations::with_cancellations;
+use crate::run_core::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_events};
+use crate::run_core::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
+use crate::run_core::runs::_helpers::lifecycle::worker_stops::worker_stops;
 use crate::runs::_helpers::groups::lifecycle::live_group_counts;
 use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies};
 use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
-use crate::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_events};
-use crate::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
-use crate::runs::_helpers::lifecycle::worker_stops::worker_stops;
 
 use crate::run_core::runs::models::RunEdgeRecord;
 use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{
-    RunChangeRequest, RunFamily, RunListing, RunNodeChanges, RunNodeRecord, RunNodesRecord,
-    RunRecord,
+    RunChange, RunChangeRequest, RunFamily, RunListing, RunNodeChanges, RunNodeRecord,
+    RunNodesRecord, RunRecord,
 };
 use crate::snapshots::constants::SOURCE_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -95,9 +95,9 @@ async fn describe_runs(
     let transaction = failure_causes(transaction, &mut runs).await?;
     let (transaction, events) = scheduler_events(transaction, &runs).await?;
     skipped_versions(&mut runs, &events)?;
-    reason_codes(&mut runs, &events);
+    reason_codes::<RunChangeRequest, _>(&mut runs, &events);
     started_exclusions(&mut runs, &events);
-    worker_stops(&mut runs, &events);
+    worker_stops::<RunChange, _>(&mut runs, &events);
     let transaction = with_cancellations::<RunChangeRequest, _>(transaction, &mut runs).await?;
     let transaction = live_group_counts(transaction, &mut runs).await?;
     let transaction = if queue {

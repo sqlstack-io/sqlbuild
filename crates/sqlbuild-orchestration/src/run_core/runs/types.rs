@@ -76,4 +76,21 @@ pub trait RunRecordFields: Send + Sync {
         stopping_until: Option<chrono::DateTime<chrono::Utc>>,
         cancellation: Option<dagnet_server::runs::models::Cancellation>,
     );
+    fn kind(&self) -> crate::run_core::runs::models::RunKind;
+    fn status(&self) -> dagnet_server::groups::models::RunStatus;
+    /// The group run a member belongs to; none for any other run.
+    fn parent_run_id(&self) -> Option<Uuid>;
+    /// Record how the server stopped the run's worker.
+    fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>);
+    /// Record what a group member read without waiting for when it started.
+    fn set_not_waited_for(
+        &mut self,
+        facts: Vec<crate::run_core::group_outcomes::models::NotWaitedFor>,
+    );
+    /// Record why the run ended as it did and the help its worker sent on its failure.
+    fn set_reason(
+        &mut self,
+        reason_code: Option<crate::run_core::runs::models::RunReasonCode>,
+        help: Option<String>,
+    );
 }

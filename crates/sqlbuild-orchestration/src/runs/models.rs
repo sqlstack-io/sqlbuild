@@ -13,15 +13,16 @@ use crate::declarations::models::ShownVariable;
 use crate::run_core::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::run_core::lost_runs::models::ConfirmedFrom;
 use crate::run_core::runs::_helpers::lifecycle::error_text::bounded_error_text;
+use crate::run_core::runs::constants::RUN_TERMINATED_EVENT;
 use crate::run_core::runs::models::{
     NodeLogLevel, NodeOutcome, RunKind, RunOrigin, RunQueueState, RunReasonCode, RunRetry,
     SkippedVersion, StaleRead,
 };
 use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
-    LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
-    SINK_DELIVERIES_EVENT, STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT,
-    WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
+    LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT,
+    STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
+    WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
 use dagnet_server::declarations::models::PoolSlots;
@@ -1076,18 +1077,27 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
                 ChangeView::ForceCancelRequested { actor, reason }
             }
             Self::WorkerLost { .. } => ChangeView::WorkerLost,
-            Self::WorkerSignalled { .. } => ChangeView::WorkerSignalled,
+            Self::WorkerSignalled {
+                signal,
+                at,
+                grace_seconds,
+            } => ChangeView::WorkerSignalled {
+                signal: *signal,
+                at: *at,
+                grace_seconds: *grace_seconds,
+            },
             Self::Finished {
                 outcome,
                 reason,
                 reason_code,
                 exit_code,
-                ..
+                help,
             } => ChangeView::Finished {
                 outcome: *outcome,
                 reason,
                 reason_code: *reason_code,
                 exit_code: *exit_code,
+                help: help.as_deref(),
             },
             Self::ClaimsReleased { node_keys } => ChangeView::ClaimsReleased { node_keys },
             Self::AuditFailuresIgnored { count } => {
@@ -1147,7 +1157,9 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
-            Self::WorkerSignalled { .. } => crate::runs::constants::WORKER_SIGNALLED_EVENT,
+            Self::WorkerSignalled { .. } => {
+                crate::run_core::runs::constants::WORKER_SIGNALLED_EVENT
+            }
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
@@ -1843,6 +1855,36 @@ impl crate::run_core::runs::types::RunRecordFields for RunRecord {
             self.canceller_name = cancellation.name;
             self.cancel_reason = Some(cancellation.reason);
             self.cancel_forced = cancellation.forced;
+        }
+    }
+
+    fn kind(&self) -> RunKind {
+        self.kind
+    }
+
+    fn status(&self) -> RunStatus {
+        self.status
+    }
+
+    fn parent_run_id(&self) -> Option<Uuid> {
+        self.parent_run_id
+    }
+
+    fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>) {
+        self.worker_stop = stop;
+    }
+
+    fn set_not_waited_for(
+        &mut self,
+        facts: Vec<crate::run_core::group_outcomes::models::NotWaitedFor>,
+    ) {
+        self.not_waited_for = facts;
+    }
+
+    fn set_reason(&mut self, reason_code: Option<RunReasonCode>, help: Option<String>) {
+        self.reason_code = reason_code;
+        if let Some(failure) = self.failure.as_mut() {
+            failure.help = help;
         }
     }
 }

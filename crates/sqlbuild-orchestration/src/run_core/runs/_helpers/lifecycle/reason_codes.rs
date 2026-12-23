@@ -6,10 +6,11 @@ use uuid::Uuid;
 
 use sqlbuild_core::event_export::constants::VERSION_SKIPPED_EVENT_TYPE;
 
-use crate::run_core::runs::models::{RunKind, RunReasonCode};
-use crate::run_core::runs::types::SchedulerEvent;
-use crate::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
-use crate::runs::models::{RunChange, RunChangeRequest, RunRecord};
+use crate::run_core::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
+use crate::run_core::runs::models::{ChangeView, RunKind, RunReasonCode};
+use crate::run_core::runs::types::{
+    ChangeRequestFields, RunChangeKind, RunRecordFields, SchedulerEvent,
+};
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::constants::NODES_PER_STATEMENT;
 use dagnet_server::runs::constants::RUN_CLAIMED_EVENT;
@@ -18,22 +19,22 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The scheduler's events the listing describes `runs` from, in one read per chunk: the terminal event of each that ended without succeeding, each group member's claim, the version skips each group run's members recorded, and the signals that stopped the worker of each asked to cancel; a payload this release can't decode is left out.
-pub(crate) async fn scheduler_events(
+pub(crate) async fn scheduler_events<R: RunRecordFields>(
     mut transaction: ControlTransaction,
-    runs: &[RunRecord],
+    runs: &[R],
 ) -> Result<(ControlTransaction, Vec<SchedulerEvent>), ControlError> {
     let invocations: Vec<String> = runs
         .iter()
         .filter(|run| {
-            run.parent_run_id.is_some()
-                || run.kind == RunKind::JobGroup
-                || run.cancel_requested_at.is_some()
+            run.parent_run_id().is_some()
+                || run.kind() == RunKind::JobGroup
+                || run.cancel_requested()
                 || matches!(
-                    run.status,
+                    run.status(),
                     RunStatus::Failed | RunStatus::Cancelled | RunStatus::Skipped
                 )
         })
-        .map(|run| format!("scheduler/{}", run.run_id))
+        .map(|run| format!("scheduler/{}", run.run_id()))
         .collect::<BTreeSet<String>>()
         .into_iter()
         .collect();
@@ -79,40 +80,42 @@ pub(crate) async fn scheduler_events(
 }
 
 /// Set `reason_code` on each run that ended without succeeding, and the help its worker sent on the failure `failure_causes` set, from its terminal event among `events`; one this release can't read leaves that run without either, so it never fails the listing. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
-pub(crate) fn reason_codes(runs: &mut [RunRecord], events: &[SchedulerEvent]) {
+pub(crate) fn reason_codes<Q, R>(runs: &mut [R], events: &[SchedulerEvent])
+where
+    Q: ChangeRequestFields + serde::de::DeserializeOwned,
+    R: RunRecordFields,
+{
     let mut found: BTreeMap<Uuid, (Option<RunReasonCode>, Option<String>)> = BTreeMap::new();
     for (_, _, payload) in events
         .iter()
         .filter(|(event_type, _, _)| event_type == RUN_TERMINATED_EVENT)
     {
-        let Ok(request) = serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
-        else {
+        let Ok(request) = serde_json::from_value::<Q>(payload["change"].clone()) else {
             continue;
         };
-        if let RunChange::Finished {
+        if let ChangeView::Finished {
             reason_code, help, ..
-        } = request.change
+        } = request.change().view()
         {
-            found.insert(request.run_id, (reason_code, help));
+            found.insert(request.run_id(), (reason_code, help.map(str::to_owned)));
         }
     }
     for run in runs.iter_mut() {
+        let status: RunStatus = run.status();
         let (reason_code, help) = found
-            .remove(&run.run_id)
+            .remove(&run.run_id())
             .filter(|_| {
                 matches!(
-                    run.status,
+                    status,
                     RunStatus::Failed | RunStatus::Cancelled | RunStatus::Skipped
                 )
             })
             .unwrap_or_default();
-        run.reason_code = if run.status == RunStatus::Blocked {
+        let reason_code = if status == RunStatus::Blocked {
             Some(RunReasonCode::UpstreamNotSucceeded)
         } else {
             reason_code
         };
-        if let Some(failure) = run.failure.as_mut() {
-            failure.help = help;
-        }
+        run.set_reason(reason_code, help);
     }
 }
