@@ -93,7 +93,7 @@ pub(crate) fn cancelled_tables(required: &[String]) -> Vec<LoadedTable> {
         .collect()
 }
 
-/// A failure for each table `plan` loads that `loaded` holds no outcome for: a blocked table with why SQLLoad blocked it, so a load that never ran is never a success.
+/// A failure for each table `plan` loads that `loaded` holds no outcome for: a blocked table with why SQLLoad blocked it and the flag that allows it, if any, so a load that never ran is never a success.
 pub(crate) fn unloaded_tables(
     project: &ProjectConfig,
     plan: &ProjectPlan,
@@ -104,7 +104,7 @@ pub(crate) fn unloaded_tables(
         .filter(|table| !has_outcome(loaded, table))
         .map(|table| {
             let reasons: Vec<String> = match &table.schema.blocked {
-                Some(blocked) => blocked.reasons.clone(),
+                Some(blocked) => vec![blocked.message()],
                 None => vec![NO_OUTCOME.to_owned()],
             };
             LoadedTable {
