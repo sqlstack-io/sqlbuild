@@ -9,16 +9,22 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::tests::helpers::deliver_all;
 use crate::platform::types::PlatformEvent;
+use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::{
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
 };
 use crate::runs::models::RunRecord;
-use crate::runs::tests::helpers::{group_after_staging, group_version_case, republish_customers};
-use crate::runs::tests::test_types::{GroupVersionTestCase, SkippedVersionTestCase};
+use crate::runs::tests::group_versions::test_types::{
+    GroupVersionTestCase, MovedMemberTestCase, SkippedVersionTestCase,
+};
+use crate::runs::tests::helpers::{
+    group_actor, group_after_staging, group_version_case, republish_customers,
+};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::VersionPolicy;
@@ -54,13 +60,33 @@ const DATABASE_FILE_CHANGED_LOG: &[(&str, &str, &str)] = &[
         "marts_job starts on version 2, newer than the job group's version 1",
     ),
 ];
-const REWRITES_HISTORY: &[(i64, &str, &str)] =
-    &[(3, "rewrites_history", "makes marts_job rewrite history")];
-const REWRITES_HISTORY_LOG: &[(&str, &str, &str)] = &[
+const ACCESS_DENIED: &[(i64, &str, &str)] = &[(
+    3,
+    "access_denied",
+    "makes marts_job need access the person who started the group doesn't have",
+)];
+const ACCESS_DENIED_LOG: &[(&str, &str, &str)] = &[
     (
         "run_version_skipped",
         "warning",
-        "marts_job skipped version 3, which makes marts_job rewrite history",
+        "marts_job skipped version 3, which makes marts_job need access the person who started the group doesn't have",
+    ),
+    (
+        "run_member_newer_version",
+        "info",
+        "marts_job starts on version 2, newer than the job group's version 1",
+    ),
+];
+const GROUP_CHANGED: &[(i64, &str, &str)] = &[(
+    3,
+    "group_changed",
+    "changes the job group's members or their order",
+)];
+const GROUP_CHANGED_LOG: &[(&str, &str, &str)] = &[
+    (
+        "run_version_skipped",
+        "warning",
+        "marts_job skipped version 3, which changes the job group's members or their order",
     ),
     (
         "run_member_newer_version",
@@ -117,7 +143,8 @@ fn given_a_new_version_published_mid_group_run_when_a_later_member_starts_then_i
                 .await
                 .expect("location");
             let (mut input, group, first, lease) =
-                group_after_staging(store, location, test_case.pin_version).await;
+                group_after_staging(store, location, (test_case.pin_version, "test-operator"))
+                    .await;
             republish_customers(store, &mut input, 2).await;
             let scope = (location, "development");
             let second = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
@@ -178,23 +205,52 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
         SkippedVersionTestCase {
             description: "SQLite, version 3 drops marts_job from the group",
             backend: Backend::Sqlite,
-            version_three: ("groups", "groups_without_marts"),
+            version_three: &[("groups", "groups_without_marts")],
+            node_deps: &[],
+            starter: None,
             expected_generation: 2,
             expected_skipped: MEMBER_REMOVED,
             expected_log: MEMBER_REMOVED_LOG,
         },
         SkippedVersionTestCase {
-            description: "SQLite, version 3 makes marts_job rebuild in full",
+            description: "SQLite, version 3 adds an inventory job the group's marts job waits on",
             backend: Backend::Sqlite,
-            version_three: ("jobs", "jobs_with_full_refresh"),
+            version_three: &[
+                ("jobs", "jobs_with_inventory"),
+                ("groups", "groups_with_inventory"),
+            ],
+            node_deps: &[("orders", &["customers", "inventory"])],
+            starter: None,
             expected_generation: 2,
-            expected_skipped: REWRITES_HISTORY,
-            expected_log: REWRITES_HISTORY_LOG,
+            expected_skipped: GROUP_CHANGED,
+            expected_log: GROUP_CHANGED_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "SQLite, version 3 reverses the order of the group's jobs",
+            backend: Backend::Sqlite,
+            version_three: &[("groups", "groups_reversed")],
+            node_deps: &[("orders", &[]), ("customers", &["orders"])],
+            starter: None,
+            expected_generation: 2,
+            expected_skipped: GROUP_CHANGED,
+            expected_log: GROUP_CHANGED_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "SQLite, version 3 makes marts_job rebuild in full, which the operator who started the group may not do",
+            backend: Backend::Sqlite,
+            version_three: &[("jobs", "jobs_with_full_refresh")],
+            node_deps: &[],
+            starter: Some(BuiltinRole::Operator),
+            expected_generation: 2,
+            expected_skipped: ACCESS_DENIED,
+            expected_log: ACCESS_DENIED_LOG,
         },
         SkippedVersionTestCase {
             description: "SQLite, version 3 moves the target onto a local database file",
             backend: Backend::Sqlite,
-            version_three: ("connection", "connection_on_file"),
+            version_three: &[("connection", "connection_on_file")],
+            node_deps: &[],
+            starter: None,
             expected_generation: 2,
             expected_skipped: DATABASE_FILE_CHANGED,
             expected_log: DATABASE_FILE_CHANGED_LOG,
@@ -202,23 +258,52 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
         SkippedVersionTestCase {
             description: "PostgreSQL, version 3 drops marts_job from the group",
             backend: Backend::Postgres,
-            version_three: ("groups", "groups_without_marts"),
+            version_three: &[("groups", "groups_without_marts")],
+            node_deps: &[],
+            starter: None,
             expected_generation: 2,
             expected_skipped: MEMBER_REMOVED,
             expected_log: MEMBER_REMOVED_LOG,
         },
         SkippedVersionTestCase {
-            description: "PostgreSQL, version 3 makes marts_job rebuild in full",
+            description: "PostgreSQL, version 3 adds an inventory job the group's marts job waits on",
             backend: Backend::Postgres,
-            version_three: ("jobs", "jobs_with_full_refresh"),
+            version_three: &[
+                ("jobs", "jobs_with_inventory"),
+                ("groups", "groups_with_inventory"),
+            ],
+            node_deps: &[("orders", &["customers", "inventory"])],
+            starter: None,
             expected_generation: 2,
-            expected_skipped: REWRITES_HISTORY,
-            expected_log: REWRITES_HISTORY_LOG,
+            expected_skipped: GROUP_CHANGED,
+            expected_log: GROUP_CHANGED_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "PostgreSQL, version 3 reverses the order of the group's jobs",
+            backend: Backend::Postgres,
+            version_three: &[("groups", "groups_reversed")],
+            node_deps: &[("orders", &[]), ("customers", &["orders"])],
+            starter: None,
+            expected_generation: 2,
+            expected_skipped: GROUP_CHANGED,
+            expected_log: GROUP_CHANGED_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "PostgreSQL, version 3 makes marts_job rebuild in full, which the operator who started the group may not do",
+            backend: Backend::Postgres,
+            version_three: &[("jobs", "jobs_with_full_refresh")],
+            node_deps: &[],
+            starter: Some(BuiltinRole::Operator),
+            expected_generation: 2,
+            expected_skipped: ACCESS_DENIED,
+            expected_log: ACCESS_DENIED_LOG,
         },
         SkippedVersionTestCase {
             description: "PostgreSQL, version 3 moves the target onto a local database file",
             backend: Backend::Postgres,
-            version_three: ("connection", "connection_on_file"),
+            version_three: &[("connection", "connection_on_file")],
+            node_deps: &[],
+            starter: None,
             expected_generation: 2,
             expected_skipped: DATABASE_FILE_CHANGED,
             expected_log: DATABASE_FILE_CHANGED_LOG,
@@ -234,13 +319,32 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
             let location: Uuid = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
-            let (mut input, group, _, lease) = group_after_staging(store, location, false).await;
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("administrator");
+            let actor = group_actor(store, (&context, admin), test_case.starter).await;
+            let (mut input, group, _, lease) =
+                group_after_staging(store, location, (false, &actor)).await;
             republish_customers(store, &mut input, 2).await;
             input.generation = 3;
-            let (document, entry) = test_case.version_three;
-            input
-                .documents
-                .insert(document.into(), group_version_case()[entry].clone());
+            for (document, entry) in test_case.version_three {
+                input
+                    .documents
+                    .insert((*document).into(), group_version_case()[*entry].clone());
+            }
+            for (node, upstream) in test_case.node_deps {
+                input
+                    .nodes
+                    .get_mut(*node)
+                    .expect("published node")
+                    .definition["deps"] = serde_json::json!(upstream);
+            }
             publish_snapshot(store, &input)
                 .await
                 .expect("publish version 3");
@@ -288,15 +392,6 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 "{}: each skip names the job that passed over it",
                 test_case.description
             );
-            let context = AuditContext {
-                actor: "test-operator".into(),
-                granting_role: "control-store-owner".into(),
-                request_id: Uuid::now_v7(),
-                ip_address: None,
-            };
-            let admin = bootstrap_user(store, &context, "orders-admin")
-                .await
-                .expect("administrator");
             let events = read_person_run_events(
                 store,
                 (&context, admin),
@@ -346,6 +441,125 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                     message: (*message).into(),
                 }],
                 "{}: a platform webhook receives the skip once, so a fix that didn't land alerts though nothing failed",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_newer_version_that_widens_a_member_when_it_starts_then_it_moves_and_builds_what_the_version_adds()
+ {
+    let test_cases = [
+        MovedMemberTestCase {
+            description: "SQLite, version 2 adds products to marts_job",
+            backend: Backend::Sqlite,
+            version_two: &[
+                ("jobs", "jobs_with_products"),
+                ("groups", "groups_with_products"),
+            ],
+            starter: None,
+            expected_selection: &["orders", "products"],
+            expected_write_set: &["orders", "products"],
+        },
+        MovedMemberTestCase {
+            description: "SQLite, version 2 makes marts_job rebuild in full, which the administrator who started the group may do",
+            backend: Backend::Sqlite,
+            version_two: &[("jobs", "jobs_with_full_refresh")],
+            starter: Some(BuiltinRole::Admin),
+            expected_selection: &["orders"],
+            expected_write_set: &["orders"],
+        },
+        MovedMemberTestCase {
+            description: "PostgreSQL, version 2 adds products to marts_job",
+            backend: Backend::Postgres,
+            version_two: &[
+                ("jobs", "jobs_with_products"),
+                ("groups", "groups_with_products"),
+            ],
+            starter: None,
+            expected_selection: &["orders", "products"],
+            expected_write_set: &["orders", "products"],
+        },
+        MovedMemberTestCase {
+            description: "PostgreSQL, version 2 makes marts_job rebuild in full, which the administrator who started the group may do",
+            backend: Backend::Postgres,
+            version_two: &[("jobs", "jobs_with_full_refresh")],
+            starter: Some(BuiltinRole::Admin),
+            expected_selection: &["orders"],
+            expected_write_set: &["orders"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location: Uuid = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("administrator");
+            let actor = group_actor(store, (&context, admin), test_case.starter).await;
+            let (mut input, group, _, lease) =
+                group_after_staging(store, location, (false, &actor)).await;
+            input.generation = 2;
+            for (document, entry) in test_case.version_two {
+                input
+                    .documents
+                    .insert((*document).into(), group_version_case()[*entry].clone());
+            }
+            publish_snapshot(store, &input)
+                .await
+                .expect("publish version 2");
+            let scope = (location, "development");
+            let marts = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
+                .await
+                .expect("claim marts")
+                .expect("marts ready");
+            let runs: Vec<RunRecord> = list_runs(store, scope, 20).await.expect("runs").runs;
+            let record = |run_id: Uuid| -> &RunRecord {
+                runs.iter()
+                    .find(|record| record.run_id == run_id)
+                    .expect("listed run")
+            };
+            let nodes: Vec<String> = list_run_nodes(store, marts.request.run_id)
+                .await
+                .expect("marts nodes")
+                .into_iter()
+                .map(|node| node.node_key)
+                .collect();
+            let selection: Vec<&str> = marts.request.selection.iter().map(String::as_str).collect();
+            let write_set: Vec<&str> = marts.request.write_set.iter().map(String::as_str).collect();
+            assert_eq!(
+                (
+                    record(marts.request.run_id).snapshot_generation,
+                    selection.as_slice(),
+                    write_set.as_slice(),
+                    record(group).skipped_versions.is_empty(),
+                ),
+                (
+                    Some(2),
+                    test_case.expected_selection,
+                    test_case.expected_write_set,
+                    true
+                ),
+                "{}: marts moves to version 2 and selects and writes what that version gives its job",
+                test_case.description
+            );
+            assert_eq!(
+                nodes, test_case.expected_selection,
+                "{}: marts lists a node for each one it now builds",
                 test_case.description
             );
             close_test_store(fixture).await;
