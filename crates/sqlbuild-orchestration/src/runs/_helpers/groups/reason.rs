@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::run_core::group_outcomes::models::GroupReason;
+use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::run_core::runs::types::GroupVerdict;
-use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::models::{JobGroupContext, RunNodeRecord};
+use crate::runs::models::{JobGroupContext, RunChange, RunNodeRecord};
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::liveness::cancellations::cancellations;
 use dagnet_store::store::errors::ControlError;
@@ -61,7 +61,7 @@ pub(crate) async fn group_reason(
         let (Some(job), Some(key)) = (row["job_key"].as_str(), row["node_key"].as_str()) else {
             continue;
         };
-        let message: Option<String> = match finished_failure(&row["payload"]) {
+        let message: Option<String> = match finished_failure::<RunChange>(&row["payload"]) {
             Ok((Some(message), _)) => first_line(&message),
             Ok((None, _)) | Err(_) => None,
         };

@@ -12,11 +12,12 @@ use crate::authorization::models::Action;
 use crate::declarations::models::ShownVariable;
 use crate::run_core::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::run_core::lost_runs::models::ConfirmedFrom;
+use crate::run_core::runs::_helpers::lifecycle::error_text::bounded_error_text;
 use crate::run_core::runs::models::{
     NodeLogLevel, NodeOutcome, RunKind, RunOrigin, RunQueueState, RunReasonCode, RunRetry,
     SkippedVersion, StaleRead,
 };
-use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
+use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
     LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
     SINK_DELIVERIES_EVENT, STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT,
@@ -847,14 +848,14 @@ pub enum RunChange {
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
-            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_error_text"
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::bounded_error_text"
         )]
         error_message: Option<String>,
         /// Where a failed model failed, such as `staging` or `post_hook`; a short lowercase token or absent.
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
-            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::failure_phase"
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::failure_phase"
         )]
         phase: Option<String>,
         /// What a clone or janitor run did to the node; builds send none.
@@ -864,7 +865,7 @@ pub enum RunChange {
         #[serde(
             default,
             skip_serializing_if = "Vec::is_empty",
-            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::node_warnings"
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::node_warnings"
         )]
         warnings: Vec<String>,
         /// Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it.
@@ -938,7 +939,9 @@ pub enum RunChange {
     },
     /// The warehouse user the worker connected as, which a run taking over its nodes looks for its statements under; sent once, before any node starts.
     WarehouseUser {
-        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        #[serde(
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::bounded_text"
+        )]
         user: String,
     },
     /// How many statements the run has sent without its tag, after the warehouse rejected the tag; sent again as the count grows.
@@ -953,7 +956,9 @@ pub enum RunChange {
     StatementsConfirmedStopped {
         actor: String,
         from: ConfirmedFrom,
-        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        #[serde(
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::bounded_text"
+        )]
         reason: String,
         node_keys: BTreeSet<String>,
     },

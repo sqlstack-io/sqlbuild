@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::costliest_writer_turn;
+use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -452,7 +452,8 @@ async fn group_summary(
         counts: ended.node_counts_json,
         copies_members: own == members,
         unfinished: unfinished.len(),
-        failure: finished_failure(&json_column(&finished[0]["payload"])).expect("stored finish"),
+        failure: finished_failure::<RunChange>(&json_column(&finished[0]["payload"]))
+            .expect("stored finish"),
         own_events: links.len() == own.len() && links.iter().all(finishes_own_event),
         sequences_in_order: sequences.iter().copied().eq(0..sequences.len() as i64),
     }

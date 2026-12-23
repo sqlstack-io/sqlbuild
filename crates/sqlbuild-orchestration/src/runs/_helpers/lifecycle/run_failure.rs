@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
+use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion};
 use crate::runs::_helpers::groups::versions::group_skipped_versions;
-use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
     RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunNodeFailure, RunTrigger,
@@ -110,7 +110,7 @@ pub(crate) async fn publish_run_failure(
     let mut failed_nodes: Vec<RunNodeFailure> = Vec::new();
     for row in rows {
         let node_key = row["node_key"].as_str().unwrap_or_default().to_owned();
-        let (message, phase) = finished_failure(&row["payload"])?;
+        let (message, phase) = finished_failure::<RunChange>(&row["payload"])?;
         failed_nodes.push(RunNodeFailure {
             error_code: row["error_code"].as_str().map(str::to_owned),
             message,

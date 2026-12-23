@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::run_core::runs::types::NodeFailure;
-use crate::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::runs::models::RunChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -26,7 +27,7 @@ pub(in crate::runs) async fn member_failures(
     let mut failures: BTreeMap<String, NodeFailure> = BTreeMap::new();
     for row in rows {
         let key: String = row["node_key"].as_str().unwrap_or_default().to_owned();
-        let Ok(failure) = finished_failure(&row["payload"]) else {
+        let Ok(failure) = finished_failure::<RunChange>(&row["payload"]) else {
             failures.insert(key, (None, None));
             continue;
         };

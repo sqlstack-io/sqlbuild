@@ -7,7 +7,6 @@ use serde_json::Value;
 use dagnet_core::redaction::main::bounded_warnings::bounded_warnings;
 use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 
-use crate::runs::models::RunChange;
 use dagnet_store::store::errors::ControlError;
 
 /// The longest failure phase token a worker may report.
@@ -49,8 +48,8 @@ const fn is_phase_byte(byte: u8) -> bool {
 }
 
 /// The error text and failure phase of a stored node-finished fact; both `None` when there is no fact.
-pub(crate) fn finished_failure(
+pub(crate) fn finished_failure<C: RunChangeKind>(
     payload: &Value,
 ) -> Result<(Option<String>, Option<String>), ControlError> {
-    Ok(RunChange::stored(payload)?.map_or((None, None), RunChange::node_failure))
+    Ok(C::stored(payload)?.map_or((None, None), C::node_failure))
 }

@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::constants::{
     MISSING_SECRET_ERROR_CODE, MISSING_SECRET_PHRASE, MISSING_SECRET_PREFIX,
 };
-use crate::runs::models::{RunNodeRecord, RunNodesRecord};
+use crate::runs::models::{RunChange, RunNodeRecord, RunNodesRecord};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -49,7 +49,7 @@ pub(in crate::runs) async fn with_missing_secrets(
             serde_json::from_value::<Uuid>(row["run_id"].clone()),
             row["node_key"].as_str(),
             row["invocation_id"].as_str(),
-            finished_failure(&row["payload"]).map(|(message, _)| message),
+            finished_failure::<RunChange>(&row["payload"]).map(|(message, _)| message),
         ) else {
             continue;
         };

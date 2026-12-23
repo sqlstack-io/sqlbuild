@@ -3,7 +3,6 @@ pub(in crate::runs) mod change_run;
 pub(in crate::runs) mod changes;
 pub(in crate::runs) mod checks;
 pub(in crate::runs) mod claims;
-pub(crate) mod error_text;
 pub(in crate::runs) mod events;
 pub(in crate::runs) mod failure_causes;
 pub(in crate::runs) mod finished_nodes;
