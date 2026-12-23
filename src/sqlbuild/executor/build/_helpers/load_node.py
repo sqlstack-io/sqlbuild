@@ -370,7 +370,7 @@ def colliding_sinks(
     }
     if len(delivering) <= 1:
         return {}
-    collisions: list[tuple[str, str, str, tuple[str, str] | None]]
+    collisions: list[tuple[str, str, str, tuple[tuple[str, str], tuple[str, str]] | None]]
     with ExitStack() as opened:
         sinks: list[tuple[tuple[str, str | None], str, dict[str, dict[str, object]]]] = []
         for name in delivering:
@@ -394,7 +394,12 @@ def colliding_sinks(
                 SINK_COLLISION.format(sink=name, other=other, destination=destination)
                 if tables is None
                 else SINK_SPELLING_COLLISION.format(
-                    sink=name, other=other, table=tables[0], other_table=tables[1]
+                    sink=name,
+                    other=other,
+                    spelled=tables[0][0],
+                    table=tables[0][1],
+                    other_spelled=tables[1][0],
+                    other_table=tables[1][1],
                 )
             )
             help_text: str = SINK_COLLISION_HELP if tables is None else SINK_SPELLING_COLLISION_HELP

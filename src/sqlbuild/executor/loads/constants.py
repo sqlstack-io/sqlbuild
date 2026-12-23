@@ -22,8 +22,9 @@ SINK_COLLISION_HELP: str = (
     "give each sink its own table, or rename or drop the existing table both resolve to"
 )
 SINK_SPELLING_COLLISION: str = (
-    "sink '{sink}' plans {table} and sink '{other}' plans {other_table} on one connection, but a "
-    "load writes into an existing table its name matches ignoring case, so whichever delivers "
-    "first would take the other's rows; neither delivers"
+    "sink '{sink}' (table {spelled}) plans {table} and sink '{other}' (table {other_spelled}) "
+    "plans {other_table} on one connection, but a load writes into an existing table whose name "
+    "matches its table ignoring case, so whichever delivers first would take the other's rows; "
+    "neither delivers"
 )
 SINK_SPELLING_COLLISION_HELP: str = "give the sinks table names that differ by more than case"

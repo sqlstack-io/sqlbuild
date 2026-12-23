@@ -15,8 +15,11 @@ use crate::runs::main::connected_places::connected_places;
 /// One sink as Python passes it: its name and connection key, SQLLoad project and sessions.
 type SinkFromPython<'py> = ((String, Option<String>), String, Bound<'py, PyDict>);
 
-/// Two sinks and the first's destination; with both tables as their warehouse shows them when they plan different tables that a load's source spelling would match to one, whichever delivers first.
-type SinkCollision = (String, String, String, Option<(String, String)>);
+/// One sink's table as the model names it, and the table its warehouse shows it plans.
+type SpelledTable = (String, String);
+
+/// Two sinks and the first's destination; with both sinks' tables when they plan different tables that a load's source spelling would match to one, whichever delivers first.
+type SinkCollision = (String, String, String, Option<(SpelledTable, SpelledTable)>);
 
 /// One sink's name and connection key, SQLLoad project and session connections.
 type SinkRequest = (
@@ -64,7 +67,7 @@ pub(crate) fn sqlload_sink_collisions(
                     let label = place_label(&resolved.place);
                     collisions.push((name.clone(), other.clone(), label, None));
                 } else if resolved.spells_into_one_table(other_resolved) {
-                    let tables = (resolved.place.to_string(), other_resolved.place.to_string());
+                    let tables = (spelled_table(resolved), spelled_table(other_resolved));
                     let label = place_label(&resolved.place);
                     collisions.push((name.clone(), other.clone(), label, Some(tables)));
                 }
@@ -72,6 +75,17 @@ pub(crate) fn sqlload_sink_collisions(
         }
         collisions
     }))
+}
+
+/// `resolved`'s table as its source spells it, and its planned table as the warehouse shows it.
+fn spelled_table(resolved: &ResolvedDestination) -> SpelledTable {
+    let planned = resolved.place.to_string();
+    let spelled = match (&resolved.spelled, &resolved.place) {
+        (Some(spelled), _) => spelled.clone(),
+        (None, DestinationPlace::Warehouse { table, .. }) => table.table.clone(),
+        (None, DestinationPlace::Files { .. }) => planned.clone(),
+    };
+    (spelled, planned)
 }
 
 /// `place` with its warehouse connection compared under `key`, when the sink has one.
