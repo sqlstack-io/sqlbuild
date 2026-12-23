@@ -22,7 +22,7 @@ _URL: str = (
             description="an empty folder is deleted through the Files API",
             status=204,
             body="",
-            expected_error=None,
+            expected_error="NoneType",
         ),
         VolumeFolderRemovalTestCase(
             description="a folder already gone raises the SDK's NotFound",
@@ -65,6 +65,5 @@ def test_given_a_staging_folder_when_the_load_session_removes_it_then_only_an_em
         raised = error
 
     assert requested == [("DELETE", _URL, {"Authorization": "Bearer t"})]
-    assert (type(raised).__name__ if raised else None) == test_case.expected_error
-    if raised is not None:
-        assert test_case.body in str(raised)
+    assert type(raised).__name__ == test_case.expected_error
+    assert test_case.body in str(raised)

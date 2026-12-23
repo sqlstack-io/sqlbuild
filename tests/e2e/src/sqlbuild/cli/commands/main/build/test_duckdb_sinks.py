@@ -16,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DuckDbSinkCollisionE2ETestCase,
     DuckDbSinkE2ETestCase,
     DuckDbWidenedSinkE2ETestCase,
+    DuckDbWindowedSinkPlanE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     execute_duckdb,
@@ -68,6 +69,54 @@ _WIDER: str = (
     "  sinks ((to serving, table orders, write_strategy append{entry})),\n);\n\n"
     "SELECT CAST(3000000000 AS DECIMAL(38, 0)) AS order_id\n"
 )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbWindowedSinkPlanE2ETestCase(
+            description="a cursor delete_insert sink takes the window, and the plan names it",
+            sink_entry=", write_strategy delete_insert, cursor_column order_id",
+            expected_fragment="orders sink serving · window from 2 through 4 ",
+            unexpected_fragment="no selected node uses a cursor",
+        ),
+        DuckDbWindowedSinkPlanE2ETestCase(
+            description="a cursor merge sink takes no window, and the plan names none",
+            sink_entry=", write_strategy merge, unique_key [order_id], cursor_column order_id",
+            expected_fragment="orders sink serving ",
+            unexpected_fragment="window from",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_window_when_planning_a_sink_then_the_plan_names_the_window_it_covers(
+    tmp_path: Path, test_case: DuckDbWindowedSinkPlanE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_ORDERS.format(entry=test_case.sink_entry),
+    )
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "plan",
+            "--select",
+            "+sink:orders.serving",
+            "--start-cursor",
+            "2",
+            "--end-cursor",
+            "4",
+        ),
+        project_dir=project_dir,
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+
+    assert run.returncode == 0, output
+    assert test_case.expected_fragment in output, output
+    assert test_case.unexpected_fragment not in output, output
 
 
 @pytest.mark.parametrize(

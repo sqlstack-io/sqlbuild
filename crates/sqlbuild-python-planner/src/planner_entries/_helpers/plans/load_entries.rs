@@ -1,7 +1,7 @@
 //! The loads a plan runs: a selected load loads every table, else only its selected sources'.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyBool, PyString, PyTuple};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -9,6 +9,10 @@ use sqlbuild_python_base::records::types::RecordId;
 
 /// A source key's resource type.
 const SOURCE_RESOURCE: &str = "source";
+/// The load setting naming the column SQLLoad reads incrementally, on the load or one of its tables.
+const CURSOR_COLUMN_KEY: &str = "cursor_column";
+/// The load setting holding its per-table settings.
+const TABLES_KEY: &str = "tables";
 
 /// The loads a plan runs, and the keys of those it runs only because a source they fill is selected.
 pub(crate) type PlannedLoads<'py> = (Vec<Bound<'py, PyAny>>, Vec<Bound<'py, PyAny>>);
@@ -72,8 +76,43 @@ pub(crate) fn planned_loads<'py>(
                 ("fingerprint", native_field(&load, "fingerprint")?),
                 ("is_reload", PyBool::new(py, reload).to_owned().into_any()),
                 ("python_deps", native_field(&load, "python_deps")?),
+                (
+                    "cursor",
+                    PyBool::new(py, sets_cursor(&native_field(&load, "settings")?)?)
+                        .to_owned()
+                        .into_any(),
+                ),
             ],
         )?);
     }
     Ok((entries, added_keys))
+}
+
+/// Whether a load's `settings` set a cursor column, for all its tables or one of them, so a run's cursor window bounds it.
+fn sets_cursor(settings: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let Ok(settings) = settings.cast::<PyDict>() else {
+        return Ok(false);
+    };
+    if settings
+        .get_item(CURSOR_COLUMN_KEY)?
+        .is_some_and(|column| !column.is_none())
+    {
+        return Ok(true);
+    }
+    let Some(tables) = settings.get_item(TABLES_KEY)? else {
+        return Ok(false);
+    };
+    let Ok(tables) = tables.cast::<PyDict>() else {
+        return Ok(false);
+    };
+    for table in tables.values() {
+        if let Ok(table) = table.cast::<PyDict>()
+            && table
+                .get_item(CURSOR_COLUMN_KEY)?
+                .is_some_and(|column| !column.is_none())
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

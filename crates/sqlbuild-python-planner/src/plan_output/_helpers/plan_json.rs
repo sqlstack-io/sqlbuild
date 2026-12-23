@@ -388,6 +388,10 @@ pub(crate) fn sink_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, P
     if !reason.is_none() {
         sink.set_item("reason", reason)?;
     }
+    let window: Bound<'py, PyAny> = native_field(entry, "window")?;
+    if !window.is_none() {
+        sink.set_item("window", window)?;
+    }
     Ok(sink.into_any())
 }
 

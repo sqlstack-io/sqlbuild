@@ -384,6 +384,7 @@ fn sink_text(entry: &Bound<'_, PyAny>) -> PyResult<SinkPlanText> {
         sink: text(&native_field(entry, "sink")?)?,
         action: text(&native_field(entry, "action")?)?,
         reason: optional_text(&native_field(entry, "reason")?)?,
+        window: optional_text(&native_field(entry, "window")?)?,
     })
 }
 

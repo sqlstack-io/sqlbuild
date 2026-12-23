@@ -2756,6 +2756,16 @@ class DuckDbExportedSinkE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DuckDbWindowedSinkPlanE2ETestCase:
+    """A sink entry planned under a cursor window, and what the plan says of it."""
+
+    description: str
+    sink_entry: str
+    expected_fragment: str
+    unexpected_fragment: str
+
+
+@dataclass(frozen=True)
 class DuckDbSinkE2ETestCase:
     """Builds of a DuckDB model whose sink delivers into a DuckDB file, and what the last leaves."""
 

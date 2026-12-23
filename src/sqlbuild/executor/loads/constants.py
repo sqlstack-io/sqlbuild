@@ -9,6 +9,7 @@ TOKEN_KEY: str = "token"
 TOKEN_PARAMETER_PATTERN: str = r"(motherduck_token=)[^&\s'\"]*"
 REDACTED: str = "***"
 LOAD_CANCELLED: str = "the load was cancelled"
+NO_WINDOW: tuple[tuple[None, None], tuple[None, None]] = ((None, None), (None, None))
 SINK_CANCELLED: str = "cancelled after {rows} rows"
 SINK_COLLISIONS_UNCHECKED: str = (
     "warning: could not check whether two sinks resolve to one table ({error}); "

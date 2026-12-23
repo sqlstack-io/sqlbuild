@@ -35,7 +35,9 @@ from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.load_privileges.main._refused_load import refused_load
 from sqlbuild.executor.load_sessions.constants import SOURCE_LOADS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
+from sqlbuild.executor.loads.classes.committed_rows import CommittedRows
 from sqlbuild.executor.loads.constants import (
+    NO_WINDOW,
     SINK_COLLISION,
     SINK_COLLISION_HELP,
     SINK_SPELLING_COLLISION,
@@ -49,7 +51,7 @@ from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.main._run_sink import run_sink
 from sqlbuild.executor.loads.main._sink_destination_sessions import sink_destination_sessions
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
-from sqlbuild.executor.loads.types import TableHeard
+from sqlbuild.executor.loads.types import SqlloadWindow, TableHeard
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
@@ -83,31 +85,42 @@ def execute_build_load_node(
             resource_kind=ExecutionResourceKind.LOAD,
         )
     start: float = time.monotonic()
-    tables: tuple[LoadedTable, ...] = run_load(
-        entry=entry,
-        project=LoadProject(*runtime.load_projects[entry.name]),
-        source_map=plan.source_map,
-        adapter=adapter,
-        connection_config=load_config(
-            adapter=adapter,
-            connection_config=connection_config,
-            loader_connection_config=runtime.loader_connection_config,
-        ),
-        base_connection=connection,
-        database=runtime.resolved_loader_location[0],
-        on_rows=rows_reporter(
-            on_rows_written=callbacks.on_rows_written, label=f"load:{entry.name}"
-        ),
-        on_table=on_table,
-        rebuild_allowed=runtime.allow_type_change_rebuild,
+    committed: CommittedRows = CommittedRows(
+        on_rows=rows_reporter(on_rows_written=callbacks.on_rows_written, label=f"load:{entry.name}")
     )
+    tables: tuple[LoadedTable, ...]
+    rows: int | None = None
+    try:
+        tables = run_load(
+            entry=entry,
+            project=LoadProject(*runtime.load_projects[entry.name]),
+            source_map=plan.source_map,
+            adapter=adapter,
+            connection_config=load_config(
+                adapter=adapter,
+                connection_config=connection_config,
+                loader_connection_config=runtime.loader_connection_config,
+            ),
+            base_connection=connection,
+            database=runtime.resolved_loader_location[0],
+            on_rows=committed,
+            on_table=on_table,
+            run=(
+                runtime.allow_type_change_rebuild,
+                run_window(runtime=runtime) if entry.cursor else NO_WINDOW,
+            ),
+        )
+        rows = sum(table.rows or 0 for table in tables)
+    except RuntimeError as error:
+        tables = (LoadedTable(entry.name, None, str(error), (), retryable=False),)
+        rows = committed.total or None
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
     fields: dict[str, Any] = {
         "source_name": entry.name,
         "loader_name": "",
         "target": entry.name,
         "resource_kind": ExecutionResourceKind.LOAD,
-        "rows_affected": sum(table.rows or 0 for table in tables),
+        "rows_affected": rows,
         "duration_ms": int((time.monotonic() - start) * 1000),
         "result_payload": [_table_report(table=table) for table in tables],
         "result_metadata": {
@@ -124,6 +137,21 @@ def execute_build_load_node(
             **fields,
         )
     return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
+
+
+def run_window(*, runtime: BuildRuntimeParams) -> SqlloadWindow:
+    """The run's cursor window as SQLLoad's typed flags, for a load or sink that sets a cursor."""
+
+    return (
+        (
+            None if runtime.start_cursor_ts is None else str(runtime.start_cursor_ts),
+            None if runtime.end_cursor_ts is None else str(runtime.end_cursor_ts),
+        ),
+        (
+            None if runtime.start_cursor_int is None else str(runtime.start_cursor_int),
+            None if runtime.end_cursor_int is None else str(runtime.end_cursor_int),
+        ),
+    )
 
 
 def sink_delivers(
@@ -180,6 +208,7 @@ def execute_build_sink_node(
                     on_rows_written=callbacks.on_rows_written, label=f"sink:{entry.name}"
                 ),
                 rebuild_allowed=runtime.allow_type_change_rebuild,
+                window=run_window(runtime=runtime) if entry.windowed else NO_WINDOW,
             )
     except RuntimeError as error:
         tables = (LoadedTable(entry.model, None, str(error), (), retryable=False),)
@@ -370,7 +399,7 @@ def colliding_sinks(
     }
     if len(delivering) <= 1:
         return {}
-    collisions: list[tuple[str, str, str, tuple[tuple[str, str], tuple[str, str]] | None]]
+    collisions: list[tuple[tuple[str, str], str, tuple[tuple[str, str], tuple[str, str]] | None]]
     with ExitStack() as opened:
         sinks: list[tuple[tuple[str, str | None], str, dict[str, dict[str, object]]]] = []
         for name in delivering:
@@ -385,7 +414,7 @@ def colliding_sinks(
         collisions = sqlload_sink_collisions(sinks=sinks)
     reasons: dict[str, list[str]] = {}
     helps: dict[str, list[str]] = {}
-    for first, second, destination, spelled in collisions:
+    for (first, second), destination, spelled in collisions:
         for name, other, tables in (
             (first, second, spelled),
             (second, first, (spelled[1], spelled[0]) if spelled else None),

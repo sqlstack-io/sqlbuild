@@ -19,7 +19,11 @@ type SinkFromPython<'py> = ((String, Option<String>), String, Bound<'py, PyDict>
 type SpelledTable = (String, String);
 
 /// Two sinks and the first's destination; with both sinks' tables when they plan different tables that a load's source spelling would match to one, whichever delivers first.
-type SinkCollision = (String, String, String, Option<(SpelledTable, SpelledTable)>);
+type SinkCollision = (
+    (String, String),
+    String,
+    Option<(SpelledTable, SpelledTable)>,
+);
 
 /// One sink's name and connection key, SQLLoad project and session connections.
 type SinkRequest = (
@@ -28,7 +32,7 @@ type SinkRequest = (
     BTreeMap<String, SessionConnection>,
 );
 
-/// Each pair of `sinks` (each its name and the key its places' connection is compared under, such as a DuckDB file's path, else its connection's name; its SQLLoad project; its sessions) whose tables load into one destination once their connections resolve them, or could whichever loads first, as a load moves into an existing table its source spelling matches (`DailyOrders` into `dailyorders`), as `(first, second, destination, spelled tables)` in `sinks`' order, with the GIL released while it connects; a sink whose project can't connect is left to fail when it delivers. Every sink of a build delivers on its one target, so places alone are compared, as compile compares one target's sinks.
+/// Each pair of `sinks` (each its name and the key its places' connection is compared under, such as a DuckDB file's path, else its connection's name; its SQLLoad project; its sessions) whose tables load into one destination once their connections resolve them, or could whichever loads first, as a load moves into an existing table its source spelling matches (`DailyOrders` into `dailyorders`), as `((first, second), destination, spelled tables)` in `sinks`' order, with the GIL released while it connects; a sink whose project can't connect is left to fail when it delivers. Every sink of a build delivers on its one target, so places alone are compared, as compile compares one target's sinks.
 #[pyfunction]
 #[pyo3(signature = (*, sinks))]
 pub(crate) fn sqlload_sink_collisions(
@@ -65,11 +69,11 @@ pub(crate) fn sqlload_sink_collisions(
                 }
                 if one_destination(&resolved.place, &other_resolved.place) {
                     let label = place_label(&resolved.place);
-                    collisions.push((name.clone(), other.clone(), label, None));
+                    collisions.push(((name.clone(), other.clone()), label, None));
                 } else if resolved.spells_into_one_table(other_resolved) {
                     let tables = (spelled_table(resolved), spelled_table(other_resolved));
                     let label = place_label(&resolved.place);
-                    collisions.push((name.clone(), other.clone(), label, Some(tables)));
+                    collisions.push(((name.clone(), other.clone()), label, Some(tables)));
                 }
             }
         }

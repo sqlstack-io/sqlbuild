@@ -116,7 +116,7 @@ from sqlbuild.executor.janitor.models import (
     JanitorRelationKey,
 )
 from sqlbuild.executor.load.models import LoadExecutionResult
-from sqlbuild.executor.loads.types import TableHeard
+from sqlbuild.executor.loads.types import SqlloadWindow, TableHeard
 from sqlbuild.executor.python_nodes.models import (
     PythonCheckExecutionResult,
     PythonNodeExecutionResult,
@@ -4168,7 +4168,7 @@ def run_sqlload_project(
     *,
     project: str,
     sessions: dict[str, dict[str, object]],
-    plan: tuple[list[str], list[str], tuple[bool, bool]],
+    plan: tuple[list[str], list[str], tuple[tuple[bool, bool], SqlloadWindow]],
     hooks: tuple[
         Callable[[int], None] | None,
         TableHeard | None,
@@ -4195,12 +4195,12 @@ def run_sqlload_loader(
 def sqlload_sink_collisions(
     *,
     sinks: list[tuple[tuple[str, str | None], str, dict[str, dict[str, object]]]],
-) -> list[tuple[str, str, str, tuple[tuple[str, str], tuple[str, str]] | None]]: ...
+) -> list[tuple[tuple[str, str], str, tuple[tuple[str, str], tuple[str, str]] | None]]: ...
 def plan_sqlload_project(
     *,
     project: str,
     sessions: dict[str, dict[str, object]],
-    plan: tuple[list[str], list[str], tuple[bool, bool]],
+    plan: tuple[list[str], list[str], tuple[tuple[bool, bool], SqlloadWindow]],
 ) -> str: ...
 def resolve_adapter(*, adapter_name: str, project_dir: Path | None = None) -> BaseAdapter: ...
 
@@ -14564,6 +14564,7 @@ class LoadPlanEntry(NativeRecord):
     plan_ready: bool
     python_deps: tuple[str, ...]
     privilege_refusal: PlanWarning | None
+    cursor: bool
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14576,6 +14577,7 @@ class LoadPlanEntry(NativeRecord):
         plan_ready: bool = ...,
         python_deps: tuple[str, ...] = ...,
         privilege_refusal: PlanWarning | None = ...,
+        cursor: bool = ...,
     ) -> None: ...
 
 class SinkPlanEntry(NativeRecord):
@@ -14591,6 +14593,8 @@ class SinkPlanEntry(NativeRecord):
     reload: bool
     explicit: bool
     privilege_refusal: PlanWarning | None
+    windowed: bool
+    window: str | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14603,6 +14607,8 @@ class SinkPlanEntry(NativeRecord):
         reload: bool = ...,
         explicit: bool = ...,
         privilege_refusal: PlanWarning | None = ...,
+        windowed: bool = ...,
+        window: str | None = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):

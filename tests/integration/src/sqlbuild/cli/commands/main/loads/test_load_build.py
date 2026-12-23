@@ -35,6 +35,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     MissingTableTestCase,
     PhysicalTableTestCase,
     RaisedAfterCommitTestCase,
+    RefusedLoadTestCase,
     RoundTripLoadTestCase,
     RoundTripPlanTestCase,
     RoundTripSelectionTestCase,
@@ -45,11 +46,13 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     TypeChangeRebuildTestCase,
     UnmatchedTableTestCase,
     WidenedLoaderTestCase,
+    WindowedLoadTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
     DATABASE_FILE,
     ROUND_TRIPS,
     CliRun,
+    land_days,
     land_file,
     loader_file,
     managed_source,
@@ -121,6 +124,24 @@ _FILES_LOAD: str = """load:
   unique_key: [id]
   order: path
 """
+# A files load of `day=N` folders, appending each file once.
+_DAILY_LOAD: str = """load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: csv
+  write_strategy: append
+  partition_columns: {day: bigint}
+  table_name: shop__orders
+sources:
+  - name: shop__orders
+    description: Orders
+"""
+# The daily load reading its folders' day as its cursor.
+_DAILY_CURSOR_LOAD: str = _DAILY_LOAD.replace(
+    "  table_name:", "  cursor_column: day\n  table_name:"
+)
 _TABLE_OVERRIDE: str = (
     _FILES_LOAD
     + """  table_name: shop__orders
@@ -633,6 +654,85 @@ def test_given_a_model_reading_a_loaded_source_when_building_then_the_load_runs_
     assert [run.exit_code for run in runs] == [0] * len(runs), [run.output for run in runs]
     assert tuple(rows) == test_case.expected_rows, test_case.description
     assert results == [("shop", "success")] * len(runs), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WindowedLoadTestCase(
+            description="a load with a cursor column loads the window's days, its end included",
+            window=("2", "4"),
+            expected_plan_fragment="from 2 (--start-cursor-int), below 5 (--end-cursor-int)",
+            expected_ids=(2, 3, 4),
+        ),
+        WindowedLoadTestCase(
+            description="a one-day window loads that day alone",
+            window=("3", "3"),
+            expected_plan_fragment="from 3 (--start-cursor-int), below 4 (--end-cursor-int)",
+            expected_ids=(3,),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_window_when_building_a_load_with_a_cursor_then_it_loads_the_window(
+    test_case: WindowedLoadTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(root=tmp_path, sources_yml=_DAILY_CURSOR_LOAD, models={})
+    land_days(root=tmp_path, days=5)
+    window: tuple[str, ...] = (
+        "--select",
+        "load:shop",
+        "--start-cursor",
+        test_case.window[0],
+        "--end-cursor",
+        test_case.window[1],
+    )
+
+    plan: CliRun = run_sqb(project_dir=project_dir, args=("plan", *window), capsys=capsys)
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build", *window), capsys=capsys)
+    loaded: list[tuple[Any, ...]] = query(
+        project_dir=project_dir, sql="SELECT id FROM raw.shop__orders ORDER BY id"
+    )
+
+    assert plan.exit_code == 0, plan.output
+    assert test_case.expected_plan_fragment in plan.output, plan.output
+    assert run.exit_code == 0, run.output
+    assert tuple(row[0] for row in loaded) == test_case.expected_ids, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RefusedLoadTestCase(
+            description="a window over a load without a cursor column is refused",
+            args=("--start-cursor", "2", "--end-cursor", "4"),
+            days=5,
+            expected_fragment="no selected node uses a cursor",
+        ),
+        RefusedLoadTestCase(
+            description="sqlload refusing an empty folder fails the load with its reason",
+            args=(),
+            days=0,
+            expected_fragment="files found; check the source's path and format",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_that_cannot_run_when_building_then_the_build_fails_saying_why(
+    test_case: RefusedLoadTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(root=tmp_path, sources_yml=_DAILY_LOAD, models={})
+    land_days(root=tmp_path, days=test_case.days)
+
+    run: CliRun = run_sqb(
+        project_dir=project_dir,
+        args=("build", "--select", "load:shop", *test_case.args),
+        capsys=capsys,
+    )
+
+    assert run.exit_code == 1, run.output
+    assert test_case.expected_fragment in run.output, run.output
+    assert "own code" not in run.output, run.output
 
 
 @pytest.mark.parametrize(

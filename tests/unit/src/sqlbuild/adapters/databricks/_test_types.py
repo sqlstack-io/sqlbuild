@@ -319,4 +319,5 @@ class VolumeFolderRemovalTestCase:
     description: str
     status: int
     body: str
-    expected_error: str | None
+    # The class name of what removing it raises, `NoneType` when nothing is raised.
+    expected_error: str

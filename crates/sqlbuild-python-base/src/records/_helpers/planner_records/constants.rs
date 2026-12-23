@@ -722,6 +722,7 @@ const R_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("plan_ready", FieldDefault::True),
         FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
         FieldSpec::new("privilege_refusal", FieldDefault::None),
+        FieldSpec::new("cursor", FieldDefault::False),
     ],
 };
 const R_SINK_PLAN_ENTRY: RecordSpec = RecordSpec {
@@ -738,6 +739,8 @@ const R_SINK_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("reload", FieldDefault::False),
         FieldSpec::new("explicit", FieldDefault::False),
         FieldSpec::new("privilege_refusal", FieldDefault::None),
+        FieldSpec::new("windowed", FieldDefault::False),
+        FieldSpec::new("window", FieldDefault::None),
     ],
 };
 const R_SOURCE_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {

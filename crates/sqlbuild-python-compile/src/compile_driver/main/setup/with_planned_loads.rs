@@ -10,13 +10,14 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
+use sqlbuild_python_front::cursor::main::overrides::sqlload_window::sqlload_window;
 
 use crate::compile_driver::_helpers::setup::python_plan_entries::{node_graph, upstream_names};
 use crate::compile_driver::constants::READ_SIDE_PHASE;
 use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
 use crate::compile_driver::models::TargetSettingsValues;
 
-/// `pipeline` with SQLLoad's plan lines on each load its plan runs, a type change needing a table rebuild planned to go ahead when `rebuild_allowed`, except a load fed by Python that runs after the SQL, whose files exist only once it has run; planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
+/// `pipeline` with SQLLoad's plan lines on each load its plan runs, a load that sets a cursor column planned over the run's cursor window, a type change needing a table rebuild planned to go ahead when `rebuild_allowed`, except a load fed by Python that runs after the SQL, whose files exist only once it has run; planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
 pub fn with_planned_loads<'py>(
     discovered: &Bound<'py, PyAny>,
     pipeline: &Bound<'py, PyAny>,
@@ -49,6 +50,7 @@ pub fn with_planned_loads<'py>(
     )?;
     let deferred: Bound<'py, PyAny> =
         PyFrozenSet::new(py, after_sql_loads(discovered, pipeline, &plan)?)?.into_any();
+    let window = sqlload_window(&native_field(&plan, "cursor_overrides")?)?;
     let planned: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::PlanLoads)?,
         &[
@@ -59,6 +61,10 @@ pub fn with_planned_loads<'py>(
             ("loader_connection_config", loader_connection_config.clone()),
             ("base_connection", py.None().into_bound(py)),
             ("deferred", deferred),
+            (
+                "window",
+                pyo3::IntoPyObjectExt::into_bound_py_any(window, py)?,
+            ),
             (
                 "rebuild_allowed",
                 pyo3::IntoPyObjectExt::into_bound_py_any(rebuild_allowed, py)?,
