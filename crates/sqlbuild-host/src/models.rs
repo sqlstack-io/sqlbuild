@@ -557,6 +557,8 @@ pub struct ModelExecutionResult<V> {
     pub maximum_start_safety: Option<V>,
     pub audit_results: Vec<AuditExecutionResult<V>>,
     pub warning_messages: Vec<String>,
+    /// Lines shown under the model's row that are not warnings.
+    pub notes: Vec<String>,
     pub lifecycle_events: Vec<LifeCycleEvent>,
     pub hook_results: Vec<HookExecutionResult>,
     pub skip_mode: Option<SkipMode>,

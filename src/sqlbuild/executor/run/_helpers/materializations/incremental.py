@@ -391,7 +391,7 @@ def execute_incremental_entry(
 
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="apply"):
-            _apply_delta(
+            skipped: str | None = _apply_delta(
                 context=context,
                 relations=(delta_qualified, target_qualified),
                 columns=(delta_columns, target_columns),
@@ -501,6 +501,7 @@ def execute_incremental_entry(
         ),
         audit_results=tuple(audit_results),
         warning_messages=tuple(warnings) + fingerprint_warnings,
+        notes=() if skipped is None else (skipped,),
         lifecycle_events=statement_recorder.snapshot(),
         hook_results=tuple(hook_results),
     )
@@ -1626,8 +1627,11 @@ def _apply_delta(
     columns: tuple[tuple[ColumnInfo, ...], tuple[ColumnInfo, ...]],
     cursor_window: tuple[str | None, str | None],
     statement_recorder: StatementRecorder,
-) -> None:
-    """Check the delta against its window, apply it, then update the target's comments."""
+) -> str | None:
+    """Check the delta against its window, apply it, then update the target's comments.
+
+    Returns the note counting the rows `newest_by` skipped, when it skipped some.
+    """
 
     delta_qualified, target_qualified = relations
     cursor_start, cursor_end = cursor_window
@@ -1638,7 +1642,7 @@ def _apply_delta(
         unit="replay",
         window=f"{cursor_start}..{cursor_end}",
     )
-    _execute_dml(
+    _, skipped = _execute_dml(
         context=context,
         target_qualified=target_qualified,
         delta_qualified=delta_qualified,
@@ -1655,6 +1659,7 @@ def _apply_delta(
         created=False,
         statement_recorder=statement_recorder,
     )
+    return skipped
 
 
 def _execute_dml(
@@ -1667,8 +1672,12 @@ def _execute_dml(
     cursor_start: str | None = None,
     cursor_end: str | None = None,
     statement_recorder: StatementRecorder,
-) -> int | None:
-    """Execute the incremental DML strategy from delta into target."""
+) -> tuple[int | None, str | None]:
+    """Execute the incremental DML strategy from delta into target.
+
+    Returns the rows the adapter reports written, and the note counting the rows `newest_by`
+    skipped when it skipped some.
+    """
 
     adapter: BaseAdapter = context.adapter
     entry: ModelPlanEntry = context.entry
@@ -1714,9 +1723,7 @@ def _execute_dml(
         window=window,
         statement_recorder=statement_recorder,
     )
-    if skipped is not None:
-        statement_recorder.log(message=skipped)
-    return written
+    return written, skipped
 
 
 def _write_delta(

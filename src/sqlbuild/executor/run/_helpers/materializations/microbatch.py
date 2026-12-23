@@ -3303,7 +3303,7 @@ def _apply_microbatch_dml(
                     statement_recorder=state.statement_recorder,
                 )
             else:
-                reported_rows: int | None = _execute_dml(
+                reported_rows, _ = _execute_dml(
                     context=context,
                     target_qualified=targets.target_qualified,
                     delta_qualified=targets.delta_qualified,
