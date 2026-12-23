@@ -259,13 +259,7 @@ const CORE_MIGRATIONS: [Migration; CORE.migrations.len()] = {
 };
 
 /// The SQLBuild component's migrations after the history, in order.
-pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[Migration {
-    name: "recall_delivery_decisions",
-    sqlite: include_str!("../sql/0035_recall_delivery_decisions.sqlite.sql"),
-    postgres: include_str!("../sql/0035_recall_delivery_decisions.postgres.sql"),
-    step: None,
-    rebuilds_views: false,
-}];
+pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[];
 
 /// SQLBuild's components: the core control plane, then SQLBuild's own tables and Recall, which reference it.
 pub(crate) const COMPONENTS: [Component<'static>; 2] = [

@@ -10,7 +10,6 @@ use crate::control_store::tests::schema::test_types::{
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_migrations::_helpers::migration::COMPONENTS;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
-use crate::store_migrations::_helpers::migration::SQLBUILD_MIGRATIONS;
 use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::migrations::main::migrate::migrate;
@@ -27,13 +26,13 @@ fn given_a_store_from_every_version_when_opened_twice_then_each_component_record
             description: "SQLite store",
             dialect: &SQLITE_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_versions_past_history: [4, 1],
+            expected_versions_past_history: [4, 0],
         },
         SchemaComponentsTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_versions_past_history: [4, 1],
+            expected_versions_past_history: [4, 0],
         },
     ];
     for test_case in test_cases {
@@ -106,12 +105,12 @@ fn given_a_component_migration_when_a_store_opens_then_only_that_component_moves
         ComponentMigrationTestCase {
             description: "SQLite store",
             dialect: &SQLITE_STORE,
-            expected_versions_past_history: [4, 2],
+            expected_versions_past_history: [4, 1],
         },
         ComponentMigrationTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
-            expected_versions_past_history: [4, 2],
+            expected_versions_past_history: [4, 1],
         },
     ];
     for test_case in test_cases {
@@ -122,12 +121,10 @@ fn given_a_component_migration_when_a_store_opens_then_only_that_component_moves
             let store = &fixture.store;
             migrate_store(store).await.expect("create the store");
             let history = current_version(&sqlbuild_schema(MIGRATIONS, &COMPONENTS));
-            let migrations: Vec<Migration> =
-                SQLBUILD_MIGRATIONS.iter().chain(WIDGETS).copied().collect();
             let components = [
                 COMPONENTS[0],
                 Component {
-                    migrations: &migrations,
+                    migrations: WIDGETS,
                     ..COMPONENTS[1]
                 },
             ];
