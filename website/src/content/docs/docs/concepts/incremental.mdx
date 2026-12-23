@@ -151,8 +151,10 @@ SELECT order_id, status, updated_at FROM __source("order_events")
 | `newest_by [mod_date, mod_time]` | Compared in order: a later column breaks a tie |
 
 `newest_by` also applies against the table: a row overwrites its key's row only when it isn't
-older. A tie overwrites, and a NULL never overwrites a value. The build reports the rows it left
-alone, as in `2 older rows skipped: newest_by updated_at`.
+older. A tie overwrites, and a NULL never overwrites a value. A cursor `delete_insert` compares only
+with rows outside the window it replaces. The build reports how many rows it skipped, counting both
+older rows of a repeated key and rows older than the table's, as in
+`2 older rows skipped: newest_by updated_at`.
 
 - Rows that tie on every `newest_by` column fail with `R018`, since none of them is the newest.
 - Two rows whose key holds a NULL in the same columns repeat that key.

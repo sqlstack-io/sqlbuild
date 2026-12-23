@@ -79,11 +79,9 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     withdraw_model_declared_keys,
 )
 from sqlbuild.executor.run._helpers.materializations.repeated_keys import (
-    KeyCounts,
     first_build_repeated_keys,
     keyed_write,
-    newest_rows_sql,
-    older_rows_note,
+    newest_rows,
     refuse_repeated_keys,
 )
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
@@ -237,9 +235,7 @@ def execute_incremental_entry(
             statement_recorder=statement_recorder,
         )
         refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
-        key_counts: KeyCounts | None = refuse_repeated_keys(
-            context=context, relation=delta_qualified, unit="replay"
-        )
+        refuse_repeated_keys(context=context, relation=delta_qualified, unit="replay")
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -395,7 +391,7 @@ def execute_incremental_entry(
 
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="apply"):
-            written: int | None = _apply_delta(
+            _apply_delta(
                 context=context,
                 relations=(delta_qualified, target_qualified),
                 columns=(delta_columns, target_columns),
@@ -412,9 +408,6 @@ def execute_incremental_entry(
             audit_results=audit_results,
             statement_recorder=statement_recorder,
         )
-
-    if (skipped := older_rows_note(entry=entry, counts=key_counts, written=written)) is not None:
-        statement_recorder.log(message=skipped)
 
     final_audit_run: FinalAuditRun = run_final_scope_audits(context=context)
     audit_results.extend(final_audit_run.results)
@@ -1633,8 +1626,8 @@ def _apply_delta(
     columns: tuple[tuple[ColumnInfo, ...], tuple[ColumnInfo, ...]],
     cursor_window: tuple[str | None, str | None],
     statement_recorder: StatementRecorder,
-) -> int | None:
-    """Check the delta against its window, apply it, update the target's comments; rows written."""
+) -> None:
+    """Check the delta against its window, apply it, then update the target's comments."""
 
     delta_qualified, target_qualified = relations
     cursor_start, cursor_end = cursor_window
@@ -1645,7 +1638,7 @@ def _apply_delta(
         unit="replay",
         window=f"{cursor_start}..{cursor_end}",
     )
-    written: int | None = _execute_dml(
+    _execute_dml(
         context=context,
         target_qualified=target_qualified,
         delta_qualified=delta_qualified,
@@ -1662,7 +1655,6 @@ def _apply_delta(
         created=False,
         statement_recorder=statement_recorder,
     )
-    return written
 
 
 def _execute_dml(
@@ -1679,10 +1671,8 @@ def _execute_dml(
     """Execute the incremental DML strategy from delta into target."""
 
     adapter: BaseAdapter = context.adapter
-    connection: Any = context.connection
     entry: ModelPlanEntry = context.entry
     strategy: str | None = entry.incremental_strategy
-    unique_key: tuple[str, ...] = entry.replace_key or entry.unique_key
 
     target_col_set: frozenset[str] = frozenset(column_name_key(col.name) for col in target_columns)
     intersection_names: tuple[str, ...] = tuple(
@@ -1690,40 +1680,81 @@ def _execute_dml(
     )
     dml_columns: tuple[str, ...] = intersection_names
     projection: str = ", ".join(intersection_names)
-    dml_sql: str = (
-        newest_rows_sql(
-            context=context,
-            delta_qualified=delta_qualified,
-            target_qualified=target_qualified,
-            columns=intersection_names,
+    cursor_column: str | None = entry.cursor_column
+    window: tuple[str, str] | None = None
+    if strategy == IncrementalStrategy.DELETE_INSERT and cursor_column is not None:
+        if cursor_start is None or cursor_end is None:
+            raise cursor_window_unavailable_error(entry=entry)
+        window = (
+            cursor_text(value=cursor_start, cursor_format=entry.cursor_format),
+            cursor_text(value=cursor_end, cursor_format=entry.cursor_format),
         )
-        if entry.newest_by and keyed_write(entry)
-        else f"SELECT {projection} FROM {delta_qualified}"
+    cursor_type: str | None = CursorKind.TEXT if entry.cursor_format else entry.cursor_type
+    dml_sql: str = f"SELECT {projection} FROM {delta_qualified}"
+    skipped: str | None = None
+    if entry.newest_by and keyed_write(entry):
+        dml_sql, skipped = newest_rows(
+            context=context,
+            relations=(delta_qualified, target_qualified),
+            columns=intersection_names,
+            replaced=None
+            if window is None or cursor_column is None
+            else adapter.render_cursor_window(
+                column_sql=f"__sqlbuild_target.{adapter.render_identifier(cursor_column)}",
+                cursor_start=window[0],
+                cursor_end=window[1],
+                cursor_type=cursor_type,
+            ),
+        )
+    written: int | None = _write_delta(
+        context=context,
+        target_qualified=target_qualified,
+        sql=dml_sql,
+        columns=dml_columns,
+        window=window,
+        statement_recorder=statement_recorder,
     )
+    if skipped is not None:
+        statement_recorder.log(message=skipped)
+    return written
+
+
+def _write_delta(
+    *,
+    context: ModelMaterializationContext,
+    target_qualified: str,
+    sql: str,
+    columns: tuple[str, ...],
+    window: tuple[str, str] | None,
+    statement_recorder: StatementRecorder,
+) -> int | None:
+    """Write `sql`'s rows into the target by the model's strategy; `window` bounds a cursor one."""
+
+    adapter: BaseAdapter = context.adapter
+    connection: Any = context.connection
+    entry: ModelPlanEntry = context.entry
+    strategy: str | None = entry.incremental_strategy
+    unique_key: tuple[str, ...] = entry.replace_key or entry.unique_key
 
     if strategy == IncrementalStrategy.APPEND:
-        incremental_adapter: BaseAdapter = adapter
-        return incremental_adapter.append(
+        return adapter.append(
             connection=connection,
             destination=target_qualified,
-            sql=dml_sql,
-            columns=dml_columns,
+            sql=sql,
+            columns=columns,
             statement_recorder=statement_recorder,
         )
 
     if strategy == IncrementalStrategy.DELETE_INSERT:
-        cursor_column: str | None = entry.cursor_column
-        if cursor_column is not None:
-            if cursor_start is None or cursor_end is None:
-                raise cursor_window_unavailable_error(entry=entry)
+        if window is not None and entry.cursor_column is not None:
             return adapter.delete_insert_cursor(
                 connection=connection,
                 destination=target_qualified,
-                sql=dml_sql,
-                cursor_column=cursor_column,
-                cursor_start=cursor_text(value=cursor_start, cursor_format=entry.cursor_format),
-                cursor_end=cursor_text(value=cursor_end, cursor_format=entry.cursor_format),
-                columns=dml_columns,
+                sql=sql,
+                cursor_column=entry.cursor_column,
+                cursor_start=window[0],
+                cursor_end=window[1],
+                columns=columns,
                 statement_recorder=statement_recorder,
                 key=ReplacementKey(
                     columns=_cursor_replacement_key(entry=entry, unique_key=unique_key),
@@ -1734,9 +1765,9 @@ def _execute_dml(
         return adapter.delete_insert(
             connection=connection,
             destination=target_qualified,
-            sql=dml_sql,
+            sql=sql,
             key=ReplacementKey(columns=unique_key, groups=bool(entry.replace_key)),
-            columns=dml_columns,
+            columns=columns,
             statement_recorder=statement_recorder,
         )
 
@@ -1744,7 +1775,7 @@ def _execute_dml(
         return adapter.merge(
             connection=connection,
             destination=target_qualified,
-            sql=dml_sql,
+            sql=sql,
             unique_key=unique_key,
             statement_recorder=statement_recorder,
             exclude_columns=entry.merge_exclude_columns,

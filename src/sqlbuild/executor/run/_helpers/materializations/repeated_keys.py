@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 from sqlbuild._native import (
@@ -36,14 +35,6 @@ _WINNERS: str = "__sqlbuild_winners"
 _PRESENT: str = "__sqlbuild_present"
 
 
-@dataclass(frozen=True)
-class KeyCounts:
-    """How many keys a keyed write's rows hold, and how many of them more than one row holds."""
-
-    keys: int
-    repeated: int
-
-
 def keyed_write(entry: ModelPlanEntry) -> bool:
     """Whether `entry` writes one row per `unique_key`: a non-microbatch keyed merge or delete."""
 
@@ -58,8 +49,11 @@ def keyed_write(entry: ModelPlanEntry) -> bool:
 
 def refuse_repeated_keys(
     *, context: ModelMaterializationContext, relation: str, unit: str
-) -> KeyCounts | None:
-    """Refuse rows of `relation` repeating a key, or tying on it by `newest_by`; count keys."""
+) -> int | None:
+    """Refuse rows of `relation` repeating a key, or tying on it by `newest_by`.
+
+    Returns how many keys more than one row holds, or None for a write that is not keyed.
+    """
 
     entry: ModelPlanEntry = context.entry
     if not keyed_write(entry):
@@ -70,15 +64,14 @@ def refuse_repeated_keys(
     row: Any = adapter.execute(
         connection=context.connection,
         sql=(
-            f"SELECT COUNT(*), COUNT(CASE WHEN {_WINNERS} > 1 THEN 1 END), "
+            f"SELECT COUNT(CASE WHEN {_WINNERS} > 1 THEN 1 END), "
             f"COUNT(CASE WHEN {_ROWS} > 1 THEN 1 END) FROM (SELECT {keys}, "
             f"COUNT(CASE WHEN {_RANK} = 1 THEN 1 END) AS {_WINNERS}, COUNT(*) AS {_ROWS} "
             f"FROM {ranked} GROUP BY {keys}) AS __sqlbuild_keys"
         ),
     ).fetchone()
-    counts: KeyCounts = KeyCounts(keys=int(row[0]), repeated=int(row[2]))
-    if int(row[1]) == 0:
-        return counts
+    if int(row[0]) == 0:
+        return int(row[1])
     cursor: Any = adapter.execute(
         connection=context.connection,
         sql=(
@@ -92,7 +85,7 @@ def refuse_repeated_keys(
     raise _repeated_key_error(
         entry=entry,
         examples=examples,
-        repeated=int(row[1]),
+        repeated=int(row[0]),
         nothing_written=NOTHING_WRITTEN.format(unit=unit),
     )
 
@@ -110,10 +103,8 @@ def first_build_repeated_keys(
         return
     adapter: Any = context.adapter
     qualified, built_name = built
-    counts: KeyCounts | None = refuse_repeated_keys(
-        context=context, relation=qualified, unit="build"
-    )
-    if counts is None or counts.repeated == 0:
+    repeated: int | None = refuse_repeated_keys(context=context, relation=qualified, unit="build")
+    if not repeated:
         return
     names: tuple[str, ...] = tuple(
         column.name
@@ -165,18 +156,25 @@ def first_build_repeated_keys(
         )
 
 
-def newest_rows_sql(
+def newest_rows(
     *,
     context: ModelMaterializationContext,
-    delta_qualified: str,
-    target_qualified: str,
+    relations: tuple[str, str],
     columns: tuple[str, ...],
-) -> str:
-    """Each key's newest row of the delta, unless the target holds a newer row of that key."""
+    replaced: str | None,
+) -> tuple[str, str | None]:
+    """The SQL selecting each key's newest delta row, and the note counting the rows it skips.
+
+    `relations` is the delta and the target. A delta row is skipped when the target holds a newer
+    row of its key, other than rows matching `replaced`, the condition of rows the write replaces
+    anyway.
+    """
 
     adapter: Any = context.adapter
     entry: ModelPlanEntry = context.entry
+    delta_qualified, target_qualified = relations
     keys: str = _keys(adapter=adapter, entry=entry, alias=None)
+    target_keys: str = _keys(adapter=adapter, entry=entry, alias="__sqlbuild_target")
     projection: str = ", ".join(columns)
     newest: str = ", ".join(adapter.render_identifier(column) for column in entry.newest_by)
     incoming: str = (
@@ -184,21 +182,20 @@ def newest_rows_sql(
         f"{_newest_first(adapter=adapter, entry=entry, alias=None)}) AS {_RANK} "
         f"FROM {delta_qualified}) AS __sqlbuild_incoming"
     )
+    kept_target: str = "" if replaced is None else f" WHERE NOT ({replaced})"
     existing: str = (
-        f"(SELECT {keys}, {newest}, {_PRESENT} FROM (SELECT "
-        f"{_keys(adapter=adapter, entry=entry, alias='__sqlbuild_target')}, "
+        f"(SELECT {keys}, {newest}, {_PRESENT} FROM (SELECT {target_keys}, "
         + ", ".join(
             f"__sqlbuild_target.{adapter.render_identifier(column)}" for column in entry.newest_by
         )
-        + f", 1 AS {_PRESENT}, ROW_NUMBER() OVER (PARTITION BY "
-        f"{_keys(adapter=adapter, entry=entry, alias='__sqlbuild_target')} ORDER BY "
+        + f", 1 AS {_PRESENT}, ROW_NUMBER() OVER (PARTITION BY {target_keys} ORDER BY "
         f"{_newest_first(adapter=adapter, entry=entry, alias='__sqlbuild_target')}) AS {_RANK} "
         f"FROM {target_qualified} AS __sqlbuild_target INNER JOIN (SELECT DISTINCT {keys} "
         f"FROM {delta_qualified}) AS __sqlbuild_keys ON "
         + _key_match(
             adapter=adapter, entry=entry, left="__sqlbuild_target", right="__sqlbuild_keys"
         )
-        + f") AS __sqlbuild_ranked_target WHERE {_RANK} = 1) AS __sqlbuild_existing"
+        + f"{kept_target}) AS __sqlbuild_ranked_target WHERE {_RANK} = 1) AS __sqlbuild_existing"
     )
     selected: str = ", ".join(f"__sqlbuild_incoming.{column}" for column in columns)
     older: str = _older(
@@ -207,7 +204,7 @@ def newest_rows_sql(
         incoming="__sqlbuild_incoming",
         existing="__sqlbuild_existing",
     )
-    return (
+    sql: str = (
         f"SELECT {selected} FROM {incoming} LEFT JOIN {existing} ON "
         + _key_match(
             adapter=adapter, entry=entry, left="__sqlbuild_incoming", right="__sqlbuild_existing"
@@ -215,20 +212,18 @@ def newest_rows_sql(
         + f" WHERE __sqlbuild_incoming.{_RANK} = 1 AND NOT "
         f"(COALESCE(__sqlbuild_existing.{_PRESENT}, 0) = 1 AND ({older}))"
     )
-
-
-def older_rows_note(
-    *, entry: ModelPlanEntry, counts: KeyCounts | None, written: int | None
-) -> str | None:
-    """`N older rows skipped: newest_by c` when a `newest_by` write left some rows alone."""
-
-    if not entry.newest_by or counts is None or written is None or written < 0:
-        return None
-    skipped: int = counts.keys - written
+    row: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT (SELECT COUNT(*) FROM {delta_qualified}), "
+            f"(SELECT COUNT(*) FROM ({sql}) AS __sqlbuild_newest)"
+        ),
+    ).fetchone()
+    skipped: int = int(row[0]) - int(row[1])
     if skipped <= 0:
-        return None
+        return sql, None
     label: str = "row" if skipped == 1 else "rows"
-    return f"{skipped} older {label} skipped: newest_by {', '.join(entry.newest_by)}"
+    return sql, f"{skipped} older {label} skipped: newest_by {', '.join(entry.newest_by)}"
 
 
 def _qualified(*, context: ModelMaterializationContext, name: str) -> str:
