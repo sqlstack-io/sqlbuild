@@ -35,7 +35,7 @@ use crate::plan_output::_helpers::values::optional_text;
 use crate::plan_output::_helpers::values::texts;
 use crate::plan_output::main::format_plan::format_plan;
 use crate::plan_output::models::PlanTextFlags;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

@@ -8,6 +8,8 @@ pub(crate) mod failure_event_helpers;
 pub(crate) mod group_filter_helpers;
 #[path = "group_finish/helpers.rs"]
 pub(crate) mod group_finish_helpers;
+#[path = "group_versions/test_group_versions.rs"]
+mod group_versions;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
 #[path = "load_gate/helpers.rs"]
@@ -54,8 +56,6 @@ mod test_group_retries;
 mod test_group_root_failures;
 #[path = "test_group_round_trips.rs"]
 mod test_group_round_trips;
-#[path = "test_group_versions.rs"]
-mod test_group_versions;
 #[path = "test_groups.rs"]
 mod test_groups;
 #[path = "test_job_detail.rs"]

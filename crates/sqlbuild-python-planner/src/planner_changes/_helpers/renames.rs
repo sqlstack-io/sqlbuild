@@ -13,10 +13,10 @@ use sqlbuild_analysis::planner_changes::main::origin_reference_names::origin_ref
 use sqlbuild_analysis::planner_changes::models::{NameSpan, RenameCandidate};
 use sqlbuild_rules::lint_text::main::neutralize_interpolation::neutralize_interpolation;
 
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;

@@ -133,3 +133,29 @@ class SqliteDeclaredDecimalTestCase:
     materialized: str
     runs: int
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedUniqueKeyTestCase:
+    """Two builds of an incremental model whose later rows repeat a unique_key."""
+
+    description: str
+    strategy: str
+    initial_rows: str
+    loaded_rows: str
+    second_command: tuple[str, ...]
+    expected_second_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScaleTestCase:
+    """A `newest_by` model over a large table, and how long its next build may take."""
+
+    description: str
+    strategy: str
+    table_rows: int
+    batch_keys: int
+    expected_note: str
+    expected_max_seconds: float

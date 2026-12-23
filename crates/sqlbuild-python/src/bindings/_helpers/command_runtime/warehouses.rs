@@ -22,8 +22,8 @@ use sqlbuild_orchestration::snapshots::models::{EffectiveWarehouse, WarehouseOri
 
 use crate::bindings::_helpers::command_runtime::runtime_errors::expected_resolution_error;
 use crate::bindings::_helpers::command_runtime::warehouse_scope::current_command_warehouse_scope;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_config::command_connection::types::WarehouseNames;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;

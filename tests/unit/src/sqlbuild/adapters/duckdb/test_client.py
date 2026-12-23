@@ -212,17 +212,18 @@ def test_given_source_freshness_table_when_rendering_prune_then_duckdb_uses_hist
             expected_sql=(
                 "SELECT 1 FROM information_schema.schemata "
                 "WHERE schema_name = 'sales''ops' AND catalog_name = 'warehouse''prod'",
-                "SELECT 1 FROM information_schema.tables "
-                "WHERE table_name = 'orders''2026' "
-                "AND table_schema = 'sales''ops' AND table_catalog = 'warehouse''prod'",
+                "SELECT 1 FROM (SELECT count(*) FILTER (WHERE table_name = 'orders''2026') "
+                "AS matched FROM information_schema.tables WHERE true "
+                "AND table_schema = 'sales''ops' AND table_catalog = 'warehouse''prod') "
+                "WHERE matched > 0",
                 "SELECT table_name, table_schema, table_type "
                 "FROM information_schema.tables WHERE 1=1 "
                 "AND table_schema IN ('sales''ops') "
-                "AND table_name IN ('orders''2026') AND table_catalog = 'warehouse''prod'",
+                "AND table_name IN (SELECT unnest(['orders''2026'])) AND table_catalog = 'warehouse''prod'",
                 "SELECT function_name, schema_name, function_type "
                 "FROM duckdb_functions() WHERE 1=1 "
                 "AND schema_name IN ('sales''ops') "
-                "AND function_name IN ('orders''2026') AND database_name = 'warehouse''prod'",
+                "AND function_name IN (SELECT unnest(['orders''2026'])) AND database_name = 'warehouse''prod'",
                 "SELECT column_name, data_type FROM information_schema.columns "
                 "WHERE table_name = 'orders''2026' "
                 "AND table_schema = 'sales''ops' AND table_catalog = 'warehouse''prod' "
@@ -230,7 +231,7 @@ def test_given_source_freshness_table_when_rendering_prune_then_duckdb_uses_hist
                 "SELECT table_name, column_name, data_type "
                 "FROM information_schema.columns WHERE 1=1 "
                 "AND table_schema IN ('sales''ops') "
-                "AND table_name IN ('orders''2026') AND table_catalog = 'warehouse''prod' "
+                "AND table_name IN (SELECT unnest(['orders''2026'])) AND table_catalog = 'warehouse''prod' "
                 "ORDER BY table_name, ordinal_position",
             ),
         )

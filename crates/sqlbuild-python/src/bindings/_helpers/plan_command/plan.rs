@@ -626,6 +626,7 @@ fn plan<'py>(
             &invocation.discovered,
             &pipeline,
             (&adapter, &connection_config, &loader_config),
+            native_field(request, "allow_type_change_rebuild")?.is_truthy()?,
         )?;
         pipeline = with_load_privileges(
             &invocation.discovered,

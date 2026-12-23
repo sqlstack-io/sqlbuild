@@ -2,12 +2,12 @@
 
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::declarations::main::definitions::publish_definitions::publish_definitions;
 use crate::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_core::snapshot::models::PreparedSnapshot;
+use dagnet_server::changes::models::Change;
 use dagnet_store::snapshots::main::stage_snapshot::stage_snapshot;
 use dagnet_store::snapshots::main::store_snapshot::store_snapshot;
 use dagnet_store::store::errors::ControlError;

@@ -35,7 +35,6 @@ use sqlbuild_recall::writer::models::{
     DeliverySummary, RecallSession, SessionConfig, SessionStore, SetupOutcome,
 };
 
-use crate::output_capture::main::invocation_context::invocation_context;
 use crate::recall::_helpers::clickhouse_store::ClickHouseStoreOpener;
 use crate::recall::_helpers::clickhouse_store::missing_database_reason;
 use crate::recall::constants::DDL_NOTICE_PREFIX;
@@ -49,6 +48,7 @@ use crate::recall::constants::NO_CONNECTION_ATTRIBUTE;
 use crate::recall::constants::NOTICE_INTERVAL_SECONDS;
 use crate::recall::constants::QUARANTINE_START_WAIT_MS;
 use crate::recall::models::ClickHouseLocation;
+use dagnet_python::bindings::main::invocation_context::invocation_context;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 

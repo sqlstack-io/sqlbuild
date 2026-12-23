@@ -84,16 +84,20 @@ pub(crate) fn with_source_columns(
         ));
     }
     if let Some((key, table)) = one_named_table(load) {
-        let known: KnownTables = KnownTables {
-            tables: vec![KnownTable {
-                key,
-                destination: table.to_owned(),
-                renamed: false,
-            }],
-            complete: false,
-            prefix: None,
-        };
-        for source in load.sources.iter().filter(|source| source.table == table) {
+        for source in load
+            .sources
+            .iter()
+            .filter(|source| source.table.eq_ignore_ascii_case(table))
+        {
+            let known: KnownTables = KnownTables {
+                tables: vec![KnownTable {
+                    key: key.clone(),
+                    destination: source.table.clone(),
+                    renamed: false,
+                }],
+                complete: false,
+                prefix: None,
+            };
             tables = with_columns(tables, (&load.name, &known), (source, warehouse))?;
         }
     } else {

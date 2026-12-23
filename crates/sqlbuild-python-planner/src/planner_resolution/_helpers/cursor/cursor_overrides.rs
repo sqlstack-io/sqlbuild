@@ -3,6 +3,7 @@
 use crate::planner_resolution::_helpers::references::values::method;
 use crate::planner_resolution::_helpers::references::values::string;
 use dagnet_cursor::planner::main::override_kind::override_kind;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
@@ -12,7 +13,6 @@ use pyo3::prelude::Python;
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

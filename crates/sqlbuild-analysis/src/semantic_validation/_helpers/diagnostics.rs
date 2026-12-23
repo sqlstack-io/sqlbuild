@@ -5,8 +5,9 @@ use crate::semantic_validation::_helpers::catalog::diagnostic_row;
 use crate::semantic_validation::_helpers::function_names;
 use crate::semantic_validation::_helpers::sqlite_temporal_casts;
 use crate::semantic_validation::_helpers::truth_tests;
-use crate::semantic_validation::_helpers::type_locations::locate_type_findings;
+use crate::semantic_validation::_helpers::type_locations::located_spans;
 use crate::semantic_validation::models::DiagnosticRow;
+use crate::semantic_validation::types::SpannedFinding;
 use polyglot_sql::expressions::Select;
 use polyglot_sql::{
     Dialect, DialectType, Expression, ExpressionWalk, ValidationError, ValidationResult,
@@ -196,7 +197,7 @@ pub(crate) fn map_diagnostics(
         statements: None,
     };
     let mut native = result.errors;
-    locate_type_findings(sql, dialect, &mut native)?;
+    place_type_findings(sql, dialect, &mut native)?;
     let mut errors: Vec<ValidationError> = Vec::with_capacity(native.len());
     for error in native {
         if let Some(error) = context.map(error)? {
@@ -212,6 +213,34 @@ pub(crate) fn map_diagnostics(
         .iter()
         .any(|error| error.severity == ValidationSeverity::Error);
     Ok(ValidationResult { valid, errors })
+}
+
+/// Point each position-less cast, literal and set-operation error at its own expression.
+fn place_type_findings(
+    sql: &str,
+    dialect: DialectType,
+    errors: &mut [ValidationError],
+) -> Result<(), String> {
+    let findings: Vec<SpannedFinding<'_>> = errors
+        .iter()
+        .map(|error| {
+            (
+                error.code.as_str(),
+                error.message.as_str(),
+                error.start.zip(error.end),
+            )
+        })
+        .collect();
+    let spans: Vec<Option<(usize, usize)>> = located_spans(sql, &dialect.to_string(), &findings)?;
+    for (error, span) in errors.iter_mut().zip(spans) {
+        if error.start.is_none()
+            && let Some((start, end)) = span
+        {
+            error.start = Some(start);
+            error.end = Some(end);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn sqlbuild_code(code: &str) -> Option<String> {

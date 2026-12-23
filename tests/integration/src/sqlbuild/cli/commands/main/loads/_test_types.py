@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from tests.unit.src.sqlbuild.adapters.snowflake.inspection.helpers import FakeRelation
+
 
 @dataclass(frozen=True)
 class LoadPlanTestCase:
@@ -47,6 +49,16 @@ class InPlaceRouteTestCase:
 
 
 @dataclass(frozen=True)
+class TargetDatabaseTestCase:
+    """`sqb plan` of a Snowflake `table_name` source when only the target names the database."""
+
+    description: str
+    relation: FakeRelation
+    # The scope every metadata lookup must name.
+    expected_scope: str
+
+
+@dataclass(frozen=True)
 class StageConnectionTestCase:
     """`sqb plan` of S3 files through a Snowflake `load_method` naming a stage connection."""
 
@@ -74,6 +86,8 @@ class PhysicalTableTestCase:
     source: str
     expected_edge: tuple[str, str]
     expected_rows: tuple[tuple[int, str], ...]
+    # SQL run in the project database before the build, such as same-named tables elsewhere.
+    decoys: str = "SELECT 1"
 
 
 @dataclass(frozen=True)
@@ -244,3 +258,30 @@ class InterruptedLoadTestCase:
 
     description: str
     expected_readers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class TypeChangeRebuildTestCase:
+    """A command run after a loaded column's declared type turns from JSON to VARIANT, which
+    DuckDB changes only by rebuilding the table, and what it shows and leaves."""
+
+    description: str
+    args: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    # The loaded column's type and row count afterwards.
+    expected_table: tuple[str, int]
+
+
+@dataclass(frozen=True)
+class WidenedLoaderTestCase:
+    """An `@loader` yielding an int into a column it first landed as BOOLEAN, under the project's
+    `auto_widen` and the loader's own keyword, and the column it leaves."""
+
+    description: str
+    project_settings: str
+    loader_keywords: str
+    expected_exit_code: int
+    expected_fragment: str
+    # The column's type and row count afterwards.
+    expected_table: tuple[str, int]

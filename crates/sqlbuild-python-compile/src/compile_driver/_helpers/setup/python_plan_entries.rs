@@ -14,7 +14,7 @@ use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_analysis::python_plan::main::ordered_python_names::ordered_python_names;
 use sqlbuild_analysis::python_plan::main::upstream_closure::upstream_closure;
 
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;

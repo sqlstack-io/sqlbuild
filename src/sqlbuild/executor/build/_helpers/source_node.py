@@ -103,6 +103,7 @@ def execute_build_source_node(
             default_schema=loader_schema,
             vars=runtime.effective_vars or {},
             is_reload=runtime.loader_is_reload,
+            rebuild_allowed=runtime.allow_type_change_rebuild,
             runtime_dir=runtime.runtime_dir,
             start_cursor_ts=runtime.start_cursor_ts,
             end_cursor_ts=runtime.end_cursor_ts,

@@ -163,8 +163,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.119.0", default-features = false }
-sqlload-python-host = { version = "=0.119.0", default-features = false }
+sqlload = { version = "=0.121.0", default-features = false }
+sqlload-python-host = { version = "=0.121.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -190,24 +190,24 @@ sqlbuild-build-identity = { path = "crates/sqlbuild-build-identity" }
 sqlbuild-cache = { path = "crates/sqlbuild-cache" }
 sqlbuild-cli = { path = "crates/sqlbuild-cli" }
 sqlbuild-config = { path = "crates/sqlbuild-config" }
-dagnet-cli = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-core = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-discovery = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-planner = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-engine = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-python = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-history = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-store = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-auth = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-control = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-server = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-project = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-commands = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-api = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-worker = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
+dagnet-cli = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-core = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-discovery = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-planner = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-engine = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-python = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-history = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-store = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-auth = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-control = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-server = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-project = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-commands = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-api = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-worker = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
-dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
-dagnet-cursor = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
+dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
+dagnet-cursor = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
 sqlbuild-discovery = { path = "crates/sqlbuild-discovery" }
 sqlbuild-load = { path = "crates/sqlbuild-load" }
 sqlbuild-python-load = { path = "crates/sqlbuild-python-load" }
@@ -217,7 +217,7 @@ sqlbuild-refactor = { path = "crates/sqlbuild-refactor" }
 sqlbuild-rules = { path = "crates/sqlbuild-rules" }
 sqlbuild-model-config = { path = "crates/sqlbuild-model-config" }
 sqlbuild-orchestration = { path = "crates/sqlbuild-orchestration" }
-dagnet-process = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
+dagnet-process = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "84d12825141d82bfa212cf5603d4bc5a603ea4ea" }
 sqlbuild-project = { path = "crates/sqlbuild-project" }
 sqlbuild-python-base = { path = "crates/sqlbuild-python-base" }
 sqlbuild-python-entry = { path = "crates/sqlbuild-python-entry" }
@@ -233,28 +233,28 @@ sqlbuild-sql-walk = { path = "crates/sqlbuild-sql-walk" }
 sqlbuild-sqltext = { path = "crates/sqlbuild-sqltext" }
 sqlbuild-state = { path = "crates/sqlbuild-state" }
 # Metric definitions, planned into warehouse SQL (v0.9.0).
-sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "1611c293763cc194409fced0000f8cbf215f8f67" }
+sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "0b5bad6ee442824796581cf79aa07ecdc3b8cc7e" }
 # SQL lint Rules, quality Rules and the formatter.
-sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "52419748b1369dca8b1d0a88475433fa8894c61c" }
+sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "7c9a0d14ef72b5f7a6d3f6fed27ef31c9a2686a7" }
 # SQL change fingerprints over SQLBabel's tokenizers.
-sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
+sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # Scopes, name resolution, types and lineage for the native analysis route.
-sqlbabel-semantics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
+sqlbabel-semantics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # SQLBabel's diagnostics; named only so sqlbuild-build-features can match the extension's features.
-sqlbabel-diagnostics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
+sqlbabel-diagnostics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
 # SQLBabel's Snowflake-family parser and tokenizer, reached as SQLBabel exposes them.
-sqlbabel-parse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
+sqlbabel-parse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
 # SQLBabel's syntax tree and lossless tokens.
-sqlbabel-syntax = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
+sqlbabel-syntax = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
 # SQLBabel's tokenizer: lossless tokens and tokenize failures.
-sqlbabel-tokenize = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
-sqlbabel-syntax-bigquery = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
-sqlbabel-syntax-clickhouse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
-sqlbabel-syntax-databricks = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
-sqlbabel-syntax-duckdb = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
-sqlbabel-syntax-postgres = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
-sqlbabel-syntax-sqlite = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
-sqlbabel-syntax-sqlserver = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "6163336397ff1dda206cde1751347c944b8cf8b9" }
+sqlbabel-tokenize = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-syntax-bigquery = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-syntax-clickhouse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-syntax-databricks = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-syntax-duckdb = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-syntax-postgres = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-syntax-sqlite = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-syntax-sqlserver = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
 stacker = "0.1"
 # Counts heap allocations in growth tests, which measure work instead of time.
 stats_alloc = "0.1"

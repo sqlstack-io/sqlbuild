@@ -1712,6 +1712,15 @@ class QuotedContractE2ETestCase:
 
 
 @dataclass(frozen=True)
+class QuotedIncrementalWriteE2ETestCase:
+    """A DuckShop incremental model whose output column name needs quoting, built twice."""
+
+    description: str
+    model: str
+    expected_rows: list[tuple[object, ...]]
+
+
+@dataclass(frozen=True)
 class QuotedConfiguredColumnsE2ETestCase:
     """A snapshot key and a microbatch cursor configured with quoted camelCase names."""
 
@@ -2508,6 +2517,51 @@ class NullMergeKeyBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedUniqueKeyBuildE2ETestCase:
+    """Two builds of an incremental model, with rows loaded between them."""
+
+    description: str
+    strategy: str
+    initial_rows: str
+    loaded_rows: str
+    second_command: tuple[str, ...]
+    expected_second_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyFirstBuildE2ETestCase:
+    """A keyed model's first build over source rows that repeat a key."""
+
+    description: str
+    strategy: str
+    rows: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyNewestFirstBuildE2ETestCase:
+    """A `newest_by` model's first build over source rows that repeat a key."""
+
+    description: str
+    strategy: str
+    rows: str
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyEdgeCaseE2ETestCase:
+    """A DuckShop edge case project, and the rows two of its models keep."""
+
+    description: str
+    edge_case: str
+    expected_status: tuple[tuple[object, ...], ...]
+    expected_sequence: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DeclaredColumnOrderE2ETestCase:
     """An enforced contract declaring columns in another order than the model selects them."""
 
@@ -2702,6 +2756,21 @@ class DuckDbEmptySinkE2ETestCase:
     sink_entry: str
     expected_exit_code: int
     expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DuckDbWidenedSinkE2ETestCase:
+    """A sink appending DECIMAL(38,0) rows to a DuckDB table whose column is BIGINT, and what
+    it leaves."""
+
+    description: str
+    # The project file's `[settings]` lines.
+    project_settings: str
+    sink_entry: str
+    expected_exit_code: int
+    expected_fragment: str
+    expected_type: str
     expected_rows: tuple[tuple[object, ...], ...]
 
 

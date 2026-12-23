@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures_util::{StreamExt, stream};
-use sqlbuild_core::lifecycle_events::constants::DEFAULT_PRODUCER;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
+use sqlbuild_recall::schema::constants::DEFAULT_PRODUCER;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::store::main::insert_rows::insert_rows;
 use sqlbuild_recall::store::main::query_store::query_store;

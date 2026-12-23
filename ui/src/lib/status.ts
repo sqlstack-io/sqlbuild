@@ -1,13 +1,9 @@
 import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
 import { plural } from '@sqlstack/ui-kit/counts';
 import { shortName } from '$lib/build-area/labels';
-import type { NodeCounts, NodeOutcome, StaleReason, RunNodeStatus, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
+import type { NodeOutcome, StaleReason, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
 
-/** The node states a rerun from failure runs, as the server's `UNFINISHED_NODE_STATUSES`. */
-export const UNFINISHED_NODE_STATUSES: readonly RunNodeStatus[] = ['failed', 'skipped', 'cancelled', 'not_run'];
-
-/** Whether a rerun from failure runs a node in this state. */
-export const isUnfinishedNode = (status: RunNodeStatus) => UNFINISHED_NODE_STATUSES.includes(status);
+export { UNFINISHED_NODE_STATUSES, isUnfinishedNode } from '$lib/shared/runs';
 
 export { isActiveRun, isProblemRun, memberRunLabel, runStatusHelp, runStatusLabel, runStatusRank, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
 
@@ -62,17 +58,4 @@ export function staleReasonDetail(reason: StaleReason): string {
 	return `Newer data in ${reason.upstream.map(shortName).join(', ')}`;
 }
 
-/** e.g. `8 ok · 1 warn · 1 failed · 3 skipped`, or `4 running · 10 pending`. */
-export function formatNodeCounts(counts: NodeCounts): string {
-	const parts: string[] = [];
-	if (counts.running) parts.push(`${counts.running} running`);
-	if (counts.success) parts.push(`${counts.success} ok`);
-	if (counts.warn) parts.push(`${counts.warn} warn`);
-	if (counts.failed) parts.push(`${counts.failed} failed`);
-	if (counts.notRun) parts.push(`${counts.notRun} not run`);
-	if (counts.skipped) parts.push(`${counts.skipped} skipped`);
-	if (counts.pending) parts.push(`${counts.pending} pending`);
-	return parts.join(' · ') || '—';
-}
-
-export { runKindLabel, runOriginLabel, runKindOriginLabel } from '$lib/shared/run-labels';
+export { formatNodeCounts, runKindLabel, runOriginLabel, runKindOriginLabel } from '$lib/shared/run-labels';

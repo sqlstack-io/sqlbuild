@@ -1,0 +1,12 @@
+seeds:
+  - name: order_events
+    description: Order status events, several per order, some without an update time.
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: status
+        type: VARCHAR
+      - name: updated_at
+        type: INTEGER
+      - name: updated_seq
+        type: INTEGER

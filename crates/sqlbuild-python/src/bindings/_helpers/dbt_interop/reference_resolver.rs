@@ -13,11 +13,11 @@ use crate::bindings::_helpers::dbt_interop::manifest::build_compile_dbt_manifest
 use crate::bindings::_helpers::dbt_interop::manifest::resolve_dbt_reference_relation;
 use crate::bindings::_helpers::dbt_interop::manifest::validate_compile_dbt_model_names;
 use crate::bindings::_helpers::dbt_interop::manifest::validate_compile_dbt_model_reference;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;

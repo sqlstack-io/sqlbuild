@@ -2528,6 +2528,14 @@ class SnowflakeAdapter(
         schemas: tuple[str, ...] | None,
         names: tuple[str, ...] | None = None,
     ) -> tuple[Any, ...]:
+        if database is None and self._current_database(connection=connection) is None:
+            looked_up: str = ", ".join(names) if names else f"schema {', '.join(schemas or ())}"
+            raise AdapterUserError(
+                message=(
+                    f"Snowflake lookup of {looked_up} needs a database; it names none and the "
+                    "session has none, so set database on the source or its connection"
+                )
+            )
         query: str = (
             f"SELECT {_RELATION_LISTING_COLUMNS} "
             f"FROM {self._information_schema_relation(database=database, name='tables')} WHERE 1=1"
@@ -3942,7 +3950,10 @@ class SnowflakeAdapter(
         exclude_columns: tuple[str, ...] = (),
     ) -> int | None:
         keys: tuple[str, ...] = (unique_key,) if isinstance(unique_key, str) else unique_key
-        source_columns: tuple[str, ...] = self.query_column_names(connection=connection, sql=sql)
+        source_columns: tuple[str, ...] = tuple(
+            logical_column_name(name)
+            for name in self.query_column_names(connection=connection, sql=sql)
+        )
         statements: tuple[str, ...] = self.render_merge(
             destination=destination,
             sql=sql,

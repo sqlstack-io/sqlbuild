@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 dagnet-cli.workspace = true
+dagnet-python.workspace = true
 dagnet-discovery.workspace = true
 dagnet-core.workspace = true
 dagnet-selector-syntax.workspace = true

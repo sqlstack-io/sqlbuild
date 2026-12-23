@@ -20,7 +20,7 @@ impl SchedulerHost for ProjectScheduler {
         crate::health::main::log_server_line::log_server_line(line);
     }
     fn trigger_change(id: Uuid) -> ChangeKey {
-        crate::changes::models::Change::Trigger(id).into()
+        dagnet_server::changes::models::Change::Trigger(id).into()
     }
     async fn monitor(store: &ControlStore, lease: &SchedulerLease) -> Result<usize, ControlError> {
         crate::runs::main::execution::monitor_runs::monitor_runs(store, lease).await

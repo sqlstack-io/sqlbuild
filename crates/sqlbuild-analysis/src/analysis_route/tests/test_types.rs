@@ -3,8 +3,11 @@ use sqlbabel_semantics::dialects::constants::{DUCKDB, POSTGRES, SNOWFLAKE};
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_semantics::lineage::models::{Nullability, NullabilityRule};
 use sqlbabel_syntax::expressions::statements::models::Command;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax::{Dialect, Expression, ParseOptions, Parsed};
 
+use crate::analysis_route::constants::UNSCANNED_CONSTRUCT;
 use crate::analysis_route::models::{AnalysisRoute, GapSite, LocatedGap, ParserGap, TypeMatch};
 use crate::analysis_route::types::NativeDialect;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
@@ -75,6 +78,16 @@ impl NativeDialect for PivotlessDialect {
         })
     }
 
+    fn tokens(&self, _sql: &str) -> Result<Vec<Token>, TokenError> {
+        Err(TokenError::Tokenize {
+            message: UNSCANNED_CONSTRUCT.to_owned(),
+            line: 1,
+            column: 1,
+            start: 0,
+            end: 0,
+        })
+    }
+
     fn profile(&self) -> &'static dyn DialectProfile {
         &POSTGRES
     }
@@ -110,6 +123,16 @@ impl NativeDialect for CataloguedDialect {
             })
     }
 
+    fn tokens(&self, _sql: &str) -> Result<Vec<Token>, TokenError> {
+        Err(TokenError::Tokenize {
+            message: UNSCANNED_CONSTRUCT.to_owned(),
+            line: 1,
+            column: 1,
+            start: 0,
+            end: 0,
+        })
+    }
+
     fn profile(&self) -> &'static dyn DialectProfile {
         &DUCKDB
     }
@@ -143,6 +166,16 @@ impl NativeDialect for FoldingDialect {
                 offset: 0,
                 syntax: false,
             })
+    }
+
+    fn tokens(&self, _sql: &str) -> Result<Vec<Token>, TokenError> {
+        Err(TokenError::Tokenize {
+            message: UNSCANNED_CONSTRUCT.to_owned(),
+            line: 1,
+            column: 1,
+            start: 0,
+            end: 0,
+        })
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

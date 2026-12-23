@@ -554,3 +554,17 @@ class PostgresSeedColumnNamesE2ETestCase:
 
     description: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedUniqueKeyTestCase:
+    """Two builds of an incremental model whose later rows repeat a unique_key."""
+
+    description: str
+    strategy: str
+    initial_rows: str
+    loaded_rows: str
+    second_command: tuple[str, ...]
+    expected_second_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

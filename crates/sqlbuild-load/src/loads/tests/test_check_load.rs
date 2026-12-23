@@ -152,6 +152,15 @@ fn given_load_settings_when_checking_them_then_sqlload_reads_them_with_the_liste
             ),
         },
         CheckLoadTestCase {
+            description: "a one-table files load hands its types to the source naming its table in another case",
+            settings: "kind = \"files\"\nconnection = \"landing\"\npath = \"orders/\"\nformat = \"csv\"\n\
+                       table_name = \"Shop_Orders\"\n",
+            sources: &[("shop_orders", &[("id", "BIGINT")])],
+            source_tables: &[],
+            on_schema_change: None,
+            expected_result: Ok("{ shop = { columns = { id = \"BIGINT\" } } }"),
+        },
+        CheckLoadTestCase {
             description: "a one-table files load leaves a source it doesn't fill to the plan",
             settings: "kind = \"files\"\nconnection = \"landing\"\npath = \"orders/\"\nformat = \"csv\"\n\
                        table_name = \"shop__orders\"\n",

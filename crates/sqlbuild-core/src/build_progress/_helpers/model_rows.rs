@@ -212,13 +212,13 @@ pub(crate) fn verbose_blocks(
         .collect()
 }
 
-/// The batch summary or empty-input note, cursor caps within their `warn_after`, and the waiting-on-empty-inputs warning.
+/// The batch summary or empty-input note, the row's notes, and the waiting-on-empty-inputs warning.
 pub(crate) fn batch_lines(model: &ModelResultText, style: CliStyle) -> String {
     let mut text: String = String::new();
     if let Some(line) = streaming_batch_summary(model).or_else(|| empty_cursor_inputs(model)) {
         text.push_str(&format!("{}\n", style.muted(&line)));
     }
-    for note in &model.cap_notes {
+    for note in &model.notes {
         text.push_str(&format!(
             "{}\n",
             style.muted(&format!("{BATCH_INDENT}{note}"))

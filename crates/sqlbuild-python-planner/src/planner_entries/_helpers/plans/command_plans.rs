@@ -11,6 +11,7 @@ use crate::planner_identity::main::build_seed_identity::build_seed_identity;
 use crate::planner_strategy::main::model_entries::extract_seed_columns::extract_seed_columns;
 use crate::planner_warehouse::models::FingerprintRead;
 use crate::planner_warehouse::models::PlannerReads;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{
@@ -18,7 +19,6 @@ use pyo3::types::{
 };
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_SEED;
 use sqlbuild_core::constants::FINGERPRINT_TABLE_NAME;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

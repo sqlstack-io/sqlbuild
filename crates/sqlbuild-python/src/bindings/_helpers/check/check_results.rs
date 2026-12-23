@@ -15,7 +15,7 @@ use sqlbuild_core::check_command::main::render_check_row::render_check_row;
 use sqlbuild_core::check_command::models::{CheckGrouping, CheckResultText, CheckRow, CheckStatus};
 use sqlbuild_core::cli_text::models::CliStyle;
 
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;

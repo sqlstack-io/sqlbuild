@@ -7026,7 +7026,7 @@ export interface components {
             job_key?: string;
             /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
             message: string;
-            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history`, `database_file_changed` or `unreadable`. */
+            /** @description Why: `group_removed`, `member_removed`, `group_changed`, `selection_removed`, `access_denied`, `database_file_changed` or `unreadable`; runs recorded before access was checked again also show `writes_more` and `rewrites_history`. */
             reason_code: string;
         };
         /** @description Node-level changes do not duplicate unchanged definitions or source text. */

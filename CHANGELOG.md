@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.408.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.407.0...v0.408.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* refuse repeated unique_key rows in keyed writes, with opt-in newest_by ([#2737](https://github.com/sqlstack-io/sqlbuild/issues/2737))
+
+### Features
+
+* refuse repeated unique_key rows in keyed writes, with opt-in newest_by ([#2737](https://github.com/sqlstack-io/sqlbuild/issues/2737)) ([e6b36e2](https://github.com/sqlstack-io/sqlbuild/commit/e6b36e28e2becc7127e9284f4dd796ce00a01f1d))
+
+
+### Bug Fixes
+
+* filter DuckDB catalog reads by name with a semi-join ([#2743](https://github.com/sqlstack-io/sqlbuild/issues/2743)) ([295c204](https://github.com/sqlstack-io/sqlbuild/commit/295c2043eb43453014613b1da3816e112afdfa77))
+* keep a Snowflake merge's stored column names as stored ([#2746](https://github.com/sqlstack-io/sqlbuild/issues/2746)) ([484e93c](https://github.com/sqlstack-io/sqlbuild/commit/484e93cd5a4f08d70c68dc8546ae102282a01880))
+* quote the delta columns an incremental write selects ([#2745](https://github.com/sqlstack-io/sqlbuild/issues/2745)) ([5920cc4](https://github.com/sqlstack-io/sqlbuild/commit/5920cc4045d1976673a2ece095e86e6bc1bfb9cb))
+* read a files load's table_name source in the load's schema, and refuse a Snowflake lookup with no database ([#2738](https://github.com/sqlstack-io/sqlbuild/issues/2738)) ([b7d2fc5](https://github.com/sqlstack-io/sqlbuild/commit/b7d2fc56e3fdf99050e364bef697b0e4a2b72898))
+
+## [0.407.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.406.0...v0.407.0) (2026-12-23)
+
+
+### Features
+
+* add [settings] auto_widen and --allow-type-change-rebuild for loads, loaders and sinks ([#2730](https://github.com/sqlstack-io/sqlbuild/issues/2730)) ([af80d16](https://github.com/sqlstack-io/sqlbuild/commit/af80d16a92dbb426dec7fc1b3070adf122f3a23c))
+* build on SQLBabel 0.132.1 ([#2716](https://github.com/sqlstack-io/sqlbuild/issues/2716)) ([ea0c323](https://github.com/sqlstack-io/sqlbuild/commit/ea0c32315b60070d67a8dd7f61060fc4888d076d))
+
+
+### Performance Improvements
+
+* stream reuse cache sections instead of copying them ([#2729](https://github.com/sqlstack-io/sqlbuild/issues/2729)) ([9cc3faa](https://github.com/sqlstack-io/sqlbuild/commit/9cc3faa92956aa1ebdf1dc5175ba3013e2f1bc44))
+
 ## [0.406.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.405.1...v0.406.0) (2026-12-22)
 
 

@@ -15,7 +15,7 @@ use sqlbuild_core::cost_report::main::select_cost_run::select_cost_run;
 use sqlbuild_core::cost_report::models::{BreakdownOptions, CostRun};
 
 use crate::bindings::_helpers::cost_report::store;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::resource_costs::main::cost_run::cost_run;
 use sqlbuild_python_front::resource_costs::main::cost_runs::cost_runs;

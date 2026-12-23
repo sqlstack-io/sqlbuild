@@ -38,8 +38,6 @@ pub mod sensors;
 
 pub mod snapshots;
 
-pub(crate) mod changes;
-
 pub mod store_migrations;
 pub mod store_recall;
 

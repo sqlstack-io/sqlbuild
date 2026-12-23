@@ -379,6 +379,10 @@ pub(crate) fn execute_build_plan<'py>(
                     "allow_snapshot_schema_change",
                     request("allow_snapshot_schema_change")?,
                 ),
+                (
+                    "allow_type_change_rebuild",
+                    request("allow_type_change_rebuild")?,
+                ),
                 ("run_tests", request("run_tests")?),
                 ("run_audits", request("run_audits")?),
                 ("fail_fast", request("fail_fast")?),

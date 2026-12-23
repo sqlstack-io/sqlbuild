@@ -1,7 +1,7 @@
 //! Skip one trigger that can't be evaluated now, so every other trigger keeps scheduling.
 
 use chrono::{DateTime, TimeDelta, Utc};
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
 use crate::platform::main::health::record_trigger_problem::record_trigger_problem;

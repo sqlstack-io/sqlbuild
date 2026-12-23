@@ -430,10 +430,14 @@ class MemberRetryFunctionTestCase:
     backend: Literal["sqlite", "postgres"]
     # What broken_orders selects as its amount on the version published while the group runs.
     republished_amount: str
+    # The job group's file on that version, by path; empty to keep it.
+    republished_group: dict[str, str]
     # The version the person's retry of staging_job runs on.
     expected_generation: int
+    # The functions that retry freezes and builds.
+    expected_functions: list[str]
     # The versions the group run records its members passed over, as (generation, reason code,
-    # message): marts' resumed attempt reads broken_orders, so it plans its functions too.
+    # message).
     expected_skipped: list[tuple[int, str, str]]
     # The retry's nodes, as (key, status).
     expected_nodes: list[tuple[str, str]]

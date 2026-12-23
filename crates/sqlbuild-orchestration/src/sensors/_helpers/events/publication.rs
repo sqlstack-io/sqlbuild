@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::sensors::types::SensorEvaluationFact;
+use dagnet_server::changes::models::Change;
 use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_server::sensors::models::{AbandonReason, SensorEvaluationOutcome};
 use dagnet_store::store::errors::ControlError;

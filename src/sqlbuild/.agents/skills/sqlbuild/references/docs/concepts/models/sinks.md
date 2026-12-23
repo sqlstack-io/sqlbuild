@@ -12,6 +12,7 @@ Online: https://sqlbuild.com/docs/concepts/models/sinks/
 - Listing a model's sinks
 - Planning sinks
 - Building sinks
+- When a column's type changes
 - DuckDB sinks
 - Which targets need the sink
 - Dynamic models
@@ -203,6 +204,20 @@ server shows for a run, which lists the sink's delivery but not that the run wou
 When a build writes an integration results file for [Dagster](../../integrations/dagster.md)
 or [Rivers](../../integrations/rivers.md), sink results aren't included, so those tools don't show
 whether a sink was delivered, skipped or refused. The build output and `sqb build --json` show it.
+
+## When a column's type changes
+
+A sink's column types come from its model's SQL, so SQLLoad treats them as inferred. When the
+model's column gets wider than the destination's, such as `INTEGER` to `BIGINT`, the sink fails
+with SQLLoad's message and leaves the table as it was, unless the sink may widen it:
+
+- `auto_widen true` on the sink's entry widens that sink's columns in place.
+- `auto_widen = true` under `[settings]` in `sqlbuild_project.toml` does it for every sink, load and
+  loader; an entry's own `auto_widen false` still refuses.
+
+By default, a change the warehouse can make only by rewriting the table, such as a BigQuery column
+to a type it can't widen in place, also needs `sqb build --allow-type-change-rebuild`. `sqb plan`
+takes the same flag to plan the rebuild.
 
 ## DuckDB sinks
 

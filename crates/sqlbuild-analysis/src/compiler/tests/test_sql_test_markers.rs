@@ -107,6 +107,13 @@ fn given_a_lateral_table_function_call_when_replacing_it_with_a_relation_then_la
             table_call: false,
             expected_sql: "SELECT mock_f[(b.id)] OVER (ORDER BY b.x) FROM b",
         },
+        CallableMarkerTestCase {
+            description: "a call in another call's arguments is replaced inside it",
+            sql: "SELECT __table_fn(\"f\")(__table_fn(\"g\")(b.id) + 1), __table_fn(\"h\")(b.x) FROM b",
+            drop_lateral: false,
+            table_call: false,
+            expected_sql: "SELECT mock_f[(mock_g[(b.id)] + 1)], mock_h[(b.x)] FROM b",
+        },
     ];
     let pattern = Regex::new(r#"(?i)__table_fn\("([^"]+)"\)"#).expect("valid marker pattern");
     let syntax = LexicalSyntax {

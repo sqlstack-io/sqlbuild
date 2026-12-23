@@ -6,7 +6,6 @@ pub(crate) mod compiler_discovery;
 pub(crate) mod compiler_publish;
 pub(crate) mod compiler_restart;
 pub(crate) mod dev_cancel;
-pub(crate) mod dev_exposure;
 pub(crate) mod dev_start;
 
 pub(crate) mod development_written;

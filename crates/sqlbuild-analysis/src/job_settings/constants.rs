@@ -18,7 +18,7 @@ pub const JOB_SETTING_CONFLICT_CODE: &str = "S027";
 /// How a conflict names a job's `[retry]` table.
 pub const RETRY_SETTING: &str = "[retry]";
 /// Every option of `sqb build`, in the parser's order, as a job setting.
-pub const JOB_SETTINGS: [JobSettingSpec; 60] = [
+pub const JOB_SETTINGS: [JobSettingSpec; 61] = [
     JobSettingSpec {
         name: "help",
         options: &["-h", "--help"],
@@ -392,6 +392,16 @@ pub const JOB_SETTINGS: [JobSettingSpec; 60] = [
     JobSettingSpec {
         name: "allow_snapshot_schema_change",
         options: &["--allow-snapshot-schema-change"],
+        scope: Build,
+        python_nodes: false,
+        whole_run: false,
+        command_line: CommandLineValues::OnlyTrue,
+        consumer: None,
+        group: OneBuild,
+    },
+    JobSettingSpec {
+        name: "allow_type_change_rebuild",
+        options: &["--allow-type-change-rebuild"],
         scope: Build,
         python_nodes: false,
         whole_run: false,

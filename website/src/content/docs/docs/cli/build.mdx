@@ -42,6 +42,7 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--no-sql-analysis`, `--no-cache` | Disable SQL analysis or bypass compile cache |
 | `--discover` | Run `@discover` functions live for this invocation ([Discovered nodes](/docs/concepts/python-nodes/discovered-nodes)) |
 | `--full-refresh` | Drop and rebuild selected models (unless `full_refresh false`) |
+| `--allow-type-change-rebuild` | Let loads, loaders and sinks rewrite a table whose column changes to a type the warehouse can't change in place ([When a column's type changes](/docs/concepts/models/sinks#when-a-columns-type-changes)); an ad-hoc server run needs `run.rewrite_history` |
 | `--no-job-settings` | Ignore job-level settings when selecting named jobs ([Jobs](/docs/concepts/orchestration/jobs#settings-when-a-build-names-a-job)) |
 | `--changed[=definition,source_data]`, `--reach job\|all` | Build only changed nodes and their downstream ([Building only what changed](#building-only-what-changed)) |
 | `--defer-to <target>`, `--defer-sources-to <target>` | Resolve unselected models or managed source reads against another target (through the active target's connection) |

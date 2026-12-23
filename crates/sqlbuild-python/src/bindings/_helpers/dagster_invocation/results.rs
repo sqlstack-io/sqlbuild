@@ -15,8 +15,8 @@ use crate::bindings::_helpers::dagster_invocation::access::{
     constant_contains, get, items, merged, node_with_id, nodes_by_id, path_set, string_list,
     text_of, value_or,
 };
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;

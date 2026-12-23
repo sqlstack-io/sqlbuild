@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { to } from '$lib/paths';
-	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
-	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
-	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
+	import RerunButton from '$lib/shared/run-menus/rerun-button.svelte';
+	import ConfirmDialog from '$lib/shared/confirm-dialog.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -14,7 +12,6 @@
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
 	import { downstreamInRun, repeatedFlags, rerunPlanHref } from './utils/selection-rerun';
-	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
 	// rows that don't apply are left out, and two rows that would run the same thing show once. Each says
@@ -92,72 +89,37 @@
 </script>
 
 {#if retrying}
-	<span title={canRetry ? undefined : "You don't have permission to rerun this (run.rerun)"}>
-		<DropdownMenu.Root onOpenChange={(open) => open && view.clearActionError()}>
-			<DropdownMenu.Trigger class={buttonVariants({ variant: 'default', size: 'sm' })} disabled={!canRetry || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
-			<DropdownMenu.Content class="w-80 p-1.5" align="end">
-				{#each groupRetryRows(detail?.children ?? [], view.nodes) as r (r.scope)}
-					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => view.retryMembers(r.jobs, r.scope)}>
-						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-							<span class="text-[13px] font-medium">{r.label}</span>
-							<small class="text-muted-foreground text-[11.5px]">{r.description}</small>
-						</span>
-						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
-					</DropdownMenu.Item>
-				{/each}
-				{#if retryNote}
-					<DropdownMenu.Separator />
-					<small class="text-muted-foreground block px-2.5 py-1.5 text-[11.5px] leading-snug" data-testid="retry-version">{retryNote}</small>
-				{/if}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-	</span>
+	<RerunButton
+		{label}
+		title={canRetry ? undefined : "You don't have permission to rerun this (run.rerun)"}
+		disabled={!canRetry || view.busy !== null}
+		busy={view.busy === 'retry'}
+		opened={() => view.clearActionError()}
+		rows={() => groupRetryRows(detail?.children ?? [], view.nodes).map((r) => ({ ...r, key: r.scope }))}
+		pick={(r) => view.retryMembers(r.jobs, r.scope)}
+		footnote={retryNote} />
 {:else if !view.active && cloneRows.length > 1}
-	<span title={workBlocked ?? undefined}>
-		<DropdownMenu.Root onOpenChange={(open) => open && view.clearActionError()}>
-			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!workBlocked || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
-			<DropdownMenu.Content class="w-80 p-1.5" align="end">
-				{#each cloneRows as r (r.key)}
-					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => view.rerun(r.mode === 'from_failure')}>
-						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-							<span class="text-[13px] font-medium">{r.label}</span>
-							<small class="text-muted-foreground truncate text-[11.5px]" title={r.description}>{r.description}</small>
-						</span>
-						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
-					</DropdownMenu.Item>
-				{/each}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-	</span>
+	<RerunButton {label} quiet={succeeded} title={workBlocked ?? undefined} disabled={!!workBlocked || view.busy !== null} busy={view.busy === 'retry'} opened={() => view.clearActionError()} rows={() => cloneRows} describe="cut" pick={(r) => view.rerun(r.mode === 'from_failure')} />
 {:else if !view.active && (work?.command === 'janitor' || cloneRows.length)}
-	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => view.rerun(false)} disabled={!!workBlocked || view.busy !== null} aria-busy={view.busy === 'retry'} title={workBlocked ?? undefined} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+	<RerunButton label="Rerun" quiet={succeeded} title={workBlocked ?? undefined} disabled={!!workBlocked || view.busy !== null} busy={view.busy === 'retry'} go={() => view.rerun(false)} />
 {:else if !view.active}
-
-{#if rows.some((r) => r.mode !== 'all')}
-	<span title={blocked ?? undefined}>
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!blocked} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
-			<!-- Wide enough for "Rerun what didn't succeed + downstream" beside its count, within a phone's width. -->
-			<DropdownMenu.Content class="w-[min(25rem,calc(100vw-1rem))] p-1.5" align="end">
-				{#each rows as r, i (r.key)}
-					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" disabled={!!reviewBlocked(r)} onSelect={() => pick(r)}>
-						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-							<span class="text-[13px] font-medium">{r.label}</span>
-							<!-- Wraps rather than cut off: the breakdown is what tells the rows apart. -->
-							<small class="text-muted-foreground text-[11.5px] leading-snug [overflow-wrap:anywhere]">{r.description}</small>
-							{#if review}<small class="text-muted-foreground text-[11.5px] leading-snug [overflow-wrap:anywhere]" data-testid="rerun-repeats">{reviewBlocked(r) ?? `${what}: review on the Plan page`}</small>{/if}
-						</span>
-						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
-					</DropdownMenu.Item>
-				{/each}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-	</span>
-{:else if view.nodes.length}
-	<!-- Nothing left to rerun: one choice, the whole run, so no menu; quiet like Details once it succeeded. -->
-	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => pick(whole)} disabled={!!blocked || !!reviewBlocked(whole) || !whole} title={blocked ?? reviewBlocked(whole) ?? (review ? `${what}: review on the Plan page` : 'Rerun the whole run')} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
-{/if}
+	{#if rows.some((r) => r.mode !== 'all')}
+		<RerunButton
+			{label}
+			quiet={succeeded}
+			title={blocked ?? undefined}
+			disabled={!!blocked}
+			rows={() => rows}
+			wide
+			describe="wrap"
+			separated={(r, i) => r.mode === 'all' && i > 0}
+			rowBlocked={(r) => !!reviewBlocked(r)}
+			rowNote={review ? (r) => reviewBlocked(r) ?? `${what}: review on the Plan page` : undefined}
+			{pick} />
+	{:else if view.nodes.length}
+		<!-- Nothing left to rerun: one choice, the whole run, so no menu; quiet like Details once it succeeded. -->
+		<RerunButton label="Rerun" quiet={succeeded} disabled={!!blocked || !!reviewBlocked(whole) || !whole} title={blocked ?? reviewBlocked(whole) ?? (review ? `${what}: review on the Plan page` : 'Rerun the whole run')} go={() => pick(whole)} />
+	{/if}
 {/if}
 
 <!-- What the choice reruns, counted as the menu counts it; Rerun starts it at once, and a refusal stays here, for this ask only. -->

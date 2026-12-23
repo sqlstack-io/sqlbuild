@@ -14,12 +14,12 @@ use sqlbuild_recall::records::models::{OutputChunk, OutputStream};
 use sqlbuild_recall::writer::models::{ReplacedEvents, ReplacedOutput};
 use sqlbuild_recall::writer::types::{OutputReplacement, PendingLifecycleEvent};
 
-use crate::output_capture::main::invocation_context::invocation_context;
 use crate::recall::constants::EVENT_PARAMETER;
 use crate::recall::constants::RECORD_PARAMETER;
 use crate::recall::constants::UTC_OFFSET;
 use crate::recall::constants::UTC_SUFFIX;
 use crate::recall::models::RecallWriter;
+use dagnet_python::bindings::main::invocation_context::invocation_context;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;

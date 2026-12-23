@@ -421,19 +421,7 @@ export type StatementSql = { statementId: string; sql: string | null };
 
 // ---- a node's bulk output, paged from the output store ----
 
-/**
- * A search of a node's output: the next match, and, where the output was small enough to search whole,
- * how many lines match and this one's place among them (1-based); null for a large output.
- */
-export type NodeOutputSearch = {
-	count: number | null;
-	line: number | null;
-	rank: number | null;
-	/** Where to search on, when this search stopped part-way through a large output without a match. */
-	continueFrom?: number | null;
-};
-/** Lines of a node's output that match, counted from a line on for a bounded part: how many, and where to count on (null at the end). */
-export type NodeOutputMatches = { count: number; continueFrom: number | null };
+export type { NodeOutputMatches, NodeOutputSearch } from '$lib/shared/node-output';
 
 export type RunProvenance = {
 	snapshotId: string;
@@ -806,14 +794,10 @@ export type PlanSyncedCopy = {
 	unknown_until_run: string[];
 };
 
-/**
- * One member of a job group's plan, planned on its own as the group's run builds it: its job, its stage (0 for a member
- * that waits for no other, else one more than the latest stage it waits for), and its plan or why it couldn't be planned.
- */
-export type GroupPlanMember = { job: string; stage: number; waits?: GroupPlanWaits } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
-
-/** What a planned group member waits for and why, and its time settings; absent from a server that doesn't report them. */
-export type GroupPlanWaits = Pick<JobGroupMember, 'reasons' | 'startBy' | 'notBefore' | 'notWaitedFor'> & { waitsFor: string[] };
+/** One member job of a group's plan, with its plan of a build. */
+export type GroupPlanMember = SharedGroupPlanMember<PlanDocument>;
+export type { GroupPlanWaits } from '$lib/shared/group-plan';
+import type { GroupPlanMember as SharedGroupPlanMember } from '$lib/shared/group-plan';
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
@@ -878,24 +862,8 @@ export type Job = JobRow & {
 /** The most of a job's nodes a run of it builds at once. */
 export type ResolvedConcurrency = { limit: number };
 
-/** One reason a member waits: `fromNode` of `upstreamJob` feeds its `toNode`, directly or through nodes no member selects. */
-export type WaitReason = { upstreamJob: string; fromNode: string; toNode: string };
-
-export type JobGroupMember = {
-	jobKey: string;
-	/** Jobs this member waits for, from lineage; null where the cause isn't reported. */
-	upstream: { jobKey: string; source: 'lineage' | null }[];
-	/** Position in the derived order; members in the same stage run side by side. */
-	stage: number;
-	/** Node-level reasons for its waits, as the snapshot records them; every member's is empty in a snapshot published before they were recorded. */
-	reasons: WaitReason[];
-	/** The time of day, in its zone, when it starts whether or not the jobs it waits for have ended, in a group run a schedule or sensor starts; absent or null when it always waits. */
-	startBy?: { time: string; timezone: string } | null;
-	/** The time of day, in its zone, it doesn't start before in a group run a schedule or sensor starts; absent or null when it has none. */
-	notBefore?: { time: string; timezone: string } | null;
-	/** Members upstream of it by lineage that it doesn't wait for (`wait_for = { exclude }`); `reasons` names their links too. */
-	notWaitedFor?: string[];
-};
+export type { JobGroupMember, WaitReason } from '$lib/shared/group-waits';
+import type { JobGroupMember } from '$lib/shared/group-waits';
 
 export type JobDetail = Job & {
 	/** The publication this definition is from; a plan of the job is that publication's. */

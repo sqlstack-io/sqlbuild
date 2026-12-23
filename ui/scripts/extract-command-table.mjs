@@ -56,6 +56,7 @@ const DESCRIPTIONS = {
 	'--allow-table-type-downgrade': 'Allow replacing a table with a less durable table type',
 	'--allow-retention-decrease': 'Allow lowering a table retention setting',
 	'--allow-snapshot-schema-change': 'Allow a schema change on snapshot models',
+	'--allow-type-change-rebuild': 'Allow rebuilding a loaded table to change a column type',
 	'--concurrency': 'Nodes to run in parallel within this run',
 	'--verbose': 'More detailed output',
 	'--warehouse': 'Warehouse for this run, overriding the target default',

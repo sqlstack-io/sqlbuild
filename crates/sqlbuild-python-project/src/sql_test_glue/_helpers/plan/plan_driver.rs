@@ -11,7 +11,7 @@ use crate::sql_test_glue::_helpers::plan::planning::ChainRequest;
 use crate::sql_test_glue::_helpers::plan::planning::resolve_compiled_sql_test_chains;
 use crate::sql_test_glue::models::PlanRow;
 use crate::sql_test_glue::models::SqlTestPlanOptions;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

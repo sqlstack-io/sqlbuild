@@ -2,9 +2,12 @@
 
 use std::num::IntErrorKind;
 
+use sqlbabel_parse::dialect_tokens;
 use sqlbabel_parse::{StrictFailure, parse_strict};
 use sqlbabel_semantics::dialects::constants::{SNOWFLAKE, SNOWFLAKE_QUOTED_IGNORING_CASE};
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax::{Dialect, Error, Expression, Parsed};
 use sqlbabel_tokenize::TokenizeFailure;
 
@@ -31,6 +34,10 @@ impl NativeDialect for SnowflakeDialect {
 
     fn parse(&self, sql: &str) -> Result<Parsed, ParserGap> {
         shared_parsed(sql, Dialect::Snowflake)
+    }
+
+    fn tokens(&self, sql: &str) -> Result<Vec<Token>, TokenError> {
+        dialect_tokens(sql, Dialect::Snowflake)
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

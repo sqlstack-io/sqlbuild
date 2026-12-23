@@ -22,6 +22,7 @@ def run_sink(
     sessions: dict[str, dict[str, object]],
     reload: bool,
     on_rows: Callable[[int], None] | None,
+    rebuild_allowed: bool = False,
 ) -> tuple[LoadedTable, ...]:
     """The table a sink's `project` delivers, reloading it when `reload`; cancelled after N rows."""
     committed: CommittedRows = CommittedRows(on_rows=on_rows)
@@ -30,7 +31,7 @@ def run_sink(
             run_sqlload_project(
                 project=project,
                 sessions=sessions,
-                plan=([], [], reload),
+                plan=([], [], (reload, rebuild_allowed)),
                 hooks=(committed, None, cancel),
             )
         )

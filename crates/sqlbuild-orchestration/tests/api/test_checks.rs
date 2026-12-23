@@ -1,8 +1,8 @@
 //! Check reads through the public API: keyed by binding key, view-gated, with audited SQL.
 
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::stop_api;

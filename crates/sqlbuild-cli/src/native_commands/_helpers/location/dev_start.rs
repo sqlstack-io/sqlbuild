@@ -15,14 +15,13 @@ use dagnet_commands::argv::main::flag::flag;
 use dagnet_commands::dev_screen::models::{DevStep, ScreenMessage};
 use dagnet_commands::dev_screen::types::DevScreenParts;
 
-use crate::native_commands::_helpers::location::dev_exposure::{
-    allowed_hosts, development_address,
-};
 use crate::native_commands::_helpers::location::execution::{
     announced_store, run_development_roles,
 };
 use dagnet_cli::dev_stop::models::DevEnd;
 use dagnet_commands::argv::models::Namespace;
+use dagnet_commands::dev_exposure::main::allowed_hosts::allowed_hosts;
+use dagnet_commands::dev_exposure::main::development_address::development_address;
 
 /// Open the store and the port, each a step that can fail, then run every role; a stop before then ends it cleanly.
 pub(crate) async fn start_roles(

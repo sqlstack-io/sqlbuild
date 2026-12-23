@@ -430,7 +430,18 @@ def test_given_udf_marker_when_resolving_then_returns_expected_sql(
             description="renders scalar udf calls through adapter seam",
             query_sql='SELECT __udf("format_cents")(amount_cents) AS amount',
             expected_sql="SELECT analytics.format_cents[amount_cents] AS amount",
-        )
+        ),
+        RefResolutionTestCase(
+            description="renders a call nested in another call's arguments before the outer call",
+            query_sql=(
+                'SELECT __udf("format_cents")(__udf("format_cents")(a) + 1), '
+                '__udf("format_cents")(b)'
+            ),
+            expected_sql=(
+                "SELECT analytics.format_cents[analytics.format_cents[a] + 1], "
+                "analytics.format_cents[b]"
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )

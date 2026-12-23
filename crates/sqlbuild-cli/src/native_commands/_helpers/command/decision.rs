@@ -10,7 +10,6 @@ use dagnet_server::run_output::models::OutputStore;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::run_output::main::open_output_store::open_output_store;
 use sqlbuild_orchestration::run_output::models::OutputSettings;
-use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -62,29 +61,6 @@ pub(crate) fn review_json_failure(arguments: &[String], outcome: &ArgvOutcome) -
             .usage_failure
             .as_ref()
             .is_some_and(|failure| failure.prog == REVIEW_PROG)
-}
-
-pub(crate) fn control_address(
-    namespace: &Namespace,
-    standalone: bool,
-    server: &ServerSection,
-) -> Result<Option<SocketAddr>, ControlError> {
-    if standalone {
-        return Ok(None);
-    }
-    let host = match text(namespace, "control_host") {
-        Some(host) => host
-            .parse()
-            .map_err(|_| ControlError::Invalid("--host must be an IP address".into()))?,
-        None => server.host.unwrap_or(IpAddr::from([127, 0, 0, 1])),
-    };
-    let port = match namespace.get("control_port") {
-        Some(Value::Int(value)) => value
-            .parse::<u16>()
-            .map_err(|_| ControlError::Invalid("--port must be between 0 and 65535".into()))?,
-        _ => server.port.unwrap_or(8000),
-    };
-    Ok(Some(SocketAddr::new(host, port)))
 }
 
 /// API settings are validated together before any store is opened; `standalone` always runs the scheduler.
