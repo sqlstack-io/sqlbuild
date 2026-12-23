@@ -26,13 +26,13 @@ fn given_a_store_from_every_version_when_opened_twice_then_each_component_record
             description: "SQLite store",
             dialect: &SQLITE_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_versions_past_history: [2, 0],
+            expected_versions_past_history: [4, 0],
         },
         SchemaComponentsTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_versions_past_history: [2, 0],
+            expected_versions_past_history: [4, 0],
         },
     ];
     for test_case in test_cases {
@@ -105,12 +105,12 @@ fn given_a_component_migration_when_a_store_opens_then_only_that_component_moves
         ComponentMigrationTestCase {
             description: "SQLite store",
             dialect: &SQLITE_STORE,
-            expected_versions_past_history: [2, 1],
+            expected_versions_past_history: [4, 1],
         },
         ComponentMigrationTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
-            expected_versions_past_history: [2, 1],
+            expected_versions_past_history: [4, 1],
         },
     ];
     for test_case in test_cases {

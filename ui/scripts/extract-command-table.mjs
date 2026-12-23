@@ -9,12 +9,17 @@
 // the permissions a flag needs come from the control plane's rules, so the panel
 // cannot offer a flag the server refuses or hide a gate it applies.
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SHARED = JSON.parse(readFileSync(resolve(here, '../../crates/dagnet-commands/src/argv/shared.json'), 'utf8'));
+const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--locked', '--format-version', '1'], {
+	cwd: resolve(here, '../..'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024
+}));
+const commands = metadata.packages.find(pkg => pkg.name === 'dagnet-commands');
+const SHARED = JSON.parse(readFileSync(resolve(dirname(commands.manifest_path), 'src/argv/shared.json'), 'utf8'));
 const SOURCE = resolve(here, '../../crates/sqlbuild-cli/src/argv/command_table.json');
 const ALLOWLIST = resolve(here, '../../crates/sqlbuild-cli/src/adhoc/constants.rs');
 const GATES = resolve(here, '../../crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs');
