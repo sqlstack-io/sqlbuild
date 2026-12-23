@@ -111,7 +111,7 @@ impl MigrationFingerprintCache {
         };
         let shared_digest = if root.is_some() {
             fingerprint_cache_shared_digest(&package_version(py, "sqlbuild")?)
-            .map_err(|error| PyValueError::new_err(format!("{error:?}")))?
+                .map_err(|error| PyValueError::new_err(format!("{error:?}")))?
         } else {
             String::new()
         };
