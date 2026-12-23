@@ -806,14 +806,10 @@ export type PlanSyncedCopy = {
 	unknown_until_run: string[];
 };
 
-/**
- * One member of a job group's plan, planned on its own as the group's run builds it: its job, its stage (0 for a member
- * that waits for no other, else one more than the latest stage it waits for), and its plan or why it couldn't be planned.
- */
-export type GroupPlanMember = { job: string; stage: number; waits?: GroupPlanWaits } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
-
-/** What a planned group member waits for and why, and its time settings; absent from a server that doesn't report them. */
-export type GroupPlanWaits = Pick<JobGroupMember, 'reasons' | 'startBy' | 'notBefore' | 'notWaitedFor'> & { waitsFor: string[] };
+/** One member job of a group's plan, with its plan of a build. */
+export type GroupPlanMember = SharedGroupPlanMember<PlanDocument>;
+export type { GroupPlanWaits } from '$lib/shared/group-plan';
+import type { GroupPlanMember as SharedGroupPlanMember } from '$lib/shared/group-plan';
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
