@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::run_core::lost_runs::models::{LostRunBlock, StaleClaimTimeout};
-use crate::run_core::runs::_helpers::lifecycle::takeovers::target_lost_run_blocks;
+use crate::run_core::runs::main::lifecycle::target_lost_run_blocks::target_lost_run_blocks;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;

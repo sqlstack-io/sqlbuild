@@ -11,7 +11,7 @@ use crate::adhoc_groups::models::FrozenGroup;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
-use crate::run_core::runs::_helpers::lifecycle::retries::replace_queued_retries;
+use crate::run_core::runs::main::lifecycle::replace_queued_retries::replace_queued_retries;
 use crate::run_core::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};

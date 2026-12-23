@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::run_core::group_outcomes::models::GroupReason;
-use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::run_core::runs::constants::SUPERSEDED_CHILD;
+use crate::run_core::runs::main::lifecycle::finished_failure::finished_failure;
 use crate::run_core::runs::types::GroupVerdict;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::liveness::cancellations::cancellations;

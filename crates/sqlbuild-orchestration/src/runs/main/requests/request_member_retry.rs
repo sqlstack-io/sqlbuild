@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::run_core::runs::_helpers::requests::member_retry::member_retry_in;
+use crate::run_core::runs::main::requests::member_retry_in::member_retry_in;
 use crate::run_core::runs::models::RetryMemberRequest;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

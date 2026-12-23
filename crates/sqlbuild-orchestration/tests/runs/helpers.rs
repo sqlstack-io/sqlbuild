@@ -63,7 +63,7 @@ pub(crate) async fn request_run(
 pub(crate) async fn request_runs(store: &ControlStore, requests: &[RunRequest]) {
     for batch in requests.chunks(100) {
         let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-        let transaction = crate::run_core::runs::_helpers::lifecycle::queued::queue_members::<
+        let transaction = crate::run_core::runs::main::lifecycle::queue_members::queue_members::<
             crate::runs::models::SqlRunHost,
         >(transaction, batch.iter().collect())
         .await

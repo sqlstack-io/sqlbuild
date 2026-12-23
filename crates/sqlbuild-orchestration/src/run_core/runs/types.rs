@@ -6,7 +6,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
-use crate::run_core::runs::models::{ChangeView, NodeOutcome};
+use crate::run_core::runs::models::{AppendedEvent, ChangeView, NodeOutcome};
 
 /// The `(message, phase)` failure and the warnings a node's finishing fact reports.
 pub(crate) type NodeReport = ((Option<String>, Option<String>), Vec<String>);
@@ -172,16 +172,6 @@ pub trait ListedRunNodesFields: Send + Sync {
     /// Run `run_id`'s `nodes`, all of them when `whole`.
     fn listed(run_id: Uuid, whole: bool, nodes: Vec<Self::Node>) -> Self;
     fn into_nodes(self) -> Vec<Self::Node>;
-}
-
-/// What storing one run event did, as the run core settles it.
-#[derive(Clone, Copy, Debug)]
-pub struct AppendedEvent {
-    /// The store held the event and this one is new.
-    pub inserted: bool,
-    pub storage_id: Option<i64>,
-    /// The store already held a different fact under the event's ID.
-    pub conflicting: bool,
 }
 
 /// The host a run core stores its runs' events in.

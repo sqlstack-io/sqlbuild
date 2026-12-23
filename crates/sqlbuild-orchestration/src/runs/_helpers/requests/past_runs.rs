@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
-use crate::run_core::runs::_helpers::groups::context::load_group;
-use crate::run_core::runs::_helpers::groups::selection::member_dependencies;
 use crate::run_core::runs::constants::SUPERSEDED_CHILD;
+use crate::run_core::runs::main::groups::load_group::load_group;
+use crate::run_core::runs::main::groups::member_dependencies::member_dependencies;
+use crate::run_core::runs::models::JobGroupContext;
 use crate::run_core::runs::models::RunKind;
 use crate::runs::constants::{
     AUDIT_KEY_PREFIX, CHECK_KIND, FAILED_RUN_NODE_STATUSES, MAX_LISTED_RUN_MATCHES,
@@ -16,7 +17,7 @@ use crate::runs::constants::{
 use crate::runs::main::requests::place_member_audits::place_member_audits;
 use crate::runs::main::requests::window_settings::window_settings;
 use crate::runs::models::{
-    JobGroupContext, PastRunResults, RunAuditFailure, RunWindow, SelectionProblem,
+    PastRunResults, RunAuditFailure, RunWindow, SelectionProblem, SqlRunHost,
 };
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
@@ -336,7 +337,7 @@ fn counted(rows: &[Row]) -> impl Iterator<Item = (&str, &str)> {
 /// The `open` nodes a run still under way will not build because of what it `failed`, under its failure policy: those downstream of a failure; in a group, a member whose policy is `run` only those downstream of its own failures, a member whose policy is `skip` all of them once a member it depends on ended without success. A member already running when a sibling it doesn't wait for fails may still build some of these; the rerun then waits behind it and builds them again.
 pub(crate) fn blocked_nodes(
     nodes: &SnapshotNodes,
-    group: Option<&JobGroupContext>,
+    group: Option<&JobGroupContext<SqlRunHost>>,
     (failed, open): (&BTreeSet<String>, &BTreeSet<String>),
 ) -> BTreeSet<String> {
     let failures: BTreeSet<&str> = failed

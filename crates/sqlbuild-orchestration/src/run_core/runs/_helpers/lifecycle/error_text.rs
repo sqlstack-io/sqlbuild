@@ -1,22 +1,12 @@
 //! Node error text is normalized while a run change is read, so no caller stores or returns it raw.
 
-use crate::run_core::runs::types::RunChangeKind;
 use serde::{Deserialize, Deserializer};
-use serde_json::Value;
 
 use dagnet_core::redaction::main::bounded_warnings::bounded_warnings;
 use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 
-use dagnet_store::store::errors::ControlError;
-
 /// The longest failure phase token a worker may report.
 const MAX_PHASE_LENGTH: usize = 32;
-
-pub(crate) fn bounded_error_text<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<String>, D::Error> {
-    Ok(Option::<String>::deserialize(deserializer)?.map(|text| redact_error_text(&text)))
-}
 
 /// Text a worker reports, redacted and bounded like a node's error.
 pub(crate) fn bounded_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
@@ -45,11 +35,4 @@ fn is_phase_token(phase: &str) -> bool {
 
 const fn is_phase_byte(byte: u8) -> bool {
     byte.is_ascii_lowercase() || byte == b'_'
-}
-
-/// The error text and failure phase of a stored node-finished fact; both `None` when there is no fact.
-pub(crate) fn finished_failure<C: RunChangeKind>(
-    payload: &Value,
-) -> Result<(Option<String>, Option<String>), ControlError> {
-    Ok(C::stored(payload)?.map_or((None, None), C::node_failure))
 }

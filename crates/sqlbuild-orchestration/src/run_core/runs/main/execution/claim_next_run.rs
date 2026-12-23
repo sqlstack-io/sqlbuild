@@ -19,7 +19,7 @@ use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::main::claims::reserve_claims::reserve_claims;
 use dagnet_server::runs::main::queue::admission_limits::admission_limits;
 use dagnet_server::runs::main::queue::earlier_waiter_blocks::earlier_waiter_blocks;
-use dagnet_server::runs::models::QueueCandidate;
+use dagnet_server::runs::models::{LimitWaiter, QueueCandidate};
 use dagnet_server::runs::types::AdmissionRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -75,32 +75,18 @@ async fn claim_once<H: RunHost>(
         }
         for (candidate, file, waiting_parent) in page {
             let file: Option<&str> = file.as_deref();
-            if waiting_parent || !candidate.request_json.ready_at(transaction.now) {
-                after = Some(candidate);
-                continue;
-            }
-            let run_id = candidate.request_json.run_id();
-            let ready;
-            (transaction, (groups, ready)) =
-                child_ready::<H>(transaction, &candidate.request_json, groups, file)
-                    .await
-                    .map_err(|error| error.for_run(run_id))?;
-            if !ready {
-                after = Some(candidate);
-                continue;
-            }
-            let wanted = admission_limits(&candidate.request_json, [], file);
-            if earlier_waiter_blocks(&waiters, &candidate, &wanted) {
+            if waiting_parent {
                 after = Some(candidate);
                 continue;
             }
             let starting;
-            (transaction, starting) =
-                reserved_start::<H>(transaction, &candidate.request_json, (limits, file)).await?;
+            (transaction, groups, starting) =
+                startable::<H>(transaction, &candidate, groups, (&waiters, limits, file)).await?;
             let Some(starting) = starting else {
                 after = Some(candidate);
                 continue;
             };
+            let run_id = candidate.request_json.run_id();
             let other_release;
             (transaction, other_release) =
                 fail_other_release::<H>(transaction, lease, (run_id, starting.snapshot_id()))
@@ -115,6 +101,34 @@ async fn claim_once<H: RunHost>(
             return Ok(ControlFlow::Break(Some(claim)));
         }
     }
+}
+
+/// The request queued `candidate` starts from when it can start now: it is due, its group lets it start, no earlier waiter needs its limits, and its claims are reserved; none otherwise.
+async fn startable<H: RunHost>(
+    transaction: ControlTransaction,
+    candidate: &QueueCandidate<H::Request>,
+    groups: BTreeMap<Uuid, JobGroupContext<H>>,
+    (waiters, limits, file): (&[LimitWaiter], &BTreeMap<String, NonZeroU32>, Option<&str>),
+) -> Result<
+    (
+        ControlTransaction,
+        BTreeMap<Uuid, JobGroupContext<H>>,
+        Option<H::Request>,
+    ),
+    ControlError,
+> {
+    let request = &candidate.request_json;
+    if !request.ready_at(transaction.now) {
+        return Ok((transaction, groups, None));
+    }
+    let (transaction, (groups, ready)) = child_ready::<H>(transaction, request, groups, file)
+        .await
+        .map_err(|error| error.for_run(request.run_id()))?;
+    if !ready || earlier_waiter_blocks(waiters, candidate, &admission_limits(request, [], file)) {
+        return Ok((transaction, groups, None));
+    }
+    let (transaction, starting) = reserved_start::<H>(transaction, request, (limits, file)).await?;
+    Ok((transaction, groups, starting))
 }
 
 /// Reserve claims before version work so a waiting member does not change its snapshot.

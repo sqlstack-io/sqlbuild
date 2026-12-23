@@ -1854,7 +1854,7 @@ allowed_paths = [
 [targets.rust.rule_options.XSB082]
 allowed_paths = [
     "crates/sqlbuild-orchestration/src/declarations=Orders group members by the nodes each reads and explains why one waits.",
-    "crates/sqlbuild-orchestration/src/runs/_helpers/groups/versions.rs=Finds the inputs another member built on an older version.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/run_host.rs=Finds the inputs another member built on an older version.",
     "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/publications.rs=Resolves selectors over the published graph.",
     "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs=Returns a run's edges for display.",
     "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retry_reads.rs=Narrows an immediate retry to the nodes it can build now; it decides no node's outcome.",

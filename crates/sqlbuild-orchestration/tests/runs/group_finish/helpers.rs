@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::costliest_writer_turn;
-use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::run_core::runs::main::lifecycle::finished_failure::finished_failure;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;

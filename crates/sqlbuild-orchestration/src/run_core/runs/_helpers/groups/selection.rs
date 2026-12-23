@@ -8,8 +8,10 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::run_core::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
-use crate::run_core::runs::_helpers::groups::context::{held_group, load_group};
+use crate::run_core::runs::_helpers::groups::context::held_group;
 use crate::run_core::runs::_helpers::groups::decisions::upstream_seeds;
+use crate::run_core::runs::main::groups::load_group::load_group;
+use crate::run_core::runs::main::groups::member_dependencies::member_dependencies;
 use dagnet_server::groups::models::DependencyFailure;
 use dagnet_server::groups::models::{JobGroupMember, QueueWait, RunStatus};
 use dagnet_store::store::errors::ControlError;
@@ -123,34 +125,6 @@ fn not_waited_fact(job: &str, member: Option<&JobGroupMember<'_>>) -> NotWaitedF
         run_id: member.map(|member| member.run_id),
         status: member.map(|member| member.status),
     }
-}
-
-/// The members `name` waits for, through the group's ordering.
-pub(crate) fn member_dependencies<'a, H: RunHost>(
-    group: &'a JobGroupContext<H>,
-    name: &str,
-) -> BTreeSet<&'a str> {
-    group
-        .declaration()
-        .map(|declaration| declaration.upstream_jobs(name))
-        .unwrap_or_default()
-}
-
-/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job, by its place among the job's retries rather than when it ended, that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended, unless its `start_by` deadline passed, when it reads what those members have committed.
-pub(crate) async fn upstream_outcomes<H: RunHost>(
-    transaction: ControlTransaction,
-    request: &H::Request,
-) -> Result<(ControlTransaction, Vec<UpstreamOutcome>), ControlError> {
-    let (Some(parent_id), Some(_)) = (request.parent_run_id(), request.job_key()) else {
-        return Ok((transaction, Vec::new()));
-    };
-    let (transaction, group) = load_group::<H>(transaction, parent_id).await?;
-    let (transaction, mut outcomes) =
-        group_upstream_outcomes(transaction, &group, &[request]).await?;
-    Ok((
-        transaction,
-        outcomes.remove(&request.run_id()).unwrap_or_default(),
-    ))
 }
 
 #[derive(serde::Deserialize)]

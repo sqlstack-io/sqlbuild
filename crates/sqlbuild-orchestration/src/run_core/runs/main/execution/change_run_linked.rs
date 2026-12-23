@@ -1,6 +1,6 @@
 //! A lifecycle change whose run failure links under the address people reach the UI at.
 
-use crate::run_core::runs::_helpers::lifecycle::change_run::change_run_in;
+use crate::run_core::runs::main::lifecycle::change_run_in::change_run_in;
 use crate::run_core::runs::types::RunHost;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;

@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::run_core::runs::constants::{
     MISSING_SECRET_ERROR_CODE, MISSING_SECRET_PHRASE, MISSING_SECRET_PREFIX,
 };
+use crate::run_core::runs::main::lifecycle::finished_failure::finished_failure;
 use crate::run_core::runs::types::{ListedNodeFields, ListedRunNodesFields, RunChangeKind};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

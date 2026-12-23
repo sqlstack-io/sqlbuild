@@ -581,3 +581,13 @@ pub struct HeartbeatResponse {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takeovers: Vec<Takeover>,
 }
+
+/// What storing one run event did, as the run core settles it.
+#[derive(Clone, Copy, Debug)]
+pub struct AppendedEvent {
+    /// The store held the event and this one is new.
+    pub inserted: bool,
+    pub storage_id: Option<i64>,
+    /// The store already held a different fact under the event's ID.
+    pub conflicting: bool,
+}

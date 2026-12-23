@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use crate::run_core::group_outcomes::models::RunRootCauses;
-use crate::run_core::runs::_helpers::groups::root_failures::root_failures;
 use crate::run_core::runs::constants::RUN_FAILURE_NODE_LIMIT;
+use crate::run_core::runs::main::groups::root_failures::root_failures;
 use crate::run_core::runs::models::RunKind;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;

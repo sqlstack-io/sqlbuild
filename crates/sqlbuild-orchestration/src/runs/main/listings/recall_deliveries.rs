@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::run_core::runs::_helpers::recall_delivery::listing::recall_deliveries_in;
+use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
 use crate::runs::models::SqlRunHost;
 use dagnet_store::store::errors::ControlError;

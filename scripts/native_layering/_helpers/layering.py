@@ -114,7 +114,7 @@ def _host_errors(
         errors.extend(
             f"{name} hardcodes a host name at {relative.as_posix()}:{number}; "
             "pass it from the host."
-            for number in _host_name_lines(text, product)
+            for number in _host_name_lines(text=text, product=product)
         )
     return errors
 
@@ -145,12 +145,12 @@ def _module_errors(*, root: Path, layers: NativeLayers) -> list[str]:
                     )
             errors.extend(
                 f"{relative}:{number} hardcodes a host name; pass it from the host."
-                for number in _host_name_lines(text, product)
+                for number in _host_name_lines(text=text, product=product)
             )
     return errors
 
 
-def _host_name_lines(text: str, product: str) -> list[int]:
+def _host_name_lines(*, text: str, product: str) -> list[int]:
     """The lines whose string literals spell the host's name, outside feature tests."""
     suffix: str = HOST_NAME_PATTERN.format(product=re.escape(product))
     if not re.search(suffix, text, re.IGNORECASE):

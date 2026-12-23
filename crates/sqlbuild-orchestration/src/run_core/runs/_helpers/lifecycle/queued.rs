@@ -5,14 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use dagnet_server::runs::models::QueuedRun;
 use serde_json::{Value, json};
 
-use crate::run_core::runs::_helpers::lifecycle::events::append_run_events;
+use crate::run_core::runs::main::lifecycle::stored_request::stored_request;
 use crate::run_core::runs::types::{RunHost, RunRequestFields};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use uuid::Uuid;
 
-fn project<H: RunHost>(request: &H::Request) -> QueuedRun<'_> {
+pub(crate) fn project<H: RunHost>(request: &H::Request) -> QueuedRun<'_> {
     let pending = request
         .selection()
         .iter()
@@ -75,7 +75,7 @@ pub(crate) async fn record_stale_reads<H: RunHost>(
 }
 
 /// Each run's listed nodes but audits start pending, with whether the run writes each and its materialization, in statements that do not grow with their number. A selected audit gets its row from its check facts once it runs, as an audit that runs with its node does. Materializations come from each snapshot's shared decode when another reader has made it, otherwise from decoding the listed nodes alone, once per snapshot.
-async fn insert_pending_nodes<H: RunHost>(
+pub(crate) async fn insert_pending_nodes<H: RunHost>(
     transaction: ControlTransaction,
     runs: &[(&H::Request, &BTreeSet<String>)],
 ) -> Result<ControlTransaction, ControlError> {
@@ -107,32 +107,4 @@ async fn insert_pending_nodes<H: RunHost>(
     }
     dagnet_server::runs::main::queue::insert_pending_nodes::insert_pending_nodes(transaction, rows)
         .await
-}
-/// Queue already frozen runs without expanding their membership again.
-pub(crate) async fn queue_members<H: RunHost>(
-    transaction: ControlTransaction,
-    requests: Vec<&H::Request>,
-) -> Result<ControlTransaction, ControlError> {
-    let transaction = dagnet_server::runs::main::queue::queue_members::queue_members(
-        transaction,
-        &requests,
-        project::<H>,
-        append_run_events::<H>,
-    )
-    .await?;
-    let pending: Vec<_> = requests
-        .into_iter()
-        .map(|request| (request, request.selection()))
-        .collect();
-    insert_pending_nodes::<H>(transaction, &pending).await
-}
-/// `request` as its run row stores it: the request, and `rewrite_history` when its own frozen inputs rewrite history.
-pub(crate) fn stored_request<H: RunHost>(request: &H::Request) -> Value {
-    let mut stored: Value = json!(request);
-    if H::rewrites_own_history(request)
-        && let Value::Object(fields) = &mut stored
-    {
-        fields.insert("rewrite_history".to_owned(), Value::Bool(true));
-    }
-    stored
 }

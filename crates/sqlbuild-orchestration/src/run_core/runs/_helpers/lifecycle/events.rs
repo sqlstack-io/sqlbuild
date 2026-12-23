@@ -4,7 +4,8 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::run_core::runs::types::{AppendedEvent, RunHost};
+use crate::run_core::runs::models::AppendedEvent;
+use crate::run_core::runs::types::RunHost;
 use dagnet_server::changes::models::Change;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;

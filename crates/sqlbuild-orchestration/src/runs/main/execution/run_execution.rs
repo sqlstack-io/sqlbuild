@@ -8,8 +8,8 @@ use crate::declarations::main::definitions::frozen_definitions::frozen_definitio
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::_helpers::groups::selection::upstream_outcomes;
-use crate::run_core::runs::_helpers::lifecycle::takeovers::held_takeovers;
+use crate::run_core::runs::main::groups::upstream_outcomes::upstream_outcomes;
+use crate::run_core::runs::main::lifecycle::held_takeovers::held_takeovers;
 use crate::run_core::runs::models::RunKind;
 use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunRequest};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;

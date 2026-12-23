@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::run_core::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
-use crate::run_core::runs::_helpers::requests::confirm_stopped::confirm_stopped_in;
+use crate::run_core::runs::main::requests::confirm_stopped_in::confirm_stopped_in;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;

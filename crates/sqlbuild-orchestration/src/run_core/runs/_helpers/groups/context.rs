@@ -8,8 +8,9 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::run_core::runs::_helpers::groups::selection::member_dependencies;
 use crate::run_core::runs::constants::{MEMBER_CHANGES_PER_TURN, SUPERSEDED_CHILD};
+use crate::run_core::runs::main::groups::load_group::load_group;
+use crate::run_core::runs::main::groups::member_dependencies::member_dependencies;
 use crate::run_core::runs::models::UnreadableMember;
 use crate::run_core::runs::models::{RunOrigin, RunRetry};
 use dagnet_server::runs::main::queue::unreadable_run_id::unreadable_run_id;
@@ -20,7 +21,7 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
 /// The columns a group run or one of its members is read with.
-const RUN_COLUMNS: &str = "r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance";
+pub(crate) const RUN_COLUMNS: &str = "r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance";
 
 /// A run that may have started a group run on its own: its request, when it was queued, and the time its schedule tick was due, when it has one.
 #[derive(Debug, Deserialize)]
@@ -78,26 +79,6 @@ fn decode_members<H: RunHost>(rows: Vec<Row>) -> Result<DecodedMembers<H::Reques
         }
     }
     Ok((children, unreadable))
-}
-
-pub(crate) async fn load_group<H: RunHost>(
-    transaction: ControlTransaction,
-    parent_id: Uuid,
-) -> Result<(ControlTransaction, JobGroupContext<H>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        &format!("SELECT {RUN_COLUMNS} FROM {{prefix}}runs r WHERE r.run_id=$1 AND r.kind='group'"),
-        vec![Parameter::Id(parent_id)],
-    )
-    .await?;
-    let parent: JobGroupRun<H::Request> = decode_row(
-        rows.into_iter()
-            .next()
-            .ok_or_else(|| ControlError::Invalid("group run is missing".into()))?,
-    )?;
-    let (transaction, definitions) =
-        H::definitions(transaction, parent.request_json.snapshot_id()).await?;
-    with_members::<H>(transaction, (parent, definitions)).await
 }
 
 pub(crate) async fn with_members<H: RunHost>(

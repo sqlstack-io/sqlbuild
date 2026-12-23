@@ -9,7 +9,7 @@ use crate::authorization::models::Action;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
-use crate::run_core::runs::_helpers::groups::versions::recorded_skip;
+use crate::run_core::runs::main::groups::recorded_skip::recorded_skip;
 use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion, VersionFit};
 use crate::run_core::runs::types::SchedulerEvent;
 use crate::runs::_helpers::requests::permissions::execution_scopes;

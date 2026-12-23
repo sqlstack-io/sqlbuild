@@ -200,62 +200,6 @@ fn generation_of(row: &Row, column: &str) -> Result<i64, ControlError> {
         .ok_or_else(|| ControlError::Invalid(format!("snapshot {column} is missing")))
 }
 
-/// The skipped versions of each of the group runs `groups`, by generation, each distinct skip once; a run whose members skipped none is absent.
-pub(crate) async fn group_skipped_versions<H: RunHost>(
-    mut transaction: ControlTransaction,
-    groups: &[Uuid],
-) -> Result<(ControlTransaction, BTreeMap<Uuid, Vec<SkippedVersion>>), ControlError> {
-    let invocations: Vec<String> = groups
-        .iter()
-        .map(|run_id| format!("scheduler/{run_id}"))
-        .collect();
-    let mut skipped: BTreeMap<String, BTreeSet<SkippedVersion>> = BTreeMap::new();
-    for chunk in invocations.chunks(NODES_PER_STATEMENT) {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            &format!(
-                "SELECT invocation_id, payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({})",
-                Parameter::placeholders(2..=chunk.len() + 1)
-            ),
-            std::iter::once(Parameter::Text(H::VERSION_SKIPPED_EVENT.into()))
-                .chain(chunk.iter().cloned().map(Parameter::Text))
-                .collect(),
-        )
-        .await?;
-        for row in rows {
-            let payload: serde_json::Value = match &row["payload"] {
-                serde_json::Value::String(text) => serde_json::from_str(text)
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?,
-                other => other.clone(),
-            };
-            let invocation: String = row["invocation_id"].as_str().unwrap_or_default().to_owned();
-            skipped
-                .entry(invocation)
-                .or_default()
-                .insert(recorded_skip(&payload)?);
-        }
-    }
-    let mut by_run: BTreeMap<Uuid, Vec<SkippedVersion>> = BTreeMap::new();
-    for run_id in groups {
-        if let Some(skips) = skipped.remove(&format!("scheduler/{run_id}")) {
-            by_run.insert(*run_id, skips.into_iter().collect());
-        }
-    }
-    Ok((transaction, by_run))
-}
-
-/// The skipped version a member's version-skipped event `payload` records, with the member that skipped it.
-pub(crate) fn recorded_skip(payload: &serde_json::Value) -> Result<SkippedVersion, ControlError> {
-    let mut skip: SkippedVersion = serde_json::from_value(payload["version"]["skipped"].clone())
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    payload["version"]["job_key"]
-        .as_str()
-        .unwrap_or_default()
-        .clone_into(&mut skip.job_key);
-    Ok(skip)
-}
-
 /// The inputs `request` reads, outside its own selection, that another member of group run `parent_id` built on an older version and whose content differs in the version `request` runs, by node key.
 async fn stale_reads<H: RunHost>(
     transaction: ControlTransaction,
