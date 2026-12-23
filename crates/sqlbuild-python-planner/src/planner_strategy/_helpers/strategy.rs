@@ -17,7 +17,7 @@ use sqlbuild_analysis::planner_strategy::models::{
 use crate::planner_strategy::_helpers::values::change_facts;
 use crate::planner_strategy::_helpers::values::finding_rows;
 use crate::planner_strategy::_helpers::values::plan_warning;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::types::RecordId;
 
 pub(crate) fn action_value(action: PlanAction) -> &'static str {

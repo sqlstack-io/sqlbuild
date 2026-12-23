@@ -20,6 +20,7 @@ use crate::references::main::native_execution_gate_edges::native_execution_gate_
 use crate::references::types::ExecutionGates;
 use crate::resource_views::main::source_reads::source_entry::source_entry;
 use dagnet_planner::plan::models::CorePlan;
+use dagnet_python::bindings::models::KeywordArguments;
 use dagnet_selector_syntax::selector::constants::{
     AUDIT_KIND, NODE_KIND_KIND, RUN_SELECTOR_KINDS, UNMAPPED_KINDS,
 };
@@ -33,7 +34,6 @@ use sqlbuild_analysis::planner_scope::main::{
     expand_loaders::expand_loaders, managed_sources::managed_sources,
     source_selectors::source_selectors,
 };
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

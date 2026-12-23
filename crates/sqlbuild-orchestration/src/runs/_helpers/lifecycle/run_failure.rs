@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use serde_json::{Value, json};
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::RunFailureEvent;

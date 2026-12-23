@@ -7,13 +7,13 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use serde_json::Value;
 use sqlbuild_core::event_export::constants::INVOCATION_START_EVENT_TYPE as INVOCATION_STARTED_EVENT;
 use sqlbuild_core::event_export::constants::{
     MEMBER_NEWER_VERSION_EVENT_TYPE as MEMBER_NEWER_VERSION_EVENT,
     VERSION_SKIPPED_EVENT_TYPE as VERSION_SKIPPED_EVENT,
 };
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_recall::records::constants::{
     ARTIFACT_DIGEST_PREFIX, AUDIT_COMPLETED_EVENT, AUDIT_EVIDENCE_KIND,
 };

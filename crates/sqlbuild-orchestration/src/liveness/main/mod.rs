@@ -1,1 +1,1 @@
-pub(in crate::liveness) mod _probe;
+pub(crate) mod server_liveness;

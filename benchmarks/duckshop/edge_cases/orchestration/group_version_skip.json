@@ -1,5 +1,5 @@
 {
-  "description": "A nightly group stages customers, then builds orders from them. While it runs, version 2 changes customers. Version 3 drops the marts job from the group, makes it rebuild in full, which the run wasn't started to do, or moves the target onto a local DuckDB file the run holds no claim on. Either way the marts job skips version 3, runs version 2 and marks customers, built on version 1, as a stale read. The skip reaches platform alerts once, as a version_skipped event.",
+  "description": "A nightly group stages customers, then builds orders from them. While it runs, version 2 changes customers. Version 3 drops the marts job from the group, adds an inventory job to it, reverses the order of its jobs, makes marts rebuild in full, which the person who started it may not do, or moves the target onto a local DuckDB file the run holds no claim on. Either way the marts job skips version 3, runs version 2 and marks customers, built on version 1, as a stale read. The skip reaches platform alerts once, as a version_skipped event. A version that adds products to the marts job, or makes it rebuild in full when its starter may, is one marts moves to, and it builds what that version adds.",
   "jobs": {
     "staging_job": {
       "description": "Stage customers",
@@ -59,6 +59,90 @@
       ],
       "settings": {
         "full_refresh": true
+      }
+    }
+  },
+  "jobs_with_products": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders and products",
+      "selection": [
+        "orders",
+        "products"
+      ]
+    }
+  },
+  "jobs_with_inventory": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    },
+    "inventory_job": {
+      "description": "Build inventory",
+      "selection": [
+        "inventory"
+      ]
+    }
+  },
+  "groups_with_inventory": {
+    "nightly_job_group": {
+      "description": "Stage customers and inventory, then build orders",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "inventory_job": [],
+        "marts_job": [
+          "inventory_job",
+          "staging_job"
+        ]
+      }
+    }
+  },
+  "groups_reversed": {
+    "nightly_job_group": {
+      "description": "Build orders, then stage customers from them",
+      "selection": [
+        "customers",
+        "orders"
+      ],
+      "jobs": {
+        "staging_job": [
+          "marts_job"
+        ],
+        "marts_job": []
+      }
+    }
+  },
+  "groups_with_products": {
+    "nightly_job_group": {
+      "description": "Stage then build orders and products",
+      "selection": [
+        "customers",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ]
       }
     }
   }

@@ -3,10 +3,10 @@
 use crate::planner_identity::_helpers::staleness::classify_selection_staleness_warnings;
 use crate::planner_identity::constants::BUILD_STALE_OUT_OF_SELECTION_WARNINGS_OPTIONS;
 use crate::planner_identity::main::build_stale_out_of_selection_warnings::build_stale_out_of_selection_warnings;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::types::PyTuple;
 use pyo3::wrap_pyfunction;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 

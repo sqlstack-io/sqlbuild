@@ -24,8 +24,8 @@ use sqlbuild_analysis::assembly::target_checks::main::missing_target_parts::miss
 use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
 use sqlbuild_analysis::assembly::target_checks::models::{LoaderCollision, MissingParts};
 
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Connection settings that identify the warehouse two targets write to.
 const CONNECTION_IDENTITY_KEYS: [&str; 7] = [

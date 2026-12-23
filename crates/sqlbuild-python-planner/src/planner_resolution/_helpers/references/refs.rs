@@ -9,12 +9,12 @@ use crate::planner_resolution::_helpers::references::values::filtering_of;
 use crate::planner_resolution::_helpers::references::values::method;
 use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::models::CursorFiltering;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -139,6 +139,7 @@ pub(crate) fn resolve_dbt_ref_references(
     Ok(output)
 }
 
+/// Replace each `__udf` or, with `table`, `__table_fn` call in `query_sql` with the dialect's call to its location, the calls nested in its arguments replaced first; a call nested in one already replaced is skipped.
 fn resolve_function_calls(
     query_sql: &str,
     locations: &Bound<'_, PyAny>,
@@ -159,6 +160,9 @@ fn resolve_function_calls(
     let mut last = 0;
     let mut code_index = 0;
     for span in spans {
+        if span.start < last {
+            continue;
+        }
         if table {
             let start = query_sql[..span.start].chars().count();
             while code_index < start {
@@ -212,7 +216,18 @@ fn resolve_function_calls(
             hook,
             &[
                 ("target", qualified),
-                ("call_suffix_sql", string(py, &query_sql[suffix..end])),
+                (
+                    "call_suffix_sql",
+                    string(
+                        py,
+                        &resolve_function_calls(
+                            &query_sql[suffix..end],
+                            locations,
+                            dialect,
+                            table,
+                        )?,
+                    ),
+                ),
             ],
         )?
         .extract()?;

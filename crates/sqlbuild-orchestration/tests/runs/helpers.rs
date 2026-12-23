@@ -304,7 +304,7 @@ fn published_node(key: &str) -> (String, SnapshotNode) {
     )
 }
 
-async fn person_with(
+pub(crate) async fn person_with(
     store: &ControlStore,
     (context, admin): (&AuditContext, Uuid),
     name: &str,
@@ -759,7 +759,7 @@ pub(crate) fn group_version_case() -> Value {
 pub(crate) async fn group_after_staging(
     store: &ControlStore,
     location: Uuid,
-    pin_version: bool,
+    (pin_version, actor): (bool, &str),
 ) -> (SnapshotInput, Uuid, RunClaim, SchedulerLease) {
     let mut input = snapshot(location);
     input.nodes.get_mut("orders").expect("orders").definition["deps"] = json!(["customers"]);
@@ -770,7 +770,7 @@ pub(crate) async fn group_after_staging(
     input.documents.insert("groups".into(), groups);
     publish_snapshot(store, &input).await.expect("publish");
     let context = AuditContext {
-        actor: "test-operator".into(),
+        actor: actor.into(),
         granting_role: "control-store-owner".into(),
         request_id: Uuid::now_v7(),
         ip_address: None,
@@ -812,6 +812,19 @@ pub(crate) async fn group_after_staging(
         .await
         .expect("advance after staging");
     (input, group, staging, lease)
+}
+
+/// Who starts a test group run: a person holding `role` everywhere, named as a signed-in session names them, or the test operator, who is no person.
+pub(crate) async fn group_actor(
+    store: &ControlStore,
+    (context, admin): (&AuditContext, Uuid),
+    role: Option<BuiltinRole>,
+) -> String {
+    let Some(role) = role else {
+        return "test-operator".into();
+    };
+    let person = person_with(store, (context, admin), "orders-starter", &[role]).await;
+    format!("principal:{person}")
 }
 
 /// Publishes `input` again as `generation`, with customers' SQL changed.

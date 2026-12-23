@@ -4,9 +4,9 @@ use crate::graph::models::NativeProjectGraph;
 use crate::planner_selection::_helpers::selectors::VIEW_OPTIONS;
 use crate::planner_selection::_helpers::selectors::arguments_graph;
 use crate::planner_selection::_helpers::selectors::resolved;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Model, source, seed and function selectors resolved against compiled graph mappings.
 pub fn resolve_project_selectors<'py>(

@@ -2,10 +2,10 @@
 
 use crate::result_output::_helpers::results::documents::SCENARIO_OPTIONS;
 use crate::result_output::_helpers::results::documents::scenario_json;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_host::models::ScenarioRunResult;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Production scenario completion already owns its converted executor results.
 pub fn format_scenario_execution_json_with<'py>(

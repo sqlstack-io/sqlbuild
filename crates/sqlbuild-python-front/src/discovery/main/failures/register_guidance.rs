@@ -5,13 +5,13 @@ use crate::discovery::_helpers::failures::guidance::snippet_help;
 use crate::discovery::_helpers::failures::guidance::sql_analysis_off_guidance;
 use crate::discovery::main::failures::explicit_references_help::explicit_references_help;
 use crate::discovery::main::failures::microbatch_guidance::microbatch_guidance;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
 use pyo3::wrap_pyfunction;
 use sqlbuild_config::project::main::setting_help_text::setting_help_text;
 use sqlbuild_config::project::models::SettingSite;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the guidance functions and classes.

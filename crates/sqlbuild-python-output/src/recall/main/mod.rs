@@ -1,9 +1,10 @@
+pub(in crate::recall) mod _forward_diagnostic;
+pub(in crate::recall) mod _forward_output;
+pub mod accept_output;
 pub mod deliver_server_recall;
 pub mod effective_selection;
 pub mod escaped_text;
 pub mod finish_invocation_recall;
-pub mod forward_diagnostic;
-pub mod forward_output;
 pub mod publish_lifecycle_event;
 pub mod start_invocation_recall;
 pub mod write_stderr;

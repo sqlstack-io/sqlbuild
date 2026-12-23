@@ -1,6 +1,6 @@
 //! Shared relational views emit dialect differences at each expression's definition.
 
-use sqlbuild_core::lifecycle_events::constants::DEFAULT_PRODUCER;
+use crate::schema::constants::DEFAULT_PRODUCER;
 
 use crate::records::constants::{PROMOTED_INTEGER_FIELDS, PROMOTED_TEXT_FIELDS};
 use crate::schema::_helpers::rendering::{all_columns, json_field, relational_cast};

@@ -13,6 +13,7 @@ use crate::planner_warehouse::main::sources::gather_source_inspection::gather_so
 use crate::planner_warehouse::main::sources::semantic_source_columns::semantic_source_columns;
 use crate::planner_warehouse::main::sources::with_declared_source_reads::with_declared_source_reads;
 use crate::planner_warehouse::models::PlannerReads;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
@@ -22,7 +23,6 @@ use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

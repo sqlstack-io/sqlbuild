@@ -12,8 +12,8 @@ use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub struct Liveness {
-    store: ControlStore,
-    reads: ControlStore,
+    pub(in crate::liveness) store: ControlStore,
+    pub(in crate::liveness) reads: ControlStore,
 }
 
 impl From<&ControlStore> for Liveness {
@@ -32,13 +32,6 @@ impl From<ControlStore> for Liveness {
 }
 
 impl Liveness {
-    pub(crate) fn server(store: &ControlStore) -> Self {
-        Self {
-            store: store.clone(),
-            reads: crate::liveness::main::_probe::reserved_reads(store),
-        }
-    }
-
     /// Follow the server's current login options when reconnecting after a URL rotation.
     fn reads(&self) -> &ControlStore {
         if let (ControlStore::Postgres(pool), ControlStore::Postgres(reads)) =

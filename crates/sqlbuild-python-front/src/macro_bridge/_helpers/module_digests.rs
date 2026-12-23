@@ -1,6 +1,6 @@
 //! The module file digests a macro call store records and checks before reuse.
 
-use crate::macro_bridge::main::text::text;
+use sqlbuild_python_base::frontier::main::json_text::json_text;
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyValueError;
@@ -56,8 +56,8 @@ pub(crate) fn module_digests_metadata<'py>(
     for item in mapping_items(digests)?.try_iter()? {
         let item: Bound<'py, PyAny> = item?;
         rows.push((
-            text(item.get_item(0)?.cast::<PyString>()?)?,
-            text(item.get_item(1)?.cast::<PyString>()?)?,
+            json_text(item.get_item(0)?.cast::<PyString>()?)?,
+            json_text(item.get_item(1)?.cast::<PyString>()?)?,
         ));
     }
     let encoded: String = metadata_text(rows).map_err(emit_error)?;

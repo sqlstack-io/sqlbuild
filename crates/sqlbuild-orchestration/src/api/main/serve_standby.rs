@@ -15,7 +15,7 @@ pub async fn serve_standby(
         health,
         (
             UI_ASSETS,
-            sqlbuild_core::redaction::main::redact_text::redact_text,
+            dagnet_core::redaction::main::redact_text::redact_text,
         ),
         done,
     )

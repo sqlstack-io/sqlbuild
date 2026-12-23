@@ -14,7 +14,7 @@ use sqlbuild_core::dbt_events::models::{DbtRowPosition, DbtStreamState, DbtStrea
 use crate::dbt_events::_helpers::event::dbt_event;
 use crate::dbt_events::_helpers::results::python_result;
 use crate::dbt_events::constants::STREAM_OPTIONS;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 
 /// What one dbt output line adds: a progress message, a node row, or both.

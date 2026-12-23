@@ -19,7 +19,7 @@ impl Sensor for SensorDefinition {
         crate::snapshots::main::reads::decode_published_row::decode_published_row(row)
     }
     fn trigger_change(id: Uuid) -> ChangeKey {
-        crate::changes::models::Change::Trigger(id).into()
+        dagnet_server::changes::models::Change::Trigger(id).into()
     }
     fn listens(&self) -> bool {
         self.when.is_some()

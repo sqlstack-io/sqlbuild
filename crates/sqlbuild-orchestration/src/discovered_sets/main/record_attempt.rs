@@ -1,7 +1,7 @@
 //! A set after one attempt: a success replaces its result, a failure keeps the last good one, its error without NUL, which PostgreSQL refuses.
 
 use chrono::{DateTime, Utc};
-use sqlbuild_core::redaction::main::redact_text::redact_text;
+use dagnet_core::redaction::main::redact_text::redact_text;
 
 use crate::discovered_sets::_helpers::digest::discovered_digest;
 use crate::discovered_sets::_helpers::problems::discovered_problem;

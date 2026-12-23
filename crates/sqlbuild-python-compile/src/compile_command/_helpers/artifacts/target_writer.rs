@@ -38,11 +38,11 @@ use crate::compile_outputs::main::compiled_sql_test_path::compiled_sql_test_path
 use crate::compile_outputs::main::planned_sql_test_path::planned_sql_test_path;
 use crate::compile_outputs::main::publish_staged_artifacts::publish_staged_artifacts;
 use crate::compile_outputs::main::remove_stale_artifacts::remove_stale_artifacts;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::compile_driver::constants::SQL_TEST_ARTIFACT_PLANS;
 use sqlbuild_python_base::compile_driver::constants::SQL_TEST_MODEL_CHAINS;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;

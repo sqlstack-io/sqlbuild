@@ -8,21 +8,30 @@ use sqlbuild_core::event_export::constants::{
 };
 use uuid::Uuid;
 
+use crate::authorization::models::Action;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
 use crate::platform::types::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, reproject_queued_run};
-use crate::runs::_helpers::requests::permissions::rewrites_history;
-use crate::runs::constants::{AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING};
-use crate::runs::models::{RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead};
+use crate::runs::_helpers::requests::permissions::execution_scopes;
+use crate::runs::constants::{
+    AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, PRINCIPAL_ACTOR_PREFIX,
+};
+use crate::runs::models::{
+    RunCommand, RunKind, RunOrigin, RunRecord, RunRequest, SkippedVersion, StaleRead,
+};
 use crate::runs::types::SchedulerEvent;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store_recall::main::append_control_event::append_control_event;
+use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
+use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
+use dagnet_auth::access::models::GrantDecision;
+use dagnet_server::api::models::DefaultRole;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_server::groups::models::VersionPolicy;
 use dagnet_server::runs::constants::NODES_PER_STATEMENT;
@@ -75,10 +84,12 @@ pub(crate) async fn member_on_newest(
     .await?;
     let mut skipped: Vec<SkippedVersion> = Vec::new();
     let mut moved: Option<(RunRequest, i64)> = None;
+    let mut starter: Option<Starter> = None;
     for row in &versions {
         let generation: i64 = generation_of(row, "generation")?;
         let fit;
-        (transaction, fit) = version_fit(transaction, (&parent, request), row).await?;
+        (transaction, fit) =
+            version_fit(transaction, (&parent, request), (row, &mut starter)).await?;
         match fit {
             Fit::Own => break,
             Fit::Serves(fitting) => {
@@ -133,7 +144,7 @@ enum Fit {
 async fn version_fit(
     transaction: ControlTransaction,
     (parent, request): (&RunRequest, &RunRequest),
-    row: &Row,
+    (row, starter): (&Row, &mut Option<Starter>),
 ) -> Result<(ControlTransaction, Fit), ControlError> {
     let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -156,16 +167,40 @@ async fn version_fit(
             ),
         ));
     }
-    let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
-    let definitions = frozen.take(snapshot_id);
-    let Ok(definitions) = definitions else {
+    let (transaction, mut frozen) = frozen_definitions(
+        transaction,
+        [snapshot_id, request.snapshot_id, parent.snapshot_id],
+    )
+    .await?;
+    let mut readable: BTreeMap<Uuid, Definitions> = BTreeMap::new();
+    for id in [snapshot_id, request.snapshot_id, parent.snapshot_id] {
+        if readable.contains_key(&id) {
+            continue;
+        }
+        match frozen.take(id) {
+            Ok(definitions) => {
+                readable.insert(id, definitions);
+            }
+            Err(ControlError::UnreadableSnapshot { .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let group_key: &str = parent.job_key.as_deref().unwrap_or_default();
+    let job_key: &str = request.job_key.as_deref().unwrap_or_default();
+    let started_shape = readable
+        .get(&parent.snapshot_id)
+        .and_then(|definitions| definitions.groups.get(group_key))
+        .map(|group| group.jobs.clone());
+    let queued_job = readable
+        .get(&request.snapshot_id)
+        .and_then(|definitions| definitions.jobs.get(job_key))
+        .map(|job| job.selection.clone());
+    let Some(definitions) = readable.remove(&snapshot_id) else {
         return Ok((
             transaction,
             Fit::Skipped("unreadable", "can't be read".into()),
         ));
     };
-    let group_key: &str = parent.job_key.as_deref().unwrap_or_default();
-    let job_key: &str = request.job_key.as_deref().unwrap_or_default();
     let Some(group) = definitions.groups.get(group_key) else {
         return Ok((
             transaction,
@@ -188,6 +223,15 @@ async fn version_fit(
             ),
         ));
     };
+    if started_shape.is_some_and(|jobs| jobs != group.jobs) {
+        return Ok((
+            transaction,
+            Fit::Skipped(
+                "group_changed",
+                "changes the job group's members or their order".into(),
+            ),
+        ));
+    }
     let audits: BTreeSet<String> = request
         .selection
         .iter()
@@ -209,15 +253,17 @@ async fn version_fit(
             ),
         ));
     }
+    let queued_job: BTreeSet<String> = queued_job.unwrap_or_else(|| request.selection.clone());
+    let resolved: BTreeSet<String> = request
+        .selection
+        .iter()
+        .chain(job.selection.difference(&queued_job))
+        .cloned()
+        .collect();
     let (transaction, selection) = if request.command == RunCommand::Build {
-        needed_functions(
-            transaction,
-            snapshot_id,
-            (&request.selection, &job.selection),
-        )
-        .await?
+        needed_functions(transaction, snapshot_id, (&resolved, &job.selection)).await?
     } else {
-        (transaction, request.selection.clone())
+        (transaction, resolved)
     };
     let mut settings: BTreeMap<String, serde_json::Value> = job.settings.clone();
     if let Some(full_refresh) = request.settings.get(FULL_REFRESH_SETTING) {
@@ -233,24 +279,64 @@ async fn version_fit(
         settings,
         ..request.clone()
     };
-    Ok((transaction, authorized(request, fitting, job_key)))
+    authorized(transaction, (parent, starter), (fitting, job_key)).await
 }
 
-/// `fitting` when it writes nothing the run `request` was started to leave alone; the person or schedule that started the run was authorized for what it writes and whether it rewrites history, so a version that widens either is skipped.
-fn authorized(request: &RunRequest, fitting: RunRequest, job_key: &str) -> Fit {
-    let wider: Vec<&String> = fitting.write_set.difference(&request.write_set).collect();
-    if let Some(nodes) = nodes_text(&wider) {
-        return Fit::Skipped("writes_more", format!("makes {job_key} also write {nodes}"));
+/// Whose access a member's newer version needs: no one's for a group run a schedule, a sensor or the system started, else the starting person's roles for the target, none when they are disabled or unknown.
+enum Starter {
+    System,
+    Person(Option<Vec<Row>>),
+}
+
+/// `fitting` when whoever started group run `parent` may run it as it now is, with the nodes it now writes and whether it rewrites history; a group run a schedule or sensor started always may. Access is decided again, without auditing, as a launch of the member's job would decide it; the starter's roles are read once per member start, into `starter`.
+async fn authorized(
+    mut transaction: ControlTransaction,
+    (parent, starter): (&RunRequest, &mut Option<Starter>),
+    (fitting, job_key): (RunRequest, &str),
+) -> Result<(ControlTransaction, Fit), ControlError> {
+    if starter.is_none() {
+        let principal: Option<&str> = parent
+            .requested_by
+            .strip_prefix(PRINCIPAL_ACTOR_PREFIX)
+            .filter(|_| !matches!(parent.origin, RunOrigin::Schedule | RunOrigin::Sensor));
+        *starter = Some(match principal.map(Uuid::parse_str) {
+            Some(Ok(principal_id)) => {
+                let rows;
+                (transaction, rows) =
+                    person_role_rows(transaction, principal_id, Some(fitting.target.clone()))
+                        .await?;
+                Starter::Person(rows)
+            }
+            Some(Err(_)) => Starter::Person(None),
+            None => Starter::System,
+        });
     }
-    if rewrites_history(&fitting, std::slice::from_ref(&fitting))
-        && !rewrites_history(request, std::slice::from_ref(request))
-    {
-        return Fit::Skipped(
-            "rewrites_history",
-            format!("makes {job_key} rewrite history"),
-        );
+    let refused: bool = match starter {
+        Some(Starter::Person(Some(rows))) => {
+            execution_scopes(&fitting, std::slice::from_ref(&fitting), Action::JobRun)
+                .iter()
+                .any(|(scope, _)| {
+                    matches!(
+                        decide_grant(rows, scope, DefaultRole::None),
+                        GrantDecision::Denied(_)
+                    )
+                })
+        }
+        Some(Starter::Person(None)) => true,
+        Some(Starter::System) | None => false,
+    };
+    if refused {
+        return Ok((
+            transaction,
+            Fit::Skipped(
+                "access_denied",
+                format!(
+                    "makes {job_key} need access the person who started the group doesn't have"
+                ),
+            ),
+        ));
     }
-    Fit::Serves(Box::new(fitting))
+    Ok((transaction, Fit::Serves(Box::new(fitting))))
 }
 
 /// Nodes as a message names them: one by name, or the first and how many more; none when there are none.

@@ -17,8 +17,6 @@ use crate::api::tests::test_types::{
     PushedStatesTestCase,
 };
 use crate::authorization::tests::role_helpers::role_fixture;
-use crate::changes::models::ChangeTopic;
-use crate::changes::types::ChangeMessage;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};
@@ -35,6 +33,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
 use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_server::changes::models::ChangeTopic;
+use dagnet_server::changes::types::ChangeMessage;
 use dagnet_store::store::errors::ControlError;
 
 #[test]

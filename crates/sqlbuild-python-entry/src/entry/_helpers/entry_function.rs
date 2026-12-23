@@ -64,7 +64,7 @@ pub(crate) fn entry_function(
         EntryKind::Keywords { name, spec } => (
             name,
             Reader::Keywords,
-            quote!(::sqlbuild_python_base::boundary::models::KeywordArguments::read(py, #name, options, #spec)?),
+            quote!(::dagnet_python::bindings::models::KeywordArguments::read(py, #name, options, #spec)?),
         ),
         EntryKind::Request { name } => (
             name,

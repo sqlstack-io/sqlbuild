@@ -8,7 +8,7 @@ use sqlbuild_orchestration::platform::models::{LocationRuleFailure, LocationRule
 
 use crate::bindings::_helpers::compile_driver::plan_pipeline::configured_rule_failures;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::types::RecordId;

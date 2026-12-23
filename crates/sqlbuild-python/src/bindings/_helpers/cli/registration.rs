@@ -13,10 +13,10 @@ use crate::bindings::_helpers::workspace_commands::commands::run_playground_comm
 use crate::bindings::_helpers::workspace_commands::commands::update_sqlbuild_skills;
 use crate::bindings::_helpers::{
     audit_command, build_command, build_progress, change_selection, check, clone, command_runtime,
-    compute_logs, contract_command, cost_command, cost_report, cost_telemetry, dbt_command,
-    dbt_interop, diff_report, event_exporting, execution_history, format_command, freshness,
-    init_command, janitor, load, output_capture, plan_command, presentation_text, query_command,
-    recall, result_output, review_command, scenario_command, seed_command, sql_test_command,
+    contract_command, cost_command, cost_report, cost_telemetry, dbt_command, dbt_interop,
+    diff_report, event_exporting, execution_history, format_command, freshness, init_command,
+    janitor, load, output_capture, plan_command, presentation_text, query_command, recall,
+    result_output, review_command, scenario_command, seed_command, sql_test_command,
 };
 use sqlbuild_python_base::build_progress::main::progress::register_progress::register_progress;
 use sqlbuild_python_base::cli::main::register_launch_state::register_launch_state;
@@ -55,7 +55,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     sqlbuild_python_front::native_host::main::register_audit_results_state::register_audit_results_state(module)?;
     sqlbuild_python_project::native_host::main::register_runs_state::register_runs_state(module)?;
     clone::registration::register(module)?;
-    compute_logs::registration::register(module)?;
     execution_history::registration::register(module)?;
     output_capture::registration::register(module)?;
     event_exporting::registration::register(module)?;

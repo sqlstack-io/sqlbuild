@@ -182,3 +182,6 @@ pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
 
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
+
+/// The actor prefix of a run a person started, before their principal ID.
+pub(crate) const PRINCIPAL_ACTOR_PREFIX: &str = "principal:";

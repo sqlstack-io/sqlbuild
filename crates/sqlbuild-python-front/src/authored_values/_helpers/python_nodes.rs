@@ -1,6 +1,5 @@
 //! Python-node authoring checks: retry policies, audit cases and hook reads, in Python's operators.
 
-use dagnet_python::runtime::main::retry_exceptions::retry_exceptions;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
@@ -27,20 +26,6 @@ const HOOK_READS_INVALID: &str =
 /// `SharedInputError(message)`.
 fn shared_input_error(py: Python<'_>, message: &str) -> PyErr {
     host_error(py, FacadeHost::SharedInputError, message)
-}
-
-/// The validated `retry_on` exception classes of a retry policy.
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn retry_policy_exceptions<'py>(
-    request: Option<&Bound<'py, PyDict>>,
-) -> PyResult<Bound<'py, PyTuple>> {
-    let request: Request<'_, 'py> = Request::new("retry_policy_exceptions", request)?;
-    retry_exceptions(
-        request.py(),
-        |key| request.get(key),
-        |msg| shared_input_error(request.py(), msg),
-    )
 }
 
 /// The `re.fullmatch` failure for a name that is not a string.

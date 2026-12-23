@@ -43,7 +43,7 @@ pub struct StaleRead {
 #[serde(deny_unknown_fields)]
 pub struct SkippedVersion {
     pub generation: i64,
-    /// Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history`, `database_file_changed` or `unreadable`.
+    /// Why: `group_removed`, `member_removed`, `group_changed`, `selection_removed`, `access_denied`, `database_file_changed` or `unreadable`; runs recorded before access was checked again also show `writes_more` and `rewrites_history`.
     pub reason_code: String,
     /// The reason as one plain sentence, such as `removes support_job from the group`.
     pub message: String,

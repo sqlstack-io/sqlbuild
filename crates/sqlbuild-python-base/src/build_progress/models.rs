@@ -2,7 +2,6 @@
 
 use crate::boundary::main::imported::imported;
 use crate::boundary::main::within::within;
-use crate::boundary::models::KeywordArguments;
 use crate::build_progress::_helpers::progress::context_variable;
 use crate::build_progress::_helpers::progress::persist;
 use crate::build_progress::_helpers::progress::progress_event;
@@ -28,6 +27,7 @@ use crate::build_progress::constants::SHOW_CURSOR;
 use crate::build_progress::constants::SPINNER_TICK_SECONDS;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_items::mapping_items;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;

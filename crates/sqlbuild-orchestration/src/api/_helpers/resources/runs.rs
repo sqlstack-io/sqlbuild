@@ -168,6 +168,6 @@ impl dagnet_server::run_output::types::OutputAccess for crate::authorization::mo
 impl dagnet_server::run_output::types::OutputProgress for ServerFacts {
     const NOTIFICATIONS: &'static str = crate::control_store::constants::PROGRESS_NOTIFICATIONS;
     fn progress(run_id: Uuid) -> dagnet_store::store::models::ChangeKey {
-        crate::changes::models::Change::RunProgress(run_id).into()
+        dagnet_server::changes::models::Change::RunProgress(run_id).into()
     }
 }

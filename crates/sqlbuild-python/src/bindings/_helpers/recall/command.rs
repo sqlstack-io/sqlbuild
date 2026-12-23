@@ -28,7 +28,7 @@ use sqlbuild_recall::transcript::main::output_note::output_note;
 
 use crate::bindings::_helpers::query_command::query::execute_query;
 use crate::bindings::_helpers::recall::rendering::{QueryContext, render_result, render_schema};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_output::recall::constants::DEFAULT_MAX_CELL_BYTES;

@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::changes::models::Change;
-use crate::changes::models::ChangeTopic;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::LocationHealthReport;
+use dagnet_server::changes::models::Change;
+use dagnet_server::changes::models::ChangeTopic;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::models::{ChangeKey, ControlTransaction};

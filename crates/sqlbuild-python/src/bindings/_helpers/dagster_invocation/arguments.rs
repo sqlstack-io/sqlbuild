@@ -19,8 +19,8 @@ use crate::bindings::_helpers::dagster_invocation::access::{
     constant_contains, get, items, node_with_id, nodes_by_id, path_set, string_tuple, text_of,
 };
 use crate::bindings::_helpers::dagster_invocation::results::{dagster_check_name, sorted_nodes};
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 const SELECT_FILE_FLAG: &str = "--select-file";

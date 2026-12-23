@@ -3,6 +3,8 @@
 use crate::native_host::main::host_error::host_error;
 use std::collections::HashMap;
 
+use dagnet_core::lifecycle_events::constants::CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION;
+use dagnet_core::lifecycle_events::main::catalog::catalog;
 use pyo3::exceptions::{PyKeyError, PyTypeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::sync::PyOnceLock;
@@ -10,8 +12,6 @@ use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_core::event_export::main::lifecycle_export_policy::lifecycle_export_policy;
 use sqlbuild_core::event_export::main::sanitized_exception_type::sanitized_exception_type;
 use sqlbuild_core::event_export::models::{ExportPolicy, ExportSeverity, ExporterCounts};
-use sqlbuild_core::lifecycle_events::constants::CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION;
-use sqlbuild_core::lifecycle_events::main::catalog::catalog;
 use sqlbuild_host::entries::models::UserCodeHost;
 
 use crate::records::main::construct::enum_from_value::enum_from_value;

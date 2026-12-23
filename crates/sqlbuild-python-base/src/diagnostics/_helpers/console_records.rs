@@ -8,7 +8,7 @@ use pyo3::pyfunction;
 use pyo3::types::{PyInt, PyString};
 use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_core::diagnostic_routing::constants::SQL_TEXT_FIELD;
+use sqlbuild_core::diagnostic_text::constants::SQL_TEXT_FIELD;
 use sqlbuild_core::diagnostic_text::main::format_diagnostic_record::format_diagnostic_record;
 use sqlbuild_core::diagnostic_text::models::DiagnosticRecordText;
 

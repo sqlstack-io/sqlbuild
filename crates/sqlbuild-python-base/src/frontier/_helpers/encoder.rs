@@ -1,7 +1,5 @@
 //! Encode a frontier object graph as canonical JSON, sharing large subtrees by digest.
 
-use crate::boundary::main::utf16_units::utf16_units;
-
 use pyo3::exceptions::{PyRecursionError, PyUnicodeEncodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyString, PyStringMethods, PyTuple};
@@ -93,14 +91,6 @@ pub(crate) fn attribute_or_none<'py>(
             Ok(py.None().into_bound(py))
         }
         Err(error) => Err(error),
-    }
-}
-
-/// A Python `str` as JSON text; one holding a lone surrogate as its UTF-16 code units.
-pub(crate) fn text_value(text: &Bound<'_, PyString>) -> PyResult<JsonValue> {
-    match text.to_str() {
-        Ok(text) => Ok(JsonValue::String(text.to_owned())),
-        Err(_) => utf16_units(text).map(JsonValue::Utf16),
     }
 }
 
