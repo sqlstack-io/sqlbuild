@@ -320,8 +320,8 @@ or `MODEL()`. Unknown keys fail compilation (`D001`):
 - **Functions:** `function_dataframe` (`"polars"` default, or `"pandas"`; see
   [Python table functions](functions.md#python-table-functions))
 - **Materialization:** `materialized`, `contract`, `full_refresh`, `replay_on_change`, `tags`
-- **Incremental:** `incremental_strategy`, `incremental_mode`, `merge_exclude_columns`,
-  `append_cursor_inclusive`, `lookback`, `unaccounted_partition_policy`
+- **Incremental:** `incremental_strategy`, `incremental_mode`, `merge_exclude_columns`, `newest_by`,
+  `on_duplicate_keys`, `append_cursor_inclusive`, `lookback`, `unaccounted_partition_policy`
 - **Cursors:** `cursor_start`, `cursor_end`, `cursor_watermark_mode`, `cursor_future_action`,
   `cursor_future_max_distance`, `cursor_future_warn_after`, `cursor_start_max_action`, `cursor_start_max_ahead`, `cursor_start_warn_after`
 - **Microbatch:** `microbatch_strategy`, `batch_size`, `batch_concurrency`, `max_microbatches`

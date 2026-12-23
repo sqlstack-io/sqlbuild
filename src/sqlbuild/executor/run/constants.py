@@ -18,6 +18,7 @@ RUN_CUSTOM_MATERIALIZATION_FAILED_CODE: str = "R011"
 RUN_ROWS_OUTSIDE_WINDOW_CODE: str = "R012"
 RUN_NULL_MERGE_KEY_CODE: str = "R014"
 RUN_NULL_IN_NOT_NULL_COLUMN_CODE: str = "R017"
+RUN_REPEATED_KEY_CODE: str = "R018"
 RUN_UNKNOWN_FAILED_CODE: str = "X000"
 
 RUNTIME_CONTRACT_MISSING_DECLARATIONS_CODE: str = "K007"
@@ -32,3 +33,4 @@ HOOK_IDENTITY_CACHE_SIZE: int = 256
 TABLE_NOT_REPLACED: str = "target table not replaced"
 TABLE_ALREADY_REPLACED: str = "target table already replaced"
 STAGING_KEPT: str = "staging relation kept for inspection"
+NOTHING_WRITTEN: str = "No rows from this {unit} were written"

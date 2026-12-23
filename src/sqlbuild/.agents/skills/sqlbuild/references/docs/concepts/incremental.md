@@ -103,8 +103,8 @@ WHERE ordered_at >= __cursor_start() AND ordered_at < __cursor_end()
 
 ### merge
 
-Upserts rows by `unique_key` (required)—matched rows update, unmatched rows insert. The cursor
-bounds which upstream rows are scanned:
+Upserts rows by `unique_key` (required)—matched rows update, unmatched rows insert, and rows that
+repeat a key [fail unless `newest_by` picks one](repeated-keys.md). The cursor bounds which upstream rows are scanned:
 
 ```sql
 MODEL (

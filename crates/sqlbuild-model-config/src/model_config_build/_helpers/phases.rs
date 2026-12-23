@@ -3,6 +3,7 @@
 use crate::config_presence::main::contains_template::contains_template;
 use crate::config_values::main::config_entry::config_entry;
 use crate::config_values::main::inserted_entry::inserted_entry;
+use crate::config_values::main::kept_repeated_key_settings::kept_repeated_key_settings;
 use crate::config_values::models::ConfigNode;
 use crate::model_config_build::_helpers::checks::{
     check_hooks, check_no_config_macros, key_text, own_facts,
@@ -74,6 +75,7 @@ pub(crate) fn layered<B: ConfigBuildHost>(
         defaults = layered_own(model.host, &defaults, path_values)?.0;
     }
     let (mut values, own) = layered_own(model.host, &defaults, model.header.entries)?;
+    values = kept_repeated_key_settings(values, model.header.entries);
     check_hooks(model.host, &values, model.name)?;
     let mut hooks: Entries<B::Handle> = Vec::new();
     for key in HOOK_KEYS {

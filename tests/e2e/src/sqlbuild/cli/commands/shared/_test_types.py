@@ -35,3 +35,20 @@ class DeclaredNullabilityE2ETestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedUniqueKeyE2ETestCase:
+    """Two builds of an incremental model, with rows reloaded into its source between them.
+
+    Rows are `(id, loaded_at, updated_at, amount)`; the stored rows are `(id, updated_at, amount)`.
+    """
+
+    description: str
+    strategy: str
+    initial_rows: str
+    loaded_rows: str
+    second_command: tuple[str, ...]
+    expected_second_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

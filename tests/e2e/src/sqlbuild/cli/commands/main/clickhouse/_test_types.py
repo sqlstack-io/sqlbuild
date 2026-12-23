@@ -531,3 +531,17 @@ class ClickHouseSinkE2ETestCase:
     expected_rows: tuple[tuple[object, ...], ...]
     # Under append, only a reload leaves the rebuilt rows alone.
     write_strategy: str = "replace"
+
+
+@dataclass(frozen=True)
+class RepeatedUniqueKeyTestCase:
+    """Two builds of an incremental model whose later rows repeat a unique_key."""
+
+    description: str
+    strategy: str
+    initial_rows: str
+    loaded_rows: str
+    second_command: tuple[str, ...]
+    expected_second_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

@@ -156,6 +156,7 @@ LOWEST_TIMESTAMP_CURSOR: str = "1900-01-01 00:00:00"
 HIGHEST_TIMESTAMP_CURSOR: str = "2299-12-31 23:59:59.999999"
 
 NULL_SAFE_IN_SETTINGS: str = " SETTINGS transform_null_in = 1"
+NULL_SAFE_JOIN_KEY_MATCH: str = "{target} IS NOT DISTINCT FROM {source}"
 
 SHARED_CLUSTER_SQL: str = (
     "SELECT cluster FROM system.clusters WHERE cluster IN "

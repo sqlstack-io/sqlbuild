@@ -58,6 +58,11 @@ _STAGED_WINDOW_PATTERN: re.Pattern[str] = re.compile(r"^SELECT COUNT\(\*\), COUN
 _NULL_MERGE_KEY_PATTERN: re.Pattern[str] = re.compile(
     r"^SELECT COUNT\(CASE WHEN .* IS NULL THEN 1 END\)"
 )
+# A keyed write's count of keys it stages more than once, and its examples of them.
+_REPEATED_KEY_PATTERN: re.Pattern[str] = re.compile(
+    r"^SELECT COUNT\(CASE WHEN __sqlbuild_winners > 1 THEN 1 END\)"
+)
+_REPEATED_KEY_EXAMPLES_PATTERN: re.Pattern[str] = re.compile(r"AS __sqlbuild_repeated WHERE ")
 _CURSOR_BATCH_BRANCH: re.Pattern[str] = re.compile(
     r"^SELECT (?P<read>\d+) AS _read, (?P<select>.*?)(?:\s+FROM\s+(?P<relation>[^\s()]+))?$",
     re.IGNORECASE | re.DOTALL,
@@ -229,6 +234,8 @@ class RecordingSnowflakeWarehouse:
     extra_schemas: frozenset[tuple[str, str]] = frozenset()
     forbidden_schemas: frozenset[str] = frozenset()
     cursor_values: tuple[str, str] = ("2026-01-01 00:00:00.000", "2026-01-31 00:00:00.000")
+    # Each staged key repeated, as the key's values and its row count; none by default.
+    repeated_keys: tuple[tuple[Any, ...], ...] = ()
     queries: list[RecordedQuery] = field(default_factory=list)
     attempted_sql: list[str] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -364,6 +371,8 @@ class RecordingSnowflakeWarehouse:
             (_SHOW_SCHEMAS_PATTERN, self._answer_show_schemas),
             (_STAGED_WINDOW_PATTERN, _answer_empty_staged_window),
             (_NULL_MERGE_KEY_PATTERN, _answer_no_null_merge_keys),
+            (_REPEATED_KEY_PATTERN, self._answer_repeated_key_count),
+            (_REPEATED_KEY_EXAMPLES_PATTERN, self._answer_repeated_key_examples),
             (_ANY_PATTERN, _answer_status),
         )
         route: tuple[re.Pattern[str], Callable[..., Any]] = next(
@@ -413,6 +422,19 @@ class RecordingSnowflakeWarehouse:
         scoped: str | None = match.group("database") or self.current_database
         database: str = _SCOPED_DATABASE_ACTIONS[scoped is None](scoped).replace("'", "''")
         return f"(SELECT * FROM {table} WHERE table_catalog = '{database}') AS {table}"
+
+    def _answer_repeated_key_count(
+        self, *, sql: str, params: tuple[object, ...]
+    ) -> tuple[list[tuple[Any, ...]], Any]:
+        del sql, params
+        extra: int = sum(int(repeated[-1]) - 1 for repeated in self.repeated_keys)
+        return [(len(self.repeated_keys), extra)], (("_0",), ("_1",))
+
+    def _answer_repeated_key_examples(
+        self, *, sql: str, params: tuple[object, ...]
+    ) -> tuple[list[tuple[Any, ...]], Any]:
+        del sql, params
+        return list(self.repeated_keys[:5]), (("_0",), ("_1",))
 
     def _answer_current_database(
         self, *, sql: str, params: tuple[object, ...]
