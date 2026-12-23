@@ -19,7 +19,7 @@ use crate::graph::models::GraphViewMappings;
 use crate::graph::models::KeyCache;
 use crate::graph::models::NativeProjectGraph;
 use crate::planner_selection::models::Carrier;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 
 pub(crate) const VIEW_OPTIONS: &[&str] = &[
     "all_keys",

@@ -57,7 +57,7 @@ use sqlbuild_core::constants::{
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;

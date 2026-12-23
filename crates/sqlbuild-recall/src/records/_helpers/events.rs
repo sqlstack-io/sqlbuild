@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 use sqlbuild_core::event_export::main::lifecycle_export_policy::lifecycle_export_policy;
-use sqlbuild_core::lifecycle_events::main::catalog::catalog;
+use dagnet_core::lifecycle_events::main::catalog::catalog;
 
 use crate::records::_helpers::rows::{optional_text, text};
 use crate::records::constants::{

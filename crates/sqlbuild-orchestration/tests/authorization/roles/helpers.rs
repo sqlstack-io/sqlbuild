@@ -282,7 +282,7 @@ pub(crate) async fn member_trigger_changes(
         ((fixture.location_id, "development"), (trigger_id, 100)),
         (
             DefaultRole::None,
-            sqlbuild_core::redaction::main::redact_text::redact_text,
+            dagnet_core::redaction::main::redact_text::redact_text,
         ),
     )
     .await

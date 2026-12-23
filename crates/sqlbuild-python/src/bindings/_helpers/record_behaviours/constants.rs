@@ -358,7 +358,6 @@ pub(crate) const GETTER_TABLES: &[&[GetterEntry]] = &[
     sqlbuild_python_compile::compile_command::constants::GETTERS,
     sqlbuild_python_base::compile_context::constants::GETTERS,
     sqlbuild_python_project::compiled_views::constants::GETTERS,
-    sqlbuild_python_output::compute_logs::constants::GETTERS,
     sqlbuild_python_output::dbt_events::constants::GETTERS,
     dbt_interop::getters::GETTERS,
     sqlbuild_python_base::diagnostics::constants::GETTERS,

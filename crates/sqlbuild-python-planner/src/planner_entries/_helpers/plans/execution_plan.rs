@@ -47,7 +47,7 @@ use crate::planner_warehouse::main::sources::build_planner_source_freshness_resu
 use crate::planner_warehouse::models::PlannerReads;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyDict;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

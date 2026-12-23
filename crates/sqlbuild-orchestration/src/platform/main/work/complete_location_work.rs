@@ -1,7 +1,7 @@
 //! A completion is immutable; only the current unexpired claim may publish its result, redacted.
 
 use crate::platform::models::LocationWorkRecord;
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
 use crate::plan_reads::main::valid_plan_diffs::valid_plan_diffs;

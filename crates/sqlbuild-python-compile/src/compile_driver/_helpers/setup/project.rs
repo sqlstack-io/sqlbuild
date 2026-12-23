@@ -31,7 +31,7 @@ use crate::frontier::main::bridged::bridged;
 use crate::frontier::main::produced::produced;
 use crate::frontier::models::FrontierStage;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_front::sqltext::main::optional_record_syntax::optional_record_syntax;
 use sqlbuild_python_front::sqltext::main::syntax_record::syntax_record;

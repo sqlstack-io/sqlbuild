@@ -6,9 +6,9 @@ use crate::bindings::_helpers::{
     analysis_session, attachments, auditing, authored_values, cache, cli, compile_attachment,
     compile_command, compile_driver, compile_outputs, compiled_project, contracts, cursor,
     dag_artifact, diagnostics, discovery, exported_constants, fingerprints, frontier, graph,
-    lifecycle_events, lineage, macro_bridge, manifest, microbatches, model_config, native_host,
-    plan_output, planner_registration, project_assembly, record_behaviours, refactor, references,
-    render, rules, scopes, semantic_checks, semantic_shapes, sql_test_glue, sqltext, state_rows,
+    lineage, macro_bridge, manifest, microbatches, model_config, native_host, plan_output,
+    planner_registration, project_assembly, record_behaviours, refactor, references, render, rules,
+    scopes, semantic_checks, semantic_shapes, shared_bindings, sql_test_glue, sqltext, state_rows,
     type_system,
 };
 use sqlbuild_python_base::boundary::main::register_expected_errors::register_expected_errors;
@@ -71,7 +71,7 @@ fn register_project_stages(module: &Bound<'_, PyModule>) -> PyResult<()> {
     exported_constants::registration::register(module)?;
     state_rows::registration::register(module)?;
     microbatches::registration::register(module)?;
-    lifecycle_events::registration::register(module)?;
+    shared_bindings::registration::register(module)?;
     diagnostics::registration::register(module)?;
     register_sql_test_comparisons(module)?;
     Ok(())

@@ -11,7 +11,7 @@ use pyo3::types::PyDict;
 use pyo3::wrap_pyfunction;
 use sqlbuild_config::project::main::setting_help_text::setting_help_text;
 use sqlbuild_config::project::models::SettingSite;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the guidance functions and classes.

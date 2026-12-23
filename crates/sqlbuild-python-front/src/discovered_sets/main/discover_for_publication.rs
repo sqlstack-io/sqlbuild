@@ -3,7 +3,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyAnyMethods, PyResult};
 use sqlbuild_orchestration::discovered_sets::models::DiscoveryPublishRequest;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 
 use crate::discovered_sets::main::set_discovery_source::set_discovery_source;
 use crate::discovered_sets::models::{DiscoverySource, LiveDiscovery, Rediscover, SeedSource};

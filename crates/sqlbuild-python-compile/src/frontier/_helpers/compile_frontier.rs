@@ -7,7 +7,7 @@ use pyo3::pyfunction;
 use pyo3::types::PyDict;
 
 use crate::frontier::_helpers::stage_capture::write_stage_capture;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::types::RecordId;
 

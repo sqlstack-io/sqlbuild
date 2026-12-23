@@ -40,6 +40,7 @@ use crate::build_progress::_helpers::result_text::test_text;
 use crate::build_progress::_helpers::result_text::text;
 use crate::build_progress::constants::PLANNING_DETAIL_PREFIXES;
 use crate::result_output::models::ExecutionEventWriter;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -97,7 +98,7 @@ use sqlbuild_host::models::{
     SeedExecutionResult, SqlTestExecutionResult,
 };
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
+use sqlbuild_python_base::boundary::models::Status;
 use sqlbuild_python_base::build_progress::constants::CLEAR_LINE;
 use sqlbuild_python_base::build_progress::constants::HIDE_CURSOR;
 use sqlbuild_python_base::build_progress::constants::SHOW_CURSOR;

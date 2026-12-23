@@ -30,7 +30,7 @@ use pyo3::types::PyStringMethods;
 use sqlbuild_cache::project_reuse::models::RecordedArtifact;
 use sqlbuild_host::compile_context::main::add_compile_timing::add_compile_timing;
 use sqlbuild_host::compile_context::main::record_compile_timing::record_compile_timing;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;

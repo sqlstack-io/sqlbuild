@@ -1,6 +1,6 @@
 //! Value-based text of everything a stored macro call result depends on besides its call text.
 
-use crate::macro_bridge::main::text::text;
+use crate::macro_bridge::main::_text::text;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyRecursionError, PyUnicodeEncodeError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};

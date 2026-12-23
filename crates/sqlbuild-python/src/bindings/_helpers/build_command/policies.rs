@@ -16,7 +16,7 @@ use sqlbuild_core::build_command::models::{
 };
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;

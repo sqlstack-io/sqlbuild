@@ -24,7 +24,7 @@ use crate::plan_output::main::format_plan_json::format_plan_json;
 use sqlbuild_core::plan_display::constants::SYNCED_COPY_KEY;
 use sqlbuild_core::plan_display::main::diff_line_stats::diff_line_stats;
 use sqlbuild_core::plan_display::models::DiffStats;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;

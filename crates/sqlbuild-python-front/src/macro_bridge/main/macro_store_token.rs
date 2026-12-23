@@ -2,7 +2,7 @@
 
 use crate::macro_bridge::_helpers::store_keys::CanonicalTypes;
 use crate::macro_bridge::_helpers::store_keys::unstable;
-use crate::macro_bridge::main::text::text;
+use crate::macro_bridge::main::_text::text;
 use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyString;

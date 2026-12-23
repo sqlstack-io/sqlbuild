@@ -1,6 +1,6 @@
 //! The module file digests a macro call store records and checks before reuse.
 
-use crate::macro_bridge::main::text::text;
+use crate::macro_bridge::main::_text::text;
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyValueError;

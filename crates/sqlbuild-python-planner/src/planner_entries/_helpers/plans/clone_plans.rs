@@ -28,7 +28,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PySet, PySetMethods, PyTup
 use sqlbuild_core::graph_walk::main::clone_ancestors::clone_ancestors;
 use sqlbuild_core::graph_walk::models::ClonePolicy;
 use sqlbuild_model_config::config_values::models::ConfigNode;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
 use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;

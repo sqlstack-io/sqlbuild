@@ -163,7 +163,7 @@ fn given_each_control_database_failure_when_a_request_meets_it_then_the_response
                 .layer(middleware::from_fn_with_state(
                     (
                         health.clone(),
-                        sqlbuild_core::redaction::main::redact_text::redact_text
+                        dagnet_core::redaction::main::redact_text::redact_text
                             as dagnet_server::api::types::RedactText,
                     ),
                     identify_request,

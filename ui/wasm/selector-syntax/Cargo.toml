@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 path = "lib.rs"
 
 [dependencies]
-dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "0846fe07ab9c235dbd1d06c30ffb9904fd6f17e2" }
+dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "9dd83ccaeae70f73173a7f56c0271738210f0db2" }
 
 [profile.release]
 opt-level = "z"

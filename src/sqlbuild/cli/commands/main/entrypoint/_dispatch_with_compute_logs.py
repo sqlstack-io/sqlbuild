@@ -70,7 +70,7 @@ def dispatch_with_compute_logs(
     try:
         storage = LocalFilesystemComputeLogStorage(project_dir=project_dir)
         if recall is not None:
-            storage.attach_recall(recall)
+            storage.attach_output_sink(recall)
         storage.start_capture(metadata)
     except Exception as error:
         failures: list[tuple[Exception, str]] = [(error, "capture_open")]

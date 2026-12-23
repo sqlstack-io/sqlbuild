@@ -11,7 +11,7 @@ use pyo3::types::{PyDict, PyStringMethods};
 use sqlbuild_analysis::planner_scenario::{
     errors::MarkerError, main::replace_markers::replace_markers,
 };
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;

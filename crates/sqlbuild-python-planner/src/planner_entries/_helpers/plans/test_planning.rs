@@ -15,7 +15,7 @@ use pyo3::{pyclass, pyfunction, pymethods};
 use crate::planner_entries::_helpers::plans::plan_output::plan_selected_sql_tests;
 use crate::planner_warehouse::models::PlannerReads;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::native_threads::main::signal_interpreter_exit::signal_interpreter_exit;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

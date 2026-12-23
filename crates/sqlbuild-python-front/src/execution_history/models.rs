@@ -141,7 +141,7 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_threads::models::ReentrantLock;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

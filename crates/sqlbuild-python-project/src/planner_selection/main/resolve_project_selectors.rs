@@ -6,7 +6,7 @@ use crate::planner_selection::_helpers::selectors::arguments_graph;
 use crate::planner_selection::_helpers::selectors::resolved;
 use pyo3::prelude::{Bound, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 
 /// Model, source, seed and function selectors resolved against compiled graph mappings.
 pub fn resolve_project_selectors<'py>(

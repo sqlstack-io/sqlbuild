@@ -49,7 +49,6 @@ pub mod plan_display;
 pub mod process_environment;
 pub mod progress;
 pub mod query_command;
-pub mod redaction;
 pub mod run_on;
 pub mod run_output;
 pub mod scenario_command;

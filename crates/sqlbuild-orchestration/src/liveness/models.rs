@@ -35,7 +35,7 @@ impl Liveness {
     pub(crate) fn server(store: &ControlStore) -> Self {
         Self {
             store: store.clone(),
-            reads: crate::liveness::main::_probe::reserved_reads(store),
+            reads: dagnet_server::health::main::reserved_reads::reserved_reads(store),
         }
     }
 

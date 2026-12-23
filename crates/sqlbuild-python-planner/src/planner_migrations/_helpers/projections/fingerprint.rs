@@ -4,7 +4,7 @@ use crate::planner_migrations::main::fingerprint::fingerprint;
 use pyo3::prelude::{Bound, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use std::collections::BTreeMap;
 
 /// Hash normalized SQL and non-storage metadata through rename identities.

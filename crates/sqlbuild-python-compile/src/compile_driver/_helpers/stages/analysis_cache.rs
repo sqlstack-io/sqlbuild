@@ -7,7 +7,7 @@ use pyo3::types::{PyBool, PyDict, PyDictMethods, PyList, PyListMethods, PySlice,
 use sqlbuild_cache::digest::main::sha256_hex::sha256_hex;
 
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::planner_identity::constants::COMPACT;
 use sqlbuild_python_base::planner_identity::main::unicode_sorted_dumps::unicode_sorted_dumps;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;

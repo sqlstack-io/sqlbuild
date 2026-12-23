@@ -7,12 +7,12 @@ use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::changes::models::ChangeTopic;
-use crate::changes::types::ChangeMessage;
 use crate::node_states::_helpers::checks::drop_checks;
 use crate::node_states::_helpers::views::schedule_refresh;
 use crate::node_states::constants::NODE_STATE_UPDATES;
 use crate::node_states::models::{NodeStateCache, TargetCache};
+use dagnet_server::changes::models::ChangeTopic;
+use dagnet_server::changes::types::ChangeMessage;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

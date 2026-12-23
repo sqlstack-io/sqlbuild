@@ -16,6 +16,7 @@ use crate::result_output::_helpers::events::terminal_index::terminal_fact;
 use crate::result_output::_helpers::results::discarded_reports::REPORTS_DISCARDED;
 use crate::result_output::_helpers::results::projection::resource_identity;
 use crate::result_output::constants::RESULT_PATH_ENV;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -35,7 +36,6 @@ use sqlbuild_core::terminal_events::main::lifecycle_terminal::lifecycle_terminal
 use sqlbuild_core::terminal_events::models::TerminalFact;
 use sqlbuild_core::terminal_events::models::TerminalIndex;
 use sqlbuild_core::terminal_events::models::TerminalRequest;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::progress::terminal_request::terminal_request;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::result_output::types::Checked;

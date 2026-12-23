@@ -3,11 +3,11 @@
 use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::run_output::models::RecallBatch;
 use crate::runs::_helpers::lifecycle::output::claim_envelope;
 use crate::runs::_helpers::lifecycle::recall::{append_records, claim_record};
 use crate::runs::constants::{RECALL_BATCH_ROWS, RECALL_INVOCATION_ID_BYTES};
+use dagnet_server::changes::models::Change;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

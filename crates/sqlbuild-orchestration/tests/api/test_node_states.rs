@@ -17,8 +17,8 @@ use crate::api::tests::test_types::{
     PushedStatesTestCase,
 };
 use crate::authorization::tests::role_helpers::role_fixture;
-use crate::changes::models::ChangeTopic;
-use crate::changes::types::ChangeMessage;
+use dagnet_server::changes::models::ChangeTopic;
+use dagnet_server::changes::types::ChangeMessage;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};

@@ -18,7 +18,7 @@ use sqlbuild_python_base::python_entry;
 use crate::compile_command::_helpers::artifacts::surrogates::SurrogateText;
 use crate::compile_command::models::CompileTextOptions;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::compile_outputs::main::emit_json_report::emit_json_report;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;

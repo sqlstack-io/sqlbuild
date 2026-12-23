@@ -11,7 +11,7 @@ use sqlbuild_analysis::diff_selection::main::resolve_diff_selection::resolve_dif
 use sqlbuild_analysis::diff_selection::models::DiffGraph;
 
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

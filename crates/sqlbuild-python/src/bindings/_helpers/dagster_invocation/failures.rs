@@ -13,7 +13,7 @@ use crate::bindings::_helpers::dagster_invocation::access::{
     constant_contains, get, items, text_of,
 };
 use crate::bindings::_helpers::dagster_invocation::results::{SKIPPED_CHECK_STATUS, warn_severity};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// Failed checks listed in failure metadata; `failed_check_count` counts them all.

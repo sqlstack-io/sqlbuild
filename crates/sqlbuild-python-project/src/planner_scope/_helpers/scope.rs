@@ -33,7 +33,7 @@ use sqlbuild_analysis::planner_scope::main::{
     expand_loaders::expand_loaders, managed_sources::managed_sources,
     source_selectors::source_selectors,
 };
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

@@ -43,8 +43,8 @@ use crate::bindings::_helpers::command_runtime::connection::project_connection_c
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use crate::bindings::_helpers::query_command::project::ProjectInputs;
 use crate::bindings::_helpers::query_command::project::project_adapter;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::constants::HISTORY_STREAM_PAGES;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;

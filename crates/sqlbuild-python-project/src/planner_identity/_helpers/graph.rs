@@ -22,7 +22,7 @@ use crate::graph::main::nodes::closure::closure;
 use crate::graph::main::nodes::inverted::inverted;
 use crate::graph::main::project::edge_dict::edge_dict;
 use crate::graph::models::KeyCache;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;

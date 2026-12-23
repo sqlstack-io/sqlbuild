@@ -1,8 +1,8 @@
 //! Call one `@discover` function with a target's providers; only a location and `--discover` do.
 
+use dagnet_core::redaction::main::redact_masked_text::redact_masked_text;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, PyTypeMethods, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString};
-use sqlbuild_core::redaction::main::redact_masked_text::redact_masked_text;
 use sqlbuild_host::entries::models::UserCodeHost;
 
 use crate::bindings::_helpers::native_host::setup_context::project_setup_context;

@@ -1,6 +1,6 @@
 //! Check reads over the audit-result mirror, keyed by binding key on its own index.
 
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use std::collections::{BTreeSet, HashMap};
 
 use serde::Deserialize;

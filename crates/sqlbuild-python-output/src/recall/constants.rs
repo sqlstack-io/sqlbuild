@@ -28,6 +28,8 @@ pub(crate) const SERVER_DEFAULT_DATABASE: &str = "__default__";
 
 /// The compute-log stream index of stdout; every other output index is stderr.
 pub(crate) const STDOUT_STREAM_INDEX: usize = 0;
+/// The compute log stream index of retained diagnostics.
+pub(crate) const DIAGNOSTICS_STREAM_INDEX: usize = 2;
 
 pub const RECALL_DISABLED_CODE: &str = "C970";
 

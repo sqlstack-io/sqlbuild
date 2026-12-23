@@ -44,7 +44,7 @@ use crate::rules::_helpers::sql::sql_rules::run_planned_sql_rules;
 use crate::rules::constants::RULES_MEMO_REUSES;
 use crate::rules::constants::TYPE_PROOF_RULE_CODES;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;

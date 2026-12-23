@@ -2332,7 +2332,7 @@ pending_budgets = [
     "crates/sqlbuild-python-base/src/boundary/_helpers/python_calls.rs=11",
     "crates/sqlbuild-python-base/src/boundary/_helpers/text_units.rs=1",
     "crates/sqlbuild-python-base/src/boundary/main/imported.rs=1",
-    "crates/sqlbuild-python-base/src/boundary/models.rs=2",
+    "crates/sqlbuild-python-base/src/boundary/models.rs=1",
     "crates/sqlbuild-python-base/src/build_command/_helpers/support.rs=7",
     "crates/sqlbuild-python-base/src/build_progress/_helpers/progress.rs=7",
     "crates/sqlbuild-python-base/src/build_progress/_helpers/terminal.rs=23",
@@ -3024,7 +3024,7 @@ edge_paths = [
     "crates/sqlbuild-python/src/bindings/_helpers/native_host",
 ]
 pending_budgets = [
-    "crates/sqlbuild-python-base/src/boundary/models.rs=2",
+    "crates/sqlbuild-python-base/src/boundary/models.rs=1",
     "crates/sqlbuild-python-base/src/build_command/_helpers/support.rs=2",
     "crates/sqlbuild-python-base/src/build_progress/_helpers/transient_status.rs=2",
     "crates/sqlbuild-python-base/src/build_progress/models.rs=6",
@@ -3289,7 +3289,6 @@ module_layers = [
     "compile_outputs=registry",
     "compiled_project=registry",
     "compiled_views=registry",
-    "compute_logs=registry",
     "contract_command=commands",
     "consumption=plan",
     "contracts=registry",
@@ -3318,7 +3317,6 @@ module_layers = [
     "init_command=commands",
     "input_loops=registry",
     "janitor=commands",
-    "lifecycle_events=registry",
     "lineage=compile",
     "lineage/lineage_command=commands",
     "load=commands",
@@ -3372,6 +3370,7 @@ module_layers = [
     "seed_command=commands",
     "semantic_checks=registry",
     "semantic_shapes=registry",
+    "shared_bindings=registry",
     "sql_test_command=commands",
     "sql_test_glue=registry",
     "sqltext=registry",
@@ -4117,3 +4116,18 @@ reason = "promoted_comments_failure rewrites a promoted table's comments and _sn
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-analysis/src/lineage/_helpers/rich_lineage.rs", "crates/sqlbuild-python/src/bindings/_helpers/format_command/stages.rs"]
 reason = "outcomes_in_order turns a parser panic in any model into the request's error, in request order; each_file runs a fallible format step. Only the ordered parallel collect is alike, and the analysis crate cannot depend on the Python bindings."
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/declarations/_helpers/trigger_state.rs"]
+reason = "retain_calendar_ticks, previous_state and stored_calendar_times mirror DagNet's trigger_state helpers but read SQLBuild's own PreviousTriggerState and stored-definition records; they go once trigger publication moves onto DagNet's declaration types."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/authorization/_helpers/custom_roles.rs"]
+reason = "decode_roles mirrors DagNet's custom-role decoder but returns SQLBuild's own Action and RoleDefinition and records changes in sqb_ tables; it goes once custom roles move onto DagNet's access types."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/work.rs"]
+reason = "apply_result mirrors DagNet's sensor tick result handling but takes SQLBuild's SensorEvaluationRequest and location-work records; it goes once sensor ticks move onto DagNet's sensor work types."
+
+[[dupes.allowlist]]
+paths = ["src/sqlbuild/python_nodes/_helpers/cancel_grace.py"]
+reason = "cancel_grace_seconds mirrors DagNet's parser but raises SQLBuild's native PythonNodeDiscoveryError, a different class from DagNet's; it goes once both raise one shared PythonNodeDiscoveryError class."

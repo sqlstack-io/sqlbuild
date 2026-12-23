@@ -3,7 +3,7 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_orchestration::discovered_sets::main::result_changed::result_changed;
 use sqlbuild_orchestration::discovered_sets::models::{DiscoveredSetCheck, DiscoveredSetChecked};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 
 use crate::discovered_sets::_helpers::rediscover_set::rediscover_set;
 

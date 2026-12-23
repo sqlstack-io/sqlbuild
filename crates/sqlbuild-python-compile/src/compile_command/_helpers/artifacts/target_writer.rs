@@ -42,7 +42,7 @@ use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::compile_driver::constants::SQL_TEST_ARTIFACT_PLANS;
 use sqlbuild_python_base::compile_driver::constants::SQL_TEST_MODEL_CHAINS;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;

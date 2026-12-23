@@ -6,7 +6,7 @@ use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::wrap_pyfunction;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the model records functions and classes.

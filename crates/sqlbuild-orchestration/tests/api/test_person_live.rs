@@ -13,7 +13,7 @@ use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::PersonLiveTestCase;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, orders_grant, role_fixture};
-use crate::changes::models::Change;
+use dagnet_server::changes::models::Change;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::requests::request_job_run::request_job_run;

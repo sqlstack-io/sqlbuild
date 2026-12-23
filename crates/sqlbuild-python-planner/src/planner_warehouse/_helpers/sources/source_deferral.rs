@@ -9,7 +9,7 @@ use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyTuple};
 use sqlbuild_analysis::planner_warehouse::main::source_call_names::source_call_names;
 use sqlbuild_analysis::planner_warehouse::main::source_deferral_field::source_deferral_field;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

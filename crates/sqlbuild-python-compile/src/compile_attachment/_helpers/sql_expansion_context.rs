@@ -14,7 +14,7 @@ use crate::compile_attachment::_helpers::declaration_scope::rebind_declaration_s
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::compile_driver::models::DiscoveryRequest;
 use pyo3::IntoPyObjectExt;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

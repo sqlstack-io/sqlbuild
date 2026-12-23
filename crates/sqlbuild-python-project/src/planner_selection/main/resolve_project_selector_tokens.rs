@@ -11,7 +11,7 @@ use crate::planner_selection::models::Carrier;
 use pyo3::prelude::{Bound, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet, PyString};
 use sqlbuild_analysis::graph::main::resolve_selector_tokens::resolve_selector_tokens;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 
 /// The keys whitespace-separated selector tokens match, without required build resources.
 pub fn resolve_project_selector_tokens<'py>(
