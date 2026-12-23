@@ -27,6 +27,7 @@ class EngineLoaderRun:
         self.project: str = inputs.project
         self.source: str = inputs.source
         self.reload: bool = inputs.reload
+        self.rebuild_allowed: bool = inputs.rebuild_allowed
         self.start_cursor_ts: str | None = inputs.window.start_ts
         self.end_cursor_ts: str | None = inputs.window.end_ts
         self.start_cursor_int: str | None = inputs.window.start_int

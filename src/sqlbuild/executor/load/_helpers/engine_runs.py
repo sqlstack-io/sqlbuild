@@ -104,6 +104,7 @@ def engine_run(
             ),
             reload=runtime.is_reload,
             window=window,
+            rebuild_allowed=runtime.rebuild_allowed,
         ),
         start=started,
     )

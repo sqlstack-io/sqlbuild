@@ -499,6 +499,7 @@ def _execute_ingress_loader(
                         default_schema=runtime.resolved_loader_location[1],
                         vars=runtime.vars,
                         is_reload=runtime.is_reload,
+                        rebuild_allowed=runtime.allow_type_change_rebuild,
                         start_cursor_ts=runtime.start_cursor_ts,
                         end_cursor_ts=runtime.end_cursor_ts,
                         start_cursor_int=runtime.start_cursor_int,

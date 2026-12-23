@@ -24,7 +24,7 @@ use crate::sessions::main::session_connection::session_connection;
 pub(crate) fn run_sqlload_project(
     project: &str,
     sessions: &Bound<'_, PyDict>,
-    plan: (Vec<String>, Vec<String>, bool),
+    plan: LoadPlan,
     hooks: LoadHooks,
 ) -> PyResult<String> {
     let (on_rows, on_table, cancel) = hooks;
@@ -113,15 +113,19 @@ pub(crate) type LoadRequest = (
     Vec<String>,
 );
 
-/// `work` on `project` and its load request (`sessions` and the `(select, require, reload)` plan), with the GIL released.
+/// A plan or run's `(select, require, (reload, rebuild_allowed))` from Python: the tables it selects and requires, whether it reloads them, and whether a type change that needs a table rebuild goes ahead.
+pub(crate) type LoadPlan = (Vec<String>, Vec<String>, (bool, bool));
+
+/// `work` on `project` and its load request (`sessions` and the plan), with the GIL released.
 pub(crate) fn detached_load<T: Send>(
     (project, sessions): (&str, &Bound<'_, PyDict>),
-    (select, require, reload): (Vec<String>, Vec<String>, bool),
+    (select, require, (reload, rebuild_allowed)): LoadPlan,
     work: impl FnOnce(String, LoadRequest) -> Result<T, String> + Send,
 ) -> PyResult<T> {
     let options = PlanOptions {
         select,
         reload,
+        rebuild_allowed,
         ..PlanOptions::default()
     };
     let request: LoadRequest = (session_connections(sessions)?, options, require);

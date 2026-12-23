@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 12
+reason = "Passing [settings] auto_widen and --allow-type-change-rebuild through the build and plan bindings to SQLLoad."

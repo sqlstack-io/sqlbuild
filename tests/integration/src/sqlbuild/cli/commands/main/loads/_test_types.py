@@ -244,3 +244,30 @@ class InterruptedLoadTestCase:
 
     description: str
     expected_readers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class TypeChangeRebuildTestCase:
+    """A command run after a loaded column's declared type turns from JSON to VARIANT, which
+    DuckDB changes only by rebuilding the table, and what it shows and leaves."""
+
+    description: str
+    args: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    # The loaded column's type and row count afterwards.
+    expected_table: tuple[str, int]
+
+
+@dataclass(frozen=True)
+class WidenedLoaderTestCase:
+    """An `@loader` yielding an int into a column it first landed as BOOLEAN, under the project's
+    `auto_widen` and the loader's own keyword, and the column it leaves."""
+
+    description: str
+    project_settings: str
+    loader_keywords: str
+    expected_exit_code: int
+    expected_fragment: str
+    # The column's type and row count afterwards.
+    expected_table: tuple[str, int]

@@ -306,6 +306,8 @@ struct RuntimeParts<'a, 'py> {
     connection_configs: (&'a Bound<'py, PyAny>, Bound<'py, PyAny>),
     project: &'a Bound<'py, PyAny>,
     reload: bool,
+    /// Whether `--allow-type-change-rebuild` lets a loader rebuild its table for a type change.
+    rebuild_allowed: bool,
     defaults: (Bound<'py, PyAny>, Bound<'py, PyAny>),
     target_config: TargetSettingsValues,
     relations: (Bound<'py, PyAny>, Bound<'py, PyAny>),
@@ -355,6 +357,10 @@ fn node_runtime<'py>(
             ),
             ("vars", native_field(parts.project, "effective_vars")?),
             ("is_reload", boolean(py, parts.reload)),
+            (
+                "allow_type_change_rebuild",
+                boolean(py, parts.rebuild_allowed),
+            ),
             ("target_config", parts.target_config.record(py)?),
             ("default_database", parts.defaults.0.clone()),
             ("default_schema", parts.defaults.1.clone()),
@@ -565,6 +571,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         connection_configs: (&connection_config, context.get("loader_connection_config")?),
         project: &project,
         reload: context.request_flag("reload_sources")?,
+        rebuild_allowed: context.request_flag("allow_type_change_rebuild")?,
         defaults,
         target_config,
         relations: (relation_targets, project_relations),

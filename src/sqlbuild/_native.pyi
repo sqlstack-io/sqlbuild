@@ -3348,6 +3348,7 @@ class CliNamespace:
     allow_retention_decrease: bool
     allow_missing_migration_origin: bool
     allow_snapshot_schema_change: bool
+    allow_type_change_rebuild: bool
     concurrency: int | None
     verbose: bool
     debug: bool
@@ -4167,7 +4168,7 @@ def run_sqlload_project(
     *,
     project: str,
     sessions: dict[str, dict[str, object]],
-    plan: tuple[list[str], list[str], bool],
+    plan: tuple[list[str], list[str], tuple[bool, bool]],
     hooks: tuple[
         Callable[[int], None] | None,
         TableHeard | None,
@@ -4199,7 +4200,7 @@ def plan_sqlload_project(
     *,
     project: str,
     sessions: dict[str, dict[str, object]],
-    plan: tuple[list[str], list[str], bool],
+    plan: tuple[list[str], list[str], tuple[bool, bool]],
 ) -> str: ...
 def resolve_adapter(*, adapter_name: str, project_dir: Path | None = None) -> BaseAdapter: ...
 
@@ -6786,6 +6787,7 @@ class BuildCommandRequest(NativeRecord):
     allow_retention_decrease: bool
     allow_missing_migration_origin: bool
     allow_snapshot_schema_change: bool
+    allow_type_change_rebuild: bool
     ignore_dynamic_grace: bool
     concurrency: int | None
     select: tuple[str, ...]
@@ -6836,6 +6838,7 @@ class BuildCommandRequest(NativeRecord):
         allow_retention_decrease: bool = False,
         allow_missing_migration_origin: bool = False,
         allow_snapshot_schema_change: bool = False,
+        allow_type_change_rebuild: bool = False,
         ignore_dynamic_grace: bool = False,
         concurrency: int | None = None,
         select: tuple[str, ...] = (),
@@ -7206,6 +7209,7 @@ class PlanCommandRequest(NativeRecord):
     cursor_overrides: CursorOverrides | None
     json_output: bool
     full_refresh: bool
+    allow_type_change_rebuild: bool
     job_settings: bool
     changed: bool
     changed_counts: tuple[str, ...] | None
@@ -7235,6 +7239,7 @@ class PlanCommandRequest(NativeRecord):
         cursor_overrides: CursorOverrides | None = None,
         json_output: bool = False,
         full_refresh: bool = False,
+        allow_type_change_rebuild: bool = False,
         job_settings: bool = True,
         changed: bool = False,
         changed_counts: tuple[str, ...] | None = None,
@@ -12347,6 +12352,7 @@ class SettingsConfig(NativeRecord):
     delta_compile: bool
     allow_missing_secrets: bool
     allow_warehouse_round_trips: bool
+    auto_widen: bool
     ignore_audit_failures: bool
     run_tests: bool | None
     build_functions: bool | None
@@ -12376,6 +12382,7 @@ class SettingsConfig(NativeRecord):
         delta_compile: bool = ...,
         allow_missing_secrets: bool = ...,
         allow_warehouse_round_trips: bool = ...,
+        auto_widen: bool = ...,
         ignore_audit_failures: bool = ...,
         run_tests: bool | None = ...,
         build_functions: bool | None = ...,

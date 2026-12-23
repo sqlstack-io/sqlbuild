@@ -391,6 +391,7 @@ Global feature toggles under `[settings]`:
 | `delta_compile` | `true` | Incrementally recompile edited model/test SQL ([Compiling after an edit](../cli/compile.md#compiling-after-an-edit)) |
 | `allow_missing_secrets` | `false` | `sqlbuild_local.toml` only; skip missing-secret errors in static commands |
 | `allow_warehouse_round_trips` | `false` | Project file only; allow loaders and loads depending on SQL-reading assets ([Warehouse round trips](python-nodes/overview.md#warehouse-round-trips)) |
+| `auto_widen` | `false` | Project file only; let loads, loaders and sinks widen a column SQLLoad infers instead of failing; an entry's own `auto_widen` wins ([When a column's type changes](models/sinks.md#when-a-columns-type-changes)) |
 | `ignore_audit_failures` | `false` | Continue past failing audits (recorded as `fail`) |
 | `run_tests` | `true` | Run SQL unit tests in builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests)) |
 | `build_functions` | `true` | Create functions in builds ([Building without functions](../cli/build.md#building-without-functions)) |
@@ -560,8 +561,7 @@ supplier_api = 2               # 1..10000 slots
 supplier_api = 1
 ```
 
-Referenced by jobs/job groups via `pools = { supplier_api = 1 }`. See
-[Pools](concurrency.md#jobs-sharing-something-else-pools).
+Referenced by jobs/job groups via `pools = { supplier_api = 1 }`. See [Pools](concurrency.md#jobs-sharing-something-else-pools).
 
 ## dbt
 

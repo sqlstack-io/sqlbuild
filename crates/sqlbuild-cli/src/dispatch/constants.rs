@@ -96,7 +96,7 @@ pub(crate) const DAG_ROUTE: Route = routed(
     },
 );
 
-const PLAN_FIELDS: [Field; 26] = [
+const PLAN_FIELDS: [Field; 27] = [
     PROJECT_DIR,
     NO_SQL_VALIDATION,
     same("no_cache"),
@@ -107,6 +107,7 @@ const PLAN_FIELDS: [Field; 26] = [
     CURSOR_OVERRIDES,
     JSON_OUTPUT,
     same("full_refresh"),
+    same("allow_type_change_rebuild"),
     JOB_SETTINGS,
     same("changed"),
     same("changed_counts"),
@@ -132,7 +133,7 @@ pub(crate) const PLAN_ROUTE: Route = routed(
     REQUEST_KEYWORD_SHAPE,
 );
 
-const BUILD_FIELDS: [Field; 44] = [
+const BUILD_FIELDS: [Field; 45] = [
     PROJECT_DIR,
     NO_SQL_VALIDATION,
     same("no_cache"),
@@ -157,6 +158,7 @@ const BUILD_FIELDS: [Field; 44] = [
     same("allow_retention_decrease"),
     same("allow_missing_migration_origin"),
     same("allow_snapshot_schema_change"),
+    same("allow_type_change_rebuild"),
     same("ignore_dynamic_grace"),
     same("concurrency"),
     SELECT,

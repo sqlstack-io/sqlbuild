@@ -94,6 +94,7 @@ def execute_build_load_node(
             on_rows_written=callbacks.on_rows_written, label=f"load:{entry.name}"
         ),
         on_table=on_table,
+        rebuild_allowed=runtime.allow_type_change_rebuild,
     )
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
     fields: dict[str, Any] = {
@@ -173,6 +174,7 @@ def execute_build_sink_node(
                 on_rows=rows_reporter(
                     on_rows_written=callbacks.on_rows_written, label=f"sink:{entry.name}"
                 ),
+                rebuild_allowed=runtime.allow_type_change_rebuild,
             )
     except RuntimeError as error:
         tables = (LoadedTable(entry.model, None, str(error), (), retryable=False),)

@@ -89,7 +89,7 @@ pub(crate) const INCLUDE_PYTHON_DEST: &str = "include_python";
 pub(crate) const SELECTOR_DESTS: [&str; 3] = ["select", "exclude", "positional_select"];
 
 /// Destinations an ad-hoc run may set; the control plane gates history rewrites and warehouses.
-pub(crate) const ALLOWED_DESTS: [&str; 39] = [
+pub(crate) const ALLOWED_DESTS: [&str; 40] = [
     "max_microbatches",
     "changed",
     "reach",
@@ -119,6 +119,7 @@ pub(crate) const ALLOWED_DESTS: [&str; 39] = [
     "allow_snapshot_schema_change",
     "allow_table_type_downgrade",
     "allow_retention_decrease",
+    "allow_type_change_rebuild",
     "warehouse",
     "load_sources",
     "reload",

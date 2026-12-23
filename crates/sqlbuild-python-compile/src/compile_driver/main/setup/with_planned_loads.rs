@@ -16,7 +16,7 @@ use crate::compile_driver::constants::READ_SIDE_PHASE;
 use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
 use crate::compile_driver::models::TargetSettingsValues;
 
-/// `pipeline` with SQLLoad's plan lines on each load its plan runs, except a load fed by Python that runs after the SQL, whose files exist only once it has run; planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
+/// `pipeline` with SQLLoad's plan lines on each load its plan runs, a type change needing a table rebuild planned to go ahead when `rebuild_allowed`, except a load fed by Python that runs after the SQL, whose files exist only once it has run; planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
 pub fn with_planned_loads<'py>(
     discovered: &Bound<'py, PyAny>,
     pipeline: &Bound<'py, PyAny>,
@@ -25,6 +25,7 @@ pub fn with_planned_loads<'py>(
         &Bound<'py, PyAny>,
         &Bound<'py, PyAny>,
     ),
+    rebuild_allowed: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = pipeline.py();
     let plan: Bound<'py, PyAny> = native_field(pipeline, "plan_output")?;
@@ -58,6 +59,10 @@ pub fn with_planned_loads<'py>(
             ("loader_connection_config", loader_connection_config.clone()),
             ("base_connection", py.None().into_bound(py)),
             ("deferred", deferred),
+            (
+                "rebuild_allowed",
+                pyo3::IntoPyObjectExt::into_bound_py_any(rebuild_allowed, py)?,
+            ),
             (
                 "database",
                 pyo3::IntoPyObjectExt::into_bound_py_any(target.database.clone(), py)?,

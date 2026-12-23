@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
+import duckdb
 import pytest
 from dagnet.runtime.execution_limits._helpers.running import running_steps
 
@@ -39,12 +40,17 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     StageConnectionTestCase,
     TableReadersTestCase,
     TargetConnectionTestCase,
+    TypeChangeRebuildTestCase,
     UnmatchedTableTestCase,
+    WidenedLoaderTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
+    DATABASE_FILE,
     ROUND_TRIPS,
     CliRun,
     land_file,
+    loader_file,
+    managed_source,
     prepared_orders,
     query,
     round_trip_project,
@@ -217,6 +223,25 @@ class _ClosableConnection:
 
     def close(self) -> None:
         pass
+
+
+_TYPED_LOAD: str = """load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: csv
+  write_strategy: append
+  table_name: shop__orders
+sources:
+  - name: shop__orders
+    description: Orders
+    columns:
+      - name: id
+        type: BIGINT
+      - name: payload
+        type: {payload}
+"""
 
 
 @pytest.mark.parametrize(
@@ -1270,3 +1295,196 @@ def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_t
         0,
         test_case.expected_listed_later,
     ), run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TypeChangeRebuildTestCase(
+            description="the plan refuses the rebuild and names the flag",
+            args=("plan", "load:shop"),
+            expected_exit_code=1,
+            expected_fragment="--allow-type-change-rebuild",
+            expected_table=("JSON", 1),
+        ),
+        TypeChangeRebuildTestCase(
+            description="the plan with the flag plans the rebuild and names its statement",
+            args=("plan", "--allow-type-change-rebuild", "load:shop"),
+            expected_exit_code=0,
+            expected_fragment=(
+                'rebuild  payload json -> native("VARIANT") (VARIANT): '
+                'ALTER TABLE "raw"."shop__orders" ALTER COLUMN "payload" TYPE VARIANT'
+            ),
+            expected_table=("JSON", 1),
+        ),
+        TypeChangeRebuildTestCase(
+            description="the build refuses the rebuild and keeps the table",
+            args=("build",),
+            expected_exit_code=1,
+            expected_fragment="needs a table rebuild",
+            expected_table=("JSON", 1),
+        ),
+        TypeChangeRebuildTestCase(
+            description="the build with the flag rebuilds the table and keeps its rows",
+            args=("build", "--allow-type-change-rebuild"),
+            expected_exit_code=0,
+            expected_fragment="rows=1",
+            expected_table=("VARIANT", 2),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loaded_column_turning_variant_when_running_then_only_the_flag_rebuilds_it(
+    test_case: TypeChangeRebuildTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=_TYPED_LOAD.format(payload="JSON"), models={}
+    )
+    land_file(root=tmp_path, name="1.csv", text='id,payload\n1,"{""a"": 1}"\n')
+    first: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+    assert first.exit_code == 0, first.output
+    (project_dir / "sql" / "sources" / "shop.yml").write_text(
+        _TYPED_LOAD.format(payload="'native(\"VARIANT\")'")
+    )
+    land_file(root=tmp_path, name="2.csv", text='id,payload\n2,"{""a"": 2}"\n')
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=test_case.args, capsys=capsys)
+    table: list[tuple[Any, ...]] = query(
+        project_dir=project_dir,
+        sql="SELECT (SELECT data_type FROM information_schema.columns WHERE table_schema = 'raw' "
+        "AND table_name = 'shop__orders' AND column_name = 'payload'), "
+        "(SELECT count(*) FROM raw.shop__orders)",
+    )
+
+    assert run.exit_code == test_case.expected_exit_code, run.output
+    assert test_case.expected_fragment in run.output, run.output
+    assert table == [test_case.expected_table], run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TypeChangeRebuildTestCase(
+            description="an @loader's build refuses the rebuild and keeps the table",
+            args=("build",),
+            expected_exit_code=1,
+            expected_fragment="needs a table rebuild",
+            expected_table=("JSON", 1),
+        ),
+        TypeChangeRebuildTestCase(
+            description="an @loader's build with the flag rebuilds the table and keeps its rows",
+            args=("build", "--allow-type-change-rebuild"),
+            expected_exit_code=0,
+            expected_fragment="rows=1",
+            expected_table=("VARIANT", 2),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_column_turning_variant_when_building_then_only_the_flag_rebuilds_it(
+    test_case: TypeChangeRebuildTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=managed_source(
+            "raw_events",
+            "    columns:\n      - name: id\n        type: BIGINT\n"
+            "      - name: payload\n        type: 'native(\"VARIANT\")'\n",
+        ),
+        models={},
+        files=(loader_file("raw_events", [{"id": 2, "payload": '{"a": 2}'}]),),
+    )
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / DATABASE_FILE))
+    try:
+        connection.execute(
+            "CREATE SCHEMA raw; CREATE TABLE raw.raw_events (id BIGINT, payload JSON); "
+            """INSERT INTO raw.raw_events VALUES (1, '{"a": 1}')"""
+        )
+    finally:
+        connection.close()
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=test_case.args, capsys=capsys)
+    table: list[tuple[Any, ...]] = query(
+        project_dir=project_dir,
+        sql="SELECT (SELECT data_type FROM information_schema.columns WHERE table_schema = 'raw' "
+        "AND table_name = 'raw_events' AND column_name = 'payload'), "
+        "(SELECT count(*) FROM raw.raw_events)",
+    )
+
+    assert run.exit_code == test_case.expected_exit_code, run.output
+    assert test_case.expected_fragment in run.output, run.output
+    assert table == [test_case.expected_table], run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WidenedLoaderTestCase(
+            description="an @loader never widens a column by default",
+            project_settings="",
+            loader_keywords="",
+            expected_exit_code=1,
+            expected_fragment="or set auto_widen = true",
+            expected_table=("BOOLEAN", 1),
+        ),
+        WidenedLoaderTestCase(
+            description="the project's auto_widen lets an @loader widen the column it infers",
+            project_settings="auto_widen = true\n",
+            loader_keywords="",
+            expected_exit_code=0,
+            expected_fragment="rows=1",
+            expected_table=("BIGINT", 2),
+        ),
+        WidenedLoaderTestCase(
+            description="an @loader's own auto_widen=False wins over the project's",
+            project_settings="auto_widen = true\n",
+            loader_keywords=", auto_widen=False",
+            expected_exit_code=1,
+            expected_fragment="or set auto_widen = true",
+            expected_table=("BOOLEAN", 1),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_column_outgrowing_its_type_when_building_then_only_auto_widen_widens_it(
+    test_case: WidenedLoaderTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=managed_source("raw_flags"),
+        models={},
+        files=(
+            (
+                "python/nodes/loaders/raw_flags/loader.py",
+                "from sqlbuild.loaders import loader\n\n\n"
+                f"@loader(write_strategy='append'{test_case.loader_keywords})\n"
+                "def raw_flags(ctx):\n"
+                '    """Flags that became counts."""\n'
+                "    return [{'id': 2, 'flag': 3}]\n",
+            ),
+        ),
+    )
+    project_file: Path = project_dir / "sqlbuild_project.toml"
+    project_file.write_text(
+        project_file.read_text() + f"\n[settings]\n{test_case.project_settings}"
+    )
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / DATABASE_FILE))
+    try:
+        connection.execute(
+            "CREATE SCHEMA raw; CREATE TABLE raw.raw_flags (id BIGINT, flag BOOLEAN); "
+            "INSERT INTO raw.raw_flags VALUES (1, true)"
+        )
+    finally:
+        connection.close()
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+    table: list[tuple[Any, ...]] = query(
+        project_dir=project_dir,
+        sql="SELECT (SELECT data_type FROM information_schema.columns WHERE table_schema = 'raw' "
+        "AND table_name = 'raw_flags' AND column_name = 'flag'), "
+        "(SELECT count(*) FROM raw.raw_flags)",
+    )
+
+    assert run.exit_code == test_case.expected_exit_code, run.output
+    assert test_case.expected_fragment in run.output, run.output
+    assert table == [test_case.expected_table], run.output

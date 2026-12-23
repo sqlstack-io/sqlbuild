@@ -15,7 +15,7 @@ use crate::bindings::models::SqlloadCancel;
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::LoaderHost;
 
-/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload and cursor window, typed by family or in the cursor's own type) through `sessions`, stopping when `cancel` is cancelled; the report `run_sqlload_project` gives, calling `on_rows` with the rows committed so far after each commit.
+/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload, whether a type change may rebuild its table, and cursor window, typed by family or in the cursor's own type) through `sessions`, stopping when `cancel` is cancelled; the report `run_sqlload_project` gives, calling `on_rows` with the rows committed so far after each commit.
 #[pyfunction]
 #[pyo3(signature = (*, loader, sessions, on_rows = None, cancel = None))]
 pub(crate) fn run_sqlload_loader(
@@ -40,6 +40,7 @@ pub(crate) fn run_sqlload_loader(
             end_int: text("end_cursor_int")?,
         },
         cancel: cancel.map(|handle| handle.get().cancel.clone()),
+        rebuild_allowed: loader.getattr("rebuild_allowed")?.extract()?,
         ..PlanOptions::default()
     };
     let project: String = loader.getattr("project")?.extract()?;

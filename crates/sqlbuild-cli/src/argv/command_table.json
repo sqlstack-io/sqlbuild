@@ -1880,6 +1880,17 @@
         "default": false,
         "group": 1
        },
+       {
+        "kind": "store_true",
+        "options": [
+         "--allow-type-change-rebuild"
+        ],
+        "dest": "allow_type_change_rebuild",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "group": 1
+       },
        {"shared": "job_settings"},
        {
         "kind": "store",
@@ -2568,6 +2579,17 @@
          "--allow-snapshot-schema-change"
         ],
         "dest": "allow_snapshot_schema_change",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "group": 1
+       },
+       {
+        "kind": "store_true",
+        "options": [
+         "--allow-type-change-rebuild"
+        ],
+        "dest": "allow_type_change_rebuild",
         "nargs": 0,
         "const": true,
         "default": false,

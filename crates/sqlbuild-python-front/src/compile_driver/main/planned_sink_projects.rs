@@ -5,11 +5,12 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
+use crate::compile_driver::_helpers::auto_widen::{project_auto_widen, widen_by_default};
 use crate::compile_driver::_helpers::sink_deliveries::{
     delivery_record, each_planned_sink, sink_delivery,
 };
 
-/// `{sink: (project text, session, destination, opened)}` for each sink `plan` delivers on `target`, reading the model's table where `locations`, called only when a sink delivers, puts it on `target`, never a deferred one, as the compile check reads it, through its connection with its templates expanded. `opened` is `(session, kind, config)` for a sink into a DuckDB or MotherDuck connection, which SQLBuild opens with its own DuckDB for SQLLoad to write through that session, its config as `connection_config` resolves a connection's `(kind, settings)`; else `None`.
+/// `{sink: (project text, session, destination, opened)}` for each sink `plan` delivers on `target`, its entry widening by default when the project's `auto_widen` is set, reading the model's table where `locations`, called only when a sink delivers, puts it on `target`, never a deferred one, as the compile check reads it, through its connection with its templates expanded. `opened` is `(session, kind, config)` for a sink into a DuckDB or MotherDuck connection, which SQLBuild opens with its own DuckDB for SQLLoad to write through that session, its config as `connection_config` resolves a connection's `(kind, settings)`; else `None`.
 pub fn planned_sink_projects<'py>(
     discovered: &Bound<'py, PyAny>,
     (project, plan, locations): (
@@ -24,11 +25,13 @@ pub fn planned_sink_projects<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = discovered.py();
     let projects: Bound<'py, PyDict> = PyDict::new(py);
+    let widen: bool = project_auto_widen(project)?;
     each_planned_sink(
         (discovered, project, plan),
         target,
         locations,
-        |(config, effective_vars, locations), (sink, keys, node)| {
+        |(config, effective_vars, locations), (mut sink, keys, node)| {
+            sink.settings = widen_by_default(std::mem::take(&mut sink.settings), widen);
             let relation: Option<String> =
                 native_field(&locations.get_item(&sink.model)?, "qualified_name")?.extract()?;
             let Some(relation) = relation else {
