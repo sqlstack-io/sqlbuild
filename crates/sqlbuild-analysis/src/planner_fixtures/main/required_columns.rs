@@ -5,7 +5,8 @@ use std::collections::HashMap;
 
 use crate::planner_fixtures::_helpers::resolved_reads::resolved_reads;
 use crate::planner_fixtures::models::{
-    FixtureReadCache, FixtureReadModel, FixtureReadRequirements, FixtureReadSchemas, RequiredColumn,
+    FixtureReadCache, FixtureReadModel, FixtureReadRequirements, FixtureReadSchemas,
+    FixtureStarRelation, RequiredColumn,
 };
 use crate::required_columns::errors::RequiredColumnsError;
 
@@ -44,10 +45,12 @@ pub fn required_columns(
         }
         for read in reads {
             let key = (read.resource_type, read.resource_name);
+            let folded = python_casefold(&read.column_name);
             if !fixture_keys.contains(&key)
-                || authoritative.get(&key).map_or(read.value_keyword, |names| {
-                    !names.contains(&python_casefold(&read.column_name))
-                })
+                || authoritative.get(&key).map_or_else(
+                    || read.value_keyword && !declares(relations, &key, &folded),
+                    |names| !names.contains(&folded),
+                )
             {
                 continue;
             }
@@ -66,6 +69,17 @@ pub fn required_columns(
         }
     }
     (cache, Ok(result))
+}
+
+/// True when `relations` declares `folded` as a column of `key`, contract or not.
+fn declares(relations: &[FixtureStarRelation], key: &(String, String), folded: &str) -> bool {
+    relations.iter().any(|relation| {
+        &relation.key == key
+            && relation
+                .columns
+                .iter()
+                .any(|column| column.folded_name == folded)
+    })
 }
 
 fn add_required(

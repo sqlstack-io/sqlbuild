@@ -627,6 +627,17 @@ class FixtureDeclaredTypeE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ValueKeywordFixtureE2ETestCase:
+    """A model reading a bare value keyword, tested with a fixture that omits that column."""
+
+    description: str
+    model_sql: str
+    fixture_sql: str
+    expected_sql: str
+    expected_stdout_fragment: str = "PASS=1  FAIL=0  TOTAL=1"
+
+
+@dataclass(frozen=True)
 class MacroMockAliasTestCase:
     """A macro mock's select item, with SQL rules selected, and what one command makes of it."""
 
