@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::runs::_helpers::lifecycle::queued::stored_request;
+use crate::run_core::runs::main::lifecycle::stored_request::stored_request;
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{RunCommand, RunRequest};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
@@ -33,12 +33,14 @@ pub(crate) async fn publish_request(
     }
     let (transaction, previous) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(request.run_id)],
     )
     .await?;
     if let Some(previous) = previous.first() {
-        if previous.get("request_json") != Some(&stored_request(request)) {
+        if previous.get("request_json")
+            != Some(&stored_request::<crate::runs::models::SqlRunHost>(request))
+        {
             return Err(ControlError::Invalid(
                 "run ID already has different request content".into(),
             ));
@@ -52,8 +54,8 @@ pub(crate) async fn publish_request(
     }
     let (transaction, nodes) = query(
         transaction,
-        "SELECT node_key FROM sqb_snapshot_nodes WHERE snapshot_id=$1 AND EXISTS \
-         (SELECT 1 FROM sqb_snapshots WHERE snapshot_id=$1 AND location_id=$2 AND target=$3 \
+        "SELECT node_key FROM {prefix}snapshot_nodes WHERE snapshot_id=$1 AND EXISTS \
+         (SELECT 1 FROM {prefix}snapshots WHERE snapshot_id=$1 AND location_id=$2 AND target=$3 \
          AND image_id IS NOT DISTINCT FROM $4)",
         vec![
             Parameter::Id(request.snapshot_id),

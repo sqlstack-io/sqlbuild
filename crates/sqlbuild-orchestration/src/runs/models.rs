@@ -4,75 +4,32 @@ use crate::discovered_sets::types::DiscoveredSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
-use dagnet_server::groups::models::{JobGroupMember, QueueWait, RunStatus, VersionPolicy};
+use dagnet_server::groups::models::{RunStatus, VersionPolicy};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::authorization::models::Action;
 use crate::declarations::models::ShownVariable;
-use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
-use crate::lost_runs::models::{ConfirmedFrom, Takeover};
-use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
+use crate::run_core::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
+use crate::run_core::lost_runs::models::ConfirmedFrom;
+use crate::run_core::runs::constants::NODES_HELD_BACK_EVENT;
+use crate::run_core::runs::constants::RUN_TERMINATED_EVENT;
+use crate::run_core::runs::constants::UNTAGGED_STATEMENTS_EVENT;
+use crate::run_core::runs::main::lifecycle::bounded_error_text::bounded_error_text;
+use crate::run_core::runs::models::{
+    NodeLogLevel, NodeOutcome, RunKind, RunOrigin, RunQueueState, RunReasonCode, RunRetry,
+    SkippedVersion, StaleRead,
+};
+use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
-    LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
-    SINK_DELIVERIES_EVENT, STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT,
-    WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
+    LOST_RUN_BLOCK_CLEARED_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT,
+    STATEMENTS_CONFIRMED_STOPPED_EVENT, WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
 use dagnet_server::declarations::models::PoolSlots;
 use dagnet_server::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODE_STOPPING_EVENT,
 };
-
-/// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct StaleRead {
-    pub node_key: String,
-    /// The version the member that built it ran.
-    pub built_on_generation: i64,
-    /// The first published version after that one in which the node's content differs; never later than the reading member's own version.
-    pub changed_in_generation: i64,
-    pub built_by_run_id: Uuid,
-}
-
-/// A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
-)]
-#[serde(deny_unknown_fields)]
-pub struct SkippedVersion {
-    pub generation: i64,
-    /// Why: `group_removed`, `member_removed`, `group_changed`, `selection_removed`, `access_denied`, `database_file_changed` or `unreadable`; runs recorded before access was checked again also show `writes_more` and `rewrites_history`.
-    pub reason_code: String,
-    /// The reason as one plain sentence, such as `removes support_job from the group`.
-    pub message: String,
-    /// The member job that passed over the version.
-    #[serde(default)]
-    pub job_key: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RunKind {
-    Job,
-    /// Stored runs and events written before the rename say `group`, which still reads.
-    #[serde(rename = "job_group", alias = "group")]
-    JobGroup,
-    Adhoc,
-}
-
-impl RunKind {
-    /// The value the control store's `kind` column holds; a job group's is `group`.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Job => "job",
-            Self::JobGroup => "group",
-            Self::Adhoc => "adhoc",
-        }
-    }
-}
 
 /// What a run does, read from its frozen request; a request without a command builds.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -136,29 +93,6 @@ impl RunCommand {
     #[must_use]
     pub fn is_build(&self) -> bool {
         *self == Self::Build
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RunOrigin {
-    Manual,
-    Schedule,
-    Sensor,
-    Rerun,
-    Backfill,
-}
-
-impl RunOrigin {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Manual => "manual",
-            Self::Schedule => "schedule",
-            Self::Sensor => "sensor",
-            Self::Rerun => "rerun",
-            Self::Backfill => "backfill",
-        }
     }
 }
 
@@ -243,14 +177,6 @@ pub struct RunRequest {
     pub named_sinks: BTreeSet<String>,
 }
 
-/// Which retry of the job's `[retry]` policy a run is, and when it may start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RunRetry {
-    pub attempt: u8,
-    pub not_before: DateTime<Utc>,
-}
-
 /// A trusted operator names a published job; execution inputs are never supplied by the caller.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -273,53 +199,6 @@ pub struct JobRunRequest {
     /// Leave nodes out of the job with `sqb build` selectors.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
-}
-
-/// A person's retry of a member job inside its group run, which is still going: the member's next attempt there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RetryMemberRequest {
-    /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
-    pub run_id: Uuid,
-    pub job_group_run_id: Uuid,
-    pub job_key: String,
-    pub scope: RetryMemberScope,
-    pub reason: String,
-}
-
-/// What a person's member retry builds again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RetryMemberScope {
-    /// The member's failed, cancelled and unreached nodes, with those it skipped because of them.
-    UnfinishedNodes,
-    /// Every node the member selects in the group run.
-    WholeJob,
-}
-
-/// Browser cancellation cannot supply an actor, claim or lifecycle transition.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CancelRunRequest {
-    pub run_id: Uuid,
-    pub event_id: Uuid,
-    pub reason: String,
-    /// Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled.
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// A person's cancel of a member job inside its group run, while the member is still queued or running.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CancelMemberRequest {
-    pub event_id: Uuid,
-    pub job_group_run_id: Uuid,
-    pub job_key: String,
-    pub reason: String,
-    /// Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled.
-    #[serde(default)]
-    pub force: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -382,7 +261,7 @@ pub struct RunRecord {
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
-    pub worker_stop: Option<crate::worker::models::WorkerStop>,
+    pub worker_stop: Option<crate::run_core::runs::models::WorkerStop>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -456,18 +335,10 @@ pub struct RunRecord {
     pub reason_code: Option<RunReasonCode>,
     /// A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub not_waited_for: Vec<crate::group_outcomes::models::NotWaitedFor>,
+    pub not_waited_for: Vec<crate::run_core::group_outcomes::models::NotWaitedFor>,
 }
 
 use dagnet_server::runs::models::NodeWait;
-/// A queued run's place in claim order within its location and target, and what holds it back.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunQueueState {
-    /// 1-based, in the order the scheduler claims: priority, then queue time.
-    pub position: u32,
-    /// Empty when nothing holds the run back and it starts on a free worker.
-    pub waits: Vec<QueueWait>,
-}
 
 /// A job an ad-hoc selection names: the frozen nodes it gives its settings to, and those settings.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -494,52 +365,6 @@ pub struct PublishedJobs {
 pub struct RunNarrowing {
     pub select: Vec<String>,
     pub exclude: Vec<String>,
-}
-
-/// The level of a line a node logged with `ctx.log`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum NodeLogLevel {
-    Info,
-    Warning,
-    Error,
-}
-
-impl NodeLogLevel {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Info => "info",
-            Self::Warning => "warning",
-            Self::Error => "error",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum NodeOutcome {
-    Success,
-    Warn,
-    Failed,
-    Skipped,
-    Cancelled,
-    /// The run stopped before it reached the node: nothing upstream failed or skipped it.
-    NotRun,
-}
-
-impl NodeOutcome {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Success => "success",
-            Self::Warn => "warn",
-            Self::Failed => "failed",
-            Self::Skipped => "skipped",
-            Self::Cancelled => "cancelled",
-            Self::NotRun => "not_run",
-        }
-    }
 }
 
 /// What a run of one published job executes: its command, the flags it freezes, and the nodes it writes.
@@ -598,15 +423,6 @@ impl NodeAction {
             Self::Pruned => "pruned",
         }
     }
-}
-
-/// One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to.
-#[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
-)]
-pub struct RunEdgeRecord {
-    pub from: String,
-    pub to: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -908,7 +724,7 @@ pub struct RunExecution {
     pub waiting_nodes: BTreeSet<String>,
     /// Ended runs whose statements may still write nodes this run holds and hasn't started; it stops each before writing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub takeovers: Vec<Takeover>,
+    pub takeovers: Vec<crate::run_core::runs::models::Takeover>,
     /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upstream_outcomes: Vec<UpstreamOutcome>,
@@ -928,48 +744,6 @@ pub(crate) struct ExecutionMetadata {
 }
 
 use dagnet_server::runs::models::RunOutcome;
-/// Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RunReasonCode {
-    /// A node the run built failed.
-    NodeFailed,
-    /// The command failed outside any node, such as while loading, compiling or planning.
-    CommandFailed,
-    /// The worker refused the run before building anything, such as for a write outside its frozen set, a missing secret or a project that differs from its snapshot.
-    RunRefused,
-    /// The worker couldn't start the run, such as when it couldn't read its execution.
-    WorkerStartFailed,
-    /// The worker lost its control server or its claim while running.
-    ControlLost,
-    /// The server refused the worker's reports, so the run's record stops at the refusal.
-    ReportsRefused,
-    /// The worker stopped or vanished without reporting an outcome.
-    WorkerLost,
-    /// The supervisor deliberately stopped the worker without a result.
-    SupervisorStopped,
-    /// The launcher refused the run's worker configuration, such as an image it can't run.
-    LaunchRejected,
-    /// The launcher couldn't start the worker.
-    LaunchFailed,
-    /// The launcher's container API didn't answer on any launch attempt, so the worker never started.
-    LauncherUnavailable,
-    /// The snapshot the run pinned can't be read.
-    SnapshotUnreadable,
-    /// The run's own stored record can't be read.
-    RunRecordUnreadable,
-    /// A member of the group run failed.
-    MemberFailed,
-    /// A member didn't run because a member it depends on didn't succeed.
-    UpstreamNotSucceeded,
-    /// A person, service account or the server cancelled the run.
-    Cancelled,
-    /// The run's snapshot came from a different SQLBuild release than the server's, so no worker of the server's release may run it.
-    ReleaseMismatch,
-    /// A code from a newer release than this one.
-    #[serde(other)]
-    Other,
-}
 
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1029,14 +803,14 @@ pub enum RunChange {
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
-            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_error_text"
+            deserialize_with = "crate::run_core::runs::main::lifecycle::bounded_error_text::bounded_error_text"
         )]
         error_message: Option<String>,
         /// Where a failed model failed, such as `staging` or `post_hook`; a short lowercase token or absent.
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
-            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::failure_phase"
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::failure_phase"
         )]
         phase: Option<String>,
         /// What a clone or janitor run did to the node; builds send none.
@@ -1046,7 +820,7 @@ pub enum RunChange {
         #[serde(
             default,
             skip_serializing_if = "Vec::is_empty",
-            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::node_warnings"
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::node_warnings"
         )]
         warnings: Vec<String>,
         /// Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it.
@@ -1120,7 +894,9 @@ pub enum RunChange {
     },
     /// The warehouse user the worker connected as, which a run taking over its nodes looks for its statements under; sent once, before any node starts.
     WarehouseUser {
-        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        #[serde(
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::bounded_text"
+        )]
         user: String,
     },
     /// How many statements the run has sent without its tag, after the warehouse rejected the tag; sent again as the count grows.
@@ -1135,7 +911,9 @@ pub enum RunChange {
     StatementsConfirmedStopped {
         actor: String,
         from: ConfirmedFrom,
-        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        #[serde(
+            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::bounded_text"
+        )]
         reason: String,
         node_keys: BTreeSet<String>,
     },
@@ -1168,8 +946,132 @@ pub struct SinkDelivery {
 }
 
 impl RunChange {
+    /// The warnings a node's finishing fact reports; none for any other change.
+    pub(crate) fn node_warnings(&self) -> Vec<String> {
+        match self {
+            Self::NodeFinished { warnings, .. } => warnings.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl crate::run_core::runs::types::RunChangeKind for RunChange {
+    fn view(&self) -> crate::run_core::runs::models::ChangeView<'_> {
+        use crate::run_core::runs::models::{ChangeView, FinishedNodeView};
+        match self {
+            Self::Launched { container_id } => ChangeView::Launched {
+                container_id: container_id.as_deref(),
+            },
+            Self::LaunchFailed { code } => ChangeView::LaunchFailed { code },
+            Self::LaunchRetrying { .. } => ChangeView::LaunchRetrying,
+            Self::LaunchInterrupted { .. } => ChangeView::LaunchInterrupted,
+            Self::Started => ChangeView::Started,
+            Self::NodeStarted { node_key } => ChangeView::NodeStarted { node_key },
+            Self::NodeProgress {
+                node_key,
+                rows_so_far,
+            } => ChangeView::NodeProgress {
+                node_key,
+                rows_so_far: *rows_so_far,
+            },
+            Self::NodeLog {
+                node_key,
+                level,
+                message,
+            } => ChangeView::NodeLog {
+                node_key,
+                level: *level,
+                message,
+            },
+            Self::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => ChangeView::NodeStopping {
+                node_key,
+                grace_seconds: *grace_seconds,
+            },
+            Self::NodeFinished {
+                node_key,
+                outcome,
+                rows_affected,
+                table_rows,
+                no_change_reason,
+                error_code,
+                skipped_because_of,
+                action,
+                warnings,
+                soft_skip,
+                ..
+            } => ChangeView::NodeFinished(FinishedNodeView {
+                node_key,
+                outcome: *outcome,
+                rows_affected: *rows_affected,
+                table_rows: *table_rows,
+                no_change_reason: no_change_reason.as_deref(),
+                error_code: error_code.as_deref(),
+                skipped_because_of: skipped_because_of.as_deref(),
+                action: action.map(NodeAction::as_str),
+                warning_count: warnings.len(),
+                soft_skip: *soft_skip,
+            }),
+            Self::NodesHeldBack { .. } => ChangeView::NodesHeldBack,
+            Self::CheckStarted { node_key } => ChangeView::CheckStarted { node_key },
+            Self::CheckFinished { node_key, outcome } => ChangeView::CheckFinished {
+                node_key,
+                outcome: *outcome,
+            },
+            Self::Compiled { .. } => ChangeView::Compiled,
+            Self::Planned { node_keys } => ChangeView::Planned { node_keys },
+            Self::Unresponsive => ChangeView::Unresponsive,
+            Self::Recovered => ChangeView::Recovered,
+            Self::CancelRequested { actor, reason } => {
+                ChangeView::CancelRequested { actor, reason }
+            }
+            Self::ForceCancelRequested { actor, reason } => {
+                ChangeView::ForceCancelRequested { actor, reason }
+            }
+            Self::WorkerLost { worker_id, .. } => ChangeView::WorkerLost {
+                worker_id: *worker_id,
+            },
+            Self::WorkerSignalled {
+                signal,
+                at,
+                grace_seconds,
+            } => ChangeView::WorkerSignalled {
+                signal: *signal,
+                at: *at,
+                grace_seconds: *grace_seconds,
+            },
+            Self::Finished {
+                outcome,
+                reason,
+                reason_code,
+                exit_code,
+                help,
+            } => ChangeView::Finished {
+                outcome: *outcome,
+                reason,
+                reason_code: *reason_code,
+                exit_code: *exit_code,
+                help: help.as_deref(),
+            },
+            Self::ClaimsReleased { node_keys } => ChangeView::ClaimsReleased { node_keys },
+            Self::AuditFailuresIgnored { count } => {
+                ChangeView::AuditFailuresIgnored { count: *count }
+            }
+            Self::StatementsConfirmedStopped { node_keys, .. } => {
+                ChangeView::StatementsConfirmedStopped { node_keys }
+            }
+            Self::LostRunBlockCleared { .. } => ChangeView::LostRunBlockCleared,
+            Self::WarehouseUser { user } => ChangeView::WarehouseUser { user },
+            Self::UntaggedStatements { count } => ChangeView::UntaggedStatements { count: *count },
+            Self::WarehouseDeadline { at } => ChangeView::WarehouseDeadline { at: *at },
+            Self::SinkDeliveries { .. } => ChangeView::Report,
+        }
+    }
+
     /// Work inside the run moved on, leaving the run's own status as it was.
-    pub(crate) const fn is_progress(&self) -> bool {
+    fn is_progress(&self) -> bool {
         matches!(
             self,
             Self::NodeStarted { .. }
@@ -1192,7 +1094,7 @@ impl RunChange {
         )
     }
 
-    pub(crate) const fn event_type(&self) -> &'static str {
+    fn event_type(&self) -> &'static str {
         match self {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,
             Self::LaunchFailed { .. } => "run_launch_failed",
@@ -1213,7 +1115,9 @@ impl RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
-            Self::WorkerSignalled { .. } => crate::runs::constants::WORKER_SIGNALLED_EVENT,
+            Self::WorkerSignalled { .. } => {
+                crate::run_core::runs::constants::WORKER_SIGNALLED_EVENT
+            }
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
@@ -1228,7 +1132,7 @@ impl RunChange {
     }
 
     /// The change a stored fact's payload holds; none when the fact is gone, such as after its history was pruned.
-    pub(crate) fn stored(
+    fn stored(
         payload: &serde_json::Value,
     ) -> Result<Option<Self>, dagnet_store::store::errors::ControlError> {
         if payload.is_null() {
@@ -1239,22 +1143,14 @@ impl RunChange {
             .map_err(|error| dagnet_store::store::errors::ControlError::Invalid(error.to_string()))
     }
 
-    /// The warnings a node's finishing fact reports; none for any other change.
-    pub(crate) fn node_warnings(&self) -> Vec<String> {
-        match self {
-            Self::NodeFinished { warnings, .. } => warnings.clone(),
-            _ => Vec::new(),
-        }
-    }
-
     /// The failure and warnings a node's finishing fact reports; neither for any other change.
-    pub(crate) fn node_report(self) -> crate::runs::types::NodeReport {
+    fn node_report(self) -> crate::run_core::runs::types::NodeReport {
         let warnings: Vec<String> = self.node_warnings();
         (self.node_failure(), warnings)
     }
 
     /// The error text and failure phase a node's finishing fact gives it: what its worker reported, or which lost worker it was building on and when the server last heard from that worker.
-    pub(crate) fn node_failure(self) -> (Option<String>, Option<String>) {
+    fn node_failure(self) -> crate::run_core::runs::types::NodeFailure {
         match self {
             Self::NodeFinished {
                 error_message,
@@ -1291,7 +1187,7 @@ impl RunChange {
     }
 
     /// The node or check the change is about, keyed `<kind>:<name>`.
-    pub(crate) fn node_key(&self) -> Option<&str> {
+    fn node_key(&self) -> Option<&str> {
         match self {
             Self::NodeStarted { node_key }
             | Self::NodeProgress { node_key, .. }
@@ -1303,13 +1199,69 @@ impl RunChange {
         }
     }
 
-    pub(crate) fn finished_node(&self) -> Option<(&str, NodeOutcome)> {
+    fn finished_node(&self) -> Option<(&str, NodeOutcome)> {
         match self {
             Self::NodeFinished {
                 node_key, outcome, ..
             }
             | Self::CheckFinished { node_key, outcome } => Some((node_key, *outcome)),
             _ => None,
+        }
+    }
+    fn node_ended(end: crate::run_core::runs::models::NodeEnd) -> Self {
+        Self::NodeFinished {
+            node_key: end.node_key,
+            outcome: end.outcome,
+            rows_affected: end.rows_affected,
+            table_rows: end.table_rows,
+            no_change_reason: end.no_change_reason,
+            error_code: end.error_code,
+            skipped_because_of: end.skipped_because_of,
+            error_message: end.error_message,
+            phase: end.phase,
+            action: None,
+            warnings: Vec::new(),
+            soft_skip: false,
+        }
+    }
+    fn cancel_requested(actor: String, reason: String) -> Self {
+        Self::CancelRequested { actor, reason }
+    }
+    fn started() -> Self {
+        Self::Started
+    }
+    fn audit_failures_ignored(count: u32) -> Self {
+        Self::AuditFailuresIgnored { count }
+    }
+    fn unresponsive() -> Self {
+        Self::Unresponsive
+    }
+    fn recovered() -> Self {
+        Self::Recovered
+    }
+    fn force_cancel_requested(actor: String, reason: String) -> Self {
+        Self::ForceCancelRequested { actor, reason }
+    }
+    fn statements_confirmed_stopped(
+        actor: String,
+        from: crate::run_core::lost_runs::models::ConfirmedFrom,
+        reason: String,
+        node_keys: BTreeSet<String>,
+    ) -> Self {
+        Self::StatementsConfirmedStopped {
+            actor,
+            from,
+            reason,
+            node_keys,
+        }
+    }
+    fn run_ended(outcome: RunOutcome, reason: String, reason_code: Option<RunReasonCode>) -> Self {
+        Self::Finished {
+            outcome,
+            reason,
+            reason_code,
+            exit_code: None,
+            help: None,
         }
     }
 }
@@ -1323,125 +1275,31 @@ pub struct RunChangeRequest {
     pub change: RunChange,
 }
 
-/// A node a claimed run waits for, and the run holding it when that run shares its location and target.
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct WaitingNode {
-    pub(crate) run_id: Uuid,
-    pub(crate) node_key: String,
-    pub(crate) holder: Option<Uuid>,
-    pub(crate) holder_job: Option<String>,
-}
-
-/// A running run's hold on a concurrency slot; the run is named only when it belongs to the listed target.
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct QueueHolder {
-    pub(crate) held: String,
-    pub(crate) run_id: Option<Uuid>,
-}
-
-/// A run of a job that holds the job while it runs.
-#[derive(Clone, Debug, Deserialize)]
-pub(crate) struct RunningJob {
-    pub(crate) run_id: Uuid,
-    pub(crate) job_key: String,
-}
-
-/// Fairness covers runnable launcher scopes, not queues the installation cannot dispatch.
-#[derive(Clone, Copy, Debug)]
-pub struct RunDispatch<'a> {
-    pub scope: Option<(Uuid, &'a str)>,
-    pub eligible: Option<&'a BTreeSet<(Uuid, String)>>,
-}
-
-impl<'a> From<Option<(Uuid, &'a str)>> for RunDispatch<'a> {
-    fn from(scope: Option<(Uuid, &'a str)>) -> Self {
+impl crate::run_core::runs::types::ChangeRequestFields for RunChangeRequest {
+    type Change = RunChange;
+    fn event_id(&self) -> Uuid {
+        self.event_id
+    }
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn claim_id(&self) -> Option<Uuid> {
+        self.claim_id
+    }
+    fn change(&self) -> &RunChange {
+        &self.change
+    }
+    fn server_change(
+        event_id: Uuid,
+        (run_id, claim_id): (Uuid, Option<Uuid>),
+        change: RunChange,
+    ) -> Self {
         Self {
-            scope,
-            eligible: None,
+            event_id,
+            run_id,
+            claim_id,
+            change,
         }
-    }
-}
-
-impl<'a> From<(Uuid, &'a str)> for RunDispatch<'a> {
-    fn from(scope: (Uuid, &'a str)) -> Self {
-        Some(scope).into()
-    }
-}
-
-use dagnet_server::runs::models::ChangingRun;
-/// Virtual parents and physical children use the same lifecycle evidence during group progress.
-#[derive(Debug, Deserialize)]
-pub(crate) struct JobGroupRun {
-    pub(crate) request_json: RunRequest,
-    pub(crate) queued_at: DateTime<Utc>,
-    #[serde(default)]
-    pub(crate) ignored_audit_failures: i64,
-    #[serde(flatten)]
-    pub(crate) state: ChangingRun,
-}
-
-/// A group member whose stored request no longer decodes, as its own columns say: it counts with the group's other members by its job and status, and runs, retries and admits nothing.
-#[derive(Debug, Deserialize)]
-pub(crate) struct UnreadableMember {
-    pub(crate) run_id: Uuid,
-    pub(crate) job_key: String,
-    #[serde(default)]
-    pub(crate) ignored_audit_failures: i64,
-    #[serde(flatten)]
-    pub(crate) state: ChangingRun,
-}
-
-#[derive(Debug)]
-pub(crate) struct JobGroupContext {
-    pub(crate) parent: JobGroupRun,
-    /// The members whose stored request decodes.
-    pub(crate) children: Vec<JobGroupRun>,
-    /// The members whose stored request doesn't.
-    pub(crate) unreadable: Vec<UnreadableMember>,
-    pub(crate) definitions: crate::declarations::models::Definitions,
-    /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
-    pub(crate) started_for: Option<DateTime<Utc>>,
-    /// The member attempts in the group run that a person started, which ignore `start_by`: a person's retry, and any automatic retry of one; read only when `started_for` is set.
-    pub(crate) started_by_person: BTreeSet<Uuid>,
-}
-
-impl JobGroupContext {
-    /// The group the run runs, declared or ad hoc.
-    pub(crate) fn declaration(&self) -> Option<&crate::declarations::types::JobGroupDefinition> {
-        self.parent
-            .request_json
-            .group_declaration(&self.definitions)
-    }
-
-    /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
-    pub(crate) fn members(&self) -> impl Iterator<Item = JobGroupMember<'_>> + Clone {
-        let readable = self.children.iter().filter_map(|child| {
-            Some(JobGroupMember {
-                run_id: child.request_json.run_id,
-                job_key: child.request_json.job_key.as_deref()?,
-                status: child.state.status,
-                attempt: child.request_json.member_attempt,
-            })
-        });
-        let unreadable = self.unreadable.iter().map(|member| JobGroupMember {
-            run_id: member.run_id,
-            job_key: &member.job_key,
-            status: member.state.status,
-            attempt: None,
-        });
-        readable.chain(unreadable)
-    }
-
-    /// Why a person can't retry or cancel `job` in this group run: it isn't a member, or its stored record can't be read.
-    pub(crate) fn no_member(&self, job: &str) -> dagnet_store::store::errors::ControlError {
-        let message = if self.unreadable.iter().any(|member| member.job_key == job) {
-            format!(
-                "{job}'s stored run record can't be read, so this job group run can't retry or cancel it; start a new run instead"
-            )
-        } else {
-            format!("{job} is not a member of this job group run")
-        };
-        dagnet_store::store::errors::ControlError::Invalid(message)
     }
 }
 
@@ -1562,7 +1420,7 @@ pub struct RunSoFar {
 pub enum PersonRunRequest<'a> {
     Job(&'a dyn CommandPlanner, &'a JobRunRequest),
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
-    Cancel(&'a CancelRunRequest),
+    Cancel(&'a crate::run_core::runs::models::CancelRunRequest),
 }
 
 /// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.
@@ -1884,5 +1742,252 @@ impl dagnet_server::runs::types::WorkerClaim for RunClaim {
     }
     fn request(&self) -> &RunRequest {
         &self.request
+    }
+}
+
+impl dagnet_server::runs::types::StopEvent for RunChangeRequest {
+    fn cancellation(self) -> Option<(Uuid, (String, String, bool))> {
+        match self.change {
+            RunChange::CancelRequested { actor, reason } => {
+                Some((self.run_id, (actor, reason, false)))
+            }
+            RunChange::ForceCancelRequested { actor, reason } => {
+                Some((self.run_id, (actor, reason, true)))
+            }
+            _ => None,
+        }
+    }
+    fn stopping(self) -> Option<(String, u32)> {
+        match self.change {
+            RunChange::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => Some((node_key, grace_seconds)),
+            _ => None,
+        }
+    }
+}
+
+impl crate::run_core::runs::types::RunRecordFields for RunRecord {
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+
+    fn cancel_requested(&self) -> bool {
+        self.cancel_requested_at.is_some()
+    }
+
+    fn set_cancellation(
+        &mut self,
+        stopping_until: Option<DateTime<Utc>>,
+        cancellation: Option<dagnet_server::runs::models::Cancellation>,
+    ) {
+        self.stopping_until = stopping_until;
+        if let Some(cancellation) = cancellation {
+            self.cancelled_by = Some(cancellation.actor);
+            self.canceller_name = cancellation.name;
+            self.cancel_reason = Some(cancellation.reason);
+            self.cancel_forced = cancellation.forced;
+        }
+    }
+
+    fn kind(&self) -> RunKind {
+        self.kind
+    }
+
+    fn status(&self) -> RunStatus {
+        self.status
+    }
+
+    fn parent_run_id(&self) -> Option<Uuid> {
+        self.parent_run_id
+    }
+    fn set_node_counts(&mut self, counts: BTreeMap<String, i64>) {
+        self.node_counts_json = counts;
+    }
+    fn set_queue(&mut self, queue: RunQueueState) {
+        self.queue = Some(queue);
+    }
+    fn set_waiting_for(&mut self, waits: Vec<NodeWait>) {
+        self.waiting_for = waits;
+    }
+
+    fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>) {
+        self.worker_stop = stop;
+    }
+
+    fn set_not_waited_for(
+        &mut self,
+        facts: Vec<crate::run_core::group_outcomes::models::NotWaitedFor>,
+    ) {
+        self.not_waited_for = facts;
+    }
+
+    fn set_reason(&mut self, reason_code: Option<RunReasonCode>, help: Option<String>) {
+        self.reason_code = reason_code;
+        if let Some(failure) = self.failure.as_mut() {
+            failure.help = help;
+        }
+    }
+}
+
+impl crate::run_core::runs::types::ListedNodeFields for RunNodeRecord {
+    fn node_key(&self) -> &str {
+        &self.node_key
+    }
+    fn status(&self) -> &str {
+        &self.status
+    }
+    fn rows_affected(&self) -> Option<i64> {
+        self.rows_affected
+    }
+    fn table_rows(&self) -> Option<i64> {
+        self.table_rows
+    }
+    fn no_change_reason(&self) -> Option<&str> {
+        self.no_change_reason.as_deref()
+    }
+    fn skipped_because_of(&self) -> Option<&str> {
+        self.skipped_because_of.as_deref()
+    }
+    fn warning_count(&self) -> i64 {
+        self.warning_count
+    }
+    fn started_at(&self) -> Option<DateTime<Utc>> {
+        self.started_at
+    }
+    fn error_code(&self) -> Option<&str> {
+        self.error_code.as_deref()
+    }
+    fn set_missing_secret(&mut self, message: Option<String>) {
+        self.missing_secret = message;
+    }
+}
+
+impl crate::run_core::runs::types::ListedRunNodesFields for RunNodesRecord {
+    type Node = RunNodeRecord;
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn nodes(&self) -> &[RunNodeRecord] {
+        &self.nodes
+    }
+    fn nodes_mut(&mut self) -> &mut [RunNodeRecord] {
+        &mut self.nodes
+    }
+    fn listed(run_id: Uuid, whole: bool, nodes: Vec<RunNodeRecord>) -> Self {
+        Self {
+            run_id,
+            whole,
+            nodes,
+        }
+    }
+    fn into_nodes(self) -> Vec<RunNodeRecord> {
+        self.nodes
+    }
+}
+
+/// SQLBuild as the host of the run core: its runs' events go to Recall.
+#[derive(Debug)]
+pub(crate) struct SqlRunHost;
+
+impl crate::run_core::runs::types::RunRequestFields for RunRequest {
+    fn pools(&self) -> &BTreeMap<String, PoolSlots> {
+        &self.pools
+    }
+    fn pools_mut(&mut self) -> &mut BTreeMap<String, PoolSlots> {
+        &mut self.pools
+    }
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn snapshot_id(&self) -> Uuid {
+        self.snapshot_id
+    }
+    fn selection(&self) -> &BTreeSet<String> {
+        &self.selection
+    }
+    fn write_set(&self) -> &BTreeSet<String> {
+        &self.write_set
+    }
+    fn target(&self) -> &str {
+        &self.target
+    }
+    fn location_id(&self) -> Uuid {
+        self.location_id
+    }
+    fn job_key(&self) -> Option<&str> {
+        self.job_key.as_deref()
+    }
+    fn parent_run_id(&self) -> Option<Uuid> {
+        self.parent_run_id
+    }
+    fn member_attempt(&self) -> Option<u8> {
+        self.member_attempt
+    }
+    fn retry(&self) -> Option<RunRetry> {
+        self.retry
+    }
+    fn set_retry(&mut self, retry: Option<RunRetry>) {
+        self.retry = retry;
+    }
+    fn set_snapshot_id(&mut self, snapshot_id: Uuid) {
+        self.snapshot_id = snapshot_id;
+    }
+    fn set_selection(&mut self, selection: BTreeSet<String>) {
+        self.selection = selection;
+    }
+    fn set_scope(&mut self, (selection, write_set): crate::run_core::runs::types::NodeScope) {
+        self.selection = selection;
+        self.write_set = write_set;
+    }
+    fn requested_by(&self) -> &str {
+        &self.requested_by
+    }
+    fn set_requested_by(&mut self, requested_by: String) {
+        self.requested_by = requested_by;
+    }
+    fn kind(&self) -> RunKind {
+        self.kind
+    }
+    fn priority(&self) -> i64 {
+        self.priority
+    }
+    fn chain_run_id(&self) -> Option<Uuid> {
+        self.chain_run_id
+    }
+    fn rerun_of_run_id(&self) -> Option<Uuid> {
+        self.rerun_of_run_id
+    }
+    fn origin(&self) -> RunOrigin {
+        self.origin
+    }
+    fn stale_reads(&self) -> &[crate::run_core::runs::models::StaleRead] {
+        &self.stale_reads
+    }
+    fn set_stale_reads(&mut self, reads: Vec<crate::run_core::runs::models::StaleRead>) {
+        self.stale_reads = reads;
+    }
+    fn queued_run(
+        &self,
+        pending: usize,
+        stored: serde_json::Value,
+    ) -> dagnet_server::runs::models::QueuedRun<'_> {
+        use dagnet_server::runs::types::AdmissionRequest;
+        dagnet_server::runs::models::QueuedRun {
+            admission: self.admission(),
+            image_id: self.image_id.as_deref(),
+            kind: self.kind.as_str(),
+            origin: self.origin.as_str(),
+            job_key: self.job_key.as_deref(),
+            root_run_id: self.root_run_id,
+            trigger_id: self.trigger_id,
+            tick_id: self.tick_id,
+            rerun_of_run_id: self.rerun_of_run_id,
+            requested_by: &self.requested_by,
+            selection: &self.selection,
+            pending,
+            stored,
+        }
     }
 }

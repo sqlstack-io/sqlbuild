@@ -12,8 +12,8 @@ use sqlbuild_recall::schema::models::{ColumnSpec, ColumnType, Table};
 use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
+use crate::run_core::runs::main::recall_delivery::delivered_scheduler_events::delivered_scheduler_events;
 use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
-use crate::runs::_helpers::recall_delivery::listing::delivered_scheduler_events;
 use crate::runs::constants::{
     RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
 };
@@ -39,7 +39,7 @@ pub(in crate::runs) async fn owned(
     {
         Some(run_id) => match Uuid::parse_str(run_id) {
             Ok(parsed) if parsed.to_string() == run_id => (
-                "SELECT 1 AS owned FROM sqb_runs r WHERE r.run_id=$1 \
+                "SELECT 1 AS owned FROM {prefix}runs r WHERE r.run_id=$1 \
                  AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
                 Parameter::Id(parsed),
             ),
@@ -54,7 +54,7 @@ pub(in crate::runs) async fn owned(
                 return Ok((transaction, false));
             }
             (
-                "SELECT 1 AS owned FROM recall_events e JOIN sqb_runs r ON CAST(r.run_id AS TEXT)=e.run_id \
+                "SELECT 1 AS owned FROM recall_events e JOIN {prefix}runs r ON CAST(r.run_id AS TEXT)=e.run_id \
                  WHERE e.event_type='run_claimed' AND e.producer='scheduler' AND e.event_id=$1 \
                  AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
                 Parameter::Text(claim.to_owned()),

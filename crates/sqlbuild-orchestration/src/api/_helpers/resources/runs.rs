@@ -8,6 +8,7 @@ use sqlbuild_recall::records::models::OutputChunk;
 use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
+use crate::run_core::runs::models::HeartbeatResponse;
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
 use crate::runs::main::execution::change_run_batch::change_run_batch;
@@ -17,7 +18,6 @@ use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest, RunExecution};
-use crate::worker::models::HeartbeatResponse;
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;

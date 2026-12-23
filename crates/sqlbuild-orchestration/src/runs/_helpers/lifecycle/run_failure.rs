@@ -6,15 +6,16 @@ use chrono::{DateTime, Utc};
 use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use serde_json::{Value, json};
 
-use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
-use crate::runs::_helpers::groups::versions::group_skipped_versions;
-use crate::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::run_core::runs::constants::RUN_FAILURE_NODE_LIMIT;
+use crate::run_core::runs::main::groups::group_skipped_versions::group_skipped_versions;
+use crate::run_core::runs::main::lifecycle::finished_failure::finished_failure;
+use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion};
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
-    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
-    RunOrigin, RunTrigger, RunTriggerKind, SkippedVersion,
+    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunNodeFailure, RunTrigger,
+    RunTriggerKind,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store_recall::main::append_control_event::append_control_event;
@@ -42,9 +43,9 @@ pub(crate) async fn publish_run_failure(
         transaction,
         "SELECT r.node_counts_json, r.kind, r.job_key, r.location_id, r.target, r.snapshot_id, r.origin, t.name AS trigger_name, \
          p.name AS requester_name, s.principal_id AS service_account, r.status_reason, r.launched_at, r.started_at, r.ended_at \
-         FROM sqb_runs r LEFT JOIN sqb_triggers t ON t.trigger_id=r.trigger_id \
-         LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
-         LEFT JOIN sqb_service_accounts s ON s.principal_id=p.principal_id WHERE r.run_id=$1",
+         FROM {prefix}runs r LEFT JOIN {prefix}triggers t ON t.trigger_id=r.trigger_id \
+         LEFT JOIN {prefix}principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
+         LEFT JOIN {prefix}service_accounts s ON s.principal_id=p.principal_id WHERE r.run_id=$1",
         vec![Parameter::Id(request.run_id)],
     )
     .await?;
@@ -65,7 +66,7 @@ pub(crate) async fn publish_run_failure(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT n.node_key, n.error_code, e.payload FROM sqb_run_nodes n \
+            "SELECT n.node_key, n.error_code, e.payload FROM {{prefix}}run_nodes n \
              LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
              WHERE n.run_id=$1 AND n.kind='node' AND n.status='failed' ORDER BY {failed_order} LIMIT $2"
         ),
@@ -78,7 +79,7 @@ pub(crate) async fn publish_run_failure(
     let (transaction, skipped) = query(
         transaction,
         &format!(
-            "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='skipped' \
+            "SELECT node_key FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' AND status='skipped' \
              ORDER BY {skipped_order} LIMIT $2"
         ),
         vec![
@@ -109,7 +110,7 @@ pub(crate) async fn publish_run_failure(
     let mut failed_nodes: Vec<RunNodeFailure> = Vec::new();
     for row in rows {
         let node_key = row["node_key"].as_str().unwrap_or_default().to_owned();
-        let (message, phase) = finished_failure(&row["payload"])?;
+        let (message, phase) = finished_failure::<RunChange>(&row["payload"])?;
         failed_nodes.push(RunNodeFailure {
             error_code: row["error_code"].as_str().map(str::to_owned),
             message,
@@ -145,7 +146,11 @@ pub(crate) async fn publish_run_failure(
     let mut skipped_versions: Vec<SkippedVersion> = Vec::new();
     if run_kind == RunKind::JobGroup {
         let mut skips;
-        (transaction, skips) = group_skipped_versions(transaction, &[request.run_id]).await?;
+        (transaction, skips) = group_skipped_versions::<crate::runs::models::SqlRunHost>(
+            transaction,
+            &[request.run_id],
+        )
+        .await?;
         skipped_versions = skips.remove(&request.run_id).unwrap_or_default();
     }
     let event = Box::new(RunFailureEvent {

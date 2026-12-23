@@ -7,10 +7,11 @@ use uuid::Uuid;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
-use crate::lost_runs::models::StaleClaimTimeout;
-use crate::runs::_helpers::groups::selection::upstream_outcomes;
-use crate::runs::_helpers::lifecycle::takeovers::held_takeovers;
-use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunKind, RunRequest};
+use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::main::groups::upstream_outcomes::upstream_outcomes;
+use crate::run_core::runs::main::lifecycle::held_takeovers::held_takeovers;
+use crate::run_core::runs::models::RunKind;
+use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunRequest};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use dagnet_server::runs::main::claims::job_group_key::job_group_key;
 use dagnet_server::runs::main::claims::waiting_nodes::waiting_nodes;
@@ -30,8 +31,8 @@ pub async fn run_execution(
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.request_json, s.environment_hash, s.sqb_version FROM sqb_runs r \
-         JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id \
+        "SELECT r.request_json, s.environment_hash, s.sqb_version FROM {prefix}runs r \
+         JOIN {prefix}snapshots s ON s.snapshot_id=r.snapshot_id \
          WHERE r.run_id=$1 AND r.worker_instance=$2",
         vec![Parameter::Id(run_id), Parameter::Id(claim_id)],
     )
@@ -43,7 +44,7 @@ pub async fn run_execution(
     let metadata: ExecutionMetadata = decode_row(row)?;
     let (transaction, rows) = query(
         transaction,
-        "SELECT node_key, node_hash FROM sqb_snapshot_nodes WHERE snapshot_id=$1",
+        "SELECT node_key, node_hash FROM {prefix}snapshot_nodes WHERE snapshot_id=$1",
         vec![Parameter::Id(metadata.request_json.snapshot_id)],
     )
     .await?;
@@ -55,9 +56,10 @@ pub async fn run_execution(
         })
         .collect::<Result<_, ControlError>>()?;
     let (transaction, upstream_outcomes) =
-        upstream_outcomes(transaction, &metadata.request_json).await?;
+        upstream_outcomes::<crate::runs::models::SqlRunHost>(transaction, &metadata.request_json)
+            .await?;
     let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
-    let (transaction, takeovers) = held_takeovers(
+    let (transaction, takeovers) = held_takeovers::<crate::runs::models::RunChange>(
         transaction,
         (&metadata.request_json, stale_claim_timeout),
         &waiting_nodes,

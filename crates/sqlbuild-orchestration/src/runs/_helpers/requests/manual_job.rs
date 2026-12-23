@@ -6,11 +6,12 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::constants::{MANUAL_JOB_AUDIT_TAG, UNUSED_WINDOW_HELP};
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
-use crate::runs::models::{JobRunRequest, RunKind, RunRequest, RunWindow};
+use crate::runs::models::{JobRunRequest, RunRequest, RunWindow};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
@@ -153,7 +154,7 @@ async fn known_job(
     request: &JobRunRequest,
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, jobs) = query(transaction,
-        "SELECT j.job_key FROM sqb_jobs j JOIN sqb_current_snapshots c ON c.location_id=j.location_id \
+        "SELECT j.job_key FROM {prefix}jobs j JOIN {prefix}current_snapshots c ON c.location_id=j.location_id \
          AND c.target=j.target AND c.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3",
         vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone()), Parameter::Text(request.job_key.clone())]).await?;
     if jobs.is_empty() {

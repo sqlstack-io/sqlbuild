@@ -7,13 +7,12 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::constants::RUN_TERMINATED_EVENT;
+use crate::run_core::runs::constants::RUN_TERMINATED_EVENT;
+use crate::run_core::runs::models::{NodeOutcome, RunDispatch, RunReasonCode};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{
-    NodeOutcome, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunReasonCode,
-};
+use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::{finish, succeed};
 use crate::runs::tests::helpers::{
     json_column, listed, make_unreadable, request, request_runs, rows, run_numbers, snapshot,
@@ -573,7 +572,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 let execution = crate::runs::main::execution::run_execution::run_execution(
                     store,
                     (claim.request.run_id, claim.claim_id),
-                    crate::lost_runs::models::StaleClaimTimeout::default(),
+                    crate::run_core::lost_runs::models::StaleClaimTimeout::default(),
                 )
                 .await
                 .expect("execution")

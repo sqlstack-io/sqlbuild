@@ -1,5 +1,5 @@
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::models::{NodeOutcome, RunReasonCode};
+use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
 use crate::sensors::models::RunEventKind;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::RunOutcome;

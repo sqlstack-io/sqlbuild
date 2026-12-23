@@ -7,9 +7,10 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::types::PlatformEvent;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{NodeOutcome, RunChange, RunFailurePhase};
+use crate::runs::models::{RunChange, RunFailurePhase};
 use crate::runs::tests::failure_event_helpers::{MISSING, end_run, report, summarize};
 use crate::runs::tests::helpers::{queue, request, request_runs, snapshot};
 use crate::runs::tests::test_types::{

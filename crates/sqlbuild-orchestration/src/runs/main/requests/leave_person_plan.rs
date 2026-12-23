@@ -23,7 +23,7 @@ pub async fn leave_person_plan(
         let now = transaction.now;
         let (transaction, _) = query(
             transaction,
-            "UPDATE sqb_location_work SET left_at=$2 WHERE request_id=$1 AND completed_at IS NULL",
+            "UPDATE {prefix}location_work SET left_at=$2 WHERE request_id=$1 AND completed_at IS NULL",
             vec![Parameter::Id(request_id), Parameter::Time(now)],
         )
         .await?;

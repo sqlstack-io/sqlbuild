@@ -4,8 +4,8 @@ use crate::runs::main::execution::refresh_claim::refresh_claim;
 
 use dagnet_server::health::models::ServerHealth;
 
-use crate::lost_runs::models::StaleClaimTimeout;
-use crate::worker::models::HeartbeatResponse;
+use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::models::HeartbeatResponse;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;

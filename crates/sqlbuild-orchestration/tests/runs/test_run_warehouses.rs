@@ -1,7 +1,8 @@
 //! The warehouses a run lists: a request's own warehouse holds it, and otherwise each request's build warehouse is the one its own version published.
 
+use crate::run_core::runs::models::RunKind;
 use crate::runs::_helpers::lifecycle::warehouses::run_warehouses;
-use crate::runs::models::{RunKind, RunRequest};
+use crate::runs::models::RunRequest;
 use crate::runs::tests::helpers::{published_connection, warehouse_request};
 use crate::runs::tests::test_types::RunWarehousesTestCase;
 use crate::snapshots::models::{ConnectionDetails, EffectiveWarehouse, WarehouseOrigin};

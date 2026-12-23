@@ -10,14 +10,15 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunOrigin};
+use crate::runs::models::{JobRunRequest, RunChange};
 use crate::runs::tests::claim_helpers::{
     finish, holders, keys, named_claims, node_finished, owned, report, stage, succeed, waiters,
 };

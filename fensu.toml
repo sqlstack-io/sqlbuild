@@ -1854,10 +1854,10 @@ allowed_paths = [
 [targets.rust.rule_options.XSB082]
 allowed_paths = [
     "crates/sqlbuild-orchestration/src/declarations=Orders group members by the nodes each reads and explains why one waits.",
-    "crates/sqlbuild-orchestration/src/runs/_helpers/groups/versions.rs=Finds the inputs another member built on an older version.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/host/run_host.rs=Finds the inputs another member built on an older version.",
     "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/publications.rs=Resolves selectors over the published graph.",
     "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs=Returns a run's edges for display.",
-    "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs=Narrows an immediate retry to the nodes it can build now; it decides no node's outcome.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retry_reads.rs=Narrows an immediate retry to the nodes it can build now; it decides no node's outcome.",
     "crates/sqlbuild-orchestration/src/runs/_helpers/requests/past_runs.rs=Bounds what a rerun waits behind while a run is under way; it decides no node's outcome.",
     "crates/sqlbuild-orchestration/src/snapshots=Computes a snapshot's write sets and the functions they need.",
     "crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/catalog_nodes.rs=Shows a node's dependencies in the catalog.",
@@ -1874,7 +1874,7 @@ liveness_paths = [
 
 [targets.rust.rule_options.XSB083]
 allowed_paths = [
-    "crates/sqlbuild-orchestration/src/group_outcomes/main/held_back.rs=Seeds core with the upstream outcomes its caller hands it; it decides no soft skip.",
+    "crates/sqlbuild-orchestration/src/run_core/group_outcomes/main/held_back.rs=Seeds core with the upstream outcomes its caller hands it; it decides no soft skip.",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/verdicts.rs=BuildVerdicts records every outcome of a build, asking KeptOutputs whether what a soft-skipped node last produced still stands.",
     "crates/sqlbuild-python-project/src/project_snapshot/_helpers/snapshot/unplanned_held_back.rs=Names what a run refused before it planned would have held back; with no warehouse to ask, a kept load counts as not run.",
 ]
@@ -2098,7 +2098,7 @@ reason = "A run row the store can't read is returned to the caller as a marker, 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
+path = "crates/sqlbuild-orchestration/src/run_core/runs/_helpers/lifecycle/unreadable.rs"
 symbols = ["logged_unreadable_records"]
 reason = "The scheduler reports the unreadable run to the operator after committing its failure."
 
@@ -4106,7 +4106,23 @@ paths = ["src/sqlbuild/adapter/relations/main/cached_relation_columns.py", "src/
 reason = "Each is the typed entry point for one lookup kind (columns, existence, type) and hands its own adapter read to read_through_relation_metadata_cache, which owns the caching; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/requests/member_retry.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
+paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/read_person_lost_run_blocks.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/read_person_target_lost_run_blocks.rs"]
+reason = "One reads the nodes one run blocks after authorizing that run's row, the other every lost run's blocks in a target after authorizing the target listing; different authorization and reads, only the authorize-then-read call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/run_core/runs/_helpers/lifecycle/events.rs"]
+reason = "append_run_event and append_run_progress each name the change their event announces, the run itself or work inside it, and hand it to the shared append; only the one-line delegation is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/main/execution/change_run_batch.rs", "crates/sqlbuild-orchestration/src/runs/main/execution/change_run_linked.rs"]
+reason = "SQLBuild's public entry points for one change and for a worker's batch each call their own generic run-core entry point with SqlRunHost; only the wrapper shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/host/run_host.rs"]
+reason = "SqlRunHost's run-core hooks each hand one call to a different SQLBuild function, such as the authorization, version, snapshot and Recall reads and writes; only the hook signature and delegation shape are alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/run_core/runs/_helpers/requests/member_retry.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
 reason = "unbuilt reads a running attempt's built run nodes and keeps the selected nodes not among them; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
 
 [[dupes.allowlist]]

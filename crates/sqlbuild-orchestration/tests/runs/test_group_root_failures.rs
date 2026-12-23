@@ -7,13 +7,14 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::runs::_helpers::groups::root_failures::root_failures;
+use crate::run_core::group_outcomes::models::JobGroupRootFailure;
+use crate::run_core::runs::main::groups::root_failures::root_failures;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{JobRunRequest, NodeOutcome};
+use crate::runs::models::JobRunRequest;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{group_snapshot, json_column, rows};
 use crate::runs::tests::test_types::GroupRootFailureTestCase;
@@ -244,7 +245,10 @@ fn given_a_group_run_with_failed_members_when_it_ends_then_its_run_failed_names_
                 })
                 .collect();
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, read) = root_failures(transaction, group).await.expect("read");
+            let (transaction, read) =
+                root_failures::<crate::runs::models::SqlRunHost>(transaction, group)
+                    .await
+                    .expect("read");
             commit(transaction).await.expect("commit");
             assert_eq!(
                 read, expected,

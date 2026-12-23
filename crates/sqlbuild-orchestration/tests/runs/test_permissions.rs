@@ -7,15 +7,14 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
+use crate::run_core::runs::models::CancelRunRequest;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     listings::list_person_runs::list_person_runs, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run, requests::request_person_run::request_person_run,
     requests::request_rerun::request_rerun,
 };
-use crate::runs::models::{
-    CancelRunRequest, JobRunRequest, PersonRunRequest, RunChange, RunChangeRequest,
-};
+use crate::runs::models::{JobRunRequest, PersonRunRequest, RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{request_run, snapshot};
 use crate::runs::tests::test_types::{ExactKeyPlanner, PersonRunPermissionTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;

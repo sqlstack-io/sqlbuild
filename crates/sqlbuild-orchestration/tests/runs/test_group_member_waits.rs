@@ -8,12 +8,12 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::group_outcomes::models::NotWaitedFor;
+use crate::run_core::group_outcomes::models::NotWaitedFor;
+use crate::run_core::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::main::execution::{
     advance_groups::advance_groups, claim_next_run::claim_next_run,
 };
 use crate::runs::main::listings::list_person_run_family::list_person_run_family;
-use crate::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::tests::claim_helpers::{
     claim_members, clock, finish, publish_group_setting, queue_start_by_group, queued_not_before,
 };

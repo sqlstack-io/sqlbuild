@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
+use crate::run_core::runs::models::RunEdgeRecord;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use crate::runs::_helpers::lifecycle::reads::run_edges_in;
-use crate::runs::models::RunEdgeRecord;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;

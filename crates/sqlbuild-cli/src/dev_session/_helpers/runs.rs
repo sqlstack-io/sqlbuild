@@ -6,7 +6,8 @@ use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::UnreadableRun;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::runs::models::{RunListing, RunOrigin, RunRecord};
+use sqlbuild_orchestration::run_core::runs::models::RunOrigin;
+use sqlbuild_orchestration::runs::models::{RunListing, RunRecord};
 use uuid::Uuid;
 
 use crate::dev_session::constants::{RUN_UNREADABLE, RUNS_UNREADABLE};

@@ -52,6 +52,21 @@ EXTERNAL: dict[str, tuple[str, ...]] = {
             sources={"sqlbuild-core": '#[cfg(feature = "sqlbuild-extra")]\nmod extra;\n'},
             expected_errors=(),
         ),
+        NativeLayeringTestCase(
+            description="host-free module reaches only itself and core crates",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            host_free_modules={
+                "sqlbuild-core/src/run_core": (
+                    "use crate::run_core::types::RunHost;\n"
+                    "use dagnet_graph::Graph;\n"
+                    '/// Its host, such as crate::runs::SqlRunHost, names "sqb_runs".\n'
+                    'const TABLE: &str = "{prefix}runs";\n'
+                )
+            },
+            expected_errors=(),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -207,6 +222,33 @@ def test_given_layered_workspace_when_checking_then_returns_no_errors(
             expected_errors=tuple(
                 f"dagnet-graph hardcodes a host name at src/lib.rs:{line}; pass it from the host."
                 for line in (2, 3, 4, 5, 6)
+            ),
+        ),
+        NativeLayeringTestCase(
+            description="host-free module names the rest of its crate, a product crate or the host",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            host_free_modules={
+                "sqlbuild-core/src/run_core": (
+                    "use crate::run_core::types::RunHost;\n"
+                    "use crate::runs::models::RunRequest;\n"
+                    "type Host = crate::run_core::Host<crate::runs::SqlRunHost>;\n"
+                    "use sqlbuild_recall::schema::Table;\n"
+                    'const TABLE: &str = "SELECT run_id FROM sqb_runs";\n'
+                    "use crate::{run_core::types::RunHost, runs::models::RunRequest};\n"
+                )
+            },
+            expected_errors=(
+                "sqlbuild-core/src/run_core/mod.rs:2 reaches outside host-free module "
+                "sqlbuild-core/src/run_core; pass it through the host trait.",
+                "sqlbuild-core/src/run_core/mod.rs:3 reaches outside host-free module "
+                "sqlbuild-core/src/run_core; pass it through the host trait.",
+                "sqlbuild-core/src/run_core/mod.rs:4 reaches outside host-free module "
+                "sqlbuild-core/src/run_core; pass it through the host trait.",
+                "sqlbuild-core/src/run_core/mod.rs:6 reaches outside host-free module "
+                "sqlbuild-core/src/run_core; pass it through the host trait.",
+                "sqlbuild-core/src/run_core/mod.rs:5 hardcodes a host name; pass it from the host.",
             ),
         ),
     ],

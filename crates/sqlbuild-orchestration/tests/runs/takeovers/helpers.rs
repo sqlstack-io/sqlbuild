@@ -1,5 +1,6 @@
 //! A run that started `orders` and ended one of the ways a run ends, and the takeovers later runs see.
 
+use crate::run_core::runs::types::RunChangeKind;
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Duration, Utc};
@@ -7,12 +8,12 @@ use dagnet_server::launchers::constants::UNREPORTED_END_KEYS;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
-use crate::lost_runs::models::Takeover;
-use crate::runs::constants::{
-    DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS, WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY,
-};
+use crate::run_core::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
+use crate::run_core::runs::constants::{WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY};
+use crate::run_core::runs::models::Takeover;
+use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
 use crate::runs::main::execution::change_run_batch::change_run_batch;
-use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest, RunClaim, RunReasonCode};
+use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::{node_finished, report};
 use crate::runs::tests::helpers::{request, snapshot};
 use crate::runs::tests::monitor_helpers::start_run;
@@ -328,7 +329,7 @@ pub(crate) async fn confirmation(
     run: Uuid,
 ) -> Option<(
     String,
-    crate::lost_runs::models::ConfirmedFrom,
+    crate::run_core::lost_runs::models::ConfirmedFrom,
     BTreeSet<String>,
 )> {
     let (transaction, rows) = query(

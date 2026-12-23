@@ -11,10 +11,11 @@ use crate::platform::models::{
     LocationHealth, LocationHealthObservation, LocationHealthReport, RunFailureEvent,
 };
 use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
+use crate::run_core::runs::models::RunKind;
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
-use crate::runs::models::{RunKind, RunTrigger, RunTriggerKind};
+use crate::runs::models::{RunTrigger, RunTriggerKind};
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store_recall::tests::helpers::read_recall_events;
 use chrono::{TimeDelta, Utc};

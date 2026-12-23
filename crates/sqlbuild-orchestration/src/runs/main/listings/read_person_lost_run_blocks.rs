@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::lost_runs::models::{LostRunBlocks, StaleClaimTimeout};
+use crate::run_core::lost_runs::models::{LostRunBlocks, StaleClaimTimeout};
+use crate::run_core::runs::main::lifecycle::lost_run_blocks::lost_run_blocks;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
-use crate::runs::_helpers::lifecycle::takeovers::lost_run_blocks;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
@@ -22,7 +22,10 @@ pub async fn read_person_lost_run_blocks(
         store,
         (credentials, run),
         default_role,
-        async |transaction, run_id| lost_run_blocks(transaction, (run_id, target, limit)).await,
+        async |transaction, run_id| {
+            lost_run_blocks::<crate::runs::models::RunChange>(transaction, (run_id, target, limit))
+                .await
+        },
     )
     .await
 }

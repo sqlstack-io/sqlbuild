@@ -13,11 +13,12 @@ use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::check_adhoc_run::check_adhoc_run, requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{AdhocCheckRequest, NodeOutcome, RunChange};
+use crate::runs::models::{AdhocCheckRequest, RunChange};
 use crate::runs::tests::helpers::{adhoc_fixture, json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::{

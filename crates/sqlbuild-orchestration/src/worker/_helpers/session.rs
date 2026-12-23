@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 
-use crate::lost_runs::models::Takeover;
+use crate::run_core::runs::models::HeartbeatResponse;
+use crate::run_core::runs::models::Takeover;
 use crate::worker::constants::CONTROL_GRACE_VARIABLE;
-use crate::worker::models::HeartbeatResponse;
 use crate::worker::models::WorkerSession;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 use dagnet_server::worker::main::lost_control_grace::lost_control_grace;

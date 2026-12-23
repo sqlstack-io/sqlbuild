@@ -1,5 +1,6 @@
 //! Runs' failures: their Recall facts for `run_failed` events, and failed nodes' errors as people read them.
 
+use crate::run_core::runs::types::RunChangeKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dagnet_core::redaction::main::redact_error_text::redact_error_text;
@@ -10,7 +11,7 @@ use crate::authorization::types::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 
-use crate::runs::constants::SUPERSEDED_CHILD;
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{
     RunAuditFailure, RunChange, RunNodeErrorKey, RunNodeErrorRead, RunNodeFailure,
 };

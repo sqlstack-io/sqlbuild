@@ -11,12 +11,9 @@ pub mod control_store;
 
 pub mod declarations;
 
-pub mod group_outcomes;
-
 pub mod health;
 
 pub mod liveness;
-pub mod lost_runs;
 
 pub mod dev_events;
 
@@ -29,6 +26,8 @@ pub mod platform;
 pub mod releases;
 
 pub mod run_output;
+
+pub mod run_core;
 
 pub mod runs;
 

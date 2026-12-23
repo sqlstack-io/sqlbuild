@@ -11,9 +11,10 @@ use crate::adhoc_groups::models::FrozenGroup;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
+use crate::run_core::runs::main::lifecycle::replace_queued_retries::replace_queued_retries;
+use crate::run_core::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};
-use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::_helpers::requests::janitor_bounds::janitor_beyond_project;
 use crate::runs::_helpers::requests::job_rerun::keep_source_job;
@@ -26,7 +27,7 @@ use crate::runs::_helpers::requests::rerun_bounds::{rerun_fit, rerun_source};
 use crate::runs::constants::{ADHOC_AUDIT_TAG, ADHOC_GROUP_CODE, LOAD_VERB};
 use crate::runs::models::{
     AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, RerunFit, RunCommand,
-    RunKind, RunOrigin, RunRequest, RunSoFar,
+    RunRequest, RunSoFar,
 };
 use crate::runs::types::{CommandPlanner, FrozenCommand, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
@@ -156,7 +157,7 @@ pub(crate) async fn frozen_publication_request(
     let writers = held_write_set(&publication.writers, (&plan.selection, &effective));
     let (transaction, images) = query(
         transaction,
-        "SELECT image_id FROM sqb_snapshots WHERE snapshot_id=$1",
+        "SELECT image_id FROM {prefix}snapshots WHERE snapshot_id=$1",
         vec![Parameter::Id(snapshot_id)],
     )
     .await?;
@@ -275,7 +276,7 @@ async fn named_runs(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT run_id, kind, origin, rerun_of_run_id, status, request_json FROM sqb_runs WHERE run_id IN ({})",
+            "SELECT run_id, kind, origin, rerun_of_run_id, status, request_json FROM {{prefix}}runs WHERE run_id IN ({})",
             places.join(",")
         ),
         ids.into_iter().map(Parameter::Id).collect(),
@@ -488,7 +489,7 @@ pub(in crate::runs) async fn request_adhoc_run_in(
     };
     let (transaction, _) = publish_request(transaction, &frozen).await?;
     let transaction = if frozen.chain_run_id.is_some() {
-        replace_queued_retries(transaction, &frozen).await?
+        replace_queued_retries::<crate::runs::models::SqlRunHost>(transaction, &frozen).await?
     } else {
         transaction
     };

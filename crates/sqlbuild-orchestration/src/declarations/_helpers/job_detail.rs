@@ -14,8 +14,8 @@ use crate::declarations::constants::{
 use crate::declarations::models::Definitions;
 use crate::declarations::models::ShownVariable;
 use crate::declarations::types::JobDefinition;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::main::listings::shown_variables::shown_variables;
-use crate::runs::models::RunKind;
 use crate::snapshots::models::SnapshotNode;
 use dagnet_server::declarations::models::{PoolSlots, PoolUse, ServerPoolCaps};
 use dagnet_server::groups::models::JobMember;

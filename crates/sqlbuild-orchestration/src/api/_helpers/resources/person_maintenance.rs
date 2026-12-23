@@ -5,7 +5,7 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::models::ServerFacts;
-use crate::lost_runs::models::LostRunBlock;
+use crate::run_core::lost_runs::models::LostRunBlock;
 use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use crate::warehouse_history::main::maintenance::read_person_maintenance::read_person_maintenance;
 use crate::warehouse_history::main::maintenance::read_person_microbatch_coverage::read_person_microbatch_coverage;

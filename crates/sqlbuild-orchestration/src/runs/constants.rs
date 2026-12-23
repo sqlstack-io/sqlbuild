@@ -1,13 +1,5 @@
 //! Nonterminal node states; terminal states come from NodeOutcome.
 
-/// The node states of a node a run built, as a SQL list.
-pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
-/// A busy group must not keep a retry request planning indefinitely.
-pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
-
-/// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
-pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
-
 pub(crate) const OUTPUT_BATCH_CHUNKS: usize = 256;
 pub(crate) const OUTPUT_BATCH_BYTES: usize = 1_048_576;
 pub(crate) const RECALL_BATCH_ROWS: usize = 500;
@@ -27,12 +19,9 @@ pub(crate) const RECALL_DELIVERY_TABLES: [sqlbuild_recall::schema::models::Table
 pub(crate) const RECALL_DELIVERY_PAGE_ROWS: usize = 500;
 /// A delivery page stops adding rows once their text and bytes pass this size; it always holds at least one row.
 pub(crate) const RECALL_DELIVERY_PAGE_BYTES: usize = 2 * 1024 * 1024;
-/// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
-pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
-pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
 /// What to do when a group backfill's window bounds none of the nodes its members build.
 pub(crate) const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
     cursor_column, or a Python asset or check, or leave out the cursor window";
@@ -67,57 +56,18 @@ pub(crate) const LOAD_VERB: &str = "load";
 /// The ad-hoc setting that carries `--vars`.
 pub(crate) const VARS_SETTING: &str = "vars";
 
-/// Whether group child `r` was retried inside its group: a later attempt of the same member reruns it.
-pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM sqb_runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
-/// The group run event recorded when a failed member is queued to run again.
-pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
-/// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.
-pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
-/// On a run whose failed nodes its automatic retry will build again.
-pub(crate) const RETRYING_EVENT: &str = "run_retrying";
-/// On a queued automatic retry whose nodes a person's rerun took over.
-pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
-/// The event a run's end is recorded as, holding its outcome, reason and reason code.
-pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
-/// The server signalled a run's worker to stop.
-pub(crate) const WORKER_SIGNALLED_EVENT: &str = "run_worker_signalled";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// A worker's report of the warehouse user it connected as.
 pub(crate) const WAREHOUSE_USER_EVENT: &str = "run_warehouse_user";
-/// The key a worker's warehouse-user report takes its event ID from, under its claim.
-pub const WAREHOUSE_USER_KEY: &str = "warehouse-user";
-/// A worker's report of how many statements it sent without its run tag.
-pub(crate) const UNTAGGED_STATEMENTS_EVENT: &str = "run_untagged_statements";
 /// A worker's report of when its warehouse itself stops every statement the run sends.
 pub(crate) const WAREHOUSE_DEADLINE_EVENT: &str = "run_warehouse_deadline";
-/// The key a worker's warehouse-deadline report takes its event ID from, under its claim.
-pub const WAREHOUSE_DEADLINE_KEY: &str = "warehouse-deadline";
 /// A run's record that it wrote nodes a lost run blocked, unconfirmed, because the block had reached its age limit.
 pub(crate) const LOST_RUN_BLOCK_CLEARED_EVENT: &str = "run_lost_run_block_cleared";
 /// The record, on a lost run, that a person confirmed its warehouse statements stopped.
 pub(crate) const STATEMENTS_CONFIRMED_STOPPED_EVENT: &str = "run_statements_confirmed_stopped";
-/// The key that record takes its event ID from, under the lost run's claim, so a run is confirmed once.
-pub(crate) const STATEMENTS_CONFIRMED_STOPPED_KEY: &str = "statements-confirmed-stopped";
-/// `[server] stale_claim_timeout` when unset: how long a lost run blocks the nodes it may still write.
-pub(crate) const DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 1_800;
-/// The shortest `stale_claim_timeout`, past the worker's longest control grace and the launcher's kill window.
-pub(crate) const MIN_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 900;
-/// How long after its warehouse deadline a lost run's statements are taken to have stopped.
-pub(crate) const WAREHOUSE_DEADLINE_MARGIN_SECONDS: i64 = 300;
-/// The group run event recorded when a retried member succeeds.
-pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
-/// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
-pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
-/// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.
-pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
-    NODES_HELD_BACK_EVENT,
-    NODE_WAITS_EVENT,
-    NODE_WAITS_CLEARED_EVENT,
-    "run_worker_lost",
-];
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;
@@ -131,18 +81,6 @@ pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 /// The key prefix of a published loader, which runs as the source it fills rather than as a run node.
 pub(crate) const LOADER_KEY_PREFIX: &str = "loader:";
 
-/// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
-pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
-/// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its worker was lost while it ran: external work it started may still be running.
-pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
-/// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
-pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
-
-/// The code a node fails with when its provider is missing secrets.
-pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";
-/// How a worker's message for such a node starts, and the phrase after its variables.
-pub(crate) const MISSING_SECRET_PREFIX: &str = "provider ";
-pub(crate) const MISSING_SECRET_PHRASE: &str = " not set (missing from ";
 /// The fewest characters of a run ID `run:`, `failed:` and `skipped:` take, like a short git hash.
 pub(crate) const MIN_RUN_ID_PREFIX: usize = 8;
 /// How many runs an ambiguous run ID prefix lists.
@@ -155,8 +93,6 @@ pub(crate) const FAILED_RUN_NODE_STATUSES: [&str; 3] = ["failed", "cancelled", "
 pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 /// The kind of a run node row that records an attached check.
 pub(crate) const CHECK_KIND: &str = "check";
-/// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
-pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
 
 /// The code refusing an ad-hoc build of one job group, which runs only as the group.
 pub(crate) const ADHOC_GROUP_CODE: &str = "S028";
@@ -176,12 +112,6 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor_int",
     "end_cursor_int",
 ];
-
-/// The lease step a group member retry runs as, which names it in writer-budget logs.
-pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
-
-use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
-use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 
 /// The actor prefix of a run a person started, before their principal ID.
 pub(crate) const PRINCIPAL_ACTOR_PREFIX: &str = "principal:";

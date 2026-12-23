@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::authorization::models::Action;
-use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
+use crate::run_core::runs::main::lifecycle::replace_queued_retries::replace_queued_retries;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::_helpers::requests::rerun::frozen_rerun;
@@ -29,7 +29,7 @@ pub(crate) async fn request_rerun_in(
             frozen_rerun,
             async |transaction, frozen| {
                 let (transaction, _) = publish_request(transaction, frozen).await?;
-                replace_queued_retries(transaction, frozen).await
+                replace_queued_retries::<crate::runs::models::SqlRunHost>(transaction, frozen).await
             },
         ),
     )

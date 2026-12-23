@@ -2,9 +2,10 @@
 
 use uuid::Uuid;
 
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::_helpers::lifecycle::warehouses::requests_warehouses;
-use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::models::{RunKind, RunRequest};
+use crate::runs::models::RunRequest;
 use crate::snapshots::models::EffectiveWarehouse;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::access::main::row_in_target::row_in_target;
@@ -40,7 +41,7 @@ pub async fn list_person_run_warehouses(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -52,7 +53,7 @@ pub async fn list_person_run_warehouses(
         let (transaction, members) = query(
             transaction,
             &format!(
-                "SELECT r.request_json FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} \
+                "SELECT r.request_json FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} \
                  ORDER BY r.queued_at, r.run_id"
             ),
             vec![Parameter::Id(run_id)],

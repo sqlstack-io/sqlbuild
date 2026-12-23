@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::group_outcomes::models::RunRootCauses;
-use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
-use crate::runs::_helpers::groups::root_failures::root_failures;
-use crate::runs::models::RunKind;
+use crate::run_core::group_outcomes::models::RunRootCauses;
+use crate::run_core::runs::constants::RUN_FAILURE_NODE_LIMIT;
+use crate::run_core::runs::main::groups::root_failures::root_failures;
+use crate::run_core::runs::models::RunKind;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -20,12 +20,12 @@ pub(crate) async fn run_root_causes(
     let (transaction, rows) = query(
         transaction,
         "SELECT r.kind, r.job_key, r.parent_run_id, r.status, \
-         (SELECT COUNT(*) FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='failed') AS failed, \
-         (SELECT COUNT(*) FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped') AS skipped, \
-         (SELECT COUNT(*) FROM sqb_run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped' \
+         (SELECT COUNT(*) FROM {prefix}run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='failed') AS failed, \
+         (SELECT COUNT(*) FROM {prefix}run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped') AS skipped, \
+         (SELECT COUNT(*) FROM {prefix}run_nodes n WHERE n.run_id=r.run_id AND n.kind='node' AND n.status='skipped' \
           AND r.parent_run_id IS NOT NULL AND n.skipped_because_of IS NOT NULL AND NOT EXISTS \
-          (SELECT 1 FROM sqb_run_nodes o WHERE o.run_id=n.run_id AND o.node_key=n.skipped_because_of)) AS upstream \
-         FROM sqb_runs r WHERE r.run_id=$1",
+          (SELECT 1 FROM {prefix}run_nodes o WHERE o.run_id=n.run_id AND o.node_key=n.skipped_because_of)) AS upstream \
+         FROM {prefix}runs r WHERE r.run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -38,11 +38,13 @@ pub(crate) async fn run_root_causes(
         serde_json::from_value(run["parent_run_id"].clone()).map_err(invalid)?;
     let (mut transaction, mut roots) = (transaction, Vec::new());
     if kind == RunKind::JobGroup {
-        (transaction, roots) = root_failures(transaction, run_id).await?;
+        (transaction, roots) =
+            root_failures::<crate::runs::models::SqlRunHost>(transaction, run_id).await?;
     } else if let (RunStatus::Blocked, Some(parent), Some(job)) =
         (status, parent, run["job_key"].as_str())
     {
-        (transaction, roots) = root_failures(transaction, parent).await?;
+        (transaction, roots) =
+            root_failures::<crate::runs::models::SqlRunHost>(transaction, parent).await?;
         roots.retain(|root| root.blocked_jobs.iter().any(|blocked| blocked == job));
     }
     let root_failure_count = i64::try_from(roots.len()).unwrap_or(i64::MAX);

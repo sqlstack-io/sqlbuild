@@ -31,7 +31,7 @@ pub(crate) async fn failure_causes(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT DISTINCT run_id FROM sqb_run_nodes WHERE kind='node' AND status='failed' \
+            "SELECT DISTINCT run_id FROM {{prefix}}run_nodes WHERE kind='node' AND status='failed' \
              AND run_id IN ({})",
             placeholders.join(", ")
         ),

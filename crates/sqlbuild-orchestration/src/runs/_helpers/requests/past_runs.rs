@@ -5,16 +5,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
-use crate::runs::_helpers::groups::context::load_group;
-use crate::runs::_helpers::groups::selection::member_dependencies;
+use crate::run_core::runs::constants::SUPERSEDED_CHILD;
+use crate::run_core::runs::main::groups::load_group::load_group;
+use crate::run_core::runs::main::groups::member_dependencies::member_dependencies;
+use crate::run_core::runs::models::JobGroupContext;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::constants::{
     AUDIT_KEY_PREFIX, CHECK_KIND, FAILED_RUN_NODE_STATUSES, MAX_LISTED_RUN_MATCHES,
-    MIN_RUN_ID_PREFIX, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT, SUPERSEDED_CHILD,
+    MIN_RUN_ID_PREFIX, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT,
 };
 use crate::runs::main::requests::place_member_audits::place_member_audits;
 use crate::runs::main::requests::window_settings::window_settings;
 use crate::runs::models::{
-    JobGroupContext, PastRunResults, RunAuditFailure, RunKind, RunWindow, SelectionProblem,
+    PastRunResults, RunAuditFailure, RunWindow, SelectionProblem, SqlRunHost,
 };
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
@@ -95,8 +98,8 @@ async fn matching_run(
     (location_id, target): (Uuid, &str),
     id: &str,
 ) -> Result<(ControlTransaction, Result<Uuid, String>), ControlError> {
-    let prefix = id.to_ascii_lowercase();
-    if prefix.len() < MIN_RUN_ID_PREFIX {
+    let id_start = id.to_ascii_lowercase();
+    if id_start.len() < MIN_RUN_ID_PREFIX {
         return Ok((
             transaction,
             Err(format!(
@@ -104,7 +107,7 @@ async fn matching_run(
             )),
         ));
     }
-    if !prefix
+    if !id_start
         .bytes()
         .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
     {
@@ -113,14 +116,14 @@ async fn matching_run(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT run_id FROM sqb_runs WHERE location_id=$1 AND target=$2 \
+            "SELECT run_id FROM {{prefix}}runs WHERE location_id=$1 AND target=$2 \
              AND CAST(run_id AS TEXT) LIKE $3 ORDER BY run_id LIMIT {}",
             MAX_LISTED_RUN_MATCHES + 1
         ),
         vec![
             Parameter::Id(location_id),
             Parameter::Text(target.to_owned()),
-            Parameter::Text(format!("{prefix}%")),
+            Parameter::Text(format!("{id_start}%")),
         ],
     )
     .await?;
@@ -163,7 +166,7 @@ async fn run_results(
 ) -> Result<(ControlTransaction, PastRunResults), ControlError> {
     let (transaction, runs) = query(
         transaction,
-        "SELECT kind, status, snapshot_id, request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT kind, status, snapshot_id, request_json FROM {prefix}runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -178,7 +181,7 @@ async fn run_results(
         !status.is_terminal() && run["kind"].as_str() == Some(RunKind::JobGroup.as_str());
     let (transaction, rows) = query(
         transaction,
-        "SELECT node_key, status, kind FROM sqb_run_nodes WHERE run_id=$1",
+        "SELECT node_key, status, kind FROM {prefix}run_nodes WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -198,11 +201,12 @@ async fn run_results(
         results.selected.insert(key.to_owned());
     }
     let (transaction, group, outcomes) = if under_way_group {
-        let (transaction, group) = load_group(transaction, run_id).await?;
+        let (transaction, group) =
+            load_group::<crate::runs::models::SqlRunHost>(transaction, run_id).await?;
         let (transaction, members) = query(
             transaction,
             &format!(
-                "SELECT n.node_key, n.status, n.kind FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+                "SELECT n.node_key, n.status, n.kind FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
                  WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
             ),
             vec![Parameter::Id(run_id)],
@@ -283,7 +287,7 @@ async fn member_audit_jobs(
     let (transaction, members) = query(
         transaction,
         &format!(
-            "SELECT r.run_id, r.job_key FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
+            "SELECT r.run_id, r.job_key FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
         ),
         vec![Parameter::Id(run_id)],
     )
@@ -333,7 +337,7 @@ fn counted(rows: &[Row]) -> impl Iterator<Item = (&str, &str)> {
 /// The `open` nodes a run still under way will not build because of what it `failed`, under its failure policy: those downstream of a failure; in a group, a member whose policy is `run` only those downstream of its own failures, a member whose policy is `skip` all of them once a member it depends on ended without success. A member already running when a sibling it doesn't wait for fails may still build some of these; the rerun then waits behind it and builds them again.
 pub(crate) fn blocked_nodes(
     nodes: &SnapshotNodes,
-    group: Option<&JobGroupContext>,
+    group: Option<&JobGroupContext<SqlRunHost>>,
     (failed, open): (&BTreeSet<String>, &BTreeSet<String>),
 ) -> BTreeSet<String> {
     let failures: BTreeSet<&str> = failed

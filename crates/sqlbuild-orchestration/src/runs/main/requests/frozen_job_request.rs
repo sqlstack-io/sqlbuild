@@ -5,15 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::declarations::types::JobDefinition;
+use crate::run_core::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::requests::adhoc::publication_plan;
 use crate::runs::_helpers::requests::job_rerun::link_group_rerun;
 use crate::runs::_helpers::requests::past_runs::rerun_member_audits;
 use crate::runs::_helpers::requests::rerun_bounds::rerun_source;
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
-use crate::runs::models::{
-    JobRunRequest, RunCommand, RunKind, RunNarrowing, RunOrigin, RunRequest,
-};
+use crate::runs::models::{JobRunRequest, RunCommand, RunNarrowing, RunRequest};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::constants::UNREADABLE_WORDING;
 use dagnet_auth::credentials::models::AuditContext;
@@ -29,9 +28,9 @@ pub(crate) async fn frozen_job_request(
 ) -> Result<(ControlTransaction, RunRequest), ControlError> {
     let (transaction, jobs) = query(
         transaction,
-        "SELECT j.snapshot_id, j.definition_json, j.kind, s.image_id FROM sqb_jobs j \
-         JOIN sqb_current_snapshots c ON c.location_id=j.location_id AND c.target=j.target AND c.snapshot_id=j.snapshot_id \
-         JOIN sqb_snapshots s ON s.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3",
+        "SELECT j.snapshot_id, j.definition_json, j.kind, s.image_id FROM {prefix}jobs j \
+         JOIN {prefix}current_snapshots c ON c.location_id=j.location_id AND c.target=j.target AND c.snapshot_id=j.snapshot_id \
+         JOIN {prefix}snapshots s ON s.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3",
         vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone()), Parameter::Text(request.job_key.clone())],
     ).await?;
     let row = jobs.first().ok_or_else(|| {
