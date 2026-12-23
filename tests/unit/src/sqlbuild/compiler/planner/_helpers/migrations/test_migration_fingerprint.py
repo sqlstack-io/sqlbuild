@@ -340,7 +340,7 @@ def test_given_unparseable_or_ambiguous_sql_when_fingerprinting_then_returns_non
 def test_given_dialect_name_rules_when_fingerprinting_then_only_case_blind_names_match(
     test_case: DialectFingerprintTestCase,
 ) -> None:
-    fingerprints: list[str] = [
+    fingerprints: list[str | None] = [
         build_migration_fingerprint(
             query_sql=sql,
             metadata_json='{"config": {}}',
@@ -350,7 +350,10 @@ def test_given_dialect_name_rules_when_fingerprinting_then_only_case_blind_names
         for sql in (test_case.origin_sql, test_case.destination_sql)
     ]
 
-    assert (fingerprints[0] == fingerprints[1]) == test_case.expected_match
+    assert (None in fingerprints, fingerprints[0] == fingerprints[1]) == (
+        False,
+        test_case.expected_match,
+    )
 
 
 if __name__ == "__main__":
