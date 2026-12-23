@@ -41,6 +41,13 @@ def diagnostic_codes(report: dict[str, object]) -> tuple[str, ...]:
     return tuple(str(item["code"]) for item in diagnostics)
 
 
+def diagnostic_helps(report: dict[str, object]) -> tuple[tuple[str, str], ...]:
+    """Each reported diagnostic's code and help, in order."""
+
+    diagnostics: list[dict[str, Any]] = cast(list[dict[str, Any]], report["diagnostics"])
+    return tuple((str(item["code"]), str(item.get("help"))) for item in diagnostics)
+
+
 def diagnostic_notes(report: dict[str, object]) -> frozenset[str]:
     """Every note line across the reported diagnostics."""
 

@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::semantic_checks::_helpers::explanation::columns::{closest_column, ordered_columns};
 use crate::semantic_checks::_helpers::explanation::messages::{
-    comparison_help, missing_column, pattern, semantic_help, sentence_message, type_words,
+    comparison_help, diagnostic_help, missing_column, pattern, sentence_message, type_words,
 };
 use crate::semantic_checks::_helpers::sql_text::patterns::{compile_pattern, ignorecase_word};
 use crate::semantic_checks::_helpers::sql_text::text::{
@@ -117,7 +117,7 @@ pub(crate) fn explain_model(
     } = *context;
     let original: String = diagnostic.message.clone();
     let mut message: String = sentence_message(&original)?;
-    let mut help: Option<String> = semantic_help(code).map(str::to_owned);
+    let mut help: Option<String> = diagnostic_help(code, &original).map(str::to_owned);
     if code == COMPARISON_CODE {
         help = Some(comparison_help(&type_words(&original)?, dialect));
     }
