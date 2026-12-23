@@ -108,3 +108,12 @@ class UnfingerprintableCandidateTestCase:
     query_sql: str
     expected_message: str
     expected_code: str
+
+
+@dataclass(frozen=True)
+class DialectFingerprintTestCase:
+    description: str
+    dialect: str
+    origin_sql: str
+    destination_sql: str
+    expected_match: bool

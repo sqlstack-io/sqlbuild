@@ -8,14 +8,14 @@ use sqlbabel_syntax::expressions::names::models::{Column, Identifier};
 use sqlbabel_syntax::expressions::queries::models::{Ordered, Select, With};
 
 use crate::direct_uses::_helpers::sources::{
-    defined, derived_tables, level_relations, name_key, names_relation, query_sources,
-    resolved_name, with_ctes,
+    defined, derived_tables, name_key, names_relation, query_sources, resolved_name, with_ctes,
 };
 use crate::direct_uses::constants::{
     GROUP_BY, HAVING, JOIN_MATCH_CONDITION, JOIN_ON, JOIN_USING, ORDER_BY, QUALIFY, WHERE,
     WINDOW_ORDER_BY, WINDOW_PARTITION_BY,
 };
 use crate::direct_uses::models::{LevelColumn, QuerySource, UsageFact, UsageInput, VisibleCte};
+use crate::query_levels::main::level_relations::level_relations;
 
 /// Every direct use in `query` and the query levels inside it, CTEs included.
 pub(crate) fn query_uses(

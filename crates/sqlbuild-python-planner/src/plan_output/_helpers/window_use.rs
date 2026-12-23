@@ -6,7 +6,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, PyStringMethods};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::plan_output::constants::{
-    CURSOR_ENTRY_FIELDS, CURSOR_WINDOW_FIELDS, LOADER_ENTRIES, PYTHON_WINDOW_KIND,
+    CURSOR_ENTRY_FIELDS, CURSOR_WINDOW_FIELDS, LOAD_ENTRIES, LOADER_ENTRIES, PYTHON_WINDOW_KIND,
+    SINK_ENTRIES,
 };
 
 /// Whether the run `plan` belongs to sets a cursor window.
@@ -23,7 +24,7 @@ fn windowed(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(false)
 }
 
-/// How the cursor window of the run `plan` belongs to meets its nodes: each loader it loads without a cursor column, and whether a selected model or loader has one to take the window; `None` when the run sets no window.
+/// How the cursor window of the run `plan` belongs to meets its nodes: each loader it loads without a cursor column, and whether a selected model or loader, a planned load that sets a cursor column, or a delivering cursor delete_insert sink takes the window; `None` when the run sets no window.
 pub(crate) fn window_use(plan: &Bound<'_, PyAny>) -> PyResult<Option<(BTreeSet<String>, bool)>> {
     if !windowed(plan)? {
         return Ok(None);
@@ -39,6 +40,14 @@ pub(crate) fn window_use(plan: &Bound<'_, PyAny>) -> PyResult<Option<(BTreeSet<S
                 unbounded.insert(native_field(&entry, "loader")?.extract()?);
             }
         }
+    }
+    for entry in native_field(plan, LOAD_ENTRIES)?.try_iter()? {
+        used |= native_field(&entry?, "cursor")?.extract::<bool>()?;
+    }
+    for entry in native_field(plan, SINK_ENTRIES)?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        used |= native_field(&entry, "reason")?.is_none()
+            && native_field(&entry, "windowed")?.extract::<bool>()?;
     }
     Ok(Some((unbounded, used)))
 }

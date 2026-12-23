@@ -48,6 +48,14 @@ _ADAPTERS: dict[str, Callable[[], BaseAdapter]] = {
             expected_sql_fragment='CAST(NULL AS VARCHAR) AS "status"',
         ),
         FixturePlanningIntegrationTestCase(
+            description="qualified star through a star CTE",
+            query_sql=(
+                'WITH selected AS (SELECT * FROM __source("raw_orders")) '
+                "SELECT s.* FROM selected AS s"
+            ),
+            expected_sql_fragment='CAST(NULL AS VARCHAR) AS "status"',
+        ),
+        FixturePlanningIntegrationTestCase(
             description="CTE and quoted column reads",
             query_sql='WITH selected AS (SELECT "order_id", "status" FROM __source("raw_orders")) SELECT * FROM selected',
             expected_sql_fragment='CAST(NULL AS VARCHAR) AS "status"',

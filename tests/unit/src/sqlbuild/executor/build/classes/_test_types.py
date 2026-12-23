@@ -183,7 +183,8 @@ class LeftOutLayerScaleTestCase:
     graph: Callable[[], tuple[dict[str, tuple[str, ...]], frozenset[str]]]
     expected_ready_at_start: int
     expected_dispatched: int
-    expected_max_seconds: float
+    # Scheduling's dependency reads, lookups and the dependencies they return, per node and edge.
+    expected_max_reads_per_node_and_edge: int
 
 
 @dataclass(frozen=True)

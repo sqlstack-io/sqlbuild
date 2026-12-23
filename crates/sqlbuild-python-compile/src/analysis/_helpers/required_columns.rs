@@ -1,6 +1,5 @@
 //! The external columns a model's query reads.
 
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyString, PyTuple};
@@ -16,7 +15,7 @@ use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
 
-/// CTE-aware column reads of `query_sql`, resolved to the external resources it references.
+/// CTE-aware column reads of `query_sql`, resolved to the external resources it references; reads of a value keyword no relation names are left out.
 #[pyfunction]
 #[pyo3(signature = (*, query_sql, references, dialect))]
 fn analyze_resolved_column_reads<'py>(
@@ -36,14 +35,9 @@ fn analyze_resolved_column_reads<'py>(
     let reads: Vec<ColumnRead> = py
         .compiler_detach(|| Ok(resolve(query_sql, &inputs, dialect)))
         .map_err(value_error)?
-        .map_err(|error| match error {
-            RequiredColumnsError::UnknownDialect(name) => {
-                PyValueError::new_err(format!("Unknown dialect: {name}"))
-            }
-            RequiredColumnsError::Normalization(message) => value_error(message),
-        })?;
+        .map_err(|RequiredColumnsError::Normalization(message)| value_error(message))?;
     let mut facts: Vec<Bound<'py, PyAny>> = Vec::with_capacity(reads.len());
-    for read in reads {
+    for read in reads.into_iter().filter(|read| !read.value_keyword) {
         facts.push(new_record_with(
             py,
             RecordId::CompiledLineageSourceFact,

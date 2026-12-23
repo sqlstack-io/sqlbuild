@@ -11,5 +11,8 @@ rust-version.workspace = true
 sqlbabel-semantics.workspace = true
 sqlbabel-syntax.workspace = true
 
+[dev-dependencies]
+sqlbabel-syntax-duckdb.workspace = true
+
 [lints]
 workspace = true

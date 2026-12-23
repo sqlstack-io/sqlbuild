@@ -3,11 +3,12 @@
 use std::rc::Rc;
 
 use dagnet_core::text::main::python_casefold::python_casefold;
-use polyglot_sql::Expression;
 use serde_json::{Map, Value};
+use sqlbabel_syntax::Expression;
 
 use crate::required_columns::_helpers::payload::{
-    arg, column_refs_in_payload, payload_name, plain_value, without_lambda_parameters,
+    ColumnRef, arg, column_refs_in_payload, payload_name, payload_quoted, plain_value,
+    without_lambda_parameters,
 };
 use crate::required_columns::_helpers::relations::{
     RelationMap, RelationReads, either, unique_reads, unique_resources,
@@ -27,6 +28,9 @@ type SharedReads = Vec<(String, Vec<ColumnRead>)>;
 /// Named output columns and the reads each stands for.
 type Slots = Vec<(String, Vec<ColumnRead>)>;
 
+/// Lower-case keywords a bare unquoted name reads as its value when no column in reach has it.
+type ValueKeywords = &'static [&'static str];
+
 /// The relations one select's column names resolve against.
 struct Scope<'a> {
     local: &'a RelationMap,
@@ -34,6 +38,7 @@ struct Scope<'a> {
     shared: &'a SharedReads,
     /// Whether the `SELECT` walks a `CONNECT BY` hierarchy, whose pseudo-columns read no input.
     hierarchical: bool,
+    keywords: ValueKeywords,
 }
 
 fn shared_get<'a>(shared: &'a SharedReads, name: &str) -> Option<&'a Vec<ColumnRead>> {
@@ -50,14 +55,14 @@ fn is_set_operation(kind_name: &str) -> bool {
 /// `_resolve_query_reads`: a query's output relation and the external columns it reads.
 pub(crate) fn query_reads(
     query: &Expression,
-    inherited: &RelationMap,
-    outer: &RelationMap,
+    (inherited, outer): (&RelationMap, &RelationMap),
+    keywords: ValueKeywords,
 ) -> (RelationReads, Vec<ColumnRead>) {
     let query: &Expression = unwrap_annotations(query);
     let mut relations: RelationMap = inherited.clone();
     let mut required: Vec<ColumnRead> = Vec::new();
     for (cte_name, body, has_column_aliases) in top_level_ctes(query) {
-        let (mut cte_reads, cte_required) = query_reads(body, &relations, outer);
+        let (mut cte_reads, cte_required) = query_reads(body, (&relations, outer), keywords);
         required.extend(cte_required);
         if has_column_aliases {
             cte_reads = cte_column_aliases(query, cte_name, &cte_reads);
@@ -66,7 +71,7 @@ pub(crate) fn query_reads(
     }
     let query_kind: &str = kind(query);
     if is_set_operation(query_kind) {
-        let (reads, set_required) = set_operation_reads(query, &relations, outer);
+        let (reads, set_required) = set_operation_reads(query, (&relations, outer), keywords);
         required.extend(set_required);
         return (reads, unique_reads(required));
     }
@@ -76,7 +81,8 @@ pub(crate) fn query_reads(
     let mut local: RelationMap = select_tables(query, &relations);
     let mut nested_required: Vec<ColumnRead> = Vec::new();
     for (nested, alias) in direct_nested_queries(query) {
-        let (nested_reads, reads) = query_reads(nested, &relations, &outer.merged(&local));
+        let (nested_reads, reads) =
+            query_reads(nested, (&relations, &outer.merged(&local)), keywords);
         nested_required.extend(reads);
         if !alias.is_empty() {
             local.insert(python_casefold(alias), Rc::new(nested_reads));
@@ -88,6 +94,7 @@ pub(crate) fn query_reads(
         outer,
         shared: &shared,
         hierarchical: matches!(query, Expression::Select(select) if select.connect.is_some()),
+        keywords,
     };
     let (slots, passthrough, projection_required) = projection_slots(query, &scope);
     required.extend(clause_reads(query, &slots, &scope));
@@ -113,7 +120,7 @@ fn select_tables(query: &Expression, relations: &RelationMap) -> RelationMap {
         if kind(table) != KIND_TABLE {
             continue;
         }
-        let name: String = python_casefold(table.get_name());
+        let name: String = python_casefold(table.name());
         let Some(relation) = relations.get(&name) else {
             continue;
         };
@@ -135,7 +142,7 @@ fn projection_slots(
     let mut slots: Slots = Vec::new();
     let mut passthrough: Vec<(String, String)> = Vec::new();
     let mut projection_required: Vec<ColumnRead> = Vec::new();
-    for raw in query.get_expressions() {
+    for raw in query.expressions() {
         let projection: &Expression = unwrap_annotations(raw);
         if is_star(projection) {
             for relation in star_relations(projection, scope.local) {
@@ -145,7 +152,7 @@ fn projection_slots(
             slots.extend(star_modifier_slots(projection, scope));
             continue;
         }
-        let output_name: &str = projection.get_output_name();
+        let output_name: &str = projection.output_name();
         let leaves: Vec<ColumnRead> = expression_reads(projection, scope);
         projection_required.extend(leaves.iter().cloned());
         if !output_name.is_empty() {
@@ -158,14 +165,14 @@ fn projection_slots(
 /// `_resolve_set_operation_reads`.
 fn set_operation_reads(
     operation: &Expression,
-    inherited: &RelationMap,
-    outer: &RelationMap,
+    relations: (&RelationMap, &RelationMap),
+    keywords: ValueKeywords,
 ) -> (RelationReads, Vec<ColumnRead>) {
     let Some((left, right, by_name)) = set_operation(operation) else {
         return (RelationReads::default(), Vec::new());
     };
-    let (left, mut required) = query_reads(left, inherited, outer);
-    let (right, right_required) = query_reads(right, inherited, outer);
+    let (left, mut required) = query_reads(left, relations, keywords);
+    let (right, right_required) = query_reads(right, relations, keywords);
     required.extend(right_required);
     let slots: Slots = if by_name {
         by_name_slots(&left.slots, &right.slots)
@@ -224,7 +231,7 @@ fn combined(left: &[ColumnRead], right: &[ColumnRead]) -> Vec<ColumnRead> {
 /// `_resolve_expression_reads`.
 fn expression_reads(expression: &Expression, scope: &Scope<'_>) -> Vec<ColumnRead> {
     let mut resolved: Vec<ColumnRead> = Vec::new();
-    for (column_name, table_name) in direct_column_refs(expression) {
+    for (column_name, table_name, quoted) in direct_column_refs(expression) {
         if column_name.is_empty() {
             continue;
         }
@@ -234,7 +241,7 @@ fn expression_reads(expression: &Expression, scope: &Scope<'_>) -> Vec<ColumnRea
             }
             continue;
         }
-        resolved.extend(unqualified_column(&column_name, scope).1);
+        resolved.extend(unqualified_column(&column_name, quoted, scope).1);
     }
     unique_reads(resolved)
 }
@@ -245,7 +252,7 @@ fn clause_reads(select: &Expression, output_slots: &Slots, scope: &Scope<'_>) ->
     let mut select_args: Map<String, Value> = payload(select);
     for clause_name in CLAUSE_NAMES {
         let payload: Option<Value> = plain_value(select_args.remove(clause_name));
-        for (column_name, table_name) in column_refs_in_payload(payload.as_ref()) {
+        for (column_name, table_name, quoted) in column_refs_in_payload(payload.as_ref()) {
             if column_name.is_empty() {
                 continue;
             }
@@ -262,7 +269,7 @@ fn clause_reads(select: &Expression, output_slots: &Slots, scope: &Scope<'_>) ->
                 resolved.extend(leaves.iter().cloned());
                 continue;
             }
-            let (input_present, input_reads) = unqualified_column(&column_name, scope);
+            let (input_present, input_reads) = unqualified_column(&column_name, quoted, scope);
             if input_present {
                 resolved.extend(input_reads);
                 continue;
@@ -315,14 +322,22 @@ fn star_modifier_slots(projection: &Expression, scope: &Scope<'_>) -> Slots {
             if input_name.is_empty() || output_name.is_empty() {
                 continue;
             }
-            slots.push((output_name, unqualified_column(&input_name, scope).1));
+            let quoted: bool = payload_quoted(Some(input));
+            slots.push((
+                output_name,
+                unqualified_column(&input_name, quoted, scope).1,
+            ));
         }
     }
     slots
 }
 
-/// `_resolve_unqualified_column_with_presence`.
-fn unqualified_column(column_name: &str, scope: &Scope<'_>) -> (bool, Vec<ColumnRead>) {
+/// `_resolve_unqualified_column_with_presence`; a value keyword no column in reach has marks its reads `value_keyword`.
+fn unqualified_column(
+    column_name: &str,
+    quoted: bool,
+    scope: &Scope<'_>,
+) -> (bool, Vec<ColumnRead>) {
     if scope.hierarchical
         && HIERARCHY_PSEUDO_COLUMNS
             .iter()
@@ -333,6 +348,32 @@ fn unqualified_column(column_name: &str, scope: &Scope<'_>) -> (bool, Vec<Column
     if let Some(reads) = shared_get(scope.shared, &python_casefold(column_name)) {
         return (true, reads.clone());
     }
+    if !quoted
+        && scope
+            .keywords
+            .iter()
+            .any(|keyword| keyword.eq_ignore_ascii_case(column_name))
+        && ![scope.local, scope.outer]
+            .iter()
+            .any(|relations| relations.any_names(column_name))
+    {
+        let reads: Vec<ColumnRead> = column_in_scope(column_name, scope).1;
+        return (
+            true,
+            reads
+                .into_iter()
+                .map(|read| ColumnRead {
+                    value_keyword: true,
+                    ..read
+                })
+                .collect(),
+        );
+    }
+    column_in_scope(column_name, scope)
+}
+
+/// The local relation that has `column_name`, or else the outer one; ambiguous names read nothing.
+fn column_in_scope(column_name: &str, scope: &Scope<'_>) -> (bool, Vec<ColumnRead>) {
     let local: Vec<Vec<ColumnRead>> = present_candidates(scope.local, column_name);
     match local.len() {
         1 => return (true, local.into_iter().next().unwrap_or_default()),
@@ -440,7 +481,7 @@ fn joined_relation_sequence(select: &Expression, local: &RelationMap) -> Vec<Rc<
     let mut sequence: Vec<Rc<RelationReads>> = Vec::new();
     for child in children(select) {
         let name: &str = match kind(child) {
-            KIND_TABLE => child.get_name(),
+            KIND_TABLE => child.name(),
             KIND_SUBQUERY => alias_or_name(child),
             _ => continue,
         };
@@ -451,13 +492,14 @@ fn joined_relation_sequence(select: &Expression, local: &RelationMap) -> Vec<Rc<
     sequence
 }
 
-/// `_direct_column_refs`: `(column, table)` of each column outside nested queries.
-fn direct_column_refs(expression: &Expression) -> Vec<(String, String)> {
+/// `_direct_column_refs`: each column outside nested queries.
+fn direct_column_refs(expression: &Expression) -> Vec<ColumnRef> {
     let expression_kind: &str = kind(expression);
     if expression_kind == KIND_COLUMN {
         let table: Option<Value> = arg(expression, "table");
         let table_name: String = payload_name(table.as_ref());
-        return vec![(expression.get_name().to_owned(), table_name)];
+        let quoted: bool = matches!(expression, Expression::Column(column) if column.name.quoted);
+        return vec![(expression.name().to_owned(), table_name, quoted)];
     }
     if expression_kind == KIND_SUBQUERY
         || expression_kind == KIND_SELECT
@@ -492,7 +534,7 @@ fn nested_queries(expression: &Expression) -> Vec<(&Expression, &str)> {
     let expression_kind: &str = kind(expression);
     if expression_kind == KIND_SUBQUERY {
         return expression
-            .get_this()
+            .this()
             .map(|body| vec![(body, alias_or_name(expression))])
             .unwrap_or_default();
     }

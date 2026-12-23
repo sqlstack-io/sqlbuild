@@ -1,8 +1,6 @@
 //! CTE and relation-alias identity with conservative scope rejection.
 
-use crate::planner_migrations::_helpers::proofs::ast::{
-    identifier, items, matching_fields, opaque_field,
-};
+use crate::planner_migrations::_helpers::proofs::ast::{identifier, items, matching_fields};
 use crate::planner_migrations::constants::{TABLE_KEY, WITH_KEY};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,9 +45,6 @@ pub(crate) fn local_names(node: &Value) -> Vec<(String, bool)> {
                 }
             }
             for (key, value) in object {
-                if opaque_field(key, value) {
-                    continue;
-                }
                 if ["table", "subquery"].contains(&key.as_str())
                     && is_relation(value)
                     && is_identifier(&value["alias"])
@@ -144,9 +139,6 @@ pub(crate) fn rewrite(
             .for_each(|item| rewrite(item, names, cte_names)),
         Value::Object(object) => {
             for (key, value) in object {
-                if opaque_field(key, value) {
-                    continue;
-                }
                 let original = value.clone();
                 rewrite(value, names, cte_names);
                 if ["column", "star"].contains(&key.as_str()) && original.is_object() {

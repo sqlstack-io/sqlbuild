@@ -21,6 +21,10 @@ pub const CURSOR_WINDOW_FIELDS: [&str; 6] =
     ["start_ts", "end_ts", "start_int", "end_int", "start", "end"];
 /// The plan field holding the loads of its loaders.
 pub const LOADER_ENTRIES: &str = "source_load_entries";
+/// The plan field holding the `load:` nodes it runs, each saying whether it sets a cursor column.
+pub const LOAD_ENTRIES: &str = "load_entries";
+/// The plan field holding the model sinks it selects, each saying whether a cursor window bounds it.
+pub const SINK_ENTRIES: &str = "sink_entries";
 /// The plan entries whose cursor column takes a run's cursor window.
 pub const CURSOR_ENTRY_FIELDS: [&str; 2] = ["model_entries", LOADER_ENTRIES];
 /// The Python node kind a build plans that takes its cursor window, which it reads at run time.
@@ -28,8 +32,8 @@ pub const PYTHON_WINDOW_KIND: &str = "asset";
 /// The command that only loads, so a cursor window must bound every loader it runs.
 pub const LOAD_COMMAND: &str = "load";
 /// What to do when no selected node takes a run's cursor window.
-pub const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
-    cursor_column, or a Python asset, or leave out the cursor window";
+pub const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader or load with \
+    cursor_column, a cursor delete_insert sink, or a Python asset, or leave out the cursor window";
 /// What to do when `sqb load` refuses a cursor window over a loader without a cursor column.
 pub const UNBOUNDED_LOAD_HELP: &str =
     "set cursor_column on the @loader, or leave its source out with --exclude";

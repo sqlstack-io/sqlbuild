@@ -7,8 +7,9 @@ use regex::Regex;
 
 use crate::semantic_checks::_helpers::sql_text::text::upper;
 use crate::semantic_checks::constants::{
-    BIGQUERY_DIALECT, COMPARISON_CODE, CONTEXT_SUFFIX_PATTERN, DATE_TYPE, MISSING_PATTERN,
-    QUOTED_PIECE_PATTERN, SEMANTIC_HELP, TIMESTAMP_TYPE, TYPE_WORDS,
+    AMBIGUOUS_COLUMN_CODE, AMBIGUOUS_OUTPUT_HELP, AMBIGUOUS_OUTPUT_PREFIX, BIGQUERY_DIALECT,
+    COMPARISON_CODE, CONTEXT_SUFFIX_PATTERN, DATE_TYPE, MISSING_PATTERN, QUOTED_PIECE_PATTERN,
+    SEMANTIC_HELP, TIMESTAMP_TYPE, TYPE_WORDS,
 };
 use crate::semantic_checks::models::SemanticFailure;
 
@@ -30,6 +31,14 @@ pub(crate) fn pattern(
     compiled
         .as_ref()
         .map_err(|_| SemanticFailure::internal("a constant pattern does not compile"))
+}
+
+/// The code-owned help for a diagnostic, naming the clash when select items share an output name.
+pub(crate) fn diagnostic_help(code: &str, message: &str) -> Option<&'static str> {
+    if code == AMBIGUOUS_COLUMN_CODE && message.starts_with(AMBIGUOUS_OUTPUT_PREFIX) {
+        return Some(AMBIGUOUS_OUTPUT_HELP);
+    }
+    semantic_help(code)
 }
 
 /// Python's `semantic_help`.

@@ -15,6 +15,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use sqlbuild_python_front::compile_driver::models::TargetSinks;
+use sqlbuild_python_front::cursor::main::overrides::window_text::window_text;
 use sqlbuild_python_front::declared_targets::main::sink_off_reason::sink_off_reason;
 use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
@@ -42,6 +43,7 @@ pub(crate) fn sink_entries<'py>(
     let targets: BTreeMap<String, TargetSinks> =
         configured_target_sinks((&project_config, &local_config))?;
     let built: HashMap<String, Result<bool, String>> = built_models(plan)?;
+    let window: Option<String> = window_text(&native_field(plan, "cursor_overrides")?)?;
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     for model in compiled_models(project)?.try_iter()? {
         for (model, entry) in model_sinks(&model?)? {
@@ -53,10 +55,13 @@ pub(crate) fn sink_entries<'py>(
                 Some((action, reason)) => (action, Some(reason)),
                 None => sink_action(&entry, (&model, built.get(&model).cloned())),
             };
+            let covered: Option<&str> = window
+                .as_deref()
+                .filter(|_| entry.windowed && reason.is_none());
             entries.push(sink_plan_entry(
                 py,
                 (&model, &entry, explicit),
-                (action, reason),
+                (action, reason, covered),
             )?);
         }
     }
@@ -130,11 +135,11 @@ pub(crate) fn selected_sinks(
     Ok(selected)
 }
 
-/// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.
+/// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing, over the cursor `window` it covers.
 fn sink_plan_entry<'py>(
     py: Python<'py>,
     (model, entry, explicit): (&str, &ModelSinkEntry, bool),
-    (action, reason): (&str, Option<String>),
+    (action, reason, window): (&str, Option<String>, Option<&str>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let name: String = format!("{model}.{}", entry.sink);
     new_record_with(
@@ -150,6 +155,8 @@ fn sink_plan_entry<'py>(
             ("full_refresh", entry.full_refresh.into_bound_py_any(py)?),
             ("reload", (action == RELOAD_ACTION).into_bound_py_any(py)?),
             ("explicit", explicit.into_bound_py_any(py)?),
+            ("windowed", entry.windowed.into_bound_py_any(py)?),
+            ("window", window.into_bound_py_any(py)?),
         ],
     )
 }

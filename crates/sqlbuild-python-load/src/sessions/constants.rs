@@ -11,6 +11,7 @@ pub(crate) const BIGQUERY_JOB: &str = "bigquery_job";
 pub(crate) const BIGQUERY_TABLE: &str = "bigquery_table";
 pub(crate) const STAGE_FILES: &str = "stage_files";
 pub(crate) const QUERY_ARROW: &str = "query_arrow";
+pub(crate) const REMOVE_VOLUME_DIRECTORY: &str = "remove_volume_directory";
 pub(crate) const CLOSE: &str = "close";
 /// The keyword arguments those methods take.
 pub(crate) const STATEMENT: &str = "statement";
@@ -22,5 +23,6 @@ pub(crate) const PARAMETERS: &str = "parameters";
 pub(crate) const JOB: &str = "job";
 pub(crate) const STAGE: &str = "stage";
 pub(crate) const FOLDER: &str = "folder";
+pub(crate) const PATH: &str = "path";
 /// The class name of a driver's "doesn't exist" error, such as BigQuery's `google.api_core.exceptions.NotFound`.
 pub(crate) const NOT_FOUND_ERROR: &str = "NotFound";

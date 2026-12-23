@@ -1,4 +1,4 @@
-"""Pinned query-shape and fingerprint evidence for structured expressions."""
+"""Pinned query-shape and migration-fingerprint-v2 evidence for structured expressions."""
 
 from __future__ import annotations
 
@@ -20,25 +20,25 @@ from tests.unit.src.sqlbuild.compiler.planner._helpers.migrations._test_types im
     "test_case",
     [
         StoredProjectionTestCase(
-            description="CASE tuple pairs preserve recorded proof boundaries",
+            description="CASE branches report the columns they read",
             query_sql='SELECT CASE WHEN amount > 1 THEN amount ELSE 0 END AS total FROM __ref("orders")',
-            expected_references=frozenset(),
-            expected_expression_hash="3b459b87711a9f5500b8f13f9c7eadae4da1d8245d67cdf926f57179a0f339a1",
-            expected_fingerprint="734b3eafe12854d5451634531a66bc6971a229549ceabd25e23e72637f1346f9",
+            expected_references=frozenset({"amount"}),
+            expected_expression_hash="bcc70d11ef84c4f5ac85e15c75e2618bf2876a0f6278caadeee51d5c55178e3c",
+            expected_fingerprint="59cea76d71e416ba381d3cd4bf27948e75fd427cdf3646098bef64e0fe0938b5",
         ),
         StoredProjectionTestCase(
-            description="struct references retain their expression identity",
+            description="struct fields report the columns they read",
             query_sql="SELECT {'total': amount} AS details FROM __ref(\"orders\")",
             expected_references=frozenset({"amount"}),
-            expected_expression_hash="a160e71b93536688672e65f73ca5ff09ac0020689aad1b4282c64b8c03a664f5",
-            expected_fingerprint="ed1d753dd09893556d7fa08c91c8ce431600419dafd80939e843013ab705edb5",
+            expected_expression_hash="3a22ac99b89b0c03c4d31dffeabe74f173ebf1c7bf374ae46e392eec276927ab",
+            expected_fingerprint="e38ba2d18aaa5e73094ec4f0dac9ee84458ff268cc49c29f500ea709278126c8",
         ),
         StoredProjectionTestCase(
             description="decode references retain their expression identity",
             query_sql='SELECT DECODE(amount, 1, 2, 0) AS total FROM __ref("orders")',
             expected_references=frozenset({"amount"}),
-            expected_expression_hash="210d8215f7e3655cf5482d4e7c5026fad6f3c2a2b63f762c3bdcde05d7929ba7",
-            expected_fingerprint="6e71b7abdf66bbb2f7c97b64deaf3d63a25d3d7c0e04b7d904e9b67a5af30619",
+            expected_expression_hash="e82a713c863a519d1fe96d9e315294468aa5a8955314c83badb7ca697cb2b244",
+            expected_fingerprint="78804895e568052e10d5e91fa3c6378f9903be6c12d46524e1155d49d343e853",
         ),
     ],
     ids=lambda case: case.description,

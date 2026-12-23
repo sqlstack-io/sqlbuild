@@ -170,10 +170,11 @@ pub(crate) fn warning_details(
             )
         })
         .chain(result.loads.iter().map(|load| {
-            (
-                format!("{}  (loader {})", load.source_name, load.loader_name),
-                &load.warnings,
-            )
+            let kind: String = match load.loader_name.is_empty() {
+                true => load.resource_kind.clone(),
+                false => format!("loader {}", load.loader_name),
+            };
+            (format!("{}  ({kind})", load.source_name), &load.warnings)
         }))
         .chain(
             python

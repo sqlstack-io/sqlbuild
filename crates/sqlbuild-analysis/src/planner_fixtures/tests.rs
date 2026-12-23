@@ -10,6 +10,8 @@ mod test_reads;
 mod test_required;
 #[path = "tests/test_schema.rs"]
 mod test_schema;
+#[path = "tests/test_star_keys.rs"]
+mod test_star_keys;
 #[path = "tests/test_types.rs"]
 mod test_types;
 #[path = "tests/test_validation.rs"]

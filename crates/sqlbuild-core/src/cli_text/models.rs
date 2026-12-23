@@ -385,6 +385,8 @@ pub struct SinkPlanText {
     /// `deliver`, `existing_table`, `reload`, `no_reload`, `disabled`, `not_on_target` or `skipped`.
     pub action: String,
     pub reason: Option<String>,
+    /// The cursor window a cursor delete_insert sink covers, as `window from <start> through <end>`.
+    pub window: Option<String>,
 }
 
 /// One planned Python node, with its rendered identity diffs.

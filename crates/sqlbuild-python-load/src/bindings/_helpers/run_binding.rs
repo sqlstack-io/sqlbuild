@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlload::adapters::session::models::SessionConnection;
 use sqlload::committed_rows::types::CommittedRows;
 use sqlload::load_cancel::models::LoadCancel;
-use sqlload::loader::models::PlanOptions;
+use sqlload::loader::models::{PlanOptions, TypedCursors};
 
 use crate::bindings::constants::{ADAPTER, DATABASE, DESCRIPTION, OPENER, OPTIONS, SUPPORTS};
 use crate::bindings::models::SqlloadCancel;
@@ -114,18 +114,30 @@ pub(crate) type LoadRequest = (
 );
 
 /// A plan or run's `(select, require, (reload, rebuild_allowed))` from Python: the tables it selects and requires, whether it reloads them, and whether a type change that needs a table rebuild goes ahead.
-pub(crate) type LoadPlan = (Vec<String>, Vec<String>, (bool, bool));
+pub(crate) type LoadPlan = (Vec<String>, Vec<String>, ((bool, bool), LoadWindow));
+
+/// A run's cursor window as SQLLoad's typed flags: the start and end timestamps, then the start and end integers; each table reads its own family's.
+pub(crate) type LoadWindow = (
+    (Option<String>, Option<String>),
+    (Option<String>, Option<String>),
+);
 
 /// `work` on `project` and its load request (`sessions` and the plan), with the GIL released.
 pub(crate) fn detached_load<T: Send>(
     (project, sessions): (&str, &Bound<'_, PyDict>),
-    (select, require, (reload, rebuild_allowed)): LoadPlan,
+    (select, require, ((reload, rebuild_allowed), ((start_ts, end_ts), (start_int, end_int)))): LoadPlan,
     work: impl FnOnce(String, LoadRequest) -> Result<T, String> + Send,
 ) -> PyResult<T> {
     let options = PlanOptions {
         select,
         reload,
         rebuild_allowed,
+        typed_cursors: TypedCursors {
+            start_ts,
+            end_ts,
+            start_int,
+            end_int,
+        },
         ..PlanOptions::default()
     };
     let request: LoadRequest = (session_connections(sessions)?, options, require);

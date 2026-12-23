@@ -11,7 +11,7 @@ use crate::semantic_checks::_helpers::explanation::explain::{
     is_type_code,
 };
 use crate::semantic_checks::_helpers::explanation::messages::{
-    compiled, missing_column, pattern, semantic_help, sentence_message,
+    compiled, diagnostic_help, missing_column, pattern, sentence_message,
 };
 use crate::semantic_checks::_helpers::explanation::opt_outs::opt_out_diagnostic;
 use crate::semantic_checks::_helpers::recovery::bindings::{BindingOwner, binding_positions};
@@ -355,7 +355,7 @@ fn with_semantic_help(
     diagnostic: CompletedDiagnostic,
     code: &str,
 ) -> Result<CompletedDiagnostic, SemanticFailure> {
-    let Some(help) = semantic_help(code) else {
+    let Some(help) = diagnostic_help(code, &diagnostic.message) else {
         return Ok(diagnostic);
     };
     let message = sentence_message(&diagnostic.message)?;

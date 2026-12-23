@@ -177,7 +177,9 @@ SQLLoad will write it. SQLLoad writes into an existing table spelled the way the
 it: with `serving.DailyOrders` already in the destination, a sink with `table DailyOrders` writes
 there rather than to `daily_orders`, as does a sink with `table dailyorders` on a warehouse whose
 names ignore case. Compile can't see that, so when two sinks resolve to one table, both fail with
-`N015`, naming each other and the table, and neither delivers.
+`N015`, naming each other and the table, and neither delivers. The same holds before either
+table exists: `table DailyOrders` and `table dailyorders` both fail, naming both tables, since
+whichever delivers first creates the table the other would then write into.
 
 A sink runs only when its model builds in the same run, or when you select the sink itself. When
 the model isn't built, the sink is skipped and says why, such as

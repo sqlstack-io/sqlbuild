@@ -6,6 +6,7 @@ import pytest
 
 from sqlbuild._native import build_migration_fingerprint
 from tests.unit.src.sqlbuild.compiler.planner._helpers.migrations._test_types import (
+    DialectFingerprintTestCase,
     IneligibleFingerprintTestCase,
     MigrationFingerprintTestCase,
     StoredMigrationHashTestCase,
@@ -23,17 +24,17 @@ from tests.unit.src.sqlbuild.compiler.planner._helpers.migrations.helpers import
         StoredMigrationHashTestCase(
             description="empty config",
             metadata_json='{"config": {}}',
-            expected_fingerprint="7734ff9fad2e1b98899e6f9ade8f30aee082ece92540d972b7f54816b28d6b70",
+            expected_fingerprint="81016d2503a0ab234cf0e154998dd66dc15aadb87b77485ebf251cae9ae12f3d",
         ),
         StoredMigrationHashTestCase(
             description="ordered keys and large integer",
             metadata_json='{"config": {"unique_key": ["b", "a"], "scale": 12345678901234567890}}',
-            expected_fingerprint="24c0e337e8fdabcffca3ca478fc59883dd2187e849d036a547638909e8f22f09",
+            expected_fingerprint="a58a3adfc1f79e630296997d3b64db36ced13812c8c882234e34af06662a4469",
         ),
         StoredMigrationHashTestCase(
             description="Unicode numeric and null metadata",
             metadata_json='{"config": {"cursor_inputs": {"orders": "id"}, "amount": 1.0, "note": "café", "optional": null}}',
-            expected_fingerprint="e9ca28719a39368e4e00095c8361457354240f71f4f552f2e44f871709de1226",
+            expected_fingerprint="5a70b8e795ebdaf1113c5067234656c021523341c0b27e136867726d0f48a5d7",
         ),
     ],
     ids=lambda case: case.description,
@@ -183,6 +184,48 @@ def test_given_recorded_metadata_when_fingerprinting_then_preserves_stored_hash(
             destination_sql=ORDERS_SQL,
             destination_config={**BASE_CONFIG, "unique_key": "amount_cents"},
         ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="function name case",
+            origin_sql='SELECT o.order_id, SUM(o.amount_cents) AS total_cents FROM __ref("stg_orders") AS o GROUP BY o.order_id',
+            destination_sql='SELECT o.order_id, sum(o.amount_cents) AS total_cents FROM __ref("stg_orders") AS o GROUP BY o.order_id',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="value keyword case",
+            origin_sql='SELECT o.order_id, CURRENT_DATE AS loaded_on FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT o.order_id, current_date AS loaded_on FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="not-equal spelling",
+            origin_sql='SELECT o.order_id FROM __ref("stg_orders") AS o WHERE o.amount_cents <> 0',
+            destination_sql='SELECT o.order_id FROM __ref("stg_orders") AS o WHERE o.amount_cents != 0',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="INT and INTEGER",
+            origin_sql='SELECT CAST(o.order_id AS INT) AS order_id FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT CAST(o.order_id AS INTEGER) AS order_id FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="CAST and double colon",
+            origin_sql='SELECT CAST(o.order_id AS INT) AS order_id FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT o.order_id::INT AS order_id FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=False,
+            description="unquoted output column case",
+            origin_sql='SELECT o.order_id, o.amount_cents FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT o.order_id, o.Amount_Cents FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=False,
+            description="cast type changed",
+            origin_sql='SELECT CAST(o.order_id AS INT) AS order_id FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT CAST(o.order_id AS BIGINT) AS order_id FROM __ref("stg_orders") AS o',
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -265,6 +308,52 @@ def test_given_unparseable_or_ambiguous_sql_when_fingerprinting_then_returns_non
     )
 
     assert fingerprint == test_case.expected_fingerprint
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DialectFingerprintTestCase(
+            description="PostgreSQL quoted aggregate names that differ in case",
+            dialect="postgres",
+            origin_sql='SELECT "MedianAgg"(DISTINCT o.amount) AS m FROM __ref("orders") AS o',
+            destination_sql='SELECT "medianagg"(DISTINCT o.amount) AS m FROM __ref("orders") AS o',
+            expected_match=False,
+        ),
+        DialectFingerprintTestCase(
+            description="PostgreSQL plain call names that differ in case",
+            dialect="postgres",
+            origin_sql='SELECT UPPER(o.status) AS s FROM __ref("orders") AS o',
+            destination_sql='SELECT upper(o.status) AS s FROM __ref("orders") AS o',
+            expected_match=True,
+        ),
+        DialectFingerprintTestCase(
+            description="ClickHouse call names that differ in case",
+            dialect="clickhouse",
+            origin_sql='SELECT toDate(o.ordered_at) AS d FROM __ref("orders") AS o',
+            destination_sql='SELECT todate(o.ordered_at) AS d FROM __ref("orders") AS o',
+            expected_match=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_dialect_name_rules_when_fingerprinting_then_only_case_blind_names_match(
+    test_case: DialectFingerprintTestCase,
+) -> None:
+    fingerprints: list[str | None] = [
+        build_migration_fingerprint(
+            query_sql=sql,
+            metadata_json='{"config": {}}',
+            ref_identities={"orders": "orders"},
+            dialect=test_case.dialect,
+        )
+        for sql in (test_case.origin_sql, test_case.destination_sql)
+    ]
+
+    assert (None in fingerprints, fingerprints[0] == fingerprints[1]) == (
+        False,
+        test_case.expected_match,
+    )
 
 
 if __name__ == "__main__":

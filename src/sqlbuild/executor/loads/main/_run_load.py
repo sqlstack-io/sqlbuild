@@ -15,11 +15,12 @@ from sqlbuild.executor.loads._helpers.tables import (
     required_tables,
     selected_tables,
 )
+from sqlbuild.executor.loads.constants import NO_WINDOW
 from sqlbuild.executor.loads.exceptions import LoadRunError
 from sqlbuild.executor.loads.main._cancellable_load import cancellable_load
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
-from sqlbuild.executor.loads.types import TableHeard
+from sqlbuild.executor.loads.types import SqlloadWindow, TableHeard
 
 
 def run_load(
@@ -33,9 +34,9 @@ def run_load(
     database: str | None,
     on_rows: Callable[[int], None] | None = None,
     on_table: TableHeard | None = None,
-    rebuild_allowed: bool = False,
+    run: tuple[bool, SqlloadWindow] = (False, NO_WINDOW),
 ) -> tuple[LoadedTable, ...]:
-    """Each table `entry` loads, `on_rows` hearing each commit's total and `on_table` each table."""
+    """Each table `entry` loads in `run`'s window, rebuilding a table only when `run` allows it."""
     with cancellable_load(node=f"load:{entry.name}") as cancel:
         report: dict[str, Any] = json.loads(
             run_sqlload_project(
@@ -51,7 +52,7 @@ def run_load(
                 plan=(
                     selected_tables(entry=entry, source_map=source_map),
                     required_tables(entry=entry, source_map=source_map),
-                    (entry.is_reload, rebuild_allowed),
+                    ((entry.is_reload, run[0]), run[1]),
                 ),
                 hooks=(on_rows, on_table, cancel),
             )

@@ -19,4 +19,6 @@ pub struct ModelSinkEntry {
     pub targets: Option<Vec<String>>,
     /// `full_refresh`, true unless the entry sets it false.
     pub full_refresh: bool,
+    /// Whether a run's cursor window bounds it: it sets `cursor_column` with `write_strategy` delete_insert.
+    pub windowed: bool,
 }

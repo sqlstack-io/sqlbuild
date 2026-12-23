@@ -370,7 +370,7 @@ pub(crate) fn sink_lines(report: &PlanTextReport, width: usize) -> Vec<String> {
     })
 }
 
-/// `sink <name>`, then ` · ` and why it delivers nothing, or how it delivers when that differs.
+/// `sink <name>`, then ` · ` and why it delivers nothing, or how it delivers when that differs, and the cursor window it covers.
 fn sink_label(sink: &SinkPlanText) -> String {
     let detail: Option<&str> = match (sink.reason.as_deref(), sink.action.as_str()) {
         (Some(reason), _) => Some(reason),
@@ -379,10 +379,15 @@ fn sink_label(sink: &SinkPlanText) -> String {
         (None, "no_reload") => Some("not reloaded (full_refresh false)"),
         (None, _) => None,
     };
-    match detail {
-        Some(detail) => format!("sink {} · {detail}", sink.sink),
-        None => format!("sink {}", sink.sink),
-    }
+    [
+        Some(format!("sink {}", sink.sink)),
+        detail.map(str::to_owned),
+        sink.window.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<String>>()
+    .join(" · ")
 }
 
 fn microbatch_lines(cursor: &CursorPlanText) -> Vec<String> {

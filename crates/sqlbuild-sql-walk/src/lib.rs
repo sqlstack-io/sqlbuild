@@ -3,3 +3,5 @@
 #![forbid(unsafe_code)]
 
 pub mod direct_uses;
+pub mod query_levels;
+pub mod star_sources;

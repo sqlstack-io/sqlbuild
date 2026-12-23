@@ -291,6 +291,7 @@ fn given_sink_entries_when_reading_them_then_full_refresh_defaults_to_true() {
                 sink: "serving".to_owned(),
                 targets: None,
                 full_refresh: true,
+                windowed: false,
             }],
         },
         SinkEntriesTestCase {
@@ -304,6 +305,35 @@ fn given_sink_entries_when_reading_them_then_full_refresh_defaults_to_true() {
                 sink: "crm".to_owned(),
                 targets: Some(vec!["prod".to_owned()]),
                 full_refresh: false,
+                windowed: false,
+            }],
+        },
+        SinkEntriesTestCase {
+            description: "a cursor delete_insert entry takes a cursor window",
+            sinks: sinks(vec![vec![
+                to("crm"),
+                ("cursor_column", Value::Str("order_date")),
+                ("write_strategy", Value::Str("delete_insert")),
+            ]]),
+            expected_entries: vec![ModelSinkEntry {
+                sink: "crm".to_owned(),
+                targets: None,
+                full_refresh: true,
+                windowed: true,
+            }],
+        },
+        SinkEntriesTestCase {
+            description: "a cursor merge entry takes no cursor window",
+            sinks: sinks(vec![vec![
+                to("crm"),
+                ("cursor_column", Value::Str("order_date")),
+                ("write_strategy", Value::Str("merge")),
+            ]]),
+            expected_entries: vec![ModelSinkEntry {
+                sink: "crm".to_owned(),
+                targets: None,
+                full_refresh: true,
+                windowed: false,
             }],
         },
     ];

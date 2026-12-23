@@ -37,7 +37,7 @@ def load_errors(*, project: str, adapter: BaseAdapter, base_connection: Any) -> 
                     "options": "{}",
                 }
             },
-            plan=([], [], (False, False)),
+            plan=([], [], ((False, False), ((None, None), (None, None)))),
         )
     )
     return [table["error"] for table in report["tables"]]
@@ -73,7 +73,7 @@ def committed_totals(
                 "options": "{}",
             }
         },
-        plan=([], [], (False, False)),
+        plan=([], [], ((False, False), ((None, None), (None, None)))),
         hooks=(on_rows, None, None),
     )
     return totals, threads
@@ -109,7 +109,7 @@ def table_outcomes(
                     "options": "{}",
                 }
             },
-            plan=([], [], (False, False)),
+            plan=([], [], ((False, False), ((None, None), (None, None)))),
             hooks=(None, on_table, None),
         )
     )

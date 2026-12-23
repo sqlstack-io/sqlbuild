@@ -2,8 +2,9 @@
 
 use crate::errors::ConfigError;
 use crate::model_sinks::constants::{
-    MODEL_SINKS_KEY, SINK_FULL_REFRESH_KEY, SINK_RESERVED_KEYS, SINK_TABLE_KEY, SINK_TARGETS_KEY,
-    SINK_TO_KEY,
+    MODEL_SINKS_KEY, SINK_CURSOR_COLUMN_KEY, SINK_FULL_REFRESH_KEY, SINK_RESERVED_KEYS,
+    SINK_TABLE_KEY, SINK_TARGETS_KEY, SINK_TO_KEY, SINK_WRITE_STRATEGY_KEY,
+    WINDOWED_WRITE_STRATEGY,
 };
 use crate::model_sinks::models::ModelSinkEntry;
 use crate::types::{AuthoredNode, NodeKind};
@@ -16,7 +17,7 @@ pub(crate) fn shape_error(model: &str) -> ConfigError {
     ))
 }
 
-/// The sink `entry` names with `to`, the targets it lists, and its `full_refresh`, true unless set false.
+/// The sink `entry` names with `to`, the targets it lists, its `full_refresh`, true unless set false, and whether a cursor window bounds it.
 pub(crate) fn sink_entry<N: AuthoredNode>(
     model: &str,
     entry: &N,
@@ -29,6 +30,7 @@ pub(crate) fn sink_entry<N: AuthoredNode>(
     let mut full_refresh: Option<N> = None;
     let mut table_is_text: bool = true;
     let mut reserved: Option<&str> = None;
+    let (mut cursor, mut windowed_strategy): (bool, bool) = (false, false);
     for (key, value) in entry.entries() {
         if key.is_text(SINK_TO_KEY) {
             sink = value.text().filter(|name| !name.trim().is_empty());
@@ -38,6 +40,10 @@ pub(crate) fn sink_entry<N: AuthoredNode>(
             full_refresh = Some(value);
         } else if key.is_text(SINK_TABLE_KEY) {
             table_is_text = value.text().is_some_and(|table| !table.trim().is_empty());
+        } else if key.is_text(SINK_CURSOR_COLUMN_KEY) {
+            cursor = value.kind() != NodeKind::Null;
+        } else if key.is_text(SINK_WRITE_STRATEGY_KEY) {
+            windowed_strategy = value.is_text(WINDOWED_WRITE_STRATEGY);
         } else if let Some(found) = SINK_RESERVED_KEYS.iter().find(|name| key.is_text(name)) {
             reserved = reserved.or(Some(found));
         }
@@ -71,6 +77,7 @@ pub(crate) fn sink_entry<N: AuthoredNode>(
         targets: listed_targets(model, &sink, listed.as_ref())?,
         sink,
         full_refresh,
+        windowed: cursor && windowed_strategy,
     })
 }
 

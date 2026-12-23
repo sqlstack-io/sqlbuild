@@ -146,6 +146,36 @@ load in place.
 See [SQLLoad's Snowflake target](https://sqlload.io/docs/targets/snowflake/) for the stage's
 grants.
 
+### Late-arriving files
+
+A `delete_insert` files load with a partition `cursor_column`, such as a `day` folder, reads from
+the newest day it holds. Set `lookback` to pick up days that arrive late: with `lookback: 2d`,
+each run reads again from two days before the newest one and replaces those days whole, so a file
+that lands a day late loads on the next run, and running again changes nothing. SQLBuild keeps no
+record of which files it loaded.
+
+A new file older than the lookback isn't loaded. `sqb plan` and the build warn of it by name, with
+the `--start-cursor` that loads it; set `cursor_start` after it to leave it out.
+
+The warning can't tell a late file from one whose rows the table deleted. When the table keeps 90
+days but the folder keeps every file, each day the table drops warns on every run. Set
+`cursor_start` to the oldest day the table keeps, and move it as the table drops days:
+
+```yaml
+load:
+  name: events
+  kind: files
+  connection: lake
+  path: events/
+  format: parquet
+  partition_columns: { day: date }
+  cursor_column: day
+  write_strategy: delete_insert
+  lookback: 2d
+  table_name: lake__events
+  cursor_start: "2026-09-25"   # the oldest day the table keeps
+```
+
 ## A Python loader
 
 Write a `@loader` when only Python can read the data. Yield batches so memory stays flat; a loader

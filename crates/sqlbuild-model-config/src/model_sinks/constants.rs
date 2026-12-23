@@ -10,6 +10,12 @@ pub const SINK_TARGETS_KEY: &str = "targets";
 pub const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The key of a sink entry naming the destination table.
 pub const SINK_TABLE_KEY: &str = "table";
+/// The key of a sink entry naming the cursor column SQLLoad reads incrementally.
+pub const SINK_CURSOR_COLUMN_KEY: &str = "cursor_column";
+/// The key of a sink entry naming how SQLLoad writes the destination.
+pub const SINK_WRITE_STRATEGY_KEY: &str = "write_strategy";
+/// The write strategy whose cursor sink a run's cursor window bounds.
+pub const WINDOWED_WRITE_STRATEGY: &str = "delete_insert";
 /// The table keys SQLBuild sets itself when it hands a sink entry to SQLLoad, so an entry can't.
 pub const SINK_RESERVED_KEYS: [&str; 2] = ["name", "sql"];
 /// The dynamic model key that makes a build refresh it, which a sink needs.

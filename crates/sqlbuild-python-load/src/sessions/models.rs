@@ -15,8 +15,8 @@ use sqlload::sql_api::models::SqlRows;
 use crate::sessions::_helpers::failures::session_error;
 use crate::sessions::constants::{
     BIGQUERY_JOB, BIGQUERY_TABLE, CLOSE, COPY_IN, DATA, EXECUTE, EXECUTE_BOUND, FILE, FOLDER, JOB,
-    LOAD_PARQUET, PARAMETERS, QUERY, QUERY_ARROW, QUERY_NAMED, QUERY_TEXT, STAGE, STAGE_FILES,
-    STATEMENT, TABLE, WRITE_ROWS,
+    LOAD_PARQUET, PARAMETERS, PATH, QUERY, QUERY_ARROW, QUERY_NAMED, QUERY_TEXT,
+    REMOVE_VOLUME_DIRECTORY, STAGE, STAGE_FILES, STATEMENT, TABLE, WRITE_ROWS,
 };
 
 /// A target's warehouse connection: `opener` returns a new Python `LoadSession` each time SQLLoad opens one.
@@ -211,6 +211,14 @@ impl CallerSession for PythonSession {
 
     fn query_arrow(&self, query: &str, into: &Path) -> Result<Option<u64>, SessionError> {
         self.folder_call(QUERY_ARROW, (QUERY, query), into, |answer| answer.extract())
+    }
+
+    fn remove_volume_directory(&self, path: &str) -> Result<(), SessionError> {
+        self.call(
+            REMOVE_VOLUME_DIRECTORY,
+            |keywords| keywords.set_item(PATH, path),
+            |_| Ok(()),
+        )
     }
 }
 

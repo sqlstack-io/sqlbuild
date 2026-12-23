@@ -338,6 +338,16 @@ def test_given_changed_columns_when_building_hints_then_suggests_explicit_migrat
             expected_explained=True,
         ),
         RenameExplainsChangeTestCase(
+            description="a struct field reading the renamed name fails closed",
+            previous_sql=f"SELECT order_id, amount, {{'total': amount}} AS details {_ORDERS}",
+            current_sql=(
+                f"SELECT order_id, amount AS revenue, {{'total': amount}} AS details {_ORDERS}"
+            ),
+            renames={"amount": "revenue"},
+            input_columns={},
+            expected_explained=False,
+        ),
+        RenameExplainsChangeTestCase(
             description="a WHERE on a renamed alias is not treated as an alias reference",
             previous_sql=f"SELECT order_id, amount {_ORDERS} WHERE amount > 0",
             current_sql=f"SELECT order_id, amount AS revenue {_ORDERS} WHERE revenue > 0",
