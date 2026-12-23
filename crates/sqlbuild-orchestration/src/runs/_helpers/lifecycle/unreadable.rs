@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
+use crate::run_core::runs::_helpers::groups::lifecycle::group_change;
 use crate::run_core::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::run_core::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::run_core::runs::models::RunReasonCode;
-use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::snapshots::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
@@ -221,7 +221,7 @@ pub(crate) async fn fail_unreadable_group_page(
     for member in members {
         let member_id: Uuid = serde_json::from_value(member["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        transaction = group_change(
+        transaction = group_change::<crate::runs::models::SqlRunHost>(
             transaction,
             (
                 member_id,
@@ -250,8 +250,12 @@ pub(crate) async fn fail_unreadable_group_page(
         )
         .await?;
         if !open.is_empty() {
-            transaction =
-                group_change(transaction, (group_id, failed()), lease.origin.as_deref()).await?;
+            transaction = group_change::<crate::runs::models::SqlRunHost>(
+                transaction,
+                (group_id, failed()),
+                lease.origin.as_deref(),
+            )
+            .await?;
         }
     }
     commit(

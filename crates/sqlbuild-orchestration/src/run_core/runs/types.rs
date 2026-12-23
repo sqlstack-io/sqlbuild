@@ -62,6 +62,12 @@ pub trait RunChangeKind:
     fn finished_node(&self) -> Option<(&str, NodeOutcome)>;
     /// The change that ends a node the run core decided on, such as a group's node as its members left it: no action, warnings or soft skip.
     fn node_ended(end: crate::run_core::runs::models::NodeEnd) -> Self;
+    /// Someone, such as the server for a group, asked to cancel the run.
+    fn cancel_requested(actor: String, reason: String) -> Self;
+    /// The run started.
+    fn started() -> Self;
+    /// The run's members ignored `count` audit failures between them.
+    fn audit_failures_ignored(count: u32) -> Self;
     /// The change that ends a run the run core decided on, without an exit code or help.
     fn run_ended(
         outcome: dagnet_server::runs::models::RunOutcome,
@@ -79,8 +85,8 @@ pub trait ChangeRequestFields:
     fn run_id(&self) -> Uuid;
     fn claim_id(&self) -> Option<Uuid>;
     fn change(&self) -> &Self::Change;
-    /// A change the server itself makes to run `run_id`, under no claim.
-    fn server_change(event_id: Uuid, run_id: Uuid, change: Self::Change) -> Self;
+    /// A change the server itself makes to run `run_id`, under the run's `claim_id` when it has one.
+    fn server_change(event_id: Uuid, ids: (Uuid, Option<Uuid>), change: Self::Change) -> Self;
 }
 
 /// A run as the host stores and lists it, read and filled in by the run core.
@@ -98,6 +104,8 @@ pub trait RunRecordFields: Send + Sync {
     fn status(&self) -> dagnet_server::groups::models::RunStatus;
     /// The group run a member belongs to; none for any other run.
     fn parent_run_id(&self) -> Option<Uuid>;
+    /// Record the node counts by status a started group shows.
+    fn set_node_counts(&mut self, counts: BTreeMap<String, i64>);
     /// Record how the server stopped the run's worker.
     fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>);
     /// Record what a group member read without waiting for when it started.
@@ -155,7 +163,7 @@ pub trait RunHost: Send + Sync + 'static {
     /// A worker's or the server's change to one run.
     type ChangeRequest: ChangeRequestFields<Change = Self::Change>;
     /// A run's node row, as its listings show it.
-    type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug;
+    type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug + serde::de::DeserializeOwned;
     /// The jobs, groups and triggers a snapshot declares, as the run core reads them.
     type Definitions: std::fmt::Debug + Send + Sync;
     /// A job's own declaration, which a group's flattens.
@@ -259,6 +267,13 @@ pub trait RunHost: Send + Sync + 'static {
     ) -> HookFuture<'a, ControlTransaction>;
     /// The document kinds a snapshot's declarations are stored as.
     const DEFINITION_DOCUMENTS: &'static [&'static str];
+    /// The declarations snapshot `snapshot_id` froze, from its definition document rows.
+    fn decode_definitions(
+        snapshot_id: Uuid,
+        rows: Vec<dagnet_store::store::types::Row>,
+    ) -> impl Future<Output = Result<Self::Definitions, ControlError>> + Send;
+    /// Write one line to the server's log.
+    fn log(line: &str);
     /// The declarations snapshot `snapshot_id` froze.
     fn definitions(
         transaction: ControlTransaction,

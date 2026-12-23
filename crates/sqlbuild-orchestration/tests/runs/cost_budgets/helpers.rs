@@ -16,8 +16,8 @@ use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
+use crate::run_core::runs::_helpers::groups::lifecycle::advance_group;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::_helpers::groups::lifecycle::advance_group;
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
 use crate::runs::main::execution::advance_groups::advance_groups;
@@ -713,7 +713,7 @@ async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> (usize
         Cell::new(0),
         async {
             let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-            let (transaction, _) = advance_group(
+            let (transaction, _) = advance_group::<crate::runs::models::SqlRunHost>(
                 transaction,
                 (started.group, None, None),
                 &BTreeMap::new(),

@@ -181,7 +181,7 @@ pub(crate) async fn publish_change<H: RunHost>(
     if cancel_unstarted {
         let terminal = H::ChangeRequest::server_change(
             uuid::Uuid::new_v5(&request.event_id(), b"cancelled-before-launch"),
-            request.run_id(),
+            (request.run_id(), None),
             H::Change::run_ended(
                 RunOutcome::Cancelled,
                 "cancelled before launch".into(),

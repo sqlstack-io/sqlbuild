@@ -1268,6 +1268,15 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             soft_skip: false,
         }
     }
+    fn cancel_requested(actor: String, reason: String) -> Self {
+        Self::CancelRequested { actor, reason }
+    }
+    fn started() -> Self {
+        Self::Started
+    }
+    fn audit_failures_ignored(count: u32) -> Self {
+        Self::AuditFailuresIgnored { count }
+    }
     fn run_ended(outcome: RunOutcome, reason: String, reason_code: Option<RunReasonCode>) -> Self {
         Self::Finished {
             outcome,
@@ -1302,11 +1311,15 @@ impl crate::run_core::runs::types::ChangeRequestFields for RunChangeRequest {
     fn change(&self) -> &RunChange {
         &self.change
     }
-    fn server_change(event_id: Uuid, run_id: Uuid, change: RunChange) -> Self {
+    fn server_change(
+        event_id: Uuid,
+        (run_id, claim_id): (Uuid, Option<Uuid>),
+        change: RunChange,
+    ) -> Self {
         Self {
             event_id,
             run_id,
-            claim_id: None,
+            claim_id,
             change,
         }
     }
@@ -1814,6 +1827,9 @@ impl crate::run_core::runs::types::RunRecordFields for RunRecord {
     fn parent_run_id(&self) -> Option<Uuid> {
         self.parent_run_id
     }
+    fn set_node_counts(&mut self, counts: BTreeMap<String, i64>) {
+        self.node_counts_json = counts;
+    }
 
     fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>) {
         self.worker_stop = stop;
@@ -2076,6 +2092,21 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
         Box::pin(
             crate::runs::_helpers::lifecycle::retries::record_member_recovery(transaction, run_id),
         )
+    }
+
+    async fn decode_definitions(
+        snapshot_id: Uuid,
+        rows: Vec<dagnet_store::store::types::Row>,
+    ) -> Result<Self::Definitions, dagnet_store::store::errors::ControlError> {
+        let documents = tokio::task::spawn_blocking(move || {
+            crate::snapshots::main::reads::decode_documents::decode_documents(rows)
+        })
+        .await??;
+        crate::declarations::models::Definitions::frozen(snapshot_id, &documents)
+    }
+
+    fn log(line: &str) {
+        crate::health::main::log_server_line::log_server_line(line);
     }
 
     const DEFINITION_DOCUMENTS: &'static [&'static str] =

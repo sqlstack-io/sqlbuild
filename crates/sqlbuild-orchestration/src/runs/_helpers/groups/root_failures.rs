@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::run_core::group_outcomes::models::JobGroupRootFailure;
+use crate::run_core::runs::_helpers::groups::lifecycle::latest_member_nodes;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::_helpers::groups::lifecycle::latest_member_nodes;
 use crate::runs::models::RunNodeRecord;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
@@ -70,7 +70,8 @@ pub(crate) async fn root_failures(
         .iter()
         .map(|member| (member.run_id, member.job_key.as_deref().unwrap_or_default()))
         .collect();
-    let (transaction, latest) = latest_member_nodes(transaction, parent_id).await?;
+    let (transaction, latest) =
+        latest_member_nodes::<crate::runs::models::SqlRunHost>(transaction, parent_id).await?;
     let mut builders: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for ((first, _), node) in &latest {
         if node.status != NodeOutcome::Skipped.as_str()

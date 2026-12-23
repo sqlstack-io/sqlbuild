@@ -88,7 +88,11 @@ async fn publish_finishes<H: RunHost>(
                 &serde_json::to_vec(&change)
                     .map_err(|error| ControlError::Invalid(error.to_string()))?,
             );
-            Ok(H::ChangeRequest::server_change(event_id, run_id, change))
+            Ok(H::ChangeRequest::server_change(
+                event_id,
+                (run_id, None),
+                change,
+            ))
         })
         .collect::<Result<_, ControlError>>()?;
     let events: Vec<(Uuid, &str, Value)> = requests

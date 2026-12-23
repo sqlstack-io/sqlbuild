@@ -107,8 +107,5 @@ pub(crate) type SnapshotSlots = crate::snapshots::models::SnapshotCells<
     std::sync::Arc<CachedPublication>,
 >;
 
-pub(crate) type MemberSkip<'a> =
-    crate::run_core::runs::types::MemberSkip<'a, crate::runs::models::RunRequest>;
-
 pub(crate) type QueueCandidate =
     dagnet_server::runs::models::QueueCandidate<crate::runs::models::RunRequest>;

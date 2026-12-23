@@ -13,9 +13,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
+use crate::run_core::runs::_helpers::groups::lifecycle::group_change;
 use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::run_core::runs::_helpers::lifecycle::queued::{narrow_queued_run, reproject_queued_run};
-use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
 use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_scope};
@@ -441,7 +441,7 @@ pub(crate) async fn cancel_queued_retries(
     for row in rows {
         let retry_id: Uuid = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        transaction = Box::pin(group_change(
+        transaction = Box::pin(group_change::<crate::runs::models::SqlRunHost>(
             transaction,
             (
                 retry_id,
@@ -491,7 +491,7 @@ pub(crate) async fn replace_queued_retries(
         }
         let reason = format!("replaced by rerun {}", rerun.run_id);
         if kept.is_empty() {
-            transaction = group_change(
+            transaction = group_change::<crate::runs::models::SqlRunHost>(
                 transaction,
                 (
                     retry.run_id,
