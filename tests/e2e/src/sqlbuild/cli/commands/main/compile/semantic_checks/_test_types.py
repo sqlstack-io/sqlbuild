@@ -11,3 +11,12 @@ class NativeSemanticChecksCliTestCase:
     files: dict[str, str]
     expected_codes: tuple[str, ...]
     expected_notes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SemanticHelpCliTestCase:
+    """One failing project compiled through the CLI and each diagnostic's code and help."""
+
+    description: str
+    files: dict[str, str]
+    expected_diagnostics: tuple[tuple[str, str], ...]
