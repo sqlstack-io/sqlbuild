@@ -1,5 +1,6 @@
 //! Which ended runs may still be writing the nodes a run now holds, read from their recorded facts.
 
+use crate::run_core::runs::types::RunChangeKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};

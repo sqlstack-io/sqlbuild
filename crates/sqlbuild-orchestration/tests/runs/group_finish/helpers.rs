@@ -1,5 +1,6 @@
 //! A job group of a seed member and a wide member of any number of nodes, ended as workers end them.
 
+use crate::run_core::runs::types::RunChangeKind;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::time::Duration;

@@ -2,6 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use dagnet_store::store::errors::ControlError;
+use uuid::Uuid;
+
+use crate::run_core::runs::models::{ChangeView, NodeOutcome};
+
 /// The `(message, phase)` failure and the warnings a node's finishing fact reports.
 pub(crate) type NodeReport = ((Option<String>, Option<String>), Vec<String>);
 
@@ -26,3 +31,36 @@ pub(crate) enum GroupVerdict {
 
 /// One scheduler event of a listed run, read once for the listing: its type, its run and its payload.
 pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
+
+/// A run change the host stores, as the run core reads it.
+pub trait RunChangeKind:
+    Clone + serde::Serialize + serde::de::DeserializeOwned + Send + Sync
+{
+    /// The change by reference, as the run core matches on it.
+    fn view(&self) -> ChangeView<'_>;
+    /// The event type the change is recorded under.
+    fn event_type(&self) -> &'static str;
+    /// Work inside the run moved on, leaving the run's own status as it was.
+    fn is_progress(&self) -> bool;
+    /// The change a stored fact's payload holds; none when the fact is gone, such as after its history was pruned.
+    fn stored(payload: &serde_json::Value) -> Result<Option<Self>, ControlError>;
+    /// The failure and warnings a node's finishing fact reports; neither for any other change.
+    fn node_report(self) -> NodeReport;
+    /// The error text and failure phase a node's finishing fact gives it.
+    fn node_failure(self) -> NodeFailure;
+    /// The node or check the change is about, keyed `<kind>:<name>`.
+    fn node_key(&self) -> Option<&str>;
+    /// The node or check the change finishes, and how it ended.
+    fn finished_node(&self) -> Option<(&str, NodeOutcome)>;
+}
+
+/// A worker's or the server's change to one run, as the run core reads it.
+pub trait ChangeRequestFields:
+    dagnet_server::runs::types::StopEvent + serde::Serialize + Clone + Send + Sync
+{
+    type Change: RunChangeKind;
+    fn event_id(&self) -> Uuid;
+    fn run_id(&self) -> Uuid;
+    fn claim_id(&self) -> Option<Uuid>;
+    fn change(&self) -> &Self::Change;
+}

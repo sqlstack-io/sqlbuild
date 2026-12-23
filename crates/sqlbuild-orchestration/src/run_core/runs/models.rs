@@ -251,3 +251,88 @@ pub struct WorkerStop {
     /// The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
     pub exit_code: Option<i64>,
 }
+
+/// One node's finishing fact as the run core reads it.
+#[derive(Clone, Copy, Debug)]
+pub struct FinishedNodeView<'a> {
+    pub node_key: &'a str,
+    pub outcome: NodeOutcome,
+    pub rows_affected: Option<i64>,
+    pub table_rows: Option<i64>,
+    pub no_change_reason: Option<&'a str>,
+    pub error_code: Option<&'a str>,
+    pub skipped_because_of: Option<&'a str>,
+    /// What the host did to the node, as the run's node row records it.
+    pub action: Option<&'static str>,
+    pub warning_count: usize,
+    pub soft_skip: bool,
+}
+
+/// A run change as the run core reads it: the host's change by reference, with the reports only the host reads folded into `Report`.
+#[derive(Clone, Copy, Debug)]
+pub enum ChangeView<'a> {
+    Launched {
+        container_id: Option<&'a str>,
+    },
+    LaunchFailed,
+    LaunchRetrying,
+    LaunchInterrupted,
+    Started,
+    NodeStarted {
+        node_key: &'a str,
+    },
+    NodeProgress {
+        node_key: &'a str,
+        rows_so_far: i64,
+    },
+    NodeLog {
+        node_key: &'a str,
+        level: NodeLogLevel,
+        message: &'a str,
+    },
+    NodeStopping {
+        node_key: &'a str,
+        grace_seconds: u32,
+    },
+    NodeFinished(FinishedNodeView<'a>),
+    NodesHeldBack,
+    CheckStarted {
+        node_key: &'a str,
+    },
+    CheckFinished {
+        node_key: &'a str,
+        outcome: NodeOutcome,
+    },
+    Compiled,
+    Planned {
+        node_keys: &'a BTreeSet<String>,
+    },
+    Unresponsive,
+    Recovered,
+    CancelRequested {
+        actor: &'a str,
+        reason: &'a str,
+    },
+    ForceCancelRequested {
+        actor: &'a str,
+        reason: &'a str,
+    },
+    WorkerLost,
+    WorkerSignalled,
+    Finished {
+        outcome: dagnet_server::runs::models::RunOutcome,
+        reason: &'a str,
+        reason_code: Option<RunReasonCode>,
+        exit_code: Option<i64>,
+    },
+    ClaimsReleased {
+        node_keys: &'a BTreeSet<String>,
+    },
+    AuditFailuresIgnored {
+        count: u32,
+    },
+    StatementsConfirmedStopped,
+    LostRunBlockCleared,
+    /// A report only the host reads, such as its warehouse user or deliveries; the run core records it and projects nothing.
+    Report,
+}

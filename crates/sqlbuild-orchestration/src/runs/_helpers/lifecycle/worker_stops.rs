@@ -1,5 +1,6 @@
 //! How the server stopped each run's worker, read from the signals it recorded and the end it published rather than stored again.
 
+use crate::run_core::runs::types::RunChangeKind;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;

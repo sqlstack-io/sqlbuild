@@ -1,5 +1,6 @@
 //! Runs' failures: their Recall facts for `run_failed` events, and failed nodes' errors as people read them.
 
+use crate::run_core::runs::types::RunChangeKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 use dagnet_core::redaction::main::redact_error_text::redact_error_text;

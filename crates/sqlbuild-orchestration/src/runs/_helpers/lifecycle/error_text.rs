@@ -1,5 +1,6 @@
 //! Node error text is normalized while a run change is read, so no caller stores or returns it raw.
 
+use crate::run_core::runs::types::RunChangeKind;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 

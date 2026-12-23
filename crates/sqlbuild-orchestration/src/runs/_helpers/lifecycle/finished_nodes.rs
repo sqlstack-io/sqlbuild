@@ -1,5 +1,6 @@
 //! A run's many node finishes publish in a fixed number of statements, so ending a large group fits well inside the scheduler's lease.
 
+use crate::run_core::runs::types::RunChangeKind;
 use serde_json::{Value, json};
 use uuid::Uuid;
 

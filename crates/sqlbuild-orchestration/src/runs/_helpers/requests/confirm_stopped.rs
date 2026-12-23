@@ -1,5 +1,6 @@
 //! A person, or the control-store owner, confirms a lost run's warehouse statements stopped, which clears every node it still blocks, recorded on the run and in the audit log.
 
+use crate::run_core::runs::types::RunChangeKind;
 use serde_json::json;
 use uuid::Uuid;
 

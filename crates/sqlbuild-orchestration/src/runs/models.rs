@@ -986,8 +986,119 @@ pub struct SinkDelivery {
 }
 
 impl RunChange {
+    /// The warnings a node's finishing fact reports; none for any other change.
+    pub(crate) fn node_warnings(&self) -> Vec<String> {
+        match self {
+            Self::NodeFinished { warnings, .. } => warnings.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl crate::run_core::runs::types::RunChangeKind for RunChange {
+    fn view(&self) -> crate::run_core::runs::models::ChangeView<'_> {
+        use crate::run_core::runs::models::{ChangeView, FinishedNodeView};
+        match self {
+            Self::Launched { container_id } => ChangeView::Launched {
+                container_id: container_id.as_deref(),
+            },
+            Self::LaunchFailed { .. } => ChangeView::LaunchFailed,
+            Self::LaunchRetrying { .. } => ChangeView::LaunchRetrying,
+            Self::LaunchInterrupted { .. } => ChangeView::LaunchInterrupted,
+            Self::Started => ChangeView::Started,
+            Self::NodeStarted { node_key } => ChangeView::NodeStarted { node_key },
+            Self::NodeProgress {
+                node_key,
+                rows_so_far,
+            } => ChangeView::NodeProgress {
+                node_key,
+                rows_so_far: *rows_so_far,
+            },
+            Self::NodeLog {
+                node_key,
+                level,
+                message,
+            } => ChangeView::NodeLog {
+                node_key,
+                level: *level,
+                message,
+            },
+            Self::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => ChangeView::NodeStopping {
+                node_key,
+                grace_seconds: *grace_seconds,
+            },
+            Self::NodeFinished {
+                node_key,
+                outcome,
+                rows_affected,
+                table_rows,
+                no_change_reason,
+                error_code,
+                skipped_because_of,
+                action,
+                warnings,
+                soft_skip,
+                ..
+            } => ChangeView::NodeFinished(FinishedNodeView {
+                node_key,
+                outcome: *outcome,
+                rows_affected: *rows_affected,
+                table_rows: *table_rows,
+                no_change_reason: no_change_reason.as_deref(),
+                error_code: error_code.as_deref(),
+                skipped_because_of: skipped_because_of.as_deref(),
+                action: action.map(NodeAction::as_str),
+                warning_count: warnings.len(),
+                soft_skip: *soft_skip,
+            }),
+            Self::NodesHeldBack { .. } => ChangeView::NodesHeldBack,
+            Self::CheckStarted { node_key } => ChangeView::CheckStarted { node_key },
+            Self::CheckFinished { node_key, outcome } => ChangeView::CheckFinished {
+                node_key,
+                outcome: *outcome,
+            },
+            Self::Compiled { .. } => ChangeView::Compiled,
+            Self::Planned { node_keys } => ChangeView::Planned { node_keys },
+            Self::Unresponsive => ChangeView::Unresponsive,
+            Self::Recovered => ChangeView::Recovered,
+            Self::CancelRequested { actor, reason } => {
+                ChangeView::CancelRequested { actor, reason }
+            }
+            Self::ForceCancelRequested { actor, reason } => {
+                ChangeView::ForceCancelRequested { actor, reason }
+            }
+            Self::WorkerLost { .. } => ChangeView::WorkerLost,
+            Self::WorkerSignalled { .. } => ChangeView::WorkerSignalled,
+            Self::Finished {
+                outcome,
+                reason,
+                reason_code,
+                exit_code,
+                ..
+            } => ChangeView::Finished {
+                outcome: *outcome,
+                reason,
+                reason_code: *reason_code,
+                exit_code: *exit_code,
+            },
+            Self::ClaimsReleased { node_keys } => ChangeView::ClaimsReleased { node_keys },
+            Self::AuditFailuresIgnored { count } => {
+                ChangeView::AuditFailuresIgnored { count: *count }
+            }
+            Self::StatementsConfirmedStopped { .. } => ChangeView::StatementsConfirmedStopped,
+            Self::LostRunBlockCleared { .. } => ChangeView::LostRunBlockCleared,
+            Self::WarehouseUser { .. }
+            | Self::UntaggedStatements { .. }
+            | Self::WarehouseDeadline { .. }
+            | Self::SinkDeliveries { .. } => ChangeView::Report,
+        }
+    }
+
     /// Work inside the run moved on, leaving the run's own status as it was.
-    pub(crate) const fn is_progress(&self) -> bool {
+    fn is_progress(&self) -> bool {
         matches!(
             self,
             Self::NodeStarted { .. }
@@ -1010,7 +1121,7 @@ impl RunChange {
         )
     }
 
-    pub(crate) const fn event_type(&self) -> &'static str {
+    fn event_type(&self) -> &'static str {
         match self {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,
             Self::LaunchFailed { .. } => "run_launch_failed",
@@ -1046,7 +1157,7 @@ impl RunChange {
     }
 
     /// The change a stored fact's payload holds; none when the fact is gone, such as after its history was pruned.
-    pub(crate) fn stored(
+    fn stored(
         payload: &serde_json::Value,
     ) -> Result<Option<Self>, dagnet_store::store::errors::ControlError> {
         if payload.is_null() {
@@ -1057,22 +1168,14 @@ impl RunChange {
             .map_err(|error| dagnet_store::store::errors::ControlError::Invalid(error.to_string()))
     }
 
-    /// The warnings a node's finishing fact reports; none for any other change.
-    pub(crate) fn node_warnings(&self) -> Vec<String> {
-        match self {
-            Self::NodeFinished { warnings, .. } => warnings.clone(),
-            _ => Vec::new(),
-        }
-    }
-
     /// The failure and warnings a node's finishing fact reports; neither for any other change.
-    pub(crate) fn node_report(self) -> crate::run_core::runs::types::NodeReport {
+    fn node_report(self) -> crate::run_core::runs::types::NodeReport {
         let warnings: Vec<String> = self.node_warnings();
         (self.node_failure(), warnings)
     }
 
     /// The error text and failure phase a node's finishing fact gives it: what its worker reported, or which lost worker it was building on and when the server last heard from that worker.
-    pub(crate) fn node_failure(self) -> (Option<String>, Option<String>) {
+    fn node_failure(self) -> crate::run_core::runs::types::NodeFailure {
         match self {
             Self::NodeFinished {
                 error_message,
@@ -1109,7 +1212,7 @@ impl RunChange {
     }
 
     /// The node or check the change is about, keyed `<kind>:<name>`.
-    pub(crate) fn node_key(&self) -> Option<&str> {
+    fn node_key(&self) -> Option<&str> {
         match self {
             Self::NodeStarted { node_key }
             | Self::NodeProgress { node_key, .. }
@@ -1121,7 +1224,7 @@ impl RunChange {
         }
     }
 
-    pub(crate) fn finished_node(&self) -> Option<(&str, NodeOutcome)> {
+    fn finished_node(&self) -> Option<(&str, NodeOutcome)> {
         match self {
             Self::NodeFinished {
                 node_key, outcome, ..
@@ -1139,6 +1242,22 @@ pub struct RunChangeRequest {
     pub run_id: Uuid,
     pub claim_id: Option<Uuid>,
     pub change: RunChange,
+}
+
+impl crate::run_core::runs::types::ChangeRequestFields for RunChangeRequest {
+    type Change = RunChange;
+    fn event_id(&self) -> Uuid {
+        self.event_id
+    }
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn claim_id(&self) -> Option<Uuid> {
+        self.claim_id
+    }
+    fn change(&self) -> &RunChange {
+        &self.change
+    }
 }
 
 use dagnet_server::runs::models::ChangingRun;

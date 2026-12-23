@@ -1,5 +1,6 @@
 //! Heartbeats update only liveness; recovery is a durable transition in that same transaction.
 
+use crate::run_core::runs::types::RunChangeKind;
 use serde_json::json;
 use uuid::Uuid;
 
