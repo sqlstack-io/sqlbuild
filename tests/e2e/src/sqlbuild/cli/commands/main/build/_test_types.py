@@ -2508,6 +2508,20 @@ class NullMergeKeyBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedUniqueKeyBuildE2ETestCase:
+    """Two builds of an incremental model, with rows loaded between them."""
+
+    description: str
+    strategy: str
+    initial_rows: str
+    loaded_rows: str
+    second_command: tuple[str, ...]
+    expected_second_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DeclaredColumnOrderE2ETestCase:
     """An enforced contract declaring columns in another order than the model selects them."""
 
