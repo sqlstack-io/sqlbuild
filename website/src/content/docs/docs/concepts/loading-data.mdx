@@ -165,11 +165,14 @@ days but the folder keeps every file, each day the table drops warns on every ru
 load:
   name: events
   kind: files
+  connection: lake
   path: events/
+  format: parquet
   partition_columns: { day: date }
   cursor_column: day
   write_strategy: delete_insert
   lookback: 2d
+  table_name: lake__events
   cursor_start: "2026-09-25"   # the oldest day the table keeps
 ```
 

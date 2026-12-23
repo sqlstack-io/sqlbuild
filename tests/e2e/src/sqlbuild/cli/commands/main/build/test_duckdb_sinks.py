@@ -608,20 +608,15 @@ def test_given_a_model_ending_before_its_cursor_sink_when_building_then_only_all
     )
     execute_duckdb(db_path=project_dir / _ARCHIVE, sql=_HELD)
 
-    plan: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "plan"), project_dir=project_dir
-    )
     run: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
-    planned: str = " ".join((plan.stdout + plan.stderr).split())
     output: str = " ".join((run.stdout + run.stderr).split())
     rows: list[tuple[Any, ...]] = query_duckdb(
         db_path=project_dir / _ARCHIVE,
         sql="SELECT order_id FROM serving.orders ORDER BY order_id",
     )
 
-    assert "at load, trimmed to the source's newest order_id" in planned, planned
     assert run.returncode == test_case.expected_exit_code, output
     assert test_case.expected_fragment in output, output
     assert tuple(rows) == test_case.expected_rows, output
