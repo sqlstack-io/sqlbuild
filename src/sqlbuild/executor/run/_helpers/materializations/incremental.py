@@ -1665,7 +1665,7 @@ def _execute_dml(
         col.name for col in delta_columns if column_name_key(col.name) in target_col_set
     )
     dml_columns: tuple[str, ...] = intersection_names
-    projection: str = ", ".join(intersection_names)
+    projection: str = ", ".join(adapter.render_identifier(name) for name in intersection_names)
     dml_sql: str = f"SELECT {projection} FROM {delta_qualified}"
 
     if strategy == IncrementalStrategy.APPEND:
@@ -1708,8 +1708,7 @@ def _execute_dml(
         )
 
     if strategy == IncrementalStrategy.MERGE:
-        merge_projection: str = ", ".join(intersection_names)
-        merge_sql: str = f"SELECT {merge_projection} FROM {delta_qualified}"
+        merge_sql: str = f"SELECT {projection} FROM {delta_qualified}"
         return adapter.merge(
             connection=connection,
             destination=target_qualified,

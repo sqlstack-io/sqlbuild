@@ -12,9 +12,11 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     QuotedConfiguredColumnsE2ETestCase,
     QuotedContractE2ETestCase,
+    QuotedIncrementalWriteE2ETestCase,
     QuotedMixedCaseColumnsBuildE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
     execute_duckdb,
     prepare_inline_project,
     query_duckdb,
@@ -239,8 +241,7 @@ def test_given_quoted_configured_columns_when_building_twice_then_snapshot_and_b
         command=("--no-color", "build"), project_dir=project_dir
     )
 
-    for build in (first, second):
-        assert build.returncode == 0, build.stdout + build.stderr
+    assert (first.returncode, second.returncode) == (0, 0), first.stdout + second.stdout
     history: list[tuple[object, ...]] = query_duckdb(
         db_path=db_path,
         sql=(
@@ -254,6 +255,74 @@ def test_given_quoted_configured_columns_when_building_twice_then_snapshot_and_b
     )
     assert history == test_case.expected_history_rows
     assert activity == test_case.expected_activity_rows
+
+
+_QUOTED_INCREMENTAL: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/quoted_incremental_columns"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        QuotedIncrementalWriteE2ETestCase(
+            description="a microbatch delete_insert writes each batch",
+            model="events_microbatch",
+            expected_rows=[(1, 0), (2, 0), (3, 0)],
+        ),
+        QuotedIncrementalWriteE2ETestCase(
+            description="a cursor delete_insert replaces its window",
+            model="events_window",
+            expected_rows=[(1, 0), (2, 0), (3, 0)],
+        ),
+        QuotedIncrementalWriteE2ETestCase(
+            description="a cursor append adds the new rows",
+            model="events_append",
+            expected_rows=[(1, 0), (2, 0), (3, 0)],
+        ),
+        QuotedIncrementalWriteE2ETestCase(
+            description="a merge updates and inserts by key",
+            model="events_merge",
+            expected_rows=[(1, 0), (2, 0), (3, 0)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_column_name_with_a_space_when_writing_incrementally_then_each_strategy_loads(
+    test_case: QuotedIncrementalWriteE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="quoted_incremental_columns",
+        repo_files={
+            name: (_QUOTED_INCREMENTAL / name).read_text(encoding="utf-8")
+            for name in (
+                "sqlbuild_project.toml",
+                "sql/sources/raw.yml",
+                f"sql/models/{test_case.model}.sql",
+            )
+        },
+    )
+    db_path: Path = project_dir / "shop.duckdb"
+    execute_duckdb(
+        db_path=db_path,
+        sql=(
+            "CREATE TABLE main.raw_events (id INTEGER, event_date DATE);\n"
+            "INSERT INTO main.raw_events VALUES (1, DATE '2024-02-29'), (2, DATE '2024-03-01')"
+        ),
+    )
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    execute_duckdb(db_path=db_path, sql="INSERT INTO main.raw_events VALUES (3, DATE '2024-03-02')")
+
+    second: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    assert (first.returncode, second.returncode) == (0, 0), first.stdout + second.stdout
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=db_path, sql=f'SELECT id, "country code" FROM main.{test_case.model} ORDER BY id'
+    )
+    assert rows == test_case.expected_rows
 
 
 if __name__ == "__main__":
