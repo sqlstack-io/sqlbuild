@@ -12,6 +12,7 @@ class NativeLayeringTestCase:
     manifest_extras: dict[str, str] = field(default_factory=dict)
     sources: dict[str, str] = field(default_factory=dict)
     workspace_dependency_extras: str = ""
+    host_free_modules: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

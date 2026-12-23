@@ -11,6 +11,7 @@ def write_workspace(root: Path, test_case: NativeLayeringTestCase) -> None:
     """Write a minimal Cargo workspace and lockfile shaped like the native crates."""
     members: str = ", ".join(f'"crates/{name}"' for name in test_case.crate_dependencies)
     order: str = ", ".join(f'"{name}"' for name in test_case.order)
+    modules: str = ", ".join(f'"{path}"' for path in test_case.host_free_modules)
     aliases: str = "".join(
         f'{alias} = {{ path = "crates/{package}", package = "{package}" }}\n'
         for alias, package in test_case.workspace_aliases.items()
@@ -21,7 +22,8 @@ def write_workspace(root: Path, test_case: NativeLayeringTestCase) -> None:
         f"order = [{order}]\n"
         'python-boundary = ["sqlbuild-python-base", "sqlbuild-python"]\n'
         'polyglot-floor = "sqlbuild-analysis"\n'
-        'core-prefix = "dagnet-"\nproduct-prefix = "sqlbuild-"\n\n'
+        'core-prefix = "dagnet-"\nproduct-prefix = "sqlbuild-"\n'
+        f"host-free-modules = [{modules}]\n\n"
         f"[workspace.dependencies]\n{aliases}{test_case.workspace_dependency_extras}",
         encoding="utf-8",
     )
@@ -37,6 +39,10 @@ def write_workspace(root: Path, test_case: NativeLayeringTestCase) -> None:
         (crate / "src").mkdir()
         (crate / "src" / "lib.rs").write_text(test_case.sources.get(name, ""), encoding="utf-8")
         lock.append(_lock_package(name, dependencies))
+    for path, source in test_case.host_free_modules.items():
+        module: Path = root / "crates" / path
+        module.mkdir(parents=True)
+        (module / "mod.rs").write_text(source, encoding="utf-8")
     for name, dependencies in test_case.external_dependencies.items():
         lock.append(_lock_package(name, dependencies))
     (root / "Cargo.lock").write_text("\n".join(lock), encoding="utf-8")

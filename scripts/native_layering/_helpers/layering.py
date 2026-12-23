@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.native_layering.constants import (
+    CRATES_DIRECTORY,
     DEPENDENCY_TABLES,
     ESCAPED_SPACE_PATTERN,
     FEATURE_FLAG_PATTERN,
@@ -62,6 +63,7 @@ def get_native_layering_errors(root: Path) -> tuple[str, ...]:
             errors.extend(
                 _host_errors(name=name, manifest=manifests[name], layers=layers, shared=shared)
             )
+    errors.extend(_module_errors(root=root, layers=layers))
     return tuple(errors)
 
 
@@ -99,28 +101,69 @@ def _host_errors(
         if product in flag
     ]
     flag_pattern: re.Pattern[str] = re.compile(FEATURE_FLAG_PATTERN.format(product=product))
-    suffix: str = HOST_NAME_PATTERN.format(product=re.escape(product))
-    candidate: re.Pattern[str] = re.compile(suffix, re.IGNORECASE)
-    host: re.Pattern[str] = re.compile(r"(?:\b|_)" + suffix, re.IGNORECASE)
     for source in sorted(manifest.parent.rglob("*.rs")):
         relative: Path = source.relative_to(manifest.parent)
         text: str = source.read_text(encoding="utf-8")
-        lines: list[str] = text.splitlines()
-        for number, line in enumerate(lines, 1):
+        for number, line in enumerate(text.splitlines(), 1):
             if flag_pattern.search(line):
                 errors.append(
                     f"{name} tests a {product} feature at {relative.as_posix()}:{number}."
                 )
-        if TESTS_DIRECTORY in relative.parts or not candidate.search(text):
+        if TESTS_DIRECTORY in relative.parts:
             continue
-        for number, literal, raw in rust_string_literals(text):
-            value: str = literal if raw else re.sub(ESCAPED_SPACE_PATTERN, " ", literal)
-            if host.search(value) and not flag_pattern.search(lines[number - 1]):
-                errors.append(
-                    f"{name} hardcodes a host name at {relative.as_posix()}:{number}; "
-                    "pass it from the host."
-                )
+        errors.extend(
+            f"{name} hardcodes a host name at {relative.as_posix()}:{number}; "
+            "pass it from the host."
+            for number in _host_name_lines(text, product)
+        )
     return errors
+
+
+def _module_errors(*, root: Path, layers: NativeLayers) -> list[str]:
+    """A host-free module naming the rest of its crate, a product crate or the host."""
+    product: str = layers.product_prefix.rstrip("-")
+    crate_path: re.Pattern[str] = re.compile(r"\bcrate::(\w+)")
+    product_path: re.Pattern[str] = re.compile(rf"\b{re.escape(product)}_\w+::")
+    errors: list[str] = []
+    for module in layers.host_free_modules:
+        directory: Path = root / CRATES_DIRECTORY / module
+        if not directory.is_dir():
+            errors.append(f"Host-free module {module} is not a directory.")
+            continue
+        for source in sorted(directory.rglob("*.rs")):
+            relative: str = source.relative_to(root / CRATES_DIRECTORY).as_posix()
+            text: str = source.read_text(encoding="utf-8")
+            for number, line in enumerate(text.splitlines(), 1):
+                code: str = line.split("//", 1)[0]
+                outside: bool = any(
+                    path.group(1) != directory.name for path in crate_path.finditer(code)
+                )
+                if outside or product_path.search(code):
+                    errors.append(
+                        f"{relative}:{number} reaches outside host-free module {module}; "
+                        "pass it through the host trait."
+                    )
+            errors.extend(
+                f"{relative}:{number} hardcodes a host name; pass it from the host."
+                for number in _host_name_lines(text, product)
+            )
+    return errors
+
+
+def _host_name_lines(text: str, product: str) -> list[int]:
+    """The lines whose string literals spell the host's name, outside feature tests."""
+    suffix: str = HOST_NAME_PATTERN.format(product=re.escape(product))
+    if not re.search(suffix, text, re.IGNORECASE):
+        return []
+    flag_pattern: re.Pattern[str] = re.compile(FEATURE_FLAG_PATTERN.format(product=product))
+    host: re.Pattern[str] = re.compile(r"(?:\b|_)" + suffix, re.IGNORECASE)
+    lines: list[str] = text.splitlines()
+    found: list[int] = []
+    for number, literal, raw in rust_string_literals(text):
+        value: str = literal if raw else re.sub(ESCAPED_SPACE_PATTERN, " ", literal)
+        if host.search(value) and not flag_pattern.search(lines[number - 1]):
+            found.append(number)
+    return found
 
 
 def _declared_layers(workspace: dict[str, Any]) -> NativeLayers | None:
@@ -133,6 +176,7 @@ def _declared_layers(workspace: dict[str, Any]) -> NativeLayers | None:
         polyglot_floor=str(metadata.get("polyglot-floor", "")),
         core_prefix=str(metadata.get("core-prefix", "")),
         product_prefix=str(metadata.get("product-prefix", "")),
+        host_free_modules=tuple(metadata.get("host-free-modules", ())),
     )
 
 

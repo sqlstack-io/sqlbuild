@@ -4,12 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use sqlbuild_core::event_export::constants::VERSION_SKIPPED_EVENT_TYPE;
-
 use crate::run_core::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
 use crate::run_core::runs::models::{ChangeView, RunKind, RunReasonCode};
 use crate::run_core::runs::types::{
-    ChangeRequestFields, RunChangeKind, RunRecordFields, SchedulerEvent,
+    ChangeRequestFields, RunChangeKind, RunHost, RunRecordFields, SchedulerEvent,
 };
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::constants::NODES_PER_STATEMENT;
@@ -19,7 +17,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The scheduler's events the listing describes `runs` from, in one read per chunk: the terminal event of each that ended without succeeding, each group member's claim, the version skips each group run's members recorded, and the signals that stopped the worker of each asked to cancel; a payload this release can't decode is left out.
-pub(crate) async fn scheduler_events<R: RunRecordFields>(
+pub(crate) async fn scheduler_events<H: RunHost, R: RunRecordFields>(
     mut transaction: ControlTransaction,
     runs: &[R],
 ) -> Result<(ControlTransaction, Vec<SchedulerEvent>), ControlError> {
@@ -51,7 +49,7 @@ pub(crate) async fn scheduler_events<R: RunRecordFields>(
             [
                 RUN_TERMINATED_EVENT,
                 RUN_CLAIMED_EVENT,
-                VERSION_SKIPPED_EVENT_TYPE,
+                H::VERSION_SKIPPED_EVENT,
                 WORKER_SIGNALLED_EVENT,
             ]
             .into_iter()

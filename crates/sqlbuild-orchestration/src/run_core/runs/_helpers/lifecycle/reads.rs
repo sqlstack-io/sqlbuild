@@ -73,7 +73,7 @@ async fn describe_runs<H: RunHost>(
     queue: bool,
 ) -> Result<(ControlTransaction, Vec<H::Record>), ControlError> {
     let transaction = H::describe_records(transaction, &mut runs).await?;
-    let (transaction, events) = scheduler_events(transaction, &runs).await?;
+    let (transaction, events) = scheduler_events::<H, _>(transaction, &runs).await?;
     H::describe_events(&mut runs, &events)?;
     reason_codes::<H::ChangeRequest, _>(&mut runs, &events);
     started_exclusions(&mut runs, &events);
