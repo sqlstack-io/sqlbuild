@@ -113,6 +113,8 @@ def execute_build_load_node(
         )
         rows = sum(table.rows or 0 for table in tables)
     except RuntimeError as error:
+        if not str(error):
+            raise
         tables = (LoadedTable(entry.name, None, str(error), (), retryable=False),)
         rows = committed.total or None
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
@@ -217,6 +219,8 @@ def execute_build_sink_node(
                 window=run_window(runtime=runtime) if entry.windowed else NO_WINDOW,
             )
     except RuntimeError as error:
+        if not str(error):
+            raise
         tables = (LoadedTable(entry.model, None, str(error), (), retryable=False),)
     errors: list[str] = [table.error for table in tables if table.error]
     fields: dict[str, Any] = {
