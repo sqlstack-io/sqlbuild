@@ -121,10 +121,6 @@ pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 /// The key prefix of a published loader, which runs as the source it fills rather than as a run node.
 pub(crate) const LOADER_KEY_PREFIX: &str = "loader:";
 
-/// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
-pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
-/// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its worker was lost while it ran: external work it started may still be running.
-pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
 /// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
 pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 

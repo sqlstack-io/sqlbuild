@@ -5,14 +5,14 @@ use serde_json::{Value, json};
 
 use crate::platform::types::PlatformEvent;
 use crate::run_core::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
+use crate::run_core::runs::_helpers::lifecycle::projection::project_change;
+use crate::run_core::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
 use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
-use crate::runs::_helpers::lifecycle::projection::project_change;
 use crate::runs::_helpers::lifecycle::retries::{
     QueuedRetry, cancel_queued_retries, queue_node_retry, queue_retry, record_member_recovery,
 };
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::_helpers::requests::member_retry::resume_held;
-use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::store_recall::main::append_control_event::append_control_event;
 use dagnet_server::events::models::ControlEvent;
@@ -79,7 +79,9 @@ pub(crate) async fn publish_change(
         }
         return Ok(transaction);
     }
-    let mut transaction = project_change(transaction, (request, state), cursor).await?;
+    let mut transaction =
+        project_change::<crate::runs::models::SqlRunHost, _>(transaction, (request, state), cursor)
+            .await?;
     let mut held_back_by_another_member = false;
     let mut superseded = false;
     if matches!(request.change, RunChange::Finished { .. }) {
@@ -204,7 +206,12 @@ pub(crate) async fn publish_change(
             json!({"change": terminal}),
         )
         .await?;
-        return project_change(transaction, (&terminal, state), cursor).await;
+        return project_change::<crate::runs::models::SqlRunHost, _>(
+            transaction,
+            (&terminal, state),
+            cursor,
+        )
+        .await;
     }
     if matches!(
         request.change,

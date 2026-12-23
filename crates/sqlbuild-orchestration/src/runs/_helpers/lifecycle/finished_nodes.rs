@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::lifecycle::events::append_run_progresses;
-use crate::runs::_helpers::lifecycle::projection::project_run_state;
+use crate::run_core::runs::_helpers::lifecycle::projection::project_run_state;
 use crate::runs::_helpers::lifecycle::publish_change::change_payload;
 use crate::runs::_helpers::lifecycle::retries::queue_retry;
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
@@ -55,7 +55,12 @@ pub(crate) async fn publish_group_end(
     let (mut transaction, changes) = publish_finishes(transaction, run_id, (nodes, tail)).await?;
     transaction.changes.insert(Change::Run(run_id));
     for (request, cursor) in changes {
-        transaction = project_run_state(transaction, (&request, &parent.state), cursor).await?;
+        transaction = project_run_state::<crate::runs::models::SqlRunHost, _>(
+            transaction,
+            (&request, &parent.state),
+            cursor,
+        )
+        .await?;
         if let RunChange::Finished { outcome, .. } = request.change {
             (transaction, _) = query(
                 transaction,

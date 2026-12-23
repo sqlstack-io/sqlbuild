@@ -7,7 +7,6 @@ pub(crate) mod narrowing;
 pub(crate) mod output;
 pub(in crate::runs) mod person_run_read;
 pub(crate) mod pinned_jobs;
-pub(in crate::runs) mod projection;
 pub(crate) mod publications;
 pub(in crate::runs) mod publish_change;
 pub(in crate::runs) mod reads;

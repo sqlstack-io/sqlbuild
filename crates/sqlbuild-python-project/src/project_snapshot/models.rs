@@ -55,7 +55,7 @@ use sqlbuild_orchestration::runs::models::Takeover;
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
-use sqlbuild_orchestration::runs::constants::EXTERNAL_WORK_ERROR_CODE;
+use sqlbuild_orchestration::run_core::runs::constants::EXTERNAL_WORK_ERROR_CODE;
 use sqlbuild_orchestration::runs::constants::LOST_RUN_STATEMENTS_ERROR_CODE;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_DEADLINE_KEY;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_USER_KEY;
