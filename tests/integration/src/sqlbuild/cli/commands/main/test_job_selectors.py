@@ -7,10 +7,12 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from sqlbuild import orchestration
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     InvalidWorkJobTestCase,
     JobSelectorBuildTestCase,
+    SensorImportTestCase,
 )
 
 _MODEL_FILES: dict[str, str] = {
@@ -74,6 +76,36 @@ _PROJECT_FILES: dict[str, str] = {
         "def overdue_sensor(ctx):\n    return RunRequest(job='nightly_job')\n"
     ),
 }
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SensorImportTestCase("check", "check"),
+        SensorImportTestCase("plan", "plan"),
+        SensorImportTestCase("dag", "dag"),
+        SensorImportTestCase("build", "build"),
+        SensorImportTestCase("compile", "compile"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_unknown_sensor_import_when_discovering_then_the_command_reports_its_position(
+    test_case: SensorImportTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture: Path = Path("benchmarks/duckshop/edge_cases/orchestration/unknown_import_sensor.py")
+    sensor_path: str = f"orchestration/sensors/{fixture.name}"
+    for relative_path, contents in {**_MODEL_FILES, sensor_path: fixture.read_text()}.items():
+        destination: Path = tmp_path / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", test_case.command])
+    captured: str = "".join(capsys.readouterr())
+    assert exit_code == test_case.expected_exit_code, captured
+    assert "D017" in captured and "D011" not in captured, captured
+    assert f"{sensor_path}:1:36" in captured, captured
+    assert "sqlbuild.orchestration does not export `jobb`" in captured, captured
+    assert ", ".join(orchestration.__all__) in " ".join(captured.split()), captured
 
 
 @pytest.mark.parametrize(

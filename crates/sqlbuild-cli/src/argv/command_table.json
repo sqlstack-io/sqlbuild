@@ -55,8 +55,8 @@
        {"kind": "store", "dest": "person_node", "nargs": "?", "help": "for sql: exact published node key, for example model:orders (not a selector)", "group": 0},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "HTTPS SQLBuild server origin used by sqb login", "group": 1},
        {"shared": "login_ca"},
-       {"shared": "person_location"},
-       {"shared": "runs_target"}
+       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1}
       ]
      }
     },
@@ -75,8 +75,8 @@
        {"shared": "runs_limit"},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
        {"shared": "login_ca"},
-       {"shared": "person_location"},
-       {"shared": "runs_target"},
+       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
        {"shared": "runs_json"}
       ]
      }
@@ -96,8 +96,8 @@
        {"shared": "logs_follow"},
        {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
        {"shared": "login_ca"},
-       {"shared": "person_location"},
-       {"shared": "runs_target"},
+       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
        {"shared": "logs_json"}
       ]
      }

@@ -60,6 +60,16 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         "e33ed21e80a6cf6d4fdfd4ceae758c5a74f2a0c70e2211ce3ae469cd4489e2d3",
     ),
     (
+        "core",
+        37,
+        "8408f8301b39b63bb5ace0b28b95ba0475ad0798a771fc621442fc96e90ed05c",
+    ),
+    (
+        "core",
+        38,
+        "d57d78aa0a4f8aa8e8ca5aa7d3247cb2ca1e1477c56111f0fe13fdb012cf17f9",
+    ),
+    (
         "sqlbuild",
         34,
         "00c4a5cd5044988b1e35bd1ff146bf8f42c0e3c8ea86eb08d52717fd50bf2506",
@@ -82,6 +92,16 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "core",
         36,
         "e33ed21e80a6cf6d4fdfd4ceae758c5a74f2a0c70e2211ce3ae469cd4489e2d3",
+    ),
+    (
+        "core",
+        37,
+        "8408f8301b39b63bb5ace0b28b95ba0475ad0798a771fc621442fc96e90ed05c",
+    ),
+    (
+        "core",
+        38,
+        "d57d78aa0a4f8aa8e8ca5aa7d3247cb2ca1e1477c56111f0fe13fdb012cf17f9",
     ),
     (
         "sqlbuild",
