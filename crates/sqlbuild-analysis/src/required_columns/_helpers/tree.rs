@@ -1,31 +1,31 @@
-//! The accessors Python's walk read from the Polyglot wheel, over the crate's own tree.
+//! The accessors the column-read walk reads from a parsed SQLBabel tree.
 
-use polyglot_sql::{Expression, ExpressionWalk};
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 use serde_json::{Map, Value};
 
 use crate::required_columns::constants::{KIND_ANNOTATED, STAR};
 
-/// The wheel's `kind`.
+/// The expression's variant name.
 pub(crate) fn kind(expression: &Expression) -> &'static str {
     expression.variant_name()
 }
 
-/// The wheel's `children()`.
+/// The expression's direct child expressions.
 pub(crate) fn children(expression: &Expression) -> Vec<&Expression> {
     expression.children()
 }
 
-/// The wheel's `alias_or_name`.
+/// The expression's alias, else its name.
 pub(crate) fn alias_or_name(expression: &Expression) -> &str {
-    let alias: &str = expression.get_alias();
+    let alias: &str = expression.alias_name();
     if alias.is_empty() {
-        expression.get_name()
+        expression.name()
     } else {
         alias
     }
 }
 
-/// The wheel's `args`: the serialized payload of the expression's variant.
+/// The serialized payload of the expression's variant.
 pub(crate) fn payload(expression: &Expression) -> Map<String, Value> {
     match serde_json::to_value(expression) {
         Ok(Value::Object(map)) => match map.into_iter().next() {
@@ -36,7 +36,7 @@ pub(crate) fn payload(expression: &Expression) -> Map<String, Value> {
     }
 }
 
-/// The wheel's `is_star`.
+/// Whether the expression is a star projection.
 pub(crate) fn is_star(expression: &Expression) -> bool {
     match expression {
         Expression::Star(_) => true,
@@ -45,11 +45,11 @@ pub(crate) fn is_star(expression: &Expression) -> bool {
     }
 }
 
-/// `_unwrap_polyglot_annotations`.
+/// The expression inside any annotation wrappers.
 pub(crate) fn unwrap_annotations(expression: &Expression) -> &Expression {
     let mut current: &Expression = expression;
     while kind(current) == KIND_ANNOTATED {
-        let Some(inner) = current.get_this() else {
+        let Some(inner) = current.this() else {
             break;
         };
         current = inner;
@@ -57,7 +57,7 @@ pub(crate) fn unwrap_annotations(expression: &Expression) -> &Expression {
     current
 }
 
-/// The wheel's `with_ctes()`: each top-level CTE's name, body and whether it aliases columns.
+/// Each top-level CTE's name, body and whether it aliases columns.
 pub(crate) fn top_level_ctes(root: &Expression) -> Vec<(&str, &Expression, bool)> {
     let with = match root {
         Expression::Select(select) => select.with.as_ref(),

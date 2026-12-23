@@ -15,6 +15,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.model_migrations.helpers i
     CliRun,
     build,
     build_ok,
+    build_origin,
     build_original_order_models,
     daily_totals_sql,
     execute,
@@ -32,6 +33,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.model_migrations.helpers i
     relation_names,
     rename_migration_old_names,
     rename_migrations,
+    rename_model,
     renamed_models,
     renamed_old_names,
     renamed_order_models,
@@ -501,3 +503,49 @@ def test_given_migration_history_when_rebuilding_unchanged_models_then_every_bui
 
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])
+
+
+# A migration fingerprint as an earlier fingerprint algorithm recorded it, which no current
+# fingerprint equals.
+_EARLIER_ALGORITHM_FINGERPRINT: str = (
+    "7734ff9fad2e1b98899e6f9ade8f30aee082ece92540d972b7f54816b28d6b70"
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AutomaticMigrationTestCase(
+            description="an earlier algorithm's fingerprint rebuilds once, then renames match",
+            expected_migrations=(
+                ("stg_customer_orders", "customer_orders", "automatic", "migrate"),
+            ),
+            expected_reason=_FIRST_RUN,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_fingerprint_from_an_earlier_algorithm_when_renaming_twice_then_only_the_first_rebuilds(
+    test_case: AutomaticMigrationTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    build_origin(project_dir=tmp_path, capsys=capsys)
+    execute(
+        project_dir=tmp_path,
+        sql=(
+            "UPDATE main._sqlbuild_fingerprints SET metadata_json_b64 = to_base64(encode("
+            "json_merge_patch(decode(from_base64(metadata_json_b64)), "
+            f'\'{{"migration_fingerprint": "{_EARLIER_ALGORITHM_FINGERPRINT}"}}\')::VARCHAR)) '
+            "WHERE node_name = 'stg_orders'"
+        ),
+    )
+    rename_model(project_dir=tmp_path, name="stg_customer_orders", migrate_from=None)
+    upgrade_plan: dict[str, Any] = plan_json(project_dir=tmp_path, capsys=capsys)
+    _ = build_ok(project_dir=tmp_path, capsys=capsys)
+    rename_model(project_dir=tmp_path, name="customer_orders", migrate_from=None)
+    next_plan: dict[str, Any] = plan_json(project_dir=tmp_path, capsys=capsys)
+
+    assert planned_migrations(upgrade_plan) == ()
+    assert model_entry(plan=upgrade_plan, name="stg_customer_orders")["reason"] == (
+        test_case.expected_reason
+    )
+    assert planned_migrations(next_plan) == test_case.expected_migrations

@@ -1,28 +1,14 @@
 //! Persisted migration identity constants.
 
-/// Python tuple fields that the historical dict/list walkers leave opaque.
-pub(crate) const OPAQUE_TUPLE_FIELDS: &[&str] = &[
-    "whens",
-    "rename",
-    "partition",
-    "partitions",
-    "set",
-    "credentials",
-    "define",
-    "fields",
-    "search_results",
-    "pairs",
-    "path_values",
-    "with_properties",
-    "mysql_table_options",
-    "with_options",
-    "options",
-    "with_params",
-    "properties",
-    "expressions",
-    "tags",
+/// Syntax tree fields that record only how the SQL was spelled, such as an optional `AS` or `ASC`.
+pub(crate) const SPELLING_FIELDS: &[&str] = &[
+    "span",
+    "keyword_span",
+    "alias_explicit_as",
+    "alias_keyword",
+    "explicit_asc",
+    "comment_written",
 ];
-pub(crate) const HAVING_MAX_KEY: &str = "having_max";
 pub(crate) const WITH_KEY: &str = "with";
 pub(crate) const TABLE_KEY: &str = "table";
 pub(crate) const NUMBER_LITERAL: &str = "number";

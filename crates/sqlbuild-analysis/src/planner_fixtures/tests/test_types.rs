@@ -81,3 +81,10 @@ pub(super) struct FixtureReadPrewarmTestCase {
     pub sqls: &'static [&'static str],
     pub expected_misses: u64,
 }
+
+#[derive(Debug)]
+pub(crate) struct StarKeysTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) sql: &'static str,
+    pub(crate) expected_names: &'static [&'static str],
+}

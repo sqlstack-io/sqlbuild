@@ -8,10 +8,9 @@ use dagnet_core::json::main::dumps::dumps;
 use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 use sha2::{Digest, Sha256};
 
-/// SHA-256 of the sorted JSON of the algorithm, cache version and package versions.
+/// SHA-256 of the sorted JSON of the algorithm, cache version and SQLBuild version.
 pub fn fingerprint_cache_shared_digest(
     sqlbuild_version: &str,
-    polyglot_version: &str,
 ) -> Result<String, JsonEmitError> {
     let value = JsonValue::Object(vec![
         (
@@ -25,10 +24,6 @@ pub fn fingerprint_cache_shared_digest(
         (
             "sqlbuild_version".to_owned(),
             JsonValue::String(sqlbuild_version.to_owned()),
-        ),
-        (
-            "polyglot_version".to_owned(),
-            JsonValue::String(polyglot_version.to_owned()),
         ),
     ]);
     let options = StdlibJsonOptions {

@@ -1,6 +1,5 @@
 //! The external columns a model's query reads.
 
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyString, PyTuple};
@@ -36,12 +35,7 @@ fn analyze_resolved_column_reads<'py>(
     let reads: Vec<ColumnRead> = py
         .compiler_detach(|| Ok(resolve(query_sql, &inputs, dialect)))
         .map_err(value_error)?
-        .map_err(|error| match error {
-            RequiredColumnsError::UnknownDialect(name) => {
-                PyValueError::new_err(format!("Unknown dialect: {name}"))
-            }
-            RequiredColumnsError::Normalization(message) => value_error(message),
-        })?;
+        .map_err(|RequiredColumnsError::Normalization(message)| value_error(message))?;
     let mut facts: Vec<Bound<'py, PyAny>> = Vec::with_capacity(reads.len());
     for read in reads {
         facts.push(new_record_with(

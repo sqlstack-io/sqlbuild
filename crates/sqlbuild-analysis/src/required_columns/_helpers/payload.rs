@@ -1,7 +1,7 @@
-//! Expression payloads as the Polyglot wheel's `args` exposed them, and walks over them.
+//! Expression payloads as serialized key-value trees, and walks over them.
 
 use dagnet_core::text::main::python_casefold::python_casefold;
-use polyglot_sql::{Expression, ast_json};
+use sqlbabel_syntax::Expression;
 use serde_json::{Map, Value};
 
 use crate::required_columns::_helpers::tree::payload;
@@ -9,16 +9,16 @@ use crate::required_columns::constants::{
     KIND_COLUMN, KIND_LAMBDA, KIND_SELECT, KIND_SUBQUERY, SET_OPERATION_KINDS,
 };
 
-/// `expression.args.get(key)`, unless the wheel exposed it as expression objects.
+/// The payload field `key`, unless it holds an expression or a list of expressions.
 pub(crate) fn arg(expression: &Expression, key: &str) -> Option<Value> {
     plain_value(payload(expression).remove(key))
 }
 
-/// `value`, unless the wheel exposed it as an expression or a list of expressions.
+/// `value`, unless it is an expression or a list of expressions.
 pub(crate) fn plain_value(value: Option<Value>) -> Option<Value> {
     let value: Value = value?;
-    ast_json::expression_from_value(value.clone()).err()?;
-    ast_json::expressions_from_value(value.clone()).err()?;
+    serde_json::from_value::<Expression>(value.clone()).err()?;
+    serde_json::from_value::<Vec<Expression>>(value.clone()).err()?;
     Some(value)
 }
 
@@ -32,7 +32,7 @@ pub(crate) fn payload_name(payload: Option<&Value>) -> String {
         .to_owned()
 }
 
-/// `_column_refs_in_payload`: each column outside nested queries, in the wheel's sorted key order.
+/// `_column_refs_in_payload`: each column outside nested queries, in sorted key order.
 pub(crate) fn column_refs_in_payload(payload: Option<&Value>) -> Vec<(String, String)> {
     match payload {
         Some(Value::Array(items)) => items

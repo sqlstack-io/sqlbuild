@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use dagnet_core::text::main::python_casefold::python_casefold;
-use polyglot_sql::Expression;
+use sqlbabel_syntax::Expression;
 use serde_json::{Map, Value};
 
 use crate::required_columns::_helpers::payload::{
@@ -113,7 +113,7 @@ fn select_tables(query: &Expression, relations: &RelationMap) -> RelationMap {
         if kind(table) != KIND_TABLE {
             continue;
         }
-        let name: String = python_casefold(table.get_name());
+        let name: String = python_casefold(table.name());
         let Some(relation) = relations.get(&name) else {
             continue;
         };
@@ -135,7 +135,7 @@ fn projection_slots(
     let mut slots: Slots = Vec::new();
     let mut passthrough: Vec<(String, String)> = Vec::new();
     let mut projection_required: Vec<ColumnRead> = Vec::new();
-    for raw in query.get_expressions() {
+    for raw in query.expressions() {
         let projection: &Expression = unwrap_annotations(raw);
         if is_star(projection) {
             for relation in star_relations(projection, scope.local) {
@@ -145,7 +145,7 @@ fn projection_slots(
             slots.extend(star_modifier_slots(projection, scope));
             continue;
         }
-        let output_name: &str = projection.get_output_name();
+        let output_name: &str = projection.output_name();
         let leaves: Vec<ColumnRead> = expression_reads(projection, scope);
         projection_required.extend(leaves.iter().cloned());
         if !output_name.is_empty() {
@@ -440,7 +440,7 @@ fn joined_relation_sequence(select: &Expression, local: &RelationMap) -> Vec<Rc<
     let mut sequence: Vec<Rc<RelationReads>> = Vec::new();
     for child in children(select) {
         let name: &str = match kind(child) {
-            KIND_TABLE => child.get_name(),
+            KIND_TABLE => child.name(),
             KIND_SUBQUERY => alias_or_name(child),
             _ => continue,
         };
@@ -457,7 +457,7 @@ fn direct_column_refs(expression: &Expression) -> Vec<(String, String)> {
     if expression_kind == KIND_COLUMN {
         let table: Option<Value> = arg(expression, "table");
         let table_name: String = payload_name(table.as_ref());
-        return vec![(expression.get_name().to_owned(), table_name)];
+        return vec![(expression.name().to_owned(), table_name)];
     }
     if expression_kind == KIND_SUBQUERY
         || expression_kind == KIND_SELECT
@@ -492,7 +492,7 @@ fn nested_queries(expression: &Expression) -> Vec<(&Expression, &str)> {
     let expression_kind: &str = kind(expression);
     if expression_kind == KIND_SUBQUERY {
         return expression
-            .get_this()
+            .this()
             .map(|body| vec![(body, alias_or_name(expression))])
             .unwrap_or_default();
     }
