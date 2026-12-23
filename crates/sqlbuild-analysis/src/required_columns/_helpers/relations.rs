@@ -37,6 +37,14 @@ impl RelationReads {
         (!self.passthrough.is_empty(), leaves)
     }
 
+    /// Whether one of the relation's named outputs is `column_name`; an open passthrough names none.
+    pub(crate) fn names(&self, column_name: &str) -> bool {
+        let normalized: String = python_casefold(column_name);
+        self.slots
+            .iter()
+            .any(|(name, _)| python_casefold(name) == normalized)
+    }
+
     pub(crate) fn resolve(&self, column_name: &str) -> Vec<ColumnRead> {
         self.resolve_with_presence(column_name).1
     }

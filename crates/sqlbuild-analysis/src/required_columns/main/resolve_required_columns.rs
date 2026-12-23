@@ -42,7 +42,11 @@ pub fn resolve_required_columns(
         };
         relations.insert(python_casefold(&analysis_name), Rc::new(relation));
     }
-    let (_, required) = query_reads(&parsed, &relations, &RelationMap::default());
+    let (_, required) = query_reads(
+        &parsed,
+        (&relations, &RelationMap::default()),
+        module.profile().value_keywords(),
+    );
     Ok(unique_reads(required))
 }
 

@@ -32,8 +32,11 @@ pub(crate) fn payload_name(payload: Option<&Value>) -> String {
         .to_owned()
 }
 
+/// A column reference: its name, its qualifier or empty, and whether the name is quoted.
+pub(crate) type ColumnRef = (String, String, bool);
+
 /// `_column_refs_in_payload`: each column outside nested queries, in sorted key order.
-pub(crate) fn column_refs_in_payload(payload: Option<&Value>) -> Vec<(String, String)> {
+pub(crate) fn column_refs_in_payload(payload: Option<&Value>) -> Vec<ColumnRef> {
     match payload {
         Some(Value::Array(items)) => items
             .iter()
@@ -44,7 +47,7 @@ pub(crate) fn column_refs_in_payload(payload: Option<&Value>) -> Vec<(String, St
     }
 }
 
-fn object_column_refs(map: &Map<String, Value>) -> Vec<(String, String)> {
+fn object_column_refs(map: &Map<String, Value>) -> Vec<ColumnRef> {
     let nested_query: bool = map.contains_key(KIND_SUBQUERY)
         || map.contains_key(KIND_SELECT)
         || SET_OPERATION_KINDS
@@ -67,6 +70,7 @@ fn object_column_refs(map: &Map<String, Value>) -> Vec<(String, String)> {
         return vec![(
             payload_name(column.get("name")),
             payload_name(column.get("table")),
+            payload_quoted(column.get("name")),
         )];
     }
     let mut keys: Vec<&String> = map.keys().collect();
@@ -76,12 +80,22 @@ fn object_column_refs(map: &Map<String, Value>) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Whether a payload identifier is quoted.
+pub(crate) fn payload_quoted(payload: Option<&Value>) -> bool {
+    payload
+        .and_then(|value| value.get("quoted"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 /// Column references that are not a lambda's own unqualified parameters.
 pub(crate) fn without_lambda_parameters(
-    refs: Vec<(String, String)>,
+    refs: Vec<ColumnRef>,
     parameters: &[String],
-) -> Vec<(String, String)> {
+) -> Vec<ColumnRef> {
     refs.into_iter()
-        .filter(|(name, table)| !table.is_empty() || !parameters.contains(&python_casefold(name)))
+        .filter(|(name, table, _)| {
+            !table.is_empty() || !parameters.contains(&python_casefold(name))
+        })
         .collect()
 }

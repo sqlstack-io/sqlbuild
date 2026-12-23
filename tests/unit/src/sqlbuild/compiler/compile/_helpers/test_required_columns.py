@@ -217,6 +217,30 @@ from tests.unit.src.sqlbuild.compiler.compile._helpers._test_types import (
             references=(CompileSqlReference(SqlReferenceKind.SOURCE, "orders"),),
             expected_columns=(("source", "orders", "status"),),
         ),
+        RequiredExternalColumnsTestCase(
+            description="a quoted value keyword through a star reads the column",
+            query_sql=(
+                'WITH imported AS (SELECT * FROM __source("orders")) '
+                'SELECT order_id, "current_date" FROM imported'
+            ),
+            references=(CompileSqlReference(SqlReferenceKind.SOURCE, "orders"),),
+            expected_columns=(
+                ("source", "orders", "order_id"),
+                ("source", "orders", "current_date"),
+            ),
+        ),
+        RequiredExternalColumnsTestCase(
+            description="a value keyword a CTE names reads that column",
+            query_sql=(
+                "WITH dated AS (SELECT order_id, placed_on AS current_date "
+                'FROM __source("orders")) SELECT order_id, current_date FROM dated'
+            ),
+            references=(CompileSqlReference(SqlReferenceKind.SOURCE, "orders"),),
+            expected_columns=(
+                ("source", "orders", "order_id"),
+                ("source", "orders", "placed_on"),
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
