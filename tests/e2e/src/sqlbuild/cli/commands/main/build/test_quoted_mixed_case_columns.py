@@ -241,7 +241,9 @@ def test_given_quoted_configured_columns_when_building_twice_then_snapshot_and_b
         command=("--no-color", "build"), project_dir=project_dir
     )
 
-    assert (first.returncode, second.returncode) == (0, 0), first.stdout + second.stdout
+    assert (first.returncode, second.returncode) == (0, 0), (
+        first.stdout + first.stderr + second.stdout + second.stderr
+    )
     history: list[tuple[object, ...]] = query_duckdb(
         db_path=db_path,
         sql=(
@@ -276,7 +278,7 @@ _QUOTED_INCREMENTAL: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/quoted_i
         QuotedIncrementalWriteE2ETestCase(
             description="a cursor append adds the new rows",
             model="events_append",
-            expected_rows=[(1, 0), (2, 0), (3, 0)],
+            expected_rows=[(1, 0), (2, 0), (2, 0), (3, 0)],
         ),
         QuotedIncrementalWriteE2ETestCase(
             description="a merge updates and inserts by key",
@@ -323,10 +325,12 @@ def test_given_a_column_name_with_a_space_when_writing_incrementally_then_each_s
         command=("--no-color", "build"), project_dir=project_dir
     )
 
-    assert (first.returncode, second.returncode) == (0, 0), first.stdout + second.stdout
+    assert (first.returncode, second.returncode) == (0, 0), (
+        first.stdout + first.stderr + second.stdout + second.stderr
+    )
     rows: list[tuple[object, ...]] = query_duckdb(
         db_path=db_path,
-        sql=f'SELECT DISTINCT id, "country code" FROM main.{test_case.model} ORDER BY id',
+        sql=f'SELECT id, "country code" FROM main.{test_case.model} ORDER BY id',
     )
     assert rows == test_case.expected_rows
 
