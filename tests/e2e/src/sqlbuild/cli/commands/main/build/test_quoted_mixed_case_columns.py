@@ -276,7 +276,7 @@ _QUOTED_INCREMENTAL: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/quoted_i
             expected_rows=[(1, 0), (2, 0), (3, 0)],
         ),
         QuotedIncrementalWriteE2ETestCase(
-            description="a cursor append adds the new rows",
+            description="a cursor append adds the new rows and re-reads the latest day",
             model="events_append",
             expected_rows=[(1, 0), (2, 0), (2, 0), (3, 0)],
         ),
