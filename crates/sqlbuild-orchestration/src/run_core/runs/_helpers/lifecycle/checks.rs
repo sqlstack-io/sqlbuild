@@ -2,25 +2,26 @@
 
 use dagnet_server::runs::constants::NODE_RUNNING;
 
+use crate::run_core::runs::models::ChangeView;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::models::{RunChange, RunChangeRequest};
+use crate::run_core::runs::types::{ChangeRequestFields, RunChangeKind};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-pub(crate) async fn check_execution_history(
+pub(crate) async fn check_execution_history<R: ChangeRequestFields>(
     transaction: ControlTransaction,
-    request: &RunChangeRequest,
+    request: &R,
 ) -> Result<ControlTransaction, ControlError> {
-    let (node_key, outcome) = match &request.change {
-        RunChange::CheckStarted { node_key } => (node_key, None),
-        RunChange::CheckFinished { node_key, outcome } => (node_key, Some(*outcome)),
+    let (node_key, outcome) = match request.change().view() {
+        ChangeView::CheckStarted { node_key } => (node_key.to_owned(), None),
+        ChangeView::CheckFinished { node_key, outcome } => (node_key.to_owned(), Some(outcome)),
         _ => return Err(ControlError::Invalid("check fact required".into())),
     };
     let (transaction, nodes) = query(transaction,
         "SELECT n.node_kind FROM {prefix}runs r JOIN {prefix}snapshot_nodes n ON n.snapshot_id=r.snapshot_id \
          WHERE r.run_id=$1 AND n.node_key=$2 AND n.node_kind IN ('check','audit','sql_test') LIMIT 1",
-        vec![Parameter::Id(request.run_id), Parameter::Text(node_key.clone())]).await?;
+        vec![Parameter::Id(request.run_id()), Parameter::Text(node_key.clone())]).await?;
     let attached = nodes
         .first()
         .and_then(|row| row["node_kind"].as_str())
@@ -38,7 +39,7 @@ pub(crate) async fn check_execution_history(
         transaction,
         "SELECT status FROM {prefix}run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='check'",
         vec![
-            Parameter::Id(request.run_id),
+            Parameter::Id(request.run_id()),
             Parameter::Text(node_key.clone()),
         ],
     )
@@ -64,7 +65,7 @@ pub(crate) async fn check_execution_history(
          VALUES ($1,$2,$3,FALSE,$4,$5,'check') ON CONFLICT (run_id, node_key) \
          DO UPDATE SET status=excluded.status, ended_at=excluded.ended_at",
         vec![
-            Parameter::Id(request.run_id),
+            Parameter::Id(request.run_id()),
             Parameter::Text(node_key.clone()),
             Parameter::Text(status.into()),
             Parameter::OptionalTime(outcome.is_none().then_some(now)),

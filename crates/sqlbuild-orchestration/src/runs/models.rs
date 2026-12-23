@@ -1799,3 +1799,50 @@ pub struct Takeover {
     /// When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
     pub clears_at: DateTime<Utc>,
 }
+
+impl dagnet_server::runs::types::StopEvent for RunChangeRequest {
+    fn cancellation(self) -> Option<(Uuid, (String, String, bool))> {
+        match self.change {
+            RunChange::CancelRequested { actor, reason } => {
+                Some((self.run_id, (actor, reason, false)))
+            }
+            RunChange::ForceCancelRequested { actor, reason } => {
+                Some((self.run_id, (actor, reason, true)))
+            }
+            _ => None,
+        }
+    }
+    fn stopping(self) -> Option<(String, u32)> {
+        match self.change {
+            RunChange::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => Some((node_key, grace_seconds)),
+            _ => None,
+        }
+    }
+}
+
+impl crate::run_core::runs::types::RunRecordFields for RunRecord {
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+
+    fn cancel_requested(&self) -> bool {
+        self.cancel_requested_at.is_some()
+    }
+
+    fn set_cancellation(
+        &mut self,
+        stopping_until: Option<DateTime<Utc>>,
+        cancellation: Option<dagnet_server::runs::models::Cancellation>,
+    ) {
+        self.stopping_until = stopping_until;
+        if let Some(cancellation) = cancellation {
+            self.cancelled_by = Some(cancellation.actor);
+            self.canceller_name = cancellation.name;
+            self.cancel_reason = Some(cancellation.reason);
+            self.cancel_forced = cancellation.forced;
+        }
+    }
+}

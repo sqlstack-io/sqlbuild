@@ -64,3 +64,16 @@ pub trait ChangeRequestFields:
     fn claim_id(&self) -> Option<Uuid>;
     fn change(&self) -> &Self::Change;
 }
+
+/// A run as the host stores and lists it, read and filled in by the run core.
+pub trait RunRecordFields: Send + Sync {
+    fn run_id(&self) -> Uuid;
+    /// Someone asked to cancel the run.
+    fn cancel_requested(&self) -> bool;
+    /// Record until when the run's steps are stopping and, when someone cancelled it, who, why and whether they forced it.
+    fn set_cancellation(
+        &mut self,
+        stopping_until: Option<chrono::DateTime<chrono::Utc>>,
+        cancellation: Option<dagnet_server::runs::models::Cancellation>,
+    );
+}

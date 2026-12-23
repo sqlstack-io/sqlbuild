@@ -5,7 +5,7 @@ use dagnet_server::runs::main::changes::project_state::project_state;
 use dagnet_server::runs::models::Projection;
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::checks::check_execution_history;
+use crate::run_core::runs::_helpers::lifecycle::checks::check_execution_history;
 use crate::runs::_helpers::lifecycle::events::append_run_events;
 use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
 use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
