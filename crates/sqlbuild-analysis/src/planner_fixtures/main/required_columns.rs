@@ -3,6 +3,7 @@
 use dagnet_core::text::main::python_casefold::python_casefold;
 use std::collections::HashMap;
 
+use crate::planner_fixtures::_helpers::declared_columns::declares;
 use crate::planner_fixtures::_helpers::resolved_reads::resolved_reads;
 use crate::planner_fixtures::models::{
     FixtureReadCache, FixtureReadModel, FixtureReadRequirements, FixtureReadSchemas,
@@ -69,17 +70,6 @@ pub fn required_columns(
         }
     }
     (cache, Ok(result))
-}
-
-/// True when `relations` declares `folded` as a column of `key`, contract or not.
-fn declares(relations: &[FixtureStarRelation], key: &(String, String), folded: &str) -> bool {
-    relations.iter().any(|relation| {
-        &relation.key == key
-            && relation
-                .columns
-                .iter()
-                .any(|column| column.folded_name == folded)
-    })
 }
 
 fn add_required(

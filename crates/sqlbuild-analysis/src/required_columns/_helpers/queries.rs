@@ -353,12 +353,9 @@ fn unqualified_column(
             .keywords
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(column_name))
-        && ![scope.local, scope.outer].iter().any(|relations| {
-            relations
-                .unique()
-                .iter()
-                .any(|relation| relation.names(column_name))
-        })
+        && ![scope.local, scope.outer]
+            .iter()
+            .any(|relations| relations.any_names(column_name))
     {
         let reads: Vec<ColumnRead> = column_in_scope(column_name, scope).1;
         return (

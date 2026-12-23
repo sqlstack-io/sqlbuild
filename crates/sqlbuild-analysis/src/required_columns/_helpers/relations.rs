@@ -91,6 +91,13 @@ impl RelationMap {
         }
         unique
     }
+
+    /// Whether any relation in the map has a column `column_name`.
+    pub(crate) fn any_names(&self, column_name: &str) -> bool {
+        self.unique()
+            .iter()
+            .any(|relation| relation.names(column_name))
+    }
 }
 
 /// `relation.get(name) or other.get(name)` with `name` casefolded.

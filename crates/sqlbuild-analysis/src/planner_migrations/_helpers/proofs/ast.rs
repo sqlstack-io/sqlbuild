@@ -33,20 +33,23 @@ pub(crate) fn fold_name_case(node: &mut Value, profile: &dyn DialectProfile) {
         Value::Object(object) => {
             if profile.dialect() != Dialect::ClickHouse {
                 for key in FUNCTION_KEYS {
-                    if let Some(Value::Object(function)) = object.get_mut(*key) {
-                        lower_unquoted(function, |_| true);
+                    if let Some(Value::Object(function)) = object.get_mut(*key)
+                        && let Some(lowered) = lowered_name(function, |_| true)
+                    {
+                        function.insert("name".to_owned(), Value::String(lowered));
                     }
                 }
             }
             if let Some(Value::Object(column)) = object.get_mut(COLUMN_KEY)
                 && let Some(Value::Object(name)) = column.get_mut("name")
-            {
-                lower_unquoted(name, |written| {
+                && let Some(lowered) = lowered_name(name, |written| {
                     profile
                         .value_keywords()
                         .iter()
                         .any(|keyword| keyword.eq_ignore_ascii_case(written))
-                });
+                })
+            {
+                name.insert("name".to_owned(), Value::String(lowered));
             }
             object
                 .values_mut()
@@ -56,12 +59,16 @@ pub(crate) fn fold_name_case(node: &mut Value, profile: &dyn DialectProfile) {
     }
 }
 
-fn lower_unquoted(node: &mut serde_json::Map<String, Value>, applies: impl Fn(&str) -> bool) {
-    if node.get("quoted") == Some(&Value::Bool(false))
-        && let Some(Value::String(name)) = node.get_mut("name")
-        && applies(name)
-    {
-        *name = name.to_lowercase();
+/// `node`'s name in lower case, when its parser marks it unquoted and `applies` to it.
+fn lowered_name(
+    node: &serde_json::Map<String, Value>,
+    applies: impl Fn(&str) -> bool,
+) -> Option<String> {
+    match (node.get("quoted"), node.get("name")) {
+        (Some(Value::Bool(false)), Some(Value::String(name))) if applies(name) => {
+            Some(name.to_lowercase())
+        }
+        _ => None,
     }
 }
 

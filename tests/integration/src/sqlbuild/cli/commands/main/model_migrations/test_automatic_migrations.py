@@ -44,6 +44,11 @@ from tests.integration.src.sqlbuild.cli.commands.main.model_migrations.helpers i
 )
 
 _FIRST_RUN: str = "first_run"
+# A migration fingerprint as an earlier fingerprint algorithm recorded it, which no current
+# fingerprint equals.
+_EARLIER_ALGORITHM_FINGERPRINT: str = (
+    "7734ff9fad2e1b98899e6f9ade8f30aee082ece92540d972b7f54816b28d6b70"
+)
 
 
 @pytest.mark.parametrize(
@@ -501,17 +506,6 @@ def test_given_migration_history_when_rebuilding_unchanged_models_then_every_bui
     )
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-vv"])
-
-
-# A migration fingerprint as an earlier fingerprint algorithm recorded it, which no current
-# fingerprint equals.
-_EARLIER_ALGORITHM_FINGERPRINT: str = (
-    "7734ff9fad2e1b98899e6f9ade8f30aee082ece92540d972b7f54816b28d6b70"
-)
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -549,3 +543,7 @@ def test_given_fingerprint_from_an_earlier_algorithm_when_renaming_twice_then_on
         test_case.expected_reason
     )
     assert planned_migrations(next_plan) == test_case.expected_migrations
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-vv"])

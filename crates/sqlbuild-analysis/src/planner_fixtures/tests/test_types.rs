@@ -1,5 +1,7 @@
 //! Fixture alignment regression inputs.
 
+use std::collections::{HashMap, HashSet};
+
 #[derive(Debug)]
 pub(crate) struct PropagationTestCase {
     pub(crate) description: &'static str,
@@ -70,7 +72,7 @@ pub(crate) struct CollectionMismatchTestCase {
 pub(crate) struct ValueKeywordReadTestCase {
     pub(crate) description: &'static str,
     pub(crate) sql: &'static str,
-    pub(crate) authoritative: bool,
+    pub(crate) authoritative: fn() -> HashMap<(String, String), HashSet<String>>,
     pub(crate) expected_required: &'static [&'static str],
 }
 

@@ -5,25 +5,40 @@ use sqlbabel_syntax::expressions::names::models::Identifier;
 use sqlbabel_syntax::expressions::queries::models::{Select, With};
 
 use crate::query_levels::main::level_relations::level_relations;
-use crate::star_sources::models::{StarSource, StarWalk, VisibleCte};
+use crate::star_sources::constants::STAR;
+use crate::star_sources::models::{StarSource, StarWalk};
+use crate::star_sources::types::VisibleCte;
 
-/// Records the physical relations the stars of `query`'s output select list take, with `visible` CTEs in scope.
-pub(crate) fn query_stars<'a>(query: &'a Expression, visible: &[VisibleCte<'a>], walk: &mut StarWalk) {
+/// `walk` with the physical relations the stars of `query`'s output select list take, with `visible` CTEs in scope.
+pub(crate) fn query_stars<'a>(
+    query: &'a Expression,
+    visible: &[VisibleCte<'a>],
+    walk: StarWalk,
+) -> StarWalk {
     match query {
         Expression::Select(select) => select_stars(select, visible, walk),
-        Expression::Union(operation) => {
-            set_stars([&operation.left, &operation.right], operation.with.as_ref(), visible, walk);
-        }
-        Expression::Intersect(operation) => {
-            set_stars([&operation.left, &operation.right], operation.with.as_ref(), visible, walk);
-        }
-        Expression::Except(operation) => {
-            set_stars([&operation.left, &operation.right], operation.with.as_ref(), visible, walk);
-        }
+        Expression::Union(operation) => set_stars(
+            [&operation.left, &operation.right],
+            operation.with.as_ref(),
+            visible,
+            walk,
+        ),
+        Expression::Intersect(operation) => set_stars(
+            [&operation.left, &operation.right],
+            operation.with.as_ref(),
+            visible,
+            walk,
+        ),
+        Expression::Except(operation) => set_stars(
+            [&operation.left, &operation.right],
+            operation.with.as_ref(),
+            visible,
+            walk,
+        ),
         Expression::Subquery(subquery) => query_stars(&subquery.this, visible, walk),
         Expression::Paren(paren) => query_stars(&paren.this, visible, walk),
         Expression::Annotated(annotated) => query_stars(&annotated.this, visible, walk),
-        _ => {}
+        _ => walk,
     }
 }
 
@@ -32,26 +47,27 @@ fn set_stars<'a>(
     branches: [&'a Expression; 2],
     with: Option<&'a With>,
     visible: &[VisibleCte<'a>],
-    walk: &mut StarWalk,
-) {
-    let ctes: Vec<VisibleCte<'a>> = with_ctes(with, visible, walk);
-    for branch in branches {
-        query_stars(branch, &ctes, walk);
-    }
+    walk: StarWalk,
+) -> StarWalk {
+    let ctes: Vec<VisibleCte<'a>> = with_ctes(with, visible, &walk);
+    branches
+        .into_iter()
+        .fold(walk, |walk, branch| query_stars(branch, &ctes, walk))
 }
 
-fn select_stars<'a>(select: &'a Select, visible: &[VisibleCte<'a>], walk: &mut StarWalk) {
-    let ctes: Vec<VisibleCte<'a>> = with_ctes(select.with.as_ref(), visible, walk);
+fn select_stars<'a>(select: &'a Select, visible: &[VisibleCte<'a>], walk: StarWalk) -> StarWalk {
+    let mut walk: StarWalk = walk;
+    let ctes: Vec<VisibleCte<'a>> = with_ctes(select.with.as_ref(), visible, &walk);
     let sources: Vec<(String, StarSource<'a>)> = level_relations(select)
         .relations
         .into_iter()
-        .filter_map(|relation| star_source(relation, &ctes, walk))
+        .filter_map(|relation| star_source(relation, &ctes, &walk))
         .collect();
     for projection in &select.expressions {
         let Some(qualifier) = star_qualifier(projection) else {
             continue;
         };
-        let qualifier: Option<String> = qualifier.map(|name| resolved(name, walk));
+        let qualifier: Option<String> = qualifier.map(|name| resolved(name, &walk));
         for (scope_name, source) in &sources {
             if qualifier
                 .as_ref()
@@ -63,12 +79,13 @@ fn select_stars<'a>(select: &'a Select, visible: &[VisibleCte<'a>], walk: &mut S
                 StarSource::Physical(name) => walk.names.push((*name).to_owned()),
                 StarSource::Query(body, body_ctes) => {
                     if walk.walked.insert(std::ptr::from_ref(*body)) {
-                        query_stars(body, body_ctes, walk);
+                        walk = query_stars(body, body_ctes, walk);
                     }
                 }
             }
         }
     }
+    walk
 }
 
 /// `visible` and then the CTEs `with` defines, each body reading only the ones before it.
@@ -122,7 +139,7 @@ fn star_source<'a>(
 fn star_qualifier(projection: &Expression) -> Option<Option<&Identifier>> {
     match projection {
         Expression::Star(star) => Some(star.table.as_ref()),
-        Expression::Column(column) if column.name.name == "*" && !column.name.quoted => {
+        Expression::Column(column) if column.name.name == STAR && !column.name.quoted => {
             Some(column.table.as_ref())
         }
         _ => None,

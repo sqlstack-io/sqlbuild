@@ -6,7 +6,7 @@ use crate::planner_fixtures::models::{
     AlignmentInput, FixtureColumn, FixtureReadCache, FixtureReadKey, FixtureReadModel,
     FixtureReadReference, FixtureReadSchemas, FixtureStarRelation,
 };
-use crate::planner_fixtures::tests::helpers::column;
+use crate::planner_fixtures::tests::helpers::{column, declares_order_id_and_user};
 use crate::planner_fixtures::tests::test_types::{
     RequiredColumnsTestCase, ValueKeywordReadTestCase,
 };
@@ -125,33 +125,26 @@ fn given_a_bare_value_keyword_when_requiring_then_only_a_declared_column_of_that
         ValueKeywordReadTestCase {
             description: "a source that declares user needs it for a WHERE read",
             sql: r#"SELECT order_id FROM __source("raw_orders") WHERE user IS NULL"#,
-            authoritative: true,
+            authoritative: declares_order_id_and_user,
             expected_required: &["user", "order_id"],
         },
         ValueKeywordReadTestCase {
             description: "a source with unknown columns reads user as the session user",
             sql: r#"SELECT order_id FROM __source("raw_orders") WHERE user IS NULL"#,
-            authoritative: false,
+            authoritative: HashMap::new,
             expected_required: &["order_id"],
         },
         ValueKeywordReadTestCase {
             description: "a value keyword the source does not declare stays a value",
             sql: r#"SELECT order_id, current_date AS run_on FROM __source("raw_orders")"#,
-            authoritative: true,
+            authoritative: declares_order_id_and_user,
             expected_required: &["order_id"],
         },
     ];
     let key = ("source".to_owned(), "raw_orders".to_owned());
     let keys = HashSet::from([key.clone()]);
     for test_case in test_cases {
-        let authoritative = if test_case.authoritative {
-            HashMap::from([(
-                key.clone(),
-                HashSet::from(["order_id".to_owned(), "user".to_owned()]),
-            )])
-        } else {
-            HashMap::new()
-        };
+        let authoritative = (test_case.authoritative)();
         let models = [FixtureReadModel {
             name: "orders_report".into(),
             key: FixtureReadKey {

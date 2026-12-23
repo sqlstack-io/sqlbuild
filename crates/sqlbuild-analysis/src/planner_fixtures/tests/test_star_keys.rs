@@ -1,22 +1,6 @@
 use crate::planner_fixtures::main::star_keys::star_keys;
-use crate::planner_fixtures::models::{FixtureColumn, FixtureStarRelation};
+use crate::planner_fixtures::tests::helpers::relation;
 use crate::planner_fixtures::tests::test_types::StarKeysTestCase;
-
-fn relation(name: &str, columns: &[&str]) -> FixtureStarRelation {
-    FixtureStarRelation {
-        key: ("source".to_owned(), name.to_owned()),
-        columns: columns
-            .iter()
-            .map(|column| FixtureColumn {
-                name: (*column).to_owned(),
-                folded_name: (*column).to_owned(),
-                sql_type: None,
-                nullable: None,
-            })
-            .collect(),
-        authoritative: true,
-    }
-}
 
 #[test]
 fn given_star_projections_when_resolving_star_keys_then_returns_relations_a_star_takes_whole() {
