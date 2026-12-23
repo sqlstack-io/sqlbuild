@@ -5,7 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::run_core::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
-use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
 use crate::runs::_helpers::requests::permissions::authorize_run_cancel;
 use crate::runs::constants::STATEMENTS_CONFIRMED_STOPPED_KEY;
@@ -90,7 +90,7 @@ pub(crate) async fn confirm_stopped_in(
             node_keys: node_keys.clone(),
         },
     };
-    let (transaction, _) = append_run_event(
+    let (transaction, _) = append_run_event::<crate::runs::models::SqlRunHost>(
         transaction,
         (run_id, event_id),
         change.change.event_type(),

@@ -128,11 +128,6 @@ pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
 /// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
 pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 
-/// The code a node fails with when its provider is missing secrets.
-pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";
-/// How a worker's message for such a node starts, and the phrase after its variables.
-pub(crate) const MISSING_SECRET_PREFIX: &str = "provider ";
-pub(crate) const MISSING_SECRET_PHRASE: &str = " not set (missing from ";
 /// The fewest characters of a run ID `run:`, `failed:` and `skipped:` take, like a short git hash.
 pub(crate) const MIN_RUN_ID_PREFIX: usize = 8;
 /// How many runs an ambiguous run ID prefix lists.

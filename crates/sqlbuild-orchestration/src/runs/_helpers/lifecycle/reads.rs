@@ -6,13 +6,13 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::lifecycle::cancellations::with_cancellations;
+use crate::run_core::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::run_core::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_events};
 use crate::run_core::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
 use crate::run_core::runs::_helpers::lifecycle::worker_stops::worker_stops;
 use crate::runs::_helpers::groups::lifecycle::live_group_counts;
 use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies};
 use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
-use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
 use crate::run_core::runs::models::RunEdgeRecord;
@@ -118,7 +118,7 @@ pub(crate) async fn run_nodes_in(
         &format!("SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
          materialization, action, error_code, warning_count, skipped_because_of FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' ORDER BY {order}"),
         vec![Parameter::Id(run_id)]).await?;
-    let (transaction, mut runs) = with_missing_secrets(
+    let (transaction, mut runs) = with_missing_secrets::<RunChange, _>(
         transaction,
         vec![RunNodesRecord {
             run_id,
@@ -211,7 +211,7 @@ pub(crate) async fn node_changes_in(
             });
         }
     }
-    let (transaction, runs) = with_missing_secrets(transaction, records).await?;
+    let (transaction, runs) = with_missing_secrets::<RunChange, _>(transaction, records).await?;
     Ok((
         transaction,
         RunNodeChanges {

@@ -1,8 +1,9 @@
 //! Run facts a host-independent run core reads.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
 use crate::run_core::runs::models::{ChangeView, NodeOutcome};
@@ -93,4 +94,73 @@ pub trait RunRecordFields: Send + Sync {
         reason_code: Option<crate::run_core::runs::models::RunReasonCode>,
         help: Option<String>,
     );
+}
+
+/// A node of a listed run, as the run core reads and fills it in.
+pub trait ListedNodeFields: Send + Sync {
+    fn node_key(&self) -> &str;
+    fn started_at(&self) -> Option<chrono::DateTime<chrono::Utc>>;
+    fn error_code(&self) -> Option<&str>;
+    /// Record the worker's message for a node that failed unstarted for a missing secret.
+    fn set_missing_secret(&mut self, message: Option<String>);
+}
+
+/// One listed run's nodes, as the run core reads and fills them in.
+pub trait ListedRunNodesFields: Send + Sync {
+    type Node: ListedNodeFields;
+    fn run_id(&self) -> Uuid;
+    fn nodes(&self) -> &[Self::Node];
+    fn nodes_mut(&mut self) -> &mut [Self::Node];
+}
+
+/// What storing one run event did, as the run core settles it.
+#[derive(Clone, Copy, Debug)]
+pub struct AppendedEvent {
+    /// The store held the event and this one is new.
+    pub inserted: bool,
+    pub storage_id: Option<i64>,
+    /// The store already held a different fact under the event's ID.
+    pub conflicting: bool,
+}
+
+/// The host a run core stores its runs' events in.
+pub trait RunHost: Send + Sync + 'static {
+    /// A run's frozen request, as its row stores it.
+    type Request: RunRequestFields;
+    /// How the plan the run reports may change its nodes.
+    fn planned_nodes(request: &Self::Request) -> crate::run_core::runs::models::PlannedNodes;
+    /// Each snapshot's local database file, for the targets that open one from a single process.
+    fn database_files(
+        transaction: ControlTransaction,
+        snapshot_ids: &BTreeSet<Uuid>,
+    ) -> impl Future<Output = Result<(ControlTransaction, BTreeMap<Uuid, String>), ControlError>> + Send;
+    /// Store one event after the last one of its invocation.
+    fn append_event(
+        transaction: ControlTransaction,
+        event: dagnet_server::events::models::ControlEvent<'_>,
+    ) -> impl Future<Output = Result<(ControlTransaction, AppendedEvent), ControlError>> + Send;
+    /// Store new events of one invocation in a fixed number of statements; each event's storage ID, in order.
+    fn append_events<'a>(
+        transaction: ControlTransaction,
+        invocation: (
+            &'a str,
+            Vec<dagnet_server::events::models::ControlEvent<'a>>,
+        ),
+    ) -> impl Future<Output = Result<(ControlTransaction, Vec<i64>), ControlError>> + Send;
+    /// Store events of any number of invocations in statements that do not grow with their number; each event's outcome, in order.
+    fn append_events_of_runs(
+        transaction: ControlTransaction,
+        events: Vec<dagnet_server::events::models::ControlEvent<'_>>,
+    ) -> impl Future<Output = Result<(ControlTransaction, Vec<AppendedEvent>), ControlError>> + Send;
+}
+
+/// A run's frozen request, as the run core reads and changes it.
+pub trait RunRequestFields:
+    dagnet_server::runs::types::AdmissionRequest + Clone + serde::Serialize + Send + Sync
+{
+    /// The pools the run takes slots of, by name.
+    fn pools(&self) -> &BTreeMap<String, dagnet_server::declarations::models::PoolSlots>;
+    fn pools_mut(
+        &mut self,
+    ) -> &mut BTreeMap<String, dagnet_server::declarations::models::PoolSlots>;
 }

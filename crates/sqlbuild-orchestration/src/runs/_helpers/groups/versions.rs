@@ -13,9 +13,9 @@ use crate::declarations::main::definitions::frozen_definitions::frozen_definitio
 use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
 use crate::platform::types::PlatformEvent;
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion, StaleRead};
 use crate::run_core::runs::types::SchedulerEvent;
-use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, reproject_queued_run};
 use crate::runs::_helpers::requests::permissions::execution_scopes;
 use crate::runs::constants::{
@@ -355,7 +355,7 @@ async fn record_versions(
 ) -> Result<ControlTransaction, ControlError> {
     let job_key: String = starting.job_key.clone().unwrap_or_default();
     for skip in skipped {
-        (transaction, _) = append_run_event(
+        (transaction, _) = append_run_event::<crate::runs::models::SqlRunHost>(
             transaction,
             (
                 parent_id,
@@ -421,7 +421,7 @@ async fn record_versions(
         }
     }
     if generation > group_generation {
-        (transaction, _) = append_run_event(
+        (transaction, _) = append_run_event::<crate::runs::models::SqlRunHost>(
             transaction,
             (
                 parent_id,

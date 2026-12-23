@@ -6,19 +6,20 @@ use serde_json::json;
 
 use dagnet_server::runs::constants::{NODE_PENDING, NODE_RUNNING};
 
-use crate::runs::models::{NodeAction, RunChange, RunChangeRequest, RunCommand, RunRequest};
+use crate::run_core::runs::models::{ChangeView, FinishedNodeView, PlannedNodes};
+use crate::run_core::runs::types::{ChangeRequestFields, RunChangeKind, RunHost};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-pub(crate) async fn project_node(
+pub(crate) async fn project_node<Q: ChangeRequestFields>(
     transaction: ControlTransaction,
-    (request, counts): (&RunChangeRequest, &BTreeMap<String, i64>),
+    (request, counts): (&Q, &BTreeMap<String, i64>),
     cursor: i64,
 ) -> Result<ControlTransaction, ControlError> {
     let (node, status, (rows, table_rows, no_change), (error, warning_count), skipped, action) =
-        match &request.change {
-            RunChange::NodeStarted { node_key } => (
+        match request.change().view() {
+            ChangeView::NodeStarted { node_key } => (
                 node_key,
                 NODE_RUNNING,
                 (None, None, None),
@@ -26,7 +27,7 @@ pub(crate) async fn project_node(
                 None,
                 None,
             ),
-            RunChange::NodeFinished {
+            ChangeView::NodeFinished(FinishedNodeView {
                 node_key,
                 outcome,
                 rows_affected,
@@ -35,18 +36,22 @@ pub(crate) async fn project_node(
                 error_code,
                 skipped_because_of,
                 action,
-                warnings,
+                warning_count,
                 ..
-            } => (
+            }) => (
                 node_key,
                 outcome.as_str(),
-                (*rows_affected, *table_rows, no_change_reason.clone()),
                 (
-                    error_code.clone(),
-                    i64::try_from(warnings.len()).unwrap_or(i64::MAX),
+                    rows_affected,
+                    table_rows,
+                    no_change_reason.map(str::to_owned),
                 ),
-                skipped_because_of.clone(),
-                action.map(NodeAction::as_str),
+                (
+                    error_code.map(str::to_owned),
+                    i64::try_from(warning_count).unwrap_or(i64::MAX),
+                ),
+                skipped_because_of.map(str::to_owned),
+                action,
             ),
             _ => {
                 return Err(ControlError::Invalid(
@@ -58,7 +63,10 @@ pub(crate) async fn project_node(
     let (transaction, nodes) = query(
         transaction,
         "SELECT status FROM {prefix}run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='node'",
-        vec![Parameter::Id(request.run_id), Parameter::Text(node.clone())],
+        vec![
+            Parameter::Id(request.run_id()),
+            Parameter::Text(node.to_owned()),
+        ],
     )
     .await?;
     let mut counts = counts.clone();
@@ -97,7 +105,7 @@ pub(crate) async fn project_node(
          changed_storage_id=$12, warning_count=$13 WHERE run_id=$7 AND node_key=$8 AND kind='node'",
         vec![Parameter::Text(status.into()), Parameter::Time(now), Parameter::OptionalTime((status != NODE_RUNNING).then_some(now)),
             optional_integer(rows),
-            Parameter::OptionalText(error), Parameter::OptionalText(skipped), Parameter::Id(request.run_id), Parameter::Text(node.clone()),
+            Parameter::OptionalText(error), Parameter::OptionalText(skipped), Parameter::Id(request.run_id()), Parameter::Text(node.to_owned()),
             optional_integer(table_rows), Parameter::OptionalText(no_change), Parameter::OptionalText(action.map(str::to_owned)),
             Parameter::Integer(cursor), Parameter::Integer(warning_count)]).await?;
     let (transaction, _) = query(
@@ -105,7 +113,7 @@ pub(crate) async fn project_node(
         "UPDATE {prefix}runs SET node_counts_json=$1 WHERE run_id=$2",
         vec![
             Parameter::Json(json!(counts)),
-            Parameter::Id(request.run_id),
+            Parameter::Id(request.run_id()),
         ],
     )
     .await?;
@@ -113,7 +121,7 @@ pub(crate) async fn project_node(
 }
 
 /// A clone's or janitor's plan becomes the run's nodes before any starts: pending nodes outside it leave the run, and its nodes the run lacks join it, which only a janitor's may.
-pub(crate) async fn project_planned(
+pub(crate) async fn project_planned<H: RunHost>(
     transaction: ControlTransaction,
     (run_id, node_keys): (uuid::Uuid, &BTreeSet<String>),
 ) -> Result<ControlTransaction, ControlError> {
@@ -126,9 +134,10 @@ pub(crate) async fn project_planned(
     let Some(run) = runs.first() else {
         return Err(ControlError::Invalid("run does not exist".into()));
     };
-    let frozen: RunRequest = serde_json::from_value(run["request_json"].clone())
+    let frozen: H::Request = serde_json::from_value(run["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    if !matches!(frozen.command, RunCommand::Clone | RunCommand::Janitor) {
+    let planned = H::planned_nodes(&frozen);
+    if planned == PlannedNodes::Fixed {
         return Err(ControlError::Invalid(
             "only a clone or janitor run reports its plan's nodes".into(),
         ));
@@ -152,7 +161,7 @@ pub(crate) async fn project_planned(
         .iter()
         .filter(|key| !present.contains(key.as_str()))
         .collect();
-    if frozen.command == RunCommand::Clone && !joining.is_empty() {
+    if planned == PlannedNodes::Narrowed && !joining.is_empty() {
         return Err(ControlError::Invalid(
             "node is outside the frozen run selection".into(),
         ));

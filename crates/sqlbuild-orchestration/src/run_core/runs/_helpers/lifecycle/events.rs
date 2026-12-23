@@ -4,27 +4,24 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::store_recall::main::append_control_event::append_control_event;
-use crate::store_recall::main::append_control_events::append_control_events;
-use crate::store_recall::main::append_control_events_of_runs::append_control_events_of_runs;
-use crate::store_recall::models::RecallAppendOutcome;
+use crate::run_core::runs::types::{AppendedEvent, RunHost};
 use dagnet_server::changes::models::Change;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 /// An event that changes the run itself, such as its status; listings of runs reload on it.
-pub(crate) async fn append_run_event(
+pub(crate) async fn append_run_event<H: RunHost>(
     transaction: ControlTransaction,
     ids: (Uuid, Uuid),
     kind: &str,
     payload: Value,
 ) -> Result<(ControlTransaction, i64), ControlError> {
-    append(transaction, ids, (kind, Change::Run), payload).await
+    append::<H>(transaction, ids, (kind, Change::Run), payload).await
 }
 
 /// Events that change runs, of any number of runs, in statements that do not grow with their number, as `append_run_event` appends each in turn: each run's events follow its last stored one, in the order given. Each event's storage cursor, in order; an event the store already holds is settled as `append_run_event` settles it.
-pub(crate) async fn append_run_events(
+pub(crate) async fn append_run_events<H: RunHost>(
     transaction: ControlTransaction,
     events: Vec<((Uuid, Uuid), &str, Value)>,
 ) -> Result<(ControlTransaction, Vec<i64>), ControlError> {
@@ -34,7 +31,7 @@ pub(crate) async fn append_run_events(
         .into_iter()
         .map(|(ids, kind, payload)| scheduler_event(ids, kind, (now, payload)))
         .collect();
-    let (mut transaction, outcomes) = append_control_events_of_runs(transaction, events).await?;
+    let (mut transaction, outcomes) = H::append_events_of_runs(transaction, events).await?;
     let mut cursors: Vec<i64> = Vec::with_capacity(outcomes.len());
     for (run_id, outcome) in runs.into_iter().zip(outcomes) {
         let cursor;
@@ -45,17 +42,17 @@ pub(crate) async fn append_run_events(
 }
 
 /// An event about work inside the run, such as a node finishing; only pages following the run hear of it.
-pub(crate) async fn append_run_progress(
+pub(crate) async fn append_run_progress<H: RunHost>(
     transaction: ControlTransaction,
     ids: (Uuid, Uuid),
     kind: &str,
     payload: Value,
 ) -> Result<(ControlTransaction, i64), ControlError> {
-    append(transaction, ids, (kind, Change::RunProgress), payload).await
+    append::<H>(transaction, ids, (kind, Change::RunProgress), payload).await
 }
 
 /// Many new progress events of one run in a fixed number of statements, as `append_run_progress` appends each; each event's storage cursor, in order.
-pub(crate) async fn append_run_progresses(
+pub(crate) async fn append_run_progresses<H: RunHost>(
     transaction: ControlTransaction,
     run_id: Uuid,
     events: Vec<(Uuid, &str, Value)>,
@@ -75,21 +72,21 @@ pub(crate) async fn append_run_progresses(
         })
         .collect();
     let (mut transaction, cursors) =
-        append_control_events(transaction, (&invocation_id, events)).await?;
+        H::append_events(transaction, (&invocation_id, events)).await?;
     if !cursors.is_empty() {
         transaction.changes.insert(Change::RunProgress(run_id));
     }
     Ok((transaction, cursors))
 }
 
-async fn append(
+async fn append<H: RunHost>(
     transaction: ControlTransaction,
     (run_id, event_id): (Uuid, Uuid),
     (kind, change): (&str, fn(Uuid) -> Change),
     payload: Value,
 ) -> Result<(ControlTransaction, i64), ControlError> {
     let event = scheduler_event((run_id, event_id), kind, (transaction.now, payload));
-    let (transaction, outcome) = append_control_event(transaction, event).await?;
+    let (transaction, outcome) = H::append_event(transaction, event).await?;
     settle(transaction, change(run_id), outcome)
 }
 
@@ -119,9 +116,9 @@ fn invocation(run_id: Uuid) -> String {
 fn settle(
     mut transaction: ControlTransaction,
     change: Change,
-    outcome: RecallAppendOutcome,
+    outcome: AppendedEvent,
 ) -> Result<(ControlTransaction, i64), ControlError> {
-    if outcome.conflict.is_some() {
+    if outcome.conflicting {
         return Err(ControlError::Invalid(
             "run event conflicts with a durable fact".into(),
         ));

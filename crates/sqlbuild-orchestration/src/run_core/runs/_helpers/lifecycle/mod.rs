@@ -1,6 +1,9 @@
 pub(crate) mod cancellations;
 pub(crate) mod checks;
 pub(crate) mod error_text;
+pub(crate) mod events;
+pub(crate) mod missing_secrets;
+pub(crate) mod nodes;
 pub(crate) mod reason_codes;
 pub(crate) mod started_exclusions;
 pub(crate) mod worker_stops;

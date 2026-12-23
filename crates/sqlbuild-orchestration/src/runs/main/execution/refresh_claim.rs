@@ -5,7 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::worker::models::HeartbeatResponse;
@@ -60,7 +60,7 @@ async fn recovered(
         claim_id: Some(claim_id),
         change: RunChange::Recovered,
     };
-    append_run_event(
+    append_run_event::<crate::runs::models::SqlRunHost>(
         transaction,
         (run_id, request.event_id),
         request.change.event_type(),

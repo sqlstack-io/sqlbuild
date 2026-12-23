@@ -13,8 +13,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::groups::lifecycle::group_change;
-use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::_helpers::lifecycle::queued::{narrow_queued_run, reproject_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
@@ -391,7 +391,7 @@ async fn retry_nodes(
     let (retry_run_id, added) = added;
     let failed: BTreeSet<&String> = attempted.intersection(&added).collect();
     let cursor;
-    (transaction, cursor) = append_run_event(
+    (transaction, cursor) = append_run_event::<crate::runs::models::SqlRunHost>(
         transaction,
         (
             source.run_id,
@@ -522,7 +522,7 @@ pub(crate) async fn replace_queued_retries(
             continue;
         }
         let cursor;
-        (transaction, cursor) = append_run_event(
+        (transaction, cursor) = append_run_event::<crate::runs::models::SqlRunHost>(
             transaction,
             (
                 retry.run_id,
@@ -628,7 +628,7 @@ async fn queue_member_retry(
     };
     let transaction = queue_run(transaction, &request).await?;
     let job_key = source.job_key.clone().unwrap_or_default();
-    let (transaction, _) = append_run_event(
+    let (transaction, _) = append_run_event::<crate::runs::models::SqlRunHost>(
         transaction,
         (
             parent_id,
@@ -673,7 +673,7 @@ pub(crate) async fn record_member_recovery(
         return Ok(transaction);
     };
     let job_key = request.job_key.unwrap_or_default();
-    let (transaction, _) = append_run_event(
+    let (transaction, _) = append_run_event::<crate::runs::models::SqlRunHost>(
         transaction,
         (
             parent_id,

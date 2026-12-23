@@ -7,7 +7,7 @@ use dagnet_server::runs::models::QueuedRun;
 use dagnet_server::runs::types::AdmissionRequest;
 use serde_json::{Value, json};
 
-use crate::runs::_helpers::lifecycle::events::append_run_events;
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_events;
 use crate::runs::_helpers::requests::permissions::rewrites_history;
 use crate::runs::constants::AUDIT_KEY_PREFIX;
 use crate::runs::models::RunRequest;
@@ -151,7 +151,7 @@ pub(crate) async fn queue_members(
         transaction,
         &requests,
         project,
-        append_run_events,
+        append_run_events::<crate::runs::models::SqlRunHost>,
     )
     .await?;
     let pending: Vec<_> = requests

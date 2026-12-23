@@ -4,7 +4,7 @@ use crate::run_core::runs::types::RunChangeKind;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::events::append_run_progresses;
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_progresses;
 use crate::runs::_helpers::lifecycle::projection::project_run_state;
 use crate::runs::_helpers::lifecycle::publish_change::change_payload;
 use crate::runs::_helpers::lifecycle::retries::queue_retry;
@@ -105,7 +105,9 @@ async fn publish_finishes(
             )
         })
         .collect();
-    let (transaction, cursors) = append_run_progresses(transaction, run_id, events).await?;
+    let (transaction, cursors) =
+        append_run_progresses::<crate::runs::models::SqlRunHost>(transaction, run_id, events)
+            .await?;
     let finishes: Vec<Value> = requests
         .iter()
         .zip(&cursors)

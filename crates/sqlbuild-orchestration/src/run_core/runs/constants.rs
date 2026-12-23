@@ -13,3 +13,9 @@ pub(crate) const WAREHOUSE_DEADLINE_MARGIN_SECONDS: i64 = 300;
 pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
 /// The server signalled a run's worker to stop.
 pub(crate) const WORKER_SIGNALLED_EVENT: &str = "run_worker_signalled";
+
+/// The code a node fails with when its provider is missing secrets.
+pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";
+/// How a worker's message for such a node starts, and the phrase after its variables.
+pub(crate) const MISSING_SECRET_PREFIX: &str = "provider ";
+pub(crate) const MISSING_SECRET_PHRASE: &str = " not set (missing from ";

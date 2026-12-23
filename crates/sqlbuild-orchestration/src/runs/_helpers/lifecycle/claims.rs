@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
+use crate::run_core::runs::_helpers::groups::admission::limit_waiters;
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::run_core::runs::models::RunDispatch;
-use crate::runs::_helpers::groups::admission::limit_waiters;
 use crate::runs::_helpers::groups::selection::not_waited_for;
-use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::unreadable::{
     fail_unreadable_record, logged_unreadable_records,
 };
@@ -50,7 +50,7 @@ pub(crate) async fn publish_claim(
         transaction,
         request,
         not_waited_for,
-        append_run_event,
+        append_run_event::<crate::runs::models::SqlRunHost>,
     )
     .await
 }
@@ -69,7 +69,7 @@ pub(crate) async fn begin_scan(
         },
     )
     .await?;
-    limit_waiters(transaction, dispatch.eligible).await
+    limit_waiters::<crate::runs::models::SqlRunHost>(transaction, dispatch.eligible).await
 }
 
 /// Commit a scan without a claim, recording a bad row before releasing the writer and logging it only after commit.

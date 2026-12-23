@@ -8,10 +8,10 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
+use crate::run_core::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
 use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
-use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
 use crate::runs::_helpers::lifecycle::queued::queue_members;
 use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
 use dagnet_server::runs::main::retries::unfinished_nodes::unfinished_nodes;
@@ -179,7 +179,7 @@ pub(crate) async fn member_retry_in(
         .await?;
     }
     let transaction = queue_resumed(transaction, (&group, &frozen), &resumed).await?;
-    let (transaction, _) = append_run_event(
+    let (transaction, _) = append_run_event::<crate::runs::models::SqlRunHost>(
         transaction,
         (
             request.job_group_run_id,
@@ -516,7 +516,8 @@ async fn queue_resumed(
         transaction = queue_members(transaction, requests).await?;
     }
     if !events.is_empty() {
-        (transaction, _) = append_run_events(transaction, events).await?;
+        (transaction, _) =
+            append_run_events::<crate::runs::models::SqlRunHost>(transaction, events).await?;
     }
     Ok(transaction)
 }
@@ -665,7 +666,9 @@ pub(crate) async fn resume_held(
             (&next, &part.selection),
             (part.run_id, actor, resumes_after.as_deref()),
         );
-        (transaction, _) = append_run_event(transaction, ids, kind, payload).await?;
+        (transaction, _) =
+            append_run_event::<crate::runs::models::SqlRunHost>(transaction, ids, kind, payload)
+                .await?;
     }
     Ok(transaction)
 }

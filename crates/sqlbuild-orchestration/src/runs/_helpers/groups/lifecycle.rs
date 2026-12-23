@@ -7,7 +7,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::declarations::models::Definitions;
-use crate::runs::_helpers::groups::admission::{admitted, limit_waiters};
+use crate::run_core::runs::_helpers::groups::admission::{admitted, limit_waiters};
 use crate::runs::_helpers::groups::context::{
     advance_rows, member_page, page_context, with_members,
 };
@@ -181,7 +181,8 @@ async fn start_group(
         .get(&parent.request_json.snapshot_id)
         .map(String::as_str);
     let wanted = admission_limits(&parent.request_json, members(), file);
-    let (transaction, waiters) = limit_waiters(transaction, eligible).await?;
+    let (transaction, waiters) =
+        limit_waiters::<crate::runs::models::SqlRunHost>(transaction, eligible).await?;
     let candidate = QueueCandidate {
         request_json: parent.request_json.clone(),
         queued_at: parent.queued_at,

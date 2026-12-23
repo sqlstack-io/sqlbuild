@@ -5,23 +5,23 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
-use crate::runs::constants::{
+use crate::run_core::runs::constants::{
     MISSING_SECRET_ERROR_CODE, MISSING_SECRET_PHRASE, MISSING_SECRET_PREFIX,
 };
-use crate::runs::models::{RunChange, RunNodeRecord, RunNodesRecord};
+use crate::run_core::runs::types::{ListedNodeFields, ListedRunNodesFields, RunChangeKind};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Each run's nodes with the worker's message on each that failed unstarted for a missing secret, in one statement for all the runs; any other error text stays behind view.evidence, and an unreadable fact leaves its node without one. The runs' invocations bound the event join, as PostgreSQL has no index on an event's `storage_id`.
-pub(in crate::runs) async fn with_missing_secrets(
+pub(crate) async fn with_missing_secrets<C: RunChangeKind, N: ListedRunNodesFields>(
     transaction: ControlTransaction,
-    mut runs: Vec<RunNodesRecord>,
-) -> Result<(ControlTransaction, Vec<RunNodesRecord>), ControlError> {
+    mut runs: Vec<N>,
+) -> Result<(ControlTransaction, Vec<N>), ControlError> {
     let possible: Vec<Uuid> = runs
         .iter()
-        .filter(|run| run.nodes.iter().any(failed_unstarted_for_a_secret))
-        .map(|run| run.run_id)
+        .filter(|run| run.nodes().iter().any(failed_unstarted_for_a_secret))
+        .map(|run| run.run_id())
         .collect();
     if possible.is_empty() {
         return Ok((transaction, runs));
@@ -49,7 +49,7 @@ pub(in crate::runs) async fn with_missing_secrets(
             serde_json::from_value::<Uuid>(row["run_id"].clone()),
             row["node_key"].as_str(),
             row["invocation_id"].as_str(),
-            finished_failure::<RunChange>(&row["payload"]).map(|(message, _)| message),
+            finished_failure::<C>(&row["payload"]).map(|(message, _)| message),
         ) else {
             continue;
         };
@@ -61,14 +61,15 @@ pub(in crate::runs) async fn with_missing_secrets(
         }
     }
     for run in &mut runs {
-        for node in &mut run.nodes {
-            node.missing_secret = messages.remove(&(run.run_id, node.node_key.clone()));
+        let run_id = run.run_id();
+        for node in run.nodes_mut() {
+            node.set_missing_secret(messages.remove(&(run_id, node.node_key().to_owned())));
         }
     }
     Ok((transaction, runs))
 }
 
 /// A node that failed before it started, with the missing-secret code.
-fn failed_unstarted_for_a_secret(node: &RunNodeRecord) -> bool {
-    node.started_at.is_none() && node.error_code.as_deref() == Some(MISSING_SECRET_ERROR_CODE)
+fn failed_unstarted_for_a_secret(node: &impl ListedNodeFields) -> bool {
+    node.started_at().is_none() && node.error_code() == Some(MISSING_SECRET_ERROR_CODE)
 }

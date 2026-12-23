@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::run_core::runs::_helpers::groups::admission::limit_waiters;
 use crate::run_core::runs::models::{
     QueueHolder, RunOrigin, RunQueueState, RunningJob, WaitingNode,
 };
-use crate::runs::_helpers::groups::admission::limit_waiters;
 use crate::runs::_helpers::groups::context::held_group;
 use crate::runs::_helpers::groups::selection::group_child_waits;
 use crate::runs::models::{JobGroupContext, RunRecord};
@@ -32,7 +32,8 @@ pub(crate) async fn queue_states(
     runs: &mut [RunRecord],
 ) -> Result<ControlTransaction, ControlError> {
     let scope = vec![Parameter::Id(location_id), Parameter::Text(target.into())];
-    let (transaction, waiters) = limit_waiters(transaction, None).await?;
+    let (transaction, waiters) =
+        limit_waiters::<crate::runs::models::SqlRunHost>(transaction, None).await?;
     let (transaction, rows) = query(transaction,
         "SELECT r.request_json, r.queued_at FROM {prefix}runs r WHERE r.status='queued' AND r.worker_instance IS NULL AND r.location_id=$1 AND r.target=$2",
         scope.clone()).await?;

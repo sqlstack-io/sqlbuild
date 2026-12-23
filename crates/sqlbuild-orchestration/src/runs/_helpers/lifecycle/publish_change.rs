@@ -4,8 +4,8 @@ use crate::run_core::runs::types::RunChangeKind;
 use serde_json::{Value, json};
 
 use crate::platform::types::PlatformEvent;
+use crate::run_core::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
 use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
-use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
 use crate::runs::_helpers::lifecycle::projection::project_change;
 use crate::runs::_helpers::lifecycle::retries::{
     QueuedRetry, cancel_queued_retries, queue_node_retry, queue_retry, record_member_recovery,
@@ -45,9 +45,10 @@ pub(crate) async fn publish_change(
     let ids = (request.run_id, request.event_id);
     let (kind, payload) = (request.change.event_type(), change_payload(request));
     let (mut transaction, cursor) = if request.change.is_progress() {
-        append_run_progress(transaction, ids, kind, payload).await?
+        append_run_progress::<crate::runs::models::SqlRunHost>(transaction, ids, kind, payload)
+            .await?
     } else {
-        append_run_event(transaction, ids, kind, payload).await?
+        append_run_event::<crate::runs::models::SqlRunHost>(transaction, ids, kind, payload).await?
     };
     if let (RunChange::LaunchFailed { code }, Some(claim_id)) = (&request.change, request.claim_id)
     {
@@ -196,7 +197,7 @@ pub(crate) async fn publish_change(
                 help: None,
             },
         };
-        let (transaction, cursor) = append_run_event(
+        let (transaction, cursor) = append_run_event::<crate::runs::models::SqlRunHost>(
             transaction,
             (terminal.run_id, terminal.event_id),
             terminal.change.event_type(),

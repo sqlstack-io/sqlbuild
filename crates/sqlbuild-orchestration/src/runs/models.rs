@@ -1888,3 +1888,140 @@ impl crate::run_core::runs::types::RunRecordFields for RunRecord {
         }
     }
 }
+
+impl crate::run_core::runs::types::ListedNodeFields for RunNodeRecord {
+    fn node_key(&self) -> &str {
+        &self.node_key
+    }
+    fn started_at(&self) -> Option<DateTime<Utc>> {
+        self.started_at
+    }
+    fn error_code(&self) -> Option<&str> {
+        self.error_code.as_deref()
+    }
+    fn set_missing_secret(&mut self, message: Option<String>) {
+        self.missing_secret = message;
+    }
+}
+
+impl crate::run_core::runs::types::ListedRunNodesFields for RunNodesRecord {
+    type Node = RunNodeRecord;
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn nodes(&self) -> &[RunNodeRecord] {
+        &self.nodes
+    }
+    fn nodes_mut(&mut self) -> &mut [RunNodeRecord] {
+        &mut self.nodes
+    }
+}
+
+/// SQLBuild as the host of the run core: its runs' events go to Recall.
+pub(crate) struct SqlRunHost;
+
+impl From<crate::store_recall::models::RecallAppendOutcome>
+    for crate::run_core::runs::types::AppendedEvent
+{
+    fn from(outcome: crate::store_recall::models::RecallAppendOutcome) -> Self {
+        Self {
+            inserted: outcome.inserted,
+            storage_id: outcome.storage_id,
+            conflicting: outcome.conflict.is_some(),
+        }
+    }
+}
+
+impl crate::run_core::runs::types::RunHost for SqlRunHost {
+    type Request = RunRequest;
+
+    fn planned_nodes(request: &RunRequest) -> crate::run_core::runs::models::PlannedNodes {
+        use crate::run_core::runs::models::PlannedNodes;
+        match request.command {
+            RunCommand::Clone => PlannedNodes::Narrowed,
+            RunCommand::Janitor => PlannedNodes::Replaced,
+            _ => PlannedNodes::Fixed,
+        }
+    }
+
+    async fn database_files(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        snapshot_ids: &BTreeSet<Uuid>,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            BTreeMap<Uuid, String>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files(
+            transaction,
+            snapshot_ids,
+        )
+        .await
+    }
+
+    async fn append_event(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        event: dagnet_server::events::models::ControlEvent<'_>,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            crate::run_core::runs::types::AppendedEvent,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        let (transaction, outcome) =
+            crate::store_recall::main::append_control_event::append_control_event(
+                transaction,
+                event,
+            )
+            .await?;
+        Ok((transaction, outcome.into()))
+    }
+
+    async fn append_events<'a>(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        invocation: (
+            &'a str,
+            Vec<dagnet_server::events::models::ControlEvent<'a>>,
+        ),
+    ) -> Result<
+        (dagnet_store::store::models::ControlTransaction, Vec<i64>),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::store_recall::main::append_control_events::append_control_events(
+            transaction,
+            invocation,
+        )
+        .await
+    }
+
+    async fn append_events_of_runs(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        events: Vec<dagnet_server::events::models::ControlEvent<'_>>,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            Vec<crate::run_core::runs::types::AppendedEvent>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        let (transaction, outcomes) =
+            crate::store_recall::main::append_control_events_of_runs::append_control_events_of_runs(
+                transaction,
+                events,
+            )
+            .await?;
+        Ok((transaction, outcomes.into_iter().map(Into::into).collect()))
+    }
+}
+
+impl crate::run_core::runs::types::RunRequestFields for RunRequest {
+    fn pools(&self) -> &BTreeMap<String, PoolSlots> {
+        &self.pools
+    }
+    fn pools_mut(&mut self) -> &mut BTreeMap<String, PoolSlots> {
+        &mut self.pools
+    }
+}

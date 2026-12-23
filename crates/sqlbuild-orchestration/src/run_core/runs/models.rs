@@ -342,3 +342,14 @@ pub enum ChangeView<'a> {
     /// A report only the host reads, such as its warehouse user or deliveries; the run core records it and projects nothing.
     Report,
 }
+
+/// How the plan a run reports before any of its nodes starts may change them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlannedNodes {
+    /// The run reports no plan.
+    Fixed,
+    /// The plan only removes nodes.
+    Narrowed,
+    /// The plan replaces the nodes and may add ones the run lacks.
+    Replaced,
+}

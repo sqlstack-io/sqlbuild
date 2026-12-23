@@ -6,8 +6,8 @@ use dagnet_server::runs::models::Projection;
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::lifecycle::checks::check_execution_history;
-use crate::runs::_helpers::lifecycle::events::append_run_events;
-use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
+use crate::run_core::runs::_helpers::lifecycle::events::append_run_events;
+use crate::run_core::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
 use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
 
 use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
@@ -45,14 +45,20 @@ pub(crate) async fn project_change(
     if let RunChange::ClaimsReleased { node_keys } = &request.change {
         transaction = release_nodes(
             transaction,
-            append_run_events,
+            append_run_events::<crate::runs::models::SqlRunHost>,
             request.run_id,
             Some(node_keys),
         )
         .await?;
     }
     if matches!(request.change, RunChange::Finished { .. }) {
-        transaction = release_nodes(transaction, append_run_events, request.run_id, None).await?;
+        transaction = release_nodes(
+            transaction,
+            append_run_events::<crate::runs::models::SqlRunHost>,
+            request.run_id,
+            None,
+        )
+        .await?;
     }
     Ok(transaction)
 }
@@ -85,7 +91,11 @@ pub(crate) async fn project_run_state(
             return project_node(transaction, (request, &state.node_counts_json), cursor).await;
         }
         RunChange::Planned { node_keys } => {
-            transaction = project_planned(transaction, (request.run_id, node_keys)).await?;
+            transaction = project_planned::<crate::runs::models::SqlRunHost>(
+                transaction,
+                (request.run_id, node_keys),
+            )
+            .await?;
             Projection::Planned
         }
         RunChange::NodeLog {
