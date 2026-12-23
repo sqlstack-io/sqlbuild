@@ -143,9 +143,11 @@
 	});
 </script>
 
+<!-- Between the children of this column and of the plan's toolbar, both flex boxes, a comment swallows the line break:
+	the blank text node it would leave draws nothing there and still counts as a node of the page. -->
 <div class="flex min-h-0 flex-1 flex-col">
-	{@render notice()}
-	<div class="cmd">
+	{@render notice()}<!--
+	--><div class="cmd">
 		{#if !host.demo}<SegmentedFilter label="Command" value={core.jobWork ?? (core.planWords.length ? core.verb : ('' as V))} options={host.verbs.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={core.setVerb} />{/if}
 		<div class="line" bind:this={lineEl} bind:clientWidth={lineWidth} style:--assist-room={assistRoom === null ? undefined : `${assistRoom}px`}>
 			<span class="faint">$</span>
@@ -198,21 +200,18 @@
 				{/if}
 			{/if}
 		</div>
-	</div>
-
-	{#if core.withinRuns.length}
+	</div><!--
+	-->{#if core.withinRuns.length}
 		<p class="within faint" data-testid="plan-within-run">
 			{#if core.withinRuns.length === 1}Within run {shortRunId(core.withinRuns[0])}. Remove <code>,run:{core.withinRuns[0]}</code> to also rebuild downstream outside it.{:else}Within runs {core.withinRuns.map(shortRunId).join(', ')}. Remove each <code>,run:&lt;id&gt;</code> to also rebuild downstream outside them.{/if}
 		</p>
-	{/if}
-
-	{#each core.stillRunning as run (run.run)}
+	{/if}<!--
+	-->{#each core.stillRunning as run (run.run)}
 		<p class="within faint" data-testid="plan-still-running">
 			Run {shortRunId(run.run)} is still running: failed so far ({run.failed}) and what they block ({run.skipped}). What fails after you start this isn't included.
 		</p>
-	{/each}
-
-	{#if core.notInDemo}
+	{/each}<!--
+	-->{#if core.notInDemo}
 		{@render notInDemo?.()}
 	{:else if core.replacedBy}
 		<div class="replaced-bar" data-testid="plan-replaced">
@@ -223,9 +222,8 @@
 			<p>The plan was cancelled.</p>
 			<Button variant="outline" size="sm" onclick={core.planAgain}><RotateCwIcon />Plan again</Button>
 		</div>
-	{/if}
-
-	<div class="body" class:hidden={core.notInDemo}>
+	{/if}<!--
+	--><div class="body" class:hidden={core.notInDemo}>
 		<div class="stage">
 		<PageBody class={!!core.shown && (!!core.problem || !core.fresh || (core.planning && !!core.plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
 			{#if core.blank}
@@ -247,14 +245,14 @@
 						<b>{core.picked.length}</b> {noun(core.picked.length, 'node')}{#if core.shown.writeSet.length}<span>·</span> updates <b>{core.shown.writeSet.length}</b>{/if}
 					{/if}
 					<!-- The options after the tabs, each cut short and all but four counted, so a long value can't move the tabs. -->
-					{#if core.optionChips.range}<span class="sb-tag chip range" title={core.optionChips.range.title} data-testid="plan-range-chip">{core.optionChips.range.text}</span>{/if}
-					{#each core.optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? (chip.withheld ? host.withheldVariable : 'Variable') : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}
-					{#if core.optionChips.more.length}<span class="sb-tag chip" data-testid="plan-more-options" title={core.optionChips.more.map((chip) => chip.text).join('\n')}>+{core.optionChips.more.length}</span>{/if}
-					{@render notes?.()}
-					<div class="tabs">
+					{#if core.optionChips.range}<span class="sb-tag chip range" title={core.optionChips.range.title} data-testid="plan-range-chip">{core.optionChips.range.text}</span>{/if}<!--
+					-->{#each core.optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? (chip.withheld ? host.withheldVariable : 'Variable') : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}<!--
+					-->{#if core.optionChips.more.length}<span class="sb-tag chip" data-testid="plan-more-options" title={core.optionChips.more.map((chip) => chip.text).join('\n')}>+{core.optionChips.more.length}</span>{/if}<!--
+					-->{@render notes?.()}<!--
+					--><div class="tabs">
 						<SegmentedFilter label="View" value={tab} options={tabs} onselect={onview} />
-					</div>
-					{#if core.shown.verb === 'build' && (core.plan || core.members)}
+					</div><!--
+					-->{#if core.shown.verb === 'build' && (core.plan || core.members)}
 						{#if core.members && core.answeredSeconds !== null}
 							<span class="ml-auto planned-in" data-testid="group-planned-in" title="From asking for the group's plan to its answer, every job's plan included"><TimerIcon />Planned in {seconds(core.answeredSeconds)} s</span>
 						{:else if !core.members && core.shownPlan?.timings}<span class="ml-auto">{@render timings(core.shownPlan)}</span>{/if}
