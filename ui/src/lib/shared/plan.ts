@@ -3,6 +3,8 @@
 // its sections and fields to these. Pure.
 
 import { formatIn } from '@sqlstack/ui-kit/time';
+import { numberText, windowText } from './command-dates';
+import type { RunVariable } from './runs';
 
 export type PlanWarning = { severity: string; message: string; model_name?: string; code?: string };
 
@@ -119,4 +121,18 @@ export function jobRefreshText(job: string, triggers: JobTrigger[], now: number,
 	const next = live.flatMap((t) => (t.nextDueAt ? [t.nextDueAt] : [])).sort()[0];
 	if (next) return `job ${job} · next run ${formatIn(next, now)}`;
 	return live.some((t) => t.type === 'sensor') ? `job ${job} · on sensor` : `job ${job}`;
+}
+
+/**
+ * The options a plan was made with, then a chip per variable, by name alone where its value is withheld; all but
+ * the first four are counted. A date or cursor range is one chip in words, first; hovering it gives the options as typed.
+ */
+export function planOptionChips(settings: Record<string, unknown>, variables: RunVariable[], today: string) {
+	const pair = [['start_cursor_ts', 'end_cursor_ts'], ['start_cursor_int', 'end_cursor_int'], ['start_cursor', 'end_cursor']].find(([start, end]) => start in settings || end in settings);
+	const said = pair ? (windowText(settings[pair[0]], settings[pair[1]], today) ?? numberText(settings[pair[0]], settings[pair[1]])) : null;
+	const range = pair && said ? { text: said[0].toUpperCase() + said.slice(1), title: pair.filter((name) => name in settings).map((name) => `--${name.replaceAll('_', '-')} ${settings[name]}`).join(' ') } : null;
+	const options = Object.entries(settings).filter(([name]) => !range || !pair!.includes(name)).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
+	const vars = variables.map((v) => ({ lead: 'vars', text: 'value' in v ? `${v.name}=${typeof v.value === 'string' ? v.value : JSON.stringify(v.value)}` : v.name, withheld: !('value' in v) }));
+	const all: { lead?: string; text: string; withheld?: boolean }[] = [...options, ...vars];
+	return { range, shown: all.slice(0, range ? 3 : 4), more: all.slice(range ? 3 : 4) };
 }
