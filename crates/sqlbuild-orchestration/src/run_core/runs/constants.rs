@@ -93,3 +93,6 @@ pub(crate) const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
 
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
+
+/// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
+pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;

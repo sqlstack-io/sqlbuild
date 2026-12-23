@@ -1,12 +1,8 @@
 //! A worker owns only an API credential, never a control-store connection.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use serde::{Deserialize, Serialize};
-
-use crate::run_core::runs::models::Takeover;
 use crate::runs::models::RunExecution;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
@@ -30,16 +26,4 @@ pub struct WorkerSession {
     pub grace: std::time::Duration,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
-}
-
-/// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct HeartbeatResponse {
-    pub cancel_requested: bool,
-    /// The run writes each of these once a later heartbeat no longer lists it.
-    #[serde(default)]
-    pub waiting_nodes: BTreeSet<String>,
-    /// Ended runs whose statements may still write nodes another run handed this one, which it hasn't started; it stops each before writing them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub takeovers: Vec<Takeover>,
 }

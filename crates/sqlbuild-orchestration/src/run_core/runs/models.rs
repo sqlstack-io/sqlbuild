@@ -569,3 +569,15 @@ pub struct RecallDeliveryInvocation {
     pub run_id: uuid::Uuid,
     pub run_ended_at: chrono::DateTime<chrono::Utc>,
 }
+
+/// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HeartbeatResponse {
+    pub cancel_requested: bool,
+    /// The run writes each of these once a later heartbeat no longer lists it.
+    #[serde(default)]
+    pub waiting_nodes: BTreeSet<String>,
+    /// Ended runs whose statements may still write nodes another run handed this one, which it hasn't started; it stops each before writing them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takeovers: Vec<Takeover>,
+}

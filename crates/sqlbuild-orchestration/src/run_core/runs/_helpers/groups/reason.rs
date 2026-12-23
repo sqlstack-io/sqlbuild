@@ -123,8 +123,7 @@ pub(crate) async fn group_reason<H: RunHost>(
         GroupVerdict::Cancelled => vec![parent_id],
         _ => cancelled.clone(),
     };
-    let (transaction, found) =
-        cancellations::<crate::runs::models::RunChangeRequest>(transaction, &wanted).await?;
+    let (transaction, found) = cancellations::<H::ChangeRequest>(transaction, &wanted).await?;
     reason.cancelled = match verdict {
         GroupVerdict::Cancelled => found
             .get(&parent_id)

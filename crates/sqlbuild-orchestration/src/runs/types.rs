@@ -106,6 +106,3 @@ pub(crate) type SnapshotSlots = crate::snapshots::models::SnapshotCells<
     (uuid::Uuid, String),
     std::sync::Arc<CachedPublication>,
 >;
-
-pub(crate) type QueueCandidate =
-    dagnet_server::runs::models::QueueCandidate<crate::runs::models::RunRequest>;

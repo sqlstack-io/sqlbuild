@@ -76,6 +76,10 @@ pub trait RunChangeKind:
     fn cancel_requested(actor: String, reason: String) -> Self;
     /// The run started.
     fn started() -> Self;
+    /// The scheduler's mark that the run's worker went silent.
+    fn unresponsive() -> Self;
+    /// The run's worker reported in again after going silent.
+    fn recovered() -> Self;
     /// The run's members ignored `count` audit failures between them.
     fn audit_failures_ignored(count: u32) -> Self;
     /// A person's cancel that kills the run's worker now.

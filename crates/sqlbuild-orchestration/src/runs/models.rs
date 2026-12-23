@@ -1233,6 +1233,12 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
     fn audit_failures_ignored(count: u32) -> Self {
         Self::AuditFailuresIgnored { count }
     }
+    fn unresponsive() -> Self {
+        Self::Unresponsive
+    }
+    fn recovered() -> Self {
+        Self::Recovered
+    }
     fn force_cancel_requested(actor: String, reason: String) -> Self {
         Self::ForceCancelRequested { actor, reason }
     }

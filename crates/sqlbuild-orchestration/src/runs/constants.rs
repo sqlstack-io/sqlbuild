@@ -93,8 +93,6 @@ pub(crate) const FAILED_RUN_NODE_STATUSES: [&str; 3] = ["failed", "cancelled", "
 pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 /// The kind of a run node row that records an attached check.
 pub(crate) const CHECK_KIND: &str = "check";
-/// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
-pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
 
 /// The code refusing an ad-hoc build of one job group, which runs only as the group.
 pub(crate) const ADHOC_GROUP_CODE: &str = "S028";
