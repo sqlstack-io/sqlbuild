@@ -8,10 +8,12 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.semantic_checks._test_types import (
     NativeSemanticChecksCliTestCase,
+    SemanticHelpCliTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.semantic_checks.helpers import (
     SemanticRun,
     diagnostic_codes,
+    diagnostic_helps,
     diagnostic_notes,
     open_group_files,
     semantic_run,
@@ -39,6 +41,11 @@ _TYPED_ORDERS: str = (
     "sources:\n  - name: raw_orders\n    description: Orders feed.\n    contract: enforced\n"
     "    columns:\n      - name: order_id\n        type: INTEGER\n"
     "      - name: amount\n        type: INTEGER\n"
+)
+_ORDER_STATUSES: str = (
+    "sources:\n  - name: raw_orders\n    description: Orders feed.\n    contract: enforced\n"
+    "    columns:\n      - name: customer_id\n        type: INTEGER\n"
+    "      - name: amount\n        type: INTEGER\n      - name: status\n        type: TEXT\n"
 )
 _FAILING_FILES: dict[str, str] = {
     "sqlbuild_project.toml": _CONFIG + "\n[settings]\nrequire_sql_analysis = true\n",
@@ -220,6 +227,20 @@ def test_given_unqualified_group_key_of_sources_without_columns_when_compiling_t
             expected_codes=(),
             expected_notes=(),
         ),
+        NativeSemanticChecksCliTestCase(
+            description="a PostgreSQL ORDER BY of an aggregate output an ungrouped input also names",
+            files={
+                "sqlbuild_project.toml": _POSTGRES_CONFIG,
+                "sql/sources/raw.yml": _ORDER_STATUSES,
+                "sql/models/customer_spend.sql": (
+                    'MODEL (description "Spend per customer");\n\n'
+                    'SELECT customer_id, SUM(amount) AS amount FROM __source("raw_orders")\n'
+                    "GROUP BY customer_id ORDER BY amount\n"
+                ),
+            },
+            expected_codes=(),
+            expected_notes=(),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -229,6 +250,39 @@ def test_given_sql_the_dialect_accepts_when_compiling_then_no_dialect_rule_fires
     run: SemanticRun = semantic_run(project_dir=tmp_path / "orders", files=test_case.files)
 
     assert (run.returncode, diagnostic_codes(run.report)) == (0, test_case.expected_codes)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SemanticHelpCliTestCase(
+            description="a PostgreSQL ORDER BY name two select items output",
+            files={
+                "sqlbuild_project.toml": _POSTGRES_CONFIG,
+                "sql/sources/raw.yml": _ORDER_STATUSES,
+                "sql/models/status_codes.sql": (
+                    'MODEL (description "Statuses with their customers");\n\n'
+                    "SELECT status, customer_id AS status, COUNT(*) AS order_count\n"
+                    'FROM __source("raw_orders") GROUP BY 1, 2 ORDER BY status\n'
+                ),
+            },
+            expected_diagnostics=(
+                (
+                    "B003",
+                    "give each select item a distinct name, or refer to the intended one by its "
+                    "expression",
+                ),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_select_items_sharing_an_ordered_name_when_compiling_then_help_names_the_clash(
+    test_case: SemanticHelpCliTestCase, tmp_path: Path
+) -> None:
+    run: SemanticRun = semantic_run(project_dir=tmp_path / "orders", files=test_case.files)
+
+    assert (run.returncode, diagnostic_helps(run.report)) == (1, test_case.expected_diagnostics)
 
 
 if __name__ == "__main__":

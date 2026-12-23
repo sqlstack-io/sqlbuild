@@ -2,6 +2,10 @@
 
 pub(crate) const UNKNOWN_COLUMN_CODE: &str = "B002";
 pub(crate) const COMPARISON_CODE: &str = "B217";
+pub(crate) const AMBIGUOUS_COLUMN_CODE: &str = "B003";
+pub(crate) const AMBIGUOUS_OUTPUT_PREFIX: &str = "Ambiguous output column ";
+pub(crate) const AMBIGUOUS_OUTPUT_HELP: &str =
+    "give each select item a distinct name, or refer to the intended one by its expression";
 pub(crate) const SQL_TEST_COLUMN_CODE: &str = "B302";
 pub(crate) const SCENARIO_FIXTURE_TYPE_CODE: &str = "B303";
 pub(crate) const SEMANTIC_CODE_PREFIX: &str = "B";
