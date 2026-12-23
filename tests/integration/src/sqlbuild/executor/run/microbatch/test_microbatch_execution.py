@@ -200,7 +200,7 @@ _INT_MODEL_SQL: str = (
                 "event_time >= '2026-01-01T00:00:00'",
                 "event_time < '2026-01-01T01:00:00'",
                 'INSERT INTO main.orders ("id", "event_time", "payload") '
-                "SELECT id, event_time, payload FROM main.orders__delta",
+                'SELECT "id", "event_time", "payload" FROM main.orders__delta',
                 "DROP TABLE IF EXISTS main.orders__delta",
             ),
         ),

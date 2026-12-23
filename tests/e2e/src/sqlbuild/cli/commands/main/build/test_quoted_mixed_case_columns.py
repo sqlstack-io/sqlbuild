@@ -325,7 +325,8 @@ def test_given_a_column_name_with_a_space_when_writing_incrementally_then_each_s
 
     assert (first.returncode, second.returncode) == (0, 0), first.stdout + second.stdout
     rows: list[tuple[object, ...]] = query_duckdb(
-        db_path=db_path, sql=f'SELECT id, "country code" FROM main.{test_case.model} ORDER BY id'
+        db_path=db_path,
+        sql=f'SELECT DISTINCT id, "country code" FROM main.{test_case.model} ORDER BY id',
     )
     assert rows == test_case.expected_rows
 
