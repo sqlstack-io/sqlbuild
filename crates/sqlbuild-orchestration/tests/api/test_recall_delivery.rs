@@ -49,6 +49,11 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::{keys, node_finished, report, succeed};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 
+/// Runs the listing-work test seeds; read row by row, 2,000 rows in each of their invocations take hundreds of times the steps of 10.
+const LISTED_RUNS: usize = 20;
+/// The listing's SQLite steps for `LISTED_RUNS` runs, with room for planner changes but far below a read of every row.
+const LISTING_STEPS: u64 = 30_000;
+
 #[test]
 fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_target_store_holds_it_once()
  {
@@ -466,11 +471,6 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
         });
     }
 }
-
-/// Runs the listing-work test seeds; read row by row, 2,000 rows in each of their invocations take hundreds of times the steps of 10.
-const LISTED_RUNS: usize = 20;
-/// The listing's SQLite steps for `LISTED_RUNS` runs, with room for planner changes but far below a read of every row.
-const LISTING_STEPS: u64 = 30_000;
 
 #[test]
 fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_them_then_the_listing_takes_no_more_steps_than_for_few_rows()
