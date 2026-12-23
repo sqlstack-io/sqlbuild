@@ -14,6 +14,7 @@ use crate::run_core::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::run_core::lost_runs::models::ConfirmedFrom;
 use crate::run_core::runs::_helpers::lifecycle::error_text::bounded_error_text;
 use crate::run_core::runs::constants::RUN_TERMINATED_EVENT;
+use crate::run_core::runs::constants::UNTAGGED_STATEMENTS_EVENT;
 use crate::run_core::runs::models::{
     NodeLogLevel, NodeOutcome, RunKind, RunOrigin, RunQueueState, RunReasonCode, RunRetry,
     SkippedVersion, StaleRead,
@@ -21,8 +22,7 @@ use crate::run_core::runs::models::{
 use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
     LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT,
-    STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
-    WAREHOUSE_USER_EVENT,
+    STATEMENTS_CONFIRMED_STOPPED_EVENT, WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
 use dagnet_server::declarations::models::PoolSlots;
@@ -770,7 +770,7 @@ pub struct RunExecution {
     pub waiting_nodes: BTreeSet<String>,
     /// Ended runs whose statements may still write nodes this run holds and hasn't started; it stops each before writing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub takeovers: Vec<Takeover>,
+    pub takeovers: Vec<crate::run_core::runs::models::Takeover>,
     /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upstream_outcomes: Vec<UpstreamOutcome>,
@@ -1105,10 +1105,10 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             }
             Self::StatementsConfirmedStopped { .. } => ChangeView::StatementsConfirmedStopped,
             Self::LostRunBlockCleared { .. } => ChangeView::LostRunBlockCleared,
-            Self::WarehouseUser { .. }
-            | Self::UntaggedStatements { .. }
-            | Self::WarehouseDeadline { .. }
-            | Self::SinkDeliveries { .. } => ChangeView::Report,
+            Self::WarehouseUser { user } => ChangeView::WarehouseUser { user },
+            Self::UntaggedStatements { count } => ChangeView::UntaggedStatements { count: *count },
+            Self::WarehouseDeadline { at } => ChangeView::WarehouseDeadline { at: *at },
+            Self::SinkDeliveries { .. } => ChangeView::Report,
         }
     }
 
@@ -1796,22 +1796,6 @@ impl dagnet_server::runs::types::WorkerClaim for RunClaim {
     }
 }
 
-/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Takeover {
-    pub run_id: Uuid,
-    pub node_keys: BTreeSet<String>,
-    /// The warehouse user its worker connected as, when it reported one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warehouse_user: Option<String>,
-    /// How many statements it sent without its run tag, which no warehouse search can find.
-    #[serde(default)]
-    pub untagged_statements: u32,
-    /// When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
-    pub clears_at: DateTime<Utc>,
-}
-
 impl dagnet_server::runs::types::StopEvent for RunChangeRequest {
     fn cancellation(self) -> Option<(Uuid, (String, String, bool))> {
         match self.change {
@@ -2081,6 +2065,9 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     }
     fn write_set(&self) -> &BTreeSet<String> {
         &self.write_set
+    }
+    fn target(&self) -> &str {
+        &self.target
     }
     fn queued_run(
         &self,

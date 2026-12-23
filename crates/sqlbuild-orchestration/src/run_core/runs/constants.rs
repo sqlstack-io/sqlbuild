@@ -24,3 +24,18 @@ pub(crate) const MISSING_SECRET_PHRASE: &str = " not set (missing from ";
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
 /// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its worker was lost while it ran: external work it started may still be running.
 pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
+
+/// The key a worker's warehouse-user report takes its event ID from, under its claim.
+pub const WAREHOUSE_USER_KEY: &str = "warehouse-user";
+
+/// A worker's report of how many statements it sent without its run tag.
+pub(crate) const UNTAGGED_STATEMENTS_EVENT: &str = "run_untagged_statements";
+
+/// The key a worker's warehouse-deadline report takes its event ID from, under its claim.
+pub const WAREHOUSE_DEADLINE_KEY: &str = "warehouse-deadline";
+
+/// The key that record takes its event ID from, under the lost run's claim, so a run is confirmed once.
+pub(crate) const STATEMENTS_CONFIRMED_STOPPED_KEY: &str = "statements-confirmed-stopped";
+
+/// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
+pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";

@@ -8,9 +8,9 @@ use crate::declarations::main::definitions::frozen_definitions::frozen_definitio
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::_helpers::lifecycle::takeovers::held_takeovers;
 use crate::run_core::runs::models::RunKind;
 use crate::runs::_helpers::groups::selection::upstream_outcomes;
-use crate::runs::_helpers::lifecycle::takeovers::held_takeovers;
 use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunRequest};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use dagnet_server::runs::main::claims::job_group_key::job_group_key;
@@ -58,7 +58,7 @@ pub async fn run_execution(
     let (transaction, upstream_outcomes) =
         upstream_outcomes(transaction, &metadata.request_json).await?;
     let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
-    let (transaction, takeovers) = held_takeovers(
+    let (transaction, takeovers) = held_takeovers::<crate::runs::models::RunChange>(
         transaction,
         (&metadata.request_json, stale_claim_timeout),
         &waiting_nodes,

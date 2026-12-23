@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 
-use crate::runs::models::Takeover;
+use crate::run_core::runs::models::Takeover;
 use crate::worker::constants::CONTROL_GRACE_VARIABLE;
 use crate::worker::models::HeartbeatResponse;
 use crate::worker::models::WorkerSession;

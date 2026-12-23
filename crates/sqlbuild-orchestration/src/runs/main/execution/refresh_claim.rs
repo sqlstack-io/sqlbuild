@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::run_core::lost_runs::models::StaleClaimTimeout;
 use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
+use crate::run_core::runs::_helpers::lifecycle::takeovers::granted_takeovers;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::worker::models::HeartbeatResponse;
 use dagnet_server::runs::main::claims::waiting_nodes::waiting_nodes;
@@ -35,7 +35,7 @@ pub(crate) async fn refresh_claim(
     let waiting;
     (transaction, waiting) = waiting_nodes(transaction, run_id).await?;
     let takeovers;
-    (transaction, takeovers) = granted_takeovers(
+    (transaction, takeovers) = granted_takeovers::<crate::runs::models::RunChange>(
         transaction,
         (run_id, claim_id, stale_claim_timeout),
         &waiting,

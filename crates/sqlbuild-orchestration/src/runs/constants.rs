@@ -83,20 +83,12 @@ pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// A worker's report of the warehouse user it connected as.
 pub(crate) const WAREHOUSE_USER_EVENT: &str = "run_warehouse_user";
-/// The key a worker's warehouse-user report takes its event ID from, under its claim.
-pub const WAREHOUSE_USER_KEY: &str = "warehouse-user";
-/// A worker's report of how many statements it sent without its run tag.
-pub(crate) const UNTAGGED_STATEMENTS_EVENT: &str = "run_untagged_statements";
 /// A worker's report of when its warehouse itself stops every statement the run sends.
 pub(crate) const WAREHOUSE_DEADLINE_EVENT: &str = "run_warehouse_deadline";
-/// The key a worker's warehouse-deadline report takes its event ID from, under its claim.
-pub const WAREHOUSE_DEADLINE_KEY: &str = "warehouse-deadline";
 /// A run's record that it wrote nodes a lost run blocked, unconfirmed, because the block had reached its age limit.
 pub(crate) const LOST_RUN_BLOCK_CLEARED_EVENT: &str = "run_lost_run_block_cleared";
 /// The record, on a lost run, that a person confirmed its warehouse statements stopped.
 pub(crate) const STATEMENTS_CONFIRMED_STOPPED_EVENT: &str = "run_statements_confirmed_stopped";
-/// The key that record takes its event ID from, under the lost run's claim, so a run is confirmed once.
-pub(crate) const STATEMENTS_CONFIRMED_STOPPED_KEY: &str = "statements-confirmed-stopped";
 /// The group run event recorded when a retried member succeeds.
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
@@ -120,9 +112,6 @@ pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 
 /// The key prefix of a published loader, which runs as the source it fills rather than as a run node.
 pub(crate) const LOADER_KEY_PREFIX: &str = "loader:";
-
-/// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
-pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 
 /// The fewest characters of a run ID `run:`, `failed:` and `skipped:` take, like a short git hash.
 pub(crate) const MIN_RUN_ID_PREFIX: usize = 8;

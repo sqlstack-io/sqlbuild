@@ -78,6 +78,9 @@ pub(crate) async fn project_run_state<H: RunHost, Q: ChangeRequestFields>(
         | ChangeView::Compiled
         | ChangeView::ClaimsReleased { .. }
         | ChangeView::Report
+        | ChangeView::WarehouseUser { .. }
+        | ChangeView::UntaggedStatements { .. }
+        | ChangeView::WarehouseDeadline { .. }
         | ChangeView::LostRunBlockCleared
         | ChangeView::StatementsConfirmedStopped
         | ChangeView::NodesHeldBack => return Ok(transaction),

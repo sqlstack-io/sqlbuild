@@ -9,12 +9,13 @@ use uuid::Uuid;
 use crate::run_core::lost_runs::main::block_clears_at::block_clears_at;
 use crate::run_core::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
 use crate::run_core::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
-use crate::runs::constants::{
+use crate::run_core::runs::constants::{
     LOST_RUN_STATEMENTS_ERROR_CODE, STATEMENTS_CONFIRMED_STOPPED_KEY, UNTAGGED_STATEMENTS_EVENT,
     WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY,
 };
-use crate::runs::models::Takeover;
-use crate::runs::models::{RunChange, RunRequest};
+use crate::run_core::runs::models::ChangeView;
+use crate::run_core::runs::models::Takeover;
+use crate::run_core::runs::types::RunRequestFields;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 use dagnet_server::runs::constants::NODES_PER_STATEMENT;
 use dagnet_server::runs::main::claims::claim_id::claim_id;
@@ -28,17 +29,22 @@ const UNFINISHED_WRITE: &str = "n.kind='node' AND n.writes AND n.started_at IS N
      AND (n.finished_storage_id IS NULL OR n.error_code IN ($3,$4) OR n.status='cancelled')";
 
 /// The takeovers of the nodes `request`'s run holds when its claim is read: those it writes and isn't waiting for.
-pub(crate) async fn held_takeovers(
+pub(crate) async fn held_takeovers<C: RunChangeKind>(
     transaction: ControlTransaction,
-    (request, limit): (&RunRequest, StaleClaimTimeout),
+    (request, limit): (&impl RunRequestFields, StaleClaimTimeout),
     waiting: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
-    let held: BTreeSet<String> = request.write_set.difference(waiting).cloned().collect();
-    takeovers(transaction, (request.run_id, &request.target, limit), &held).await
+    let held: BTreeSet<String> = request.write_set().difference(waiting).cloned().collect();
+    takeovers::<C>(
+        transaction,
+        (request.run_id(), request.target(), limit),
+        &held,
+    )
+    .await
 }
 
 /// The takeovers of the nodes the run waited for when claimed and other runs have since handed it, which it is no longer `waiting` for.
-pub(crate) async fn granted_takeovers(
+pub(crate) async fn granted_takeovers<C: RunChangeKind>(
     transaction: ControlTransaction,
     (run_id, claim_id, limit): (Uuid, Uuid, StaleClaimTimeout),
     waiting: &BTreeSet<String>,
@@ -61,18 +67,18 @@ pub(crate) async fn granted_takeovers(
         .filter(|node| !waiting.contains(node))
         .collect();
     let target: String = row["target"].as_str().unwrap_or_default().to_owned();
-    takeovers(transaction, (run_id, &target, limit), &granted).await
+    takeovers::<C>(transaction, (run_id, &target, limit), &granted).await
 }
 
 /// The ended runs whose statements may still write those of `nodes` the run holds but hasn't started: for each node, the latest other run on `target` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node, or only reported it cancelled, as it does for a node it gave up waiting on; never one a person confirmed stopped.
-async fn takeovers(
+async fn takeovers<C: RunChangeKind>(
     transaction: ControlTransaction,
     (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
     nodes: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
     let (transaction, unstarted) = unstarted(transaction, run_id, nodes).await?;
     let (transaction, writers) =
-        lost_writers(transaction, (run_id, target, limit), &unstarted).await?;
+        lost_writers::<C>(transaction, (run_id, target, limit), &unstarted).await?;
     Ok((
         transaction,
         writers.into_iter().map(|(writer, _)| writer).collect(),
@@ -80,7 +86,7 @@ async fn takeovers(
 }
 
 /// The ended runs whose statements may still write `nodes`: for each node, the latest run on `target` other than `run_id` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node; never one a person confirmed stopped.
-async fn lost_writers(
+async fn lost_writers<C: RunChangeKind>(
     transaction: ControlTransaction,
     (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
     nodes: &BTreeSet<String>,
@@ -98,7 +104,7 @@ async fn lost_writers(
     let mut found: Vec<(Takeover, DateTime<Utc>)> = Vec::with_capacity(left.len());
     for (previous, node_keys) in left {
         let owner: StatementOwner;
-        (transaction, owner) = statement_owner(transaction, previous).await?;
+        (transaction, owner) = statement_owner::<C>(transaction, previous).await?;
         let (lost_at, clears_at) = owner.lost_and_clears_at(limit)?;
         found.push((
             Takeover {
@@ -115,7 +121,7 @@ async fn lost_writers(
 }
 
 /// The lost runs still blocking the nodes run `run_id` on `target`, or one of its members, failed with `R015`, and, when it is a lost run itself, the nodes it still blocks; a block whose age limit has passed is left out.
-pub(crate) async fn lost_run_blocks(
+pub(crate) async fn lost_run_blocks<C: RunChangeKind>(
     transaction: ControlTransaction,
     (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
 ) -> Result<(ControlTransaction, LostRunBlocks), ControlError> {
@@ -135,7 +141,7 @@ pub(crate) async fn lost_run_blocks(
         .filter_map(|row| Some(row.get("node_key")?.as_str()?.to_owned()))
         .collect();
     let (transaction, writers) =
-        lost_writers(transaction, (run_id, target, limit), &failed).await?;
+        lost_writers::<C>(transaction, (run_id, target, limit), &failed).await?;
     let blocked_by: Vec<LostRunBlock> = writers
         .into_iter()
         .filter(|(writer, _)| writer.clears_at > now)
@@ -148,7 +154,7 @@ pub(crate) async fn lost_run_blocks(
         })
         .collect();
     let (transaction, mut blocking) =
-        still_blocking(transaction, (std::iter::once(run_id), target, limit)).await?;
+        still_blocking::<C>(transaction, (std::iter::once(run_id), target, limit)).await?;
     Ok((
         transaction,
         LostRunBlocks {
@@ -159,7 +165,7 @@ pub(crate) async fn lost_run_blocks(
 }
 
 /// Every lost run on `target` in location `location_id` whose block has not cleared, the oldest loss first.
-pub(crate) async fn target_lost_run_blocks(
+pub(crate) async fn target_lost_run_blocks<C: RunChangeKind>(
     transaction: ControlTransaction,
     (location_id, target, limit): (Uuid, &str, StaleClaimTimeout),
 ) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {
@@ -180,13 +186,13 @@ pub(crate) async fn target_lost_run_blocks(
         .collect::<Result<_, _>>()
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (transaction, mut blocks) =
-        still_blocking(transaction, (runs.into_iter(), target, limit)).await?;
+        still_blocking::<C>(transaction, (runs.into_iter(), target, limit)).await?;
     blocks.sort_by_key(|block| (block.lost_at, block.run_id));
     Ok((transaction, blocks))
 }
 
 /// Those of `runs` on `target` the scheduler ended as lost, never confirmed stopped, that still block nodes whose block has not cleared, each with those nodes.
-async fn still_blocking(
+async fn still_blocking<C: RunChangeKind>(
     transaction: ControlTransaction,
     (runs, target, limit): (impl Iterator<Item = Uuid>, &str, StaleClaimTimeout),
 ) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {
@@ -201,7 +207,7 @@ async fn still_blocking(
     let mut blocks: Vec<LostRunBlock> = Vec::new();
     for run_id in ended.difference(&confirmed).copied() {
         let owner;
-        (transaction, owner) = statement_owner(transaction, run_id).await?;
+        (transaction, owner) = statement_owner::<C>(transaction, run_id).await?;
         let (lost_at, clears_at) = owner.lost_and_clears_at(limit)?;
         if clears_at <= now {
             continue;
@@ -392,7 +398,7 @@ impl StatementOwner {
 }
 
 /// The warehouse user and deadline `run`'s worker reported, the most statements it reported sending without its tag, and when it ended.
-async fn statement_owner(
+async fn statement_owner<C: RunChangeKind>(
     transaction: ControlTransaction,
     run: Uuid,
 ) -> Result<(ControlTransaction, StatementOwner), ControlError> {
@@ -411,12 +417,16 @@ async fn statement_owner(
     .await?;
     let mut owner = StatementOwner::default();
     for row in &rows {
-        match RunChange::stored(row.get("payload").unwrap_or(&serde_json::Value::Null))? {
-            Some(RunChange::WarehouseUser { user }) => owner.user = Some(user),
-            Some(RunChange::UntaggedStatements { count }) => {
+        let Some(change) = C::stored(row.get("payload").unwrap_or(&serde_json::Value::Null))?
+        else {
+            continue;
+        };
+        match change.view() {
+            ChangeView::WarehouseUser { user } => owner.user = Some(user.to_owned()),
+            ChangeView::UntaggedStatements { count } => {
                 owner.untagged = owner.untagged.max(count);
             }
-            Some(RunChange::WarehouseDeadline { at }) => owner.warehouse_deadline = Some(at),
+            ChangeView::WarehouseDeadline { at } => owner.warehouse_deadline = Some(at),
             _ => {}
         }
     }

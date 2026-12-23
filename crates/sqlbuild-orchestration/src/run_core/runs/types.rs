@@ -181,6 +181,8 @@ pub trait RunRequestFields:
     fn selection(&self) -> &BTreeSet<String>;
     /// The nodes the run writes.
     fn write_set(&self) -> &BTreeSet<String>;
+    /// The target the run builds.
+    fn target(&self) -> &str;
     /// The request as its queued row stores it, with `pending` nodes and the `stored` request.
     fn queued_run(
         &self,
