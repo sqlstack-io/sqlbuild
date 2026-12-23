@@ -5,4 +5,4 @@ MODEL (description "Each order's newest event, a later column breaking a tie on 
   newest_by [updated_at, updated_seq],
 );
 
-SELECT order_id, status, updated_at, updated_seq FROM __ref("order_events")
+SELECT order_id, status, updated_at, updated_seq FROM __seed("order_events")

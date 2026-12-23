@@ -1135,7 +1135,10 @@ REPEATED_UNIQUE_KEY_CASES: tuple[RepeatedUniqueKeyE2ETestCase, ...] = (
     ),
     RepeatedUniqueKeyE2ETestCase(
         description="a cursor delete_insert compares only with rows outside the replaced window",
-        strategy=f"{_KEYED_DELETE_INSERT}\n  cursor loaded_at,\n  newest_by updated_at,",
+        strategy=(
+            f"{_KEYED_DELETE_INSERT}\n  cursor loaded_at,\n  cursor_type integer,\n"
+            "  newest_by updated_at,"
+        ),
         initial_rows="(1, 5, 9, 10), (2, 1, 9, 20)",
         loaded_rows="(1, 5, 3, 11), (2, 6, 4, 21)",
         second_command=_SQB_BUILD,

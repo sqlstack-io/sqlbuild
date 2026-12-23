@@ -5,4 +5,4 @@ MODEL (description "Each order's newest status, its key repeated across events."
 );
 
 -- Order 3's events tie on updated_at, so only the sequence model, which breaks the tie, reads it.
-SELECT order_id, status, updated_at FROM __ref("order_events") WHERE order_id IS DISTINCT FROM 3
+SELECT order_id, status, updated_at FROM __seed("order_events") WHERE order_id IS DISTINCT FROM 3
