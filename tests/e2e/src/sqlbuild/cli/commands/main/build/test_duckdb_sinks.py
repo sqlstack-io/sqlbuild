@@ -469,11 +469,14 @@ def test_given_a_sink_with_checks_when_building_then_only_a_delivery_within_them
             expected_tables=(("DailyOrders", 7),),
         ),
         DuckDbSinkCollisionE2ETestCase(
-            description="without that table, each sink delivers to its own table",
+            description=(
+                "without that table, DailyOrders would still load into the dailyorders table "
+                "the other sink creates, so both are refused"
+            ),
             existing="CREATE SCHEMA serving",
-            expected_exit_code=0,
-            expected_fragment="orders.backup OK",
-            expected_tables=(("daily_orders", 1), ("dailyorders", 1)),
+            expected_exit_code=1,
+            expected_fragment="two sinks never write one destination; neither delivers",
+            expected_tables=(),
         ),
     ],
     ids=lambda case: case.description,

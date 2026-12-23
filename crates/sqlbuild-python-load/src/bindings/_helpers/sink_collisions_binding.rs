@@ -7,7 +7,7 @@ use pyo3::types::PyDict;
 use sqlbuild_load::model_sinks::main::one_destination::one_destination;
 use sqlbuild_load::model_sinks::main::place_label::place_label;
 use sqlload::adapters::session::models::SessionConnection;
-use sqlload::loader::models::DestinationPlace;
+use sqlload::loader::models::{DestinationPlace, ResolvedDestination};
 
 use crate::bindings::_helpers::run_binding::session_connections;
 use crate::runs::main::connected_places::connected_places;
@@ -22,7 +22,7 @@ type SinkRequest = (
     BTreeMap<String, SessionConnection>,
 );
 
-/// Each pair of `sinks` (each its name and the key its places' connection is compared under, such as a DuckDB file's path, else its connection's name; its SQLLoad project; its sessions) whose tables load into one destination once their connections resolve them, as `(first, second, destination)` in `sinks`' order, with the GIL released while it connects; a sink whose project can't connect is left to fail when it delivers. Every sink of a build delivers on its one target, so places alone are compared, as compile compares one target's sinks.
+/// Each pair of `sinks` (each its name and the key its places' connection is compared under, such as a DuckDB file's path, else its connection's name; its SQLLoad project; its sessions) whose tables load into one destination once their connections resolve them, or could whichever loads first, as a load moves into an existing table its source spelling matches (`DailyOrders` into `dailyorders`), as `(first, second, destination)` in `sinks`' order, with the GIL released while it connects; a sink whose project can't connect is left to fail when it delivers. Every sink of a build delivers on its one target, so places alone are compared, as compile compares one target's sinks.
 #[pyfunction]
 #[pyo3(signature = (*, sinks))]
 pub(crate) fn sqlload_sink_collisions(
@@ -41,22 +41,29 @@ pub(crate) fn sqlload_sink_collisions(
         ));
     }
     Ok(py.detach(move || {
-        let mut placed: Vec<(String, DestinationPlace)> = Vec::new();
+        let mut placed: Vec<(String, ResolvedDestination)> = Vec::new();
         for ((name, key), project, sessions) in requests {
-            let Ok(places) = connected_places(&project, sessions) else {
+            let Ok(found) = connected_places(&project, sessions) else {
                 continue;
             };
-            placed.extend(
-                places
-                    .into_iter()
-                    .map(|place| (name.clone(), keyed(place, key.as_deref()))),
-            );
+            placed.extend(found.into_iter().map(|mut resolved| {
+                resolved.place = keyed(resolved.place, key.as_deref());
+                (name.clone(), resolved)
+            }));
         }
         let mut collisions: Vec<(String, String, String)> = Vec::new();
-        for (index, (name, place)) in placed.iter().enumerate() {
-            for (other, other_place) in &placed[index + 1..] {
-                if other != name && one_destination(place, other_place) {
-                    collisions.push((name.clone(), other.clone(), place_label(place)));
+        for (index, (name, resolved)) in placed.iter().enumerate() {
+            for (other, other_resolved) in &placed[index + 1..] {
+                let label = if one_destination(&resolved.place, &other_resolved.place) {
+                    Some(place_label(&resolved.place))
+                } else {
+                    resolved.spells_into_one_table(other_resolved).then(|| {
+                        let (first, second) = (&resolved.place, &other_resolved.place);
+                        format!("{} or {}", place_label(first), place_label(second))
+                    })
+                };
+                if let Some(label) = label.filter(|_| other != name) {
+                    collisions.push((name.clone(), other.clone(), label));
                 }
             }
         }
