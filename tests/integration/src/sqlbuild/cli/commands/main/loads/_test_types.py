@@ -33,6 +33,9 @@ class WindowedLoadTestCase:
     window: tuple[str, str]
     expected_plan_fragment: str
     expected_ids: tuple[int, ...]
+    day_type: str = "bigint"
+    # Each day's folder name, formatted with the day N.
+    folder: str = "{day}"
 
 
 @dataclass(frozen=True)

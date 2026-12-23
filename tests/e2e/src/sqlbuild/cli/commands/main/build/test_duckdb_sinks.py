@@ -70,6 +70,11 @@ _ENDS_EARLIER: str = (
     "    cursor_column order_id{entry})),\n);\n\n"
     "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id\n"
 )
+# A model holding orders 1 to 6, delivered to a cursor delete_insert sink.
+_SIX: str = _ENDS_EARLIER.replace(
+    "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id",
+    "SELECT unnest([1, 2, 3, 4, 5, 6]) AS order_id",
+)
 _HELD: str = (
     "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id INTEGER); "
     "INSERT INTO serving.orders VALUES (1), (5), (9)"
@@ -610,6 +615,45 @@ def test_given_a_model_ending_before_its_cursor_sink_when_building_then_only_all
 
     run: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbEmptySinkE2ETestCase(
+            description="a window replaces only the table's rows inside it and keeps the rest",
+            sink_entry="",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (2,), (3,), (4,), (5,), (9,)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cursor_window_when_building_a_cursor_sink_then_it_replaces_only_the_window(
+    tmp_path: Path, test_case: DuckDbEmptySinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_SIX.format(entry=test_case.sink_entry),
+    )
+    execute_duckdb(db_path=project_dir / _ARCHIVE, sql=_HELD)
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--start-cursor", "2", "--end-cursor", "4"),
+        project_dir=project_dir,
     )
     output: str = " ".join((run.stdout + run.stderr).split())
     rows: list[tuple[Any, ...]] = query_duckdb(

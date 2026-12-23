@@ -671,14 +671,26 @@ def test_given_a_model_reading_a_loaded_source_when_building_then_the_load_runs_
             expected_plan_fragment="from 3 (--start-cursor-int), below 4 (--end-cursor-int)",
             expected_ids=(3,),
         ),
+        WindowedLoadTestCase(
+            description="a date window over a date cursor loads its days, its end included",
+            window=("2026-01-02", "2026-01-04"),
+            expected_plan_fragment="from 2026-01-02 (--start-cursor-ts), below 2026-01-05 (--end-cursor-ts)",
+            expected_ids=(2, 3, 4),
+            day_type="date",
+            folder="2026-01-{day:02d}",
+        ),
     ],
     ids=lambda case: case.description,
 )
 def test_given_a_cursor_window_when_building_a_load_with_a_cursor_then_it_loads_the_window(
     test_case: WindowedLoadTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    project_dir: Path = write_project(root=tmp_path, sources_yml=_DAILY_CURSOR_LOAD, models={})
-    land_days(root=tmp_path, days=5)
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=_DAILY_CURSOR_LOAD.replace("day: bigint", f"day: {test_case.day_type}"),
+        models={},
+    )
+    land_days(root=tmp_path, days=5, folder=test_case.folder)
     window: tuple[str, ...] = (
         "--select",
         "load:shop",

@@ -85,13 +85,13 @@ def land_file(*, root: Path, name: str, text: str) -> None:
     (root / "landing" / "orders" / name).write_text(text)
 
 
-def land_days(*, root: Path, days: int) -> None:
-    """Land one order on each of `days` days in `day=N` folders, its id the day."""
+def land_days(*, root: Path, days: int, folder: str = "{day}") -> None:
+    """Land one order a day for `days` days in `day=<folder>` folders, `{day}` the day N, its id."""
 
     for day in range(1, days + 1):
-        folder: Path = root / "landing" / "orders" / f"day={day}"
-        folder.mkdir()
-        (folder / "1.csv").write_text(f"id,name\n{day},order {day}\n")
+        path: Path = root / "landing" / "orders" / f"day={folder.format(day=day)}"
+        path.mkdir()
+        (path / "1.csv").write_text(f"id,name\n{day},order {day}\n")
 
 
 def run_sqb(

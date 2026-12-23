@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
+from datetime import UTC, datetime
 from itertools import chain
 from typing import Any
 
@@ -70,7 +71,7 @@ def execute_build_load_node(
     callbacks: BuildCallbacks,
     on_table: TableHeard | None = None,
 ) -> LoadExecutionResult:
-    """Run `entry`'s load as one load result; the node boundary fails it when it raises."""
+    """Run `entry`'s load as one load result, failed with SQLLoad's reason when it refuses."""
 
     if callbacks.on_progress is not None:
         callbacks.on_progress(f"load: {entry.name}")
@@ -143,15 +144,20 @@ def run_window(*, runtime: BuildRuntimeParams) -> SqlloadWindow:
     """The run's cursor window as SQLLoad's typed flags, for a load or sink that sets a cursor."""
 
     return (
-        (
-            None if runtime.start_cursor_ts is None else str(runtime.start_cursor_ts),
-            None if runtime.end_cursor_ts is None else str(runtime.end_cursor_ts),
-        ),
+        (_rfc3339(runtime.start_cursor_ts), _rfc3339(runtime.end_cursor_ts)),
         (
             None if runtime.start_cursor_int is None else str(runtime.start_cursor_int),
             None if runtime.end_cursor_int is None else str(runtime.end_cursor_int),
         ),
     )
+
+
+def _rfc3339(value: datetime | None) -> str | None:
+    """`value` as the RFC 3339 text SQLLoad reads, a naive time in UTC as the build reads it."""
+
+    if value is None:
+        return None
+    return (value if value.tzinfo is not None else value.replace(tzinfo=UTC)).isoformat()
 
 
 def sink_delivers(
