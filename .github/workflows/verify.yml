@@ -57,6 +57,7 @@ jobs:
       ui_real: ${{ steps.scope.outputs.ui_real }}
       ui_faults: ${{ steps.scope.outputs.ui_faults }}
       load_gate: ${{ steps.scope.outputs.load_gate }}
+      engines: ${{ steps.scope.outputs.engines }}
       e2e_matrix: ${{ steps.focus.outputs.e2e_matrix }}
       website: ${{ steps.website.outputs.website }}
       base_sha: ${{ steps.base.outputs.sha }}
@@ -199,6 +200,15 @@ jobs:
             recovery=true
             podman=true
           fi
+          # A change to the SQL engines every warehouse runs through, SQLBabel's or sqlclean's
+          # pinned revision or the duckdb or sqlbabel package, can break any warehouse suite, so a
+          # fast-core pull request runs all of them instead of leaving them to the merge queue.
+          engines=false
+          if ! git diff --quiet -G 'sqlstack-io/(sqlbabel|sqlclean)[.]git' "${BASE_SHA}...${HEAD_SHA}" -- Cargo.toml Cargo.lock \
+             || ! git diff --quiet -G '"(duckdb|sqlbabel)[=<>~!]' "${BASE_SHA}...${HEAD_SHA}" -- pyproject.toml; then
+            engines=true
+          fi
+          echo "engines=${engines}" >> "${GITHUB_OUTPUT}"
           broad=false
           changed=false
           # A change that only touches the website, root-level Markdown, the README demo GIFs or the
@@ -376,7 +386,7 @@ jobs:
             fi
           fi
 
-          if [[ "${broad}" == "true" ]]; then
+          if [[ "${broad}" == "true" || "${engines}" == "true" ]]; then
             duckdb=true
             postgres=true
             clickhouse=true
@@ -489,10 +499,11 @@ jobs:
         id: focus
         env:
           FULL: ${{ steps.depth.outputs.full }}
+          ENGINES: ${{ steps.scope.outputs.engines }}
         run: |
           changed_paths="${RUNNER_TEMP}/changed-paths"
           arguments=(--changed-paths "${changed_paths}")
-          if [[ "${FULL}" == "true" || ! -f "${changed_paths}" ]]; then
+          if [[ "${FULL}" == "true" || "${ENGINES}" == "true" || ! -f "${changed_paths}" ]]; then
             touch "${changed_paths}"
             arguments+=(--full)
           fi
@@ -1487,7 +1498,7 @@ jobs:
   postgres:
     name: PostgreSQL integration and E2E tests
     needs: [changes, lockfile]
-    if: needs.changes.outputs.postgres == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.postgres == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.engines == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -1525,7 +1536,7 @@ jobs:
   clickhouse:
     name: ClickHouse integration and E2E tests
     needs: [changes, lockfile]
-    if: needs.changes.outputs.clickhouse == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.clickhouse == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.engines == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -2136,6 +2147,7 @@ jobs:
           UI_REAL_SELECTED: ${{ needs.changes.outputs.ui_real }}
           UI_FAULTS_SELECTED: ${{ needs.changes.outputs.ui_faults }}
           LOAD_GATE_SELECTED: ${{ needs.changes.outputs.load_gate }}
+          ENGINES_SELECTED: ${{ needs.changes.outputs.engines }}
           WEBSITE_SELECTED: ${{ needs.changes.outputs.website }}
           WEBSITE_RESULT: ${{ needs.website.result }}
         run: |
@@ -2231,6 +2243,15 @@ jobs:
           if [[ "${LOAD_GATE_SELECTED}" == "true" && "${LOAD_GATE_RESULT}" != "success" ]]; then
             echo "The control store load gate did not run to success: ${LOAD_GATE_RESULT}" >&2
             exit 1
+          fi
+          # An engine pin change runs every warehouse suite, fast core or full.
+          if [[ "${ENGINES_SELECTED}" == "true" ]]; then
+            for result in "${E2E_SHARDS_RESULT}" "${POSTGRES_RESULT}" "${CLICKHOUSE_RESULT}"; do
+              if [[ "${result}" != "success" ]]; then
+                echo "A warehouse suite this engine pin change needs did not run to success: ${result}" >&2
+                exit 1
+              fi
+            done
           fi
           # A full run must have run every suite its change selected; a skip here is never a pass.
           if [[ "${PARTIAL}" != "true" ]]; then

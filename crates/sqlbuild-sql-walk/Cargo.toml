@@ -1,0 +1,15 @@
+[package]
+name = "sqlbuild-sql-walk"
+version.workspace = true
+description = "Native SQL scope walks for SQLBuild over parsed SQLBabel statements, such as the columns a query reads outside its select list."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sqlbabel-semantics.workspace = true
+sqlbabel-syntax.workspace = true
+
+[lints]
+workspace = true

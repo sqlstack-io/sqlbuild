@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import cast
@@ -11,7 +12,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     run_sqb,
 )
 
-_RICH_LINEAGE_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/rich_lineage"
+_EDGE_CASES: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases"
 
 
 def prepare_lineage_cache_project(*, tmp_path: Path) -> Path:
@@ -36,17 +37,27 @@ def prepare_lineage_cache_project(*, tmp_path: Path) -> Path:
     )
 
 
-def prepare_rich_lineage_project(*, tmp_path: Path) -> Path:
-    """Copy the DuckShop rich lineage edge case into a DuckDB project."""
+def prepare_edge_case_project(*, tmp_path: Path, edge_case: str) -> Path:
+    """Copy one DuckShop edge case's `sql/` folder into a DuckDB project named after it."""
 
+    fixture: Path = _EDGE_CASES / edge_case
     files: dict[str, str] = {
         "sqlbuild_project.toml": (
-            'name = "rich_lineage"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n'
+            f'name = "{edge_case}"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n'
         )
     }
-    for path in sorted((_RICH_LINEAGE_FIXTURE / "sql").rglob("*.*")):
-        files[str(path.relative_to(_RICH_LINEAGE_FIXTURE))] = path.read_text(encoding="utf-8")
-    return prepare_inline_project(tmp_path=tmp_path, project_name="rich_lineage", repo_files=files)
+    for path in sorted((fixture / "sql").rglob("*.*")):
+        files[str(path.relative_to(fixture))] = path.read_text(encoding="utf-8")
+    return prepare_inline_project(tmp_path=tmp_path, project_name=edge_case, repo_files=files)
+
+
+def direct_uses(*, stdout: str, model: str) -> list[tuple[str, str, str]]:
+    """`(clause, relation column, expression)` of each direct use listed for `model`."""
+
+    line: re.Pattern[str] = re.compile(
+        rf"^  {re.escape(model)} \[(\w+)\] (\S+) <- (.+)$", re.MULTILINE
+    )
+    return line.findall(stdout)
 
 
 def lineage_node_ids(*, payload: dict[str, object]) -> tuple[str, ...]:

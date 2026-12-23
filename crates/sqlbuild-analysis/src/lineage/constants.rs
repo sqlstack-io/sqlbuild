@@ -55,3 +55,5 @@ pub(crate) const NON_ASCII_BYTE_START: u8 = 128;
 /// The words that may follow a projected star and keep it a star, such as `* EXCLUDE (id)`.
 pub(crate) const STAR_MODIFIERS: [&str; 6] =
     ["EXCLUDE", "EXCEPT", "REPLACE", "RENAME", "ILIKE", "LIKE"];
+/// How sure a direct use is: its column resolved to exactly one physical relation.
+pub(crate) const USE_CONFIDENCE: &str = "high";

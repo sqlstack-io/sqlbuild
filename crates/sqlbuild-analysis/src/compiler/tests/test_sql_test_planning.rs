@@ -6,7 +6,7 @@ use crate::compiler::_helpers::sql_tests::rendering::sql_test_parser;
 use crate::compiler::main::sql_test_chains::resolve_sql_test_chains;
 use crate::compiler::main::sql_test_glue::plan_sql_test_batch;
 use crate::compiler::main::sql_test_plan_errors::sql_test_plan_error_messages;
-use crate::compiler::models::{SqlTestPlan, SqlTestPlanWarning};
+use crate::compiler::models::{SqlTestPlan, SqlTestPlanBatch, SqlTestPlanWarning};
 use crate::compiler::tests::helpers::{
     chain_resolution_orders_unmocked_models, concurrent_requests_initialize_shared_template_once,
     deep_shared_graph_reports_missing_mock_once,
@@ -24,7 +24,8 @@ use crate::compiler::tests::planning_helpers::{
 };
 use crate::compiler::tests::test_types::{
     GlueErrorProjectionTestCase, GluePlanParityTestCase, GluePlannerErrorTestCase,
-    ProjectedUdfTestCase, SqlTestPlanningTestCase, VariantColumnsPlanningTestCase,
+    PlanningWorkersTestCase, ProjectedUdfTestCase, SqlTestPlanningTestCase,
+    VariantColumnsPlanningTestCase,
 };
 
 /// A mocked model test, a test missing its source mock and a UDF test over two models.
@@ -86,6 +87,36 @@ const GLUE_REQUEST: &str = r#"{
     }
   ]
 }"#;
+
+#[test]
+fn given_a_planning_request_when_decoding_then_only_omitted_workers_use_the_cpu_limit() {
+    let request: Value = serde_json::from_str(GLUE_REQUEST).expect("valid request");
+    let mut serial = request.clone();
+    serial["workers"] = json!(1);
+    let test_cases = [
+        PlanningWorkersTestCase {
+            description: "omitted workers respect the CPU allowance",
+            request,
+            expected_workers: std::thread::available_parallelism()
+                .map_or(4, usize::from)
+                .min(8),
+        },
+        PlanningWorkersTestCase {
+            description: "explicit serial planning stays serial",
+            request: serial,
+            expected_workers: 1,
+        },
+    ];
+    for test_case in test_cases {
+        let batch: SqlTestPlanBatch =
+            serde_json::from_value(test_case.request).expect("typed request");
+        assert_eq!(
+            batch.workers, test_case.expected_workers,
+            "{}",
+            test_case.description
+        );
+    }
+}
 
 #[test]
 fn given_sql_test_upstream_fallback_when_planning_then_descendants_and_assertions_resolve() {
