@@ -161,6 +161,75 @@ fn given_sources_documents_when_parsing_then_matches_python_sources_and_errors()
             ]),
         },
         SourcesDocumentTestCase {
+            description: "a files load fills the source its literal table_name names, in any case",
+            document: loaded_sources(
+                vec![
+                    ("name", text("lake")),
+                    ("kind", text("files")),
+                    ("table_name", text("Lake_Orders")),
+                ],
+                vec![
+                    vec![("name", text("lake_orders"))],
+                    vec![("name", text("lake_customers"))],
+                ],
+            ),
+            expected_sources: lines(&[
+                "load lake",
+                "lake_orders loader=- managed=false schema=- table=- load=lake",
+                "lake_customers loader=- managed=false schema=- table=-",
+            ]),
+        },
+        SourcesDocumentTestCase {
+            description: "a files load's table_name template fills only the sources named after the load",
+            document: loaded_sources(
+                vec![
+                    ("name", text("lake")),
+                    ("kind", text("files")),
+                    ("table_name", text("{stem}")),
+                ],
+                vec![
+                    vec![("name", text("stem"))],
+                    vec![("name", text("lake__orders"))],
+                ],
+            ),
+            expected_sources: lines(&[
+                "load lake",
+                "stem loader=- managed=false schema=- table=-",
+                "lake__orders loader=- managed=false schema=- table=- load=lake",
+            ]),
+        },
+        SourcesDocumentTestCase {
+            description: "only a files load's table_name names its one table",
+            document: loaded_sources(
+                vec![
+                    ("name", text("shop")),
+                    ("kind", text("postgres")),
+                    ("table_name", text("orders")),
+                ],
+                vec![vec![("name", text("orders"))]],
+            ),
+            expected_sources: lines(&[
+                "load shop",
+                "orders loader=- managed=false schema=- table=-",
+            ]),
+        },
+        SourcesDocumentTestCase {
+            description: "the source a files load's table_name fills takes its schema from the load",
+            document: loaded_sources(
+                vec![
+                    ("name", text("lake")),
+                    ("kind", text("files")),
+                    ("table_name", text("orders")),
+                ],
+                vec![vec![("name", text("orders")), ("schema", text("raw"))]],
+            ),
+            expected_sources: parse_error(
+                "/project/sources/shop.yml source 'orders' is filled by the load 'lake', \
+                 so it can't set schema; the load writes into the target's loader_schema, or its \
+                 own destination_schema",
+            ),
+        },
+        SourcesDocumentTestCase {
             description: "a source a load fills can't set what the load decides",
             document: loaded_sources(
                 vec![("name", text("shop"))],

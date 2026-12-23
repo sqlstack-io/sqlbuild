@@ -168,8 +168,9 @@ first schema of:
 This is the order SQLLoad uses, and the sources the load fills read the same schema.
 
 **Sources it fills.** A load names each destination table as SQLLoad does: `{load}__{table}` by
-default, or the `name` a table sets under `load.tables`. The source that reads a destination table
-is filled by the load: the source of the same name, or one whose `table:` names it. A source in
+default, the `name` a table sets under `load.tables`, or a files load's literal `table_name`. The
+source that reads a destination table is filled by the load: the source of the same name, or one
+whose `table:` names it. A source in
 the load's file that sets `table:` and no `database`, `schema` or `expression` reads a table of the
 load. Listing the source adds what a source can say: a description, column types, audits,
 freshness and contracts. A source the load fills can't set `database`, `schema`, `expression`,
