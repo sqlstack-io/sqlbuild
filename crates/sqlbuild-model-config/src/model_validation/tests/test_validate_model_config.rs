@@ -374,6 +374,18 @@ fn given_effective_configs_when_validating_natively_then_python_outcomes_result(
             expected_outcome: "model 'orders_daily': newest_by cannot include unique_key column(s): order_id",
         },
         ValidateTestCase {
+            description: "newest_by naming a column the merge never updates",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("merge")),
+                ("unique_key", Value::Str("order_id")),
+                ("merge_exclude_columns", strings(&["Updated_At"])),
+                ("newest_by", strings(&["updated_at", "amount"])),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': newest_by cannot include merge_exclude_columns column(s): updated_at",
+        },
+        ValidateTestCase {
             description: "newest_by on an append model",
             config: incremental(vec![
                 ("incremental_strategy", Value::Str("append")),

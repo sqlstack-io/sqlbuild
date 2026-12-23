@@ -13,6 +13,7 @@ from sqlbuild._native import (
     fit_auxiliary_relation_name,
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.constants import NULL_SAFE_KEY_MATCH
 from sqlbuild.adapter.contract.models import ReplacementKey
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
@@ -50,7 +51,7 @@ def keyed_write(entry: ModelPlanEntry) -> bool:
 def refuse_repeated_keys(
     *, context: ModelMaterializationContext, relation: str, unit: str
 ) -> int | None:
-    """Refuse `relation`'s rows repeating a key or tying by `newest_by`; count repeated keys."""
+    """Refuse `relation`'s repeated keys or `newest_by` ties; count rows past each key's first."""
 
     entry: ModelPlanEntry = context.entry
     if not keyed_write(entry):
@@ -62,13 +63,13 @@ def refuse_repeated_keys(
         connection=context.connection,
         sql=(
             f"SELECT COUNT(CASE WHEN {_WINNERS} > 1 THEN 1 END), "
-            f"COUNT(CASE WHEN {_ROWS} > 1 THEN 1 END) FROM (SELECT {keys}, "
+            f"SUM(CASE WHEN {_ROWS} > 1 THEN {_ROWS} - 1 ELSE 0 END) FROM (SELECT {keys}, "
             f"COUNT(CASE WHEN {_RANK} = 1 THEN 1 END) AS {_WINNERS}, COUNT(*) AS {_ROWS} "
             f"FROM {ranked} GROUP BY {keys}) AS __sqlbuild_keys"
         ),
     ).fetchone()
     if int(row[0]) == 0:
-        return int(row[1])
+        return int(row[1] or 0)
     cursor: Any = adapter.execute(
         connection=context.connection,
         sql=(
@@ -92,17 +93,17 @@ def first_build_repeated_keys(
     context: ModelMaterializationContext,
     built: tuple[str, str],
     statement_recorder: StatementRecorder,
-) -> None:
-    """Refuse a first build's rows repeating a key, or keep each key's newest row by `newest_by`."""
+) -> str | None:
+    """Refuse a first build's repeated keys, or keep each key's newest row; the skipped note."""
 
     entry: ModelPlanEntry = context.entry
     if entry.reason == PlanReason.FULL_REFRESH or not keyed_write(entry):
-        return
+        return None
     adapter: Any = context.adapter
     qualified, built_name = built
-    repeated: int | None = refuse_repeated_keys(context=context, relation=qualified, unit="build")
-    if not repeated:
-        return
+    extra: int | None = refuse_repeated_keys(context=context, relation=qualified, unit="build")
+    if not extra:
+        return None
     names: tuple[str, ...] = tuple(
         column.name
         for column in inspect_runtime_relation_schema(
@@ -151,6 +152,7 @@ def first_build_repeated_keys(
             destination=winners,
             statement_recorder=statement_recorder,
         )
+    return _skipped_note(entry=entry, skipped=extra)
 
 
 def newest_rows(
@@ -211,11 +213,16 @@ def newest_rows(
             f"(SELECT COUNT(*) FROM ({sql}) AS __sqlbuild_newest)"
         ),
     ).fetchone()
-    skipped: int = int(row[0]) - int(row[1])
+    return sql, _skipped_note(entry=entry, skipped=int(row[0]) - int(row[1]))
+
+
+def _skipped_note(*, entry: ModelPlanEntry, skipped: int) -> str | None:
+    """`N older rows skipped: newest_by c`, or None when no row was skipped."""
+
     if skipped <= 0:
-        return sql, None
+        return None
     label: str = "row" if skipped == 1 else "rows"
-    return sql, f"{skipped} older {label} skipped: newest_by {', '.join(entry.newest_by)}"
+    return f"{skipped} older {label} skipped: newest_by {', '.join(entry.newest_by)}"
 
 
 def _qualified(*, context: ModelMaterializationContext, name: str) -> str:
@@ -233,9 +240,12 @@ def _keys(*, adapter: Any, entry: ModelPlanEntry, alias: str | None) -> str:
 
 
 def _key_match(*, adapter: Any, entry: ModelPlanEntry, left: str, right: str) -> str:
+    """`left` and `right` hold one key, a NULL matching a NULL as the write's delete matches it."""
+
+    rendered: tuple[str, ...] = tuple(adapter.render_identifier(key) for key in entry.unique_key)
     return " AND ".join(
-        f"{left}.{adapter.render_identifier(key)} = {right}.{adapter.render_identifier(key)}"
-        for key in entry.unique_key
+        NULL_SAFE_KEY_MATCH.format(target=f"{left}.{key}", source=f"{right}.{key}")
+        for key in rendered
     )
 
 

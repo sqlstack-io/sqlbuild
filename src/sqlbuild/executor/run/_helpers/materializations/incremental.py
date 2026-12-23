@@ -1435,11 +1435,13 @@ def first_build_window_refusal(
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
             _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
-            first_build_repeated_keys(
+            skipped: str | None = first_build_repeated_keys(
                 context=context,
                 built=(built_qualified, built_name),
                 statement_recorder=state.statement_recorder,
             )
+            if skipped is not None:
+                state.notes.append(skipped)
     except Exception as exc:
         if not promoted:
             return build_failed_result(

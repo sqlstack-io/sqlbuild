@@ -698,3 +698,4 @@ class TableLifecycleState:
     statement_recorder: StatementRecorder
     hook_results: list[HookExecutionResult]
     resolved_sql: str
+    notes: list[str] = field(default_factory=list)

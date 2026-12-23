@@ -523,23 +523,32 @@ fn check_repeated_key_settings<N: AuthoredNode>(
     if lowered.iter().collect::<HashSet<&String>>().len() != lowered.len() {
         return Err(config.error("newest_by contains duplicate columns"));
     }
-    let unique_columns: HashSet<String> = string_sequence(values.unique_key.as_ref())
+    for (key, listed) in [
+        ("unique_key", &values.unique_key),
+        ("merge_exclude_columns", &values.merge_exclude_columns),
+    ] {
+        let overlap: Vec<&str> = shared_columns(&columns, listed.as_ref());
+        if !overlap.is_empty() {
+            return Err(config.error(format!(
+                "newest_by cannot include {key} column(s): {}",
+                overlap.join(", ")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The `columns` that `listed` also names, compared case-insensitively.
+fn shared_columns<'a, N: AuthoredNode>(columns: &'a [String], listed: Option<&N>) -> Vec<&'a str> {
+    let listed: HashSet<String> = string_sequence(listed)
         .iter()
         .map(|column| python_lower(column))
         .collect();
-    let overlap: Vec<&str> = columns
+    columns
         .iter()
-        .zip(&lowered)
-        .filter(|(_, lower)| unique_columns.contains(*lower))
-        .map(|(column, _)| column.as_str())
-        .collect();
-    if overlap.is_empty() {
-        return Ok(());
-    }
-    Err(config.error(format!(
-        "newest_by cannot include unique_key column(s): {}",
-        overlap.join(", ")
-    )))
+        .filter(|column| listed.contains(&python_lower(column)))
+        .map(String::as_str)
+        .collect()
 }
 
 /// Return whether a value is a list or tuple of non-empty strings, as `_validated_string_sequence`.

@@ -2532,6 +2532,17 @@ class RepeatedKeyFirstBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedKeyNewestFirstBuildE2ETestCase:
+    """A `newest_by` model's first build over source rows that repeat a key."""
+
+    description: str
+    strategy: str
+    rows: str
+    expected_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class RepeatedKeyEdgeCaseE2ETestCase:
     """A DuckShop edge case project, and the rows two of its models keep."""
 

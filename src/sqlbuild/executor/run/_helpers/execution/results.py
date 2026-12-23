@@ -326,6 +326,7 @@ def finish_table_lifecycle(
         ),
         audit_results=tuple(state.audit_results),
         warning_messages=tuple(state.warnings) + fingerprint_warnings,
+        notes=tuple(state.notes),
         lifecycle_events=state.statement_recorder.snapshot(),
         hook_results=tuple(state.hook_results),
     )

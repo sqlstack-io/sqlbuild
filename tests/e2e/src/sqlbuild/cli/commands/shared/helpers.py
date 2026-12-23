@@ -1134,6 +1134,16 @@ REPEATED_UNIQUE_KEY_CASES: tuple[RepeatedUniqueKeyE2ETestCase, ...] = (
         expected_rows=((1, 8, 12), (2, 5, 20)),
     ),
     RepeatedUniqueKeyE2ETestCase(
+        description="newest_by on a delete_insert keeps a newer NULL-key row over an older one",
+        strategy=f"{_KEYED_DELETE_INSERT}\n  newest_by updated_at,",
+        initial_rows="(NULL, 0, 5, 10)",
+        loaded_rows="(NULL, 0, 3, 11)",
+        second_command=_SQB_BUILD,
+        expected_second_exit_code=0,
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((None, 5, 10),),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
         description="a cursor delete_insert compares only with rows outside the replaced window",
         strategy=(
             f"{_KEYED_DELETE_INSERT}\n  cursor loaded_at,\n  cursor_type integer,\n"

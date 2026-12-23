@@ -13,6 +13,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     RepeatedKeyEdgeCaseE2ETestCase,
     RepeatedKeyFirstBuildE2ETestCase,
+    RepeatedKeyNewestFirstBuildE2ETestCase,
     RepeatedUniqueKeyBuildE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -85,6 +86,50 @@ def test_given_a_keyed_model_when_its_first_build_repeats_a_key_then_no_table_is
         db_path=db_path,
         sql="SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'merged'",
     ) == [(0,)], output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedKeyNewestFirstBuildE2ETestCase(
+            description="a merge's first build keeps each key's newest row and counts the rest",
+            strategy="incremental_strategy merge,\n  unique_key [id],\n  newest_by updated_at,",
+            rows="(1, 0, 5, 1), (1, 0, 3, 2), (1, 0, NULL, 3), (2, 0, 1, 4)",
+            expected_fragments=("2 older rows skipped: newest_by updated_at",),
+            expected_rows=((1, 5, 1), (2, 1, 4)),
+        ),
+        RepeatedKeyNewestFirstBuildE2ETestCase(
+            description="a delete_insert's first build keeps a NULL key's newest row",
+            strategy="incremental_strategy delete_insert,\n  unique_key [id],\n  newest_by updated_at,",
+            rows="(NULL, 0, 2, 1), (NULL, 0, 4, 2), (2, 0, 1, 3)",
+            expected_fragments=("1 older row skipped: newest_by updated_at",),
+            expected_rows=((2, 1, 3), (None, 4, 2)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_newest_by_model_when_its_first_build_repeats_a_key_then_the_newest_row_stays(
+    test_case: RepeatedKeyNewestFirstBuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir, db_path = prepare_repeated_keys_project(
+        strategy=test_case.strategy, tmp_path=tmp_path
+    )
+    load_repeated_keys_rows(db_path, test_case.rows)
+
+    build: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+
+    output: str = build.stdout + build.stderr
+    assert build.returncode == 0, output
+    assert all(fragment in output for fragment in test_case.expected_fragments), output
+    assert (
+        tuple(
+            query_duckdb(
+                db_path=db_path,
+                sql="SELECT id, updated_at, amount FROM main.merged ORDER BY id NULLS LAST",
+            )
+        )
+        == test_case.expected_rows
+    ), output
 
 
 @pytest.mark.parametrize(
