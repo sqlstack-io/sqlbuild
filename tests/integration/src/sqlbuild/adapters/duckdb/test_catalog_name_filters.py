@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -13,31 +12,10 @@ from tests.integration.src.sqlbuild.adapters.duckdb._test_types import (
     CatalogLookupTestCase,
     CatalogNameFilterTestCase,
 )
+from tests.integration.src.sqlbuild.adapters.duckdb.helpers import CATALOG_VIEWS
 
-_RELATIONS: int = 10_000
-_PAGE: tuple[str, ...] = tuple(f"bulk_{index:05d}" for index in range(0, _RELATIONS, 5))
-_TIME_LIMIT_SECONDS: float = 5.0
-_TABLES: int = 3_000
+_PAGE: tuple[str, ...] = tuple(f"bulk_{index:05d}" for index in range(0, CATALOG_VIEWS, 5))
 _LOOKUPS: int = 100
-_MAX_LOOKUP_TO_SCAN_RATIO: float = 2.0
-
-
-@pytest.fixture(scope="module")
-def catalog() -> Iterator[tuple[DuckDbAdapter, Any]]:
-    adapter: DuckDbAdapter = DuckDbAdapter()
-    connection: Any = adapter.connect({"database": ":memory:"})
-    connection.execute("CREATE SCHEMA shop")
-    connection.execute(
-        ";".join(
-            f"CREATE VIEW shop.bulk_{index:05d} AS SELECT {index} AS id"
-            for index in range(_RELATIONS)
-        )
-    )
-    connection.execute(
-        ";".join(f"CREATE TABLE shop.stock_{index:05d} (id INTEGER)" for index in range(_TABLES))
-    )
-    yield adapter, connection
-    adapter.close(connection)
 
 
 @pytest.mark.parametrize(
@@ -72,16 +50,16 @@ def catalog() -> Iterator[tuple[DuckDbAdapter, Any]]:
     ids=lambda case: case.description,
 )
 def test_given_a_page_of_names_in_a_large_schema_when_reading_the_catalog_then_it_is_fast(
-    test_case: CatalogNameFilterTestCase, catalog: tuple[DuckDbAdapter, Any]
+    test_case: CatalogNameFilterTestCase, large_catalog: tuple[DuckDbAdapter, Any]
 ) -> None:
-    adapter, connection = catalog
+    adapter, connection = large_catalog
     started: float = time.perf_counter()
 
     found: frozenset[str] = test_case.read(adapter, connection, _PAGE)
 
     elapsed: float = time.perf_counter() - started
     assert found == frozenset(_PAGE)
-    assert elapsed < _TIME_LIMIT_SECONDS, f"{test_case.description} took {elapsed:.1f} s"
+    assert elapsed < test_case.expected_max_seconds, f"{test_case.description} took {elapsed:.1f} s"
 
 
 @pytest.mark.parametrize(
@@ -117,9 +95,9 @@ def test_given_a_page_of_names_in_a_large_schema_when_reading_the_catalog_then_i
     ids=lambda case: case.description,
 )
 def test_given_a_large_schema_when_looking_up_one_relation_then_it_costs_about_one_scan(
-    test_case: CatalogLookupTestCase, catalog: tuple[DuckDbAdapter, Any]
+    test_case: CatalogLookupTestCase, large_catalog: tuple[DuckDbAdapter, Any]
 ) -> None:
-    adapter, connection = catalog
+    adapter, connection = large_catalog
     names: tuple[str, ...] = tuple(
         f"{test_case.name_prefix}_{index:05d}" for index in range(_LOOKUPS)
     )
@@ -134,7 +112,7 @@ def test_given_a_large_schema_when_looking_up_one_relation_then_it_costs_about_o
     ratio: float = lookup_seconds / scan_seconds
     assert len(scanned) == _LOOKUPS
     assert found == [test_case.expected_value] * _LOOKUPS
-    assert ratio < _MAX_LOOKUP_TO_SCAN_RATIO, (
+    assert ratio < test_case.expected_max_ratio, (
         f"{test_case.description}: {lookup_seconds:.2f} s of lookups, {scan_seconds:.2f} s of scans"
     )
 

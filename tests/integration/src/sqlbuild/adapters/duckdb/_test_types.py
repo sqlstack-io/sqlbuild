@@ -366,6 +366,7 @@ class CatalogNameFilterTestCase:
 
     description: str
     read: Callable[[Any, Any, tuple[str, ...]], frozenset[str]]
+    expected_max_seconds: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -377,3 +378,4 @@ class CatalogLookupTestCase:
     scan_sql: str
     name_prefix: str
     expected_value: object
+    expected_max_ratio: float = 2.0

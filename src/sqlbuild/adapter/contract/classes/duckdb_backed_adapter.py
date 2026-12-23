@@ -2424,10 +2424,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         name: str,
         metadata_only: bool = False,
     ) -> RelationRowCountEstimate:
-        """Read DuckDB's estimated table size, matching the name inside the aggregate.
-
-        As in `_name_match`, comparing inside the aggregate keeps DuckDB from slowing the scan.
-        """
+        """Read DuckDB's estimated table size; the name is matched as `_name_match` does."""
 
         database_filter: str = (
             "database_name = current_database()"
@@ -2988,22 +2985,14 @@ def _duckdb_string_literal(value: str) -> str:
 
 
 def _names_filter(*, column: str, names: tuple[str, ...]) -> str:
-    """Match ``column`` against ``names`` as a semi-join over an unnested list.
-
-    DuckDB 2.0.1 compares every catalog row with every literal of an ``IN (...)`` list, so a
-    2,000-name page over 10,000 relations takes about 20 s; the semi-join hashes the names.
-    """
+    """Match ``column`` to ``names`` by a semi-join, which stays fast on large DuckDB catalogs."""
 
     listed: str = ", ".join(_duckdb_string_literal(name) for name in names)
     return f" AND {column} IN (SELECT unnest([{listed}]))"
 
 
 def _name_match(*, scope: str, condition: str) -> str:
-    """Select one row when a catalog row in ``scope`` meets the name ``condition``, else none.
-
-    DuckDB 2.0.1 slows a name comparison it pushes into a catalog function's scan, to about
-    25 ms per lookup over 10,000 relations; comparing inside an aggregate keeps it out of the scan.
-    """
+    """One row when a ``scope`` row meets ``condition``, compared in an aggregate, not the scan."""
 
     return (
         f"SELECT 1 FROM (SELECT count(*) FILTER (WHERE {condition}) AS matched FROM {scope}) "
