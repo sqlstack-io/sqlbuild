@@ -116,7 +116,7 @@ pub(crate) fn recovered_types<'py>(
             (&request, &models_to_revalidate, &poisoned),
             shared,
         )?,
-        AnalysisRoute::Legacy | AnalysisRoute::Unavailable => {
+        AnalysisRoute::Unavailable => {
             revalidated(classes, project, &models_to_revalidate, &poisoned)?
         }
     };
