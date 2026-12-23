@@ -1678,7 +1678,7 @@ def _execute_dml(
         col.name for col in delta_columns if column_name_key(col.name) in target_col_set
     )
     dml_columns: tuple[str, ...] = intersection_names
-    projection: str = ", ".join(intersection_names)
+    projection: str = ", ".join(adapter.render_identifier(name) for name in intersection_names)
     cursor_column: str | None = entry.cursor_column
     window: tuple[str, str] | None = None
     if strategy == IncrementalStrategy.DELETE_INSERT and cursor_column is not None:

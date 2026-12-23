@@ -8,7 +8,7 @@
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import InspectorSection from '$lib/shared/inspector-section.svelte';
-	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
+	import InspectorHead from '$lib/shared/inspector-head.svelte';
 	import ViewSummaryPanel from '$lib/components/lineage/view-summary.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';

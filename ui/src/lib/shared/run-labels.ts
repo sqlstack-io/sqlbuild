@@ -1,6 +1,6 @@
 // Words for a run's kind and origin, and a selection as one short line.
 import { plural } from '@sqlstack/ui-kit/counts';
-import type { RunKind, RunOrigin } from './runs';
+import type { NodeCounts, RunKind, RunOrigin } from './runs';
 
 export const runKindLabel: Record<RunKind, string> = {
 	job: 'Job',
@@ -19,6 +19,19 @@ export const runOriginLabel: Record<RunOrigin, string> = {
 /** One-line "what · why" label, e.g. "Job group · Schedule". */
 export function runKindOriginLabel(run: { kind: RunKind; origin: RunOrigin }): string {
 	return `${runKindLabel[run.kind]} · ${runOriginLabel[run.origin]}`;
+}
+
+/** e.g. `8 ok · 1 warn · 1 failed · 3 skipped`, or `4 running · 10 pending`. */
+export function formatNodeCounts(counts: NodeCounts): string {
+	const parts: string[] = [];
+	if (counts.running) parts.push(`${counts.running} running`);
+	if (counts.success) parts.push(`${counts.success} ok`);
+	if (counts.warn) parts.push(`${counts.warn} warn`);
+	if (counts.failed) parts.push(`${counts.failed} failed`);
+	if (counts.notRun) parts.push(`${counts.notRun} not run`);
+	if (counts.skipped) parts.push(`${counts.skipped} skipped`);
+	if (counts.pending) parts.push(`${counts.pending} pending`);
+	return parts.join(' · ') || '—';
 }
 
 /** At most this many selectors, and this many characters of them, show in a run's title; longer selections show as a count. */

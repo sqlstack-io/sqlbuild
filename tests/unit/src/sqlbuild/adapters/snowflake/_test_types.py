@@ -72,6 +72,14 @@ class SnowflakeMergeExclusionTestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeMergeStoredNamesTestCase:
+    description: str
+    stored_names: tuple[str, ...]
+    expected_update_assignments: str
+    expected_insert_clause: str
+
+
+@dataclass(frozen=True)
 class SnowflakeExpressionInferenceProfileTestCase:
     description: str
     expected_sql_analysis_dialect: str
