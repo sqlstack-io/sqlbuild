@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from sqlbuild.executor.run.models import ModelExecutionResult
 from tests.integration.src.sqlbuild.executor.build.snowflake_metadata._test_types import (
     BuildMetadataBudgetTestCase,
+    RepeatedMergeKeyTestCase,
     SchemaEvolutionTestCase,
 )
 from tests.integration.src.sqlbuild.executor.build.snowflake_metadata.helpers import (
@@ -123,24 +125,52 @@ def test_given_delta_gains_column_when_building_then_merge_reads_altered_target_
     assert test_case.expected_merge_fragment in merges[0]
 
 
-def test_given_a_repeated_merge_key_when_building_then_the_merge_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedMergeKeyTestCase(
+            description="repeated key",
+            repeated_keys=((7, 2),),
+            expected_failed=("orders_merge",),
+            expected_error_code="R018",
+            expected_message_fragment="repeat a unique_key (order_id): order_id=7 (2 rows)",
+            expected_merges=0,
+        ),
+        RepeatedMergeKeyTestCase(
+            description="unique keys",
+            repeated_keys=(),
+            expected_failed=(),
+            expected_error_code=None,
+            expected_message_fragment="",
+            expected_merges=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_merge_keys_when_building_then_only_repeated_keys_are_refused(
+    tmp_path: Path, test_case: RepeatedMergeKeyTestCase
+) -> None:
     write_orders_project(project_dir=tmp_path)
     warehouse: SimulatedSnowflakeWarehouse = orders_warehouse()
     _ = build_offline_snowflake_project(
         project_dir=tmp_path, warehouse=warehouse, max_concurrency=1
     )
-    warehouse.repeated_keys = ((7, 2),)
+    warehouse.repeated_keys = test_case.repeated_keys
 
-    repeated: OfflineBuild = build_offline_snowflake_project(
+    rebuilt: OfflineBuild = build_offline_snowflake_project(
         project_dir=tmp_path, warehouse=warehouse, max_concurrency=1
     )
 
-    refused = next(
-        result for result in repeated.result.model_results if result.model_name == "orders_merge"
+    results: dict[str, ModelExecutionResult] = dict(
+        map(lambda result: (result.model_name, result), rebuilt.result.model_results)
     )
-    assert (failed_models(repeated), refused.error_code) == (("orders_merge",), "R018")
-    assert "repeat a unique_key (order_id): order_id=7 (2 rows)" in (refused.error_message or "")
-    assert not any(statement.startswith("MERGE INTO") for statement in repeated.statements)
+    merges: tuple[str, ...] = tuple(
+        filter(lambda statement: statement.startswith("MERGE INTO"), rebuilt.statements)
+    )
+    assert failed_models(rebuilt) == test_case.expected_failed
+    assert results["orders_merge"].error_code == test_case.expected_error_code
+    assert test_case.expected_message_fragment in str(results["orders_merge"].error_message)
+    assert len(merges) == test_case.expected_merges
 
 
 if __name__ == "__main__":
