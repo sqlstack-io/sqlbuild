@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-drawers/skips';
+export * from '@sqlstack/dagnet-ui/run-drawers/skips';

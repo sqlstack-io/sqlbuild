@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-menus/group-retry';
+export * from '@sqlstack/dagnet-ui/run-menus/group-retry';

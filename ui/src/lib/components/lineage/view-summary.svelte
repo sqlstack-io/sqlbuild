@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { groupedCount, plural } from '$lib/format/plural';
-	import InspectorSection from '$lib/shared/inspector-section.svelte';
+	import InspectorSection from '@sqlstack/dagnet-ui/inspector-section.svelte';
 	import { nodeKindPlural } from '$lib/build-area/labels';
 	import type { ViewSummary } from '$lib/lineage/view-summary';
 

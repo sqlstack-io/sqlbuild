@@ -56,7 +56,7 @@ describe('filter option counts', () => {
 	});
 
 	it('finds none in the UI', () => {
-		const found = svelteFiles(SRC).flatMap((path) => filterCounts(readFileSync(path, 'utf8')).map((line) => `${relative(SRC, path)}:${line}`));
+		const found = [...svelteFiles(SRC), ...svelteFiles(join(SRC, '../node_modules/@sqlstack/dagnet-ui/src'))].flatMap((path) => filterCounts(readFileSync(path, 'utf8')).map((line) => `${relative(SRC, path)}:${line}`));
 		expect(found, 'Count filter options with countBy (lib/list/count-by.ts), or mark a fixed small list with count-allow: <reason>').toEqual([]);
 	});
 });

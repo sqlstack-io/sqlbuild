@@ -1,9 +1,9 @@
-// SQLBuild's preparation steps by name, for a run's preparation (lib/shared/run-tree/preparing.ts).
+// SQLBuild's preparation steps by name, for a run's preparation (@sqlstack/dagnet-ui/run-tree/preparing.ts).
 
-import { preparing, type StepNames } from '$lib/shared/run-tree/preparing';
+import { preparing, type StepNames } from '@sqlstack/dagnet-ui/run-tree/preparing';
 import { phaseSummary } from './events';
 
-export { preparingSpan, type Preparation, type PreparingPart, type PreparingSpan, type PreparingStep, type StepUnderWay } from '$lib/shared/run-tree/preparing';
+export { preparingSpan, type Preparation, type PreparingPart, type PreparingSpan, type PreparingStep, type StepUnderWay } from '@sqlstack/dagnet-ui/run-tree/preparing';
 
 /** Each step's short name, its past tense and its name while under way. */
 const STEP_NAMES: Record<string, StepNames> = {

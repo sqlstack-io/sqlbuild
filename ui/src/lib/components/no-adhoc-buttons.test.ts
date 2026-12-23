@@ -12,7 +12,7 @@ const SRC = new URL('../../', import.meta.url).pathname;
 
 /** Shared controls that own a raw <button> and its look; pages use these instead. Everything in the UI kit is shared. */
 const SHARED = new Set([
-	'lib/shared/copy-button.svelte',
+	'../node_modules/@sqlstack/dagnet-ui/src/copy-button.svelte',
 	'lib/components/selection/selection-chip.svelte',
 	'lib/components/shell/scope-switcher.svelte'
 ]);
@@ -63,7 +63,7 @@ type Finding = { file: string; line: number; tag: string };
 function scan(): { raw: Finding[]; symbols: Finding[] } {
 	const raw: Finding[] = [];
 	const symbols: Finding[] = [];
-	for (const path of svelteFiles(SRC)) {
+	for (const path of [...svelteFiles(SRC), ...svelteFiles(join(SRC, '../node_modules/@sqlstack/dagnet-ui/src'))]) {
 		const file = relative(SRC, path);
 		const source = readFileSync(path, 'utf8');
 		for (const match of source.matchAll(/<([A-Za-z]+\.Trigger)[\s>]/g)) {

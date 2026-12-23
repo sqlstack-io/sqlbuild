@@ -11,8 +11,8 @@ import type { CheckEvaluation, CheckRow } from '@sqlstack/dagnet-ui/checks';
 import type { Iso, PlatformEvent } from '../types';
 import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
 import type { MigrationEvent, OldNameView, RelationName } from './platform';
-import type { NodeOutcome, CheckCounts } from '$lib/shared/runs';
-export type { NodeOutcome, CheckCounts } from '$lib/shared/runs';
+import type { NodeOutcome, CheckCounts } from '@sqlstack/dagnet-ui/runs';
+export type { NodeOutcome, CheckCounts } from '@sqlstack/dagnet-ui/runs';
 
 // ---- node build state ----
 

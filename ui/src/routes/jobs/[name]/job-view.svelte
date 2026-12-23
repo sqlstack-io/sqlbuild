@@ -1,8 +1,8 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
-	import JobDetail from '$lib/shared/job-detail.svelte';
-	import type { JobHost, PickedNode, SelectedMember } from '$lib/shared/job-detail';
+	import JobDetail from '@sqlstack/dagnet-ui/job-detail.svelte';
+	import type { JobHost, PickedNode, SelectedMember } from '@sqlstack/dagnet-ui/job-detail';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { pickNode } from '$lib/selection/graph-pick';

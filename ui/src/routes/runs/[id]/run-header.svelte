@@ -4,12 +4,12 @@
 	import { narrowingTag, narrowingText, shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { runsNamed } from '$lib/selection/command';
-	import { runFacts, type Fact } from '$lib/shared/run-head/facts';
-	import Header from '$lib/shared/run-head/run-header.svelte';
+	import { runFacts, type Fact } from '@sqlstack/dagnet-ui/run-head/facts';
+	import Header from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import { auditCaveat } from '$lib/status';
 	import RunSummary from './run-summary.svelte';
 	import RerunMenu from './rerun-menu.svelte';
-	import SkippedVersions from '$lib/shared/run-head/skipped-versions.svelte';
+	import SkippedVersions from '@sqlstack/dagnet-ui/run-head/skipped-versions.svelte';
 	import { retriedMembers } from './utils';
 	import type { RunDetailState } from './state.svelte';
 

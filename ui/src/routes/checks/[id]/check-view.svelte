@@ -14,7 +14,7 @@
 	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import OutcomeStrip from '$lib/shared/outcome-strip.svelte';
+	import OutcomeStrip from '@sqlstack/dagnet-ui/outcome-strip.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';

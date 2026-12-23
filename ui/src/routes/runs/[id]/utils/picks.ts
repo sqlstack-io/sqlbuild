@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-page/picks';
+export * from '@sqlstack/dagnet-ui/run-page/picks';

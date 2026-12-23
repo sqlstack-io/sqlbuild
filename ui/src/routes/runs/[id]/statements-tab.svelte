@@ -12,7 +12,7 @@
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import type { RunStatement } from '$lib/api';
 	import SqlBlock from '$lib/components/code/sql-block.svelte';
-	import CopyButton from '$lib/shared/copy-button.svelte';
+	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { clockTime, shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';

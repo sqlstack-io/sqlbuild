@@ -3,11 +3,11 @@
 
 import { WITHHELD, type Capability, type EffectiveWarehouse, type LaunchVerb, type SelectionVocabulary, type SnapshotNode } from '$lib/api';
 import { suggest, VALUES_OF } from '$lib/selection/suggest';
-import { commandAssist, fromTitle, type AssistData as SharedAssistData, type Fact, type Item } from '$lib/shared/command-assist';
+import { commandAssist, fromTitle, type AssistData as SharedAssistData, type Fact, type Item } from '@sqlstack/dagnet-ui/command-assist';
 import { commandJob, parseCommand, selectorOf, type CommandParts } from './command';
 import { flagSpec, verbSpec, VERBS } from './command-table';
 
-export { applyItem, dayItem, FROM_COLOR, FROMS, fromLabel, fromTitle, spans, type Assist, type Fact, type From, type Item, type Note, type Row } from '$lib/shared/command-assist';
+export { applyItem, dayItem, FROM_COLOR, FROMS, fromLabel, fromTitle, spans, type Assist, type Fact, type From, type Item, type Note, type Row } from '@sqlstack/dagnet-ui/command-assist';
 
 type VocabularyList = keyof Omit<SelectionVocabulary, 'snapshotId'>;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunDetail, RunRow } from '$lib/api';
-import { eligible, eligibleIds } from '$lib/shared/runs-list/bulk';
+import { eligible, eligibleIds } from '@sqlstack/dagnet-ui/runs-list/bulk';
 import { rerunChoices } from './rerun';
 
 const detail = (status: string, unfinished: string[]) =>

@@ -9,7 +9,7 @@ import { baselineKey, findings, type Finding } from './check';
 const SRC = new URL('../../', import.meta.url).pathname;
 const BASELINE = new URL('./baseline.txt', import.meta.url).pathname;
 
-/** Source the copy check reads: routes and lib, without tests, mocks, the API layer or UI kit primitives. */
+/** Source the copy check reads: routes, lib and the views in dagnet-ui, without tests, mocks, the API layer or UI kit primitives. */
 function files(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
 		const path = join(dir, name);
@@ -23,7 +23,7 @@ const isLabelFile = (rel: string) => /(^|\/)labels\.ts$|^lib\/status\.ts$|^lib\/
 
 function scan(): { all: Finding[]; allowed: number } {
 	let allowed = 0;
-	const all = files(SRC).flatMap((path) => {
+	const all = [...files(SRC), ...files(join(SRC, '../node_modules/@sqlstack/dagnet-ui/src'))].flatMap((path) => {
 		const rel = relative(SRC, path);
 		const result = findings(rel, readFileSync(path, 'utf8'), isLabelFile(rel));
 		allowed += result.allowed;

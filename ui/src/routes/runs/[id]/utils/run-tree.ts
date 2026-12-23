@@ -1,4 +1,4 @@
-// SQLBuild's run tree (lib/shared/run-tree/run-tree.ts): folders by the Catalog's grouping, `path:` selectors by
+// SQLBuild's run tree (@sqlstack/dagnet-ui/run-tree/run-tree.ts): folders by the Catalog's grouping, `path:` selectors by
 // its project layout, and what a clone or janitor run did to a node.
 
 import type { CatalogNode, Run, RunNode } from '$lib/api';
@@ -6,8 +6,8 @@ import { folderOf } from '$lib/lineage/catalog-graph';
 import { nodeActionLabel } from '$lib/operate/labels';
 import { to } from '$lib/paths';
 import { canSelectByPath } from '$lib/project-layout';
-import * as tree from '$lib/shared/run-tree/run-tree';
-import type { RunTreeViewHost } from '$lib/shared/run-tree/run-tree-view';
+import * as tree from '@sqlstack/dagnet-ui/run-tree/run-tree';
+import type { RunTreeViewHost } from '@sqlstack/dagnet-ui/run-tree/run-tree-view';
 import { rowsText } from './events';
 
 export {
@@ -35,7 +35,7 @@ export {
 	type RowCounts,
 	type RowState,
 	type TreeView
-} from '$lib/shared/run-tree/run-tree';
+} from '@sqlstack/dagnet-ui/run-tree/run-tree';
 
 export type TreeRow = tree.TreeRow<Run, RunNode>;
 export type VisibleRow = tree.VisibleRow<Run, RunNode>;

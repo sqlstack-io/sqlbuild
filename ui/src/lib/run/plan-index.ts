@@ -1,13 +1,13 @@
-// SQLBuild's plan index (lib/shared/plan-index.ts): its sections and groups (plan-sections.ts), a changed
+// SQLBuild's plan index (@sqlstack/dagnet-ui/plan-index.ts): its sections and groups (plan-sections.ts), a changed
 // model's row with the diff it opens, and a plan without its rows. Pure.
 
 import type { PlanDiff, PlanDocument, PlanPageSection } from '$lib/api';
 import { plural } from '$lib/format/plural';
-import { diffStats, lineClass, planIndex, whitespaceOnly, type DiffLine, type PlanGroup as GroupOf, type PlanRow } from '$lib/shared/plan-index';
+import { diffStats, lineClass, planIndex, whitespaceOnly, type DiffLine, type PlanGroup as GroupOf, type PlanRow } from '@sqlstack/dagnet-ui/plan-index';
 import { GROUPS, PARTS, SECTIONS, type PlanGroupKey } from './plan-sections';
 import { forwardOnly, planSections, type PlanEntry } from './plan-text';
 
-export { DIFF_PREVIEW, MESSAGE_GROUPS, WARNINGS_SHOWN, diffPreview, diffStats, groupWarnings, isNote, sectionNote, selectedGroup, sharedNote, warningTemplate, whitespaceOnly, type DiffLine, type PlanRow, type WarningGroup } from '$lib/shared/plan-index';
+export { DIFF_PREVIEW, MESSAGE_GROUPS, WARNINGS_SHOWN, diffPreview, diffStats, groupWarnings, isNote, sectionNote, selectedGroup, sharedNote, warningTemplate, whitespaceOnly, type DiffLine, type PlanRow, type WarningGroup } from '@sqlstack/dagnet-ui/plan-index';
 export type { PlanGroupKey } from './plan-sections';
 
 export type ChangeKind = 'query' | 'config' | 'function' | 'schema';
