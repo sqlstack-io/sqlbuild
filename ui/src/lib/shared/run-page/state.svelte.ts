@@ -1,26 +1,20 @@
-import { goto } from '$app/navigation';
-import { to } from '$lib/paths';
-import { DEMO, type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError, type RunOutputLine } from '$lib/api';
-import { untrack } from 'svelte';
-import { errorMessage } from '$lib/platform/labels';
-import { app } from '$lib/state/app.svelte';
-import { createResource } from '$lib/state/resource.svelte';
-import { afterPaint } from '$lib/browser/paint';
-import { createSelection } from '$lib/state/selection.svelte';
-import { nodeLabel } from '$lib/operate/labels';
-import { pageMemory } from './utils/page-memory';
-import { withNameToggled } from './utils';
-import { holdsText, QUICK, toggleText } from './utils/log-query';
-import { isActiveRun } from '$lib/status';
+import { isActiveRun } from '@sqlstack/dagnet-ui/run-status';
 import { formatStamp } from '@sqlstack/ui-kit/time';
-import type { BottomTab } from './types';
-import { bannersFor } from '$lib/shared/run-head/banners';
-import { ASKED } from './utils/banners';
-import { currentNodes, groupNodeRows, groupNodes, latestAttempts, previousAttempt, progressOf, queuedJobs, spanVersions, baseVersion } from './utils';
-import type { RowState } from './utils/run-tree';
-import type { RunLog } from './utils/events';
-import { TimeMerge } from './utils/time-list';
-import { groupRetryRows, restartableJobs } from './utils/group-retry-rows';
+import { untrack } from 'svelte';
+import { afterPaint } from '../paint';
+import { bannersFor } from '../run-head/banners';
+import { nodeLabel } from '../run-labels';
+import type { LogEvent, RunLog } from '../run-log/log';
+import { holdsText, toggleText } from '../run-log/log-query';
+import { TimeMerge } from '../run-log/time-list';
+import { groupRetryRows, restartableJobs } from '../run-menus/group-retry';
+import { baseVersion, currentNodes, groupNodeRows, latestAttempts, previousAttempt, queuedJobs, spanVersions } from '../run-tree/members';
+import type { RowState } from '../run-tree/run-tree';
+import type { MemberRetryScope, Run, RunEdge, RunNode, RunNodeError, RunOutputLine } from '../runs';
+import type { RunPageDetail, RunPageHost, RunPageSelection } from './host';
+import { groupNodes, progressOf } from './nodes';
+import { pageMemory } from './page-memory';
+import { withNameToggled } from './picks';
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -29,18 +23,25 @@ function message(error: unknown): string {
 const NO_EDGES: RunEdge[] = [];
 
 /** One followed run's part of the page: its events, the lines its nodes logged and what it printed. An app adds what else it follows a run for. */
-export type FollowedRun = { id: string; events: RunEvent[]; lines: (RunOutputLine & { runId: string })[]; logs: RunEvent[] };
+export type FollowedRun<E extends LogEvent = LogEvent> = { id: string; events: E[]; lines: (RunOutputLine & { runId: string })[]; logs: E[] };
 
 /**
  * A run page's state without the app's own parts: data, the node selection that filters the bottom pane, and actions.
  * `follow` reads run `id` on from where its last read stopped; `ended` says the run had ended when the read started.
+ * `Tab` names the bottom pane's tabs, of which the page itself knows only the log; `W` is what a run does to its nodes.
  */
-export function runCore<R extends FollowedRun>(runId: string, follow: (id: string, ended: boolean) => Promise<R>) {
+export function runState<Rn extends Run, N extends RunNode, D extends RunPageDetail<Rn, N>, W, E extends LogEvent, R extends FollowedRun<E>, S extends RunPageSelection, Tab extends string>(
+	host: RunPageHost<Rn, N, D, W, S>,
+	runId: string,
+	follow: (id: string, ended: boolean) => Promise<R>
+) {
+	const app = host.app;
+	const createResource = host.resource;
 	// Back to this page restores it as it was.
 	const memory = pageMemory(runId);
 	const remembered = <T>(key: string, fallback: T): T => (key in memory ? (memory[key] as T) : fallback);
 	// A running job run changes many times a second. Its node states are small and reload at most every
-	// second; its log, statements, output and cost at most every few seconds, so the page keeps up
+	// second; its log, its output and an app's other bulky reads at most every few seconds, so the page keeps up
 	// instead of falling ever further behind.
 	const BULKY = { every: 3000 };
 	// `runs` too: a job run or rerun of this run is queued as a run of its own.
@@ -65,7 +66,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 	// Derived, so a reload that brings the same lineage back leaves what reads it alone.
 	const edges = $derived(edgesRes.data?.edges ?? NO_EDGES);
 	const edgesKnown = $derived(!edgesRes.error && edgesRes.data?.nodeCount === nodeCount);
-	// A group run's own reads are nearly empty, so its log and statements gather its job runs' too.
+	// A group run's own reads are nearly empty, so its log gathers its job runs' too.
 	// A string of the sorted IDs, so the reads below reload only when the set of runs changes: not on every detail
 	// reload, nor when a reload lists the job runs in another order, which would read every one again at once.
 	const runKey = $derived([runId, ...(detailRes.data?.children ?? []).map((c) => c.id).sort()].join(','));
@@ -81,7 +82,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 	/** Each of the page's runs changes under its own topic: the bulky reads follow those, not the location's runs. */
 	const runTopics = (): string[] => runKey.split(',').map((id) => `run:${id}`);
 	// How many signals each run had, and how many of each other kind, such as `all` (a reconnect, which may
-	// have missed any) and `warehouse_sync` (which brings cost): a read is repeated only when its count moved.
+	// have missed any) and an app's own channels: a read is repeated only when its count moved.
 	const signalled = new Map<string, number>();
 	$effect(() =>
 		app.client.changes.subscribe(({ channel }) => {
@@ -132,21 +133,22 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 	const followed = perRun(async (id) => [await follow(id, endedRuns().has(id))]);
 	const followRes = createResource((client) => (client.supports('followRun') ? followed.read() : Promise.resolve([])), runTopics, { ...BULKY, raw: true });
 	// Each run's lists only grow between reads: the merged lists take in what was added, not sort everything again.
-	const eventsInTime = new TimeMerge<RunEvent>((e) => e.occurredAt);
+	const eventsInTime = new TimeMerge<E>((e) => e.occurredAt);
 	const outputInTime = new TimeMerge<R['lines'][number]>((l) => l.at);
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
 	const events = $derived(eventsInTime.merge((followRes.data ?? []).flatMap((r) => [[`${r.id} events`, r.events], [`${r.id} logs`, r.logs]] as const)));
 	/** The runs' printed lines in time order; none where the person may not view evidence. */
 	const output = $derived(outputInTime.merge((followRes.data ?? []).map((r) => [r.id, r.lines] as const)));
 	/** Each run's log as read so far, the run first and then its job runs, for the log's parts. */
-	/** What this run does to its nodes; a group's job runs are builds. */
-	const work = $derived(detailRes.data?.run.work.command ?? 'build');
+	/** What this run does to its nodes, for its log; a group's job runs' is asked once. */
+	const work = $derived(host.workOf(detailRes.data?.run ?? null));
+	const jobWork = host.workOf(null);
 	/** Why each run failed outside any node, from the run and its job runs the page reads, for its log's failed command line. */
 	const failureById = $derived(new Map([...(detailRes.data?.children ?? []), ...(detailRes.data ? [detailRes.data.run] : [])].map((r) => [r.id, r.failure])));
-	const runLogs = $derived<RunLog[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines, work: r.id === runId ? work : 'build', failure: failureById.get(r.id) ?? null })));
+	const runLogs = $derived<RunLog<E, W>[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines, work: r.id === runId ? work : jobWork, failure: failureById.get(r.id) ?? null })));
 
 	const detail = $derived(detailRes.data ?? null);
-	const run = $derived(detail?.run ?? null);
+	const run = $derived<Rn | null>(detail?.run ?? null);
 	// The versions a group run has gone through, when more than one, and when each was published: read only for
 	// such a run, and again only when its versions change.
 	const startedFrom = $derived(baseVersion(run, detail?.children ?? []));
@@ -177,7 +179,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		['snapshot']
 	);
 	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c])));
-	const nodes = $derived(detail?.nodes ?? []);
+	const nodes = $derived<N[]>(detail?.nodes ?? []);
 	/** A group run's nodes as they stand: each job's once, at its newest attempt; the tree and the counts read these. */
 	const current = $derived(currentNodes(detail?.children ?? [], nodes));
 	/** A group run's nodes counted once each, as the runs list counts them: the header's figures read these. */
@@ -214,18 +216,18 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 	const cause = $derived(output.find((l) => l.error)?.text ?? null);
 	const banners = $derived(
 		detail
-			? bannersFor(detail, app.now, cause, ASKED)
+			? bannersFor(detail, app.now, cause, host.asked)
 			: []
 	);
 	let showDetails = $state(false);
 
 	// ---- the selection to plan: the Lineage page's own selection, typed or picked ----
-	// It reads like `sqb build -s …`; quick picks fill it, and ticking a node on the timeline or graph adds
+	// It reads like the command's `-s …`; quick picks fill it, and ticking a node on the timeline or graph adds
 	// or removes its name. The timeline, the graph and (by default) the log follow what it selects.
-	const selection = createSelection({ initial: { select: remembered('select', ''), exclude: remembered('exclude', '') } });
+	const selection = host.selection({ select: remembered('select', ''), exclude: remembered('exclude', '') });
 	/** The run's nodes the selection selects, by key. */
 	const selected = $derived(selection.keys ? [...new Set(nodes.filter((n) => selection.keys!.has(n.nodeKey)).map((n) => n.nodeKey))] : []);
-	let tab = $state<BottomTab>(remembered('tab', 'log'));
+	let tab = $state<Tab | 'log'>(remembered('tab', 'log'));
 	/** The run's nodes the selection leaves out by name (`--exclude`), struck through on the timeline and graph. */
 	const excluded = $derived.by(() => {
 		const out = new Set(selection.exclude.split(/\s+/).filter(Boolean));
@@ -234,7 +236,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 
 	/**
 	 * Ticking a node always toggles whether it is shown: its plain name comes out of, or goes
-	 * into, the selection; a node selected through a pick such as `fct_order_margin+` is excluded instead,
+	 * into, the selection; a node selected through a pick such as `orders+` is excluded instead,
 	 * and ticking it again takes the exclude back out.
 	 */
 	function selectNode(key: string) {
@@ -266,9 +268,9 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		selection.exclude = '';
 	}
 
-	// ---- Statements and Cost: a node picked for one of them; the log has its filter text instead ----
+	// ---- an app's other tabs: a node picked for one of them; the log has its filter text instead ----
 	// A jump's filter belongs to the tab it opened (`tab`); leaving that tab drops it.
-	let focus = $state<{ label: string; keys: string[]; tab?: BottomTab; job?: string } | null>(remembered('focus', null));
+	let focus = $state<{ label: string; keys: string[]; tab?: Tab | 'log'; job?: string } | null>(remembered('focus', null));
 
 	/** The failure summary's Show in log: its words become the log's filter text. */
 	function showInLog(query: string) {
@@ -290,10 +292,10 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 	}
 
 	/**
-	 * A node picked for a tab: the log gets `node:<name>` in its text; Statements and Cost follow it as before. With
+	 * A node picked for a tab: the log gets `node:<name>` in its text; another tab follows it as before. With
 	 * `job`, only that job's node, for a group run whose jobs build the same node key.
 	 */
-	function focusNode(key: string, nextTab: BottomTab, job?: string | null) {
+	function focusNode(key: string, nextTab: Tab | 'log', job?: string | null) {
 		if (nextTab === 'log') {
 			logQuery = toggleText(logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('node:')).join(' '), `node:${nodeLabel(key)}`);
 			focus = null;
@@ -301,7 +303,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		tab = nextTab;
 	}
 
-	/** A group run's job: its detail opens above the log, which gets `job:<name>`, and statements and cost follow its nodes. Again closes it. */
+	/** A group run's job: its detail opens above the log, which gets `job:<name>`, and an app's other tabs follow its nodes. Again closes it. */
 	function openJob(runId: string, jobKey: string, keys: string[]) {
 		const closing = openMember === runId;
 		memberRun = closing ? null : runId;
@@ -316,7 +318,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		focus = closing ? null : { label: jobKey, keys, job: jobKey };
 	}
 
-	function switchTab(next: BottomTab) {
+	function switchTab(next: Tab | 'log') {
 		if (focus?.tab && focus.tab !== next) focus = null;
 		tab = next;
 	}
@@ -349,7 +351,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		errorsFlush = null;
 		const scope = app.scope;
 		if (!errorsReadable || !scope) {
-			for (const n of asking) nodeErrors[`${n.runId}/${n.nodeKey}`] = { failure: DEMO ? 'not recorded in this demo' : 'you may not view node error text here' };
+			for (const n of asking) nodeErrors[`${n.runId}/${n.nodeKey}`] = { failure: host.noErrorText };
 			return;
 		}
 		const batches: RunNode[][] = [];
@@ -361,7 +363,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 						nodeErrors[`${read.runId}/${read.nodeKey}`] = read.error ?? { failure: read.refusal ?? 'the server has no record of it in this run' };
 					}
 				} catch (error) {
-					const failure = errorMessage(error);
+					const failure = host.errorMessage(error);
 					for (const n of batch) nodeErrors[`${n.runId}/${n.nodeKey}`] = { failure };
 				}
 			})
@@ -440,7 +442,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		try {
 			const id = await app.client.rerunRun(scope, run.id, fromFailure);
 			// Busy until the new run's page opens, so a second click can't start a second run.
-			await goto(to(`/runs/${id}`));
+			await host.open(`/runs/${id}`);
 		} catch (e) {
 			actionError = { text: message(e), jobs: [] };
 		} finally {
@@ -486,7 +488,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		get output() {
 			return output;
 		},
-		/** Whether the runs' events, output and statements have been read for every run the page follows; a count before would be a part. */
+		/** Whether what the page follows has been read for every one of its runs; a count before would be a part. */
 		get whole() {
 			return followed.whole;
 		},
@@ -653,7 +655,7 @@ export function runCore<R extends FollowedRun>(runId: string, follow: (id: strin
 		get tab() {
 			return tab;
 		},
-		set tab(value: BottomTab) {
+		set tab(value: Tab | 'log') {
 			switchTab(value);
 		},
 		selectNode,

@@ -12,8 +12,8 @@ export type BannerDetail = { run: Run; cancel: CancelProgress | null; waits: Que
 const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/, '$1m');
 
 /**
- * Cancel progress in words, e.g. "Stopping: running queries were cancelled 12s ago. Force stop in 48s if it's still running".
- * `asked` is what asking the worker to stop did, in the app's words, such as "running queries were cancelled".
+ * Cancel progress in words, e.g. "Stopping: its running steps were told to stop 12s ago. Force stop in 48s if it's still running".
+ * `asked` is what asking the worker to stop did, in the app's words, such as "its running steps were told to stop".
  */
 export function cancelWords(cancel: CancelProgress, now: number, asked: string): string {
 	const by = cancel.requestedBy ? ` by ${cancel.requestedBy.displayName}` : '';

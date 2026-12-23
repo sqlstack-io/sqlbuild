@@ -9,7 +9,14 @@ import { commandJob, selectionHref } from '$lib/run/command';
 import { runCostOf, runFailures, summaryOf, type RunFailure } from './utils';
 import { checkTally } from './utils/summary';
 import type { BottomTab } from './types';
-import { runCore } from './state-core.svelte';
+import { runState } from '$lib/shared/run-page/state.svelte';
+import { DEMO, type Run, type RunCommand, type RunDetail, type RunEvent, type RunNode } from '$lib/api';
+import { errorMessage } from '$lib/platform/labels';
+import { createSelection } from '$lib/state/selection.svelte';
+import { ASKED } from './utils/banners';
+
+/** What the page follows of a run: the shared page's part, and the run's statements. */
+type Followed = Pick<RunFollow, 'events' | 'lines' | 'logs'> & { id: string; statements: ReturnType<typeof followedStatements> };
 
 /** Run detail state: the run page's own, with SQLBuild's statements, cost, checks, failures and rerun commands. */
 export function createRunDetailState(runId: string) {
@@ -23,11 +30,25 @@ export function createRunDetailState(runId: string) {
 		const key = `${app.scope?.locationId}|${id}`;
 		return follows.get(key) ?? follows.set(key, newFollow(printing())).get(key)!;
 	};
-	const core = runCore(runId, async (id, ended) => {
-		const follow = followOf(id);
-		await followRun(app.client, app.scope!, follow, { id, ended });
-		return { id, events: follow.events, lines: follow.lines, logs: follow.logs, statements: followedStatements(follow) };
-	});
+	const core = runState<Run, RunNode, RunDetail, RunCommand, RunEvent, Followed, ReturnType<typeof createSelection>, BottomTab>(
+		{
+			app,
+			resource: createResource,
+			selection: (initial) => createSelection({ initial }),
+			open: (path) => goto(to(path)),
+			// A group's job runs are builds.
+			workOf: (run) => run?.work.command ?? 'build',
+			errorMessage,
+			noErrorText: DEMO ? 'not recorded in this demo' : 'you may not view node error text here',
+			asked: ASKED
+		},
+		runId,
+		async (id, ended) => {
+			const follow = followOf(id);
+			await followRun(app.client, app.scope!, follow, { id, ended });
+			return { id, events: follow.events, lines: follow.lines, logs: follow.logs, statements: followedStatements(follow) };
+		}
+	);
 
 	/** The runs' check results, tallied as their events are read on. */
 	const tallyChecks = checkTally();
@@ -140,7 +161,7 @@ export function createRunDetailState(runId: string) {
 		rerunCommand
 	};
 	// The core's members are copied as they are defined, getters included: a spread would read each once, here.
-	return Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), ...Object.getOwnPropertyDescriptors(own) }) as Omit<typeof core, 'tab'> & typeof own;
+	return Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), ...Object.getOwnPropertyDescriptors(own) }) as Omit<typeof core, keyof typeof own> & typeof own;
 }
 
 export type RunDetailState = ReturnType<typeof createRunDetailState>;
