@@ -13,7 +13,7 @@ from sqlbuild._native import (
     fit_auxiliary_relation_name,
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.constants import NULL_SAFE_KEY_MATCH
+from sqlbuild.adapter.contract.constants import KEY_MATCH, NULL_SAFE_KEY_MATCH
 from sqlbuild.adapter.contract.models import ReplacementKey
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
@@ -166,45 +166,35 @@ def newest_rows(
 
     adapter: Any = context.adapter
     entry: ModelPlanEntry = context.entry
-    delta_qualified, target_qualified = relations
+    delta_qualified, _ = relations
     keys: str = _keys(adapter=adapter, entry=entry, alias=None)
-    target_keys: str = _keys(adapter=adapter, entry=entry, alias="__sqlbuild_target")
     projection: str = ", ".join(columns)
-    newest: str = ", ".join(adapter.render_identifier(column) for column in entry.newest_by)
     incoming: str = (
         f"(SELECT {projection}, ROW_NUMBER() OVER (PARTITION BY {keys} ORDER BY "
         f"{_newest_first(adapter=adapter, entry=entry, alias=None)}) AS {_RANK} "
         f"FROM {delta_qualified}) AS __sqlbuild_incoming"
     )
-    kept_target: str = "" if replaced is None else f" WHERE NOT ({replaced})"
-    existing: str = (
-        f"(SELECT {keys}, {newest}, {_PRESENT} FROM (SELECT {target_keys}, "
-        + ", ".join(
-            f"__sqlbuild_target.{adapter.render_identifier(column)}" for column in entry.newest_by
+    arms: tuple[tuple[str, bool], ...] = (("__sqlbuild_existing", False),) + (
+        (("__sqlbuild_existing_null", True),)
+        if entry.incremental_strategy == IncrementalStrategy.DELETE_INSERT
+        else ()
+    )
+    joins: str = "".join(
+        " LEFT JOIN "
+        + _existing(adapter=adapter, entry=entry, relations=relations, replaced=replaced, arm=arm)
+        for arm in arms
+    )
+    kept: str = "".join(
+        f" AND NOT (COALESCE({name}.{_PRESENT}, 0) = 1 AND ("
+        + _older(
+            adapter=adapter, columns=entry.newest_by, incoming="__sqlbuild_incoming", existing=name
         )
-        + f", 1 AS {_PRESENT}, ROW_NUMBER() OVER (PARTITION BY {target_keys} ORDER BY "
-        f"{_newest_first(adapter=adapter, entry=entry, alias='__sqlbuild_target')}) AS {_RANK} "
-        f"FROM {target_qualified} AS __sqlbuild_target INNER JOIN (SELECT DISTINCT {keys} "
-        f"FROM {delta_qualified}) AS __sqlbuild_keys ON "
-        + _key_match(
-            adapter=adapter, entry=entry, left="__sqlbuild_target", right="__sqlbuild_keys"
-        )
-        + f"{kept_target}) AS __sqlbuild_ranked_target WHERE {_RANK} = 1) AS __sqlbuild_existing"
+        + "))"
+        for name, _ in arms
     )
     selected: str = ", ".join(f"__sqlbuild_incoming.{column}" for column in columns)
-    older: str = _older(
-        adapter=adapter,
-        columns=entry.newest_by,
-        incoming="__sqlbuild_incoming",
-        existing="__sqlbuild_existing",
-    )
     sql: str = (
-        f"SELECT {selected} FROM {incoming} LEFT JOIN {existing} ON "
-        + _key_match(
-            adapter=adapter, entry=entry, left="__sqlbuild_incoming", right="__sqlbuild_existing"
-        )
-        + f" WHERE __sqlbuild_incoming.{_RANK} = 1 AND NOT "
-        f"(COALESCE(__sqlbuild_existing.{_PRESENT}, 0) = 1 AND ({older}))"
+        f"SELECT {selected} FROM {incoming}{joins} WHERE __sqlbuild_incoming.{_RANK} = 1{kept}"
     )
     row: Any = adapter.execute(
         connection=context.connection,
@@ -239,13 +229,68 @@ def _keys(*, adapter: Any, entry: ModelPlanEntry, alias: str | None) -> str:
     return ", ".join(f"{prefix}{adapter.render_identifier(key)}" for key in entry.unique_key)
 
 
-def _key_match(*, adapter: Any, entry: ModelPlanEntry, left: str, right: str) -> str:
-    """`left` and `right` hold one key, a NULL matching a NULL as the write's delete matches it."""
+def _key_match(*, adapter: Any, entry: ModelPlanEntry, left: str, right: str, nulls: bool) -> str:
+    """`left` and `right` hold one key: by `=`, or with `nulls` also a NULL matching a NULL."""
 
+    pattern: str = NULL_SAFE_KEY_MATCH if nulls else KEY_MATCH
     rendered: tuple[str, ...] = tuple(adapter.render_identifier(key) for key in entry.unique_key)
     return " AND ".join(
-        NULL_SAFE_KEY_MATCH.format(target=f"{left}.{key}", source=f"{right}.{key}")
-        for key in rendered
+        pattern.format(target=f"{left}.{key}", source=f"{right}.{key}") for key in rendered
+    )
+
+
+def _existing(
+    *,
+    adapter: Any,
+    entry: ModelPlanEntry,
+    relations: tuple[str, str],
+    replaced: str | None,
+    arm: tuple[str, bool],
+) -> str:
+    """The target's newest row per delta key outside `replaced`; `arm` names it and picks NULLs."""
+
+    delta_qualified, target_qualified = relations
+    name, nulls = arm
+    keys: str = _keys(adapter=adapter, entry=entry, alias=None)
+    target_keys: str = _keys(adapter=adapter, entry=entry, alias="__sqlbuild_target")
+    newest: str = ", ".join(adapter.render_identifier(column) for column in entry.newest_by)
+    filters: list[str] = [] if replaced is None else [f"NOT ({replaced})"]
+    key_filter: str = ""
+    if nulls:
+        filters.append(_has_null_key(adapter=adapter, entry=entry, alias="__sqlbuild_target"))
+        key_filter = f" WHERE {_has_null_key(adapter=adapter, entry=entry, alias=None)}"
+    where: str = "" if not filters else " WHERE " + " AND ".join(filters)
+    return (
+        f"(SELECT {keys}, {newest}, {_PRESENT} FROM (SELECT {target_keys}, "
+        + ", ".join(
+            f"__sqlbuild_target.{adapter.render_identifier(column)}" for column in entry.newest_by
+        )
+        + f", 1 AS {_PRESENT}, ROW_NUMBER() OVER (PARTITION BY {target_keys} ORDER BY "
+        f"{_newest_first(adapter=adapter, entry=entry, alias='__sqlbuild_target')}) AS {_RANK} "
+        f"FROM {target_qualified} AS __sqlbuild_target INNER JOIN (SELECT DISTINCT {keys} "
+        f"FROM {delta_qualified}{key_filter}) AS __sqlbuild_keys ON "
+        + _key_match(
+            adapter=adapter,
+            entry=entry,
+            left="__sqlbuild_target",
+            right="__sqlbuild_keys",
+            nulls=nulls,
+        )
+        + f"{where}) AS __sqlbuild_ranked_target WHERE {_RANK} = 1) AS {name} ON "
+        + _key_match(
+            adapter=adapter, entry=entry, left="__sqlbuild_incoming", right=name, nulls=nulls
+        )
+    )
+
+
+def _has_null_key(*, adapter: Any, entry: ModelPlanEntry, alias: str | None) -> str:
+    prefix: str = "" if alias is None else f"{alias}."
+    return (
+        "("
+        + " OR ".join(
+            f"{prefix}{adapter.render_identifier(key)} IS NULL" for key in entry.unique_key
+        )
+        + ")"
     )
 
 

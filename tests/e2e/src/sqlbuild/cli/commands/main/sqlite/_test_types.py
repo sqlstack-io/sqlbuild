@@ -147,3 +147,14 @@ class RepeatedUniqueKeyTestCase:
     expected_second_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScaleTestCase:
+    """A `newest_by` model over a large table, and how long its next build may take."""
+
+    description: str
+    strategy: str
+    table_rows: int
+    batch_keys: int
+    time_limit_seconds: float
