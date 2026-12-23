@@ -225,7 +225,7 @@ class RecordingSnowflakeWarehouse:
     cursor_bound_rendezvous: int = 0
     failing_relations: frozenset[str] = frozenset()
     failing_metadata_schemas: frozenset[str] = frozenset()
-    current_database: str = "ANALYTICS"
+    current_database: str | None = "ANALYTICS"
     extra_schemas: frozenset[tuple[str, str]] = frozenset()
     forbidden_schemas: frozenset[str] = frozenset()
     cursor_values: tuple[str, str] = ("2026-01-01 00:00:00.000", "2026-01-31 00:00:00.000")
@@ -410,7 +410,8 @@ class RecordingSnowflakeWarehouse:
 
     def _scope_metadata_relation(self, match: re.Match[str]) -> str:
         table: str = f"fake_{match.group('view').lower()}"
-        database: str = (match.group("database") or self.current_database).replace("'", "''")
+        scoped: str | None = match.group("database") or self.current_database
+        database: str = _SCOPED_DATABASE_ACTIONS[scoped is None](scoped).replace("'", "''")
         return f"(SELECT * FROM {table} WHERE table_catalog = '{database}') AS {table}"
 
     def _answer_current_database(
@@ -436,7 +437,7 @@ class RecordingSnowflakeWarehouse:
         """Mimic Snowflake: SHOW TABLES/VIEWS report 2043 for a missing database or schema."""
 
         parts: tuple[str, ...] = (
-            self.current_database,
+            self.current_database or "",
             *(part.strip('"') for part in scope.split(".")),
         )[-2:]
         _FAILED_SCHEMA_ACTIONS[parts[-1] in self.failing_metadata_schemas](scope)
@@ -596,6 +597,25 @@ def _raise_unavailable_relation(relation: str) -> None:
 _MISSING_RELATION_ACTIONS: dict[bool, Callable[[str], None]] = {
     False: _accept_relation,
     True: _raise_unavailable_relation,
+}
+
+
+def _scoped_database(database: str | None) -> str:
+    return str(database)
+
+
+def _raise_no_current_database(database: str | None) -> str:
+    del database
+    raise FakeSnowflakeProgrammingError(
+        "090105 (22000): Cannot perform SELECT. This session does not have a current "
+        "database. Call 'USE DATABASE', or use a qualified name.",
+        errno=90105,
+    )
+
+
+_SCOPED_DATABASE_ACTIONS: dict[bool, Callable[[str | None], str]] = {
+    False: _scoped_database,
+    True: _raise_no_current_database,
 }
 
 
