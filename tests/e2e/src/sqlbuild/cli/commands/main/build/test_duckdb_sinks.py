@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -75,6 +76,17 @@ _SIX: str = _ENDS_EARLIER.replace(
     "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id",
     "SELECT unnest([1, 2, 3, 4, 5, 6]) AS order_id",
 )
+# Replaces the build's sink run with one raising a RuntimeError that has no message.
+_SINK_RAISES: str = """
+import sqlbuild.executor.build._helpers.load_node as load_node
+
+
+def _raised(**arguments):
+    raise RuntimeError()
+
+
+load_node.run_sink = _raised
+"""
 _HELD: str = (
     "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id INTEGER); "
     "INSERT INTO serving.orders VALUES (1), (5), (9)"
@@ -664,3 +676,46 @@ def test_given_a_cursor_window_when_building_a_cursor_sink_then_it_replaces_only
     assert run.returncode == test_case.expected_exit_code, output
     assert test_case.expected_fragment in output, output
     assert tuple(rows) == test_case.expected_rows, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbEmptySinkE2ETestCase(
+            description="a sink run raising a bare RuntimeError fails naming it, not as delivered",
+            sink_entry=", write_strategy append",
+            expected_exit_code=1,
+            expected_fragment="RuntimeError raised without a message",
+            expected_rows=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_sink_that_raises_without_a_message_when_building_then_it_fails_naming_it(
+    tmp_path: Path, test_case: DuckDbEmptySinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_ORDERS.format(entry=test_case.sink_entry),
+    )
+    extlib: Path = tmp_path / "extlib"
+    extlib.mkdir()
+    _ = (extlib / "sitecustomize.py").write_text(_SINK_RAISES, encoding="utf-8")
+
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"),
+        project_dir=project_dir,
+        env={
+            "PYTHONPATH": os.pathsep.join(
+                filter(None, (str(extlib), os.environ.get("PYTHONPATH")))
+            ),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+    )
+    output: str = " ".join((run.stdout + run.stderr).split())
+
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert _DELIVERED not in output, output
