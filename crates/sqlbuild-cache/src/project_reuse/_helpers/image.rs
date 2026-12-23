@@ -4,9 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::digest::types::ContentDigest;
-use crate::project_reuse::_helpers::sections::{
-    decode_sections, encode_sections, write_atomically,
-};
+use crate::project_reuse::_helpers::sections::{read_sections, write_sections};
 use crate::project_reuse::constants::{
     REUSE_IMAGE_SUFFIX, REUSE_OUTPUT_SUFFIX, REUSE_STORE_SUFFIX,
 };
@@ -25,31 +23,20 @@ pub(crate) fn write_image(path: &Path, sections: &ImageSections) -> std::io::Res
         .iter()
         .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
         .collect();
-    let (encoded, identity) = encode_sections(IMAGE_ROLE, &borrowed);
-    write_atomically(&image_path(path), &encoded)?;
-    Ok(identity)
+    write_sections(&image_path(path), IMAGE_ROLE, &borrowed)
 }
 
 /// The slot's image, marked as used, or `None` when it is missing, damaged or another compile's.
 pub(crate) fn read_image(path: &Path, identity: &ContentDigest) -> Option<ImageSections> {
     let file_path: PathBuf = image_path(path);
-    let bytes: Vec<u8> = match std::fs::read(&file_path) {
-        Ok(bytes) => bytes,
-        Err(_unreadable) => return None,
-    };
-    let Ok(file) = decode_sections(&bytes, IMAGE_ROLE) else {
+    let Ok(file) = read_sections(&file_path, IMAGE_ROLE) else {
         return None;
     };
     if file.identity != *identity {
         return None;
     }
-    let sections: ImageSections = file
-        .sections
-        .into_iter()
-        .map(|(name, bytes)| (name, bytes.to_vec()))
-        .collect();
     mark_used(&file_path);
-    Some(sections)
+    Some(file.sections)
 }
 
 /// Mark an image as just used; failing to is harmless and only affects pruning order.
