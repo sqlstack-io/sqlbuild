@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-page/page-memory';
+export * from '@sqlstack/dagnet-ui/run-page/page-memory';

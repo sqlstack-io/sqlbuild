@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createCopyState } from '$lib/shared/copy-state.svelte';
+	import { createCopyState } from '@sqlstack/dagnet-ui/copy-state.svelte';
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import CopyIcon from '@lucide/svelte/icons/copy';

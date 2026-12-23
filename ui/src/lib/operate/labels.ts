@@ -45,7 +45,7 @@ export { overlapHelp, overlapPlain, jobPolicyText, onFailureText } from '@sqlsta
 
 export { describeNodeWaits, describeWait, nodeWaitTechnical, waitTechnical, waitText, type WaitPart } from '@sqlstack/dagnet-ui/queue';
 
-export { outcomeCounts } from '$lib/shared/run-failure';
+export { outcomeCounts } from '@sqlstack/dagnet-ui/run-failure';
 
 export { shortRunId };
 
@@ -140,4 +140,4 @@ export function narrowingTag(narrowing: { select: string[]; exclude: string[] },
 		: { text: 'partial', title: `Ran part of ${job}: ${command}. Sensors and schedules don’t count it as a run of ${job}` };
 }
 
-export { nodeLabel, selectionSummary } from '$lib/shared/run-labels';
+export { nodeLabel, selectionSummary } from '@sqlstack/dagnet-ui/run-labels';

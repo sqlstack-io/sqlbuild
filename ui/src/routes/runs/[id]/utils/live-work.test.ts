@@ -95,7 +95,7 @@ describe('a live answer that changes k nodes', () => {
 				logParts(runs(), { nodes: run.nodes, skipCause, edges: NO_EDGES }, held);
 				const nodes = advance(run, k, size + 10);
 				let parts: ReturnType<typeof logParts> = [];
-				const calls = await callsIn(['utils/events.ts', 'run-log/log.ts', 'run-log/time-list.ts'], () => (parts = logParts(runs(), { nodes, skipCause, edges: NO_EDGES }, held)));
+				const calls = await callsIn(['utils/events.ts', 'run-pane/log.ts', 'run-pane/time-list.ts'], () => (parts = logParts(runs(), { nodes, skipCause, edges: NO_EDGES }, held)));
 				expect(parts.flat().filter((e) => e.text.startsWith('built ')).length).toBe(k);
 				// About 60 calls a node: its line, its event and printed line, and placing each in time order.
 				expect(calls, `calls for ${k} changed nodes of ${size}`).toBeLessThan(80 * k + 100);
@@ -124,7 +124,7 @@ describe('a live answer that changes k nodes', () => {
 				const nodes = advance(run, k, size + 10);
 				for (const [i, n] of nodes.entries()) if (n !== run.nodes[i]) run.logs.get(n.runId)!.events.push({ ...event(n.runId, i, 'audit_completed', size + 11), level: 'warn' });
 				let warned = 0;
-				const calls = await callsIn(['utils/summary.ts', 'run-log/time-list.ts'], () => (warned = summaryOf(nodes, read(runs()), true).checksWarned));
+				const calls = await callsIn(['utils/summary.ts', 'run-pane/time-list.ts'], () => (warned = summaryOf(nodes, read(runs()), true).checksWarned));
 				expect(warned).toBe(k);
 				expect(calls, `calls for ${k} changed nodes of ${size}`).toBeLessThan(10 * k + 100);
 			});
@@ -136,7 +136,7 @@ describe('a live answer that changes k nodes', () => {
 				merge.merge(lists());
 				advance(run, k, size + 10);
 				let merged: RunEvent[] = [];
-				const calls = await callsIn(['run-log/time-list.ts'], () => (merged = merge.merge(lists())));
+				const calls = await callsIn(['run-pane/time-list.ts'], () => (merged = merge.merge(lists())));
 				expect(merged.slice(-k).every((e) => e.occurredAt === at(size + 10))).toBe(true);
 				// Placing each new item among the rest: a binary search.
 				expect(calls, `calls for ${k} changed nodes of ${size}`).toBeLessThan(20 * k + 40);

@@ -27,10 +27,10 @@
 	import { assist, refusedRange } from '$lib/run/assist';
 	import { refusalOf } from '$lib/run/refusal';
 	import { SELECTOR_ICONS } from '$lib/components/selection/selector-icons';
-	import { planState } from '$lib/shared/plan-page/state.svelte';
-	import PlanView from '$lib/shared/plan-page/plan-view.svelte';
+	import { planState } from '@sqlstack/dagnet-ui/plan-page/state.svelte';
+	import PlanView from '@sqlstack/dagnet-ui/plan-page/plan-view.svelte';
 	import { jobWorkPlan } from '$lib/run/job-work-plan.svelte';
-	import CommandText from '$lib/shared/command-text.svelte';
+	import CommandText from '@sqlstack/dagnet-ui/command-text.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
 	import { withoutNodes } from '$lib/run/cant-run';
@@ -44,7 +44,7 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { adhocErrorText, changedModelKeys, cloneCommands, jobRefreshText } from '$lib/run/plan-text';
-	import CopyButton from '$lib/shared/copy-button.svelte';
+	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';

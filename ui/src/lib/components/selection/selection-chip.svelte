@@ -9,7 +9,7 @@
 	import { partText, type Part } from '$lib/selection/syntax';
 	import { pickedValues, setValuesIn } from '$lib/selection/picker';
 	import { replacePart, toggleExpansion, fieldOf } from '$lib/selection/field';
-	import SelectorIcon from '$lib/shared/selector-icon.svelte';
+	import SelectorIcon from '@sqlstack/dagnet-ui/selector-icon.svelte';
 	import { SELECTOR_ICONS } from './selector-icons';
 
 	// One comma part of a finished token, drawn as a chip: its `+` inside it, its type faint and its

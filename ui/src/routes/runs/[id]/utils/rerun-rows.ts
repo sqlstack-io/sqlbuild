@@ -5,7 +5,7 @@ import type { RunNode, RunNodeStatus } from '$lib/api';
 import type { RunFailure } from './run-failures';
 import { groupedCount } from '$lib/format/plural';
 import { selectorOf } from '$lib/run/command';
-import { withinRun } from '$lib/shared/runs';
+import { withinRun } from '@sqlstack/dagnet-ui/runs';
 
 export type RerunRow = {
 	key: string;

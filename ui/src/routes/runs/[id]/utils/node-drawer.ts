@@ -1,7 +1,7 @@
-// SQLBuild's node panel (lib/shared/run-drawers/node-drawer.svelte): its links, clock, action words and output viewer.
+// SQLBuild's node panel (@sqlstack/dagnet-ui/run-drawers/node-drawer.svelte): its links, clock, action words and output viewer.
 
 import type { RunNode } from '$lib/api';
-import type { NodeDrawerHost } from '$lib/shared/run-drawers/node-drawer';
+import type { NodeDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/node-drawer';
 import { app } from '$lib/state/app.svelte';
 import { TREE_VIEW } from './run-tree';
 

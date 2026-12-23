@@ -6,21 +6,21 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import RunTimeline from '$lib/shared/run-timeline.svelte';
+	import RunTimeline from '@sqlstack/dagnet-ui/run-timeline.svelte';
 	import { readTimeline } from '$lib/operate/timeline';
-	import UnreadableRuns from '$lib/shared/unreadable-runs.svelte';
+	import UnreadableRuns from '@sqlstack/dagnet-ui/unreadable-runs.svelte';
 	import type { Run } from '$lib/api';
 	import { narrowingTag } from '$lib/operate/labels';
 	import { parseCommand, planHref, selectionHref, shellQuote } from '$lib/run/command';
 	import { auditCaveat } from '$lib/status';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { addToken } from '$lib/shared/runs-list';
-	import BulkBar from '$lib/shared/runs-list/bulk-bar.svelte';
-	import type { RunsHost } from '$lib/shared/runs-list/host';
-	import RunList from '$lib/shared/runs-list/run-list.svelte';
-	import RunsToolbar from '$lib/shared/runs-list/runs-toolbar.svelte';
-	import { createRunsState } from '$lib/shared/runs-list/state.svelte';
-	import type { TokenKey } from '$lib/shared/runs-list/types';
+	import { addToken } from '@sqlstack/dagnet-ui/runs-list';
+	import BulkBar from '@sqlstack/dagnet-ui/runs-list/bulk-bar.svelte';
+	import type { RunsHost } from '@sqlstack/dagnet-ui/runs-list/host';
+	import RunList from '@sqlstack/dagnet-ui/runs-list/run-list.svelte';
+	import RunsToolbar from '@sqlstack/dagnet-ui/runs-list/runs-toolbar.svelte';
+	import { createRunsState } from '@sqlstack/dagnet-ui/runs-list/state.svelte';
+	import type { TokenKey } from '@sqlstack/dagnet-ui/runs-list/types';
 	import RunQueue from './run-queue.svelte';
 
 	// What the list needs of this app; the getters keep it reading the live state.

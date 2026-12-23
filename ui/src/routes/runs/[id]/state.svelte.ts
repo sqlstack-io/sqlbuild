@@ -9,7 +9,7 @@ import { commandJob, selectionHref } from '$lib/run/command';
 import { runCostOf, runFailures, summaryOf, type RunFailure } from './utils';
 import { checkTally } from './utils/summary';
 import type { BottomTab } from './types';
-import { runState } from '$lib/shared/run-page/state.svelte';
+import { runState } from '@sqlstack/dagnet-ui/run-page/state.svelte';
 import { DEMO, type Run, type RunCommand, type RunDetail, type RunEvent, type RunNode } from '$lib/api';
 import { errorMessage } from '$lib/platform/labels';
 import { createSelection } from '$lib/state/selection.svelte';
