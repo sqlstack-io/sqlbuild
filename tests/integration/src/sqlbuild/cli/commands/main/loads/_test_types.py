@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from tests.unit.src.sqlbuild.adapters.snowflake.inspection.helpers import FakeRelation
+
 
 @dataclass(frozen=True)
 class LoadPlanTestCase:
@@ -47,6 +49,16 @@ class InPlaceRouteTestCase:
 
 
 @dataclass(frozen=True)
+class TargetDatabaseTestCase:
+    """`sqb plan` of a Snowflake `table_name` source when only the target names the database."""
+
+    description: str
+    relation: FakeRelation
+    # The scope every metadata lookup must name.
+    expected_scope: str
+
+
+@dataclass(frozen=True)
 class StageConnectionTestCase:
     """`sqb plan` of S3 files through a Snowflake `load_method` naming a stage connection."""
 
@@ -74,6 +86,8 @@ class PhysicalTableTestCase:
     source: str
     expected_edge: tuple[str, str]
     expected_rows: tuple[tuple[int, str], ...]
+    # SQL run in the project database before the build, such as same-named tables elsewhere.
+    decoys: str = "SELECT 1"
 
 
 @dataclass(frozen=True)

@@ -46,6 +46,11 @@ pub(crate) const LOCATION_KEYS: [&str; 4] = ["database", "schema", "expression",
 pub(crate) const LOAD_TABLES_KEY: &str = "tables";
 /// A load table's own destination name.
 pub(crate) const LOAD_TABLE_NAME_KEY: &str = "name";
+/// A files load's destination table name, literal or a template.
+pub(crate) const LOAD_FILES_TABLE_NAME_KEY: &str = "table_name";
+/// The load setting naming what it reads, and the kind whose literal `table_name` is its one table.
+pub(crate) const LOAD_KIND_KEY: &str = "kind";
+pub(crate) const FILES_LOAD_KIND: &str = "files";
 /// How a name template marks a placeholder, which makes it no literal table name.
 pub(crate) const TEMPLATE_OPEN: char = '{';
 /// The load setting naming the schema its tables land in, which the sources it fills read.

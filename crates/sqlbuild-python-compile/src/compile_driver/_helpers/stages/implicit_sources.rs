@@ -32,6 +32,10 @@ const LOAD_SEPARATOR: &str = "__";
 /// A load's per-table settings, and a table's own destination name there.
 const TABLES_KEY: &str = "tables";
 const TABLE_NAME_KEY: &str = "name";
+/// A files load's own destination table name, and the kind that sets it.
+const FILES_TABLE_NAME_KEY: &str = "table_name";
+const KIND_KEY: &str = "kind";
+const FILES_KIND: &str = "files";
 /// How a name template marks a placeholder, which makes it no literal table name.
 const TEMPLATE_OPEN: char = '{';
 
@@ -163,15 +167,26 @@ fn names_table(renamed: &[String], name: &str) -> bool {
         .any(|renamed| renamed.eq_ignore_ascii_case(name))
 }
 
-/// The literal destination names a load's `load.tables` entries give their tables with `name`.
+/// The literal destination names a load gives its tables: a files load's `table_name`, and each `load.tables` entry's `name`.
 fn renamed_tables(settings: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
-    let Some(tables) = settings.cast::<PyDict>()?.get_item(TABLES_KEY)? else {
-        return Ok(Vec::new());
+    let settings = settings.cast::<PyDict>()?;
+    let mut renamed: Vec<String> = Vec::new();
+    if let Some(kind) = settings.get_item(KIND_KEY)?
+        && kind
+            .extract::<String>()
+            .is_ok_and(|kind| kind == FILES_KIND)
+        && let Some(name) = settings.get_item(FILES_TABLE_NAME_KEY)?
+        && let Ok(name) = name.extract::<String>()
+        && !name.contains(TEMPLATE_OPEN)
+    {
+        renamed.push(name);
+    }
+    let Some(tables) = settings.get_item(TABLES_KEY)? else {
+        return Ok(renamed);
     };
     let Ok(tables) = tables.cast::<PyDict>() else {
-        return Ok(Vec::new());
+        return Ok(renamed);
     };
-    let mut renamed: Vec<String> = Vec::new();
     for (_, table) in tables.iter() {
         let Ok(table) = table.cast::<PyDict>() else {
             continue;

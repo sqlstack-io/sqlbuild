@@ -7,8 +7,9 @@ use crate::constants::LOAD_DEPENDS_ON_KEY;
 use crate::yaml_entries::_helpers::fields::{Site, get, required_text};
 use crate::yaml_entries::_helpers::sources::source_entry;
 use crate::yaml_entries::constants::{
-    LOAD_DEPENDENCY_KINDS, LOAD_KEY, LOAD_NAME_SEPARATOR, LOAD_OWNED_KEYS, LOAD_TABLE_NAME_KEY,
-    LOAD_TABLES_KEY, LOCATION_KEYS, TABLE_KEY, TEMPLATE_OPEN,
+    FILES_LOAD_KIND, LOAD_DEPENDENCY_KINDS, LOAD_FILES_TABLE_NAME_KEY, LOAD_KEY, LOAD_KIND_KEY,
+    LOAD_NAME_SEPARATOR, LOAD_OWNED_KEYS, LOAD_TABLE_NAME_KEY, LOAD_TABLES_KEY, LOCATION_KEYS,
+    TABLE_KEY, TEMPLATE_OPEN,
 };
 use crate::yaml_entries::models::{ParsedLoad, ParsedSourceEntry};
 
@@ -85,7 +86,7 @@ fn is_dependency(entry: &str) -> bool {
     })
 }
 
-/// The load that fills the source `name`, refusing the keys the load decides: its table (`table:`, else its name) is `{load}__{table}` or a `load.tables` entry's `name`, or `table:` alone points it at the load.
+/// The load that fills the source `name`, refusing the keys the load decides: its table (`table:`, else its name) is `{load}__{table}`, a `load.tables` entry's `name` or a files load's literal `table_name`, or `table:` alone points it at the load.
 fn filling_load<N: AuthoredNode>(
     entry: &[(N, N)],
     (name, load): (&str, Option<&ParsedLoad<N>>),
@@ -120,21 +121,29 @@ fn filling_load<N: AuthoredNode>(
     Ok(Some(load.name.clone()))
 }
 
-/// The literal destination names `load.tables` entries give their tables with `name`.
+/// The literal destination names the load gives its tables: a files load's `table_name`, and each `load.tables` entry's `name`.
 fn renamed_tables<N: AuthoredNode>(block: &N) -> Vec<String> {
-    let Some(tables) = get(&block.entries(), LOAD_TABLES_KEY).cloned() else {
-        return Vec::new();
-    };
-    if tables.kind() != NodeKind::Map {
-        return Vec::new();
-    }
+    let entries = block.entries();
+    let tables: Vec<(N, N)> = get(&entries, LOAD_TABLES_KEY)
+        .filter(|tables| tables.kind() == NodeKind::Map)
+        .map(AuthoredNode::entries)
+        .unwrap_or_default();
     tables
-        .entries()
-        .into_iter()
+        .iter()
         .filter(|(_, table)| table.kind() == NodeKind::Map)
         .filter_map(|(_, table)| {
             get(&table.entries(), LOAD_TABLE_NAME_KEY).and_then(AuthoredNode::text)
         })
+        .chain(
+            get(&entries, LOAD_FILES_TABLE_NAME_KEY)
+                .filter(|_| {
+                    get(&entries, LOAD_KIND_KEY)
+                        .and_then(AuthoredNode::text)
+                        .as_deref()
+                        == Some(FILES_LOAD_KIND)
+                })
+                .and_then(AuthoredNode::text),
+        )
         .filter(|renamed| !renamed.contains(TEMPLATE_OPEN))
         .collect()
 }

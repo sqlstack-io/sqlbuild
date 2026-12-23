@@ -2528,6 +2528,14 @@ class SnowflakeAdapter(
         schemas: tuple[str, ...] | None,
         names: tuple[str, ...] | None = None,
     ) -> tuple[Any, ...]:
+        if database is None and self._current_database(connection=connection) is None:
+            looked_up: str = ", ".join(names) if names else f"schema {', '.join(schemas or ())}"
+            raise AdapterUserError(
+                message=(
+                    f"Snowflake lookup of {looked_up} needs a database; it names none and the "
+                    "session has none, so set database on the source or its connection"
+                )
+            )
         query: str = (
             f"SELECT {_RELATION_LISTING_COLUMNS} "
             f"FROM {self._information_schema_relation(database=database, name='tables')} WHERE 1=1"
