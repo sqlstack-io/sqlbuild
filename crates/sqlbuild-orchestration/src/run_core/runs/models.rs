@@ -343,7 +343,9 @@ pub enum ChangeView<'a> {
     AuditFailuresIgnored {
         count: u32,
     },
-    StatementsConfirmedStopped,
+    StatementsConfirmedStopped {
+        node_keys: &'a BTreeSet<String>,
+    },
     LostRunBlockCleared,
     /// The warehouse user the run's worker connected as.
     WarehouseUser {
@@ -499,4 +501,60 @@ pub enum QueuedRetry {
     None,
     Run,
     Member,
+}
+
+/// A person's retry of a member job inside its group run, which is still going: the member's next attempt there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetryMemberRequest {
+    /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+    pub run_id: Uuid,
+    pub job_group_run_id: Uuid,
+    pub job_key: String,
+    pub scope: RetryMemberScope,
+    pub reason: String,
+}
+
+/// What a person's member retry builds again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RetryMemberScope {
+    /// The member's failed, cancelled and unreached nodes, with those it skipped because of them.
+    UnfinishedNodes,
+    /// Every node the member selects in the group run.
+    WholeJob,
+}
+
+/// Browser cancellation cannot supply an actor, claim or lifecycle transition.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CancelRunRequest {
+    pub run_id: Uuid,
+    pub event_id: Uuid,
+    pub reason: String,
+    /// Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled.
+    #[serde(default)]
+    pub force: bool,
+}
+
+/// A person's cancel of a member job inside its group run, while the member is still queued or running.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CancelMemberRequest {
+    pub event_id: Uuid,
+    pub job_group_run_id: Uuid,
+    pub job_key: String,
+    pub reason: String,
+    /// Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled.
+    #[serde(default)]
+    pub force: bool,
+}
+
+/// What a person asks to do to a run, which the host authorizes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunAction {
+    /// Run its nodes again.
+    Rerun,
+    /// Stop it.
+    Cancel,
 }

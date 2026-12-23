@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::run_core::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
-use crate::runs::_helpers::requests::confirm_stopped::confirm_stopped_in;
+use crate::run_core::runs::_helpers::requests::confirm_stopped::confirm_stopped_in;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
@@ -16,7 +16,11 @@ pub async fn confirm_statements_stopped(
     (run_id, request): (Uuid, &ConfirmStoppedRequest),
 ) -> Result<ConfirmedStopped, ControlError> {
     write(store, |transaction| {
-        confirm_stopped_in(transaction, credentials, (run_id, request))
+        confirm_stopped_in::<crate::runs::models::SqlRunHost>(
+            transaction,
+            credentials,
+            (run_id, request),
+        )
     })
     .await
 }

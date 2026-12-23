@@ -19,6 +19,7 @@ use crate::control_store::tests::store_test_types::{Backend, TestStore};
 use crate::run_core::runs::_helpers::groups::lifecycle::advance_group;
 use crate::run_core::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::run_core::runs::models::NodeOutcome;
+use crate::run_core::runs::models::{CancelMemberRequest, RetryMemberRequest, RetryMemberScope};
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -27,10 +28,7 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::{
-    CancelMemberRequest, JobRunRequest, RetryMemberRequest, RetryMemberScope, RunChange,
-    RunChangeRequest, RunClaim,
-};
+use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{BatchTurnCost, MemberTurnCost, Started, StepCost};

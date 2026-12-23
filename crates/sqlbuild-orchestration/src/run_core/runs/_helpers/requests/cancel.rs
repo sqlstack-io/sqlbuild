@@ -2,15 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::Action;
-use crate::authorization::types::PermissionScope;
 use crate::run_core::runs::_helpers::groups::context::load_group;
 use crate::run_core::runs::_helpers::lifecycle::change_run::change_run_in;
-use crate::runs::_helpers::requests::permissions::{authorize_execution, authorize_run_cancel};
-use crate::runs::models::{CancelMemberRequest, CancelRunRequest, RunChange, RunChangeRequest};
-use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use crate::run_core::runs::models::{CancelMemberRequest, CancelRunRequest, RunAction};
+use crate::run_core::runs::types::{ChangeRequestFields, RunChangeKind, RunHost, RunRequestFields};
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_server::api::models::DefaultRole;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -18,18 +14,18 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-pub(crate) async fn cancel_person_run(
+pub(crate) async fn cancel_person_run<H: RunHost>(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
     request: &CancelRunRequest,
 ) -> Result<bool, ControlError> {
-    let (transaction, context) = authorize_run_cancel(
+    let (transaction, context) = H::authorize_run_cancel(
         begin(store, TransactionMode::Write).await?,
         credentials,
         request.run_id,
     )
     .await?;
-    let (transaction, applied) = request_cancel(
+    let (transaction, applied) = request_cancel::<H>(
         transaction,
         &context,
         (request.run_id, request.event_id, &request.reason),
@@ -41,7 +37,7 @@ pub(crate) async fn cancel_person_run(
 }
 
 /// A person's cancel of member `job_key` of a group run, authorized on the member's own job: a queued member ends before it launches, a running one stops. A member that already ended is refused; a replay goes to the attempt it cancelled, even once the member was retried. Whether the cancel was new.
-pub(crate) async fn cancel_member_in(
+pub(crate) async fn cancel_member_in<H: RunHost>(
     transaction: ControlTransaction,
     credentials: (&AuditContext, Uuid),
     request: &CancelMemberRequest,
@@ -53,29 +49,21 @@ pub(crate) async fn cancel_member_in(
     )
     .await?;
     if rows.is_empty() {
-        authorize_person(
-            transaction,
-            credentials,
-            &PermissionScope::action(Action::RunCancel, None),
-            DefaultRole::None,
-        )
-        .await?;
+        H::authorize_action(transaction, credentials, RunAction::Cancel).await?;
         return Err(ControlError::Invalid("group run was not found".into()));
     }
-    let (transaction, group) =
-        load_group::<crate::runs::models::SqlRunHost>(transaction, request.job_group_run_id)
-            .await?;
+    let (transaction, group) = load_group::<H>(transaction, request.job_group_run_id).await?;
     let job = &request.job_key;
     let member = group
         .children
         .iter()
-        .find(|child| child.request_json.job_key.as_ref() == Some(job));
-    let (transaction, context) = authorize_execution(
+        .find(|child| child.request_json.job_key() == Some(job.as_str()));
+    let (transaction, context) = H::authorize_run(
         transaction,
         credentials,
         (
             member.map_or(&group.parent.request_json, |member| &member.request_json),
-            Action::RunCancel,
+            RunAction::Cancel,
         ),
     )
     .await?;
@@ -99,7 +87,7 @@ pub(crate) async fn cancel_member_in(
     if let Some(row) = replayed.first() {
         let attempt: Uuid = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        return request_cancel(
+        return request_cancel::<H>(
             transaction,
             &context,
             (attempt, request.event_id, &request.reason),
@@ -115,11 +103,11 @@ pub(crate) async fn cancel_member_in(
             status.as_str().unwrap_or_default()
         )));
     }
-    request_cancel(
+    request_cancel::<H>(
         transaction,
         &context,
         (
-            member.request_json.run_id,
+            member.request_json.run_id(),
             request.event_id,
             &request.reason,
         ),
@@ -129,7 +117,7 @@ pub(crate) async fn cancel_member_in(
 }
 
 /// Publish `context`'s cancel of run `run_id` with its audit; a forced one only while the run is already being cancelled.
-async fn request_cancel(
+async fn request_cancel<H: RunHost>(
     transaction: ControlTransaction,
     context: &AuditContext,
     (run_id, event_id, reason): (Uuid, Uuid, &str),
@@ -137,20 +125,16 @@ async fn request_cancel(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let actor: String = context.actor.clone();
     let reason: String = reason.to_owned();
-    change_run_in::<crate::runs::models::SqlRunHost>(
+    let change = if force {
+        H::Change::force_cancel_requested(actor, reason)
+    } else {
+        H::Change::cancel_requested(actor, reason)
+    };
+    change_run_in::<H>(
         transaction,
         (
             RunAuthority::Operator(context),
-            &RunChangeRequest {
-                run_id,
-                event_id,
-                claim_id: None,
-                change: if force {
-                    RunChange::ForceCancelRequested { actor, reason }
-                } else {
-                    RunChange::CancelRequested { actor, reason }
-                },
-            },
+            &H::ChangeRequest::server_change(event_id, (run_id, None), change),
         ),
         None,
     )

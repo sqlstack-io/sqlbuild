@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::run_core::group_outcomes::models::JobGroupRootFailure;
 use crate::run_core::runs::_helpers::groups::lifecycle::latest_member_nodes;
+use crate::run_core::runs::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::models::RunNodeRecord;
+use crate::run_core::runs::types::{ListedNodeFields, RunHost};
 use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
@@ -42,7 +42,7 @@ struct Held {
 }
 
 /// Ordered by job, then node, each with what it held back; empty while no member has failed.
-pub(crate) async fn root_failures(
+pub(crate) async fn root_failures<H: RunHost>(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<JobGroupRootFailure>), ControlError> {
@@ -70,14 +70,13 @@ pub(crate) async fn root_failures(
         .iter()
         .map(|member| (member.run_id, member.job_key.as_deref().unwrap_or_default()))
         .collect();
-    let (transaction, latest) =
-        latest_member_nodes::<crate::runs::models::SqlRunHost>(transaction, parent_id).await?;
+    let (transaction, latest) = latest_member_nodes::<H>(transaction, parent_id).await?;
     let mut builders: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for ((first, _), node) in &latest {
-        if node.status != NodeOutcome::Skipped.as_str()
+        if node.status() != NodeOutcome::Skipped.as_str()
             && let Some(job) = job_of.get(first)
         {
-            builders.entry(&node.node_key).or_default().push(job);
+            builders.entry(node.node_key()).or_default().push(job);
         }
     }
     let mut roots = failed_roots(&failed_jobs, &failed_nodes);
@@ -94,7 +93,7 @@ pub(crate) async fn root_failures(
         if job != root.0 {
             entry.jobs.insert(job.to_owned());
         }
-        entry.nodes.insert(node.node_key.clone());
+        entry.nodes.insert(node.node_key().to_owned());
     }
     let limit = usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default();
     let failures: Vec<JobGroupRootFailure> = roots
@@ -180,18 +179,18 @@ fn first_root(roots: &BTreeMap<Root, Held>, job: &str) -> Option<Root> {
 }
 
 /// The root failure that held `node` back: the failed node a skipped node names, or its job's first root for a node a failed job never reached.
-fn held_by(
+fn held_by<N: ListedNodeFields>(
     roots: &BTreeMap<Root, Held>,
     (builders, failed_jobs): (&BTreeMap<&str, Vec<&str>>, &BTreeMap<String, Uuid>),
-    (job, node): (&str, &RunNodeRecord),
+    (job, node): (&str, &N),
 ) -> Option<Root> {
-    if node.status == NodeOutcome::NotRun.as_str() && failed_jobs.contains_key(job) {
+    if node.status() == NodeOutcome::NotRun.as_str() && failed_jobs.contains_key(job) {
         return first_root(roots, job);
     }
-    if node.status != NodeOutcome::Skipped.as_str() {
+    if node.status() != NodeOutcome::Skipped.as_str() {
         return None;
     }
-    let cause = node.skipped_because_of.as_deref()?;
+    let cause = node.skipped_because_of()?;
     let builders = builders.get(cause)?;
     builders
         .iter()

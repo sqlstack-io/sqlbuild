@@ -6,11 +6,11 @@ use chrono::{DateTime, Utc};
 use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use serde_json::{Value, json};
 
-use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
 use crate::run_core::runs::_helpers::groups::versions::group_skipped_versions;
 use crate::run_core::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::run_core::runs::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion};
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{

@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::run_core::group_outcomes::models::RunRootCauses;
+use crate::run_core::runs::_helpers::groups::root_failures::root_failures;
+use crate::run_core::runs::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::run_core::runs::models::RunKind;
-use crate::runs::_helpers::groups::root_failures::root_failures;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -38,11 +38,13 @@ pub(crate) async fn run_root_causes(
         serde_json::from_value(run["parent_run_id"].clone()).map_err(invalid)?;
     let (mut transaction, mut roots) = (transaction, Vec::new());
     if kind == RunKind::JobGroup {
-        (transaction, roots) = root_failures(transaction, run_id).await?;
+        (transaction, roots) =
+            root_failures::<crate::runs::models::SqlRunHost>(transaction, run_id).await?;
     } else if let (RunStatus::Blocked, Some(parent), Some(job)) =
         (status, parent, run["job_key"].as_str())
     {
-        (transaction, roots) = root_failures(transaction, parent).await?;
+        (transaction, roots) =
+            root_failures::<crate::runs::models::SqlRunHost>(transaction, parent).await?;
         roots.retain(|root| root.blocked_jobs.iter().any(|blocked| blocked == job));
     }
     let root_failure_count = i64::try_from(roots.len()).unwrap_or(i64::MAX);

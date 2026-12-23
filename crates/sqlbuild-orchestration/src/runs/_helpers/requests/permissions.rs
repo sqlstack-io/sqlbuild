@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
+use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::authorization::main::decisions::denial_detail::with_denial_detail;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
@@ -242,4 +243,41 @@ pub(crate) async fn authorize_run_cancel(
     let frozen: RunRequest = serde_json::from_value(row["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     authorize_execution(transaction, credentials, (&frozen, Action::RunCancel)).await
+}
+
+/// Check the batch together. Only the first refused execution needs to record a denial audit.
+pub(crate) async fn authorize_executions(
+    mut transaction: ControlTransaction,
+    (context, credentials): (&AuditContext, Uuid),
+    (resumed, action): (&[RunRequest], Action),
+) -> Result<ControlTransaction, ControlError> {
+    for batch in resumed.chunk_by(|left, right| left.target == right.target) {
+        let mut scopes: Vec<PermissionScope> = Vec::new();
+        let mut owners: Vec<&RunRequest> = Vec::new();
+        for next in batch {
+            for (scope, _) in execution_scopes(next, std::slice::from_ref(next), action) {
+                scopes.push(scope);
+                owners.push(next);
+            }
+        }
+        let decisions;
+        (transaction, decisions) =
+            decide_person_scopes(transaction, credentials, (&batch[0].target, &scopes)).await?;
+        let denied = decisions.map_or(Some(0), |results| results.iter().position(Option::is_some));
+        if let Some(index) = denied {
+            transaction =
+                authorize_execution(transaction, (context, credentials), (owners[index], action))
+                    .await?
+                    .0;
+        }
+    }
+    Ok(transaction)
+}
+
+/// The permission a person needs to take `action` on a run.
+pub(crate) fn run_action(action: crate::run_core::runs::models::RunAction) -> Action {
+    match action {
+        crate::run_core::runs::models::RunAction::Rerun => Action::RunRerun,
+        crate::run_core::runs::models::RunAction::Cancel => Action::RunCancel,
+    }
 }

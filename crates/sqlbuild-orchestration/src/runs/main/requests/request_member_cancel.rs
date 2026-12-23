@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::requests::cancel::cancel_member_in;
-use crate::runs::models::CancelMemberRequest;
+use crate::run_core::runs::_helpers::requests::cancel::cancel_member_in;
+use crate::run_core::runs::models::CancelMemberRequest;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
@@ -16,7 +16,7 @@ pub async fn request_member_cancel(
     request: &CancelMemberRequest,
 ) -> Result<bool, ControlError> {
     write(store, |transaction| {
-        cancel_member_in(transaction, credentials, request)
+        cancel_member_in::<crate::runs::models::SqlRunHost>(transaction, credentials, request)
     })
     .await
 }

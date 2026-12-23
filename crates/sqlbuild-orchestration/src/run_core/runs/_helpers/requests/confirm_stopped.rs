@@ -8,8 +8,8 @@ use crate::run_core::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped
 use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
 use crate::run_core::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
 use crate::run_core::runs::constants::STATEMENTS_CONFIRMED_STOPPED_KEY;
-use crate::runs::_helpers::requests::permissions::authorize_run_cancel;
-use crate::runs::models::{RunChange, RunChangeRequest};
+use crate::run_core::runs::models::ChangeView;
+use crate::run_core::runs::types::{ChangeRequestFields, RunHost};
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::runs::main::claims::claim_id::claim_id;
@@ -18,13 +18,15 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// A confirmation that run `run_id`'s statements stopped: a person's is authorized as cancelling the run, and omitting the person is only for trusted callers that own the control store. Refused unless the scheduler ended the run as lost and it still blocks a node. A replay returns the nodes the first confirmation cleared.
-pub(crate) async fn confirm_stopped_in(
+pub(crate) async fn confirm_stopped_in<H: RunHost>(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Option<Uuid>),
     (run_id, request): (Uuid, &ConfirmStoppedRequest),
 ) -> Result<(ControlTransaction, ConfirmedStopped), ControlError> {
     let (transaction, context) = match credentials {
-        Some(principal) => authorize_run_cancel(transaction, (context, principal), run_id).await?,
+        Some(principal) => {
+            H::authorize_run_cancel(transaction, (context, principal), run_id).await?
+        }
         None => (transaction, context.clone()),
     };
     let context = &context;
@@ -54,8 +56,9 @@ pub(crate) async fn confirm_stopped_in(
     )
     .await?;
     if let Some(previous) = previous.first() {
-        let node_keys = match RunChange::stored(&previous["payload"])? {
-            Some(RunChange::StatementsConfirmedStopped { node_keys, .. }) => node_keys,
+        let stored = H::Change::stored(&previous["payload"])?;
+        let node_keys = match stored.as_ref().map(RunChangeKind::view) {
+            Some(ChangeView::StatementsConfirmedStopped { node_keys }) => node_keys.clone(),
             _ => Default::default(),
         };
         return Ok((
@@ -79,21 +82,20 @@ pub(crate) async fn confirm_stopped_in(
             "run {run_id} no longer blocks any node: later runs have started every node it left running"
         )));
     }
-    let change = RunChangeRequest {
+    let change = H::ChangeRequest::server_change(
         event_id,
-        run_id,
-        claim_id: None,
-        change: RunChange::StatementsConfirmedStopped {
-            actor: context.actor.clone(),
-            from: request.from,
-            reason: request.reason.clone(),
-            node_keys: node_keys.clone(),
-        },
-    };
-    let (transaction, _) = append_run_event::<crate::runs::models::SqlRunHost>(
+        (run_id, None),
+        H::Change::statements_confirmed_stopped(
+            context.actor.clone(),
+            request.from,
+            request.reason.clone(),
+            node_keys.clone(),
+        ),
+    );
+    let (transaction, _) = append_run_event::<H>(
         transaction,
         (run_id, event_id),
-        change.change.event_type(),
+        change.change().event_type(),
         json!({ "change": change }),
     )
     .await?;

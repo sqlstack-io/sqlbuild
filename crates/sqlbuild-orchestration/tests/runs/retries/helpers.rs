@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::models::{CancelMemberRequest, RetryMemberScope};
 use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::{
@@ -13,8 +14,7 @@ use crate::runs::main::execution::{
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    CancelMemberRequest, RetryMemberScope, RunChange, RunChangeRequest, RunClaim, RunFamily,
-    RunNodeChanges, RunNodeRecord, RunRecord,
+    RunChange, RunChangeRequest, RunClaim, RunFamily, RunNodeChanges, RunNodeRecord, RunRecord,
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
@@ -213,9 +213,9 @@ pub(crate) async fn start_group_case(
 /// A person's retry of `job_key` inside the group run, as its administrator or as the support person.
 pub(crate) fn member_retry(
     group: &crate::runs::tests::test_types::MemberRetryGroup,
-    (job_key, scope): (&str, crate::runs::models::RetryMemberScope),
-) -> crate::runs::models::RetryMemberRequest {
-    crate::runs::models::RetryMemberRequest {
+    (job_key, scope): (&str, crate::run_core::runs::models::RetryMemberScope),
+) -> crate::run_core::runs::models::RetryMemberRequest {
+    crate::run_core::runs::models::RetryMemberRequest {
         run_id: Uuid::now_v7(),
         job_group_run_id: group.group,
         job_key: job_key.into(),
@@ -611,7 +611,10 @@ pub(crate) const PERSON_HOST: &str = "control.example.com";
 pub(crate) async fn retry_while_reporting(
     store: &ControlStore,
     (api, group): (&str, &MemberRetryGroup),
-    (retry, (reporting, node_key)): (&crate::runs::models::RetryMemberRequest, (&RunClaim, &str)),
+    (retry, (reporting, node_key)): (
+        &crate::run_core::runs::models::RetryMemberRequest,
+        (&RunClaim, &str),
+    ),
 ) -> (u16, bool) {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};

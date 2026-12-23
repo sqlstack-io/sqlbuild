@@ -8,14 +8,15 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_core::group_outcomes::models::JobGroupRootFailure;
 use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::_helpers::groups::root_failures::root_failures;
 use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::_helpers::groups::root_failures::root_failures;
+use crate::run_core::runs::models::RetryMemberScope;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::{RetryMemberScope, RunChange};
+use crate::runs::models::RunChange;
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::rows;
 use crate::runs::tests::retry_helpers::{
@@ -284,9 +285,10 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, roots) = root_failures(transaction, started.group)
-                .await
-                .expect("root failures");
+            let (transaction, roots) =
+                root_failures::<crate::runs::models::SqlRunHost>(transaction, started.group)
+                    .await
+                    .expect("root failures");
             commit(transaction).await.expect("commit");
             assert_eq!(
                 roots, test_case.expected_root_failures,

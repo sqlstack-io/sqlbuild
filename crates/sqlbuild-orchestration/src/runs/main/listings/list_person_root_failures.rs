@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::run_core::group_outcomes::models::JobGroupRootFailure;
-use crate::runs::_helpers::groups::root_failures::root_failures;
+use crate::run_core::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
@@ -17,5 +17,11 @@ pub async fn list_person_root_failures(
     run: (Uuid, &str, Uuid),
     default_role: DefaultRole,
 ) -> Result<Option<Vec<JobGroupRootFailure>>, ControlError> {
-    person_run_read(store, (person, run), default_role, root_failures).await
+    person_run_read(
+        store,
+        (person, run),
+        default_role,
+        root_failures::<crate::runs::models::SqlRunHost>,
+    )
+    .await
 }

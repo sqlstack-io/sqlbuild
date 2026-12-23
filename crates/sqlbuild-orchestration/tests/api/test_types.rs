@@ -21,7 +21,7 @@ pub(crate) struct NodeFactsFinishTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// The scope of a person's retry the worker finishes in place of the member's first attempt.
-    pub(crate) retry: Option<crate::runs::models::RetryMemberScope>,
+    pub(crate) retry: Option<crate::run_core::runs::models::RetryMemberScope>,
     /// Pairs of node facts the server takes as the worker derives them: all of them.
     pub(crate) expected_pairs: usize,
 }

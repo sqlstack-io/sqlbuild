@@ -82,7 +82,7 @@ pub(crate) async fn project_run_state<H: RunHost, Q: ChangeRequestFields>(
         | ChangeView::UntaggedStatements { .. }
         | ChangeView::WarehouseDeadline { .. }
         | ChangeView::LostRunBlockCleared
-        | ChangeView::StatementsConfirmedStopped
+        | ChangeView::StatementsConfirmedStopped { .. }
         | ChangeView::NodesHeldBack => return Ok(transaction),
         ChangeView::NodeStarted { .. } | ChangeView::NodeFinished(FinishedNodeView { .. }) => {
             return project_node(transaction, (request, &state.node_counts_json), cursor).await;

@@ -75,6 +75,15 @@ pub trait RunChangeKind:
     fn started() -> Self;
     /// The run's members ignored `count` audit failures between them.
     fn audit_failures_ignored(count: u32) -> Self;
+    /// A person's cancel that kills the run's worker now.
+    fn force_cancel_requested(actor: String, reason: String) -> Self;
+    /// A person's confirmation that a lost run's statements stopped, clearing `node_keys`.
+    fn statements_confirmed_stopped(
+        actor: String,
+        from: crate::run_core::lost_runs::models::ConfirmedFrom,
+        reason: String,
+        node_keys: BTreeSet<String>,
+    ) -> Self;
     /// The change that ends a run the run core decided on, without an exit code or help.
     fn run_ended(
         outcome: dagnet_server::runs::models::RunOutcome,
@@ -251,11 +260,6 @@ pub trait RunHost: Send + Sync + 'static {
         ),
         origin: Option<&'a str>,
     ) -> HookFuture<'a, ControlTransaction>;
-    /// Let the members held behind ended member `run_id` go on.
-    fn resume_held<'a>(
-        transaction: ControlTransaction,
-        run_id: Uuid,
-    ) -> HookFuture<'a, ControlTransaction>;
     /// The `[retry]` policy of job `job_key` in snapshot `snapshot_id`, or of the group of that name when `groups` and no job has it; an error when the snapshot's declarations can't be read.
     fn failure_policy(
         transaction: ControlTransaction,
@@ -298,6 +302,53 @@ pub trait RunHost: Send + Sync + 'static {
         snapshot_id: Uuid,
         nodes: (&BTreeSet<String>, &BTreeSet<String>),
     ) -> impl Future<Output = Result<BTreeSet<String>, ControlError>> + Send;
+    /// Authorize the person in `credentials` to take `action` on run `request`: the context their audit records.
+    fn authorize_run(
+        transaction: ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        run: (&Self::Request, crate::run_core::runs::models::RunAction),
+    ) -> impl Future<
+        Output = Result<
+            (
+                ControlTransaction,
+                dagnet_auth::credentials::models::AuditContext,
+            ),
+            ControlError,
+        >,
+    > + Send;
+    /// Authorize the person in `credentials` to take `action` on every run of `requests`, which are in target order; the first refusal is audited.
+    fn authorize_runs(
+        transaction: ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        runs: (&[Self::Request], crate::run_core::runs::models::RunAction),
+    ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+    /// Authorize the person in `credentials` to cancel run `run_id`: the context their audit records.
+    fn authorize_run_cancel(
+        transaction: ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        run_id: Uuid,
+    ) -> impl Future<
+        Output = Result<
+            (
+                ControlTransaction,
+                dagnet_auth::credentials::models::AuditContext,
+            ),
+            ControlError,
+        >,
+    > + Send;
+    /// Authorize the person in `credentials` to take `action` on some run, for a request whose run doesn't exist.
+    fn authorize_action(
+        transaction: ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        action: crate::run_core::runs::models::RunAction,
+    ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+    /// The next attempt `run_id` of member `latest`, its attempt `attempt`, of the nodes it builds and writes, requested by `requested_by` or else by whoever requested `latest`.
+    fn next_attempt(
+        latest: &Self::Request,
+        ids: (Uuid, u8),
+        scope: NodeScope,
+        requested_by: Option<&str>,
+    ) -> Self::Request;
     /// Add `built` nodes writing `writes` of `source` to its queued automatic retry `queued`.
     fn widen_retry(
         queued: &mut Self::Request,
@@ -390,6 +441,12 @@ pub trait RunRequestFields:
     /// The automatic retry the run is, when it is one.
     fn retry(&self) -> Option<crate::run_core::runs::models::RunRetry>;
     fn set_retry(&mut self, retry: Option<crate::run_core::runs::models::RunRetry>);
+    fn set_snapshot_id(&mut self, snapshot_id: Uuid);
+    fn set_selection(&mut self, selection: BTreeSet<String>);
+    fn set_scope(&mut self, scope: NodeScope);
+    /// Who asked for the run.
+    fn requested_by(&self) -> &str;
+    fn set_requested_by(&mut self, requested_by: String);
     fn kind(&self) -> crate::run_core::runs::models::RunKind;
     fn priority(&self) -> i64;
     /// The first run of the chain of reruns this one belongs to.

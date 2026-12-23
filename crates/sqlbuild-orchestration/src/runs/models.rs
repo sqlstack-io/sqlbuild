@@ -200,53 +200,6 @@ pub struct JobRunRequest {
     pub exclude: Vec<String>,
 }
 
-/// A person's retry of a member job inside its group run, which is still going: the member's next attempt there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RetryMemberRequest {
-    /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
-    pub run_id: Uuid,
-    pub job_group_run_id: Uuid,
-    pub job_key: String,
-    pub scope: RetryMemberScope,
-    pub reason: String,
-}
-
-/// What a person's member retry builds again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RetryMemberScope {
-    /// The member's failed, cancelled and unreached nodes, with those it skipped because of them.
-    UnfinishedNodes,
-    /// Every node the member selects in the group run.
-    WholeJob,
-}
-
-/// Browser cancellation cannot supply an actor, claim or lifecycle transition.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CancelRunRequest {
-    pub run_id: Uuid,
-    pub event_id: Uuid,
-    pub reason: String,
-    /// Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled.
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// A person's cancel of a member job inside its group run, while the member is still queued or running.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CancelMemberRequest {
-    pub event_id: Uuid,
-    pub job_group_run_id: Uuid,
-    pub job_key: String,
-    pub reason: String,
-    /// Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled.
-    #[serde(default)]
-    pub force: bool,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunRecord {
     pub run_id: Uuid,
@@ -1105,7 +1058,9 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             Self::AuditFailuresIgnored { count } => {
                 ChangeView::AuditFailuresIgnored { count: *count }
             }
-            Self::StatementsConfirmedStopped { .. } => ChangeView::StatementsConfirmedStopped,
+            Self::StatementsConfirmedStopped { node_keys, .. } => {
+                ChangeView::StatementsConfirmedStopped { node_keys }
+            }
             Self::LostRunBlockCleared { .. } => ChangeView::LostRunBlockCleared,
             Self::WarehouseUser { user } => ChangeView::WarehouseUser { user },
             Self::UntaggedStatements { count } => ChangeView::UntaggedStatements { count: *count },
@@ -1277,6 +1232,22 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
     fn audit_failures_ignored(count: u32) -> Self {
         Self::AuditFailuresIgnored { count }
     }
+    fn force_cancel_requested(actor: String, reason: String) -> Self {
+        Self::ForceCancelRequested { actor, reason }
+    }
+    fn statements_confirmed_stopped(
+        actor: String,
+        from: crate::run_core::lost_runs::models::ConfirmedFrom,
+        reason: String,
+        node_keys: BTreeSet<String>,
+    ) -> Self {
+        Self::StatementsConfirmedStopped {
+            actor,
+            from,
+            reason,
+            node_keys,
+        }
+    }
     fn run_ended(outcome: RunOutcome, reason: String, reason_code: Option<RunReasonCode>) -> Self {
         Self::Finished {
             outcome,
@@ -1325,7 +1296,6 @@ impl crate::run_core::runs::types::ChangeRequestFields for RunChangeRequest {
     }
 }
 
-pub(crate) type JobGroupRun = crate::run_core::runs::models::JobGroupRun<RunRequest>;
 pub(crate) type JobGroupContext = crate::run_core::runs::models::JobGroupContext<SqlRunHost>;
 
 #[derive(Debug, Deserialize)]
@@ -1445,7 +1415,7 @@ pub struct RunSoFar {
 pub enum PersonRunRequest<'a> {
     Job(&'a dyn CommandPlanner, &'a JobRunRequest),
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
-    Cancel(&'a CancelRunRequest),
+    Cancel(&'a crate::run_core::runs::models::CancelRunRequest),
 }
 
 /// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.
@@ -2070,15 +2040,106 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
         )
     }
 
-    fn resume_held<'a>(
+    async fn authorize_run(
         transaction: dagnet_store::store::models::ControlTransaction,
-        run_id: Uuid,
-    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
-    {
-        Box::pin(crate::runs::_helpers::requests::member_retry::resume_held(
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        (request, action): (&RunRequest, crate::run_core::runs::models::RunAction),
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            dagnet_auth::credentials::models::AuditContext,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::_helpers::requests::permissions::authorize_execution(
             transaction,
+            credentials,
+            (
+                request,
+                crate::runs::_helpers::requests::permissions::run_action(action),
+            ),
+        )
+        .await
+    }
+
+    async fn authorize_runs(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        (requests, action): (&[RunRequest], crate::run_core::runs::models::RunAction),
+    ) -> Result<
+        dagnet_store::store::models::ControlTransaction,
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::_helpers::requests::permissions::authorize_executions(
+            transaction,
+            credentials,
+            (
+                requests,
+                crate::runs::_helpers::requests::permissions::run_action(action),
+            ),
+        )
+        .await
+    }
+
+    async fn authorize_run_cancel(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        run_id: Uuid,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            dagnet_auth::credentials::models::AuditContext,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::_helpers::requests::permissions::authorize_run_cancel(
+            transaction,
+            credentials,
             run_id,
-        ))
+        )
+        .await
+    }
+
+    async fn authorize_action(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        action: crate::run_core::runs::models::RunAction,
+    ) -> Result<
+        dagnet_store::store::models::ControlTransaction,
+        dagnet_store::store::errors::ControlError,
+    > {
+        let (transaction, _) =
+            dagnet_auth::access::main::decisions::authorize_person::authorize_person(
+                transaction,
+                credentials,
+                &crate::authorization::types::PermissionScope::action(
+                    crate::runs::_helpers::requests::permissions::run_action(action),
+                    None,
+                ),
+                dagnet_server::api::models::DefaultRole::None,
+            )
+            .await?;
+        Ok(transaction)
+    }
+
+    fn next_attempt(
+        latest: &RunRequest,
+        (run_id, attempt): (Uuid, u8),
+        (selection, write_set): crate::run_core::runs::types::NodeScope,
+        requested_by: Option<&str>,
+    ) -> RunRequest {
+        RunRequest {
+            run_id,
+            origin: RunOrigin::Rerun,
+            rerun_of_run_id: Some(latest.run_id),
+            chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
+            requested_by: requested_by.map_or_else(|| latest.requested_by.clone(), str::to_owned),
+            selection,
+            write_set,
+            retry: None,
+            member_attempt: Some(attempt),
+            ..latest.clone()
+        }
     }
 
     async fn failure_policy(
@@ -2440,6 +2501,22 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     }
     fn set_retry(&mut self, retry: Option<RunRetry>) {
         self.retry = retry;
+    }
+    fn set_snapshot_id(&mut self, snapshot_id: Uuid) {
+        self.snapshot_id = snapshot_id;
+    }
+    fn set_selection(&mut self, selection: BTreeSet<String>) {
+        self.selection = selection;
+    }
+    fn set_scope(&mut self, (selection, write_set): crate::run_core::runs::types::NodeScope) {
+        self.selection = selection;
+        self.write_set = write_set;
+    }
+    fn requested_by(&self) -> &str {
+        &self.requested_by
+    }
+    fn set_requested_by(&mut self, requested_by: String) {
+        self.requested_by = requested_by;
     }
     fn kind(&self) -> RunKind {
         self.kind

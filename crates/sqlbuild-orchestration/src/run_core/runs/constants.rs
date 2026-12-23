@@ -59,3 +59,17 @@ pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 
 /// The group run event recorded when a retried member succeeds.
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
+
+/// A busy group must not keep a retry request planning indefinitely.
+pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
+
+pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
+
+/// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.
+pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
+
+/// The lease step a group member retry runs as, which names it in writer-budget logs.
+pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
+
+/// A run-failure event names at most this many failed nodes and reports the full count beside them.
+pub(crate) const RUN_FAILURE_NODE_LIMIT: i64 = 20;

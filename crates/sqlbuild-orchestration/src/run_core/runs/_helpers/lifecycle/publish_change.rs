@@ -85,7 +85,12 @@ pub(crate) async fn publish_change<H: RunHost>(
             .first()
             .ok_or_else(|| ControlError::Invalid("finished run is missing".into()))?;
         if !row["parent_run_id"].is_null() {
-            transaction = H::resume_held(transaction, request.run_id()).await?;
+            transaction =
+                crate::run_core::runs::_helpers::requests::member_retry::resume_held::<H>(
+                    transaction,
+                    request.run_id(),
+                )
+                .await?;
         }
         superseded = row["successors"] != 0;
         held_back_by_another_member = row["status"] == RunOutcome::Blocked.as_str();

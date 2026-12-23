@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
+use crate::run_core::runs::_helpers::requests::cancel::cancel_person_run;
 use crate::runs::_helpers::requests::adhoc::request_adhoc_run_in;
-use crate::runs::_helpers::requests::cancel::cancel_person_run;
 use crate::runs::_helpers::requests::manual_job::request_job_run_in;
 use crate::runs::models::PersonRunRequest;
 use dagnet_auth::credentials::models::AuditContext;
@@ -19,7 +19,12 @@ pub async fn request_person_run(
 ) -> Result<bool, ControlError> {
     match request {
         PersonRunRequest::Cancel(request) => {
-            cancel_person_run(store, (context, credentials), request).await
+            cancel_person_run::<crate::runs::models::SqlRunHost>(
+                store,
+                (context, credentials),
+                request,
+            )
+            .await
         }
         PersonRunRequest::Job(planner, request) => {
             write(store, |transaction| async move {

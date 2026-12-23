@@ -1,8 +1,5 @@
 //! Nonterminal node states; terminal states come from NodeOutcome.
 
-/// A busy group must not keep a retry request planning indefinitely.
-pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
-
 pub(crate) const OUTPUT_BATCH_CHUNKS: usize = 256;
 pub(crate) const OUTPUT_BATCH_BYTES: usize = 1_048_576;
 pub(crate) const RECALL_BATCH_ROWS: usize = 500;
@@ -27,7 +24,6 @@ pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
-pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
 /// What to do when a group backfill's window bounds none of the nodes its members build.
 pub(crate) const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
     cursor_column, or a Python asset or check, or leave out the cursor window";
@@ -62,8 +58,6 @@ pub(crate) const LOAD_VERB: &str = "load";
 /// The ad-hoc setting that carries `--vars`.
 pub(crate) const VARS_SETTING: &str = "vars";
 
-/// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.
-pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// A run's report of what its lifecycle event sinks delivered.
@@ -131,9 +125,6 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor_int",
     "end_cursor_int",
 ];
-
-/// The lease step a group member retry runs as, which names it in writer-budget logs.
-pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
 
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
