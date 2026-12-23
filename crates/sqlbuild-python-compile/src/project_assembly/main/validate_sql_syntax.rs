@@ -11,7 +11,7 @@ use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxMode};
 /// Validate that a model's query parses, raising its syntax error.
 #[pyfunction]
 #[pyo3(signature = (query_sql, model, parsing=(None, None)))]
-pub fn validate_sql_syntax(
+pub(crate) fn validate_sql_syntax(
     py: Python<'_>,
     query_sql: &str,
     model: (String, Bound<'_, PyAny>),

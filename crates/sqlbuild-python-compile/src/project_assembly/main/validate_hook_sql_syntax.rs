@@ -13,7 +13,7 @@ use sqlbuild_python_base::records::types::RecordId;
 /// Validate the SQL of one model's hook value, raising the first parse failure.
 #[pyfunction]
 #[pyo3(signature = (value, hook_name, model, parsing=(None, None)))]
-pub fn validate_hook_sql_syntax(
+pub(crate) fn validate_hook_sql_syntax(
     value: Bound<'_, PyAny>,
     hook_name: &str,
     model: (String, Bound<'_, PyAny>),
