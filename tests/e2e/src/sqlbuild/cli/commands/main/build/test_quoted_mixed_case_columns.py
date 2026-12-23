@@ -283,6 +283,11 @@ _QUOTED_INCREMENTAL: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/quoted_i
             model="events_merge",
             expected_rows=[(1, 0), (2, 0), (3, 0)],
         ),
+        QuotedIncrementalWriteE2ETestCase(
+            description="a merge keeping each key's newest row",
+            model="events_newest",
+            expected_rows=[(1, 0), (2, 0), (3, 0)],
+        ),
     ],
     ids=lambda case: case.description,
 )
