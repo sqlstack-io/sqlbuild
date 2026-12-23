@@ -38,7 +38,7 @@ from tests.unit.src.sqlbuild.compiler.planner._helpers.migrations._test_types im
             query_sql='SELECT DECODE(amount, 1, 2, 0) AS total FROM __ref("orders")',
             expected_references=frozenset({"amount"}),
             expected_expression_hash="e82a713c863a519d1fe96d9e315294468aa5a8955314c83badb7ca697cb2b244",
-            expected_fingerprint="c0e5518cb5b24057fffddc6376f8e4e56c8c6f3182a40f17cdc422bcf3a8474c",
+            expected_fingerprint="78804895e568052e10d5e91fa3c6378f9903be6c12d46524e1155d49d343e853",
         ),
     ],
     ids=lambda case: case.description,

@@ -1,8 +1,10 @@
 //! Normalize migration metadata and the SQL's syntax tree for migration-fingerprint-v2.
 
+use crate::analysis_route::main::analysis_route::analysis_route;
+use crate::analysis_route::models::AnalysisRoute;
 use crate::planner_changes::main::version_identity_payload::version_identity_payload;
 use crate::planner_changes::models::IdentityPayload;
-use crate::planner_migrations::_helpers::proofs::ast::strip_formatting;
+use crate::planner_migrations::_helpers::proofs::ast::{fold_name_case, strip_formatting};
 use crate::planner_migrations::_helpers::proofs::encoding::encode;
 use crate::planner_migrations::_helpers::proofs::local_names::{local_names, rewrite, unambiguous};
 use crate::planner_migrations::_helpers::proofs::parse::parse;
@@ -57,6 +59,9 @@ pub(crate) fn normalized(
         return Ok(None);
     };
     strip_formatting(&mut parsed);
+    if let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) {
+        fold_name_case(&mut parsed, module.profile());
+    }
     let definitions = local_names(&parsed);
     if !unambiguous(&parsed, &definitions) {
         return Ok(None);

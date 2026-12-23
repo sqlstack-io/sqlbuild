@@ -183,6 +183,48 @@ def test_given_recorded_metadata_when_fingerprinting_then_preserves_stored_hash(
             destination_sql=ORDERS_SQL,
             destination_config={**BASE_CONFIG, "unique_key": "amount_cents"},
         ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="function name case",
+            origin_sql='SELECT o.order_id, SUM(o.amount_cents) AS total_cents FROM __ref("stg_orders") AS o GROUP BY o.order_id',
+            destination_sql='SELECT o.order_id, sum(o.amount_cents) AS total_cents FROM __ref("stg_orders") AS o GROUP BY o.order_id',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="value keyword case",
+            origin_sql='SELECT o.order_id, CURRENT_DATE AS loaded_on FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT o.order_id, current_date AS loaded_on FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="not-equal spelling",
+            origin_sql='SELECT o.order_id FROM __ref("stg_orders") AS o WHERE o.amount_cents <> 0',
+            destination_sql='SELECT o.order_id FROM __ref("stg_orders") AS o WHERE o.amount_cents != 0',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="INT and INTEGER",
+            origin_sql='SELECT CAST(o.order_id AS INT) AS order_id FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT CAST(o.order_id AS INTEGER) AS order_id FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=True,
+            description="CAST and double colon",
+            origin_sql='SELECT CAST(o.order_id AS INT) AS order_id FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT o.order_id::INT AS order_id FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=False,
+            description="unquoted output column case",
+            origin_sql='SELECT o.order_id, o.amount_cents FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT o.order_id, o.Amount_Cents FROM __ref("stg_orders") AS o',
+        ),
+        MigrationFingerprintTestCase(
+            expected_match=False,
+            description="cast type changed",
+            origin_sql='SELECT CAST(o.order_id AS INT) AS order_id FROM __ref("stg_orders") AS o',
+            destination_sql='SELECT CAST(o.order_id AS BIGINT) AS order_id FROM __ref("stg_orders") AS o',
+        ),
     ],
     ids=lambda case: case.description,
 )

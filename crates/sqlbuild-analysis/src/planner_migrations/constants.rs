@@ -8,7 +8,12 @@ pub(crate) const SPELLING_FIELDS: &[&str] = &[
     "alias_keyword",
     "explicit_asc",
     "comment_written",
+    "written_as",
+    "integer_spelling",
+    "double_colon_syntax",
 ];
+pub(crate) const FUNCTION_KEYS: &[&str] = &["function", "aggregate_function"];
+pub(crate) const COLUMN_KEY: &str = "column";
 pub(crate) const WITH_KEY: &str = "with";
 pub(crate) const TABLE_KEY: &str = "table";
 pub(crate) const NUMBER_LITERAL: &str = "number";

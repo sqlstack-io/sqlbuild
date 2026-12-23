@@ -1,7 +1,9 @@
 //! Canonical migration AST values.
 
-use crate::planner_migrations::constants::SPELLING_FIELDS;
+use crate::planner_migrations::constants::{COLUMN_KEY, FUNCTION_KEYS, SPELLING_FIELDS};
 use serde_json::Value;
+use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::Dialect;
 use std::collections::BTreeSet;
 
 /// `node` without source positions, comments or optional keywords.
@@ -19,6 +21,47 @@ pub(crate) fn strip_formatting(node: &mut Value) {
         }
         Value::Array(items) => items.iter_mut().for_each(strip_formatting),
         _ => {}
+    }
+}
+
+/// `node` with unquoted function names, and value keywords read as columns, in lower case where `profile` ignores their case.
+pub(crate) fn fold_name_case(node: &mut Value, profile: &dyn DialectProfile) {
+    match node {
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| fold_name_case(item, profile)),
+        Value::Object(object) => {
+            if profile.dialect() != Dialect::ClickHouse {
+                for key in FUNCTION_KEYS {
+                    if let Some(Value::Object(function)) = object.get_mut(*key) {
+                        lower_unquoted(function, |_| true);
+                    }
+                }
+            }
+            if let Some(Value::Object(column)) = object.get_mut(COLUMN_KEY)
+                && let Some(Value::Object(name)) = column.get_mut("name")
+            {
+                lower_unquoted(name, |written| {
+                    profile
+                        .value_keywords()
+                        .iter()
+                        .any(|keyword| keyword.eq_ignore_ascii_case(written))
+                });
+            }
+            object
+                .values_mut()
+                .for_each(|value| fold_name_case(value, profile));
+        }
+        _ => {}
+    }
+}
+
+fn lower_unquoted(node: &mut serde_json::Map<String, Value>, applies: impl Fn(&str) -> bool) {
+    if node.get("quoted") != Some(&Value::Bool(true))
+        && let Some(Value::String(name)) = node.get_mut("name")
+        && applies(name)
+    {
+        *name = name.to_lowercase();
     }
 }
 
