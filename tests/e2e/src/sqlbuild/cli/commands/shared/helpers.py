@@ -1216,26 +1216,27 @@ def repeated_key_project_files(
 
 def run_repeated_key_builds(
     *,
-    test_case: RepeatedUniqueKeyE2ETestCase,
+    rows: tuple[str, str],
+    second_command: tuple[str, ...],
+    expected: tuple[int, tuple[str, ...]],
     project_dir: Path,
     load: Callable[[str], None],
 ) -> subprocess.CompletedProcess[str]:
-    """Build with the case's initial source rows, `load` its later rows, and run its command.
+    """Build over `rows[0]`, `load` `rows[1]`, and run `second_command` with its `expected` result.
 
-    `load` replaces the source table's rows with the `VALUES` list it is given. Returns the
-    second command's result.
+    `load` replaces the source table's rows with the `VALUES` list it is given; `expected` is the
+    second command's exit code and output fragments.
     """
 
-    load(test_case.initial_rows)
+    load(rows[0])
     first: subprocess.CompletedProcess[str] = run_sqb(command=_SQB_BUILD, project_dir=project_dir)
     assert first.returncode == 0, first.stdout + first.stderr
-    load(test_case.loaded_rows)
+    load(rows[1])
     second: subprocess.CompletedProcess[str] = run_sqb(
-        command=test_case.second_command, project_dir=project_dir
+        command=second_command, project_dir=project_dir
     )
     output: str = second.stdout + second.stderr
-    assert second.returncode == test_case.expected_second_exit_code, output
-    fragment: str
-    for fragment in test_case.expected_fragments:
-        assert fragment in output, output
+    exit_code, fragments = expected
+    assert second.returncode == exit_code, output
+    assert all(fragment in output for fragment in fragments), output
     return second

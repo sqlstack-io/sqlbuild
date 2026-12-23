@@ -45,7 +45,9 @@ def test_given_a_keyed_model_when_a_later_batch_repeats_a_key_then_the_build_fol
     )
 
     second: subprocess.CompletedProcess[str] = run_repeated_key_builds(
-        test_case=test_case,
+        rows=(test_case.initial_rows, test_case.loaded_rows),
+        second_command=test_case.second_command,
+        expected=(test_case.expected_second_exit_code, test_case.expected_fragments),
         project_dir=project_dir,
         load=partial(load_repeated_keys_rows, db_path),
     )

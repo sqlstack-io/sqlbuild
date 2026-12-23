@@ -53,7 +53,9 @@ def test_given_a_keyed_model_when_a_later_batch_repeats_a_key_on_sqlite_then_it_
     )
 
     second: subprocess.CompletedProcess[str] = run_repeated_key_builds(
-        test_case=test_case,
+        rows=(test_case.initial_rows, test_case.loaded_rows),
+        second_command=test_case.second_command,
+        expected=(test_case.expected_second_exit_code, test_case.expected_fragments),
         project_dir=project_dir,
         load=lambda rows: execute_sqlite_script(
             db_path=db_path,
