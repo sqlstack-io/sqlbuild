@@ -123,5 +123,25 @@ def test_given_delta_gains_column_when_building_then_merge_reads_altered_target_
     assert test_case.expected_merge_fragment in merges[0]
 
 
+def test_given_a_repeated_merge_key_when_building_then_the_merge_is_refused(tmp_path: Path) -> None:
+    write_orders_project(project_dir=tmp_path)
+    warehouse: SimulatedSnowflakeWarehouse = orders_warehouse()
+    _ = build_offline_snowflake_project(
+        project_dir=tmp_path, warehouse=warehouse, max_concurrency=1
+    )
+    warehouse.repeated_keys = ((7, 2),)
+
+    repeated: OfflineBuild = build_offline_snowflake_project(
+        project_dir=tmp_path, warehouse=warehouse, max_concurrency=1
+    )
+
+    refused = next(
+        result for result in repeated.result.model_results if result.model_name == "orders_merge"
+    )
+    assert (failed_models(repeated), refused.error_code) == (("orders_merge",), "R018")
+    assert "repeat a unique_key (order_id): order_id=7 (2 rows)" in (refused.error_message or "")
+    assert not any(statement.startswith("MERGE INTO") for statement in repeated.statements)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])
