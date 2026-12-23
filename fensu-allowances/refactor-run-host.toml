@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 2
+reason = "NodeOutcome moved to the run core while NodeAction stayed in SQLBuild, so two progress modules import them on separate lines."

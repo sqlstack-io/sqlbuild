@@ -122,7 +122,7 @@ def _host_errors(
 def _module_errors(*, root: Path, layers: NativeLayers) -> list[str]:
     """A host-free module naming the rest of its crate, a product crate or the host."""
     product: str = layers.product_prefix.rstrip("-")
-    crate_path: re.Pattern[str] = re.compile(r"\bcrate::(\w+)")
+    crate_path: re.Pattern[str] = re.compile(r"\bcrate::(\w+|\{)")
     product_path: re.Pattern[str] = re.compile(rf"\b{re.escape(product)}_\w+::")
     errors: list[str] = []
     for module in layers.host_free_modules:

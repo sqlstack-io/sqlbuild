@@ -236,6 +236,7 @@ def test_given_layered_workspace_when_checking_then_returns_no_errors(
                     "type Host = crate::run_core::Host<crate::runs::SqlRunHost>;\n"
                     "use sqlbuild_recall::schema::Table;\n"
                     'const TABLE: &str = "SELECT run_id FROM sqb_runs";\n'
+                    "use crate::{run_core::types::RunHost, runs::models::RunRequest};\n"
                 )
             },
             expected_errors=(
@@ -244,6 +245,8 @@ def test_given_layered_workspace_when_checking_then_returns_no_errors(
                 "sqlbuild-core/src/run_core/mod.rs:3 reaches outside host-free module "
                 "sqlbuild-core/src/run_core; pass it through the host trait.",
                 "sqlbuild-core/src/run_core/mod.rs:4 reaches outside host-free module "
+                "sqlbuild-core/src/run_core; pass it through the host trait.",
+                "sqlbuild-core/src/run_core/mod.rs:6 reaches outside host-free module "
                 "sqlbuild-core/src/run_core; pass it through the host trait.",
                 "sqlbuild-core/src/run_core/mod.rs:5 hardcodes a host name; pass it from the host.",
             ),
