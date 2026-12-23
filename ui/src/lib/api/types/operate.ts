@@ -421,19 +421,7 @@ export type StatementSql = { statementId: string; sql: string | null };
 
 // ---- a node's bulk output, paged from the output store ----
 
-/**
- * A search of a node's output: the next match, and, where the output was small enough to search whole,
- * how many lines match and this one's place among them (1-based); null for a large output.
- */
-export type NodeOutputSearch = {
-	count: number | null;
-	line: number | null;
-	rank: number | null;
-	/** Where to search on, when this search stopped part-way through a large output without a match. */
-	continueFrom?: number | null;
-};
-/** Lines of a node's output that match, counted from a line on for a bounded part: how many, and where to count on (null at the end). */
-export type NodeOutputMatches = { count: number; continueFrom: number | null };
+export type { NodeOutputMatches, NodeOutputSearch } from '$lib/shared/node-output';
 
 export type RunProvenance = {
 	snapshotId: string;
