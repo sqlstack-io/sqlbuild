@@ -9,7 +9,7 @@ use crate::run_core::runs::constants::{
     RECALL_DELIVERY_CLAIMS_PER_STATEMENT, SCHEDULER_INVOCATION_PREFIX,
 };
 use crate::run_core::runs::main::recall_delivery::delivered_scheduler_events::delivered_scheduler_events;
-use crate::run_core::runs::models::RecallDeliveryInvocation;
+use crate::run_core::runs::models::{RecallDeliveryInvocation, RecallDeliveryWindow};
 use crate::run_core::runs::types::RunHost;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -27,23 +27,33 @@ pub(crate) async fn without_jit(
     Ok(transaction)
 }
 
-/// Runs of the location target that ended at or after `since`, oldest first.
+/// Runs of the location target in `window`, oldest first, ties by run ID: at most one more than its limit, so the caller can tell whether another page follows.
 pub(crate) async fn ended_runs(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    since: DateTime<Utc>,
+    window: &RecallDeliveryWindow,
 ) -> Result<(ControlTransaction, Vec<(Uuid, DateTime<Utc>)>), ControlError> {
-    let (transaction, runs) = query(
-        transaction,
+    let mut sql: String = String::from(
         "SELECT run_id, ended_at FROM {prefix}runs WHERE location_id=$1 AND target=$2 \
-         AND ended_at IS NOT NULL AND ended_at>=$3 ORDER BY ended_at, run_id",
-        vec![
-            Parameter::Id(location_id),
-            Parameter::Text(target.to_owned()),
-            Parameter::Time(since),
-        ],
-    )
-    .await?;
+         AND ended_at IS NOT NULL AND ended_at>=$3",
+    );
+    let mut parameters: Vec<Parameter> = vec![
+        Parameter::Id(location_id),
+        Parameter::Text(target.to_owned()),
+        Parameter::Time(window.since),
+    ];
+    if let Some(after) = window.after {
+        parameters.extend([Parameter::Time(after.ended_at), Parameter::Id(after.run_id)]);
+        let (ended, run) = (parameters.len() - 1, parameters.len());
+        sql.push_str(&format!(
+            " AND (ended_at>${ended} OR (ended_at=${ended} AND run_id>${run}))"
+        ));
+    }
+    sql.push_str(" ORDER BY ended_at, run_id");
+    if let Some(limit) = window.limit {
+        sql.push_str(&format!(" LIMIT {}", limit + 1));
+    }
+    let (transaction, runs) = query(transaction, &sql, parameters).await?;
     let ended = runs
         .iter()
         .map(ended_run)

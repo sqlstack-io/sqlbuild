@@ -66,6 +66,13 @@ pub(crate) struct WorkerDeadlineTestCase {
     pub(crate) expected_arrival: bool,
 }
 
+pub(crate) struct RecallListingPagesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) runs: usize,
+    pub(crate) expected_pages: usize,
+}
+
 pub(crate) struct RecallListingWorkTestCase {
     pub(crate) description: &'static str,
     pub(crate) rows_per_invocation: usize,

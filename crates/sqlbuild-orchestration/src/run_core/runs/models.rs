@@ -570,6 +570,31 @@ pub struct RecallDeliveryInvocation {
     pub run_ended_at: chrono::DateTime<chrono::Utc>,
 }
 
+/// The last finished run one page of a Recall delivery listing named; the next page starts after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryRunCursor {
+    pub ended_at: chrono::DateTime<chrono::Utc>,
+    pub run_id: uuid::Uuid,
+}
+
+/// The finished runs of a target one Recall delivery listing reads: those that ended at or after `since`, after `after` when continuing, at most `limit` runs.
+#[derive(Clone, Copy, Debug)]
+pub struct RecallDeliveryWindow {
+    pub since: chrono::DateTime<chrono::Utc>,
+    pub after: Option<RecallDeliveryRunCursor>,
+    pub limit: Option<usize>,
+}
+
+/// One page of the worker invocations and scheduler decisions of a target's finished runs, oldest run first, and the run the next page starts after; `next` is absent on the last page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecallDeliveryRunsPage {
+    pub invocations: Vec<RecallDeliveryInvocation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<RecallDeliveryRunCursor>,
+}
+
 /// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HeartbeatResponse {

@@ -74,6 +74,9 @@ pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
 /// A run-failure event names at most this many failed nodes and reports the full count beside them.
 pub(crate) const RUN_FAILURE_NODE_LIMIT: i64 = 20;
 
+/// Finished runs one page of the Recall delivery listing reads, so a page costs the same however many runs a window holds.
+pub const RECALL_DELIVERY_RUNS_PER_PAGE: usize = 200;
+
 /// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
 pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 

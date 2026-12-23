@@ -14,6 +14,7 @@ use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
+use crate::run_core::runs::models::RecallDeliveryWindow;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunChange, RunChangeRequest, SqlRunHost};
@@ -35,11 +36,13 @@ use dagnet_store::store::models::TransactionMode;
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::recall_delivery_helpers::{
     STARTED_AT, cells, copy, count, envelope, finish, lifecycle_batch, lifecycle_payload_fields,
-    seed_ended_runs, server_count, server_invocations_rows, stored_worker_invocations,
+    listed_runs, paged_runs, seed_ended_runs, server_count, server_invocations_rows,
+    stored_worker_invocations,
 };
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
-    RecallDeliveryTestCase, RecallListingWorkTestCase, SchedulerDecisionDeliveryTestCase,
+    RecallDeliveryTestCase, RecallListingPagesTestCase, RecallListingWorkTestCase,
+    SchedulerDecisionDeliveryTestCase,
 };
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{
@@ -156,8 +159,7 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
             let since = Utc::now() - chrono::Duration::days(1);
             let execution = format!("worker/{}/execution", identity.1);
             assert!(
-                client
-                    .recall_deliveries("development", since)
+                listed_runs(&client, since)
                     .await
                     .expect("list while running")
                     .is_empty(),
@@ -175,8 +177,7 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
             );
             finish(&worker).await;
 
-            let listed = client
-                .recall_deliveries("development", since)
+            let listed = listed_runs(&client, since)
                 .await
                 .expect("list finished run");
             let ids: Vec<String> = listed
@@ -198,8 +199,7 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                 test_case.description
             );
             assert!(
-                client
-                    .recall_deliveries("development", Utc::now() + chrono::Duration::hours(1))
+                listed_runs(&client, Utc::now() + chrono::Duration::hours(1))
                     .await
                     .expect("list after the window")
                     .is_empty(),
@@ -407,13 +407,13 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
             let client =
                 connect_location_work((&api.url, &bearer), scopes[0].0).expect("location client");
             let scheduler = format!("scheduler/{}", waiting.request.run_id);
-            let listed: Vec<RecallDeliveryInvocation> = client
-                .recall_deliveries("development", Utc::now() - chrono::Duration::days(1))
-                .await
-                .expect("list finished runs")
-                .into_iter()
-                .filter(|invocation| invocation.invocation_id == scheduler)
-                .collect();
+            let listed: Vec<RecallDeliveryInvocation> =
+                listed_runs(&client, Utc::now() - chrono::Duration::days(1))
+                    .await
+                    .expect("list finished runs")
+                    .into_iter()
+                    .filter(|invocation| invocation.invocation_id == scheduler)
+                    .collect();
             assert_eq!(
                 listed.len(),
                 1,
@@ -510,13 +510,18 @@ fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_t
             .await;
             let (listed, (_, steps)) = costliest_writer_turn(async {
                 let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-                let (transaction, listed) = recall_deliveries_in::<SqlRunHost>(
+                let (transaction, page) = recall_deliveries_in::<SqlRunHost>(
                     transaction,
                     (location, "development"),
-                    ended - TimeDelta::minutes(1),
+                    &RecallDeliveryWindow {
+                        since: ended - TimeDelta::minutes(1),
+                        after: None,
+                        limit: None,
+                    },
                 )
                 .await
                 .expect("list");
+                let listed = page.invocations;
                 commit(transaction).await.expect("commit");
                 listed
             })
@@ -533,6 +538,100 @@ fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_t
                 test_case.description
             );
             close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_more_ended_runs_than_a_page_when_their_location_lists_them_page_by_page_then_it_reads_every_invocation_once_in_the_unpaged_order()
+ {
+    let test_cases = [
+        RecallListingPagesTestCase {
+            description: "SQLite, fewer runs than a page",
+            backend: Backend::Sqlite,
+            runs: 3,
+            expected_pages: 1,
+        },
+        RecallListingPagesTestCase {
+            description: "SQLite, exactly a page of runs, all ending at the same time",
+            backend: Backend::Sqlite,
+            runs: 200,
+            expected_pages: 1,
+        },
+        RecallListingPagesTestCase {
+            description: "SQLite, two and a half pages of runs, all ending at the same time",
+            backend: Backend::Sqlite,
+            runs: 450,
+            expected_pages: 3,
+        },
+        RecallListingPagesTestCase {
+            description: "PostgreSQL, two and a half pages of runs, all ending at the same time",
+            backend: Backend::Postgres,
+            runs: 450,
+            expected_pages: 3,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let publication = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let ended = seed_ended_runs(
+                store,
+                (location, publication.snapshot_id),
+                (test_case.runs, 1),
+            )
+            .await;
+            let since = ended - TimeDelta::minutes(1);
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, whole) = recall_deliveries_in::<SqlRunHost>(
+                transaction,
+                (location, "development"),
+                &RecallDeliveryWindow {
+                    since,
+                    after: None,
+                    limit: None,
+                },
+            )
+            .await
+            .expect("unpaged listing");
+            commit(transaction).await.expect("commit");
+            let bearer = issue_token(
+                store,
+                &AuditContext {
+                    actor: "test-admin".into(),
+                    granting_role: "admin".into(),
+                    request_id: Uuid::now_v7(),
+                    ip_address: None,
+                },
+                CredentialScope::Location {
+                    location_id: location,
+                },
+                Utc::now() + chrono::Duration::hours(1),
+            )
+            .await
+            .expect("token")
+            .bearer;
+            let api = start_api(store).await;
+            let client =
+                connect_location_work((&api.url, &bearer), location).expect("location client");
+            let (paged, pages) = paged_runs(&client, since).await.expect("paged listing");
+            stop_api(api).await;
+            close_test_store(fixture).await;
+            assert_eq!(
+                (paged.len(), pages, paged == whole.invocations),
+                (test_case.runs * 4, test_case.expected_pages, true),
+                "{}: the pages hold the unpaged listing's invocations once each, in its order",
+                test_case.description
+            );
         });
     }
 }

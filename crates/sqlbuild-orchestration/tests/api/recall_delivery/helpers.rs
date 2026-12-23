@@ -391,3 +391,30 @@ const SEEDED_OUTPUT: &str = "INSERT INTO recall_output (record_id, sequence, str
 /// Invocation `$1`'s invocations row, started at `$2`.
 const SEEDED_INVOCATION: &str = "INSERT INTO recall_invocations (invocation_id, invocation_started_at, \
     schema_version, producer_version, ingested_at, content_hash) VALUES ($1, $2, 1, 'test', $2, 'hash')";
+
+/// Every page of the target's runs that ended at or after `since`, as the location reads them, with how many pages it took.
+pub(crate) async fn paged_runs(
+    client: &LocationWorkClient,
+    since: DateTime<Utc>,
+) -> Result<(Vec<RecallDeliveryInvocation>, usize), dagnet_api::api::errors::ClientError> {
+    let (mut listed, mut pages, mut after) = (Vec::new(), 0, None);
+    loop {
+        let page = client
+            .recall_delivery_runs("development", since, after)
+            .await?;
+        listed.extend(page.invocations);
+        pages += 1;
+        let Some(next) = page.next else {
+            return Ok((listed, pages));
+        };
+        after = Some(next);
+    }
+}
+
+/// Every invocation of the target's runs that ended at or after `since`, read page by page.
+pub(crate) async fn listed_runs(
+    client: &LocationWorkClient,
+    since: DateTime<Utc>,
+) -> Result<Vec<RecallDeliveryInvocation>, dagnet_api::api::errors::ClientError> {
+    paged_runs(client, since).await.map(|(listed, _)| listed)
+}
