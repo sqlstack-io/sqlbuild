@@ -1944,6 +1944,52 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
         }
     }
 
+    const CHECK_KEY_PREFIX: &'static str = crate::runs::constants::AUDIT_KEY_PREFIX;
+
+    fn rewrites_own_history(request: &RunRequest) -> bool {
+        crate::runs::_helpers::requests::permissions::rewrites_history(
+            request,
+            std::slice::from_ref(request),
+        )
+    }
+
+    async fn node_materializations(
+        mut transaction: dagnet_store::store::models::ControlTransaction,
+        listed: &BTreeMap<Uuid, BTreeSet<String>>,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            BTreeMap<Uuid, BTreeMap<String, String>>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        use crate::snapshots::main::reads::decoded_snapshot_nodes::decoded_snapshot_nodes;
+        use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
+        let mut materializations: BTreeMap<Uuid, BTreeMap<String, String>> = BTreeMap::new();
+        for (snapshot_id, nodes) in listed {
+            let decoded = match decoded_snapshot_nodes(*snapshot_id) {
+                Some(shared) => shared,
+                None => {
+                    let read;
+                    (transaction, read) =
+                        read_snapshot_nodes(transaction, *snapshot_id, nodes).await?;
+                    std::sync::Arc::new(read)
+                }
+            };
+            let found = materializations.entry(*snapshot_id).or_default();
+            for node in nodes {
+                if let Some(materialization) = decoded
+                    .get(node)
+                    .and_then(|definition| definition.definition.get("materialization"))
+                    .and_then(serde_json::Value::as_str)
+                {
+                    found.insert(node.clone(), materialization.to_owned());
+                }
+            }
+        }
+        Ok((transaction, materializations))
+    }
+
     async fn database_files(
         transaction: dagnet_store::store::models::ControlTransaction,
         snapshot_ids: &BTreeSet<Uuid>,
@@ -2023,5 +2069,39 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     }
     fn pools_mut(&mut self) -> &mut BTreeMap<String, PoolSlots> {
         &mut self.pools
+    }
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn snapshot_id(&self) -> Uuid {
+        self.snapshot_id
+    }
+    fn selection(&self) -> &BTreeSet<String> {
+        &self.selection
+    }
+    fn write_set(&self) -> &BTreeSet<String> {
+        &self.write_set
+    }
+    fn queued_run(
+        &self,
+        pending: usize,
+        stored: serde_json::Value,
+    ) -> dagnet_server::runs::models::QueuedRun<'_> {
+        use dagnet_server::runs::types::AdmissionRequest;
+        dagnet_server::runs::models::QueuedRun {
+            admission: self.admission(),
+            image_id: self.image_id.as_deref(),
+            kind: self.kind.as_str(),
+            origin: self.origin.as_str(),
+            job_key: self.job_key.as_deref(),
+            root_run_id: self.root_run_id,
+            trigger_id: self.trigger_id,
+            tick_id: self.tick_id,
+            rerun_of_run_id: self.rerun_of_run_id,
+            requested_by: &self.requested_by,
+            selection: &self.selection,
+            pending,
+            stored,
+        }
     }
 }

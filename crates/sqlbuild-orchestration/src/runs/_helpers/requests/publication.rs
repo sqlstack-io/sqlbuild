@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::runs::_helpers::lifecycle::queued::stored_request;
+use crate::run_core::runs::_helpers::lifecycle::queued::stored_request;
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{RunCommand, RunRequest};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
@@ -38,7 +38,9 @@ pub(crate) async fn publish_request(
     )
     .await?;
     if let Some(previous) = previous.first() {
-        if previous.get("request_json") != Some(&stored_request(request)) {
+        if previous.get("request_json")
+            != Some(&stored_request::<crate::runs::models::SqlRunHost>(request))
+        {
             return Err(ControlError::Invalid(
                 "run ID already has different request content".into(),
             ));

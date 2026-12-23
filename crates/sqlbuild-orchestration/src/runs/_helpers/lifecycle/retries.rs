@@ -14,9 +14,9 @@ use uuid::Uuid;
 
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
+use crate::run_core::runs::_helpers::lifecycle::queued::{narrow_queued_run, reproject_queued_run};
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
-use crate::runs::_helpers::lifecycle::queued::{narrow_queued_run, reproject_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
 use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_scope};
 use crate::runs::constants::LOADER_KEY_PREFIX;
@@ -360,8 +360,12 @@ async fn retry_nodes(
             not_before: not_before.max(earlier.not_before),
         });
         let unclaimed;
-        (transaction, unclaimed) =
-            reproject_queued_run(transaction, &request, Some(&built)).await?;
+        (transaction, unclaimed) = reproject_queued_run::<crate::runs::models::SqlRunHost>(
+            transaction,
+            &request,
+            Some(&built),
+        )
+        .await?;
         extended = unclaimed.then_some((request.run_id, added));
     }
     let (mut transaction, added) = if let Some(extended) = extended {
@@ -517,7 +521,9 @@ pub(crate) async fn replace_queued_retries(
         }
         narrow_pinned_jobs(&mut retry);
         let unclaimed;
-        (transaction, unclaimed) = narrow_queued_run(transaction, &retry, &removed).await?;
+        (transaction, unclaimed) =
+            narrow_queued_run::<crate::runs::models::SqlRunHost>(transaction, &retry, &removed)
+                .await?;
         if !unclaimed {
             continue;
         }

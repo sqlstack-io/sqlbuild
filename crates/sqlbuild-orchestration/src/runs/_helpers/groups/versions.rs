@@ -14,9 +14,11 @@ use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
 use crate::platform::types::PlatformEvent;
 use crate::run_core::runs::_helpers::lifecycle::events::append_run_event;
+use crate::run_core::runs::_helpers::lifecycle::queued::{
+    record_stale_reads, reproject_queued_run,
+};
 use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion, StaleRead};
 use crate::run_core::runs::types::SchedulerEvent;
-use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, reproject_queued_run};
 use crate::runs::_helpers::requests::permissions::execution_scopes;
 use crate::runs::constants::{
     AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, PRINCIPAL_ACTOR_PREFIX,
@@ -109,12 +111,15 @@ pub(crate) async fn member_on_newest(
     (transaction, starting.stale_reads) = stale_reads(transaction, (parent_id, &starting)).await?;
     if moved.is_some() {
         let unclaimed;
-        (transaction, unclaimed) = reproject_queued_run(transaction, &starting, None).await?;
+        (transaction, unclaimed) =
+            reproject_queued_run::<crate::runs::models::SqlRunHost>(transaction, &starting, None)
+                .await?;
         if !unclaimed {
             return Ok((transaction, request.clone()));
         }
     } else if !starting.stale_reads.is_empty() {
-        transaction = record_stale_reads(transaction, &starting).await?;
+        transaction =
+            record_stale_reads::<crate::runs::models::SqlRunHost>(transaction, &starting).await?;
     }
     let Some(first) = versions.first() else {
         return Ok((transaction, starting));

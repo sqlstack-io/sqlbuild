@@ -33,6 +33,9 @@ pub(crate) enum GroupVerdict {
 /// One scheduler event of a listed run, read once for the listing: its type, its run and its payload.
 pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
 
+/// Each listed node's materialization, by snapshot and node key.
+pub type NodeMaterializations = BTreeMap<Uuid, BTreeMap<String, String>>;
+
 /// A run change the host stores, as the run core reads it.
 pub trait RunChangeKind:
     Clone + serde::Serialize + serde::de::DeserializeOwned + Send + Sync
@@ -129,6 +132,15 @@ pub trait RunHost: Send + Sync + 'static {
     type Request: RunRequestFields;
     /// How the plan the run reports may change its nodes.
     fn planned_nodes(request: &Self::Request) -> crate::run_core::runs::models::PlannedNodes;
+    /// How the keys of checks, which get their node rows from their facts once they run, start.
+    const CHECK_KEY_PREFIX: &'static str;
+    /// The request's own frozen inputs rewrite history, which its stored row records.
+    fn rewrites_own_history(request: &Self::Request) -> bool;
+    /// Each listed node's materialization, by snapshot, where its definition names one.
+    fn node_materializations(
+        transaction: ControlTransaction,
+        listed: &BTreeMap<Uuid, BTreeSet<String>>,
+    ) -> impl Future<Output = Result<(ControlTransaction, NodeMaterializations), ControlError>> + Send;
     /// Each snapshot's local database file, for the targets that open one from a single process.
     fn database_files(
         transaction: ControlTransaction,
@@ -163,4 +175,16 @@ pub trait RunRequestFields:
     fn pools_mut(
         &mut self,
     ) -> &mut BTreeMap<String, dagnet_server::declarations::models::PoolSlots>;
+    fn run_id(&self) -> Uuid;
+    fn snapshot_id(&self) -> Uuid;
+    /// The nodes the run selects.
+    fn selection(&self) -> &BTreeSet<String>;
+    /// The nodes the run writes.
+    fn write_set(&self) -> &BTreeSet<String>;
+    /// The request as its queued row stores it, with `pending` nodes and the `stored` request.
+    fn queued_run(
+        &self,
+        pending: usize,
+        stored: serde_json::Value,
+    ) -> dagnet_server::runs::models::QueuedRun<'_>;
 }

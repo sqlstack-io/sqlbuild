@@ -9,10 +9,10 @@ use crate::authorization::main::decisions::decide_person_scopes::decide_person_s
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::run_core::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
+use crate::run_core::runs::_helpers::lifecycle::queued::queue_members;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
 use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
-use crate::runs::_helpers::lifecycle::queued::queue_members;
 use dagnet_server::runs::main::retries::member_unfinished::member_unfinished;
 use dagnet_server::runs::main::retries::unfinished_nodes::unfinished_nodes;
 
@@ -513,7 +513,8 @@ async fn queue_resumed(
         ));
     }
     if !requests.is_empty() {
-        transaction = queue_members(transaction, requests).await?;
+        transaction =
+            queue_members::<crate::runs::models::SqlRunHost>(transaction, requests).await?;
     }
     if !events.is_empty() {
         (transaction, _) =
