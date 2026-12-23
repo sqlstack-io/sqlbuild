@@ -842,3 +842,5 @@ export function planState<V extends string, C extends string, P extends PagePlan
 		},
 	};
 }
+
+export type PlanState<V extends string, C extends string, P extends PagePlan, S extends string, J extends PageJob, Pg, O extends OwnPlan, K extends string> = ReturnType<typeof planState<V, C, P, S, J, Pg, O, K>>;
