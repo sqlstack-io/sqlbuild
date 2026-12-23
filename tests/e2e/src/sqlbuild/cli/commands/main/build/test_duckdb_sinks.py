@@ -475,7 +475,10 @@ def test_given_a_sink_with_checks_when_building_then_only_a_delivery_within_them
             ),
             existing="CREATE SCHEMA serving",
             expected_exit_code=1,
-            expected_fragment="two sinks never write one destination; neither delivers",
+            expected_fragment=(
+                "sink 'orders.serving' plans serving.daily_orders and sink 'orders.backup' plans "
+                "serving.dailyorders on one connection"
+            ),
             expected_tables=(),
         ),
     ],

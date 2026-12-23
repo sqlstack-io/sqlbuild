@@ -35,7 +35,12 @@ from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.load_privileges.main._refused_load import refused_load
 from sqlbuild.executor.load_sessions.constants import SOURCE_LOADS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
-from sqlbuild.executor.loads.constants import SINK_COLLISION, SINK_COLLISION_HELP
+from sqlbuild.executor.loads.constants import (
+    SINK_COLLISION,
+    SINK_COLLISION_HELP,
+    SINK_SPELLING_COLLISION,
+    SINK_SPELLING_COLLISION_HELP,
+)
 from sqlbuild.executor.loads.exceptions import SinkDestinationError
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
@@ -365,7 +370,7 @@ def colliding_sinks(
     }
     if len(delivering) <= 1:
         return {}
-    collisions: list[tuple[str, str, str]]
+    collisions: list[tuple[str, str, str, tuple[str, str] | None]]
     with ExitStack() as opened:
         sinks: list[tuple[tuple[str, str | None], str, dict[str, dict[str, object]]]] = []
         for name in delivering:
@@ -379,11 +384,22 @@ def colliding_sinks(
             sinks.append(((name, _connection_key(destination=destination)), project, sessions))
         collisions = sqlload_sink_collisions(sinks=sinks)
     reasons: dict[str, list[str]] = {}
-    for first, second, destination in collisions:
-        for name, other in ((first, second), (second, first)):
+    helps: dict[str, list[str]] = {}
+    for first, second, destination, spelled in collisions:
+        for name, other, tables in (
+            (first, second, spelled),
+            (second, first, (spelled[1], spelled[0]) if spelled else None),
+        ):
             reasons.setdefault(name, []).append(
                 SINK_COLLISION.format(sink=name, other=other, destination=destination)
+                if tables is None
+                else SINK_SPELLING_COLLISION.format(
+                    sink=name, other=other, table=tables[0], other_table=tables[1]
+                )
             )
+            help_text: str = SINK_COLLISION_HELP if tables is None else SINK_SPELLING_COLLISION_HELP
+            if help_text not in helps.setdefault(name, []):
+                helps[name].append(help_text)
     refused: dict[CompiledObjectKey, SinkPlanEntry] = {}
     for name, messages in reasons.items():
         key, entry = delivering[name]
@@ -394,7 +410,7 @@ def colliding_sinks(
                 severity=WarningSeverity.ERROR,
                 message="\n".join(messages),
                 code=BUILD_SINK_COLLISION_CODE,
-                help=SINK_COLLISION_HELP,
+                help="; ".join(helps[name]),
             ),
         )
     return refused

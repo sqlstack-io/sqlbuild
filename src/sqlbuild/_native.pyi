@@ -4195,7 +4195,7 @@ def run_sqlload_loader(
 def sqlload_sink_collisions(
     *,
     sinks: list[tuple[tuple[str, str | None], str, dict[str, dict[str, object]]]],
-) -> list[tuple[str, str, str]]: ...
+) -> list[tuple[str, str, str, tuple[str, str] | None]]: ...
 def plan_sqlload_project(
     *,
     project: str,
