@@ -1,7 +1,11 @@
 //! SQLite's native module: SQLBabel's native SQLite parser reads its SQL. Validation only.
 
+use sqlbabel_parse::dialect_tokens;
 use sqlbabel_semantics::dialects::constants::SQLITE;
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::Dialect;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax_sqlite::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::dialects::type_spelling::respelt;
@@ -37,6 +41,10 @@ impl NativeDialect for SqliteDialect {
                 syntax: false,
             },
         })
+    }
+
+    fn tokens(&self, sql: &str) -> Result<Vec<Token>, TokenError> {
+        dialect_tokens(sql, Dialect::SQLite)
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

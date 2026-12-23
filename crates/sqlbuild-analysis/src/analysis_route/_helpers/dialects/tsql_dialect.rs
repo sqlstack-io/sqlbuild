@@ -2,7 +2,10 @@
 
 use sqlbabel_semantics::dialects::constants::SQL_SERVER;
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax::{DataType, Expression, Gap, Parsed};
+use sqlbabel_syntax_sqlserver::dialect_tokens;
 use sqlbabel_syntax_sqlserver::parse_strict;
 
 use crate::analysis_route::_helpers::dialects::engine_types::tsql_engine_type;
@@ -48,6 +51,10 @@ impl NativeDialect for TsqlDialect {
                 })
                 .collect(),
         })
+    }
+
+    fn tokens(&self, sql: &str) -> Result<Vec<Token>, TokenError> {
+        dialect_tokens(sql)
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {

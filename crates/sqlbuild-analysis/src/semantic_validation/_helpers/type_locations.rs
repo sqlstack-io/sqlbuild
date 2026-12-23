@@ -1,12 +1,16 @@
 //! Authored locations for native cast and set-operation findings that carry no span.
 
-use crate::constants::DATETIME_TYPE;
-use polyglot_sql::tokens::{Token, TokenType};
+use std::sync::LazyLock;
+
+use regex::Regex;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
+use sqlbabel_syntax::tokens::models::{Token, TokenType};
 use sqlbuild_core::constants::TIMESTAMP_TYPE;
 
-use polyglot_sql::{Dialect, DialectType, ValidationError};
-use regex::Regex;
-use std::sync::LazyLock;
+use crate::analysis_route::main::analysis_route::analysis_route;
+use crate::analysis_route::models::AnalysisRoute;
+use crate::constants::DATETIME_TYPE;
+use crate::semantic_validation::types::SpannedFinding;
 
 const INVALID_CAST: &str = "E218";
 const LOSSY_CAST: &str = "W213";
@@ -63,33 +67,41 @@ struct SetOperationSite {
     projections: Vec<(usize, usize)>,
 }
 
-/// Point each position-less cast, literal and set-operation finding at its own expression.
-pub(crate) fn locate_type_findings(
+/// Each finding's span: its own, or for a position-less cast, literal or set-operation finding, its expression's.
+pub(crate) fn located_spans(
     sql: &str,
-    dialect: DialectType,
-    errors: &mut [ValidationError],
-) -> Result<(), String> {
-    if !errors.iter().any(|error| {
-        error.start.is_none() && (is_cast(&error.code) || is_set_operation(&error.code))
-    }) {
-        return Ok(());
-    }
-    let Ok(tokens) = Dialect::get(dialect).tokenize(sql) else {
-        return Ok(());
-    };
-    let positioned: Vec<usize> = errors
+    dialect: &str,
+    findings: &[SpannedFinding<'_>],
+) -> Result<Vec<Option<(usize, usize)>>, String> {
+    let mut spans: Vec<Option<(usize, usize)>> =
+        findings.iter().map(|(_, _, span)| *span).collect();
+    if !findings
         .iter()
-        .filter(|error| is_cast(&error.code))
-        .filter_map(|error| error.start)
+        .any(|(code, _, span)| span.is_none() && (is_cast(code) || is_set_operation(code)))
+    {
+        return Ok(spans);
+    }
+    let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) else {
+        return Ok(spans);
+    };
+    let tokens: Vec<Token> = match module.tokens(sql) {
+        Ok(tokens) => tokens,
+        Err(TokenError::Tokenize { .. }) => return Ok(spans),
+        Err(error) => return Err(error.to_string()),
+    };
+    let positioned: Vec<usize> = findings
+        .iter()
+        .filter(|(code, _, _)| is_cast(code))
+        .filter_map(|(_, _, span)| *span)
+        .map(|(start, _)| start)
         .collect();
     let mut locator = Locator::new(&tokens, &positioned);
-    for error in errors.iter_mut().filter(|error| error.start.is_none()) {
-        if let Some((start, end)) = locator.span(&error.code, &error.message)? {
-            error.start = Some(start);
-            error.end = Some(end);
+    for ((code, message, _), span) in findings.iter().zip(spans.iter_mut()) {
+        if span.is_none() {
+            *span = locator.span(code, message)?;
         }
     }
-    Ok(())
+    Ok(spans)
 }
 
 struct Locator {
@@ -405,12 +417,6 @@ fn projection_spans(tokens: &[Token], select: usize) -> Vec<(usize, usize)> {
     let mut start: Option<usize> = None;
     let mut end: usize = 0;
     for token in tokens.iter().skip(select + 1) {
-        if matches!(
-            token.token_type,
-            TokenType::Space | TokenType::Break | TokenType::LineComment | TokenType::BlockComment
-        ) {
-            continue;
-        }
         match token.token_type {
             TokenType::LParen => depth += 1,
             TokenType::RParen if depth == 0 => break,

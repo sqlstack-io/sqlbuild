@@ -4,7 +4,10 @@ use sqlbabel_semantics::dialects::constants::BIGQUERY;
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_semantics::lineage::models::{NullabilityRule, SchemaColumn};
 use sqlbabel_semantics::lineage::types::LineageSchema;
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
+use sqlbabel_syntax::tokens::models::Token;
 use sqlbabel_syntax::{DataType, Expression};
+use sqlbabel_syntax_bigquery::dialect_tokens;
 use sqlbabel_syntax_bigquery::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::analysis::native_analysis::native_analysis;
@@ -44,6 +47,10 @@ impl NativeDialect for BigQueryDialect {
                 syntax: true,
             },
         })
+    }
+
+    fn tokens(&self, sql: &str) -> Result<Vec<Token>, TokenError> {
+        dialect_tokens(sql)
     }
 
     fn profile(&self) -> &'static dyn DialectProfile {
