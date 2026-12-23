@@ -1,5 +1,7 @@
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlbuild._native import InferredNullability, SeedCsvSettings
 from sqlbuild.adapter.contract.models import (
@@ -356,3 +358,11 @@ class HookBatchRaceTestCase:
 class TransactionRaceTestCase:
     description: str
     expected_cause: str
+
+
+@dataclass(frozen=True)
+class CatalogNameFilterTestCase:
+    """A catalog read asked for a page of names out of a schema holding many more relations."""
+
+    description: str
+    read: Callable[[Any, Any, tuple[str, ...]], frozenset[str]]
