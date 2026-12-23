@@ -69,12 +69,12 @@ pub(crate) async fn run_family_in<H: RunHost>(
 async fn describe_runs<H: RunHost>(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    mut runs: Vec<H::Record>,
+    runs: Vec<H::Record>,
     queue: bool,
 ) -> Result<(ControlTransaction, Vec<H::Record>), ControlError> {
-    let transaction = H::describe_records(transaction, &mut runs).await?;
+    let (transaction, runs) = H::describe_records(transaction, runs).await?;
     let (transaction, events) = scheduler_events::<H, _>(transaction, &runs).await?;
-    H::describe_events(&mut runs, &events)?;
+    let mut runs = H::describe_events(runs, &events)?;
     reason_codes::<H::ChangeRequest, _>(&mut runs, &events);
     started_exclusions(&mut runs, &events);
     worker_stops::<H::Change, _>(&mut runs, &events);

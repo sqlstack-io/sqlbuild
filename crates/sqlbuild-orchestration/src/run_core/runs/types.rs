@@ -204,13 +204,13 @@ pub trait RunHost: Send + Sync + 'static {
     /// Add to listed `runs` what the host reads about them from its own stores.
     fn describe_records(
         transaction: ControlTransaction,
-        runs: &mut [Self::Record],
-    ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+        runs: Vec<Self::Record>,
+    ) -> impl Future<Output = Result<(ControlTransaction, Vec<Self::Record>), ControlError>> + Send;
     /// Add to listed `runs` what the host reads from their scheduler `events`.
     fn describe_events(
-        runs: &mut [Self::Record],
+        runs: Vec<Self::Record>,
         events: &[SchedulerEvent],
-    ) -> Result<(), ControlError>;
+    ) -> Result<Vec<Self::Record>, ControlError>;
     /// A run's node row, as its listings show it.
     type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug + serde::de::DeserializeOwned;
     /// The jobs, groups and triggers a snapshot declares, as the run core reads them.
@@ -373,12 +373,15 @@ pub trait RunHost: Send + Sync + 'static {
     ) -> Self::Request;
     /// Add `built` nodes writing `writes` of `source` to its queued automatic retry `queued`.
     fn widen_retry(
-        queued: &mut Self::Request,
+        queued: Self::Request,
         source: &Self::Request,
         added: (&BTreeSet<String>, BTreeSet<String>),
-    );
+    ) -> Self::Request;
     /// Narrow queued automatic retry `retry` to the nodes it builds and writes.
-    fn narrow_retry(retry: &mut Self::Request, scope: (BTreeSet<String>, BTreeSet<String>));
+    fn narrow_retry(
+        retry: Self::Request,
+        scope: (BTreeSet<String>, BTreeSet<String>),
+    ) -> Self::Request;
     /// Member `source`'s automatic retry `retry_id`, its attempt `attempt`, of the nodes it builds and writes, under `retry`.
     fn member_retry(
         source: &Self::Request,

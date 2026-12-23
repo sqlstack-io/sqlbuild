@@ -71,21 +71,31 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
 
     async fn describe_records(
         transaction: dagnet_store::store::models::ControlTransaction,
-        runs: &mut [RunRecord],
+        mut runs: Vec<RunRecord>,
     ) -> Result<
-        dagnet_store::store::models::ControlTransaction,
+        (
+            dagnet_store::store::models::ControlTransaction,
+            Vec<RunRecord>,
+        ),
         dagnet_store::store::errors::ControlError,
     > {
         let transaction =
-            crate::runs::_helpers::groups::versions::version_policies(transaction, runs).await?;
-        crate::runs::_helpers::lifecycle::failure_causes::failure_causes(transaction, runs).await
+            crate::runs::_helpers::groups::versions::version_policies(transaction, &mut runs)
+                .await?;
+        let transaction = crate::runs::_helpers::lifecycle::failure_causes::failure_causes(
+            transaction,
+            &mut runs,
+        )
+        .await?;
+        Ok((transaction, runs))
     }
 
     fn describe_events(
-        runs: &mut [RunRecord],
+        mut runs: Vec<RunRecord>,
         events: &[crate::run_core::runs::types::SchedulerEvent],
-    ) -> Result<(), dagnet_store::store::errors::ControlError> {
-        crate::runs::_helpers::groups::versions::skipped_versions(runs, events)
+    ) -> Result<Vec<RunRecord>, dagnet_store::store::errors::ControlError> {
+        crate::runs::_helpers::groups::versions::skipped_versions(&mut runs, events)?;
+        Ok(runs)
     }
 
     type NodeRecord = RunNodeRecord;
@@ -326,17 +336,9 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
                 [snapshot_id],
             )
             .await?;
-        let policy = frozen.take(snapshot_id).map(|definitions| {
-            definitions
-                .jobs
-                .get(job_key)
-                .or_else(|| {
-                    groups
-                        .then(|| definitions.groups.get(job_key).map(|group| &group.job))
-                        .flatten()
-                })
-                .and_then(|job| job.on_failure)
-        });
+        let policy = frozen
+            .take(snapshot_id)
+            .map(|definitions| job_policy(&definitions, job_key, groups));
         Ok((transaction, policy))
     }
 
@@ -415,23 +417,25 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     }
 
     fn widen_retry(
-        queued: &mut RunRequest,
+        mut queued: RunRequest,
         source: &RunRequest,
         (built, writes): (&BTreeSet<String>, BTreeSet<String>),
-    ) {
+    ) -> RunRequest {
         queued.selection.extend(built.iter().cloned());
         queued.write_set.extend(writes);
         queued.jobs.clone_from(&source.jobs);
-        crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs(queued);
+        crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs(&mut queued);
+        queued
     }
 
     fn narrow_retry(
-        retry: &mut RunRequest,
+        mut retry: RunRequest,
         (selection, write_set): (BTreeSet<String>, BTreeSet<String>),
-    ) {
+    ) -> RunRequest {
         retry.selection = selection;
         retry.write_set = write_set;
-        crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs(retry);
+        crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs(&mut retry);
+        retry
     }
 
     fn member_retry(
@@ -638,4 +642,19 @@ impl From<crate::store_recall::models::RecallAppendOutcome>
             conflicting: outcome.conflict.is_some(),
         }
     }
+}
+
+/// The failure policy job `job_key` declares in `definitions`, or with `groups` the job a group of that name runs.
+fn job_policy(
+    definitions: &crate::declarations::models::Definitions,
+    job_key: &str,
+    groups: bool,
+) -> Option<dagnet_server::declarations::models::OnFailure> {
+    if let Some(job) = definitions.jobs.get(job_key) {
+        return job.on_failure;
+    }
+    if !groups {
+        return None;
+    }
+    definitions.groups.get(job_key)?.job.on_failure
 }

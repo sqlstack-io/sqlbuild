@@ -11,6 +11,7 @@ use crate::run_core::runs::_helpers::lifecycle::unreadable::{
 use crate::run_core::runs::models::RunDispatch;
 use crate::run_core::runs::types::{RunHost, RunRequestFields};
 use dagnet_server::runs::models::LimitWaiter;
+use dagnet_server::runs::types::AdmissionRequest;
 
 use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
@@ -19,9 +20,19 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 
+use crate::run_core::runs::_helpers::groups::selection::child_ready;
+use crate::run_core::runs::_helpers::groups::versions::member_on_newest;
+use crate::run_core::runs::models::JobGroupContext;
+use dagnet_server::runs::main::claims::reserve_claims::reserve_claims;
+use dagnet_server::runs::main::queue::admission_limits::admission_limits;
+use dagnet_server::runs::main::queue::earlier_waiter_blocks::earlier_waiter_blocks;
+use dagnet_server::runs::models::QueueCandidate;
+use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::models::TransactionMode;
 use dagnet_store::store::models::{ControlTransaction, LeaseStep};
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 /// Claim `starting`, the start of queued `request`, and commit: a member moved to a newer version gets that version's node set, which a run page holding an older version reads whole.
 pub(crate) async fn committed_claim<H: RunHost>(
@@ -95,4 +106,53 @@ pub(crate) async fn end_scan<H: RunHost>(
     .await?;
     logged_unreadable_records(diagnostic);
     Ok(())
+}
+
+/// The request queued `candidate` starts from when it can start now: it is due, its group lets it start, no earlier waiter needs its limits, and its claims are reserved; none otherwise.
+pub(crate) async fn startable<H: RunHost>(
+    transaction: ControlTransaction,
+    candidate: &QueueCandidate<H::Request>,
+    groups: BTreeMap<Uuid, JobGroupContext<H>>,
+    (waiters, limits, file): (&[LimitWaiter], &BTreeMap<String, NonZeroU32>, Option<&str>),
+) -> Result<
+    (
+        ControlTransaction,
+        BTreeMap<Uuid, JobGroupContext<H>>,
+        Option<H::Request>,
+    ),
+    ControlError,
+> {
+    let request = &candidate.request_json;
+    if !request.ready_at(transaction.now) {
+        return Ok((transaction, groups, None));
+    }
+    let (transaction, (groups, ready)) = child_ready::<H>(transaction, request, groups, file)
+        .await
+        .map_err(|error| error.for_run(request.run_id()))?;
+    if !ready || earlier_waiter_blocks(waiters, candidate, &admission_limits(request, [], file)) {
+        return Ok((transaction, groups, None));
+    }
+    let (transaction, starting) = reserved_start::<H>(transaction, request, (limits, file)).await?;
+    Ok((transaction, groups, starting))
+}
+
+/// Reserve claims before version work so a waiting member does not change its snapshot.
+async fn reserved_start<H: RunHost>(
+    transaction: ControlTransaction,
+    request: &H::Request,
+    (limits, file): (&BTreeMap<String, NonZeroU32>, Option<&str>),
+) -> Result<(ControlTransaction, Option<H::Request>), ControlError> {
+    let (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
+    let (transaction, reserved) = reserve_claims(transaction, request, limits, file).await?;
+    if !reserved {
+        let (transaction, _) =
+            query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
+        let (transaction, _) =
+            query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+        return Ok((transaction, None));
+    }
+    let (transaction, starting) = member_on_newest::<H>(transaction, request)
+        .await
+        .map_err(|error| error.for_run(request.run_id()))?;
+    Ok((transaction, Some(starting)))
 }
