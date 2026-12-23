@@ -133,7 +133,9 @@ fn column_names(mapping: &Entries, key: &str, file: ConfigFile) -> Loaded<Built>
     match get(mapping, key) {
         None => Ok(none()),
         Some(name @ ConfigValue::String(_)) => Ok(Built::Value(name.clone())),
-        payload => string_sequence(payload, place(file, &format!("defaults.{key}"))).map(Built::Tuple),
+        payload => {
+            string_sequence(payload, place(file, &format!("defaults.{key}"))).map(Built::Tuple)
+        }
     }
 }
 

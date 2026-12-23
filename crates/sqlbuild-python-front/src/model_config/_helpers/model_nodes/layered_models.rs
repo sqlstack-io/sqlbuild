@@ -61,7 +61,8 @@ pub(crate) fn each_layered_model<'py>(
         }
         let header: Bound<'py, PyDict> = native_field(&model_file, "header_values")?.cast_into()?;
         let header: PyConfigEntries = config_entries(&header)?;
-        values = kept_repeated_key_settings(layered_config(&values, &header, &text)?.entries, &header);
+        values =
+            kept_repeated_key_settings(layered_config(&values, &header, &text)?.entries, &header);
         visit(&model_file, &values)?;
     }
     Ok(())

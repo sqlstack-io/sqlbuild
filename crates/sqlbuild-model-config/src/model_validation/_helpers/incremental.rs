@@ -15,10 +15,9 @@ use crate::model_validation::constants::{
     CURSOR_INPUT_KEYS, CURSOR_POLICY_DISABLED, CURSOR_TYPES, DATE_FORMATS, DELETE_INSERT_STRATEGY,
     EFFECTIVE_BATCH_SIZE, ENFORCED_CONTRACT, FUTURE_CURSOR_ACTIONS, INCREMENTAL_MATERIALIZATION,
     INCREMENTAL_STRATEGIES, MERGE_STRATEGY, MICROBATCH_MODE, NEWEST_BY_KEY, ON_DUPLICATE_KEYS_FAIL,
-    ON_DUPLICATE_KEYS_KEY, ON_SCHEMA_CHANGE_EXAMPLE,
-    ON_SCHEMA_CHANGE_POLICIES, REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE,
-    REPLAY_ON_CHANGE_VALID_VALUES, TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, TIMESTAMP_FORMATS,
-    VIEW_MATERIALIZATION,
+    ON_DUPLICATE_KEYS_KEY, ON_SCHEMA_CHANGE_EXAMPLE, ON_SCHEMA_CHANGE_POLICIES,
+    REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE, REPLAY_ON_CHANGE_VALID_VALUES,
+    TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, TIMESTAMP_FORMATS, VIEW_MATERIALIZATION,
 };
 use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
@@ -489,7 +488,8 @@ fn check_repeated_key_settings<N: AuthoredNode>(
     };
     let strategy = values.strategy.as_deref();
     let keyed: bool = strategy == Some(MERGE_STRATEGY)
-        || (strategy == Some(DELETE_INSERT_STRATEGY) && has_config_value(values.unique_key.as_ref()));
+        || (strategy == Some(DELETE_INSERT_STRATEGY)
+            && has_config_value(values.unique_key.as_ref()));
     if !keyed || values.incremental_mode.as_deref() == Some(MICROBATCH_MODE) {
         return Err(config.error(format!(
             "{key} requires incremental_strategy merge, or delete_insert with unique_key, outside microbatch"
