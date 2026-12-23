@@ -45,9 +45,9 @@ pub fn required_columns(
         for read in reads {
             let key = (read.resource_type, read.resource_name);
             if !fixture_keys.contains(&key)
-                || authoritative
-                    .get(&key)
-                    .is_some_and(|names| !names.contains(&python_casefold(&read.column_name)))
+                || authoritative.get(&key).map_or(read.value_keyword, |names| {
+                    !names.contains(&python_casefold(&read.column_name))
+                })
             {
                 continue;
             }

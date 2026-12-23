@@ -1,5 +1,7 @@
 //! The physical relations whose every column a statement's output takes through a star.
 
+use std::collections::HashSet;
+
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_syntax::Expression;
 
@@ -12,6 +14,7 @@ pub fn star_relations(statement: &Expression, profile: &'static dyn DialectProfi
     let mut walk: StarWalk = StarWalk {
         profile,
         names: Vec::new(),
+        walked: HashSet::new(),
     };
     query_stars(statement, &[], &mut walk);
     let mut seen: Vec<String> = Vec::new();

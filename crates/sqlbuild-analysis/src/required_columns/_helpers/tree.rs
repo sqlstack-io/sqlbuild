@@ -1,7 +1,7 @@
 //! The accessors the column-read walk reads from a parsed SQLBabel tree.
 
-use sqlbabel_syntax::{Expression, ExpressionWalk};
 use serde_json::{Map, Value};
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 
 use crate::required_columns::constants::{KIND_ANNOTATED, STAR};
 

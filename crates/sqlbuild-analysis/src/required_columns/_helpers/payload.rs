@@ -1,8 +1,8 @@
 //! Expression payloads as serialized key-value trees, and walks over them.
 
 use dagnet_core::text::main::python_casefold::python_casefold;
-use sqlbabel_syntax::Expression;
 use serde_json::{Map, Value};
+use sqlbabel_syntax::Expression;
 
 use crate::required_columns::_helpers::tree::payload;
 use crate::required_columns::constants::{

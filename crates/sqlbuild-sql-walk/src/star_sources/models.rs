@@ -1,5 +1,7 @@
 //! What a star projection can select from at one query level.
 
+use std::collections::HashSet;
+
 use sqlbabel_semantics::dialects::types::DialectProfile;
 use sqlbabel_syntax::Expression;
 
@@ -14,8 +16,9 @@ pub(crate) enum StarSource<'a> {
     Query(&'a Expression, Vec<VisibleCte<'a>>),
 }
 
-/// The walk's dialect and the physical names it has found so far.
+/// The walk's dialect, the physical names it has found so far, and the query bodies it has already walked.
 pub(crate) struct StarWalk {
     pub(crate) profile: &'static dyn DialectProfile,
     pub(crate) names: Vec<String>,
+    pub(crate) walked: HashSet<*const Expression>,
 }

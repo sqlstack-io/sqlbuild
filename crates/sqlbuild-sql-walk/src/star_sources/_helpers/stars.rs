@@ -61,7 +61,11 @@ fn select_stars<'a>(select: &'a Select, visible: &[VisibleCte<'a>], walk: &mut S
             }
             match source {
                 StarSource::Physical(name) => walk.names.push((*name).to_owned()),
-                StarSource::Query(body, body_ctes) => query_stars(body, body_ctes, walk),
+                StarSource::Query(body, body_ctes) => {
+                    if walk.walked.insert(std::ptr::from_ref(*body)) {
+                        query_stars(body, body_ctes, walk);
+                    }
+                }
             }
         }
     }

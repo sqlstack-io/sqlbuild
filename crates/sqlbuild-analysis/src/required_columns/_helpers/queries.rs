@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use dagnet_core::text::main::python_casefold::python_casefold;
-use sqlbabel_syntax::Expression;
 use serde_json::{Map, Value};
+use sqlbabel_syntax::Expression;
 
 use crate::required_columns::_helpers::payload::{
     ColumnRef, arg, column_refs_in_payload, payload_name, payload_quoted, plain_value,
@@ -323,14 +323,21 @@ fn star_modifier_slots(projection: &Expression, scope: &Scope<'_>) -> Slots {
                 continue;
             }
             let quoted: bool = payload_quoted(Some(input));
-            slots.push((output_name, unqualified_column(&input_name, quoted, scope).1));
+            slots.push((
+                output_name,
+                unqualified_column(&input_name, quoted, scope).1,
+            ));
         }
     }
     slots
 }
 
-/// `_resolve_unqualified_column_with_presence`; a value keyword no column in reach has reads nothing.
-fn unqualified_column(column_name: &str, quoted: bool, scope: &Scope<'_>) -> (bool, Vec<ColumnRead>) {
+/// `_resolve_unqualified_column_with_presence`; a value keyword no column in reach has marks its reads `value_keyword`.
+fn unqualified_column(
+    column_name: &str,
+    quoted: bool,
+    scope: &Scope<'_>,
+) -> (bool, Vec<ColumnRead>) {
     if scope.hierarchical
         && HIERARCHY_PSEUDO_COLUMNS
             .iter()
@@ -346,12 +353,30 @@ fn unqualified_column(column_name: &str, quoted: bool, scope: &Scope<'_>) -> (bo
             .keywords
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(column_name))
-        && ![scope.local, scope.outer]
-            .iter()
-            .any(|relations| relations.unique().iter().any(|relation| relation.names(column_name)))
+        && ![scope.local, scope.outer].iter().any(|relations| {
+            relations
+                .unique()
+                .iter()
+                .any(|relation| relation.names(column_name))
+        })
     {
-        return (true, Vec::new());
+        let reads: Vec<ColumnRead> = column_in_scope(column_name, scope).1;
+        return (
+            true,
+            reads
+                .into_iter()
+                .map(|read| ColumnRead {
+                    value_keyword: true,
+                    ..read
+                })
+                .collect(),
+        );
     }
+    column_in_scope(column_name, scope)
+}
+
+/// The local relation that has `column_name`, or else the outer one; ambiguous names read nothing.
+fn column_in_scope(column_name: &str, scope: &Scope<'_>) -> (bool, Vec<ColumnRead>) {
     let local: Vec<Vec<ColumnRead>> = present_candidates(scope.local, column_name);
     match local.len() {
         1 => return (true, local.into_iter().next().unwrap_or_default()),

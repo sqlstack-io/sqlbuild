@@ -9,9 +9,7 @@ use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonO
 use sha2::{Digest, Sha256};
 
 /// SHA-256 of the sorted JSON of the algorithm, cache version and SQLBuild version.
-pub fn fingerprint_cache_shared_digest(
-    sqlbuild_version: &str,
-) -> Result<String, JsonEmitError> {
+pub fn fingerprint_cache_shared_digest(sqlbuild_version: &str) -> Result<String, JsonEmitError> {
     let value = JsonValue::Object(vec![
         (
             "algorithm".to_owned(),

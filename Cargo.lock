@@ -7553,6 +7553,7 @@ version = "0.0.0"
 dependencies = [
  "sqlbabel-semantics",
  "sqlbabel-syntax",
+ "sqlbabel-syntax-duckdb",
 ]
 
 [[package]]

@@ -67,6 +67,14 @@ pub(crate) struct CollectionMismatchTestCase {
 }
 
 #[derive(Debug)]
+pub(crate) struct ValueKeywordReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) sql: &'static str,
+    pub(crate) authoritative: bool,
+    pub(crate) expected_required: &'static [&'static str],
+}
+
+#[derive(Debug)]
 pub(crate) struct RequiredColumnsTestCase {
     pub(crate) description: &'static str,
     pub(crate) reads: &'static [&'static str],

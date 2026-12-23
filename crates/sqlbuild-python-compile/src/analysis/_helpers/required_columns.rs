@@ -15,7 +15,7 @@ use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
 
-/// CTE-aware column reads of `query_sql`, resolved to the external resources it references.
+/// CTE-aware column reads of `query_sql`, resolved to the external resources it references; reads of a value keyword no relation names are left out.
 #[pyfunction]
 #[pyo3(signature = (*, query_sql, references, dialect))]
 fn analyze_resolved_column_reads<'py>(
@@ -37,7 +37,7 @@ fn analyze_resolved_column_reads<'py>(
         .map_err(value_error)?
         .map_err(|RequiredColumnsError::Normalization(message)| value_error(message))?;
     let mut facts: Vec<Bound<'py, PyAny>> = Vec::with_capacity(reads.len());
-    for read in reads {
+    for read in reads.into_iter().filter(|read| !read.value_keyword) {
         facts.push(new_record_with(
             py,
             RecordId::CompiledLineageSourceFact,

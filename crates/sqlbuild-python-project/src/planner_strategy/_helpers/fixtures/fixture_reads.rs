@@ -161,6 +161,7 @@ pub(crate) fn lineage_reads(model: &Bound<'_, PyAny>) -> PyResult<Vec<ColumnRead
                 resource_type,
                 resource_name,
                 column_name,
+                value_keyword: false,
             });
         }
     }

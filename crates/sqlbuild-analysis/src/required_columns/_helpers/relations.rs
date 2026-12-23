@@ -32,6 +32,7 @@ impl RelationReads {
                 resource_type: resource_type.clone(),
                 resource_name: resource_name.clone(),
                 column_name: column_name.to_owned(),
+                value_keyword: false,
             })
             .collect();
         (!self.passthrough.is_empty(), leaves)

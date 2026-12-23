@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use dagnet_core::text::main::python_casefold::python_casefold;
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::AnalysisRoute;
 use crate::required_columns::_helpers::queries::query_reads;
@@ -11,6 +10,7 @@ use crate::required_columns::errors::RequiredColumnsError;
 use crate::required_columns::models::{ColumnRead, ReferenceInput};
 use crate::semantic_validation::main::normalize::normalize_analysis_sql;
 use crate::semantic_validation::models::NormalizationInput;
+use dagnet_core::text::main::python_casefold::python_casefold;
 
 /// The external columns a query reads through its CTEs and subqueries; SQL `dialect`'s native parser cannot read whole reads none.
 pub fn resolve_required_columns(
