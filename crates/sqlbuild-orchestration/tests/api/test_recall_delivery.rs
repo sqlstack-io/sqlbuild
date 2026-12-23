@@ -11,9 +11,9 @@ use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
 use uuid::Uuid;
 
 use crate::platform::main::work::connect_location_work::connect_location_work;
+use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
-use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunChange, RunChangeRequest, SqlRunHost};
@@ -509,9 +509,7 @@ fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_t
             )
             .await;
             let (listed, (_, steps)) = costliest_writer_turn(async {
-                let transaction = begin(store, TransactionMode::Write)
-                    .await
-                    .expect("begin");
+                let transaction = begin(store, TransactionMode::Write).await.expect("begin");
                 let (transaction, listed) = recall_deliveries_in::<SqlRunHost>(
                     transaction,
                     (location, "development"),
@@ -523,7 +521,11 @@ fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_t
                 listed
             })
             .await;
-            eprintln!("{}: {} listed in {steps} steps", test_case.description, listed.len());
+            eprintln!(
+                "{}: {} listed in {steps} steps",
+                test_case.description,
+                listed.len()
+            );
             assert_eq!(
                 (listed.len(), steps <= test_case.expected_steps_at_most),
                 (test_case.expected_listed, true),

@@ -13,15 +13,15 @@ use crate::runs::models::SqlRunHost;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;
 use crate::runs::tests::load_gate_helpers::{analyze_recall, sequential_recall_scans};
+use crate::runs::tests::load_gate_test_types::LoadScenario;
+use crate::runs::tests::test_types::{
+    LoadCancelTestCase, LoadGateTestCase, RecallHistoryGateTestCase,
+};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;
-use crate::runs::tests::load_gate_test_types::LoadScenario;
-use crate::runs::tests::test_types::{
-    LoadCancelTestCase, LoadGateTestCase, RecallHistoryGateTestCase,
-};
 
 /// Selects which size of the scenario runs; unset, none does.
 const GATE_VARIABLE: &str = "SQLBUILD_TEST_LOAD_GATE";
@@ -275,9 +275,7 @@ fn given_a_target_holding_heavy_recall_history_on_postgresql_when_its_location_l
             .await;
             analyze_recall(store).await;
             let started = Instant::now();
-            let transaction = begin(store, TransactionMode::Read)
-                .await
-                .expect("begin");
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
             let (transaction, listed) = recall_deliveries_in::<SqlRunHost>(
                 transaction,
                 (location, "development"),
@@ -288,7 +286,11 @@ fn given_a_target_holding_heavy_recall_history_on_postgresql_when_its_location_l
             let listing_ms = started.elapsed().as_millis();
             let (transaction, scanned) = sequential_recall_scans(transaction).await;
             commit(transaction).await.expect("commit");
-            eprintln!("{}: {} listed in {listing_ms} ms", test_case.description, listed.len());
+            eprintln!(
+                "{}: {} listed in {listing_ms} ms",
+                test_case.description,
+                listed.len()
+            );
             assert_eq!(
                 (
                     listed.len(),

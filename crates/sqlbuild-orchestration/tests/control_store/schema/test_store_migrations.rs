@@ -8,18 +8,21 @@ use crate::control_store::tests::schema::helpers::{
     without_moved_columns,
 };
 use crate::control_store::tests::schema::test_types::{
-    BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
-    MigrationFilesTestCase, MigrationRefusalTestCase, PinnedChecksumTestCase,
-    RewriteHistoryUpgradeTestCase, ServiceAccountUpgradeTestCase, ShippedMigrationFilesTestCase,
-    SourceAccessTestCase, StoreMigrationPlanTestCase, TableRebuildTestCase,
+    BaselineUpgradeTestCase, BrokenMigrationTestCase, DeliveredDecisionsIndexTestCase,
+    LiveWorkUpgradeTestCase, MigrationFilesTestCase, MigrationRefusalTestCase,
+    PinnedChecksumTestCase, RewriteHistoryUpgradeTestCase, ServiceAccountUpgradeTestCase,
+    ShippedMigrationFilesTestCase, SourceAccessTestCase, StoreMigrationPlanTestCase,
+    TableRebuildTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::run_core::runs::main::recall_delivery::delivered_scheduler_events::delivered_scheduler_events;
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::store_migrations::_helpers::migration::COMPONENTS;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
 use crate::store_migrations::_helpers::migration::SQLBUILD_MIGRATIONS;
 use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::constants::BASELINE_VERSION;
+use crate::store_migrations::constants::SQLBUILD_INDEXES;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::main::plan_store_migration::plan_store_migration;
 use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
@@ -1024,7 +1027,11 @@ fn given_the_shipped_migration_files_when_listed_then_each_number_names_the_one_
     }];
     for test_case in test_cases {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(test_case.directory);
-        let shipped: Vec<Migration> = MIGRATIONS.iter().chain(SQLBUILD_MIGRATIONS).copied().collect();
+        let shipped: Vec<Migration> = MIGRATIONS
+            .iter()
+            .chain(SQLBUILD_MIGRATIONS)
+            .copied()
+            .collect();
         assert_eq!(
             migration_file_mismatches(&directory, BASELINE_VERSION, &shipped),
             test_case.expected_mismatches,
@@ -1074,6 +1081,39 @@ fn given_migration_files_that_clash_or_are_missing_when_listed_then_each_wrong_n
             ),
             test_case.expected_mismatches,
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_the_delivered_decisions_index_when_its_sql_is_read_then_it_lists_the_decision_types_the_listing_reads_in_order()
+ {
+    let test_cases = [
+        DeliveredDecisionsIndexTestCase {
+            description: "the indexes every open applies",
+            sql: SQLBUILD_INDEXES,
+            expected_matches_listing: true,
+        },
+        DeliveredDecisionsIndexTestCase {
+            description: "the SQLite migration",
+            sql: SQLBUILD_MIGRATIONS[0].sqlite,
+            expected_matches_listing: true,
+        },
+        DeliveredDecisionsIndexTestCase {
+            description: "the PostgreSQL migration",
+            sql: SQLBUILD_MIGRATIONS[0].postgres,
+            expected_matches_listing: true,
+        },
+    ];
+    let predicate = format!("WHERE event_type IN ({});", delivered_scheduler_events());
+    for test_case in test_cases {
+        assert_eq!(
+            test_case.sql.lines().any(|line| {
+                line.contains("recall_events_delivered_decisions") && line.ends_with(&predicate)
+            }),
+            test_case.expected_matches_listing,
+            "{}: SQLite uses a partial index only when the query's IN list matches it exactly, so the index names the listing's decision types in the same order",
             test_case.description
         );
     }

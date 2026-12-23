@@ -52,10 +52,10 @@ use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlPool;
 use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// Set in the child process that runs the scenario alone, so no other test shares its machine or its counts.

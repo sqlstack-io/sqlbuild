@@ -314,39 +314,56 @@ pub(crate) async fn seed_ended_runs(
             (format!("{worker}/execution"), true),
             (format!("{worker}/lifecycle"), false),
         ];
-        (transaction, _) = query(transaction, SEEDED_EVENT, vec![
-            Parameter::Text(claim.clone()),
-            Parameter::Text("run_claimed".into()),
-            Parameter::Text(scheduler.clone()),
-            Parameter::Time(STARTED_AT.parse().expect("start")),
-        ])
+        (transaction, _) = query(
+            transaction,
+            SEEDED_EVENT,
+            vec![
+                Parameter::Text(claim.clone()),
+                Parameter::Text("run_claimed".into()),
+                Parameter::Text(scheduler.clone()),
+                Parameter::Time(STARTED_AT.parse().expect("start")),
+                Parameter::Json(serde_json::json!({"claim": {"claim_id": claim}})),
+            ],
+        )
         .await
         .expect("claim");
         let started = Parameter::Time(STARTED_AT.parse().expect("start"));
-        for (invocation_id, _) in std::iter::once((scheduler.clone(), false)).chain(sessions.clone()) {
+        for (invocation_id, _) in
+            std::iter::once((scheduler.clone(), false)).chain(sessions.clone())
+        {
             for sql in [SEEDED_EVENTS, SEEDED_OUTPUT] {
-                (transaction, _) = query(transaction, sql, vec![
-                    Parameter::Text(invocation_id.clone()),
-                    started.clone(),
-                    Parameter::Integer(i64::try_from(rows).expect("rows")),
-                ])
+                (transaction, _) = query(
+                    transaction,
+                    sql,
+                    vec![
+                        Parameter::Text(invocation_id.clone()),
+                        started.clone(),
+                        Parameter::Integer(i64::try_from(rows).expect("rows")),
+                    ],
+                )
                 .await
                 .expect("seeded rows");
             }
         }
-        (transaction, _) = query(transaction, SEEDED_EVENT, vec![
-            Parameter::Text(format!("{scheduler}/decision")),
-            Parameter::Text("run_node_waits".into()),
-            Parameter::Text(scheduler.clone()),
-            Parameter::Time(STARTED_AT.parse().expect("start")),
-        ])
+        (transaction, _) = query(
+            transaction,
+            SEEDED_EVENT,
+            vec![
+                Parameter::Text(format!("{scheduler}/decision")),
+                Parameter::Text("run_node_waits".into()),
+                Parameter::Text(scheduler.clone()),
+                Parameter::Time(STARTED_AT.parse().expect("start")),
+                Parameter::Json(serde_json::json!({})),
+            ],
+        )
         .await
         .expect("delivered decision");
         for (invocation_id, _) in sessions.iter().filter(|(_, header)| *header) {
-            (transaction, _) = query(transaction, SEEDED_INVOCATION, vec![
-                Parameter::Text(invocation_id.clone()),
-                started.clone(),
-            ])
+            (transaction, _) = query(
+                transaction,
+                SEEDED_INVOCATION,
+                vec![Parameter::Text(invocation_id.clone()), started.clone()],
+            )
             .await
             .expect("invocations row");
         }
@@ -355,10 +372,10 @@ pub(crate) async fn seed_ended_runs(
     ended_at
 }
 
-/// One event `$1` of type `$2` in invocation `$3`, started at `$4`.
+/// One event `$1` of type `$2` in invocation `$3`, started at `$4`, with payload `$5`.
 const SEEDED_EVENT: &str = "INSERT INTO recall_events (event_id, occurred_at, event_type, event_kind, severity, \
     producer, event_schema_version, payload, invocation_id, invocation_started_at, schema_version, \
-    producer_version, ingested_at, content_hash) VALUES ($1, $4, $2, 'run', 'info', 'server', 1, '{}', $3, $4, 1, \
+    producer_version, ingested_at, content_hash) VALUES ($1, $4, $2, 'run', 'info', 'server', 1, $5, $3, $4, 1, \
     'test', $4, 'hash')";
 /// `$3` ordinary events of invocation `$1`, started at `$2`.
 const SEEDED_EVENTS: &str = "INSERT INTO recall_events (event_id, occurred_at, event_type, event_kind, severity, \
