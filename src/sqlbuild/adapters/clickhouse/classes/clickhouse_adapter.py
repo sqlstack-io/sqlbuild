@@ -148,6 +148,7 @@ from sqlbuild.adapters.clickhouse.constants import (
     NULL_IN_ORDINARY_COLUMN_CODE,
     NULL_IN_ORDINARY_COLUMN_SERVER_CODE,
     NULL_SAFE_IN_SETTINGS,
+    NULL_SAFE_JOIN_KEY_MATCH,
     NULL_TARGET_COLUMN_PATTERN,
     NULLABLE_KEY_CODE,
     NULLABLE_KEY_SETTING,
@@ -201,6 +202,7 @@ class ClickHouseAdapter(
     relation_grants_supported: ClassVar[bool] = False
     state_timestamp_type: ClassVar[str | None] = STATE_TIMESTAMP_TYPE
     history_reads_wake_compute: ClassVar[bool] = True
+    null_safe_join_key_match: ClassVar[str] = NULL_SAFE_JOIN_KEY_MATCH
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="Nullable(DateTime64(6, 'UTC'))",
         distinct_condition=render_is_distinct_from,

@@ -1,0 +1,9 @@
+name = "repeated_keys"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"
+
+# Repeated order keys: each keyed model keeps the newest row of a key by newest_by.
+[defaults]
+newest_by = "updated_at"

@@ -154,13 +154,21 @@ pub const SQL_WILDCARD: &str = "*";
 /// The `@@@name` placeholder sigil.
 pub const PLACEHOLDER_SIGIL: &str = "@@@";
 
+/// The columns whose highest values pick the row a repeated `unique_key` keeps.
+pub const NEWEST_BY_KEY: &str = "newest_by";
+/// What a repeated `unique_key` in a model's new rows does without `newest_by`.
+pub const ON_DUPLICATE_KEYS_KEY: &str = "on_duplicate_keys";
+/// The only `on_duplicate_keys` policy: refuse the rows before writing any.
+pub const ON_DUPLICATE_KEYS_FAIL: &str = "fail";
 /// Keys that only incremental models may set.
-pub const INCREMENTAL_ONLY_KEYS: [&str; 7] = [
+pub const INCREMENTAL_ONLY_KEYS: [&str; 9] = [
     "on_schema_change",
     "replay_on_change",
     "append_cursor_inclusive",
     "allow_partial_period",
     "merge_exclude_columns",
+    NEWEST_BY_KEY,
+    ON_DUPLICATE_KEYS_KEY,
     "full_refresh",
     "replace_key",
 ];

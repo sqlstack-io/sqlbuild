@@ -128,6 +128,17 @@ fn sequences(mapping: &Entries, file: ConfigFile) -> Loaded<[Built; 3]> {
     ])
 }
 
+/// A column name or a list of column names, as `unique_key` takes them; `None` when unset.
+fn column_names(mapping: &Entries, key: &str, file: ConfigFile) -> Loaded<Built> {
+    match get(mapping, key) {
+        None => Ok(none()),
+        Some(name @ ConfigValue::String(_)) => Ok(Built::Value(name.clone())),
+        payload => {
+            string_sequence(payload, place(file, &format!("defaults.{key}"))).map(Built::Tuple)
+        }
+    }
+}
+
 /// `_load_defaults`.
 pub(crate) fn load_defaults(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "defaults"))?;
@@ -171,6 +182,8 @@ pub(crate) fn load_defaults(payload: Option<&ConfigValue>, file: ConfigFile) -> 
         ],
     )?);
     fields.push(("merge_exclude_columns", merge_exclude));
+    fields.push(("newest_by", column_names(mapping, "newest_by", file)?));
+    fields.extend(optional_text_fields(mapping, &["on_duplicate_keys"])?);
     fields.extend(cursor_fields(mapping)?);
     fields.extend(optional_text_fields(
         mapping,

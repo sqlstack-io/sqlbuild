@@ -46,6 +46,7 @@
 			"docs/concepts/loading-data",
 			"docs/concepts/seeds",
 			"docs/concepts/incremental",
+			"docs/concepts/repeated-keys",
 			"docs/concepts/snapshots",
 			"docs/concepts/models/dynamic",
 			"docs/concepts/models/sinks",
