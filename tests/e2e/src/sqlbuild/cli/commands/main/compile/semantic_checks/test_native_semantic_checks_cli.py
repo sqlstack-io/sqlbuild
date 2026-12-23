@@ -270,7 +270,7 @@ def test_given_sql_the_dialect_accepts_when_compiling_then_no_dialect_rule_fires
                 (
                     "B003",
                     "give each select item a distinct name, or refer to the intended one by its "
-                    "expression",
+                    "expression, its position or, for a column, its input alias",
                 ),
             ),
         ),
