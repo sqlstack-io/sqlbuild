@@ -9,7 +9,6 @@ use pyo3::types::{PyString, PyStringMethods};
 use pyo3::{PyErr, pyfunction};
 use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxFailure, SyntaxMode};
 
-
 /// Python's syntax error message for one SQL string, None where it parses.
 #[pyfunction]
 #[pyo3(signature = (sql, placeholders, dialect, parse_one=false))]
