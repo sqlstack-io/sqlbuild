@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createCopyState } from '$lib/shared/copy-state.svelte';
+	import { createCopyState } from '@sqlstack/dagnet-ui/copy-state.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
 	import UnfoldVerticalIcon from '@lucide/svelte/icons/unfold-vertical';

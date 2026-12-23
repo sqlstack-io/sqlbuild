@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-tree/axis';
+export * from '@sqlstack/dagnet-ui/run-tree/axis';

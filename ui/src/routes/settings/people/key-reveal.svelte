@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createCopyState } from '$lib/shared/copy-state.svelte';
+	import { createCopyState } from '@sqlstack/dagnet-ui/copy-state.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 
 	// A key shown once in a dialog: the key, Copy, and the warning that it won't be shown again.

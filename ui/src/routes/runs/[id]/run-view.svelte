@@ -8,7 +8,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';
-	import CantRunProblem from '$lib/shared/cant-run-problem.svelte';
+	import CantRunProblem from '@sqlstack/dagnet-ui/cant-run-problem.svelte';
 	import { BINARY, runDetailCantRun } from '$lib/run/cant-run';
 	import IgnoredAuditsPanel from './ignored-audits-panel.svelte';
 	import NodeDrawer from './node-drawer.svelte';
@@ -21,8 +21,8 @@
 	import RunWarehouses from './run-warehouses.svelte';
 	import { costSummary } from './utils';
 	import LostRunBlocks from './lost-run-blocks.svelte';
-	import RunView from '$lib/shared/run-page/run-view.svelte';
-	import type { RunViewHost } from '$lib/shared/run-page/run-view';
+	import RunView from '@sqlstack/dagnet-ui/run-page/run-view.svelte';
+	import type { RunViewHost } from '@sqlstack/dagnet-ui/run-page/run-view';
 	import type { Run, RunEvent, RunNode, RunProvenance } from '$lib/api';
 	import { jobTree, runTree, TREE_VIEW } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -37,7 +37,7 @@
 	import { bottomTabs } from './utils';
 	import { preparation, preparations } from './utils/preparing';
 
-	// SQLBuild's run page (lib/shared/run-page/run-view.svelte): the top bar, the header, the failure summary, its own
+	// SQLBuild's run page (@sqlstack/dagnet-ui/run-page/run-view.svelte): the top bar, the header, the failure summary, its own
 	// notices, the selection bar, the lineage graph, the tabs and the node's panel, over the Catalog's grouping.
 	let { runId }: { runId: string } = $props();
 

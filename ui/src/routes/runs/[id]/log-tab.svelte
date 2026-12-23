@@ -4,14 +4,14 @@
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import type { RunNode, RunStatement } from '$lib/api';
 	import { plural } from '$lib/format/plural';
-	import LogTab from '$lib/shared/run-log/log-tab.svelte';
-	import type { DownloadLine } from '$lib/shared/run-log/log-tab';
+	import LogTab from '@sqlstack/dagnet-ui/run-pane/log-tab.svelte';
+	import type { DownloadLine } from '@sqlstack/dagnet-ui/run-pane/log-tab';
 	import CheckList from './check-list.svelte';
 	import QueryPanel from './query-panel.svelte';
 	import type { LogEntry } from './utils';
 	import { LOG_TAB } from './utils/log-tab';
 
-	// SQLBuild's Log tab (lib/shared/run-log/log-tab.svelte): around the run's events, a node's queries under its line,
+	// SQLBuild's Log tab (@sqlstack/dagnet-ui/run-pane/log-tab.svelte): around the run's events, a node's queries under its line,
 	// a failed node's statement as it ran with its error, and a check row's checks.
 	type Shared = ComponentProps<typeof LogTab<RunNode, LogEntry>>;
 	let {

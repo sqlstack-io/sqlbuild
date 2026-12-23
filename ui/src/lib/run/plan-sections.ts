@@ -1,4 +1,4 @@
-// SQLBuild's plan sections as the plan index and its totals read them (lib/shared/plan-index.ts): each
+// SQLBuild's plan sections as the plan index and its totals read them (@sqlstack/dagnet-ui/plan-index.ts): each
 // section's group, its rows in words, whether they link to the catalog, and whether they count as nodes
 // the build runs. The totals count a node once:
 // - each model is in exactly one model section (by its plan reason), each seed in one seed section;
@@ -12,7 +12,7 @@
 // - loads and Python nodes run; `--changed` decides only models and seeds.
 
 import type { PlanPageSection } from '$lib/api';
-import type { PlanSectionSpec } from '$lib/shared/plan-index';
+import type { PlanSectionSpec } from '@sqlstack/dagnet-ui/plan-index';
 
 /** The plan's groups in plan order; the index sorts them under Will run and Won't run. */
 export type PlanGroupKey = 'errors' | 'window' | 'full_refresh' | 'changed' | 'renames' | 'first_run' | 'loads' | 'python' | 'held_back' | 'warnings' | 'notes' | 'unchanged' | 'skipped';

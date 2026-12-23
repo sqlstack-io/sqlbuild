@@ -1,14 +1,14 @@
 // Plain one-line summaries of run events; the raw type stays available as a tooltip.
 
 import type { RunCommand, RunEvent, RunEventLevel, RunEventPhase, RunFailure, RunNode, RunOutputLine } from '$lib/api';
-import { failureMessage } from '$lib/shared/run-failure';
+import { failureMessage } from '@sqlstack/dagnet-ui/run-failure';
 import { describeNodeWaits, eventTone, nodeActionLabel, shortRunId } from '$lib/operate/labels';
 import { fullStamp } from './stamps';
 import { CHECK_FAILED_CODE } from './failures';
 import { checksOf, checksText, worstCheck, type CheckResult } from './checks';
 import type { EventCategory } from '../types';
 import { groupedCount } from '$lib/format/plural';
-import { inTimeOrder, perPart as sharedPerPart, runLog, secsText, type LogLine, type LogPart as SharedLogPart, type NodeOutcomes as SharedNodeOutcomes, type OutputLine, type RunLog as SharedRunLog, type RunLogHost } from '$lib/shared/run-log/log';
+import { inTimeOrder, perPart as sharedPerPart, runLog, secsText, type LogLine, type LogPart as SharedLogPart, type NodeOutcomes as SharedNodeOutcomes, type OutputLine, type RunLog as SharedRunLog, type RunLogHost } from '@sqlstack/dagnet-ui/run-pane/log';
 
 export const EVENT_CATEGORIES: { value: EventCategory; label: string }[] = [
 	{ value: 'run', label: 'Run' },
@@ -532,7 +532,7 @@ export function withoutAuditQueries(entries: readonly LogEntry[]): LogEntry[] {
 	return entries.filter((e) => e.category !== 'queries' || !e.statementId || !audited.has(e.statementId));
 }
 
-// ---- the log's engine (lib/shared/run-log/log.ts), worded by SQLBuild ----
+// ---- the log's engine (@sqlstack/dagnet-ui/run-pane/log.ts), worded by SQLBuild ----
 
 /** One run's log as read so far; `work` is what the run does to its nodes, a build when absent. */
 export type RunLog = SharedRunLog<RunEvent, RunCommand>;
@@ -553,4 +553,4 @@ const LOG: RunLogHost<RunEvent, RunNode, LogEntry, RunCommand> = {
 export const { logParts } = runLog(LOG);
 /** Work on one part of the log, kept with the part while its key is the same. */
 export const perPart: <T>(work: (part: LogEntry[]) => T) => (part: LogEntry[], key: unknown) => T = sharedPerPart;
-export { countsOf, inTimeOrder, soFarText, type LogBudget } from '$lib/shared/run-log/log';
+export { countsOf, inTimeOrder, soFarText, type LogBudget } from '@sqlstack/dagnet-ui/run-pane/log';

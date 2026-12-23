@@ -1,1 +1,1 @@
-export * from '$lib/shared/run-log/time-list';
+export * from '@sqlstack/dagnet-ui/run-pane/time-list';

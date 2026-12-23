@@ -1,12 +1,12 @@
-// What the words of the run log's filter (lib/shared/run-log/log-query.ts) mean in SQLBuild: a row's kind and
+// What the words of the run log's filter (@sqlstack/dagnet-ui/run-pane/log-query.ts) mean in SQLBuild: a row's kind and
 // outcome, and the quick filters the header's figures, the Errors chip and the Pick chips write. Pure.
 
 import type { NodeAction } from '$lib/api';
 import { nodeActionLabel } from '$lib/operate/labels';
-import { LEVEL_FILTERS, type QuickFilter } from '$lib/shared/run-log/log-query';
+import { LEVEL_FILTERS, type QuickFilter } from '@sqlstack/dagnet-ui/run-pane/log-query';
 import type { LogEntry } from './events';
 
-export { describeQuery, holdsText, isError, toggleText, type QuickFilter } from '$lib/shared/run-log/log-query';
+export { describeQuery, holdsText, isError, toggleText, type QuickFilter } from '@sqlstack/dagnet-ui/run-pane/log-query';
 
 /** What a row is, for `kind:`: a node's outcome, an audit, a query, the run's own steps, a node's log line, or printed output. */
 export type LogKind = 'node' | 'audit' | 'query' | 'run' | 'log' | 'output';

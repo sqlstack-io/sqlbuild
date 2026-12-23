@@ -10,12 +10,12 @@ import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
-import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow } from '$lib/shared/runs';
-import type { VocabularyEntry } from '$lib/shared/selector-suggest';
-import type { PlanCantRun } from '$lib/shared/cant-run';
-import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '$lib/shared/plan';
-import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
-export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '$lib/shared/runs';
+import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow } from '@sqlstack/dagnet-ui/runs';
+import type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
+import type { PlanCantRun } from '@sqlstack/dagnet-ui/cant-run';
+import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '@sqlstack/dagnet-ui/plan';
+import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
+export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '@sqlstack/dagnet-ui/runs';
 
 // ---- runs ----
 
@@ -421,19 +421,7 @@ export type StatementSql = { statementId: string; sql: string | null };
 
 // ---- a node's bulk output, paged from the output store ----
 
-/**
- * A search of a node's output: the next match, and, where the output was small enough to search whole,
- * how many lines match and this one's place among them (1-based); null for a large output.
- */
-export type NodeOutputSearch = {
-	count: number | null;
-	line: number | null;
-	rank: number | null;
-	/** Where to search on, when this search stopped part-way through a large output without a match. */
-	continueFrom?: number | null;
-};
-/** Lines of a node's output that match, counted from a line on for a bounded part: how many, and where to count on (null at the end). */
-export type NodeOutputMatches = { count: number; continueFrom: number | null };
+export type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
 
 export type RunProvenance = {
 	snapshotId: string;
@@ -535,7 +523,7 @@ export type SelectionEvaluation = {
 	error: SelectionProblem | null;
 };
 
-export type { VocabularyEntry } from '$lib/shared/selector-suggest';
+export type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
 
 /** The values each selector type takes in the current publication, for autocomplete. */
 export type SelectionVocabulary = {
@@ -596,7 +584,7 @@ export type AdhocRunCheck = {
  */
 export type AdhocErrorLocation = { word: number; token: string; start: number; end: number };
 
-export type { CommandVariable as SelectionVariable, CommandVariables as SelectionVariables } from '$lib/shared/command-assist';
+export type { CommandVariable as SelectionVariable, CommandVariables as SelectionVariables } from '@sqlstack/dagnet-ui/command-assist';
 
 /** A run a selection names that is still under way, with what it had failed and skipped so far. */
 export type RunSoFar = {
@@ -744,8 +732,8 @@ type PlanFields = {
 	cant_run?: PlanCantRun[];
 };
 
-export type { PlanCantRun } from '$lib/shared/cant-run';
-export type { PlanChanged, PlanSectionNote, PlanWarning, PlanWarningGroup } from '$lib/shared/plan';
+export type { PlanCantRun } from '@sqlstack/dagnet-ui/cant-run';
+export type { PlanChanged, PlanSectionNote, PlanWarning, PlanWarningGroup } from '@sqlstack/dagnet-ui/plan';
 
 /** Every plan section a server summary counts and pages, in plan order. */
 export type PlanPageSection =
@@ -806,14 +794,10 @@ export type PlanSyncedCopy = {
 	unknown_until_run: string[];
 };
 
-/**
- * One member of a job group's plan, planned on its own as the group's run builds it: its job, its stage (0 for a member
- * that waits for no other, else one more than the latest stage it waits for), and its plan or why it couldn't be planned.
- */
-export type GroupPlanMember = { job: string; stage: number; waits?: GroupPlanWaits } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
-
-/** What a planned group member waits for and why, and its time settings; absent from a server that doesn't report them. */
-export type GroupPlanWaits = Pick<JobGroupMember, 'reasons' | 'startBy' | 'notBefore' | 'notWaitedFor'> & { waitsFor: string[] };
+/** One member job of a group's plan, with its plan of a build. */
+export type GroupPlanMember = SharedGroupPlanMember<PlanDocument>;
+export type { GroupPlanWaits } from '@sqlstack/dagnet-ui/group-plan';
+import type { GroupPlanMember as SharedGroupPlanMember } from '@sqlstack/dagnet-ui/group-plan';
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
@@ -878,24 +862,8 @@ export type Job = JobRow & {
 /** The most of a job's nodes a run of it builds at once. */
 export type ResolvedConcurrency = { limit: number };
 
-/** One reason a member waits: `fromNode` of `upstreamJob` feeds its `toNode`, directly or through nodes no member selects. */
-export type WaitReason = { upstreamJob: string; fromNode: string; toNode: string };
-
-export type JobGroupMember = {
-	jobKey: string;
-	/** Jobs this member waits for, from lineage; null where the cause isn't reported. */
-	upstream: { jobKey: string; source: 'lineage' | null }[];
-	/** Position in the derived order; members in the same stage run side by side. */
-	stage: number;
-	/** Node-level reasons for its waits, as the snapshot records them; every member's is empty in a snapshot published before they were recorded. */
-	reasons: WaitReason[];
-	/** The time of day, in its zone, when it starts whether or not the jobs it waits for have ended, in a group run a schedule or sensor starts; absent or null when it always waits. */
-	startBy?: { time: string; timezone: string } | null;
-	/** The time of day, in its zone, it doesn't start before in a group run a schedule or sensor starts; absent or null when it has none. */
-	notBefore?: { time: string; timezone: string } | null;
-	/** Members upstream of it by lineage that it doesn't wait for (`wait_for = { exclude }`); `reasons` names their links too. */
-	notWaitedFor?: string[];
-};
+export type { JobGroupMember, WaitReason } from '@sqlstack/dagnet-ui/group-waits';
+import type { JobGroupMember } from '@sqlstack/dagnet-ui/group-waits';
 
 export type JobDetail = Job & {
 	/** The publication this definition is from; a plan of the job is that publication's. */

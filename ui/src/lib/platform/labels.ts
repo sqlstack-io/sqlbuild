@@ -99,7 +99,7 @@ export function formatRelation(relation: RelationName, withDatabase = false): st
 	return parts.filter(Boolean).join('.');
 }
 
-export { shortImage } from '$lib/shared/location-detail';
+export { shortImage } from '@sqlstack/dagnet-ui/location-detail';
 
 export { locationName } from '@sqlstack/dagnet-ui/access';
 

@@ -2,10 +2,10 @@
 // allowlist by `npm run gen:command-table`. Never hand-edit the generated JSON.
 
 import type { Capability, LaunchVerb } from '$lib/api';
-import { commandGrammar, type FlagSpec as SharedFlagSpec, type VerbSpec as SharedVerbSpec } from '$lib/shared/command';
+import { commandGrammar, type FlagSpec as SharedFlagSpec, type VerbSpec as SharedVerbSpec } from '@sqlstack/dagnet-ui/command';
 import table from './command-table.generated.json';
 
-export type { FlagType, RefusedFlag } from '$lib/shared/command';
+export type { FlagType, RefusedFlag } from '@sqlstack/dagnet-ui/command';
 export type FlagSpec = SharedFlagSpec<Capability>;
 export type VerbSpec = SharedVerbSpec<LaunchVerb, Capability>;
 

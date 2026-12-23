@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import type { RunEvent } from '$lib/api';
 import { eventSummary } from '../../../routes/runs/[id]/utils/events';
-import { statusLine } from '$lib/shared/runs-list/status-line';
+import { statusLine } from '@sqlstack/dagnet-ui/runs-list/status-line';
 import { toRunEvent, toRuns } from '../http-runs';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from '../types/operate';
 import { LOCATION_SHOP } from './fixtures';

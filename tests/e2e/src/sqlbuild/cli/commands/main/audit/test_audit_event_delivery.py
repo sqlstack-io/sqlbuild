@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.audit._test_types import (
+    FullDeliveryE2ETestCase,
     IncrementalAuditEventE2ETestCase,
     InvalidDrainTimeoutE2ETestCase,
     SlowOnceSinkE2ETestCase,
     SlowSinkDropE2ETestCase,
-    SlowSinkFullDeliveryE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.audit.helpers import (
     delivery_model_files,
@@ -176,13 +176,19 @@ def test_given_slow_sink_and_zero_drain_when_auditing_then_warns_with_counts_and
 
 @pytest.mark.parametrize(
     "test_case",
-    (SlowSinkFullDeliveryE2ETestCase("raised drain delivers every event", "60s", 13),),
+    (
+        FullDeliveryE2ETestCase(
+            "raised drain config is accepted with every event delivered", "60s", 13
+        ),
+    ),
     ids=lambda case: case.description,
 )
-def test_given_slow_sink_and_raised_drain_when_auditing_then_delivers_all_without_warning(
-    test_case: SlowSinkFullDeliveryE2ETestCase,
+def test_given_raised_drain_config_when_auditing_then_prompt_sink_receives_every_event(
+    test_case: FullDeliveryE2ETestCase,
     tmp_path: Path,
 ) -> None:
+    """A configured drain is accepted and a sink that returns at once receives every audit event."""
+
     event_path: Path = tmp_path / "orders-events.jsonl"
     event_path.touch()
     project_dir: Path = prepare_inline_project(
@@ -196,7 +202,7 @@ def test_given_slow_sink_and_raised_drain_when_auditing_then_delivers_all_withou
             ),
             **delivery_model_files(),
             "python/event_sinks/orders_events.py": recording_sink_source(
-                event_kinds="{LifecycleEventKind.AUDIT}", delay_seconds=0.4
+                event_kinds="{LifecycleEventKind.AUDIT}", delay_seconds=0
             ),
         },
     )

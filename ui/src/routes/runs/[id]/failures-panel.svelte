@@ -4,13 +4,13 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
-	import CopyButton from '$lib/shared/copy-button.svelte';
+	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import type { RunNode } from '$lib/api';
 	import { shortRunId } from '$lib/operate/labels';
 	import { errorHeadline, errorTextOf, tracebackOf } from './utils';
 	import type { RunDetailState } from './state.svelte';
 	import QueryPanel from './query-panel.svelte';
-	import TracebackPanel from '$lib/shared/run-drawers/traceback-panel.svelte';
+	import TracebackPanel from '@sqlstack/dagnet-ui/run-drawers/traceback-panel.svelte';
 
 	let { view }: { view: RunDetailState } = $props();
 

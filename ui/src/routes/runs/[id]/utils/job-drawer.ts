@@ -1,9 +1,9 @@
-// SQLBuild's job panel (lib/shared/run-drawers/job-drawer.svelte): its links, clock, permissions and reads.
+// SQLBuild's job panel (@sqlstack/dagnet-ui/run-drawers/job-drawer.svelte): its links, clock, permissions and reads.
 
 import type { Run } from '$lib/api';
 import { memberReach } from '$lib/lineage/member-graph';
 import { to } from '$lib/paths';
-import type { JobDrawerHost } from '$lib/shared/run-drawers/job-drawer';
+import type { JobDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/job-drawer';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 

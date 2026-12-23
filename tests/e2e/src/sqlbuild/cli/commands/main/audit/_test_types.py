@@ -39,8 +39,8 @@ class SlowSinkDropE2ETestCase:
 
 
 @dataclass(frozen=True)
-class SlowSinkFullDeliveryE2ETestCase:
-    """A generous lifecycle drain against a deliberately slow sink."""
+class FullDeliveryE2ETestCase:
+    """A generous lifecycle drain against a sink that returns at once."""
 
     description: str
     shutdown_timeout: str

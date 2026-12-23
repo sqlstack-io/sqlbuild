@@ -34,3 +34,10 @@ def count_relation_rows(*, adapter: DuckDbAdapter, connection: Any, relation: st
         connection=connection, sql=f"SELECT COUNT(*) FROM {relation}"
     ).fetchone()
     return int(result[0])
+
+
+CATALOG_VIEWS: int = 10_000
+"""Views in the shared large catalog, named ``bulk_00000`` onwards in schema ``shop``."""
+
+CATALOG_TABLES: int = 3_000
+"""Empty tables in the shared large catalog, named ``stock_00000`` onwards in schema ``shop``."""

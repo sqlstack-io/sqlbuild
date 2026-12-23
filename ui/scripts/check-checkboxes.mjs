@@ -24,6 +24,7 @@ function check(path) {
 
 walk(root);
 walk(new URL("../node_modules/@sqlstack/ui-kit/src", import.meta.url).pathname);
+walk(new URL("../node_modules/@sqlstack/dagnet-ui/src", import.meta.url).pathname);
 if (failures.length > 0) {
 	console.error('Checkboxes without the shared sb-check style:');
 	for (const failure of failures) console.error(`  ${failure}`);

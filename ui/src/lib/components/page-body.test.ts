@@ -5,13 +5,15 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = new URL('../../', import.meta.url).pathname;
-// Pages, and the views pages are made of that wait in `lib/shared` to move into dagnet-ui.
-const PAGES = ['routes', 'lib/shared'].map((dir) => join(SRC, dir));
+// Pages, and the views pages are made of, which dagnet-ui holds.
+const PAGES = ['routes', '../node_modules/@sqlstack/dagnet-ui/src'].map((dir) => join(SRC, dir));
+// The sidebar is no page: it scrolls its own list of links beside one.
+const NOT_PAGES = new Set([join(SRC, '../node_modules/@sqlstack/dagnet-ui/src', 'sidebar.svelte')]);
 
 function svelteFiles(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
 		const path = join(dir, name);
-		return statSync(path).isDirectory() ? svelteFiles(path) : path.endsWith('.svelte') ? [path] : [];
+		return statSync(path).isDirectory() ? svelteFiles(path) : path.endsWith('.svelte') && !NOT_PAGES.has(path) ? [path] : [];
 	});
 }
 

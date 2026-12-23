@@ -81,4 +81,4 @@ export function rerunBuildCommand({ select, exclude }: { select: readonly string
 	return ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : []), ...carriedFlags(command)];
 }
 
-export { downstreamInRun, nodeRerunChoices, type NodeRerunChoice } from '$lib/shared/run-menus/node-rerun';
+export { downstreamInRun, nodeRerunChoices, type NodeRerunChoice } from '@sqlstack/dagnet-ui/run-menus/node-rerun';
