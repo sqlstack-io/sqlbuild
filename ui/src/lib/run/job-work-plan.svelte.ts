@@ -2,7 +2,7 @@
 // the publication the job is from, and read from the live warehouse, so previewing it needs the job's own permission.
 
 import type { JobDetail, LaunchVerb, PlanProgress, WorkPlan } from '$lib/api';
-import type { OwnPlanPage } from '$lib/shared/plan-page/host';
+import type { OwnPlanPage } from '@sqlstack/dagnet-ui/plan-page/host';
 import { app } from '$lib/state/app.svelte';
 
 export function jobWorkPlan(page: OwnPlanPage<LaunchVerb, JobDetail, 'clone' | 'janitor'>) {

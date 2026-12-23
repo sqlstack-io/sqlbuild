@@ -33,7 +33,7 @@ export interface ChangeSubscription {
 	follow(scope: Scope | null): void;
 }
 
-export { channelMatches } from '$lib/shared/change-channels';
+export { channelMatches } from '@sqlstack/dagnet-ui/change-channels';
 
 /** In-process broadcaster used by the mock client (and by tests). */
 export class LocalChangeBus implements ChangeSubscription {

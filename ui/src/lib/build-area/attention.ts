@@ -7,11 +7,11 @@ import { formatAgo } from '@sqlstack/ui-kit/time';
 import { runStatusLabel } from '$lib/status';
 import { shortName } from '$lib/build-area/labels';
 import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref, selectorOf } from '$lib/run/command';
-import { failureLine } from '$lib/shared/run-failure';
+import { failureLine } from '@sqlstack/dagnet-ui/run-failure';
 import { plural } from '$lib/format/plural';
-import type { AttentionTone, AttentionView as SharedAttentionView, Consequence } from '$lib/shared/overview';
+import type { AttentionTone, AttentionView as SharedAttentionView, Consequence } from '@sqlstack/dagnet-ui/overview';
 
-export type { AttentionTone, Consequence } from '$lib/shared/overview';
+export type { AttentionTone, Consequence } from '@sqlstack/dagnet-ui/overview';
 
 export type AttentionView = SharedAttentionView & {
 	/**

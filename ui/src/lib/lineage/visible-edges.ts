@@ -5,7 +5,7 @@
 import type { Edge, Node } from '@xyflow/svelte';
 import { plural } from '$lib/format/plural';
 
-import type { NodeLink } from '$lib/shared/group-waits';
+import type { NodeLink } from '@sqlstack/dagnet-ui/group-waits';
 
 export type { NodeLink };
 

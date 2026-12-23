@@ -7,7 +7,7 @@
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
-	import OutcomeStrip from '$lib/shared/outcome-strip.svelte';
+	import OutcomeStrip from '@sqlstack/dagnet-ui/outcome-strip.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { checkOutcomeLabel, checkOutcomeTone, nodeOutcomeTone, staleReasonDetail, staleReasonLabel } from '$lib/status';
@@ -15,7 +15,7 @@
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName } from '$lib/build-area/labels';
 	import { driftLabel, driftOf, type Tab } from './utils';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
-	import CopyButton from '$lib/shared/copy-button.svelte';
+	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import PanelDivider from '$lib/components/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 

@@ -1,7 +1,7 @@
-// SQLBuild's right-click menu on a run (lib/shared/run-menus/node-menu.svelte): permissions, which runs rerun by node, and its words.
+// SQLBuild's right-click menu on a run (@sqlstack/dagnet-ui/run-menus/node-menu.svelte): permissions, which runs rerun by node, and its words.
 
 import { DEMO, type Run } from '$lib/api';
-import type { NodeMenuHost } from '$lib/shared/run-menus/node-menu';
+import type { NodeMenuHost } from '@sqlstack/dagnet-ui/run-menus/node-menu';
 import { app } from '$lib/state/app.svelte';
 import { carriedFlags } from './selection-rerun';
 

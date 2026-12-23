@@ -5,9 +5,9 @@
 
 import { retentionStep } from './plan-steps';
 import type { PlanChanged, PlanDocument, PlanModel, PlanPageSection, PlanWarning } from '$lib/api';
-import { keyName, looseWarnings as looseWarningsBut, type PlanEntry as PlainEntry, type PlanSection as SectionOf } from '$lib/shared/plan';
+import { keyName, looseWarnings as looseWarningsBut, type PlanEntry as PlainEntry, type PlanSection as SectionOf } from '@sqlstack/dagnet-ui/plan';
 
-export { changedSections, jobRefreshText, loadedRows, sectionSize, warningText } from '$lib/shared/plan';
+export { changedSections, jobRefreshText, loadedRows, sectionSize, warningText } from '@sqlstack/dagnet-ui/plan';
 
 /** A plan entry with what a changed model's row shows of its change. */
 export type PlanEntry = PlainEntry & {

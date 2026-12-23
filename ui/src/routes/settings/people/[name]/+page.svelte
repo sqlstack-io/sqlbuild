@@ -6,7 +6,7 @@
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import AssignmentList from '$lib/components/admin/assignment-list.svelte';
 	import AuditMini from '$lib/components/admin/audit-mini.svelte';
-	import PersonDetail from '$lib/shared/person-detail.svelte';
+	import PersonDetail from '@sqlstack/dagnet-ui/person-detail.svelte';
 	import { accountSourceLabel } from '$lib/platform/labels';
 	import { createAccessDirectory } from '$lib/state/access-directory.svelte';
 	import { app } from '$lib/state/app.svelte';

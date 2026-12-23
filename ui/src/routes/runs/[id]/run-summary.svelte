@@ -2,8 +2,8 @@
 	import { latestAttempts } from './utils';
 	import type { RowState } from './utils/run-tree';
 	import { groupedCount } from '$lib/format/plural';
-	import { COLOUR, JOB_LOUD, jobFigures, pick as pickOf, type Fig } from '$lib/shared/run-head/figures';
-	import Summary from '$lib/shared/run-head/run-summary.svelte';
+	import { COLOUR, JOB_LOUD, jobFigures, pick as pickOf, type Fig } from '@sqlstack/dagnet-ui/run-head/figures';
+	import Summary from '@sqlstack/dagnet-ui/run-head/run-summary.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { actionFilter, DONE_ACTIONS, QUICK, type QuickFilter } from './utils/log-query';
 	import { memberOutcomes } from './utils/job-outcomes';

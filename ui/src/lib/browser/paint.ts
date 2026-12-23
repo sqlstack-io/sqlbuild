@@ -1,1 +1,1 @@
-export * from '$lib/shared/paint';
+export * from '@sqlstack/dagnet-ui/paint';

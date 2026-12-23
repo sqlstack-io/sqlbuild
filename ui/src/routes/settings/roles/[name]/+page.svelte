@@ -6,7 +6,7 @@
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import PermissionName from '$lib/components/admin/permission-name.svelte';
-	import RoleDetail from '$lib/shared/role-detail.svelte';
+	import RoleDetail from '@sqlstack/dagnet-ui/role-detail.svelte';
 	import { PERMISSIONS } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';

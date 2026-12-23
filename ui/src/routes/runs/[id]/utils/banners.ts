@@ -1,7 +1,7 @@
-// SQLBuild's run banners (lib/shared/run-head/banners.ts): a cancel stops a run by cancelling its running queries.
+// SQLBuild's run banners (@sqlstack/dagnet-ui/run-head/banners.ts): a cancel stops a run by cancelling its running queries.
 
 import type { CancelProgress, RunDetail } from '$lib/api';
-import * as shared from '$lib/shared/run-head/banners';
+import * as shared from '@sqlstack/dagnet-ui/run-head/banners';
 import type { Banner } from '../types';
 
 /** What asking a worker to stop does, as a cancel's banner says it. */

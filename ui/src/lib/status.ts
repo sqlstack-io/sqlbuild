@@ -3,7 +3,7 @@ import { plural } from '@sqlstack/ui-kit/counts';
 import { shortName } from '$lib/build-area/labels';
 import type { NodeOutcome, StaleReason, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
 
-export { UNFINISHED_NODE_STATUSES, isUnfinishedNode } from '$lib/shared/runs';
+export { UNFINISHED_NODE_STATUSES, isUnfinishedNode } from '@sqlstack/dagnet-ui/runs';
 
 export { isActiveRun, isProblemRun, memberRunLabel, runStatusHelp, runStatusLabel, runStatusRank, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
 
@@ -58,4 +58,4 @@ export function staleReasonDetail(reason: StaleReason): string {
 	return `Newer data in ${reason.upstream.map(shortName).join(', ')}`;
 }
 
-export { formatNodeCounts, runKindLabel, runOriginLabel, runKindOriginLabel } from '$lib/shared/run-labels';
+export { formatNodeCounts, runKindLabel, runOriginLabel, runKindOriginLabel } from '@sqlstack/dagnet-ui/run-labels';

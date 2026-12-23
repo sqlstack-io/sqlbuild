@@ -1,7 +1,7 @@
-// SQLBuild's Log tab (lib/shared/run-log/log-tab.svelte): its links, clock and output viewer, and what its filter's words mean.
+// SQLBuild's Log tab (@sqlstack/dagnet-ui/run-pane/log-tab.svelte): its links, clock and output viewer, and what its filter's words mean.
 
 import { to } from '$lib/paths';
-import type { LogTabHost } from '$lib/shared/run-log/log-tab';
+import type { LogTabHost } from '@sqlstack/dagnet-ui/run-pane/log-tab';
 import { app } from '$lib/state/app.svelte';
 import type { LogEntry } from './events';
 import { CHECK_FAILED_CODE } from './failures';

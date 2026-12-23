@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { to } from '$lib/paths';
-	import RerunButton from '$lib/shared/run-menus/rerun-button.svelte';
-	import ConfirmDialog from '$lib/shared/confirm-dialog.svelte';
+	import RerunButton from '@sqlstack/dagnet-ui/run-menus/rerun-button.svelte';
+	import ConfirmDialog from '@sqlstack/dagnet-ui/confirm-dialog.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';

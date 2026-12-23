@@ -10,12 +10,12 @@ import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
-import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow } from '$lib/shared/runs';
-import type { VocabularyEntry } from '$lib/shared/selector-suggest';
-import type { PlanCantRun } from '$lib/shared/cant-run';
-import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '$lib/shared/plan';
-import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '$lib/shared/runs';
-export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '$lib/shared/runs';
+import type { Run as SharedRun, RunNode as SharedRunNode, RunRow as SharedRunRow } from '@sqlstack/dagnet-ui/runs';
+import type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
+import type { PlanCantRun } from '@sqlstack/dagnet-ui/cant-run';
+import type { PlanChanged, PlanSectionCount as SectionCount, PlanWarning, PlanWarningGroup } from '@sqlstack/dagnet-ui/plan';
+import type { RunKind, RunOrigin, NodeCounts, RunFailure, RunNodeError, UnreadableRun, RunOutputLine, RunEventLevel, RunEventPhase, RunVariable, PoolUse, GroupRootFailure, CancelProgress, CursorWindow, SkippedBecauseOf, SkippedVersion, StaleRead, NotWaitedFor, SchedulerFact } from '@sqlstack/dagnet-ui/runs';
+export { RUN_TABS, RUN_KINDS, RUN_ORIGINS, SCHEDULER_FACTS, type RunEdge, type RunTab, type RunKind, type RunOrigin, type NodeCounts, type RunFailurePhase, type RunFailure, type RunNodeError, type UnreadableRun, type RunOutputLine, type RunEventLevel, type RunEventPhase, type MemberRetryScope, type RunVariable, type RunTabCounts, type RunFilter, type RunRowQuery, type Timeline, type TimelineBar, type TimelineTickMarker, type PoolUse, type NodeOutputIndex, type NodeOutputRow, type NodeOutputPage, type NodeOutputLine, type NodeOutputLevel, type GroupRootFailure, type CancelProgress, type LostRunBlocks, type CursorWindow, type SkippedBecauseOf, type SkippedVersion, type StaleRead, type NotWaitedFor, type SchedulerFact } from '@sqlstack/dagnet-ui/runs';
 
 // ---- runs ----
 
@@ -421,7 +421,7 @@ export type StatementSql = { statementId: string; sql: string | null };
 
 // ---- a node's bulk output, paged from the output store ----
 
-export type { NodeOutputMatches, NodeOutputSearch } from '$lib/shared/node-output';
+export type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
 
 export type RunProvenance = {
 	snapshotId: string;
@@ -523,7 +523,7 @@ export type SelectionEvaluation = {
 	error: SelectionProblem | null;
 };
 
-export type { VocabularyEntry } from '$lib/shared/selector-suggest';
+export type { VocabularyEntry } from '@sqlstack/dagnet-ui/selector-suggest';
 
 /** The values each selector type takes in the current publication, for autocomplete. */
 export type SelectionVocabulary = {
@@ -584,7 +584,7 @@ export type AdhocRunCheck = {
  */
 export type AdhocErrorLocation = { word: number; token: string; start: number; end: number };
 
-export type { CommandVariable as SelectionVariable, CommandVariables as SelectionVariables } from '$lib/shared/command-assist';
+export type { CommandVariable as SelectionVariable, CommandVariables as SelectionVariables } from '@sqlstack/dagnet-ui/command-assist';
 
 /** A run a selection names that is still under way, with what it had failed and skipped so far. */
 export type RunSoFar = {
@@ -732,8 +732,8 @@ type PlanFields = {
 	cant_run?: PlanCantRun[];
 };
 
-export type { PlanCantRun } from '$lib/shared/cant-run';
-export type { PlanChanged, PlanSectionNote, PlanWarning, PlanWarningGroup } from '$lib/shared/plan';
+export type { PlanCantRun } from '@sqlstack/dagnet-ui/cant-run';
+export type { PlanChanged, PlanSectionNote, PlanWarning, PlanWarningGroup } from '@sqlstack/dagnet-ui/plan';
 
 /** Every plan section a server summary counts and pages, in plan order. */
 export type PlanPageSection =
@@ -796,8 +796,8 @@ export type PlanSyncedCopy = {
 
 /** One member job of a group's plan, with its plan of a build. */
 export type GroupPlanMember = SharedGroupPlanMember<PlanDocument>;
-export type { GroupPlanWaits } from '$lib/shared/group-plan';
-import type { GroupPlanMember as SharedGroupPlanMember } from '$lib/shared/group-plan';
+export type { GroupPlanWaits } from '@sqlstack/dagnet-ui/group-plan';
+import type { GroupPlanMember as SharedGroupPlanMember } from '@sqlstack/dagnet-ui/group-plan';
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
@@ -862,8 +862,8 @@ export type Job = JobRow & {
 /** The most of a job's nodes a run of it builds at once. */
 export type ResolvedConcurrency = { limit: number };
 
-export type { JobGroupMember, WaitReason } from '$lib/shared/group-waits';
-import type { JobGroupMember } from '$lib/shared/group-waits';
+export type { JobGroupMember, WaitReason } from '@sqlstack/dagnet-ui/group-waits';
+import type { JobGroupMember } from '@sqlstack/dagnet-ui/group-waits';
 
 export type JobDetail = Job & {
 	/** The publication this definition is from; a plan of the job is that publication's. */

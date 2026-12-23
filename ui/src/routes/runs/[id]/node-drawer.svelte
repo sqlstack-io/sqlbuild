@@ -2,12 +2,12 @@
 	import { untrack } from 'svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
-	import CopyButton from '$lib/shared/copy-button.svelte';
+	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import LostRunBlocks from './lost-run-blocks.svelte';
-	import InspectorSection from '$lib/shared/inspector-section.svelte';
-	import OutcomeStrip from '$lib/shared/outcome-strip.svelte';
+	import InspectorSection from '@sqlstack/dagnet-ui/inspector-section.svelte';
+	import OutcomeStrip from '@sqlstack/dagnet-ui/outcome-strip.svelte';
 	import { to } from '$lib/paths';
-	import NodeDrawer from '$lib/shared/run-drawers/node-drawer.svelte';
+	import NodeDrawer from '@sqlstack/dagnet-ui/run-drawers/node-drawer.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -23,7 +23,7 @@
 	import { rowsText, warehouseQueryUrl } from './utils';
 	import { NODE_DRAWER } from './utils/node-drawer';
 
-	// SQLBuild's node panel (lib/shared/run-drawers/node-drawer.svelte), modelled on the Lineage sidebar: around what the
+	// SQLBuild's node panel (@sqlstack/dagnet-ui/run-drawers/node-drawer.svelte), modelled on the Lineage sidebar: around what the
 	// node did in this run, its rows, checks, cost and queries, its SQL as it ran, its last builds, and where it lives.
 	// It shows the node last clicked on the timeline or the graph.
 	let { view }: { view: RunDetailState } = $props();

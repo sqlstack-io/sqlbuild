@@ -1,9 +1,9 @@
 // SQLBuild's selector types for the selection field's suggestions, and the vocabulary limited to a run's nodes.
 
 import type { SelectionVocabulary, VocabularyEntry } from '$lib/api';
-import { selectorSuggestions } from '$lib/shared/selector-suggest';
+import { selectorSuggestions } from '@sqlstack/dagnet-ui/selector-suggest';
 
-export { firstMatches, marked, matchTier, popularTags, rankMatches, typedFragment, VALUE_LIMIT, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/shared/selector-suggest';
+export { firstMatches, marked, matchTier, popularTags, rankMatches, typedFragment, VALUE_LIMIT, type NameEntry, type SuggestionGroup, type SuggestionItem } from '@sqlstack/dagnet-ui/selector-suggest';
 
 export const { SELECTOR_HINTS, VALUES_OF, nothingMatches, suggest } = selectorSuggestions<keyof Omit<SelectionVocabulary, 'snapshotId'>>([
 	{ type: 'tag', hint: 'nodes with a tag', values: { list: 'tags', group: 'Tags' } },

@@ -33,7 +33,7 @@ describe('bare :has() selectors', () => {
 	});
 
 	it('finds none in the UI', () => {
-		const found = styleFiles(SRC).flatMap((path) => bareHas(readFileSync(path, 'utf8')).map((line) => `${relative(SRC, path)}:${line}`));
+		const found = [...styleFiles(SRC), ...styleFiles(join(SRC, '../node_modules/@sqlstack/dagnet-ui/src'))].flatMap((path) => bareHas(readFileSync(path, 'utf8')).map((line) => `${relative(SRC, path)}:${line}`));
 		expect(found, 'Anchor :has() to a class or element, or select the element another way').toEqual([]);
 	});
 });
