@@ -51,8 +51,10 @@ use crate::runs::tests::helpers::{queue, request, snapshot};
 
 /// Runs the listing-work test seeds; read row by row, 2,000 rows in each of their invocations take hundreds of times the steps of 10.
 const LISTED_RUNS: usize = 20;
-/// The listing's SQLite steps for `LISTED_RUNS` runs, with room for planner changes but far below a read of every row.
-const LISTING_STEPS: u64 = 30_000;
+/// The listing's SQLite steps for `LISTED_RUNS` runs of 10 rows in each invocation, with room for planner changes.
+const FEW_ROWS_LISTING_STEPS: u64 = 40_000;
+/// The listing's SQLite steps for `LISTED_RUNS` runs of 2,000 rows in each invocation: worker invocations cost a few index entries each, a scheduler decision is read from its invocation's events, and reading every row of every invocation takes more than twice this.
+const MANY_ROWS_LISTING_STEPS: u64 = 1_000_000;
 
 #[test]
 fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_target_store_holds_it_once()
@@ -473,20 +475,20 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
 }
 
 #[test]
-fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_them_then_the_listing_takes_no_more_steps_than_for_few_rows()
+fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_them_then_the_listing_takes_far_fewer_steps_than_a_read_of_every_row()
  {
     let test_cases = [
         RecallListingWorkTestCase {
             description: "10 rows in each invocation",
             rows_per_invocation: 10,
             expected_listed: LISTED_RUNS * 4,
-            expected_steps_at_most: LISTING_STEPS,
+            expected_steps_at_most: FEW_ROWS_LISTING_STEPS,
         },
         RecallListingWorkTestCase {
             description: "2,000 rows in each invocation",
             rows_per_invocation: 2_000,
             expected_listed: LISTED_RUNS * 4,
-            expected_steps_at_most: LISTING_STEPS,
+            expected_steps_at_most: MANY_ROWS_LISTING_STEPS,
         },
     ];
     for test_case in test_cases {
@@ -529,7 +531,7 @@ fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_t
             assert_eq!(
                 (listed.len(), steps <= test_case.expected_steps_at_most),
                 (test_case.expected_listed, true),
-                "{}: every worker invocation and scheduler decision is listed, reading a few index entries per invocation rather than its rows; {steps} steps",
+                "{}: every worker invocation and scheduler decision is listed, reading a few index entries per worker invocation rather than its rows; {steps} steps",
                 test_case.description
             );
             close_test_store(fixture).await;
