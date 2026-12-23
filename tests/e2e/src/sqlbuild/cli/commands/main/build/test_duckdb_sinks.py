@@ -64,6 +64,16 @@ _CHECKED: str = (
     "SELECT unnest([{rows}]) AS order_id\n"
 )
 _FIVE: tuple[tuple[object, ...], ...] = ((1,), (2,), (3,), (4,), (5,))
+_ENDS_EARLIER: str = (
+    "MODEL (\n  description 'One row per order',\n  materialized table,\n"
+    "  sinks ((to serving, table orders, write_strategy delete_insert,\n"
+    "    cursor_column order_id{entry})),\n);\n\n"
+    "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id\n"
+)
+_HELD: str = (
+    "CREATE SCHEMA serving; CREATE TABLE serving.orders (order_id INTEGER); "
+    "INSERT INTO serving.orders VALUES (1), (5), (9)"
+)
 _WIDER: str = (
     "MODEL (\n  description 'One row per order',\n  materialized table,\n"
     "  sinks ((to serving, table orders, write_strategy append{entry})),\n);\n\n"
@@ -565,3 +575,53 @@ def test_given_two_sinks_compile_accepts_when_their_connection_resolves_them_the
     assert run.returncode == test_case.expected_exit_code, output
     assert test_case.expected_fragment in output, output
     assert tuple(tables) == test_case.expected_tables, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DuckDbEmptySinkE2ETestCase(
+            description="a model ending before the sink's table fails, naming both, and the table keeps its rows",
+            sink_entry="",
+            expected_exit_code=1,
+            expected_fragment="the source ends at order_id 2, but the table holds rows up to 9",
+            expected_rows=((1,), (5,), (9,)),
+        ),
+        DuckDbEmptySinkE2ETestCase(
+            description="allow_empty trims the table to the model's newest value and replaces it",
+            sink_entry=", allow_empty true",
+            expected_exit_code=0,
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (2,)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_ending_before_its_cursor_sink_when_building_then_only_allow_empty_trims_the_table(
+    tmp_path: Path, test_case: DuckDbEmptySinkE2ETestCase
+) -> None:
+    project_dir: Path = sink_delivery_project(
+        tmp_path=tmp_path,
+        destination={"kind": "duckdb", "database": _ARCHIVE},
+        sink_keys='loader_schema = "serving"\n',
+        model_sql=_ENDS_EARLIER.format(entry=test_case.sink_entry),
+    )
+    execute_duckdb(db_path=project_dir / _ARCHIVE, sql=_HELD)
+
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan"), project_dir=project_dir
+    )
+    run: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    planned: str = " ".join((plan.stdout + plan.stderr).split())
+    output: str = " ".join((run.stdout + run.stderr).split())
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=project_dir / _ARCHIVE,
+        sql="SELECT order_id FROM serving.orders ORDER BY order_id",
+    )
+
+    assert "at load, trimmed to the source's newest order_id" in planned, planned
+    assert run.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output, output
+    assert tuple(rows) == test_case.expected_rows, output
