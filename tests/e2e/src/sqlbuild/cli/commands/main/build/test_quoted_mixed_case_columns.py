@@ -23,6 +23,9 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     run_sqb,
 )
 
+_QUOTED_INCREMENTAL: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/quoted_incremental_columns"
+
+
 _PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "partner_feed"\nadapter = "duckdb"\n\n[connection]\ndatabase = "partner_feed.duckdb"\n'
@@ -257,9 +260,6 @@ def test_given_quoted_configured_columns_when_building_twice_then_snapshot_and_b
     )
     assert history == test_case.expected_history_rows
     assert activity == test_case.expected_activity_rows
-
-
-_QUOTED_INCREMENTAL: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/quoted_incremental_columns"
 
 
 @pytest.mark.parametrize(
