@@ -1,8 +1,6 @@
 //! Relations a model reads and the columns it uses outside its select list.
 
 use sqlbabel_semantics::dialects::types::DialectProfile;
-use sqlbabel_syntax::Expression;
-use sqlbabel_syntax::expressions::queries::models::Join;
 
 /// One relation a model may read, with the columns SQLBuild knows it has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,13 +48,6 @@ pub(crate) struct UsageInput<'a> {
     pub(crate) tables: &'a [UsageTable],
     /// How the model's dialect resolves and compares names.
     pub(crate) profile: &'static dyn DialectProfile,
-}
-
-/// The relations one query level reads and the joins between them, join groups opened up.
-#[derive(Debug)]
-pub(crate) struct LevelRelations<'a> {
-    pub(crate) relations: Vec<&'a Expression>,
-    pub(crate) joins: Vec<&'a Join>,
 }
 
 /// One known column of a relation at a query level, under its resolved name.

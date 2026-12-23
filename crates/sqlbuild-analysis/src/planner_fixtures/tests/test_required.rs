@@ -4,10 +4,12 @@ use crate::planner_fixtures::main::align_columns::align_columns;
 use crate::planner_fixtures::main::required_columns::required_columns;
 use crate::planner_fixtures::models::{
     AlignmentInput, FixtureColumn, FixtureReadCache, FixtureReadKey, FixtureReadModel,
-    FixtureReadSchemas, FixtureStarRelation,
+    FixtureReadReference, FixtureReadSchemas, FixtureStarRelation,
 };
-use crate::planner_fixtures::tests::helpers::column;
-use crate::planner_fixtures::tests::test_types::RequiredColumnsTestCase;
+use crate::planner_fixtures::tests::helpers::{column, declares_order_id_and_user};
+use crate::planner_fixtures::tests::test_types::{
+    RequiredColumnsTestCase, ValueKeywordReadTestCase,
+};
 use crate::required_columns::models::ColumnRead;
 
 #[test]
@@ -69,6 +71,7 @@ fn given_star_and_differently_cased_reads_when_requiring_then_each_column_is_req
                     resource_type: key.0.clone(),
                     resource_name: key.1.clone(),
                     column_name: (*name).into(),
+                    value_keyword: false,
                 })
                 .collect(),
             stars: test_case.star.then(|| key.clone()).into_iter().collect(),
@@ -109,6 +112,71 @@ fn given_star_and_differently_cased_reads_when_requiring_then_each_column_is_req
         assert_eq!(
             alignment.completed.as_deref(),
             Some(test_case.expected_completed),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_bare_value_keyword_when_requiring_then_only_a_declared_column_of_that_name_is_required()
+{
+    let test_cases = [
+        ValueKeywordReadTestCase {
+            description: "a source that declares user needs it for a WHERE read",
+            sql: r#"SELECT order_id FROM __source("raw_orders") WHERE user IS NULL"#,
+            authoritative: declares_order_id_and_user,
+            expected_required: &["user", "order_id"],
+        },
+        ValueKeywordReadTestCase {
+            description: "a source with unknown columns reads user as the session user",
+            sql: r#"SELECT order_id FROM __source("raw_orders") WHERE user IS NULL"#,
+            authoritative: HashMap::new,
+            expected_required: &["order_id"],
+        },
+        ValueKeywordReadTestCase {
+            description: "a value keyword the source does not declare stays a value",
+            sql: r#"SELECT order_id, current_date AS run_on FROM __source("raw_orders")"#,
+            authoritative: declares_order_id_and_user,
+            expected_required: &["order_id"],
+        },
+    ];
+    let key = ("source".to_owned(), "raw_orders".to_owned());
+    let keys = HashSet::from([key.clone()]);
+    for test_case in test_cases {
+        let authoritative = (test_case.authoritative)();
+        let models = [FixtureReadModel {
+            name: "orders_report".into(),
+            key: FixtureReadKey {
+                sql: test_case.sql.into(),
+                references: vec![FixtureReadReference {
+                    kind: "source".into(),
+                    name: "raw_orders".into(),
+                    package: None,
+                    argument_count: None,
+                }],
+                dialect: Some("duckdb".into()),
+            },
+            high_confidence: Vec::new(),
+            stars: Vec::new(),
+        }];
+        let (_, result) = required_columns(
+            FixtureReadCache::default(),
+            &models,
+            FixtureReadSchemas {
+                keys: &keys,
+                authoritative: &authoritative,
+                relations: &[],
+            },
+        );
+        let requirements = result.expect(test_case.description);
+        let names: Vec<&str> = requirements
+            .columns
+            .iter()
+            .flat_map(|(_, required)| required.iter().map(|column| column.name.as_str()))
+            .collect();
+        assert_eq!(
+            names, test_case.expected_required,
             "{}",
             test_case.description
         );

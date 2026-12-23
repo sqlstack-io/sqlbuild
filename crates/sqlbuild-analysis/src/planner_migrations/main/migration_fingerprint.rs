@@ -6,17 +6,17 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-/// Hash normalized SQL and metadata exactly as migration-fingerprint-v1.
+/// migration-fingerprint-v2: SHA-256 of the normalized syntax tree and identity metadata.
 pub fn migration_fingerprint(
     sql: &str,
     metadata: &str,
     identities: &BTreeMap<String, String>,
     dialect: &str,
 ) -> Result<Option<String>, String> {
-    let Some(sql) = normalized(sql, identities, dialect)? else {
+    let Some(tree) = normalized(sql, identities, dialect)? else {
         return Ok(None);
     };
     let payload =
-        encode(&json!({"metadata": identity_metadata(metadata, identities), "sql": sql}))?;
+        encode(&json!({"metadata": identity_metadata(metadata, identities), "tree": tree}))?;
     Ok(Some(format!("{:x}", Sha256::digest(payload.as_bytes()))))
 }

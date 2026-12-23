@@ -32,9 +32,18 @@ impl RelationReads {
                 resource_type: resource_type.clone(),
                 resource_name: resource_name.clone(),
                 column_name: column_name.to_owned(),
+                value_keyword: false,
             })
             .collect();
         (!self.passthrough.is_empty(), leaves)
+    }
+
+    /// Whether one of the relation's named outputs is `column_name`; an open passthrough names none.
+    pub(crate) fn names(&self, column_name: &str) -> bool {
+        let normalized: String = python_casefold(column_name);
+        self.slots
+            .iter()
+            .any(|(name, _)| python_casefold(name) == normalized)
     }
 
     pub(crate) fn resolve(&self, column_name: &str) -> Vec<ColumnRead> {
@@ -81,6 +90,13 @@ impl RelationMap {
             }
         }
         unique
+    }
+
+    /// Whether any relation in the map has a column `column_name`.
+    pub(crate) fn any_names(&self, column_name: &str) -> bool {
+        self.unique()
+            .iter()
+            .any(|relation| relation.names(column_name))
     }
 }
 

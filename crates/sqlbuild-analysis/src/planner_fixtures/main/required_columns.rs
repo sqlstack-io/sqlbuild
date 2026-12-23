@@ -3,6 +3,7 @@
 use dagnet_core::text::main::python_casefold::python_casefold;
 use std::collections::HashMap;
 
+use crate::planner_fixtures::_helpers::declared_columns::declares;
 use crate::planner_fixtures::_helpers::resolved_reads::resolved_reads;
 use crate::planner_fixtures::models::{
     FixtureReadCache, FixtureReadModel, FixtureReadRequirements, FixtureReadSchemas, RequiredColumn,
@@ -44,10 +45,12 @@ pub fn required_columns(
         }
         for read in reads {
             let key = (read.resource_type, read.resource_name);
+            let folded = python_casefold(&read.column_name);
             if !fixture_keys.contains(&key)
-                || authoritative
-                    .get(&key)
-                    .is_some_and(|names| !names.contains(&python_casefold(&read.column_name)))
+                || authoritative.get(&key).map_or_else(
+                    || read.value_keyword && !declares(relations, &key, &folded),
+                    |names| !names.contains(&folded),
+                )
             {
                 continue;
             }
