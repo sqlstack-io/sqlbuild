@@ -366,3 +366,14 @@ class CatalogNameFilterTestCase:
 
     description: str
     read: Callable[[Any, Any, tuple[str, ...]], frozenset[str]]
+
+
+@dataclass(frozen=True)
+class CatalogLookupTestCase:
+    """One relation's catalog lookup, timed against an unfiltered scan of its catalog source."""
+
+    description: str
+    lookup: Callable[[Any, Any, str], object]
+    scan_sql: str
+    name_prefix: str
+    expected_value: object
