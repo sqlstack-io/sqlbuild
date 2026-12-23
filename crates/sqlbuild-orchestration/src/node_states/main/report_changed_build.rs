@@ -5,10 +5,10 @@ use std::collections::HashSet;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::node_states::constants::MAX_FAILING_REASON_CHARS;
 use crate::node_states::models::{ChangedBuildNodes, ChangedBuildReport};
 use crate::warehouse_metadata::main::ingest::begin_ingestion::begin_ingestion;
+use dagnet_server::changes::models::Change;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

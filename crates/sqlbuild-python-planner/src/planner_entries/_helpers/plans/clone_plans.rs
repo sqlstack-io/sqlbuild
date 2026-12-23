@@ -21,6 +21,7 @@ use crate::planner_strategy::main::strategy::materialization_of::materialization
 use crate::planner_warehouse::main::sources::gather_source_columns::gather_source_columns;
 use crate::planner_warehouse::models::PlannerReads;
 use dagnet_discovery::graph::main::downstream_edges::downstream_edges;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::PyRef;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
@@ -28,7 +29,6 @@ use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PySet, PySetMethods, PyTup
 use sqlbuild_core::graph_walk::main::clone_ancestors::clone_ancestors;
 use sqlbuild_core::graph_walk::models::ClonePolicy;
 use sqlbuild_model_config::config_values::models::ConfigNode;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
 use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;

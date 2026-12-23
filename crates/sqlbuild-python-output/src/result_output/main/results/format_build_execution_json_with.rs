@@ -2,10 +2,10 @@
 
 use crate::result_output::_helpers::results::documents::TYPED_BUILD_OPTIONS;
 use crate::result_output::_helpers::results::documents::degradable_build_json;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_host::models::BuildExecutionResult;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Production build completion already owns the converted executor result.
 pub fn format_build_execution_json_with<'py>(

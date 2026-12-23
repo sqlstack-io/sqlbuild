@@ -1,7 +1,7 @@
 //! The header pieces of a `--debug` console line.
 
 use crate::cli_text::models::CliStyle;
-use crate::diagnostic_routing::constants::LOGGER_PREFIX;
+use crate::diagnostic_text::constants::LOGGER_PREFIX;
 use crate::diagnostic_text::models::DiagnosticRecordText;
 
 /// Whether Python's `str.isspace()` holds for `character`.

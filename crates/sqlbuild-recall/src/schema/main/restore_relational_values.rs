@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::schema::constants::DEFAULT_PRODUCER;
 use serde_json::Value;
-use sqlbuild_core::lifecycle_events::constants::DEFAULT_PRODUCER;
 
 use crate::records::constants::{PROMOTED_INTEGER_FIELDS, PROMOTED_TEXT_FIELDS};
 use crate::records::models::RecallValue;

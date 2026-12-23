@@ -50,7 +50,7 @@ use sqlbuild_python_project::project_snapshot::main::control_server_lost::contro
 use crate::bindings::_helpers::diff_report::output::render_diff_error_json;
 use sqlbuild_python_base::native_host::models::InterruptHandler;
 use sqlbuild_python_base::native_host::main::interrupted::interrupted;
-use sqlbuild_python_output::output_capture::main::invocation_context::invocation_context;
+use dagnet_python::bindings::main::invocation_context::invocation_context;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::recall::constants::JSON_FORMAT;

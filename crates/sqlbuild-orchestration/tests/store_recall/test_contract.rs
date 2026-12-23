@@ -10,11 +10,11 @@ use std::time::Duration;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::changes::models::{Change, ChangeTopic};
-use crate::changes::types::ChangeMessage;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::test_types::CommitCancellationTestCase;
+use dagnet_server::changes::models::{Change, ChangeTopic};
+use dagnet_server::changes::types::ChangeMessage;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::insert_bodies::insert_bodies;

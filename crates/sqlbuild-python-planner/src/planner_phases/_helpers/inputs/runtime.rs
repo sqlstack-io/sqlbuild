@@ -8,7 +8,7 @@ use pyo3::types::{PyDict, PyTuple};
 use crate::planner_phases::models::PlannerRuntime;
 use crate::planner_phases::models::PlannerWarehouseState;
 use crate::planner_warehouse::models::PlannerReads;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::build_command::main::utc_now::utc_now;
 use sqlbuild_python_base::native_host::models::Dialect;
 

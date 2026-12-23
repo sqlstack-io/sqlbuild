@@ -11,9 +11,9 @@ use crate::frontier::_helpers::encoder::lookup;
 use crate::frontier::_helpers::encoder::qualified_name;
 use crate::frontier::_helpers::encoder::sorted_items;
 use crate::frontier::_helpers::encoder::tagged;
-use crate::frontier::_helpers::encoder::text_value;
 use crate::frontier::_helpers::encoder::with_entry;
 use crate::frontier::_helpers::python_types::PythonTypes;
+use crate::frontier::main::json_text::json_text;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_items::mapping_items;
 use dagnet_core::json::models::JsonInteger;
@@ -97,7 +97,7 @@ impl<'py> CaptureEncoder<'py> {
             ));
         }
         if let Ok(text) = value.cast::<PyString>() {
-            let encoded: JsonValue = text_value(text)?;
+            let encoded: JsonValue = json_text(text)?;
             return if value.len()? < SHARED_MIN_CHARS {
                 Ok(encoded)
             } else {

@@ -32,7 +32,7 @@ use crate::scopes::_helpers::index::scope_objects::{
 };
 use crate::scopes::_helpers::reports::scope_report_objects::{read_filters, read_optional_target};
 use crate::scopes::models::ScopeClasses;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;

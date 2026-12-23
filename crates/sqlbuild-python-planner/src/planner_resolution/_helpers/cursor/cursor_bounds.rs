@@ -11,8 +11,8 @@ use dagnet_cursor::planner::main::exclusive_end_override::exclusive_end_override
 use dagnet_cursor::planner::main::raw_bounds::raw_bounds;
 use dagnet_cursor::planner::main::replay_start::replay_start;
 use dagnet_cursor::planner::models::{CursorKind, CursorSnapshot, ReplayPolicy};
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;

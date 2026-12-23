@@ -1,12 +1,12 @@
 //! Lifecycle export policy, severity comparison and narrowing for Python callers.
 
+use dagnet_core::lifecycle_events::constants::CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION;
+use dagnet_core::lifecycle_events::main::catalog::catalog;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python, pyfunction};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_core::event_export::main::severity_at_least::severity_at_least;
 use sqlbuild_core::event_export::main::stricter_severity::stricter_severity;
 use sqlbuild_core::event_export::models::{ExportPolicy, ExportSeverity};
-use sqlbuild_core::lifecycle_events::constants::CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION;
-use sqlbuild_core::lifecycle_events::main::catalog::catalog;
 
 use sqlbuild_python_base::event_exporting::main::export_policy::export_policy;
 use sqlbuild_python_base::event_exporting::main::severity_from::severity_from;

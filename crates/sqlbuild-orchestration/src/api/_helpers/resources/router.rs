@@ -15,7 +15,7 @@ use dagnet_store::store::models::ControlStore;
 
 pub(crate) fn router(
     store: &ControlStore,
-    feed: ChangeFeed<crate::changes::models::ChangeTopic>,
+    feed: ChangeFeed<dagnet_server::changes::models::ChangeTopic>,
 ) -> Router<ControlStore> {
     let routes = Router::new()
         .route(

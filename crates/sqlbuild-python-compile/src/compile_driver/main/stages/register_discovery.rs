@@ -4,9 +4,9 @@ use crate::compile_driver::_helpers::stages::discovery::build_discovered_project
 use crate::compile_driver::constants::DISCOVER_PROJECT_INPUTS_OPTIONS;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::compile_driver::models::DiscoveryRequest;
+use dagnet_python::bindings::models::KeywordArguments;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult};
 use pyo3::wrap_pyfunction;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::discovery::models::SecretPolicy;

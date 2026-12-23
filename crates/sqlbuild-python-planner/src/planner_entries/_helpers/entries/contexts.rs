@@ -8,7 +8,7 @@ use pyo3::types::{PyDict, PyFrozenSet};
 use crate::planner_entries::models::ModelPlanContext;
 use crate::planner_entries::models::PlanEntryBuildInputs;
 use crate::planner_entries::models::PlannerRelationsContext;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 
 /// The argument `name`, or `default()` when it was not passed.
 fn value_or<'py>(

@@ -9,7 +9,7 @@ use sqlbuild_core::nested_progress::models::NestedChildRow;
 use sqlbuild_core::run_output::models::{ProgressFooter, RunCounts};
 
 use crate::build_progress::_helpers::result_text::text;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use dagnet_python::bindings::models::KeywordArguments;
 
 pub(crate) const MIN_NAME_WIDTH: usize = 20;
 pub(crate) const PASS_STATUS: &str = "PASS";

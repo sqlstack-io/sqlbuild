@@ -19,11 +19,11 @@ use crate::freshness::_helpers::observation::observe_adapter_batch;
 use crate::freshness::_helpers::observation::observe_configured;
 use crate::freshness::_helpers::observation::strategy;
 use crate::freshness::models::Observer;
+use dagnet_python::bindings::models::KeywordArguments;
 use sqlbuild_core::freshness_text::main::freshness_status::freshness_status;
 use sqlbuild_core::freshness_text::models::{
     FreshnessSourceResult, FreshnessStatus, StateComparison,
 };
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;

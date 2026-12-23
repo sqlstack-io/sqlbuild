@@ -11,12 +11,12 @@ use sqlbuild_core::progress::main::machine_output_mode::machine_output_mode as o
 use sqlbuild_core::progress::models::{OutputModeFacts, ProgressEvent, ProgressPayload};
 use sqlbuild_core::terminal_events::models::TerminalRequest;
 
-use crate::boundary::models::KeywordArguments;
 use crate::build_progress::_helpers::transient_lines::shared_transient_line_coordinator;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_get::mapping_get;
 use crate::records::main::fields::mapping_get_or::mapping_get_or;
 use crate::records::main::registry::add_functions::add_functions;
+use dagnet_python::bindings::models::KeywordArguments;
 
 /// The module attribute holding the `ContextVar` of the installed projector.
 const CONTEXT_ATTRIBUTE: &str = "_native_progress_projector_context";

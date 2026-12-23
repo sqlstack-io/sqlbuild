@@ -647,7 +647,7 @@ wheels = [
 
 [[package]]
 name = "dagnet"
-version = "0.8.0"
+version = "0.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
@@ -657,12 +657,12 @@ dependencies = [
     { name = "uuid6" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5c/e9/94f601ee897422896b8232bf73e4eb582ba9ba2f16060812f904fbfa53a1/dagnet-0.8.0.tar.gz", hash = "sha256:e85df697f04c24589f60b93ea04c71a85654830122a1bbe4a850829b862b3c80", size = 1174965, upload-time = "2026-12-22T20:26:30.161Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5d/b2/4043c9477c360164eb056a2dbd77a903b922e466e4d8bac1f1edfc76e16c/dagnet-0.9.1.tar.gz", hash = "sha256:625e87e06f04684bf8543e22fe870efc43a7dbed5ee216ace43ece409a7a13a5", size = 1179285, upload-time = "2026-12-23T05:03:41.876Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b9/05/d95fa1d62a3d2759af8712cc6c3620d93d2752a708de201de9379c728f8c/dagnet-0.8.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:908634273f3ada67c1cfbab95d24aa634702cea7eaa3bad97abd3e9d06f53c47", size = 12423486, upload-time = "2026-12-22T20:26:21.443Z" },
-    { url = "https://files.pythonhosted.org/packages/91/34/cadfc0380d11d6a7c04b0a893f3604c2b6e4abc47f3f04ecc79c56732344/dagnet-0.8.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:08ee88f8d101b4c142b5df919bcea12bbd61e2313e25604dd466d081c5a1c1aa", size = 14106828, upload-time = "2026-12-22T20:26:23.589Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/ed/2011cc3b09c42b4c418f41f9d735edd7025e78de7e52ec70eafe8cd945ce/dagnet-0.8.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:acbd8748fadc3a5062e237d0db3606438e4ed6aa2006b52feff0dabc0472f38c", size = 14871648, upload-time = "2026-12-22T20:26:26.047Z" },
-    { url = "https://files.pythonhosted.org/packages/d5/d0/92c22c19885c5efdd934d59d368d47b86418e8df5e6cf9f877b26bb73cf4/dagnet-0.8.0-cp312-abi3-win_amd64.whl", hash = "sha256:f3324028088f5bdd56fab6e156a5fe70f95489db6b14946ea6cb8858030069fa", size = 14320150, upload-time = "2026-12-22T20:26:28.15Z" },
+    { url = "https://files.pythonhosted.org/packages/42/b1/f90d09f0d9462be14bd98f7405c7f408d3576e346efb6f637d088da15412/dagnet-0.9.1-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:42a90ff23d62a88d6cf93254538eebb0a953db1122f561ea6e03f73f71ab9b41", size = 12435214, upload-time = "2026-12-23T05:03:32.159Z" },
+    { url = "https://files.pythonhosted.org/packages/12/55/2a4463bfd7d6bfce5e42e66528b2e240338fd72b3420f62c4ab0b20b3bc7/dagnet-0.9.1-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:d1524045ca02ef3770293a1ae4c3d11f2997f034d647b59e4f73a1dcffa619f7", size = 14130663, upload-time = "2026-12-23T05:03:34.507Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/dd/9061dd2fc7519818e8da8361c47b792ba236a0711d9e37e71a251b8ee8d0/dagnet-0.9.1-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:128d47177f893f71659b584aab0e4bc8731d47fae895270662e7553498f0db72", size = 14891832, upload-time = "2026-12-23T05:03:36.874Z" },
+    { url = "https://files.pythonhosted.org/packages/16/ee/2bebe125a4d3c74187c02144cd8c0592a94f5929a38fe1785d1f1d376438/dagnet-0.9.1-cp312-abi3-win_amd64.whl", hash = "sha256:28d52d0fb7a111c812a15fdde7d25e537f06c78371cab116eef5394da2257025", size = 14330363, upload-time = "2026-12-23T05:03:39.021Z" },
 ]
 
 [[package]]
@@ -3954,7 +3954,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=0.15" },
-    { name = "dagnet", specifier = "==0.8.0" },
+    { name = "dagnet", specifier = "==0.9.1" },
     { name = "dagster", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "dagster-webserver", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "databricks-sdk", marker = "extra == 'databricks'", specifier = ">=0.47.0" },

@@ -1,6 +1,6 @@
 //! A person sees a sensor's cursor, recent ticks and run requests only with view on every current node; what the function wrote also needs view.evidence.
 
-use sqlbuild_core::redaction::main::redact_text::redact_text;
+use dagnet_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;

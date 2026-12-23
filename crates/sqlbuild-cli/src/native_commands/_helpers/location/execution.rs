@@ -37,9 +37,10 @@ use crate::native_commands::_helpers::command::terminal::{live_screen, screen_co
 use crate::native_commands::_helpers::location::api_start::start_platform_roles;
 use crate::native_commands::_helpers::location::dev_cancel::DevRuns;
 use crate::native_commands::_helpers::location::dev_cancel::cancel_active_runs;
-use crate::native_commands::_helpers::location::dev_exposure::{
-    allowed_hosts, connect_address, exposure, listens_beyond_loopback,
-};
+use dagnet_commands::dev_exposure::main::allowed_hosts::allowed_hosts;
+use dagnet_commands::dev_exposure::main::connect_address::connect_address;
+use dagnet_commands::dev_exposure::main::exposure::exposure;
+use dagnet_commands::dev_exposure::main::listens_beyond_loopback::listens_beyond_loopback;
 use dagnet_commands::dev_session::main::supervise_development_roles::supervise_development_roles;
 use dagnet_commands::dev_session::models::DevRoles;
 
@@ -110,6 +111,7 @@ use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
 
 use dagnet_commands::location::main::location_generation::location_generation;
 use dagnet_commands::location::main::report_changed_inputs::report_changed_inputs;
+use dagnet_core::redaction::main::redact_error_text::redact_error_text;
 use dagnet_server::dev_events::main::parse_dev_event::parse_dev_event;
 use dagnet_server::dev_events::models::DevEvent;
 use dagnet_server::health::models::ServerHealth;
@@ -130,7 +132,6 @@ use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_core::process_environment::main::apply_environment_overlay::apply_environment_overlay;
 use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
-use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_orchestration::api::main::serve_api::serve_api;
 use sqlbuild_orchestration::api::models::ServerFacts;
 use sqlbuild_orchestration::authorization::main::people::development_person::development_person;
