@@ -110,7 +110,12 @@ pub(crate) async fn publish_change<H: RunHost>(
                 }
             } else {
                 let retried;
-                (transaction, retried) = H::queue_retry(transaction, request.run_id()).await?;
+                (transaction, retried) =
+                    crate::run_core::runs::_helpers::lifecycle::retries::queue_retry::<H>(
+                        transaction,
+                        request.run_id(),
+                    )
+                    .await?;
                 if retried != QueuedRetry::Member {
                     transaction = H::run_failed(transaction, (request, outcome), origin).await?;
                 }
@@ -120,22 +125,33 @@ pub(crate) async fn publish_change<H: RunHost>(
             outcome: RunOutcome::Success | RunOutcome::Warn,
             ..
         } => {
-            transaction = H::record_member_recovery(transaction, request.run_id()).await?;
+            transaction =
+                crate::run_core::runs::_helpers::lifecycle::retries::record_member_recovery::<H>(
+                    transaction,
+                    request.run_id(),
+                )
+                .await?;
         }
         ChangeView::CancelRequested { .. } => {
-            transaction = H::cancel_queued_retries(transaction, request.run_id()).await?;
+            transaction =
+                crate::run_core::runs::_helpers::lifecycle::retries::cancel_queued_retries::<H>(
+                    transaction,
+                    request.run_id(),
+                )
+                .await?;
         }
         ChangeView::NodeFinished(FinishedNodeView {
             node_key,
             outcome: NodeOutcome::Failed,
             ..
         }) => {
-            transaction = H::queue_node_retry(
-                transaction,
-                (request.run_id(), request.event_id()),
-                node_key,
-            )
-            .await?;
+            transaction =
+                crate::run_core::runs::_helpers::lifecycle::retries::queue_node_retry::<H>(
+                    transaction,
+                    (request.run_id(), request.event_id()),
+                    node_key,
+                )
+                .await?;
         }
         _ => {}
     }

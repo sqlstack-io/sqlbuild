@@ -36,6 +36,13 @@ pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
 /// Each listed node's materialization, by snapshot and node key.
 pub type NodeMaterializations = BTreeMap<Uuid, BTreeMap<String, String>>;
 
+/// A job's `[retry]` policy, if it has one; an error when its snapshot's declarations can't be read.
+pub type FailurePolicy =
+    Result<Option<dagnet_server::declarations::models::OnFailure>, ControlError>;
+
+/// The nodes a run builds, and the nodes it writes.
+pub type NodeScope = (BTreeSet<String>, BTreeSet<String>);
+
 /// A host hook's future, boxed so a hook may publish run changes that call hooks again.
 pub type HookFuture<'a, T> =
     std::pin::Pin<Box<dyn Future<Output = Result<T, ControlError>> + Send + 'a>>;
@@ -249,33 +256,63 @@ pub trait RunHost: Send + Sync + 'static {
         transaction: ControlTransaction,
         run_id: Uuid,
     ) -> HookFuture<'a, ControlTransaction>;
-    /// Queue failed run `run_id`'s retry under its policy.
-    fn queue_retry<'a>(
+    /// The `[retry]` policy of job `job_key` in snapshot `snapshot_id`, or of the group of that name when `groups` and no job has it; an error when the snapshot's declarations can't be read.
+    fn failure_policy(
         transaction: ControlTransaction,
-        run_id: Uuid,
-    ) -> HookFuture<
-        'a,
-        (
-            ControlTransaction,
-            crate::run_core::runs::models::QueuedRetry,
-        ),
-    >;
-    /// Queue the retry of `node_key`, which failed in run `run_id` by event `event_id`.
-    fn queue_node_retry<'a>(
+        snapshot_id: Uuid,
+        job_key: &str,
+        groups: bool,
+    ) -> impl Future<Output = Result<(ControlTransaction, FailurePolicy), ControlError>> + Send;
+    /// The nodes a rerun of `nodes` of run `source` builds and writes.
+    fn rerun_scope(
+        transaction: ControlTransaction,
+        source: &Self::Request,
+        nodes: &BTreeSet<String>,
+    ) -> impl Future<Output = Result<(ControlTransaction, NodeScope), ControlError>> + Send;
+    /// The request of `rerun`, frozen from its source run for the person or scheduler in `context`.
+    fn frozen_rerun(
+        transaction: ControlTransaction,
+        context: &dagnet_auth::credentials::models::AuditContext,
+        rerun: &dagnet_server::runs::models::RerunRequest,
+    ) -> impl Future<Output = Result<(ControlTransaction, Self::Request), ControlError>> + Send;
+    /// The request of automatic retry `retry_id` of `nodes` of run `source_run_id`, for `reason`.
+    fn frozen_retry(
         transaction: ControlTransaction,
         ids: (Uuid, Uuid),
-        node_key: &'a str,
-    ) -> HookFuture<'a, ControlTransaction>;
-    /// Cancel the retries queued for run `run_id`.
-    fn cancel_queued_retries<'a>(
+        retry: (&BTreeSet<String>, String),
+    ) -> impl Future<Output = Result<(ControlTransaction, Self::Request), ControlError>> + Send;
+    /// Queue `request`, and a group's members after it.
+    fn queue_run(
         transaction: ControlTransaction,
-        run_id: Uuid,
-    ) -> HookFuture<'a, ControlTransaction>;
-    /// Record that group member `run_id` recovered on a later attempt.
-    fn record_member_recovery<'a>(
-        transaction: ControlTransaction,
-        run_id: Uuid,
-    ) -> HookFuture<'a, ControlTransaction>;
+        request: &Self::Request,
+    ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+    /// The nodes of `source` downstream of its failed node `failed`, and the other selected nodes they read.
+    fn retry_reads(
+        store: &dagnet_store::store::models::ControlStore,
+        source: &Self::Request,
+        failed: &str,
+    ) -> impl Future<Output = Result<(BTreeSet<String>, BTreeSet<String>), ControlError>> + Send;
+    /// The `open` nodes of snapshot `snapshot_id` that the `failed` ones block.
+    fn blocked_nodes(
+        store: &dagnet_store::store::models::ControlStore,
+        snapshot_id: Uuid,
+        nodes: (&BTreeSet<String>, &BTreeSet<String>),
+    ) -> impl Future<Output = Result<BTreeSet<String>, ControlError>> + Send;
+    /// Add `built` nodes writing `writes` of `source` to its queued automatic retry `queued`.
+    fn widen_retry(
+        queued: &mut Self::Request,
+        source: &Self::Request,
+        added: (&BTreeSet<String>, BTreeSet<String>),
+    );
+    /// Narrow queued automatic retry `retry` to the nodes it builds and writes.
+    fn narrow_retry(retry: &mut Self::Request, scope: (BTreeSet<String>, BTreeSet<String>));
+    /// Member `source`'s automatic retry `retry_id`, its attempt `attempt`, of the nodes it builds and writes, under `retry`.
+    fn member_retry(
+        source: &Self::Request,
+        ids: (Uuid, u8),
+        scope: (BTreeSet<String>, BTreeSet<String>),
+        retry: crate::run_core::runs::models::RunRetry,
+    ) -> Self::Request;
     /// The document kinds a snapshot's declarations are stored as.
     const DEFINITION_DOCUMENTS: &'static [&'static str];
     /// The declarations snapshot `snapshot_id` froze, from its definition document rows.
@@ -352,6 +389,11 @@ pub trait RunRequestFields:
     fn member_attempt(&self) -> Option<u8>;
     /// The automatic retry the run is, when it is one.
     fn retry(&self) -> Option<crate::run_core::runs::models::RunRetry>;
+    fn set_retry(&mut self, retry: Option<crate::run_core::runs::models::RunRetry>);
+    fn kind(&self) -> crate::run_core::runs::models::RunKind;
+    fn priority(&self) -> i64;
+    /// The first run of the chain of reruns this one belongs to.
+    fn chain_run_id(&self) -> Option<Uuid>;
     /// The run this one reruns.
     fn rerun_of_run_id(&self) -> Option<Uuid>;
     fn origin(&self) -> crate::run_core::runs::models::RunOrigin;

@@ -23,12 +23,11 @@ use dagnet_server::runs::main::history::record_authored::record_authored;
 use dagnet_server::runs::main::history::request_retry::request_retry;
 
 use crate::run_core::runs::constants::BUILT_NODE_STATUSES;
+use crate::run_core::runs::constants::MEMBER_RETRYING_EVENT;
 use crate::run_core::runs::constants::SUPERSEDED_CHILD;
 use crate::run_core::runs::models::RunOrigin;
 use crate::runs::_helpers::requests::rerun::rerun_scope;
-use crate::runs::constants::{
-    MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT,
-};
+use crate::runs::constants::{MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG};
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
     JobGroupContext, JobGroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunRequest,

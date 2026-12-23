@@ -11,10 +11,10 @@ use crate::adhoc_groups::models::FrozenGroup;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
+use crate::run_core::runs::_helpers::lifecycle::retries::replace_queued_retries;
 use crate::run_core::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};
-use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::_helpers::requests::janitor_bounds::janitor_beyond_project;
 use crate::runs::_helpers::requests::job_rerun::keep_source_job;
@@ -489,7 +489,7 @@ pub(in crate::runs) async fn request_adhoc_run_in(
     };
     let (transaction, _) = publish_request(transaction, &frozen).await?;
     let transaction = if frozen.chain_run_id.is_some() {
-        replace_queued_retries(transaction, &frozen).await?
+        replace_queued_retries::<crate::runs::models::SqlRunHost>(transaction, &frozen).await?
     } else {
         transaction
     };

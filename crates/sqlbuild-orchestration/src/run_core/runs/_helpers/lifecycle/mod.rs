@@ -12,6 +12,7 @@ pub(crate) mod projection;
 pub(crate) mod publish_change;
 pub(crate) mod queued;
 pub(crate) mod reason_codes;
+pub(crate) mod retries;
 pub(crate) mod started_exclusions;
 pub(crate) mod takeovers;
 pub(crate) mod unreadable;

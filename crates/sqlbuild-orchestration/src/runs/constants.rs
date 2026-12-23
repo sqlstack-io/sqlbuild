@@ -62,14 +62,8 @@ pub(crate) const LOAD_VERB: &str = "load";
 /// The ad-hoc setting that carries `--vars`.
 pub(crate) const VARS_SETTING: &str = "vars";
 
-/// The group run event recorded when a failed member is queued to run again.
-pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
 /// On a member running when a person retried another, the attempt that retry authorized for what it skips, queued once it ends.
 pub(crate) const MEMBER_RESUME_HELD_EVENT: &str = "run_member_resume_held";
-/// On a run whose failed nodes its automatic retry will build again.
-pub(crate) const RETRYING_EVENT: &str = "run_retrying";
-/// On a queued automatic retry whose nodes a person's rerun took over.
-pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// A run's report of what its lifecycle event sinks delivered.
@@ -82,8 +76,6 @@ pub(crate) const WAREHOUSE_DEADLINE_EVENT: &str = "run_warehouse_deadline";
 pub(crate) const LOST_RUN_BLOCK_CLEARED_EVENT: &str = "run_lost_run_block_cleared";
 /// The record, on a lost run, that a person confirmed its warehouse statements stopped.
 pub(crate) const STATEMENTS_CONFIRMED_STOPPED_EVENT: &str = "run_statements_confirmed_stopped";
-/// The group run event recorded when a retried member succeeds.
-pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
 /// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.

@@ -20,10 +20,10 @@ use sqlbuild_recall::records::constants::{
 use uuid::Uuid;
 
 use crate::run_core::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::constants::{
-    MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, NODES_HELD_BACK_EVENT, RETRY_NARROWED_EVENT,
-    RETRYING_EVENT, RUN_LAUNCHED_EVENT,
+use crate::run_core::runs::constants::{
+    MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT,
 };
+use crate::runs::constants::{NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT};
 use crate::runs::models::{RunEventRecord, RunIgnoredAuditFailure};
 use crate::warehouse_history::_helpers::checks::evidence_table;
 use crate::warehouse_history::constants::{BUILTIN_CHECK_ROWS, CHECK_ROWS};

@@ -65,7 +65,12 @@ pub(crate) async fn publish_group_end<H: RunHost>(
             )
             .await?;
             if outcome == RunOutcome::Failed {
-                (transaction, _) = H::queue_retry(transaction, run_id).await?;
+                (transaction, _) =
+                    crate::run_core::runs::_helpers::lifecycle::retries::queue_retry::<H>(
+                        transaction,
+                        run_id,
+                    )
+                    .await?;
                 transaction = H::run_failed(transaction, (&request, outcome), origin).await?;
             }
         }

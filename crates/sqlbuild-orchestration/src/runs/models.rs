@@ -2081,53 +2081,152 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
         ))
     }
 
-    fn queue_retry<'a>(
+    async fn failure_policy(
         transaction: dagnet_store::store::models::ControlTransaction,
-        run_id: Uuid,
-    ) -> crate::run_core::runs::types::HookFuture<
-        'a,
+        snapshot_id: Uuid,
+        job_key: &str,
+        groups: bool,
+    ) -> Result<
         (
             dagnet_store::store::models::ControlTransaction,
-            crate::run_core::runs::models::QueuedRetry,
+            crate::run_core::runs::types::FailurePolicy,
         ),
+        dagnet_store::store::errors::ControlError,
     > {
-        Box::pin(crate::runs::_helpers::lifecycle::retries::queue_retry(
-            transaction,
-            run_id,
-        ))
+        let (transaction, mut frozen) =
+            crate::declarations::main::definitions::frozen_definitions::frozen_definitions(
+                transaction,
+                [snapshot_id],
+            )
+            .await?;
+        let policy = frozen.take(snapshot_id).map(|definitions| {
+            definitions
+                .jobs
+                .get(job_key)
+                .or_else(|| {
+                    groups
+                        .then(|| definitions.groups.get(job_key).map(|group| &group.job))
+                        .flatten()
+                })
+                .and_then(|job| job.on_failure)
+        });
+        Ok((transaction, policy))
     }
 
-    fn queue_node_retry<'a>(
+    async fn rerun_scope(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        source: &RunRequest,
+        nodes: &BTreeSet<String>,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            (BTreeSet<String>, BTreeSet<String>),
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::_helpers::requests::rerun::rerun_scope(transaction, source, nodes).await
+    }
+
+    async fn frozen_rerun(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        context: &dagnet_auth::credentials::models::AuditContext,
+        rerun: &dagnet_server::runs::models::RerunRequest,
+    ) -> Result<
+        (dagnet_store::store::models::ControlTransaction, RunRequest),
+        dagnet_store::store::errors::ControlError,
+    > {
+        let (transaction, (_, request)) = crate::runs::_helpers::requests::rerun::frozen_rerun(
+            transaction,
+            (context, None),
+            rerun,
+        )
+        .await?;
+        Ok((transaction, request))
+    }
+
+    async fn frozen_retry(
         transaction: dagnet_store::store::models::ControlTransaction,
         ids: (Uuid, Uuid),
-        node_key: &'a str,
-    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
+        retry: (&BTreeSet<String>, String),
+    ) -> Result<
+        (dagnet_store::store::models::ControlTransaction, RunRequest),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::_helpers::requests::rerun::frozen_retry(transaction, ids, retry).await
+    }
+
+    async fn queue_run(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        request: &RunRequest,
+    ) -> Result<
+        dagnet_store::store::models::ControlTransaction,
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::main::requests::queue_run::queue_run(transaction, request).await
+    }
+
+    async fn retry_reads(
+        store: &dagnet_store::store::models::ControlStore,
+        source: &RunRequest,
+        failed: &str,
+    ) -> Result<(BTreeSet<String>, BTreeSet<String>), dagnet_store::store::errors::ControlError>
     {
-        Box::pin(crate::runs::_helpers::lifecycle::retries::queue_node_retry(
-            transaction,
-            ids,
-            node_key,
+        crate::runs::_helpers::lifecycle::retry_reads::retry_reads(store, source, failed).await
+    }
+
+    async fn blocked_nodes(
+        store: &dagnet_store::store::models::ControlStore,
+        snapshot_id: Uuid,
+        nodes: (&BTreeSet<String>, &BTreeSet<String>),
+    ) -> Result<BTreeSet<String>, dagnet_store::store::errors::ControlError> {
+        let snapshot =
+            crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(store, snapshot_id)
+                .await?;
+        Ok(crate::runs::_helpers::requests::past_runs::blocked_nodes(
+            &snapshot, None, nodes,
         ))
     }
 
-    fn cancel_queued_retries<'a>(
-        transaction: dagnet_store::store::models::ControlTransaction,
-        run_id: Uuid,
-    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
-    {
-        Box::pin(
-            crate::runs::_helpers::lifecycle::retries::cancel_queued_retries(transaction, run_id),
-        )
+    fn widen_retry(
+        queued: &mut RunRequest,
+        source: &RunRequest,
+        (built, writes): (&BTreeSet<String>, BTreeSet<String>),
+    ) {
+        queued.selection.extend(built.iter().cloned());
+        queued.write_set.extend(writes);
+        queued.jobs.clone_from(&source.jobs);
+        crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs(queued);
     }
 
-    fn record_member_recovery<'a>(
-        transaction: dagnet_store::store::models::ControlTransaction,
-        run_id: Uuid,
-    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
-    {
-        Box::pin(
-            crate::runs::_helpers::lifecycle::retries::record_member_recovery(transaction, run_id),
-        )
+    fn narrow_retry(
+        retry: &mut RunRequest,
+        (selection, write_set): (BTreeSet<String>, BTreeSet<String>),
+    ) {
+        retry.selection = selection;
+        retry.write_set = write_set;
+        crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs(retry);
+    }
+
+    fn member_retry(
+        source: &RunRequest,
+        (retry_id, attempt): (Uuid, u8),
+        (selection, write_set): (BTreeSet<String>, BTreeSet<String>),
+        retry: RunRetry,
+    ) -> RunRequest {
+        RunRequest {
+            run_id: retry_id,
+            origin: RunOrigin::Rerun,
+            rerun_of_run_id: Some(source.run_id),
+            chain_run_id: Some(source.chain_run_id.unwrap_or(source.run_id)),
+            requested_by: dagnet_server::runs::constants::RETRY_ACTOR.into(),
+            selection,
+            write_set,
+            retry: Some(retry),
+            member_attempt: Some(attempt),
+            stale_reads: Vec::new(),
+            adhoc_group: None,
+            ..source.clone()
+        }
     }
 
     async fn decode_definitions(
@@ -2338,6 +2437,18 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     }
     fn retry(&self) -> Option<RunRetry> {
         self.retry
+    }
+    fn set_retry(&mut self, retry: Option<RunRetry>) {
+        self.retry = retry;
+    }
+    fn kind(&self) -> RunKind {
+        self.kind
+    }
+    fn priority(&self) -> i64 {
+        self.priority
+    }
+    fn chain_run_id(&self) -> Option<Uuid> {
+        self.chain_run_id
     }
     fn rerun_of_run_id(&self) -> Option<Uuid> {
         self.rerun_of_run_id
