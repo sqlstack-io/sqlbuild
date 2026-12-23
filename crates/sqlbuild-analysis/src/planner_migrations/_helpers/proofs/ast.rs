@@ -24,7 +24,7 @@ pub(crate) fn strip_formatting(node: &mut Value) {
     }
 }
 
-/// `node` with unquoted function names, and value keywords read as columns, in lower case where `profile` ignores their case.
+/// `node` with function names its parser marks unquoted, and value keywords read as columns, in lower case where `profile` ignores their case.
 pub(crate) fn fold_name_case(node: &mut Value, profile: &dyn DialectProfile) {
     match node {
         Value::Array(items) => items
@@ -57,7 +57,7 @@ pub(crate) fn fold_name_case(node: &mut Value, profile: &dyn DialectProfile) {
 }
 
 fn lower_unquoted(node: &mut serde_json::Map<String, Value>, applies: impl Fn(&str) -> bool) {
-    if node.get("quoted") != Some(&Value::Bool(true))
+    if node.get("quoted") == Some(&Value::Bool(false))
         && let Some(Value::String(name)) = node.get_mut("name")
         && applies(name)
     {

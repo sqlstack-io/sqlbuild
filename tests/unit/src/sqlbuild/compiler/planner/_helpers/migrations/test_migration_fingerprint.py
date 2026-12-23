@@ -6,6 +6,7 @@ import pytest
 
 from sqlbuild._native import build_migration_fingerprint
 from tests.unit.src.sqlbuild.compiler.planner._helpers.migrations._test_types import (
+    DialectFingerprintTestCase,
     IneligibleFingerprintTestCase,
     MigrationFingerprintTestCase,
     StoredMigrationHashTestCase,
@@ -307,6 +308,49 @@ def test_given_unparseable_or_ambiguous_sql_when_fingerprinting_then_returns_non
     )
 
     assert fingerprint == test_case.expected_fingerprint
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DialectFingerprintTestCase(
+            description="PostgreSQL quoted aggregate names that differ in case",
+            dialect="postgres",
+            origin_sql='SELECT "MedianAgg"(DISTINCT o.amount) AS m FROM __ref("orders") AS o',
+            destination_sql='SELECT "medianagg"(DISTINCT o.amount) AS m FROM __ref("orders") AS o',
+            expected_match=False,
+        ),
+        DialectFingerprintTestCase(
+            description="PostgreSQL plain call names that differ in case",
+            dialect="postgres",
+            origin_sql='SELECT UPPER(o.status) AS s FROM __ref("orders") AS o',
+            destination_sql='SELECT upper(o.status) AS s FROM __ref("orders") AS o',
+            expected_match=True,
+        ),
+        DialectFingerprintTestCase(
+            description="ClickHouse call names that differ in case",
+            dialect="clickhouse",
+            origin_sql='SELECT toDate(o.ordered_at) AS d FROM __ref("orders") AS o',
+            destination_sql='SELECT todate(o.ordered_at) AS d FROM __ref("orders") AS o',
+            expected_match=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_dialect_name_rules_when_fingerprinting_then_only_case_blind_names_match(
+    test_case: DialectFingerprintTestCase,
+) -> None:
+    fingerprints: list[str] = [
+        build_migration_fingerprint(
+            query_sql=sql,
+            metadata_json='{"config": {}}',
+            ref_identities={"orders": "orders"},
+            dialect=test_case.dialect,
+        )
+        for sql in (test_case.origin_sql, test_case.destination_sql)
+    ]
+
+    assert (fingerprints[0] == fingerprints[1]) == test_case.expected_match
 
 
 if __name__ == "__main__":
