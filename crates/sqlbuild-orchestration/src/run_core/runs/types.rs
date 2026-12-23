@@ -157,6 +157,51 @@ pub trait RunHost: Send + Sync + 'static {
         request: &'a Self::Request,
         definitions: &'a Self::Definitions,
     ) -> Option<&'a dagnet_server::groups::models::JobGroupDefinition<Self::Job>>;
+    /// What checking one version against a member learns that the next check reuses, such as the starter's roles.
+    type FitCache: Default + Send;
+    /// The event a group run records a version one of its members passed over under.
+    const VERSION_SKIPPED_EVENT: &'static str;
+    /// The event a group run records a member starting on a newer version than the group under.
+    const MEMBER_NEWER_VERSION_EVENT: &'static str;
+    /// Whether the version in `row` can serve member `request` of group run `parent`, frozen again from it.
+    fn refit_member(
+        transaction: ControlTransaction,
+        runs: (&Self::Request, &Self::Request),
+        version: (&dagnet_store::store::types::Row, &mut Self::FitCache),
+    ) -> impl Future<
+        Output = Result<
+            (
+                ControlTransaction,
+                crate::run_core::runs::models::VersionFit<Self::Request>,
+            ),
+            ControlError,
+        >,
+    > + Send;
+    /// The version policy of group run `group`; none for every other run or when its snapshot can't be read.
+    fn version_policy(
+        transaction: ControlTransaction,
+        group: &Self::Request,
+    ) -> impl Future<
+        Output = Result<
+            (
+                ControlTransaction,
+                Option<dagnet_server::groups::models::VersionPolicy>,
+            ),
+            ControlError,
+        >,
+    > + Send;
+    /// Every node the `selection` of snapshot `snapshot_id` reads.
+    fn node_inputs(
+        transaction: ControlTransaction,
+        snapshot_id: Uuid,
+        selection: &BTreeSet<String>,
+    ) -> impl Future<Output = Result<(ControlTransaction, BTreeSet<String>), ControlError>> + Send;
+    /// The platform event, by type and payload, that member `request` of group run `group` passed over version `skip`, starting on `generation`.
+    fn version_skipped(
+        request: &Self::Request,
+        group: (Uuid, i64),
+        skip: &crate::run_core::runs::models::SkippedVersion,
+    ) -> (&'static str, serde_json::Value);
     /// The document kinds a snapshot's declarations are stored as.
     const DEFINITION_DOCUMENTS: &'static [&'static str];
     /// The declarations snapshot `snapshot_id` froze.
@@ -229,6 +274,9 @@ pub trait RunRequestFields:
     /// The run this one reruns.
     fn rerun_of_run_id(&self) -> Option<Uuid>;
     fn origin(&self) -> crate::run_core::runs::models::RunOrigin;
+    /// The inputs the run reads that an earlier member built on an older version and have changed since.
+    fn stale_reads(&self) -> &[crate::run_core::runs::models::StaleRead];
+    fn set_stale_reads(&mut self, reads: Vec<crate::run_core::runs::models::StaleRead>);
     /// The request as its queued row stores it, with `pending` nodes and the `stored` request.
     fn queued_run(
         &self,

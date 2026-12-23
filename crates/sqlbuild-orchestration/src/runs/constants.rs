@@ -1,7 +1,5 @@
 //! Nonterminal node states; terminal states come from NodeOutcome.
 
-/// The node states of a node a run built, as a SQL list.
-pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
 /// A busy group must not keep a retry request planning indefinitely.
 pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 

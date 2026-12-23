@@ -44,3 +44,6 @@ pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
 /// Whether group child `r` was retried inside its group: a later attempt of the same member reruns it.
 pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM {prefix}runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
+
+/// The node states of a node a run built, as a SQL list.
+pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";

@@ -1892,6 +1892,90 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     type NodeRecord = RunNodeRecord;
     type Definitions = crate::declarations::models::Definitions;
     type Job = crate::declarations::types::JobDefinition;
+    type FitCache = Option<crate::runs::_helpers::groups::versions::Starter>;
+    const VERSION_SKIPPED_EVENT: &'static str =
+        sqlbuild_core::event_export::constants::VERSION_SKIPPED_EVENT_TYPE;
+    const MEMBER_NEWER_VERSION_EVENT: &'static str =
+        sqlbuild_core::event_export::constants::MEMBER_NEWER_VERSION_EVENT_TYPE;
+
+    async fn refit_member(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        runs: (&RunRequest, &RunRequest),
+        version: (&dagnet_store::store::types::Row, &mut Self::FitCache),
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            crate::run_core::runs::models::VersionFit<RunRequest>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::_helpers::groups::versions::version_fit(transaction, runs, version).await
+    }
+
+    async fn version_policy(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        group: &RunRequest,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            Option<VersionPolicy>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        crate::runs::_helpers::groups::versions::group_policy(transaction, group).await
+    }
+
+    async fn node_inputs(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        snapshot_id: Uuid,
+        selection: &BTreeSet<String>,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            BTreeSet<String>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        let (transaction, nodes) =
+            crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes(
+                transaction,
+                snapshot_id,
+                selection,
+            )
+            .await?;
+        let inputs: BTreeSet<String> = nodes
+            .values()
+            .filter_map(|node| node.definition.get("deps"))
+            .filter_map(serde_json::Value::as_array)
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        Ok((transaction, inputs))
+    }
+
+    fn version_skipped(
+        request: &RunRequest,
+        (job_group_run_id, started_generation): (Uuid, i64),
+        skip: &crate::run_core::runs::models::SkippedVersion,
+    ) -> (&'static str, serde_json::Value) {
+        let platform = crate::platform::types::PlatformEvent::VersionSkipped {
+            location_id: request.location_id,
+            target: request.target.clone(),
+            job_group_run_id,
+            run_id: request.run_id,
+            job_key: request.job_key.clone().unwrap_or_default(),
+            skipped_generation: skip.generation,
+            started_generation,
+            reason_code: skip.reason_code.clone(),
+            message: skip.message.clone(),
+        };
+        (
+            platform.event_type(),
+            serde_json::json!({"platform": platform}),
+        )
+    }
+
     const DEFINITION_DOCUMENTS: &'static [&'static str] =
         &crate::declarations::constants::DEFINITION_DOCUMENTS;
 
@@ -2091,6 +2175,12 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     }
     fn origin(&self) -> RunOrigin {
         self.origin
+    }
+    fn stale_reads(&self) -> &[crate::run_core::runs::models::StaleRead] {
+        &self.stale_reads
+    }
+    fn set_stale_reads(&mut self, reads: Vec<crate::run_core::runs::models::StaleRead>) {
+        self.stale_reads = reads;
     }
     fn queued_run(
         &self,

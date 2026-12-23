@@ -478,3 +478,13 @@ pub struct NodeEnd {
     pub error_message: Option<String>,
     pub phase: Option<String>,
 }
+
+/// Whether a published version can serve a group member as it starts.
+pub enum VersionFit<R> {
+    /// The version is the one the member already runs.
+    Own,
+    /// The member frozen again from the version.
+    Serves(Box<R>),
+    /// It can't, with a reason code and the reason as one plain sentence.
+    Skipped(&'static str, String),
+}

@@ -7,8 +7,8 @@ use std::ops::ControlFlow;
 use uuid::Uuid;
 
 use crate::run_core::runs::_helpers::groups::selection::child_ready;
+use crate::run_core::runs::_helpers::groups::versions::member_on_newest;
 use crate::run_core::runs::models::RunDispatch;
-use crate::runs::_helpers::groups::versions::member_on_newest;
 use crate::runs::_helpers::lifecycle::claims::{begin_scan, committed_claim, end_scan};
 use crate::runs::_helpers::lifecycle::unreadable::{fail_other_release, fail_unreadable_run};
 use crate::runs::models::{JobGroupContext, RunClaim, RunRequest};
@@ -130,9 +130,10 @@ async fn reserved_start(
             query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
         return Ok((transaction, None));
     }
-    let (transaction, starting) = member_on_newest(transaction, request)
-        .await
-        .map_err(|error| error.for_run(request.run_id))?;
+    let (transaction, starting) =
+        member_on_newest::<crate::runs::models::SqlRunHost>(transaction, request)
+            .await
+            .map_err(|error| error.for_run(request.run_id))?;
     Ok((transaction, Some(starting)))
 }
 
