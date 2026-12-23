@@ -157,4 +157,5 @@ class RepeatedKeyScaleTestCase:
     strategy: str
     table_rows: int
     batch_keys: int
-    time_limit_seconds: float
+    expected_note: str
+    expected_max_seconds: float

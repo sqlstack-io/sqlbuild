@@ -304,6 +304,7 @@ def finish_table_lifecycle(
     context: ModelMaterializationContext,
     targets: TableTargets,
     state: TableLifecycleState,
+    notes: tuple[str, ...],
 ) -> ModelExecutionResult:
     """Record the built table's fingerprint, failing the model with R010 when the write fails."""
 
@@ -326,7 +327,7 @@ def finish_table_lifecycle(
         ),
         audit_results=tuple(state.audit_results),
         warning_messages=tuple(state.warnings) + fingerprint_warnings,
-        notes=tuple(state.notes),
+        notes=notes,
         lifecycle_events=state.statement_recorder.snapshot(),
         hook_results=tuple(state.hook_results),
     )

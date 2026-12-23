@@ -1428,20 +1428,19 @@ def first_build_window_refusal(
     built: tuple[str, str],
     promoted: bool,
     state: TableLifecycleState,
-) -> ModelExecutionResult | None:
-    """Fail a first build of rows outside its window or repeating a key; drop a target it wrote."""
+) -> ModelExecutionResult | tuple[str, ...]:
+    """Refuse a first build of rows outside its window or repeating a key; else return its notes."""
 
     built_qualified, built_name = built
+    skipped: str | None = None
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
             _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
-            skipped: str | None = first_build_repeated_keys(
+            skipped = first_build_repeated_keys(
                 context=context,
                 built=(built_qualified, built_name),
                 statement_recorder=state.statement_recorder,
             )
-            if skipped is not None:
-                state.notes.append(skipped)
     except Exception as exc:
         if not promoted:
             return build_failed_result(
@@ -1475,7 +1474,7 @@ def first_build_window_refusal(
             statement_recorder=state.statement_recorder,
             hook_results=state.hook_results,
         )
-    return None
+    return () if skipped is None else (skipped,)
 
 
 def _drop_refused_target(

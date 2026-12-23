@@ -80,7 +80,8 @@ def test_given_a_keyed_model_when_a_later_batch_repeats_a_key_on_sqlite_then_it_
             strategy="incremental_strategy delete_insert,\n  unique_key [id],\n  newest_by updated_at,",
             table_rows=200_000,
             batch_keys=2_000,
-            time_limit_seconds=30.0,
+            expected_note="1001 older rows skipped",
+            expected_max_seconds=30.0,
         ),
     ],
     ids=lambda case: case.description,
@@ -128,5 +129,5 @@ def test_given_a_large_newest_by_table_when_a_batch_arrives_on_sqlite_then_the_b
 
     output: str = second.stdout + second.stderr
     assert second.returncode == 0, output
-    assert f"{test_case.batch_keys // 2 + 1} older rows skipped" in output, output
-    assert elapsed < test_case.time_limit_seconds, output
+    assert test_case.expected_note in output, output
+    assert elapsed < test_case.expected_max_seconds, output
