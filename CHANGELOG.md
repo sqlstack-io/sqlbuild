@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.407.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.406.0...v0.407.0) (2026-12-23)
+
+
+### Features
+
+* add [settings] auto_widen and --allow-type-change-rebuild for loads, loaders and sinks ([#2730](https://github.com/sqlstack-io/sqlbuild/issues/2730)) ([af80d16](https://github.com/sqlstack-io/sqlbuild/commit/af80d16a92dbb426dec7fc1b3070adf122f3a23c))
+* build on SQLBabel 0.132.1 ([#2716](https://github.com/sqlstack-io/sqlbuild/issues/2716)) ([ea0c323](https://github.com/sqlstack-io/sqlbuild/commit/ea0c32315b60070d67a8dd7f61060fc4888d076d))
+
+
+### Performance Improvements
+
+* stream reuse cache sections instead of copying them ([#2729](https://github.com/sqlstack-io/sqlbuild/issues/2729)) ([9cc3faa](https://github.com/sqlstack-io/sqlbuild/commit/9cc3faa92956aa1ebdf1dc5175ba3013e2f1bc44))
+
 ## [0.406.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.405.1...v0.406.0) (2026-12-22)
 
 
