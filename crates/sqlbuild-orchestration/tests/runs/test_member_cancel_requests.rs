@@ -6,15 +6,16 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::group_outcomes::models::JobGroupRootFailure;
-use crate::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::group_outcomes::models::JobGroupRootFailure;
+use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::{NodeOutcome, RetryMemberScope, RunChange};
+use crate::runs::models::{RetryMemberScope, RunChange};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::rows;
 use crate::runs::tests::retry_helpers::{

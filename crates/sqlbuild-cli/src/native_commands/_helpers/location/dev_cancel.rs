@@ -9,7 +9,8 @@ use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::main::listings::list_runs::list_runs;
-use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunKind, RunRecord};
+use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunRecord};
+use sqlbuild_orchestration::run_core::runs::models::RunKind;
 use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
 

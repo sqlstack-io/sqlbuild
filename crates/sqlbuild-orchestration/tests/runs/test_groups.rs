@@ -3,14 +3,15 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, execution::run_execution::run_execution,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunChangeRequest};
+use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;

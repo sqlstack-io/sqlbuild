@@ -6,9 +6,10 @@ use uuid::Uuid;
 
 use sqlbuild_core::event_export::constants::VERSION_SKIPPED_EVENT_TYPE;
 
+use crate::run_core::runs::models::{RunKind, RunReasonCode};
+use crate::run_core::runs::types::SchedulerEvent;
 use crate::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
-use crate::runs::models::{RunChange, RunChangeRequest, RunKind, RunReasonCode, RunRecord};
-use crate::runs::types::SchedulerEvent;
+use crate::runs::models::{RunChange, RunChangeRequest, RunRecord};
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::constants::NODES_PER_STATEMENT;
 use dagnet_server::runs::constants::RUN_CLAIMED_EVENT;

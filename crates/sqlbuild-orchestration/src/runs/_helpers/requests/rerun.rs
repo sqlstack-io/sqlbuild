@@ -12,7 +12,8 @@ use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinne
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use dagnet_server::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
 
-use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
+use crate::run_core::runs::models::{RunKind, RunOrigin};
+use crate::runs::models::{RunCommand, RunRequest};
 use crate::snapshots::constants::SOURCE_KEY_PREFIX;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;

@@ -8,8 +8,9 @@ use crate::adhoc_groups::models::{AdhocGroup, AdhocMember, NamedJob};
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::types::JobDefinition;
 use crate::declarations::types::JobGroupDefinition;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::constants::ADHOC_GROUP_LABEL;
-use crate::runs::models::{RunKind, RunRequest};
+use crate::runs::models::RunRequest;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

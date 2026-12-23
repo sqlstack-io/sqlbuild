@@ -6,7 +6,7 @@ use dagnet_engine::execution_graph::main::held_by::held_by;
 use dagnet_engine::execution_graph::main::seed_outcomes::seed_outcomes;
 use dagnet_engine::execution_graph::models::{ExecutionGraph, Outcome, Outcomes};
 
-use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome, UpstreamRoot};
+use crate::run_core::group_outcomes::models::{HeldBackNode, UpstreamOutcome, UpstreamRoot};
 
 /// Seed `outcomes` with how the `upstream` nodes, which the build does not run, ended, then name each of `own` that a seeded root holds back, with the root's member and the chain from it, as one build of both would.
 pub fn held_back<'a, 'b>(

@@ -3,7 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
+use crate::run_core::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
 use crate::runs::_helpers::requests::permissions::authorize_run_cancel;

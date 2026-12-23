@@ -2,7 +2,8 @@
 
 use dagnet_server::runs::constants::NODE_RUNNING;
 
-use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest};
+use crate::run_core::runs::models::NodeOutcome;
+use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
+use crate::run_core::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
 use crate::runs::_helpers::groups::context::{held_group, load_group};
 use crate::runs::_helpers::groups::decisions::upstream_seeds;
 use crate::runs::models::{JobGroupContext, RunRequest};

@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::run_core::runs::models::WorkerStop;
+use crate::run_core::runs::types::SchedulerEvent;
 use crate::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
 use crate::runs::models::{RunChange, RunRecord};
-use crate::runs::types::SchedulerEvent;
-use crate::worker::models::WorkerStop;
 use dagnet_server::worker::models::WorkerSignal;
 
 /// Each run whose worker the server signalled gets its newest SIGTERM with that one's grace, its newest SIGKILL, and the exit code of the end the server published.

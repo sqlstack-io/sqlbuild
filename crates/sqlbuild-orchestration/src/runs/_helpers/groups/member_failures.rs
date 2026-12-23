@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::run_core::runs::types::NodeFailure;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
-use crate::runs::types::NodeFailure;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

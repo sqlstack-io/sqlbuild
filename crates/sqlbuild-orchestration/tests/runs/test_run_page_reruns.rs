@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::main::requests::request_person_run::request_person_run;
-use crate::runs::models::{AdhocRunRequest, PersonRunRequest, RunCommand, RunKind};
+use crate::runs::models::{AdhocRunRequest, PersonRunRequest, RunCommand};
 use crate::runs::tests::helpers::{
     adhoc_build, adhoc_fixture, customers_job_rerun, customers_job_run, queue, recorded, request,
     set_node_status, with_run_ids,

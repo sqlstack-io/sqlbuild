@@ -8,10 +8,11 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
-use crate::runs::models::{NodeAction, NodeOutcome, RunChange, RunChangeRequest, RunCommand};
+use crate::runs::models::{NodeAction, RunChange, RunChangeRequest, RunCommand};
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::retry_helpers::{HeldNodes, apply_node_changes, node_changes};
 use crate::runs::tests::test_types::{

@@ -12,7 +12,7 @@ use sqlbuild_orchestration::runs::models::RunChangeRequest;
 use dagnet_server::launchers::models::{LaunchResult, Launcher, LauncherScope};
 use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
-use sqlbuild_orchestration::runs::models::RunDispatch;
+use sqlbuild_orchestration::run_core::runs::models::RunDispatch;
 use std::collections::BTreeSet;
 use uuid::Uuid;
 

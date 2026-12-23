@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::group_outcomes::models::GroupReason;
+use crate::run_core::group_outcomes::models::GroupReason;
+use crate::run_core::runs::types::GroupVerdict;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{JobGroupContext, RunNodeRecord};
-use crate::runs::types::GroupVerdict;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::liveness::cancellations::cancellations;
 use dagnet_store::store::errors::ControlError;

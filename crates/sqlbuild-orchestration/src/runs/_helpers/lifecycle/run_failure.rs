@@ -9,12 +9,13 @@ use serde_json::{Value, json};
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
+use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion};
 use crate::runs::_helpers::groups::versions::group_skipped_versions;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
-    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
-    RunOrigin, RunTrigger, RunTriggerKind, SkippedVersion,
+    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunNodeFailure, RunTrigger,
+    RunTriggerKind,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store_recall::main::append_control_event::append_control_event;

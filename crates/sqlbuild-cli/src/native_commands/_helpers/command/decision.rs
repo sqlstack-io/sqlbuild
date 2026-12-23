@@ -21,7 +21,7 @@ use serde_json::json;
 
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 use sqlbuild_orchestration::api::models::ServerFacts;
-use sqlbuild_orchestration::lost_runs::models::StaleClaimTimeout;
+use sqlbuild_orchestration::run_core::lost_runs::models::StaleClaimTimeout;
 use sqlbuild_orchestration::runs::models::RunLogRetention;
 use sqlbuild_orchestration::snapshots::models::SnapshotRetention;
 use sqlbuild_orchestration::warehouse_metadata::models::{

@@ -4,11 +4,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::lost_runs::models::Takeover;
 use crate::runs::models::RunExecution;
+use crate::runs::models::Takeover;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
 #[derive(Clone, Debug)]
@@ -31,18 +30,6 @@ pub struct WorkerSession {
     pub grace: std::time::Duration,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
-}
-
-/// How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct WorkerStop {
-    /// The newest SIGTERM; null when the server only killed the worker.
-    pub sigterm_at: Option<DateTime<Utc>>,
-    /// How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
-    pub grace_seconds: u32,
-    pub sigkill_at: Option<DateTime<Utc>>,
-    /// The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
-    pub exit_code: Option<i64>,
 }
 
 /// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.

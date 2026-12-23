@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
+use crate::run_core::runs::models::{RunKind, RunOrigin};
 use crate::runs::constants::LOAD_VERB;
-use crate::runs::models::{PinnedJob, RunKind, RunNarrowing, RunOrigin, RunRequest};
+use crate::runs::models::{PinnedJob, RunNarrowing, RunRequest};
 
 /// A build that names jobs, run as a group of them: the group as a declaration would give it, and what each member builds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::control_store::tests::store_helpers::{open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::models::NodeOutcome;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::{
     apply_run_family, run_family, start_member_retry_group, view_only,

@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::group_outcomes::models::RunRootCauses;
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
+use crate::run_core::group_outcomes::models::RunRootCauses;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::_helpers::groups::root_failures::root_failures;
-use crate::runs::models::RunKind;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

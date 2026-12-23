@@ -4,10 +4,11 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
+use crate::run_core::runs::models::NodeLogLevel;
 use crate::run_output::tests::helpers::{claimed_run, reader};
 use crate::run_output::tests::test_types::NodeLogTestCase;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::models::{NodeLogLevel, RunChange, RunChangeRequest};
+use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
 use dagnet_server::runs::models::RunAuthority;

@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::group_outcomes::models::NotWaitedFor;
+use crate::run_core::group_outcomes::models::NotWaitedFor;
+use crate::run_core::runs::types::SchedulerEvent;
 use crate::runs::models::RunRecord;
-use crate::runs::types::SchedulerEvent;
 use dagnet_server::runs::constants::NOT_WAITED_FOR_KEY;
 use dagnet_server::runs::constants::RUN_CLAIMED_EVENT;
 

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::group_outcomes::models::{HeldBackKind, UpstreamOutcome};
+use crate::run_core::group_outcomes::models::{HeldBackKind, UpstreamOutcome};
 
 /// The roots of `upstream`'s skips that their members made on purpose, which never fail a run they hold nodes back in.
 #[must_use]

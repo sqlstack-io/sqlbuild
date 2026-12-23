@@ -1,0 +1,253 @@
+//! Run vocabulary a host-independent run core shares with its host.
+
+use std::collections::BTreeSet;
+
+use chrono::{DateTime, Utc};
+use dagnet_server::groups::models::QueueWait;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StaleRead {
+    pub node_key: String,
+    /// The version the member that built it ran.
+    pub built_on_generation: i64,
+    /// The first published version after that one in which the node's content differs; never later than the reading member's own version.
+    pub changed_in_generation: i64,
+    pub built_by_run_id: Uuid,
+}
+
+/// A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct SkippedVersion {
+    pub generation: i64,
+    /// Why: `group_removed`, `member_removed`, `group_changed`, `selection_removed`, `access_denied`, `database_file_changed` or `unreadable`; runs recorded before access was checked again also show `writes_more` and `rewrites_history`.
+    pub reason_code: String,
+    /// The reason as one plain sentence, such as `removes support_job from the group`.
+    pub message: String,
+    /// The member job that passed over the version.
+    #[serde(default)]
+    pub job_key: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunKind {
+    Job,
+    /// Stored runs and events written before the rename say `group`, which still reads.
+    #[serde(rename = "job_group", alias = "group")]
+    JobGroup,
+    Adhoc,
+}
+
+impl RunKind {
+    /// The value the control store's `kind` column holds; a job group's is `group`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Job => "job",
+            Self::JobGroup => "group",
+            Self::Adhoc => "adhoc",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunOrigin {
+    Manual,
+    Schedule,
+    Sensor,
+    Rerun,
+    Backfill,
+}
+
+impl RunOrigin {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::Schedule => "schedule",
+            Self::Sensor => "sensor",
+            Self::Rerun => "rerun",
+            Self::Backfill => "backfill",
+        }
+    }
+}
+
+/// Which retry of the job's `[retry]` policy a run is, and when it may start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunRetry {
+    pub attempt: u8,
+    pub not_before: DateTime<Utc>,
+}
+
+/// A queued run's place in claim order within its location and target, and what holds it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunQueueState {
+    /// 1-based, in the order the scheduler claims: priority, then queue time.
+    pub position: u32,
+    /// Empty when nothing holds the run back and it starts on a free worker.
+    pub waits: Vec<QueueWait>,
+}
+
+/// The level of a line a node logged with `ctx.log`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeLogLevel {
+    Info,
+    Warning,
+    Error,
+}
+
+impl NodeLogLevel {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeOutcome {
+    Success,
+    Warn,
+    Failed,
+    Skipped,
+    Cancelled,
+    /// The run stopped before it reached the node: nothing upstream failed or skipped it.
+    NotRun,
+}
+
+impl NodeOutcome {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::Warn => "warn",
+            Self::Failed => "failed",
+            Self::Skipped => "skipped",
+            Self::Cancelled => "cancelled",
+            Self::NotRun => "not_run",
+        }
+    }
+}
+
+/// One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+pub struct RunEdgeRecord {
+    pub from: String,
+    pub to: String,
+}
+
+/// Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunReasonCode {
+    /// A node the run built failed.
+    NodeFailed,
+    /// The command failed outside any node, such as while loading, compiling or planning.
+    CommandFailed,
+    /// The worker refused the run before building anything, such as for a write outside its frozen set, a missing secret or a project that differs from its snapshot.
+    RunRefused,
+    /// The worker couldn't start the run, such as when it couldn't read its execution.
+    WorkerStartFailed,
+    /// The worker lost its control server or its claim while running.
+    ControlLost,
+    /// The server refused the worker's reports, so the run's record stops at the refusal.
+    ReportsRefused,
+    /// The worker stopped or vanished without reporting an outcome.
+    WorkerLost,
+    /// The supervisor deliberately stopped the worker without a result.
+    SupervisorStopped,
+    /// The launcher refused the run's worker configuration, such as an image it can't run.
+    LaunchRejected,
+    /// The launcher couldn't start the worker.
+    LaunchFailed,
+    /// The launcher's container API didn't answer on any launch attempt, so the worker never started.
+    LauncherUnavailable,
+    /// The snapshot the run pinned can't be read.
+    SnapshotUnreadable,
+    /// The run's own stored record can't be read.
+    RunRecordUnreadable,
+    /// A member of the group run failed.
+    MemberFailed,
+    /// A member didn't run because a member it depends on didn't succeed.
+    UpstreamNotSucceeded,
+    /// A person, service account or the server cancelled the run.
+    Cancelled,
+    /// The run's snapshot came from a different SQLBuild release than the server's, so no worker of the server's release may run it.
+    ReleaseMismatch,
+    /// A code from a newer release than this one.
+    #[serde(other)]
+    Other,
+}
+
+/// A node a claimed run waits for, and the run holding it when that run shares its location and target.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct WaitingNode {
+    pub(crate) run_id: Uuid,
+    pub(crate) node_key: String,
+    pub(crate) holder: Option<Uuid>,
+    pub(crate) holder_job: Option<String>,
+}
+
+/// A running run's hold on a concurrency slot; the run is named only when it belongs to the listed target.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct QueueHolder {
+    pub(crate) held: String,
+    pub(crate) run_id: Option<Uuid>,
+}
+
+/// A run of a job that holds the job while it runs.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct RunningJob {
+    pub(crate) run_id: Uuid,
+    pub(crate) job_key: String,
+}
+
+/// Fairness covers runnable launcher scopes, not queues the installation cannot dispatch.
+#[derive(Clone, Copy, Debug)]
+pub struct RunDispatch<'a> {
+    pub scope: Option<(Uuid, &'a str)>,
+    pub eligible: Option<&'a BTreeSet<(Uuid, String)>>,
+}
+
+impl<'a> From<Option<(Uuid, &'a str)>> for RunDispatch<'a> {
+    fn from(scope: Option<(Uuid, &'a str)>) -> Self {
+        Self {
+            scope,
+            eligible: None,
+        }
+    }
+}
+
+impl<'a> From<(Uuid, &'a str)> for RunDispatch<'a> {
+    fn from(scope: (Uuid, &'a str)) -> Self {
+        Some(scope).into()
+    }
+}
+
+/// How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct WorkerStop {
+    /// The newest SIGTERM; null when the server only killed the worker.
+    pub sigterm_at: Option<DateTime<Utc>>,
+    /// How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
+    pub grace_seconds: u32,
+    pub sigkill_at: Option<DateTime<Utc>>,
+    /// The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
+    pub exit_code: Option<i64>,
+}

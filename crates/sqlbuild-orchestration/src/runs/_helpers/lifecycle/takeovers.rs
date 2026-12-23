@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::lost_runs::main::block_clears_at::block_clears_at;
-use crate::lost_runs::models::Takeover;
-use crate::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
+use crate::run_core::lost_runs::main::block_clears_at::block_clears_at;
+use crate::run_core::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
 use crate::runs::constants::{
     EXTERNAL_WORK_ERROR_CODE, LOST_RUN_STATEMENTS_ERROR_CODE, STATEMENTS_CONFIRMED_STOPPED_KEY,
     UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
 };
+use crate::runs::models::Takeover;
 use crate::runs::models::{RunChange, RunRequest};
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 use dagnet_server::runs::constants::NODES_PER_STATEMENT;

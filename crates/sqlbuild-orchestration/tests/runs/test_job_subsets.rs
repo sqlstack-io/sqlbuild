@@ -11,6 +11,7 @@ use crate::authorization::tests::role_helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
+use crate::run_core::runs::models::RunKind;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -18,7 +19,7 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
-    JobRunRequest, PersonRunRequest, RunChange, RunChangeRequest, RunKind, RunNarrowing, RunRequest,
+    JobRunRequest, PersonRunRequest, RunChange, RunChangeRequest, RunNarrowing, RunRequest,
 };
 use crate::runs::tests::helpers::{json_column, rows, selected_nodes, snapshot};
 use crate::runs::tests::test_types::{

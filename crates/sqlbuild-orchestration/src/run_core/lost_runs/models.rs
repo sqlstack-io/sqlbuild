@@ -69,7 +69,7 @@ pub struct StaleClaimTimeout(chrono::Duration);
 impl StaleClaimTimeout {
     /// A duration in the project's format, such as `30m` or `1h`, of at least 15 minutes.
     pub fn parse(text: &str) -> Result<Self, dagnet_store::store::errors::ControlError> {
-        use crate::runs::constants::MIN_STALE_CLAIM_TIMEOUT_SECONDS;
+        use crate::run_core::runs::constants::MIN_STALE_CLAIM_TIMEOUT_SECONDS;
         use dagnet_store::store::errors::ControlError;
         let invalid = || {
             ControlError::Invalid(format!(
@@ -102,23 +102,7 @@ impl StaleClaimTimeout {
 impl Default for StaleClaimTimeout {
     fn default() -> Self {
         Self(chrono::Duration::seconds(
-            crate::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS,
+            crate::run_core::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS,
         ))
     }
-}
-
-/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Takeover {
-    pub run_id: Uuid,
-    pub node_keys: BTreeSet<String>,
-    /// The warehouse user its worker connected as, when it reported one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warehouse_user: Option<String>,
-    /// How many statements it sent without its run tag, which no warehouse search can find.
-    #[serde(default)]
-    pub untagged_statements: u32,
-    /// When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
-    pub clears_at: DateTime<Utc>,
 }

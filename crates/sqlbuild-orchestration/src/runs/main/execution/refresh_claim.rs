@@ -3,7 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::lost_runs::models::StaleClaimTimeout;
+use crate::run_core::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
 use crate::runs::models::{RunChange, RunChangeRequest};

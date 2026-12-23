@@ -1,4 +1,4 @@
-use crate::group_outcomes::models::UpstreamNodeOutcome;
+use crate::run_core::group_outcomes::models::UpstreamNodeOutcome;
 use dagnet_engine::execution_graph::models::Outcome;
 
 /// A member's build over `edges`, seeded with upstream members' nodes, and the skip origin of one node.

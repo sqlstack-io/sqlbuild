@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
 use crate::api::models::RunsQuery;
 
-use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
+use crate::run_core::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;

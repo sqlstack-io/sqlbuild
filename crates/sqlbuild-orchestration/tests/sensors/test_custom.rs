@@ -24,8 +24,8 @@ use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkResult,
 };
+use crate::run_core::runs::models::RunOrigin;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::RunOrigin;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;

@@ -9,13 +9,14 @@ use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::costliest_writer_turn;
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunChange, RunChangeRequest, RunClaim};
+use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{json_column, rows, snapshot};
 use crate::runs::tests::test_types::{GroupFinishSummary, WideGroupEnd};

@@ -188,7 +188,7 @@ pub enum TriggerDeclaration {
 pub struct JobRecord {
     pub job_key: String,
     /// `job` or `group`; a group's selection is the union of its member jobs' selections.
-    pub kind: crate::runs::models::RunKind,
+    pub kind: crate::run_core::runs::models::RunKind,
     pub description: String,
     pub selection: BTreeSet<String>,
     /// Each pool the job takes, by pool name.
@@ -215,7 +215,7 @@ pub struct JobRecord {
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct StoredJob {
     pub job_key: String,
-    pub kind: crate::runs::models::RunKind,
+    pub kind: crate::run_core::runs::models::RunKind,
     pub snapshot_id: uuid::Uuid,
     pub definition_json: JobDefinition,
 }
@@ -224,7 +224,7 @@ pub(crate) struct StoredJob {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct JobDetailRecord {
     pub job_key: String,
-    pub kind: crate::runs::models::RunKind,
+    pub kind: crate::run_core::runs::models::RunKind,
     pub description: String,
     pub snapshot_id: uuid::Uuid,
     pub selection: BTreeSet<String>,

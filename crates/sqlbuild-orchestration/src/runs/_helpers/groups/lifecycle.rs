@@ -22,9 +22,8 @@ use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publis
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use dagnet_server::runs::constants::UNFINISHED_NODE_STATUSES;
 
-use crate::runs::models::{
-    JobGroupContext, RunChange, RunChangeRequest, RunKind, RunNodeRecord, RunRecord,
-};
+use crate::run_core::runs::models::RunKind;
+use crate::runs::models::{JobGroupContext, RunChange, RunChangeRequest, RunNodeRecord, RunRecord};
 use crate::runs::types::MemberSkip;
 use crate::runs::types::QueueCandidate;
 use crate::snapshots::main::reads::decode_documents::decode_documents;

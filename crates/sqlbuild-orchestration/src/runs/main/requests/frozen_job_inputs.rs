@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::declarations::types::JobDefinition;
-use crate::runs::models::{FrozenJobInputs, RunCommand, RunKind};
+use crate::run_core::runs::models::RunKind;
+use crate::runs::models::{FrozenJobInputs, RunCommand};
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::target_write_set::target_write_set;
 use dagnet_store::store::errors::ControlError;

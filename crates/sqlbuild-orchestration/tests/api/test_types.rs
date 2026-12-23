@@ -484,7 +484,7 @@ pub(crate) struct OlderNodeReport {
 pub(crate) struct OlderNodeFinished {
     kind: String,
     node_key: String,
-    outcome: crate::runs::models::NodeOutcome,
+    outcome: crate::run_core::runs::models::NodeOutcome,
     rows_affected: Option<i64>,
     error_code: Option<String>,
     skipped_because_of: Option<String>,

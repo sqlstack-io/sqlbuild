@@ -16,6 +16,7 @@ use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::_helpers::groups::lifecycle::advance_group;
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
@@ -27,8 +28,8 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    CancelMemberRequest, JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope,
-    RunChange, RunChangeRequest, RunClaim,
+    CancelMemberRequest, JobRunRequest, RetryMemberRequest, RetryMemberScope, RunChange,
+    RunChangeRequest, RunClaim,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;

@@ -5,10 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunRequest};
+use crate::runs::models::{JobRunRequest, RunRequest};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::failure_event_helpers::fail_end_audit;
 use crate::runs::tests::helpers::{json_column, rows, snapshot};
