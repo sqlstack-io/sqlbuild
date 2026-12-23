@@ -480,12 +480,11 @@ fn check_repeated_key_settings<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     values: &IncrementalValues<N>,
 ) -> Check {
-    let Some(key) = [
-        (NEWEST_BY_KEY, &values.newest_by),
-        (ON_DUPLICATE_KEYS_KEY, &values.on_duplicate_keys),
-    ]
-    .into_iter()
-    .find_map(|(key, value)| value.as_ref().map(|_| key)) else {
+    let key: &str = if values.newest_by.is_some() {
+        NEWEST_BY_KEY
+    } else if values.on_duplicate_keys.is_some() {
+        ON_DUPLICATE_KEYS_KEY
+    } else {
         return Ok(());
     };
     let strategy = values.strategy.as_deref();

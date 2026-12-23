@@ -78,12 +78,6 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
 )
-from sqlbuild.executor.run._helpers.materializations.repeated_keys import (
-    first_build_repeated_keys,
-    keyed_write,
-    newest_rows,
-    refuse_repeated_keys,
-)
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -99,6 +93,12 @@ from sqlbuild.executor.run._helpers.validation.declared_nullability import (
     match_target_nullability,
     not_null_names,
     refuse_declared_nulls,
+)
+from sqlbuild.executor.run._helpers.validation.repeated_keys import (
+    first_build_repeated_keys,
+    keyed_write,
+    newest_rows,
+    refuse_repeated_keys,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import (
     enforce_types_staged,
@@ -1429,11 +1429,7 @@ def first_build_window_refusal(
     promoted: bool,
     state: TableLifecycleState,
 ) -> ModelExecutionResult | None:
-    """Fail a first build whose rows its window excludes or repeat a key; drop a target it wrote.
-
-    `built` is the built table's qualified and bare names. With `newest_by`, a repeated key keeps
-    its newest row instead.
-    """
+    """Fail a first build of rows outside its window or repeating a key; drop a target it wrote."""
 
     built_qualified, built_name = built
     try:
@@ -1628,10 +1624,7 @@ def _apply_delta(
     cursor_window: tuple[str | None, str | None],
     statement_recorder: StatementRecorder,
 ) -> str | None:
-    """Check the delta against its window, apply it, then update the target's comments.
-
-    Returns the note counting the rows `newest_by` skipped, when it skipped some.
-    """
+    """Check the delta against its window, apply it, update comments; the newest_by skip note."""
 
     delta_qualified, target_qualified = relations
     cursor_start, cursor_end = cursor_window
@@ -1673,11 +1666,7 @@ def _execute_dml(
     cursor_end: str | None = None,
     statement_recorder: StatementRecorder,
 ) -> tuple[int | None, str | None]:
-    """Execute the incremental DML strategy from delta into target.
-
-    Returns the rows the adapter reports written, and the note counting the rows `newest_by`
-    skipped when it skipped some.
-    """
+    """Execute the incremental DML from delta into target; rows written and newest_by skip note."""
 
     adapter: BaseAdapter = context.adapter
     entry: ModelPlanEntry = context.entry

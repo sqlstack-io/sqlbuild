@@ -50,10 +50,7 @@ def keyed_write(entry: ModelPlanEntry) -> bool:
 def refuse_repeated_keys(
     *, context: ModelMaterializationContext, relation: str, unit: str
 ) -> int | None:
-    """Refuse rows of `relation` repeating a key, or tying on it by `newest_by`.
-
-    Returns how many keys more than one row holds, or None for a write that is not keyed.
-    """
+    """Refuse `relation`'s rows repeating a key or tying by `newest_by`; count repeated keys."""
 
     entry: ModelPlanEntry = context.entry
     if not keyed_write(entry):
@@ -163,12 +160,7 @@ def newest_rows(
     columns: tuple[str, ...],
     replaced: str | None,
 ) -> tuple[str, str | None]:
-    """The SQL selecting each key's newest delta row, and the note counting the rows it skips.
-
-    `relations` is the delta and the target. A delta row is skipped when the target holds a newer
-    row of its key, other than rows matching `replaced`, the condition of rows the write replaces
-    anyway.
-    """
+    """SQL picking each key's newest delta row over the target's rows not `replaced`; skip note."""
 
     adapter: Any = context.adapter
     entry: ModelPlanEntry = context.entry
@@ -263,9 +255,11 @@ def _newest_first(*, adapter: Any, entry: ModelPlanEntry, alias: str | None) -> 
     """An ORDER BY putting the highest `newest_by` values first and NULLs last."""
 
     prefix: str = "" if alias is None else f"{alias}."
+    columns: tuple[str, ...] = tuple(
+        f"{prefix}{adapter.render_identifier(name)}" for name in entry.newest_by
+    )
     return ", ".join(
-        f"CASE WHEN {prefix}{column} IS NULL THEN 1 ELSE 0 END, {prefix}{column} DESC"
-        for column in (adapter.render_identifier(name) for name in entry.newest_by)
+        f"CASE WHEN {column} IS NULL THEN 1 ELSE 0 END, {column} DESC" for column in columns
     )
 
 

@@ -33,5 +33,4 @@ HOOK_IDENTITY_CACHE_SIZE: int = 256
 TABLE_NOT_REPLACED: str = "target table not replaced"
 TABLE_ALREADY_REPLACED: str = "target table already replaced"
 STAGING_KEPT: str = "staging relation kept for inspection"
-# The end of a refusal that wrote nothing, for one `unit` such as a build or a replay.
 NOTHING_WRITTEN: str = "No rows from this {unit} were written"

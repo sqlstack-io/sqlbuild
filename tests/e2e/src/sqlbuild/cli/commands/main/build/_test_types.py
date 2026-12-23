@@ -2522,6 +2522,26 @@ class RepeatedUniqueKeyBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedKeyFirstBuildE2ETestCase:
+    """A keyed model's first build over source rows that repeat a key."""
+
+    description: str
+    strategy: str
+    rows: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyEdgeCaseE2ETestCase:
+    """A DuckShop edge case project, and the rows two of its models keep."""
+
+    description: str
+    edge_case: str
+    expected_status: tuple[tuple[object, ...], ...]
+    expected_sequence: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DeclaredColumnOrderE2ETestCase:
     """An enforced contract declaring columns in another order than the model selects them."""
 

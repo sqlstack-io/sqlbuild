@@ -64,6 +64,7 @@ pub enum CursorBound<'a, H> {
 }
 
 /// The config keys and values that make a model's write keyed by `unique_key`.
+#[derive(Debug)]
 pub(crate) struct KeyedWriteKeys {
     pub(crate) materialized: (&'static str, &'static str),
     pub(crate) mode: (&'static str, &'static str),
