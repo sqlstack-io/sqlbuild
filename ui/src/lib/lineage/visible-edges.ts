@@ -5,8 +5,9 @@
 import type { Edge, Node } from '@xyflow/svelte';
 import { plural } from '$lib/format/plural';
 
-/** One node-level link: `from` feeds `to`. */
-export type NodeLink = { from: string; to: string };
+import type { NodeLink } from '$lib/shared/group-waits';
+
+export type { NodeLink };
 
 /** What a drawn edge stands for: how many node links, and the words its tooltip shows; `back` counts the links the other way on a two-way edge. */
 export type VisibleEdgeData = { count: number; title: string; back?: number };

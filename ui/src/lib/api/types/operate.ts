@@ -878,24 +878,8 @@ export type Job = JobRow & {
 /** The most of a job's nodes a run of it builds at once. */
 export type ResolvedConcurrency = { limit: number };
 
-/** One reason a member waits: `fromNode` of `upstreamJob` feeds its `toNode`, directly or through nodes no member selects. */
-export type WaitReason = { upstreamJob: string; fromNode: string; toNode: string };
-
-export type JobGroupMember = {
-	jobKey: string;
-	/** Jobs this member waits for, from lineage; null where the cause isn't reported. */
-	upstream: { jobKey: string; source: 'lineage' | null }[];
-	/** Position in the derived order; members in the same stage run side by side. */
-	stage: number;
-	/** Node-level reasons for its waits, as the snapshot records them; every member's is empty in a snapshot published before they were recorded. */
-	reasons: WaitReason[];
-	/** The time of day, in its zone, when it starts whether or not the jobs it waits for have ended, in a group run a schedule or sensor starts; absent or null when it always waits. */
-	startBy?: { time: string; timezone: string } | null;
-	/** The time of day, in its zone, it doesn't start before in a group run a schedule or sensor starts; absent or null when it has none. */
-	notBefore?: { time: string; timezone: string } | null;
-	/** Members upstream of it by lineage that it doesn't wait for (`wait_for = { exclude }`); `reasons` names their links too. */
-	notWaitedFor?: string[];
-};
+export type { JobGroupMember, WaitReason } from '$lib/shared/group-waits';
+import type { JobGroupMember } from '$lib/shared/group-waits';
 
 export type JobDetail = Job & {
 	/** The publication this definition is from; a plan of the job is that publication's. */
