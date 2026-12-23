@@ -1470,10 +1470,10 @@ def test_given_a_load_fed_by_python_reading_sql_when_planning_an_empty_landing_t
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
-            description="the build refuses the rebuild and keeps the table",
+            description="the build refuses the rebuild, names the flag and keeps the table",
             args=("build",),
             expected_exit_code=1,
-            expected_fragment="needs a table rebuild",
+            expected_fragment="pass --allow-type-change-rebuild to allow the table rebuild",
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
@@ -1517,10 +1517,10 @@ def test_given_a_loaded_column_turning_variant_when_running_then_only_the_flag_r
     "test_case",
     [
         TypeChangeRebuildTestCase(
-            description="an @loader's build refuses the rebuild and keeps the table",
+            description="an @loader's build refuses the rebuild, names the flag and keeps the table",
             args=("build",),
             expected_exit_code=1,
-            expected_fragment="needs a table rebuild",
+            expected_fragment="pass --allow-type-change-rebuild to allow the table rebuild",
             expected_table=("JSON", 1),
         ),
         TypeChangeRebuildTestCase(
