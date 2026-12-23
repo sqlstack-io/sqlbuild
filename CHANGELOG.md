@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.408.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.407.0...v0.408.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* refuse repeated unique_key rows in keyed writes, with opt-in newest_by ([#2737](https://github.com/sqlstack-io/sqlbuild/issues/2737))
+
+### Features
+
+* refuse repeated unique_key rows in keyed writes, with opt-in newest_by ([#2737](https://github.com/sqlstack-io/sqlbuild/issues/2737)) ([e6b36e2](https://github.com/sqlstack-io/sqlbuild/commit/e6b36e28e2becc7127e9284f4dd796ce00a01f1d))
+
+
+### Bug Fixes
+
+* filter DuckDB catalog reads by name with a semi-join ([#2743](https://github.com/sqlstack-io/sqlbuild/issues/2743)) ([295c204](https://github.com/sqlstack-io/sqlbuild/commit/295c2043eb43453014613b1da3816e112afdfa77))
+* keep a Snowflake merge's stored column names as stored ([#2746](https://github.com/sqlstack-io/sqlbuild/issues/2746)) ([484e93c](https://github.com/sqlstack-io/sqlbuild/commit/484e93cd5a4f08d70c68dc8546ae102282a01880))
+* quote the delta columns an incremental write selects ([#2745](https://github.com/sqlstack-io/sqlbuild/issues/2745)) ([5920cc4](https://github.com/sqlstack-io/sqlbuild/commit/5920cc4045d1976673a2ece095e86e6bc1bfb9cb))
+* read a files load's table_name source in the load's schema, and refuse a Snowflake lookup with no database ([#2738](https://github.com/sqlstack-io/sqlbuild/issues/2738)) ([b7d2fc5](https://github.com/sqlstack-io/sqlbuild/commit/b7d2fc56e3fdf99050e364bef697b0e4a2b72898))
+
 ## [0.407.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.406.0...v0.407.0) (2026-12-23)
 
 
