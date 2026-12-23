@@ -73,3 +73,12 @@ pub(crate) fn inserted<H: HostObject>(
     }
     entries
 }
+
+/// `entries` without the entry named `key`.
+pub(crate) fn without_entry<H>(
+    mut entries: Vec<(ConfigNode<H>, ConfigNode<H>)>,
+    key: &str,
+) -> Vec<(ConfigNode<H>, ConfigNode<H>)> {
+    entries.retain(|(name, _)| key_text(name) != Some(key));
+    entries
+}

@@ -305,7 +305,10 @@ def _staged_lifecycle(
 
     if (
         window_refusal := first_build_window_refusal(
-            context=context, built_qualified=staging_qualified, promoted=False, state=state
+            context=context,
+            built=(staging_qualified, targets.staging_table),
+            promoted=False,
+            state=state,
         )
     ) is not None:
         return window_refusal
@@ -485,7 +488,10 @@ def _immediate_lifecycle(
 
     if (
         window_refusal := first_build_window_refusal(
-            context=context, built_qualified=target_qualified, promoted=True, state=state
+            context=context,
+            built=(target_qualified, targets.target_table),
+            promoted=True,
+            state=state,
         )
     ) is not None:
         return window_refusal

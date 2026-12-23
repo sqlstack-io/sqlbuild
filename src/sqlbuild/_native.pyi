@@ -12498,6 +12498,8 @@ class DefaultsConfig(NativeRecord):
     cursor_watermark_mode: str | None
     cursor_format: str | None
     merge_exclude_columns: tuple[str, ...]
+    newest_by: str | tuple[str, ...] | None
+    on_duplicate_keys: str | None
     full_refresh: bool | None
     append_cursor_inclusive: object | None
     cursor_start: object | None
@@ -12539,6 +12541,8 @@ class DefaultsConfig(NativeRecord):
         cursor_watermark_mode: str | None = ...,
         cursor_format: str | None = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
+        newest_by: str | tuple[str, ...] | None = ...,
+        on_duplicate_keys: str | None = ...,
         full_refresh: bool | None = ...,
         append_cursor_inclusive: object | None = ...,
         cursor_start: object | None = ...,
@@ -14331,6 +14335,7 @@ class ModelPlanEntry(NativeRecord):
     unique_key: tuple[str, ...]
     replace_key: tuple[str, ...]
     merge_exclude_columns: tuple[str, ...]
+    newest_by: tuple[str, ...]
     declared_primary_key: tuple[str, ...]
     declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
     table_comment: str | None
@@ -14438,6 +14443,7 @@ class ModelPlanEntry(NativeRecord):
         unique_key: tuple[str, ...] = ...,
         replace_key: tuple[str, ...] = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
+        newest_by: tuple[str, ...] = ...,
         declared_primary_key: tuple[str, ...] = ...,
         declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = ...,
         table_comment: str | None = ...,

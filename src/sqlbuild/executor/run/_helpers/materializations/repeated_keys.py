@@ -1,0 +1,336 @@
+"""Rows repeating a `unique_key` in a keyed write: refused, or reduced to the newest."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from sqlbuild._native import (
+    IncrementalMode,
+    IncrementalStrategy,
+    MaterializationType,
+    ModelPlanEntry,
+    PlanReason,
+    fit_auxiliary_relation_name,
+)
+from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import ReplacementKey
+from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
+    resolve_qualified_name_parts,
+)
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
+from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
+from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
+from sqlbuild.executor.run.constants import NOTHING_WRITTEN, RUN_REPEATED_KEY_CODE
+from sqlbuild.executor.run.models import ModelMaterializationContext
+
+_KEYED_STRATEGIES: frozenset[IncrementalStrategy] = frozenset(
+    {IncrementalStrategy.MERGE, IncrementalStrategy.DELETE_INSERT}
+)
+_EXAMPLE_LIMIT: int = 5
+_NEWEST_SUFFIX: str = "__newest"
+_RANK: str = "__sqlbuild_rank"
+_ROWS: str = "__sqlbuild_rows"
+_WINNERS: str = "__sqlbuild_winners"
+_PRESENT: str = "__sqlbuild_present"
+
+
+@dataclass(frozen=True)
+class KeyCounts:
+    """How many keys a keyed write's rows hold, and how many of them more than one row holds."""
+
+    keys: int
+    repeated: int
+
+
+def keyed_write(entry: ModelPlanEntry) -> bool:
+    """Whether `entry` writes one row per `unique_key`: a non-microbatch keyed merge or delete."""
+
+    return (
+        entry.materialization_type is MaterializationType.INCREMENTAL
+        and entry.incremental_strategy in _KEYED_STRATEGIES
+        and bool(entry.unique_key)
+        and not entry.replace_key
+        and entry.incremental_mode != IncrementalMode.MICROBATCH
+    )
+
+
+def refuse_repeated_keys(
+    *, context: ModelMaterializationContext, relation: str, unit: str
+) -> KeyCounts | None:
+    """Refuse rows of `relation` repeating a key, or tying on it by `newest_by`; count keys."""
+
+    entry: ModelPlanEntry = context.entry
+    if not keyed_write(entry):
+        return None
+    adapter: Any = context.adapter
+    keys: str = _keys(adapter=adapter, entry=entry, alias=None)
+    ranked: str = _ranked(adapter=adapter, entry=entry, relation=relation, columns=keys)
+    row: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT COUNT(*), COUNT(CASE WHEN {_WINNERS} > 1 THEN 1 END), "
+            f"COUNT(CASE WHEN {_ROWS} > 1 THEN 1 END) FROM (SELECT {keys}, "
+            f"COUNT(CASE WHEN {_RANK} = 1 THEN 1 END) AS {_WINNERS}, COUNT(*) AS {_ROWS} "
+            f"FROM {ranked} GROUP BY {keys}) AS __sqlbuild_keys"
+        ),
+    ).fetchone()
+    counts: KeyCounts = KeyCounts(keys=int(row[0]), repeated=int(row[2]))
+    if int(row[1]) == 0:
+        return counts
+    cursor: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT {keys}, COUNT(*) FROM {ranked} WHERE {_RANK} = 1 GROUP BY {keys} "
+            "HAVING COUNT(*) > 1 ORDER BY COUNT(*) DESC"
+        ),
+    )
+    examples: list[str] = []
+    while len(examples) < _EXAMPLE_LIMIT and (found := cursor.fetchone()) is not None:
+        examples.append(_example(entry=entry, row=tuple(found)))
+    raise _repeated_key_error(
+        entry=entry,
+        examples=examples,
+        repeated=int(row[1]),
+        nothing_written=NOTHING_WRITTEN.format(unit=unit),
+    )
+
+
+def first_build_repeated_keys(
+    *,
+    context: ModelMaterializationContext,
+    built: tuple[str, str],
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Refuse a first build's rows repeating a key, or keep each key's newest row by `newest_by`."""
+
+    entry: ModelPlanEntry = context.entry
+    if entry.reason == PlanReason.FULL_REFRESH or not keyed_write(entry):
+        return
+    adapter: Any = context.adapter
+    qualified, built_name = built
+    counts: KeyCounts | None = refuse_repeated_keys(
+        context=context, relation=qualified, unit="build"
+    )
+    if counts is None or counts.repeated == 0:
+        return
+    names: tuple[str, ...] = tuple(
+        column.name
+        for column in inspect_runtime_relation_schema(
+            adapter=adapter,
+            connection=context.connection,
+            database=entry.destination.database,
+            schema=entry.destination.schema,
+            name=built_name,
+        )
+    )
+    columns: str = ", ".join(adapter.render_identifier(name) for name in names)
+    keys: str = _keys(adapter=adapter, entry=entry, alias=None)
+    winners: str = _qualified(
+        context=context,
+        name=fit_auxiliary_relation_name(
+            base_name=entry.destination.name,
+            suffix=_NEWEST_SUFFIX,
+            identifier_limit=adapter.maximum_identifier_length(),
+        ),
+    )
+    create_intermediate_table(
+        adapter=adapter,
+        connection=context.connection,
+        destination=winners,
+        sql=(
+            f"SELECT {columns} FROM (SELECT {columns}, ROW_NUMBER() OVER (PARTITION BY {keys} "
+            f"ORDER BY {_newest_first(adapter=adapter, entry=entry, alias=None)}) AS {_RANK}, "
+            f"COUNT(*) OVER (PARTITION BY {keys}) AS {_ROWS} FROM {qualified}) "
+            f"AS __sqlbuild_ranked WHERE {_RANK} = 1 AND {_ROWS} > 1"
+        ),
+        config=model_output_config(entry),
+        statement_recorder=statement_recorder,
+    )
+    try:
+        adapter.delete_insert(
+            connection=context.connection,
+            destination=qualified,
+            sql=f"SELECT {columns} FROM {winners}",
+            key=ReplacementKey(columns=entry.unique_key),
+            columns=names,
+            statement_recorder=statement_recorder,
+        )
+    finally:
+        adapter.drop_table(
+            connection=context.connection,
+            destination=winners,
+            statement_recorder=statement_recorder,
+        )
+
+
+def newest_rows_sql(
+    *,
+    context: ModelMaterializationContext,
+    delta_qualified: str,
+    target_qualified: str,
+    columns: tuple[str, ...],
+) -> str:
+    """Each key's newest row of the delta, unless the target holds a newer row of that key."""
+
+    adapter: Any = context.adapter
+    entry: ModelPlanEntry = context.entry
+    keys: str = _keys(adapter=adapter, entry=entry, alias=None)
+    projection: str = ", ".join(columns)
+    newest: str = ", ".join(adapter.render_identifier(column) for column in entry.newest_by)
+    incoming: str = (
+        f"(SELECT {projection}, ROW_NUMBER() OVER (PARTITION BY {keys} ORDER BY "
+        f"{_newest_first(adapter=adapter, entry=entry, alias=None)}) AS {_RANK} "
+        f"FROM {delta_qualified}) AS __sqlbuild_incoming"
+    )
+    existing: str = (
+        f"(SELECT {keys}, {newest}, {_PRESENT} FROM (SELECT "
+        f"{_keys(adapter=adapter, entry=entry, alias='__sqlbuild_target')}, "
+        + ", ".join(
+            f"__sqlbuild_target.{adapter.render_identifier(column)}" for column in entry.newest_by
+        )
+        + f", 1 AS {_PRESENT}, ROW_NUMBER() OVER (PARTITION BY "
+        f"{_keys(adapter=adapter, entry=entry, alias='__sqlbuild_target')} ORDER BY "
+        f"{_newest_first(adapter=adapter, entry=entry, alias='__sqlbuild_target')}) AS {_RANK} "
+        f"FROM {target_qualified} AS __sqlbuild_target INNER JOIN (SELECT DISTINCT {keys} "
+        f"FROM {delta_qualified}) AS __sqlbuild_keys ON "
+        + _key_match(
+            adapter=adapter, entry=entry, left="__sqlbuild_target", right="__sqlbuild_keys"
+        )
+        + f") AS __sqlbuild_ranked_target WHERE {_RANK} = 1) AS __sqlbuild_existing"
+    )
+    selected: str = ", ".join(f"__sqlbuild_incoming.{column}" for column in columns)
+    older: str = _older(
+        adapter=adapter,
+        columns=entry.newest_by,
+        incoming="__sqlbuild_incoming",
+        existing="__sqlbuild_existing",
+    )
+    return (
+        f"SELECT {selected} FROM {incoming} LEFT JOIN {existing} ON "
+        + _key_match(
+            adapter=adapter, entry=entry, left="__sqlbuild_incoming", right="__sqlbuild_existing"
+        )
+        + f" WHERE __sqlbuild_incoming.{_RANK} = 1 AND NOT "
+        f"(COALESCE(__sqlbuild_existing.{_PRESENT}, 0) = 1 AND ({older}))"
+    )
+
+
+def older_rows_note(
+    *, entry: ModelPlanEntry, counts: KeyCounts | None, written: int | None
+) -> str | None:
+    """`N older rows skipped: newest_by c` when a `newest_by` write left some rows alone."""
+
+    if not entry.newest_by or counts is None or written is None or written < 0:
+        return None
+    skipped: int = counts.keys - written
+    if skipped <= 0:
+        return None
+    label: str = "row" if skipped == 1 else "rows"
+    return f"{skipped} older {label} skipped: newest_by {', '.join(entry.newest_by)}"
+
+
+def _qualified(*, context: ModelMaterializationContext, name: str) -> str:
+    return resolve_qualified_name_parts(
+        adapter=context.adapter,
+        database=context.entry.destination.database,
+        schema=context.entry.destination.schema,
+        name=name,
+    )
+
+
+def _keys(*, adapter: Any, entry: ModelPlanEntry, alias: str | None) -> str:
+    prefix: str = "" if alias is None else f"{alias}."
+    return ", ".join(f"{prefix}{adapter.render_identifier(key)}" for key in entry.unique_key)
+
+
+def _key_match(*, adapter: Any, entry: ModelPlanEntry, left: str, right: str) -> str:
+    return " AND ".join(
+        f"{left}.{adapter.render_identifier(key)} = {right}.{adapter.render_identifier(key)}"
+        for key in entry.unique_key
+    )
+
+
+def _ranked(*, adapter: Any, entry: ModelPlanEntry, relation: str, columns: str) -> str:
+    """`relation`'s key columns with `__sqlbuild_rank`: 1 for each row, or its `newest_by` rank."""
+
+    rank: str = (
+        f"RANK() OVER (PARTITION BY {columns} ORDER BY "
+        f"{_newest_first(adapter=adapter, entry=entry, alias=None)})"
+        if entry.newest_by
+        else "1"
+    )
+    return f"(SELECT {columns}, {rank} AS {_RANK} FROM {relation}) AS __sqlbuild_ranked"
+
+
+def _newest_first(*, adapter: Any, entry: ModelPlanEntry, alias: str | None) -> str:
+    """An ORDER BY putting the highest `newest_by` values first and NULLs last."""
+
+    prefix: str = "" if alias is None else f"{alias}."
+    return ", ".join(
+        f"CASE WHEN {prefix}{column} IS NULL THEN 1 ELSE 0 END, {prefix}{column} DESC"
+        for column in (adapter.render_identifier(name) for name in entry.newest_by)
+    )
+
+
+def _older(*, adapter: Any, columns: tuple[str, ...], incoming: str, existing: str) -> str:
+    """Whether the incoming row is older than the existing one; a NULL is older than a value."""
+
+    if not columns:
+        return "1 = 0"
+    column: str = adapter.render_identifier(columns[0])
+    new: str = f"{incoming}.{column}"
+    old: str = f"{existing}.{column}"
+    rest: str = _older(adapter=adapter, columns=columns[1:], incoming=incoming, existing=existing)
+    return (
+        f"({new} IS NULL AND {old} IS NOT NULL) OR ({new} IS NOT NULL AND {old} IS NOT NULL "
+        f"AND ({new} < {old} OR ({new} = {old} AND ({rest})))) OR ({new} IS NULL AND {old} IS NULL "
+        f"AND ({rest}))"
+    )
+
+
+def _example(*, entry: ModelPlanEntry, row: tuple[Any, ...]) -> str:
+    values: str = ", ".join(
+        f"{key}={_value_text(value)}" for key, value in zip(entry.unique_key, row, strict=False)
+    )
+    return f"{values} ({int(row[-1])} rows)"
+
+
+def _value_text(value: Any) -> str:
+    if value is None:
+        return "NULL"
+    if isinstance(value, str):
+        return repr(value)
+    return str(value)
+
+
+def _repeated_key_error(
+    *, entry: ModelPlanEntry, examples: list[str], repeated: int, nothing_written: str
+) -> ExecutorInputError:
+    keys: str = ", ".join(entry.unique_key)
+    label: str = "key" if repeated == 1 else "keys"
+    listed: str = "; ".join(examples)
+    if entry.newest_by:
+        newest: str = ", ".join(entry.newest_by)
+        return ExecutorInputError(
+            f"model '{entry.name}' produced rows that repeat a unique_key ({keys}) and tie on "
+            f"newest_by ({newest}), so no row of that key is the newest: {listed}"
+            f"{'' if repeated <= len(examples) else f'; {repeated} {label} in all'}. "
+            f"{nothing_written}",
+            code=RUN_REPEATED_KEY_CODE,
+            help=(
+                "add a newest_by column that tells the tied rows apart, or remove the repeated "
+                "rows from the model's output"
+            ),
+        )
+    return ExecutorInputError(
+        f"model '{entry.name}' produced rows that repeat a unique_key ({keys}): {listed}"
+        f"{'' if repeated <= len(examples) else f'; {repeated} {label} in all'}. A keyed write "
+        f"keeps one row per key, and warehouses differ on which one. {nothing_written}",
+        code=RUN_REPEATED_KEY_CODE,
+        help=(
+            "remove the repeated rows from the model's output, or set newest_by to keep each "
+            "key's row with the highest value of a column such as updated_at"
+        ),
+    )

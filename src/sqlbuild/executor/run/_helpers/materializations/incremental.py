@@ -78,6 +78,14 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
 )
+from sqlbuild.executor.run._helpers.materializations.repeated_keys import (
+    KeyCounts,
+    first_build_repeated_keys,
+    keyed_write,
+    newest_rows_sql,
+    older_rows_note,
+    refuse_repeated_keys,
+)
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -99,6 +107,7 @@ from sqlbuild.executor.run._helpers.validation.type_enforcement import (
     stored_declared_columns,
 )
 from sqlbuild.executor.run.constants import (
+    NOTHING_WRITTEN,
     RUN_NULL_MERGE_KEY_CODE,
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
     RUN_SCHEMA_CHANGE_FAILED_CODE,
@@ -123,7 +132,6 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
-_NOTHING_WRITTEN: str = "No rows from this {unit} were written"
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -229,6 +237,9 @@ def execute_incremental_entry(
             statement_recorder=statement_recorder,
         )
         refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
+        key_counts: KeyCounts | None = refuse_repeated_keys(
+            context=context, relation=delta_qualified, unit="replay"
+        )
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -384,7 +395,7 @@ def execute_incremental_entry(
 
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="apply"):
-            _apply_delta(
+            written: int | None = _apply_delta(
                 context=context,
                 relations=(delta_qualified, target_qualified),
                 columns=(delta_columns, target_columns),
@@ -401,6 +412,9 @@ def execute_incremental_entry(
             audit_results=audit_results,
             statement_recorder=statement_recorder,
         )
+
+    if (skipped := older_rows_note(entry=entry, counts=key_counts, written=written)) is not None:
+        statement_recorder.log(message=skipped)
 
     final_audit_run: FinalAuditRun = run_final_scope_audits(context=context)
     audit_results.extend(final_audit_run.results)
@@ -1364,7 +1378,7 @@ def refuse_rows_outside_window(
         f"model '{entry.name}' produced rows outside the {unit} window {window}: "
         f"{'; '.join(found)}. "
         f"A {unit} replaces only rows inside its window, so later runs would duplicate or lose "
-        f"these rows. {_NOTHING_WRITTEN.format(unit=unit)}",
+        f"these rows. {NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
@@ -1405,7 +1419,7 @@ def refuse_null_merge_keys(
     raise ExecutorInputError(
         f"model '{entry.name}' produced {refused} rows with a NULL unique_key ({found}). "
         "A merge matches rows by key equality, which a NULL never satisfies, so every run would "
-        f"insert these rows again. {_NOTHING_WRITTEN.format(unit=unit)}",
+        f"insert these rows again. {NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_NULL_MERGE_KEY_CODE,
         help=(
             "filter out or COALESCE the NULL keys in the model's output, or use "
@@ -1417,15 +1431,25 @@ def refuse_null_merge_keys(
 def first_build_window_refusal(
     *,
     context: ModelMaterializationContext,
-    built_qualified: str,
+    built: tuple[str, str],
     promoted: bool,
     state: TableLifecycleState,
 ) -> ModelExecutionResult | None:
-    """Fail a first build whose rows its cursor window excludes; drop a target it already wrote."""
+    """Fail a first build whose rows its window excludes or repeat a key; drop a target it wrote.
 
+    `built` is the built table's qualified and bare names. With `newest_by`, a repeated key keeps
+    its newest row instead.
+    """
+
+    built_qualified, built_name = built
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
             _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
+            first_build_repeated_keys(
+                context=context,
+                built=(built_qualified, built_name),
+                statement_recorder=state.statement_recorder,
+            )
     except Exception as exc:
         if not promoted:
             return build_failed_result(
@@ -1485,7 +1509,7 @@ def _replaced_target_message(
     """The refusal of a build that already replaced its target, ending with what became of it."""
 
     message: str = str(refusal)
-    reason: str = message.removesuffix(_NOTHING_WRITTEN.format(unit="build"))
+    reason: str = message.removesuffix(NOTHING_WRITTEN.format(unit="build"))
     if reason == message:
         reason = f"{message}. "
     replaced: str = f"This build had already replaced {target_qualified}"
@@ -1592,7 +1616,7 @@ def _refuse_rows_past_window_end(
         f"{ahead} rows with {cursor_column} at or after its end, staged {cursor_column} up to "
         f"{render(value=parse(raw=row[2], cursor_type=cursor_type))}. "
         f"The next run starts from the largest {cursor_column} written, so it would skip the "
-        f"input rows before it. {_NOTHING_WRITTEN.format(unit=unit)}",
+        f"input rows before it. {NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
@@ -1609,8 +1633,8 @@ def _apply_delta(
     columns: tuple[tuple[ColumnInfo, ...], tuple[ColumnInfo, ...]],
     cursor_window: tuple[str | None, str | None],
     statement_recorder: StatementRecorder,
-) -> None:
-    """Check the delta against its window, apply it, then update the target's comments."""
+) -> int | None:
+    """Check the delta against its window, apply it, update the target's comments; rows written."""
 
     delta_qualified, target_qualified = relations
     cursor_start, cursor_end = cursor_window
@@ -1621,14 +1645,12 @@ def _apply_delta(
         unit="replay",
         window=f"{cursor_start}..{cursor_end}",
     )
-    _execute_dml(
-        adapter=context.adapter,
-        connection=context.connection,
+    written: int | None = _execute_dml(
+        context=context,
         target_qualified=target_qualified,
         delta_qualified=delta_qualified,
         target_columns=columns[1],
         delta_columns=columns[0],
-        entry=context.entry,
         cursor_start=cursor_start,
         cursor_end=cursor_end,
         statement_recorder=statement_recorder,
@@ -1640,23 +1662,25 @@ def _apply_delta(
         created=False,
         statement_recorder=statement_recorder,
     )
+    return written
 
 
 def _execute_dml(
     *,
-    adapter: BaseAdapter,
-    connection: Any,
+    context: ModelMaterializationContext,
     target_qualified: str,
     delta_qualified: str,
     target_columns: tuple[ColumnInfo, ...],
     delta_columns: tuple[ColumnInfo, ...],
-    entry: ModelPlanEntry,
     cursor_start: str | None = None,
     cursor_end: str | None = None,
     statement_recorder: StatementRecorder,
 ) -> int | None:
     """Execute the incremental DML strategy from delta into target."""
 
+    adapter: BaseAdapter = context.adapter
+    connection: Any = context.connection
+    entry: ModelPlanEntry = context.entry
     strategy: str | None = entry.incremental_strategy
     unique_key: tuple[str, ...] = entry.replace_key or entry.unique_key
 
@@ -1666,7 +1690,16 @@ def _execute_dml(
     )
     dml_columns: tuple[str, ...] = intersection_names
     projection: str = ", ".join(intersection_names)
-    dml_sql: str = f"SELECT {projection} FROM {delta_qualified}"
+    dml_sql: str = (
+        newest_rows_sql(
+            context=context,
+            delta_qualified=delta_qualified,
+            target_qualified=target_qualified,
+            columns=intersection_names,
+        )
+        if entry.newest_by and keyed_write(entry)
+        else f"SELECT {projection} FROM {delta_qualified}"
+    )
 
     if strategy == IncrementalStrategy.APPEND:
         incremental_adapter: BaseAdapter = adapter
@@ -1708,12 +1741,10 @@ def _execute_dml(
         )
 
     if strategy == IncrementalStrategy.MERGE:
-        merge_projection: str = ", ".join(intersection_names)
-        merge_sql: str = f"SELECT {merge_projection} FROM {delta_qualified}"
         return adapter.merge(
             connection=connection,
             destination=target_qualified,
-            sql=merge_sql,
+            sql=dml_sql,
             unique_key=unique_key,
             statement_recorder=statement_recorder,
             exclude_columns=entry.merge_exclude_columns,

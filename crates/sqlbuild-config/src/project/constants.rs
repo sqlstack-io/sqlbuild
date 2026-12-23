@@ -105,7 +105,7 @@ pub(crate) const SETTINGS_KEYS: [&str; 26] = [
     WAREHOUSE_COMMENTS_KEY,
     REQUIRE_DESCRIPTIONS_KEY,
 ];
-pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
+pub(crate) const DEFAULTS_KEYS: [&str; 39] = [
     "append_cursor_inclusive",
     "batch_concurrency",
     "batch_size",
@@ -133,6 +133,8 @@ pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
     "max_microbatches",
     "merge_exclude_columns",
     "microbatch_strategy",
+    "newest_by",
+    "on_duplicate_keys",
     "replay_on_change",
     "row_diff_exclude_columns",
     "row_diff_sample_rows",
@@ -145,7 +147,7 @@ pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 78] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 80] = [
     "alias",
     "allow_partial_period",
     "append_cursor_inclusive",
@@ -196,8 +198,10 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 78] = [
     "migrate_force",
     "migrate_from",
     "model_schema",
+    "newest_by",
     "observed_at",
     "old_name_view",
+    "on_duplicate_keys",
     "on_schema_change",
     "placeholders",
     "post_hooks",

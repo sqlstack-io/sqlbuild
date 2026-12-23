@@ -1,21 +1,29 @@
 //! One config layer merged over another, as `_merged_with_tag_union` merges them.
 
-use crate::config_values::_helpers::entries::{inserted, set_entry};
+use crate::config_values::_helpers::entries::{inserted, set_entry, without_entry};
 use crate::config_values::_helpers::unions::{merged_strings, merged_tolerances};
 use crate::config_values::constants::{
-    ROW_DIFF_EXCLUDE_COLUMNS_KEY, ROW_DIFF_TOLERANCES_KEY, TAGS_KEY,
+    REPEATED_KEY_SETTINGS, ROW_DIFF_EXCLUDE_COLUMNS_KEY, ROW_DIFF_TOLERANCES_KEY, TAGS_KEY,
 };
 use crate::config_values::models::{ConfigNode, LayeredConfig};
 use crate::config_values::types::{HostObject, ItemText};
 use crate::types::{AuthoredNode, NodeKind};
 
-/// `overlay` over a copy of `base`, unioning tags, row-diff exclusions and tolerances; `text` prints non-scalar items.
+/// `overlay` over a copy of `base`, unioning tags, row-diff exclusions and tolerances; `text` prints non-scalar items. An overlay setting one repeated-key setting drops the other from `base`.
 pub fn layered_config<H: HostObject, E>(
     base: &[(ConfigNode<H>, ConfigNode<H>)],
     overlay: &[(ConfigNode<H>, ConfigNode<H>)],
     text: ItemText<'_, H, E>,
 ) -> Result<LayeredConfig<H>, E> {
     let mut entries = base.to_vec();
+    for (setting, rival) in [
+        (REPEATED_KEY_SETTINGS[0], REPEATED_KEY_SETTINGS[1]),
+        (REPEATED_KEY_SETTINGS[1], REPEATED_KEY_SETTINGS[0]),
+    ] {
+        if set_entry(overlay, setting).is_some() && set_entry(overlay, rival).is_none() {
+            entries = without_entry(entries, rival);
+        }
+    }
     for (key, value) in overlay {
         entries = inserted(entries, key.clone(), value.clone());
     }

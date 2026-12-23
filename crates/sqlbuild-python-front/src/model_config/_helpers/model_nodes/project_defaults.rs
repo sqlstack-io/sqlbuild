@@ -5,7 +5,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyList};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// Each default in `project_defaults_to_mapping`'s order, and whether a falsy value is unset.
-const DEFAULT_KEYS: [(&str, bool); 34] = [
+const DEFAULT_KEYS: [(&str, bool); 36] = [
     ("materialized", false),
     ("database", false),
     ("schema", false),
@@ -16,6 +16,8 @@ const DEFAULT_KEYS: [(&str, bool); 34] = [
     ("cursor_watermark_mode", false),
     ("cursor_format", false),
     ("merge_exclude_columns", true),
+    ("newest_by", false),
+    ("on_duplicate_keys", false),
     ("full_refresh", false),
     ("append_cursor_inclusive", false),
     ("cursor_start", false),

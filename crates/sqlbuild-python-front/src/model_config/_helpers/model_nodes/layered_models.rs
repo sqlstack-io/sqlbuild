@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyStringMethods};
+use sqlbuild_model_config::config_values::main::kept_repeated_key_settings::kept_repeated_key_settings;
 use sqlbuild_model_config::config_values::main::layered_config::layered_config;
 use sqlbuild_model_config::path_defaults::main::select_path_default::select_path_default;
 use sqlbuild_model_config::path_defaults::models::PathDefaultChoice;
@@ -59,7 +60,8 @@ pub(crate) fn each_layered_model<'py>(
             PathDefaultChoice::Conflict(error) => return Err(raised_config_error(py, error)),
         }
         let header: Bound<'py, PyDict> = native_field(&model_file, "header_values")?.cast_into()?;
-        values = layered_config(&values, &config_entries(&header)?, &text)?.entries;
+        let header: PyConfigEntries = config_entries(&header)?;
+        values = kept_repeated_key_settings(layered_config(&values, &header, &text)?.entries, &header);
         visit(&model_file, &values)?;
     }
     Ok(())
