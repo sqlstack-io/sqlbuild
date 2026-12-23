@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 
-use crate::runs::_helpers::lifecycle::change_run::change_run_in;
+use crate::run_core::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
 use crate::runs::models::RunChangeRequest;
 use dagnet_server::runs::models::RunAuthority;
@@ -30,8 +30,12 @@ pub async fn change_run_batch(
                         .max(previous.trunc_subsecs(6) + TimeDelta::microseconds(1));
                 }
                 let changed;
-                (transaction, changed) =
-                    change_run_in(transaction, (authority, request), origin).await?;
+                (transaction, changed) = change_run_in::<crate::runs::models::SqlRunHost>(
+                    transaction,
+                    (authority, request),
+                    origin,
+                )
+                .await?;
                 answers.push(changed);
                 previous = Some(transaction.now);
             }

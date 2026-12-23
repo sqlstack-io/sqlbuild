@@ -1008,7 +1008,7 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             Self::Launched { container_id } => ChangeView::Launched {
                 container_id: container_id.as_deref(),
             },
-            Self::LaunchFailed { .. } => ChangeView::LaunchFailed,
+            Self::LaunchFailed { code } => ChangeView::LaunchFailed { code },
             Self::LaunchRetrying { .. } => ChangeView::LaunchRetrying,
             Self::LaunchInterrupted { .. } => ChangeView::LaunchInterrupted,
             Self::Started => ChangeView::Started,
@@ -1076,7 +1076,9 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             Self::ForceCancelRequested { actor, reason } => {
                 ChangeView::ForceCancelRequested { actor, reason }
             }
-            Self::WorkerLost { .. } => ChangeView::WorkerLost,
+            Self::WorkerLost { worker_id, .. } => ChangeView::WorkerLost {
+                worker_id: *worker_id,
+            },
             Self::WorkerSignalled {
                 signal,
                 at,
@@ -1299,6 +1301,14 @@ impl crate::run_core::runs::types::ChangeRequestFields for RunChangeRequest {
     }
     fn change(&self) -> &RunChange {
         &self.change
+    }
+    fn server_change(event_id: Uuid, run_id: Uuid, change: RunChange) -> Self {
+        Self {
+            event_id,
+            run_id,
+            claim_id: None,
+            change,
+        }
     }
 }
 
@@ -1889,6 +1899,7 @@ impl From<crate::store_recall::models::RecallAppendOutcome>
 impl crate::run_core::runs::types::RunHost for SqlRunHost {
     type Request = RunRequest;
     type Change = RunChange;
+    type ChangeRequest = RunChangeRequest;
     type NodeRecord = RunNodeRecord;
     type Definitions = crate::declarations::models::Definitions;
     type Job = crate::declarations::types::JobDefinition;
@@ -1973,6 +1984,97 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
         (
             platform.event_type(),
             serde_json::json!({"platform": platform}),
+        )
+    }
+
+    fn launch_failed(
+        request: &RunChangeRequest,
+        claim_id: Uuid,
+        code: &str,
+    ) -> (&'static str, serde_json::Value) {
+        let platform = crate::platform::types::PlatformEvent::LaunchFailed {
+            run_id: request.run_id,
+            claim_id,
+            code: code.to_owned(),
+        };
+        (
+            platform.event_type(),
+            serde_json::json!({"platform": platform}),
+        )
+    }
+
+    fn run_failed<'a>(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        ended: (&'a RunChangeRequest, RunOutcome),
+        origin: Option<&'a str>,
+    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
+    {
+        Box::pin(
+            crate::runs::_helpers::lifecycle::run_failure::publish_run_failure(
+                transaction,
+                ended,
+                origin,
+            ),
+        )
+    }
+
+    fn resume_held<'a>(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        run_id: Uuid,
+    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
+    {
+        Box::pin(crate::runs::_helpers::requests::member_retry::resume_held(
+            transaction,
+            run_id,
+        ))
+    }
+
+    fn queue_retry<'a>(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        run_id: Uuid,
+    ) -> crate::run_core::runs::types::HookFuture<
+        'a,
+        (
+            dagnet_store::store::models::ControlTransaction,
+            crate::run_core::runs::models::QueuedRetry,
+        ),
+    > {
+        Box::pin(crate::runs::_helpers::lifecycle::retries::queue_retry(
+            transaction,
+            run_id,
+        ))
+    }
+
+    fn queue_node_retry<'a>(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        ids: (Uuid, Uuid),
+        node_key: &'a str,
+    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
+    {
+        Box::pin(crate::runs::_helpers::lifecycle::retries::queue_node_retry(
+            transaction,
+            ids,
+            node_key,
+        ))
+    }
+
+    fn cancel_queued_retries<'a>(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        run_id: Uuid,
+    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
+    {
+        Box::pin(
+            crate::runs::_helpers::lifecycle::retries::cancel_queued_retries(transaction, run_id),
+        )
+    }
+
+    fn record_member_recovery<'a>(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        run_id: Uuid,
+    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
+    {
+        Box::pin(
+            crate::runs::_helpers::lifecycle::retries::record_member_recovery(transaction, run_id),
         )
     }
 

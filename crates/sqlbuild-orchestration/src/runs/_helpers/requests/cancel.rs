@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
 use crate::run_core::runs::_helpers::groups::context::load_group;
-use crate::runs::_helpers::lifecycle::change_run::change_run_in;
+use crate::run_core::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::_helpers::requests::permissions::{authorize_execution, authorize_run_cancel};
 use crate::runs::models::{CancelMemberRequest, CancelRunRequest, RunChange, RunChangeRequest};
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
@@ -137,7 +137,7 @@ async fn request_cancel(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let actor: String = context.actor.clone();
     let reason: String = reason.to_owned();
-    change_run_in(
+    change_run_in::<crate::runs::models::SqlRunHost>(
         transaction,
         (
             RunAuthority::Operator(context),

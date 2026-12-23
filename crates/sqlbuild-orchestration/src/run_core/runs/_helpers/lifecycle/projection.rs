@@ -67,7 +67,7 @@ pub(crate) async fn project_run_state<H: RunHost, Q: ChangeRequestFields>(
     cursor: i64,
 ) -> Result<ControlTransaction, ControlError> {
     let projection = match request.change().view() {
-        ChangeView::LaunchFailed
+        ChangeView::LaunchFailed { .. }
         | ChangeView::LaunchRetrying
         | ChangeView::LaunchInterrupted
         | ChangeView::ForceCancelRequested { .. }
@@ -124,7 +124,7 @@ pub(crate) async fn project_run_state<H: RunHost, Q: ChangeRequestFields>(
         ChangeView::Unresponsive => Projection::Unresponsive,
         ChangeView::Recovered => Projection::Recovered,
         ChangeView::CancelRequested { .. } => Projection::CancelRequested,
-        ChangeView::WorkerLost => Projection::WorkerLost {
+        ChangeView::WorkerLost { .. } => Projection::WorkerLost {
             external: EXTERNAL_WORK_ERROR_CODE,
             lost: WORKER_LOST_ERROR_CODE,
         },

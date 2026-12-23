@@ -40,13 +40,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// Whether a failed run's retry was queued, and whether it stays inside a group run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum QueuedRetry {
-    None,
-    Run,
-    Member,
-}
+pub(crate) use crate::run_core::runs::models::QueuedRetry;
 
 /// Rerun the unfinished nodes after the policy's delay, unless a cancel of the run was requested, used up its retries, or its retry's ID is already taken. A run whose stored request no longer decodes is not retried: there is nothing to retry it from.
 pub(crate) async fn queue_retry(

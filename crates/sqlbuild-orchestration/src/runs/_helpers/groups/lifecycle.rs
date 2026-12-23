@@ -18,8 +18,10 @@ use crate::run_core::runs::_helpers::groups::decisions::{
 };
 use crate::run_core::runs::_helpers::groups::member_failures::member_failures;
 use crate::run_core::runs::_helpers::groups::reason::group_reason;
-use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publish_node_finishes};
-use crate::runs::_helpers::lifecycle::publish_change::publish_change;
+use crate::run_core::runs::_helpers::lifecycle::finished_nodes::{
+    publish_group_end, publish_node_finishes,
+};
+use crate::run_core::runs::_helpers::lifecycle::publish_change::publish_change;
 use dagnet_server::runs::constants::UNFINISHED_NODE_STATUSES;
 
 use crate::run_core::runs::models::RunKind;
@@ -59,7 +61,7 @@ pub(crate) async fn group_change(
         &run_id,
         &serde_json::to_vec(&change).map_err(|error| ControlError::Invalid(error.to_string()))?,
     );
-    publish_change(
+    publish_change::<crate::runs::models::SqlRunHost>(
         transaction,
         (
             &RunChangeRequest {
@@ -242,7 +244,12 @@ async fn skip_blocked_members(
         });
         let (nodes, finished) =
             member_skipped::<crate::runs::models::SqlRunHost>(request, cause.as_deref(), reason);
-        transaction = publish_node_finishes(transaction, request.run_id, nodes).await?;
+        transaction = publish_node_finishes::<crate::runs::models::SqlRunHost>(
+            transaction,
+            request.run_id,
+            nodes,
+        )
+        .await?;
         transaction = group_change(transaction, (request.run_id, finished), origin).await?;
     }
     Ok(transaction)
@@ -283,7 +290,13 @@ async fn finish_group(
     tail.push(group_finished::<crate::runs::models::RunChange>(
         &verdict, reason,
     ));
-    publish_group_end(transaction, parent, (changes, tail), origin).await
+    publish_group_end::<crate::runs::models::SqlRunHost>(
+        transaction,
+        parent,
+        (changes, tail),
+        origin,
+    )
+    .await
 }
 
 /// Whether a member that ended cancelled was cancelled after a failure it never recovered from: following its earlier attempts back past cancelled ones, such as a failure whose retry was then cancelled, the first that ran to an end failed. That failure still fails the group.

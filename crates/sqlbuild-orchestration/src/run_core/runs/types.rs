@@ -36,6 +36,10 @@ pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);
 /// Each listed node's materialization, by snapshot and node key.
 pub type NodeMaterializations = BTreeMap<Uuid, BTreeMap<String, String>>;
 
+/// A host hook's future, boxed so a hook may publish run changes that call hooks again.
+pub type HookFuture<'a, T> =
+    std::pin::Pin<Box<dyn Future<Output = Result<T, ControlError>> + Send + 'a>>;
+
 /// A run change the host stores, as the run core reads it.
 pub trait RunChangeKind:
     Clone + serde::Serialize + serde::de::DeserializeOwned + Send + Sync
@@ -75,6 +79,8 @@ pub trait ChangeRequestFields:
     fn run_id(&self) -> Uuid;
     fn claim_id(&self) -> Option<Uuid>;
     fn change(&self) -> &Self::Change;
+    /// A change the server itself makes to run `run_id`, under no claim.
+    fn server_change(event_id: Uuid, run_id: Uuid, change: Self::Change) -> Self;
 }
 
 /// A run as the host stores and lists it, read and filled in by the run core.
@@ -146,6 +152,8 @@ pub trait RunHost: Send + Sync + 'static {
     type Request: RunRequestFields + std::fmt::Debug + serde::de::DeserializeOwned;
     /// A change to a run, as its events store it.
     type Change: RunChangeKind;
+    /// A worker's or the server's change to one run.
+    type ChangeRequest: ChangeRequestFields<Change = Self::Change>;
     /// A run's node row, as its listings show it.
     type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug;
     /// The jobs, groups and triggers a snapshot declares, as the run core reads them.
@@ -202,6 +210,53 @@ pub trait RunHost: Send + Sync + 'static {
         group: (Uuid, i64),
         skip: &crate::run_core::runs::models::SkippedVersion,
     ) -> (&'static str, serde_json::Value);
+    /// The platform event, by type and payload, that a launcher couldn't launch run `request` under `claim_id`, with its `code`.
+    fn launch_failed(
+        request: &Self::ChangeRequest,
+        claim_id: Uuid,
+        code: &str,
+    ) -> (&'static str, serde_json::Value);
+    /// Record that run `request` ended with `outcome` without succeeding, for alerts and Recall.
+    fn run_failed<'a>(
+        transaction: ControlTransaction,
+        ended: (
+            &'a Self::ChangeRequest,
+            dagnet_server::runs::models::RunOutcome,
+        ),
+        origin: Option<&'a str>,
+    ) -> HookFuture<'a, ControlTransaction>;
+    /// Let the members held behind ended member `run_id` go on.
+    fn resume_held<'a>(
+        transaction: ControlTransaction,
+        run_id: Uuid,
+    ) -> HookFuture<'a, ControlTransaction>;
+    /// Queue failed run `run_id`'s retry under its policy.
+    fn queue_retry<'a>(
+        transaction: ControlTransaction,
+        run_id: Uuid,
+    ) -> HookFuture<
+        'a,
+        (
+            ControlTransaction,
+            crate::run_core::runs::models::QueuedRetry,
+        ),
+    >;
+    /// Queue the retry of `node_key`, which failed in run `run_id` by event `event_id`.
+    fn queue_node_retry<'a>(
+        transaction: ControlTransaction,
+        ids: (Uuid, Uuid),
+        node_key: &'a str,
+    ) -> HookFuture<'a, ControlTransaction>;
+    /// Cancel the retries queued for run `run_id`.
+    fn cancel_queued_retries<'a>(
+        transaction: ControlTransaction,
+        run_id: Uuid,
+    ) -> HookFuture<'a, ControlTransaction>;
+    /// Record that group member `run_id` recovered on a later attempt.
+    fn record_member_recovery<'a>(
+        transaction: ControlTransaction,
+        run_id: Uuid,
+    ) -> HookFuture<'a, ControlTransaction>;
     /// The document kinds a snapshot's declarations are stored as.
     const DEFINITION_DOCUMENTS: &'static [&'static str];
     /// The declarations snapshot `snapshot_id` froze.

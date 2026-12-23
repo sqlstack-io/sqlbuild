@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::publish_change::publish_change;
+use crate::run_core::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::models::ChangingRun;
@@ -31,5 +31,5 @@ async fn mark_unresponsive(
         claim_id: state.worker_instance,
         change: RunChange::Unresponsive,
     };
-    publish_change(transaction, (&request, &state), origin).await
+    publish_change::<crate::runs::models::SqlRunHost>(transaction, (&request, &state), origin).await
 }

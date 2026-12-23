@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::change_run::change_run_in;
+use crate::run_core::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;
@@ -47,7 +47,7 @@ async fn try_start(
         event_id,
         change: RunChange::Started,
     };
-    let (transaction, applied) = change_run_in(
+    let (transaction, applied) = change_run_in::<crate::runs::models::SqlRunHost>(
         transaction,
         (RunAuthority::Worker { run_id, claim_id }, &request),
         None,

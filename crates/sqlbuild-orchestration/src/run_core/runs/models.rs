@@ -276,7 +276,9 @@ pub enum ChangeView<'a> {
     Launched {
         container_id: Option<&'a str>,
     },
-    LaunchFailed,
+    LaunchFailed {
+        code: &'a str,
+    },
     LaunchRetrying,
     LaunchInterrupted,
     Started,
@@ -319,7 +321,9 @@ pub enum ChangeView<'a> {
         actor: &'a str,
         reason: &'a str,
     },
-    WorkerLost,
+    WorkerLost {
+        worker_id: uuid::Uuid,
+    },
     WorkerSignalled {
         signal: dagnet_server::worker::models::WorkerSignal,
         at: chrono::DateTime<chrono::Utc>,
@@ -487,4 +491,12 @@ pub enum VersionFit<R> {
     Serves(Box<R>),
     /// It can't, with a reason code and the reason as one plain sentence.
     Skipped(&'static str, String),
+}
+
+/// Whether a failed run's retry was queued, and whether it stays inside a group run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueuedRetry {
+    None,
+    Run,
+    Member,
 }

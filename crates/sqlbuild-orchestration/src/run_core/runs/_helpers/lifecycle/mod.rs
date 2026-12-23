@@ -1,10 +1,14 @@
 pub(crate) mod cancellations;
+pub(crate) mod change_run;
+pub(crate) mod changes;
 pub(crate) mod checks;
 pub(crate) mod error_text;
 pub(crate) mod events;
+pub(crate) mod finished_nodes;
 pub(crate) mod missing_secrets;
 pub(crate) mod nodes;
 pub(crate) mod projection;
+pub(crate) mod publish_change;
 pub(crate) mod queued;
 pub(crate) mod reason_codes;
 pub(crate) mod started_exclusions;
