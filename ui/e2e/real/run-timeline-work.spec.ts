@@ -2,7 +2,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { RealServer } from './server';
-import { formatSpan } from '../../src/routes/runs/[id]/utils/axis';
 
 // A group run's timeline on a real server: a folder whose two quick nodes ran seconds apart, the second held
 // back by a slow table outside it, says the time from its first start to its last end, as its bar and the run
@@ -10,6 +9,17 @@ import { formatSpan } from '../../src/routes/runs/[id]/utils/axis';
 // elapsed time and the work its nodes did.
 // The name column widens by dragging its edge and stays that wide after a reload.
 test.describe.configure({ mode: 'serial' });
+
+// How the timeline writes a length of time, spelled out here: the timeline's own wording lives in an installed
+// package, whose TypeScript a spec cannot import.
+function formatSpan(seconds: number): string {
+	if (seconds < 1) return `${Math.max(0, Math.round(seconds * 1000))}ms`;
+	if (seconds < 10) return `${seconds.toFixed(1)}s`;
+	if (seconds < 60) return `${Math.round(seconds)}s`;
+	const s = Math.round(seconds);
+	if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+	return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const LONG = 'quick_view_with_a_long_descriptive_name_for_the_timeline';
