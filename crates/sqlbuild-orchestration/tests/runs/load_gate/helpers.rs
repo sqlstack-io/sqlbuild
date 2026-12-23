@@ -52,11 +52,9 @@ use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::begin::begin;
-use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlPool;
-use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter};
 
 /// Set in the child process that runs the scenario alone, so no other test shares its machine or its counts.
 const CHILD_VARIABLE: &str = "SQLBUILD_TEST_LOAD_GATE_CHILD";
@@ -791,11 +789,13 @@ pub(crate) async fn sequential_recall_scans(
     (transaction, scanned)
 }
 
-/// Fresh planner statistics for the seeded Recall tables, as autovacuum keeps them in a live store.
+/// Fresh planner statistics for the seeded tables, taken outside the writer lock as autovacuum keeps them in a live store.
 pub(crate) async fn analyze_recall(store: &ControlStore) {
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (transaction, _) = query(transaction, "ANALYZE", vec![])
+    let ControlStore::Postgres(postgres) = store else {
+        unreachable!("the Recall history gate runs on PostgreSQL")
+    };
+    sqlx_core::query::query("ANALYZE")
+        .execute(&postgres.pool)
         .await
         .expect("analyze");
-    commit(transaction).await.expect("commit");
 }
