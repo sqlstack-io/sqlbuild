@@ -34,6 +34,7 @@ _RANK: str = "__sqlbuild_rank"
 _ROWS: str = "__sqlbuild_rows"
 _WINNERS: str = "__sqlbuild_winners"
 _PRESENT: str = "__sqlbuild_present"
+_ORDER: str = "__sqlbuild_order"
 
 
 def keyed_write(entry: ModelPlanEntry) -> bool:
@@ -67,19 +68,22 @@ def refuse_repeated_keys(
             f"COUNT(CASE WHEN {_RANK} = 1 THEN 1 END) AS {_WINNERS}, COUNT(*) AS {_ROWS} "
             f"FROM {ranked} GROUP BY {keys}) AS __sqlbuild_keys"
         ),
-    ).fetchone()
+    ).fetchall()[0]
     if int(row[0]) == 0:
         return int(row[1] or 0)
-    cursor: Any = adapter.execute(
-        connection=context.connection,
-        sql=(
-            f"SELECT {keys}, COUNT(*) FROM {ranked} WHERE {_RANK} = 1 GROUP BY {keys} "
-            "HAVING COUNT(*) > 1 ORDER BY COUNT(*) DESC"
-        ),
-    )
-    examples: list[str] = []
-    while len(examples) < _EXAMPLE_LIMIT and (found := cursor.fetchone()) is not None:
-        examples.append(_example(entry=entry, row=tuple(found)))
+    # Read each result whole: SQL Server refuses a statement while another's rows are pending.
+    examples: list[str] = [
+        _example(entry=entry, row=tuple(found))
+        for found in adapter.execute(
+            connection=context.connection,
+            sql=(
+                f"SELECT {keys}, {_ROWS} FROM (SELECT {keys}, COUNT(*) AS {_ROWS}, "
+                f"ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC) AS {_ORDER} FROM {ranked} "
+                f"WHERE {_RANK} = 1 GROUP BY {keys} HAVING COUNT(*) > 1) AS __sqlbuild_repeated "
+                f"WHERE {_ORDER} <= {_EXAMPLE_LIMIT} ORDER BY {_ORDER}"
+            ),
+        ).fetchall()
+    ]
     raise _repeated_key_error(
         entry=entry,
         examples=examples,
