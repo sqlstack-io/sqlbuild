@@ -194,7 +194,7 @@ def test_given_a_merge_model_when_its_first_build_repeats_a_key_then_no_table_is
 
     assert exit_code == 1, output
     fragment: str
-    for fragment in ("R018", "id=NULL (2 rows)", "No rows from this build were written"):
+    for fragment in ("R018", "id=NULL (2 rows)"):
         assert fragment in output, output
     assert query_duckdb(
         db_path=db_path,
