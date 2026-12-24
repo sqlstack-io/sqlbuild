@@ -513,7 +513,7 @@ fn given_tsql_type_spellings_when_normalizing_then_they_take_polyglots_canonical
         TsqlTypeTestCase {
             description: "nvarchar(max)",
             spelling: "nvarchar(max)",
-            expected_type: Some(("NVARCHAR", TypeFamily::String)),
+            expected_type: Some(("NVARCHAR(MAX)", TypeFamily::String)),
         },
         TsqlTypeTestCase {
             description: "datetime2 with a precision",

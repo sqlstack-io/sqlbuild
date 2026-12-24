@@ -751,17 +751,17 @@ sqlite	TIMESTAMP_TZ	TIMESTAMPTZ timestamp (parsed)	ok
 sqlite	TIMESTAMP_TZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	ok
 sqlite	VARCHAR	TEXT string (parsed)	ok
 sqlite	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
-tsql	ARRAY< DEC( 38 , 0 ) >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< FLOAT64(10,2) >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< TIMESTAMP(10) >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< TIMESTAMP_LTZ>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< TIMESTAMP_NTZ(0)>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<ARRAY< CHARACTER>>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<DECIMAL(10,2)>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<INT>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<STRUCT(a TIMESTAMPNTZ )>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<TIMESTAMP WITH TIME ZONE >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<TIMESTAMPTZ >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< DEC( 38 , 0 ) >	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< FLOAT64(10,2) >	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP(10) >	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP_LTZ>	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP_NTZ(0)>	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<ARRAY< CHARACTER>>	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<DECIMAL(10,2)>	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<INT>	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<STRUCT(a TIMESTAMPNTZ )>	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<TIMESTAMP WITH TIME ZONE >	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<TIMESTAMPTZ >	NVARCHAR(MAX) string (parsed)	gap: Incorrect syntax near '<'.
 tsql	BIGINT	BIGINT integer (parsed)	ok
 tsql	BOOL	BIT boolean (parsed)	ok
 tsql	BOOLEAN	BIT boolean (parsed)	ok
@@ -794,7 +794,7 @@ tsql	INT64( 38 , 0 )	INT64 integer (parsed)	ok
 tsql	INT64(10)	INT64 integer (parsed)	ok
 tsql	INT64(10,2)	INT64 integer (parsed)	ok
 tsql	INT64(MAX)	INT64 integer (parsed)	ok
-tsql	JSON	NVARCHAR string (parsed)	ok
+tsql	JSON	NVARCHAR(MAX) string (parsed)	ok
 tsql	LONG	LONG integer (parsed)	ok
 tsql	LONG(10)	LONG integer (text fallback)	ok
 tsql	MONEY	MONEY decimal (parsed)	ok
@@ -826,7 +826,7 @@ tsql	TIMESTAMP_TZ(10)	DATETIMEOFFSET(10) timestamp (parsed)	ok
 tsql	UUID	UNIQUEIDENTIFIER other (parsed)	ok
 tsql	VARCHAR	VARCHAR string (parsed)	ok
 tsql	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
-tsql	VARCHAR(MAX)	VARCHAR string (parsed)	ok
+tsql	VARCHAR(MAX)	VARCHAR(MAX) string (parsed)	ok
 tsql	character varying	VARCHAR string (parsed)	ok
 tsql	date	DATE date (parsed)	ok
 tsql	decimal	DECIMAL decimal (parsed)	ok
@@ -834,7 +834,7 @@ tsql	decimal(10)	DECIMAL(10) decimal (parsed)	ok
 tsql	integer	INTEGER integer (parsed)	ok
 tsql	integer(10)	INTEGER(10) integer (parsed)	ok
 tsql	ntext	VARCHAR(MAX) string (parsed)	ok
-tsql	nvarchar(max)	NVARCHAR string (parsed)	ok
+tsql	nvarchar(max)	NVARCHAR(MAX) string (parsed)	ok
 tsql	string(10)	VARCHAR(10) string (parsed)	ok
 tsql	timestamptz(0)	DATETIMEOFFSET(0) timestamp (parsed)	ok
 tsql	uniqueidentifier	UNIQUEIDENTIFIER other (parsed)	ok

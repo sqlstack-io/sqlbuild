@@ -371,10 +371,10 @@ fn given_type_strings_when_normalizing_then_python_normalization_is_returned() {
             expected_normalization: Ok("NVARCHAR(50) | string | - | - | 50 | -"),
         },
         NormalizeTypeTestCase {
-            description: "SQL Server NVARCHAR(MAX) is a string without a length",
+            description: "SQL Server NVARCHAR(MAX) is a string without a length that keeps its MAX",
             type_sql: "NVARCHAR(MAX)",
             dialect: "tsql",
-            expected_normalization: Ok("NVARCHAR | string | - | - | - | -"),
+            expected_normalization: Ok("NVARCHAR(MAX) | string | - | - | - | -"),
         },
         NormalizeTypeTestCase {
             description: "SQL Server DATETIME2 is a datetime that keeps its precision",

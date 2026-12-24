@@ -316,7 +316,7 @@
 "motherduck": "78b2cf275c640af54feeca31",
 "databricks": "78b2cf275c640af54feeca31",
 "postgres": "78b2cf275c640af54feeca31",
-"tsql": "78b2cf275c640af54feeca31",
+"tsql": "901e8c830028411846541f65",
 "postgresql": "78b2cf275c640af54feeca31",
 "DuckDB": "78b2cf275c640af54feeca31",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -911,7 +911,7 @@
 "motherduck": "09a5861e271d932cd3a9a264",
 "databricks": "6ef74921b43664a98de3f7e4",
 "postgres": "cc685e113aac64bd76fbc3cb",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "cc685e113aac64bd76fbc3cb",
 "DuckDB": "09a5861e271d932cd3a9a264",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -1302,7 +1302,7 @@
 "motherduck": "c0eec31620dfc2ac0028173d",
 "databricks": "d3bcf10e00645b12a802c7d0",
 "postgres": "c0eec31620dfc2ac0028173d",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "c0eec31620dfc2ac0028173d",
 "DuckDB": "c0eec31620dfc2ac0028173d",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -1489,7 +1489,7 @@
 "motherduck": "aa7afbd57560be67e5221a3b",
 "databricks": "47e0816fecdd9e015d7aeb79",
 "postgres": "aa7afbd57560be67e5221a3b",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "aa7afbd57560be67e5221a3b",
 "DuckDB": "aa7afbd57560be67e5221a3b",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -1999,7 +1999,7 @@
 "motherduck": "cbd04e906c540e91d7c8ea88",
 "databricks": "cbd04e906c540e91d7c8ea88",
 "postgres": "cbd04e906c540e91d7c8ea88",
-"tsql": "cbd04e906c540e91d7c8ea88",
+"tsql": "d5124ce1e617f46c360b228a",
 "postgresql": "cbd04e906c540e91d7c8ea88",
 "DuckDB": "cbd04e906c540e91d7c8ea88",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -2084,7 +2084,7 @@
 "motherduck": "f30e987a1e4e17305f6863ad",
 "databricks": "036dd6864cf4939023240245",
 "postgres": "f30e987a1e4e17305f6863ad",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "f30e987a1e4e17305f6863ad",
 "DuckDB": "f30e987a1e4e17305f6863ad",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -5586,7 +5586,7 @@
 "motherduck": "243652b8dd9a0f3ac3501ed4",
 "databricks": "7c0baf18eb7c47a1c83b71c3",
 "postgres": "240398aee89da87a2f8274c9",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "240398aee89da87a2f8274c9",
 "DuckDB": "243652b8dd9a0f3ac3501ed4",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -5671,7 +5671,7 @@
 "motherduck": "c4346d0257336219f1d26890",
 "databricks": "c4346d0257336219f1d26890",
 "postgres": "19bdd92ea0cc5fb028657510",
-"tsql": "c4346d0257336219f1d26890",
+"tsql": "b37d1499ec2fe0afea938c85",
 "postgresql": "19bdd92ea0cc5fb028657510",
 "DuckDB": "c4346d0257336219f1d26890",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -6028,7 +6028,7 @@
 "motherduck": "461923a0d34defd0c726d6e5",
 "databricks": "461923a0d34defd0c726d6e5",
 "postgres": "461923a0d34defd0c726d6e5",
-"tsql": "461923a0d34defd0c726d6e5",
+"tsql": "99fde9949211fd637ca7ae1a",
 "postgresql": "461923a0d34defd0c726d6e5",
 "DuckDB": "461923a0d34defd0c726d6e5",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -6674,7 +6674,7 @@
 "motherduck": "024a48135994929163b8f97b",
 "databricks": "8f0cf40e26c5ef0cbf1da302",
 "postgres": "024a48135994929163b8f97b",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "024a48135994929163b8f97b",
 "DuckDB": "024a48135994929163b8f97b",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -7048,7 +7048,7 @@
 "motherduck": "78b2cf275c640af54feeca31",
 "databricks": "78b2cf275c640af54feeca31",
 "postgres": "78b2cf275c640af54feeca31",
-"tsql": "78b2cf275c640af54feeca31",
+"tsql": "901e8c830028411846541f65",
 "postgresql": "78b2cf275c640af54feeca31",
 "DuckDB": "78b2cf275c640af54feeca31",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -8986,7 +8986,7 @@
 "motherduck": "ee8c9d9a91ebec8ca7defc90",
 "databricks": "fd3b9424e28fed0134486bc7",
 "postgres": "ee8c9d9a91ebec8ca7defc90",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "ee8c9d9a91ebec8ca7defc90",
 "DuckDB": "ee8c9d9a91ebec8ca7defc90",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -9037,7 +9037,7 @@
 "motherduck": "461923a0d34defd0c726d6e5",
 "databricks": "461923a0d34defd0c726d6e5",
 "postgres": "461923a0d34defd0c726d6e5",
-"tsql": "461923a0d34defd0c726d6e5",
+"tsql": "99fde9949211fd637ca7ae1a",
 "postgresql": "461923a0d34defd0c726d6e5",
 "DuckDB": "461923a0d34defd0c726d6e5",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -10295,7 +10295,7 @@
 "motherduck": "78b2cf275c640af54feeca31",
 "databricks": "78b2cf275c640af54feeca31",
 "postgres": "78b2cf275c640af54feeca31",
-"tsql": "78b2cf275c640af54feeca31",
+"tsql": "901e8c830028411846541f65",
 "postgresql": "78b2cf275c640af54feeca31",
 "DuckDB": "78b2cf275c640af54feeca31",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -10550,7 +10550,7 @@
 "motherduck": "c0eec31620dfc2ac0028173d",
 "databricks": "d3bcf10e00645b12a802c7d0",
 "postgres": "c0eec31620dfc2ac0028173d",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "c0eec31620dfc2ac0028173d",
 "DuckDB": "c0eec31620dfc2ac0028173d",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -10737,7 +10737,7 @@
 "motherduck": "461923a0d34defd0c726d6e5",
 "databricks": "461923a0d34defd0c726d6e5",
 "postgres": "461923a0d34defd0c726d6e5",
-"tsql": "461923a0d34defd0c726d6e5",
+"tsql": "99fde9949211fd637ca7ae1a",
 "postgresql": "461923a0d34defd0c726d6e5",
 "DuckDB": "461923a0d34defd0c726d6e5",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -12318,7 +12318,7 @@
 "motherduck": "461923a0d34defd0c726d6e5",
 "databricks": "461923a0d34defd0c726d6e5",
 "postgres": "461923a0d34defd0c726d6e5",
-"tsql": "461923a0d34defd0c726d6e5",
+"tsql": "99fde9949211fd637ca7ae1a",
 "postgresql": "461923a0d34defd0c726d6e5",
 "DuckDB": "461923a0d34defd0c726d6e5",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -12386,7 +12386,7 @@
 "motherduck": "8305d75697b54f509bbc0f53",
 "databricks": "f80980deec760e5b50e05376",
 "postgres": "8305d75697b54f509bbc0f53",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "8305d75697b54f509bbc0f53",
 "DuckDB": "8305d75697b54f509bbc0f53",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -14477,7 +14477,7 @@
 "motherduck": "53ea41ce10b9fa682ddf305d",
 "databricks": "61058ba40f23266ededb040f",
 "postgres": "a09c2bcd944462f73dd87c2d",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "a09c2bcd944462f73dd87c2d",
 "DuckDB": "53ea41ce10b9fa682ddf305d",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -16330,7 +16330,7 @@
 "motherduck": "29525edc1ad146bad4372f59",
 "databricks": "2795066c9a71fa3e3780c73b",
 "postgres": "29525edc1ad146bad4372f59",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "29525edc1ad146bad4372f59",
 "DuckDB": "29525edc1ad146bad4372f59",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -17180,7 +17180,7 @@
 "motherduck": "29525edc1ad146bad4372f59",
 "databricks": "2795066c9a71fa3e3780c73b",
 "postgres": "29525edc1ad146bad4372f59",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "29525edc1ad146bad4372f59",
 "DuckDB": "29525edc1ad146bad4372f59",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -18438,7 +18438,7 @@
 "motherduck": "65e88bf100c4ce6ea9ec2e4b",
 "databricks": "d1dc9a140dbe2eb1874c6ad7",
 "postgres": "d1dc9a140dbe2eb1874c6ad7",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "65e88bf100c4ce6ea9ec2e4b",
 "DuckDB": "65e88bf100c4ce6ea9ec2e4b",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -20240,7 +20240,7 @@
 "motherduck": "a01889d0707cf6b364efb5f9",
 "databricks": "11d9e4471b50590a198e94a1",
 "postgres": "a01889d0707cf6b364efb5f9",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "a01889d0707cf6b364efb5f9",
 "DuckDB": "a01889d0707cf6b364efb5f9",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -20920,7 +20920,7 @@
 "motherduck": "461923a0d34defd0c726d6e5",
 "databricks": "461923a0d34defd0c726d6e5",
 "postgres": "461923a0d34defd0c726d6e5",
-"tsql": "461923a0d34defd0c726d6e5",
+"tsql": "99fde9949211fd637ca7ae1a",
 "postgresql": "461923a0d34defd0c726d6e5",
 "DuckDB": "461923a0d34defd0c726d6e5",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -21277,7 +21277,7 @@
 "motherduck": "3b86998e2968bafafb02d6c0",
 "databricks": "360298d6139a1e6f476862de",
 "postgres": "3b86998e2968bafafb02d6c0",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "3b86998e2968bafafb02d6c0",
 "DuckDB": "3b86998e2968bafafb02d6c0",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -23096,7 +23096,7 @@
 "motherduck": "e3729d015bce3152bae7cd02",
 "databricks": "f98c7776673323299fbfe6b7",
 "postgres": "e3729d015bce3152bae7cd02",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "e3729d015bce3152bae7cd02",
 "DuckDB": "e3729d015bce3152bae7cd02",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -24031,7 +24031,7 @@
 "motherduck": "01e3dfc024c37a8d62c7f810",
 "databricks": "3a4d8bca5124769db23a43df",
 "postgres": "01e3dfc024c37a8d62c7f810",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "01e3dfc024c37a8d62c7f810",
 "DuckDB": "01e3dfc024c37a8d62c7f810",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -24184,7 +24184,7 @@
 "motherduck": "8f29d402cac8d3b922d1a4e7",
 "databricks": "04d8552335eed867485d59b8",
 "postgres": "8f29d402cac8d3b922d1a4e7",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "8f29d402cac8d3b922d1a4e7",
 "DuckDB": "8f29d402cac8d3b922d1a4e7",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -24830,7 +24830,7 @@
 "motherduck": "431ce1fed4f6ce1e6c2a6479",
 "databricks": "6282d36888b8e0aadda09779",
 "postgres": "431ce1fed4f6ce1e6c2a6479",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "431ce1fed4f6ce1e6c2a6479",
 "DuckDB": "431ce1fed4f6ce1e6c2a6479",
 "mysql": "9565c6d3005d7730ba35e40b"
@@ -25000,7 +25000,7 @@
 "motherduck": "9f79ba9960d200f49192fa87",
 "databricks": "46e6767a9ba2cc5fbfdc02d0",
 "postgres": "9f79ba9960d200f49192fa87",
-"tsql": "65e88bf100c4ce6ea9ec2e4b",
+"tsql": "bf1f992df9a828742b8fd913",
 "postgresql": "9f79ba9960d200f49192fa87",
 "DuckDB": "9f79ba9960d200f49192fa87",
 "mysql": "9565c6d3005d7730ba35e40b"

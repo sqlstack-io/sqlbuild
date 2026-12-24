@@ -125,6 +125,20 @@ def test_given_type_string_when_normalizing_then_it_returns_expected_shape(
             expected_equal=False,
         ),
         TypeEqualityTestCase(
+            description="keeps sql server nvarchar(max) distinct from a bare nvarchar",
+            dialect="tsql",
+            left_type="nvarchar",
+            right_type="NVARCHAR(MAX)",
+            expected_equal=False,
+        ),
+        TypeEqualityTestCase(
+            description="keeps sql server varchar(max) distinct from a bare varchar",
+            dialect="tsql",
+            left_type="varchar",
+            right_type="VARCHAR(MAX)",
+            expected_equal=False,
+        ),
+        TypeEqualityTestCase(
             description="keeps snowflake timestamp time zone variants distinct",
             dialect="snowflake",
             left_type="TIMESTAMP_NTZ",

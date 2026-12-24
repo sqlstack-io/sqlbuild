@@ -260,6 +260,8 @@ pub(crate) const TEXT_TYPE_NAME: &str = "TEXT";
 pub(crate) const UNBOUNDED_TEXT_TYPE_NAMES: &[&str] = &["STRING", "TEXT", "VARCHAR"];
 /// Text types spelled `VARCHAR` when they carry a length.
 pub(crate) const SIZED_TEXT_TYPE_NAMES: &[&str] = &["STRING", "TEXT"];
+/// SQL Server's unbounded length, kept in the name so it never equals a bare type name.
+pub(crate) const MAX_LENGTH_SUFFIX: &str = "(MAX)";
 pub(crate) const VARCHAR_TYPE_NAME: &str = "VARCHAR";
 /// BigQuery's one spelling of every variable-length text type.
 pub(crate) const BIGQUERY_STRING_TYPE_NAME: &str = "STRING";

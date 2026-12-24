@@ -7,7 +7,7 @@ use crate::type_system::constants::{
     BIGNUMERIC_TYPE_NAME, BOOLEAN_TYPE_NAMES, DATE_TYPE_NAME, DATETIME_TYPE_NAME,
     DECIMAL_TYPE_NAMES, DEFAULT_TEXT_LENGTH, DIALECT_TYPE_NAMES, FIXED_PRECISION_DECIMAL_TYPES,
     FLOAT_TYPE_NAMES, INTEGER_PRECISION, INTEGER_SCALE, INTEGER_SIGN_WORDS, INTEGER_TYPE_NAMES,
-    MONEY_TYPE_DIALECTS, MONEY_TYPE_NAMES, NORMALIZED_LTZ_INPUT_TYPE_NAME,
+    MAX_LENGTH_SUFFIX, MONEY_TYPE_DIALECTS, MONEY_TYPE_NAMES, NORMALIZED_LTZ_INPUT_TYPE_NAME,
     NORMALIZED_NTZ_INPUT_TYPE_NAMES, NORMALIZED_TZ_INPUT_TYPE_NAME, OFFSET_TIMESTAMP_TYPE_NAMES,
     PRECISE_DATETIME_TYPE_NAMES, SIZED_TEXT_TYPE_NAMES, STRING_TYPE_NAMES, TEXT_TYPE_NAME,
     TIMESTAMP_TYPE_TOKEN, TRANSPARENT_TYPE_WRAPPERS, UNBOUNDED_TEXT_TYPE_NAMES, VARCHAR_TYPE_NAME,
@@ -109,6 +109,11 @@ pub(crate) fn normalize_with_fallback(
         };
         let mut normalized_name: String = match &length {
             Some(length) => format!("{base_name}({length})"),
+            None if dialect == Some(TypeDialect::Tsql)
+                && normalized.strip_prefix(base_type) == Some(MAX_LENGTH_SUFFIX) =>
+            {
+                format!("{base_name}{MAX_LENGTH_SUFFIX}")
+            }
             None => base_name.to_owned(),
         };
         if snowflake && UNBOUNDED_TEXT_TYPE_NAMES.contains(&base_type) {
