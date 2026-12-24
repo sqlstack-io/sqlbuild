@@ -11,6 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
     SqlServerBareTextModelE2ETestCase,
     SqlServerBareTextSeedE2ETestCase,
     SqlServerDeclaredLengthE2ETestCase,
+    SqlServerDeclaredSeedE2ETestCase,
     SqlServerIgnoredMicrobatchTextE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
@@ -133,6 +134,72 @@ def test_given_a_bare_text_seed_column_when_loading_on_sqlserver_then_it_stores_
         ) == (test_case.expected_type,)
         assert (
             fetch_sqlserver_rows(sql=f"SELECT id, tier FROM {relation} ORDER BY id", config=config)
+            == test_case.expected_rows
+        )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerDeclaredSeedE2ETestCase(
+            description="a declared VARCHAR(5) seed column loads text that fits",
+            csv="id,tier\n1,Gold\n",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=((1, "Gold"),),
+        ),
+        SqlServerDeclaredSeedE2ETestCase(
+            description="a declared VARCHAR(5) seed column fails on national text it would change",
+            csv="id,tier\n1,Gold\n2,Ωmega\n",
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as 'Ωmega'",
+            expected_rows=(),
+        ),
+        SqlServerDeclaredSeedE2ETestCase(
+            description="a declared VARCHAR(5) seed column fails on text whose overflow is spaces",
+            csv='id,tier\n1,"Gold   "\n',
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as 'Gold   '",
+            expected_rows=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_declared_text_seed_column_when_loading_on_sqlserver_then_text_never_changes_silently(
+    test_case: SqlServerDeclaredSeedE2ETestCase, tmp_path: Path
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_text_seed_length")
+    relation: str = relation_name(schema_name=schema_name, name="rates")
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    try:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="text_seed_length",
+            repo_files={
+                "sqlbuild_project.toml": build_sqlserver_project_toml(
+                    project_name="text_seed_length", schema_name=schema_name, config=config
+                ),
+                "sql/seeds/rates.csv": test_case.csv,
+                "sql/seeds/rates.yml": _SEED_YAML.format(column_type="VARCHAR(5)"),
+            },
+        )
+
+        build: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        output: str = build.stdout + build.stderr
+        assert build.returncode == test_case.expected_return_code, output
+        assert test_case.expected_fragment in output, output
+        assert (
+            fetch_sqlserver_rows(
+                sql=f"IF OBJECT_ID(N'{relation}') IS NULL SELECT 0 AS id, N'' AS tier WHERE 1 = 0 "
+                f"ELSE SELECT id, tier FROM {relation} ORDER BY id",
+                config=config,
+            )
             == test_case.expected_rows
         )
     finally:

@@ -23,6 +23,7 @@ from sqlbuild.executor.run.main._table_targets import resolve_table_targets
 from sqlbuild.executor.run.models import TableTargets
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.seed._helpers.fingerprinting import write_seed_fingerprint
+from sqlbuild.executor.seed._helpers.text_probe import refuse_seed_text_changes
 from sqlbuild.executor.seed.constants import SEED_LOAD_FAILED_CODE
 from sqlbuild.executor.seed.types import SeedAudits, SeedFailure
 
@@ -49,6 +50,13 @@ def load_seed_table(
                 schema=seed_entry.destination.schema,
                 statement_recorder=statement_recorder,
             )
+        refuse_seed_text_changes(
+            seed_entry=seed_entry,
+            adapter=adapter,
+            connection=connection,
+            targets=targets,
+            statement_recorder=statement_recorder,
+        )
         adapter.load_seed(
             connection=connection,
             destination=targets.target_qualified
