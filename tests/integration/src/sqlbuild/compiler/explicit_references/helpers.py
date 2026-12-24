@@ -16,6 +16,7 @@ from sqlbuild._native import (
     build_compile_inputs,
     discover_project_inputs,
 )
+from sqlbuild.adapter.contract.models import ExpressionInferenceProfile
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.compiler.compile.types import CompiledProjectView
 
@@ -387,6 +388,9 @@ def compile_outcome(*, project_dir: Path) -> tuple[object, ...]:
                 discovered_inputs=discover_project_inputs(project_dir=project_dir),
                 adapter_context=_ADAPTER_CONTEXT,
                 run_id="explicit_references",
+            ),
+            inference_profile=ExpressionInferenceProfile(
+                sql_analysis_dialect=DuckDbAdapter.sql_analysis_dialect_name
             ),
             skip_column_inference=True,
         )

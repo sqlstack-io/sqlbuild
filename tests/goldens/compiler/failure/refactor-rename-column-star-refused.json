@@ -39,7 +39,7 @@
      {
       "path": "sql/models/marts/customer_totals.sql",
       "line": 5,
-      "column": 1,
+      "column": 8,
       "reason": "SELECT * passes amount through, so this model's output column would be renamed too; rerun with --cascade or list the columns"
      }
     ],

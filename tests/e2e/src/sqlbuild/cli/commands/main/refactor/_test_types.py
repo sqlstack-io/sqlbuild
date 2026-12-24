@@ -56,6 +56,7 @@ class RefusedRefactorE2ETestCase:
     expected_status: str
     expected_reason: str
     expected_paths: tuple[str, ...]
+    expected_locations: tuple[tuple[str, int, int], ...] = ()
 
 
 @dataclass(frozen=True)

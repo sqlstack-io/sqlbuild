@@ -138,7 +138,6 @@ pub(crate) fn explicit_reference_report<'py>(
         Err(ReferenceFailure::CompileInput(message)) => Err(PyErr::from_value(
             error_class(py, ErrorId::CompileInput)?.call1((message,))?,
         )),
-        Err(ReferenceFailure::UnknownDialect(message)) => Err(compiler_error(message)),
         Err(ReferenceFailure::Internal(reason)) => Err(compiler_error(native_failure(
             EXPLICIT_REFERENCES_CONTEXT,
             &reason,

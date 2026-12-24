@@ -60,12 +60,8 @@ pub(crate) fn relation_row(relation: RelationName) -> RelationRow {
     (relation.name, relation.schema, relation.database)
 }
 
-/// An unknown dialect as the wheel's `ValueError`; anything else as an internal failure.
+/// An internal relation-name failure as the compiler error Python raises.
 pub(crate) fn relation_names_error(failure: RelationNamesFailure) -> PyErr {
-    match failure {
-        RelationNamesFailure::UnknownDialect(message) => compiler_error(message),
-        RelationNamesFailure::Internal(reason) => {
-            compiler_error(native_failure(RELATION_NAMES_CONTEXT, &reason))
-        }
-    }
+    let RelationNamesFailure::Internal(reason) = failure;
+    compiler_error(native_failure(RELATION_NAMES_CONTEXT, &reason))
 }
