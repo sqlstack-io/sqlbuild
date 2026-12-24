@@ -17,6 +17,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.semantic_checks.helpers im
     diagnostic_notes,
     open_group_files,
     semantic_run,
+    wide_integer_orders,
 )
 
 _CONFIG: str = (
@@ -47,12 +48,19 @@ _ORDER_STATUSES: str = (
     "    columns:\n      - name: customer_id\n        type: INTEGER\n"
     "      - name: amount\n        type: INTEGER\n      - name: status\n        type: TEXT\n"
 )
-_WIDE_INTEGER_ORDERS: str = (
-    "sources:\n  - name: raw_orders\n    description: Orders feed.\n    contract: enforced\n"
-    "    columns:\n      - name: order_id\n        type: HUGEINT\n"
-    "      - name: order_seq\n        type: UBIGINT\n"
-    "      - name: ordered_at\n        type: TIMESTAMP\n"
+_CLICKHOUSE_CONFIG: str = (
+    'name = "orders_semantics"\nadapter = "clickhouse"\ndefault_target = "dev"\n\n'
+    '[connection]\nhost = "localhost"\n\n[targets.dev]\nschema = "analytics"\n'
 )
+_SEQUENCE_CURSOR_MODEL: str = (
+    'MODEL (\n  description "Order events",\n  materialized incremental,\n'
+    "  incremental_strategy delete_insert,\n  unique_key [order_id],\n"
+    "  cursor order_seq,\n  cursor_type timestamp,\n  cursor_grain day,\n"
+    "  cursor_inputs (\n    raw_orders order_seq,\n  ),\n);\n\n"
+    'SELECT order_id, order_seq FROM __source("raw_orders")\n'
+)
+
+
 _FAILING_FILES: dict[str, str] = {
     "sqlbuild_project.toml": _CONFIG + "\n[settings]\nrequire_sql_analysis = true\n",
     "sql/sources/raw.yml": _SOURCES,
@@ -139,30 +147,21 @@ _METADATA_FILES: dict[str, str] = {
             description="a timestamp cursor on a DuckDB unsigned integer column",
             files={
                 "sqlbuild_project.toml": _CONFIG,
-                "sql/sources/raw.yml": _WIDE_INTEGER_ORDERS,
-                "sql/models/order_events.sql": (
-                    "MODEL (\n  description \"Order events\",\n  materialized incremental,\n"
-                    "  incremental_strategy delete_insert,\n  unique_key [order_id],\n"
-                    "  cursor order_seq,\n  cursor_type timestamp,\n"
-                    "  cursor_inputs (\n    raw_orders order_seq,\n  ),\n);\n\n"
-                    'SELECT order_id, order_seq FROM __source("raw_orders")\n'
-                ),
+                "sql/sources/raw.yml": wide_integer_orders(sequence_type="UBIGINT"),
+                "sql/models/order_events.sql": _SEQUENCE_CURSOR_MODEL,
             },
             expected_codes=("B301",),
             expected_notes=(),
         ),
         NativeSemanticChecksCliTestCase(
-            description="a DuckDB HUGEINT column compared with a timestamp",
+            description="a timestamp cursor on a ClickHouse Nullable unsigned integer column",
             files={
-                "sqlbuild_project.toml": _CONFIG,
-                "sql/sources/raw.yml": _WIDE_INTEGER_ORDERS,
-                "sql/models/late_orders.sql": (
-                    'MODEL (description "Late orders");\n\n'
-                    'SELECT order_id FROM __source("raw_orders") WHERE order_id > ordered_at\n'
-                ),
+                "sqlbuild_project.toml": _CLICKHOUSE_CONFIG,
+                "sql/sources/raw.yml": wide_integer_orders(sequence_type="Nullable(UInt32)"),
+                "sql/models/order_events.sql": _SEQUENCE_CURSOR_MODEL,
             },
-            expected_codes=("B212",),
-            expected_notes=("order_id is HUGEINT, ordered_at is TIMESTAMP",),
+            expected_codes=("B301",),
+            expected_notes=(),
         ),
         NativeSemanticChecksCliTestCase(
             description="an unqualified group key two sources without columns may both hold",

@@ -4,7 +4,7 @@ use serde_json::Value;
 use sqlbabel_syntax::tokens::models::Dialect;
 
 use crate::type_system::_helpers::fallback::{
-    normalize_with_fallback, python_or_default, simple, snowflake_integer,
+    dialect_accepts, normalize_with_fallback, python_or_default, simple, snowflake_integer,
     timestamp_normalized_name,
 };
 use crate::type_system::_helpers::python_text::{python_int, split_type_and_params, upper};
@@ -91,6 +91,9 @@ pub(crate) fn normalize_parsed(
     let bigquery: bool = dialect == Some(TypeDialect::BigQuery);
     let dtype: &str = dtype_name.as_str();
 
+    if !dialect_accepts(dtype, dialect) {
+        return simple(&normalized_name, TypeFamily::Other);
+    }
     if bigquery && INTEGER_PARSE_TYPE_NAMES.contains(&dtype) {
         return simple("INT64", TypeFamily::Integer);
     }

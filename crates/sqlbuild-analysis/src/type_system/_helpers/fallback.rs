@@ -5,12 +5,13 @@ use crate::type_system::_helpers::python_text::{
 };
 use crate::type_system::constants::{
     BIGNUMERIC_TYPE_NAME, BOOLEAN_TYPE_NAMES, DATE_TYPE_NAME, DATETIME_TYPE_NAME,
-    DECIMAL_TYPE_NAMES, DEFAULT_TEXT_LENGTH, FIXED_PRECISION_DECIMAL_TYPES, FLOAT_TYPE_NAMES,
-    INTEGER_PRECISION, INTEGER_SCALE, INTEGER_SIGN_WORDS, INTEGER_TYPE_NAMES, MONEY_TYPE_DIALECTS,
-    MONEY_TYPE_NAMES, NORMALIZED_LTZ_INPUT_TYPE_NAME, NORMALIZED_NTZ_INPUT_TYPE_NAMES,
-    NORMALIZED_TZ_INPUT_TYPE_NAME, OFFSET_TIMESTAMP_TYPE_NAMES, PRECISE_DATETIME_TYPE_NAMES,
-    SIZED_TEXT_TYPE_NAMES, STRING_TYPE_NAMES, TEXT_TYPE_NAME, TIMESTAMP_TYPE_TOKEN,
-    TRANSPARENT_TYPE_WRAPPERS, UNBOUNDED_TEXT_TYPE_NAMES, VARCHAR_TYPE_NAME, WIDE_DATE_TYPE_NAMES,
+    DECIMAL_TYPE_NAMES, DEFAULT_TEXT_LENGTH, DIALECT_TYPE_NAMES, FIXED_PRECISION_DECIMAL_TYPES,
+    FLOAT_TYPE_NAMES, INTEGER_PRECISION, INTEGER_SCALE, INTEGER_SIGN_WORDS, INTEGER_TYPE_NAMES,
+    MONEY_TYPE_DIALECTS, MONEY_TYPE_NAMES, NORMALIZED_LTZ_INPUT_TYPE_NAME,
+    NORMALIZED_NTZ_INPUT_TYPE_NAMES, NORMALIZED_TZ_INPUT_TYPE_NAME, OFFSET_TIMESTAMP_TYPE_NAMES,
+    PRECISE_DATETIME_TYPE_NAMES, SIZED_TEXT_TYPE_NAMES, STRING_TYPE_NAMES, TEXT_TYPE_NAME,
+    TIMESTAMP_TYPE_TOKEN, TRANSPARENT_TYPE_WRAPPERS, UNBOUNDED_TEXT_TYPE_NAMES, VARCHAR_TYPE_NAME,
+    WIDE_DATE_TYPE_NAMES,
 };
 use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect, TypeFamily};
 
@@ -20,13 +21,18 @@ pub(crate) fn normalize_with_fallback(
     dialect: Option<TypeDialect>,
 ) -> NormalizedType {
     let normalized: String = remove_python_space(str::trim(&upper(type_sql)));
-    if let Some(wrapped) = wrapped_type(&normalized) {
+    if accepts_every_name(dialect)
+        && let Some(wrapped) = wrapped_type(&normalized)
+    {
         return NormalizedType {
             normalized_name: normalized.clone(),
             ..normalize_with_fallback(wrapped, dialect)
         };
     }
     let (base_type, params) = split_type_and_params(&normalized);
+    if !dialect_accepts(base_type, dialect) {
+        return simple(&normalized, TypeFamily::Other);
+    }
     let first: Option<PythonInteger> = params.first().cloned();
     let second: Option<PythonInteger> = params.get(1).cloned();
     let snowflake: bool = dialect == Some(TypeDialect::Snowflake);
@@ -147,6 +153,25 @@ pub(crate) fn normalize_with_fallback(
     simple(&normalized, TypeFamily::Other)
 }
 
+/// Whether `dialect` accepts the type name `name`: a dialect that refuses it gives it no family.
+pub(crate) fn dialect_accepts(name: &str, dialect: Option<TypeDialect>) -> bool {
+    let Some(dialect) = dialect.filter(|dialect| !accepts_every_name(Some(*dialect))) else {
+        return true;
+    };
+    !INTEGER_SIGN_WORDS
+        .iter()
+        .any(|word| signed_integer_name(name, word))
+        && DIALECT_TYPE_NAMES
+            .iter()
+            .find(|(listed, _)| *listed == name)
+            .is_none_or(|(_, dialects)| dialects.contains(&dialect))
+}
+
+/// Whether `dialect` takes every type name: ClickHouse and SQLite, which have no type dialect, and the generic one.
+fn accepts_every_name(dialect: Option<TypeDialect>) -> bool {
+    dialect.is_none_or(|dialect| dialect == TypeDialect::Generic)
+}
+
 /// The scalar inside ClickHouse's `Nullable(T)` or `LowCardinality(T)`, where ClickHouse accepts it.
 fn wrapped_type(normalized: &str) -> Option<&str> {
     let inner: &str = TRANSPARENT_TYPE_WRAPPERS.iter().find_map(|(open, close)| {
@@ -163,12 +188,16 @@ fn wrapped_type(normalized: &str) -> Option<&str> {
 /// Whether `name` is an integer type name, alone or with a sign word before or after it.
 fn integer_name(name: &str) -> bool {
     INTEGER_TYPE_NAMES.contains(&name)
-        || INTEGER_SIGN_WORDS.iter().any(|word| {
-            [name.strip_suffix(word), name.strip_prefix(word)]
-                .into_iter()
-                .flatten()
-                .any(|rest| INTEGER_TYPE_NAMES.contains(&rest))
-        })
+        || INTEGER_SIGN_WORDS
+            .iter()
+            .any(|word| signed_integer_name(name, word))
+}
+
+/// Whether `name` is an integer type name with `word` after or before it, as in `INTUNSIGNED`.
+fn signed_integer_name(name: &str, word: &str) -> bool {
+    name.strip_suffix(word)
+        .or_else(|| name.strip_prefix(word))
+        .is_some_and(|rest| INTEGER_TYPE_NAMES.contains(&rest))
 }
 
 /// Python's `_timestamp_normalized_name`: Snowflake spells its timestamp aliases one way.
