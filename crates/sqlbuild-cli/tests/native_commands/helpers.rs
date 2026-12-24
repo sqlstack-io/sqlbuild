@@ -177,3 +177,44 @@ pub(crate) fn latest_store_version() -> u32 {
         })
         .expect("the history migration that hands the store over to its components")
 }
+
+/// A new, empty PostgreSQL database on the test server: the admin pool, its name and its URL.
+pub(crate) async fn isolated_postgres_database() -> (sqlx_postgres::PgPool, String, String) {
+    let url = std::env::var("SQLBUILD_TEST_CONTROL_POSTGRES_URL").expect(
+        "PostgreSQL integration requires the disposable database harness; run make test-native",
+    );
+    let admin = sqlx_postgres::PgPool::connect(&url)
+        .await
+        .expect("connect to test PostgreSQL");
+    let name = format!("sqb_cli_{}", uuid::Uuid::now_v7().simple());
+    sqlx_core::query::query(&format!("CREATE DATABASE {name}"))
+        .execute(&admin)
+        .await
+        .expect("create isolated test database");
+    let mut isolated = reqwest::Url::parse(&url).expect("test PostgreSQL URL");
+    isolated.set_path(&name);
+    (admin, name, isolated.to_string())
+}
+
+/// Run `statements` on the PostgreSQL database at `url`.
+pub(crate) async fn run_postgres(url: &str, statements: &[&str]) {
+    let pool = sqlx_postgres::PgPool::connect(url)
+        .await
+        .expect("connect to isolated test database");
+    for statement in statements {
+        sqlx_core::query::query(statement)
+            .execute(&pool)
+            .await
+            .expect("run test statement");
+    }
+    pool.close().await;
+}
+
+/// Remove a database `isolated_postgres_database` made.
+pub(crate) async fn drop_postgres_database(admin: sqlx_postgres::PgPool, name: &str) {
+    sqlx_core::query::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+        .execute(&admin)
+        .await
+        .expect("remove isolated test database");
+    admin.close().await;
+}

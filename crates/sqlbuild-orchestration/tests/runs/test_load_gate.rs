@@ -9,6 +9,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
+use crate::run_core::runs::models::RecallDeliveryWindow;
 use crate::runs::models::SqlRunHost;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;
@@ -276,13 +277,19 @@ fn given_a_target_holding_heavy_recall_history_on_postgresql_when_its_location_l
             analyze_recall(store).await;
             let started = Instant::now();
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, listed) = recall_deliveries_in::<SqlRunHost>(
+            let (transaction, page) = recall_deliveries_in::<SqlRunHost>(
                 transaction,
                 (location, "development"),
-                ended - TimeDelta::minutes(1),
+                &RecallDeliveryWindow {
+                    since: ended - TimeDelta::minutes(1),
+                    after: None,
+                    limit: None,
+                    run_log_days: None,
+                },
             )
             .await
             .expect("list");
+            let listed = page.invocations;
             let listing_ms = started.elapsed().as_millis();
             let (transaction, scanned) = sequential_recall_scans(transaction).await;
             commit(transaction).await.expect("commit");

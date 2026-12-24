@@ -3,6 +3,7 @@
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::main::append_recall::append_recall;
 use crate::store_recall::models::RecallAppendOutcome;
+use dagnet_server::runs::main::claims::claim_id::claim_id;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -212,22 +213,28 @@ pub(crate) const RUN_STATEMENTS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The scheduler's record that `worker/{claim_id}` claimed run `run_id`.
-pub(crate) fn claimed_row(run_id: uuid::Uuid, claim_id: &str) -> RecallRow {
+/// The scheduler's record that `worker/{claim}` claimed run `run_id`, stored under the claim, which the run's ID decides.
+pub(crate) fn claimed_row(run_id: uuid::Uuid) -> RecallRow {
     let envelope = RowEnvelope {
         invocation_id: format!("scheduler/{run_id}"),
         invocation_started_at: "2026-01-02T00:00:00Z".into(),
         producer_version: "test".into(),
     };
-    event_object_row(&envelope, json!({"event_id": format!("scheduler/{run_id}-run_claimed"), "event_type": "run_claimed",
+    let claim_id: String = claim_id(run_id).to_string();
+    event_object_row(&envelope, json!({"event_id": claim_id, "event_type": "run_claimed",
         "schema_version": 1, "occurred_at": "2026-01-02T00:00:00Z", "producer": "sqlbuild", "invocation_sequence": 1,
         "payload": {"claim": {"claim_id": claim_id}}})
         .as_object().expect("event object")).expect("claim fact")
 }
 
-/// Each invocation's statements, one finished and one running, on one resource id each names differently.
+/// Each scoped invocation's statements, one finished and one running, on one resource id each names differently.
 pub(crate) fn scoped_statement_rows() -> Vec<RecallRow> {
-    SCOPED_INVOCATIONS
+    statement_rows(&SCOPED_INVOCATIONS)
+}
+
+/// Each invocation's statements, one finished and one running, on one resource id each names differently.
+pub(crate) fn statement_rows(invocations: &[&str]) -> Vec<RecallRow> {
+    invocations
         .iter()
         .flat_map(|invocation_id| {
             let envelope = RowEnvelope {

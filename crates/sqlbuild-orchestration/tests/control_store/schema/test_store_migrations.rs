@@ -8,17 +8,21 @@ use crate::control_store::tests::schema::helpers::{
     without_moved_columns,
 };
 use crate::control_store::tests::schema::test_types::{
-    BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
-    MigrationFilesTestCase, MigrationRefusalTestCase, PinnedChecksumTestCase,
-    RewriteHistoryUpgradeTestCase, ServiceAccountUpgradeTestCase, ShippedMigrationFilesTestCase,
-    SourceAccessTestCase, StoreMigrationPlanTestCase, TableRebuildTestCase,
+    BaselineUpgradeTestCase, BrokenMigrationTestCase, DeliveredDecisionsIndexTestCase,
+    LiveWorkUpgradeTestCase, MigrationFilesTestCase, MigrationRefusalTestCase,
+    PinnedChecksumTestCase, RewriteHistoryUpgradeTestCase, ServiceAccountUpgradeTestCase,
+    ShippedMigrationFilesTestCase, SourceAccessTestCase, StoreMigrationPlanTestCase,
+    TableRebuildTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::run_core::runs::main::recall_delivery::delivered_scheduler_events::delivered_scheduler_events;
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::store_migrations::_helpers::migration::COMPONENTS;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
+use crate::store_migrations::_helpers::migration::SQLBUILD_MIGRATIONS;
 use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::constants::BASELINE_VERSION;
+use crate::store_migrations::constants::SQLBUILD_CONCURRENT_INDEXES;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::main::plan_store_migration::plan_store_migration;
 use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
@@ -74,6 +78,11 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
         34,
         "00c4a5cd5044988b1e35bd1ff146bf8f42c0e3c8ea86eb08d52717fd50bf2506",
     ),
+    (
+        "sqlbuild",
+        35,
+        "735fdaea3ad204b2bf057ec04ec2896afc3a8889c5ab35b2888f00285978d5ac",
+    ),
 ];
 
 /// Each PostgreSQL component's checksum by version: append one with each of its migrations and never edit one.
@@ -107,6 +116,11 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
         "sqlbuild",
         34,
         "40038efc0f7b414b551e8984b12d3368f8d3c7fc72552fed2122083d35ca493c",
+    ),
+    (
+        "sqlbuild",
+        35,
+        "c6710124abfa33e524f6838ca08eb6470cd93943a3dfc936fb8af5aeeb0003c4",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
@@ -1013,8 +1027,13 @@ fn given_the_shipped_migration_files_when_listed_then_each_number_names_the_one_
     }];
     for test_case in test_cases {
         let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(test_case.directory);
+        let shipped: Vec<Migration> = MIGRATIONS
+            .iter()
+            .chain(SQLBUILD_MIGRATIONS)
+            .copied()
+            .collect();
         assert_eq!(
-            migration_file_mismatches(&directory, BASELINE_VERSION, MIGRATIONS),
+            migration_file_mismatches(&directory, BASELINE_VERSION, &shipped),
             test_case.expected_mismatches,
             "{}",
             test_case.description
@@ -1062,6 +1081,27 @@ fn given_migration_files_that_clash_or_are_missing_when_listed_then_each_wrong_n
             ),
             test_case.expected_mismatches,
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_the_delivered_decisions_index_when_its_sql_is_read_then_it_lists_the_decision_types_the_listing_reads_in_order()
+ {
+    let test_cases = [DeliveredDecisionsIndexTestCase {
+        description: "the concurrent indexes every open builds",
+        sql: SQLBUILD_CONCURRENT_INDEXES,
+        expected_matches_listing: true,
+    }];
+    let predicate = format!("WHERE event_type IN ({});", delivered_scheduler_events());
+    for test_case in test_cases {
+        assert_eq!(
+            test_case.sql.lines().any(|line| {
+                line.contains("recall_events_delivered_decisions") && line.ends_with(&predicate)
+            }),
+            test_case.expected_matches_listing,
+            "{}: SQLite uses a partial index only when the query's IN list matches it exactly, so the index names the listing's decision types in the same order",
             test_case.description
         );
     }
