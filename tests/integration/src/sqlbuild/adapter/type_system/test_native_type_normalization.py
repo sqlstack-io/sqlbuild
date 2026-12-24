@@ -223,7 +223,7 @@ def test_given_generated_types_when_normalizing_then_every_known_dialect_answers
             description="a dialect-specific type outside the old native build",
             type_sql="UInt8",
             dialect="clickhouse",
-            expected_type=NormalizedType(normalized_name="UINT8", family=TypeFamily.OTHER),
+            expected_type=NormalizedType(normalized_name="UINT8", family=TypeFamily.INTEGER),
             expected_parse_error_logged=False,
         ),
     ],

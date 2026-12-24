@@ -140,6 +140,7 @@ from sqlbuild.executor.run._helpers.validation.declared_nullability import (
     store_declared_nullability,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import (
+    adopted_stored_columns,
     enforce_types_staged,
     stored_declared_columns,
 )
@@ -3160,6 +3161,11 @@ def _enforce_microbatch_types(
                     ),
                     table_config={"table_type": TableType.TRANSIENT},
                     statement_recorder=state.statement_recorder,
+                    adopted_columns=adopted_stored_columns(
+                        adapter=context.adapter,
+                        declared_columns=declared_columns,
+                        stored_columns=target_columns,
+                    ),
                 )
             refuse_declared_nulls(
                 adapter=context.adapter,

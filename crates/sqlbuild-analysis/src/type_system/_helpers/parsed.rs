@@ -4,7 +4,7 @@ use serde_json::Value;
 use sqlbabel_syntax::tokens::models::Dialect;
 
 use crate::type_system::_helpers::fallback::{
-    normalize_with_fallback, python_or_default, simple, snowflake_integer,
+    dialect_accepts, normalize_with_fallback, python_or_default, simple, snowflake_integer,
     timestamp_normalized_name,
 };
 use crate::type_system::_helpers::python_text::{python_int, split_type_and_params, upper};
@@ -15,8 +15,8 @@ use crate::type_system::constants::{
     CUSTOM_NORMALIZATION_TYPE_NAMES, CUSTOM_TYPE_TAG, DATE_TYPE_NAME, DATETIME_TYPE_NAME,
     DECIMAL_TYPE_NAMES, FLOAT_TYPE_NAMES, FLOAT_WIRE_TYPE_NAME, INTEGER_PARSE_TYPE_NAMES,
     INTEGER_PRECISION, INTEGER_SCALE, INTEGER_TYPE_NAMES, MAX_TYPE_NESTING, SIZED_TEXT_TYPE_NAMES,
-    STRING_TYPE_NAMES, TIMESTAMP_TYPE_NAMES, TYPE_TAG_ALIASES, UNBOUNDED_TEXT_TYPE_NAMES,
-    VARCHAR_TYPE_NAME,
+    STORED_SPELLING_DIALECTS, STRING_TYPE_NAMES, TIMESTAMP_TYPE_NAMES, TYPE_TAG_ALIASES,
+    UNBOUNDED_TEXT_TYPE_NAMES, VARCHAR_TYPE_NAME,
 };
 use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect, TypeFamily};
 use crate::warehouse_types::main::type_tree::type_tree;
@@ -91,6 +91,9 @@ pub(crate) fn normalize_parsed(
     let bigquery: bool = dialect == Some(TypeDialect::BigQuery);
     let dtype: &str = dtype_name.as_str();
 
+    if !dialect_accepts(dtype, dialect) {
+        return simple(&normalized_name, TypeFamily::Other);
+    }
     if bigquery && INTEGER_PARSE_TYPE_NAMES.contains(&dtype) {
         return simple("INT64", TypeFamily::Integer);
     }
@@ -175,6 +178,9 @@ pub(crate) fn normalize_parsed(
     }
     if dtype == DATETIME_TYPE_NAME {
         return simple(&normalized_name, TypeFamily::Datetime);
+    }
+    if STORED_SPELLING_DIALECTS.contains(&spelling) {
+        return normalize_with_fallback(&normalized_name, dialect);
     }
     simple(&normalized_name, TypeFamily::Other)
 }
