@@ -97,8 +97,17 @@ def test_given_invalid_metadata_when_planning_then_no_warehouse_connection_is_op
         JoinGroupBindingCase(
             description="members read inside their aliased group",
             model_sql=(
-                "SELECT j.order_id, j.amount FROM (__source(\"raw_orders\") AS o"
-                " JOIN __source(\"raw_customers\") AS c ON o.customer_id = c.customer_id) AS j"
+                'SELECT j.order_id, j.amount FROM (__source("raw_orders") AS o'
+                ' JOIN __source("raw_customers") AS c ON o.customer_id = c.customer_id) AS j'
+            ),
+            expected_errors=(),
+            expected_built=True,
+        ),
+        JoinGroupBindingCase(
+            description="a second member's column read through the group alias",
+            model_sql=(
+                'SELECT j.order_id, j.email FROM (__source("raw_orders") AS o'
+                ' JOIN __source("raw_customers") AS c ON o.customer_id = c.customer_id) AS j'
             ),
             expected_errors=(),
             expected_built=True,
@@ -106,9 +115,9 @@ def test_given_invalid_metadata_when_planning_then_no_warehouse_connection_is_op
         JoinGroupBindingCase(
             description="members read inside a nested aliased group",
             model_sql=(
-                "SELECT k.order_id, k.amount FROM ((__source(\"raw_orders\") AS o"
-                " JOIN __source(\"raw_customers\") AS c ON o.customer_id = c.customer_id) AS j"
-                " JOIN __source(\"raw_customers\") AS d ON j.customer_id = d.customer_id) AS k"
+                'SELECT k.order_id, k.amount FROM ((__source("raw_orders") AS o'
+                ' JOIN __source("raw_customers") AS c ON o.customer_id = c.customer_id) AS j'
+                ' JOIN __source("raw_customers") AS d ON j.customer_id = d.customer_id) AS k'
             ),
             expected_errors=(),
             expected_built=True,
@@ -116,8 +125,8 @@ def test_given_invalid_metadata_when_planning_then_no_warehouse_connection_is_op
         JoinGroupBindingCase(
             description="member read outside its aliased group",
             model_sql=(
-                "SELECT o.order_id, j.amount FROM (__source(\"raw_orders\") AS o"
-                " JOIN __source(\"raw_customers\") AS c ON o.customer_id = c.customer_id) AS j"
+                'SELECT o.order_id, j.amount FROM (__source("raw_orders") AS o'
+                ' JOIN __source("raw_customers") AS c ON o.customer_id = c.customer_id) AS j'
             ),
             expected_errors=("error[B004]", "Unknown table or alias 'o'"),
             expected_built=False,
