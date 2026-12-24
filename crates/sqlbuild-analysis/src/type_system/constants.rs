@@ -98,8 +98,7 @@ const POSTGRES_TYPE_DIALECTS: &[TypeDialect] = &[
     TypeDialect::MotherDuck,
     TypeDialect::Postgres,
 ];
-/// Type names some dialects refuse, with the dialects whose engine accepts each; ClickHouse, SQLite
-/// and the generic dialect accept them all, and a name not listed keeps its family everywhere.
+/// Type names some dialects refuse, with the dialects whose engine accepts each.
 pub(crate) const DIALECT_TYPE_NAMES: &[(&str, &[TypeDialect])] = &[
     ("BIGNUM", DUCKDB_TYPE_DIALECTS),
     ("BPCHAR", POSTGRES_TYPE_DIALECTS),
