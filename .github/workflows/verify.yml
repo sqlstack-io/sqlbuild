@@ -1534,11 +1534,15 @@ jobs:
           -vv --color=yes -n auto --dist loadfile
 
   clickhouse:
-    name: ClickHouse integration and E2E tests
+    name: ClickHouse integration and E2E tests (${{ matrix.version }})
     needs: [changes, lockfile]
     if: needs.changes.outputs.clickhouse == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.engines == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["26.1", "26.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/docker-hub-mirror
@@ -1566,6 +1570,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           TESTCONTAINERS_RYUK_DISABLED: "true"
+          SQLBUILD_TEST_CLICKHOUSE_IMAGE: clickhouse/clickhouse-server:${{ matrix.version }}
         run: >-
           uv run pytest tests
           -m "real_warehouse and clickhouse"

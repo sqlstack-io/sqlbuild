@@ -168,6 +168,10 @@ SQLBuild sets these per-query settings for standard SQL semantics; overriding th
 Wrap `lag`/`lead` arguments in `toNullable(...)` in custom models when you expect `NULL` at window
 edges.
 
+Model connections also insert with `async_insert = 0`, so rows are written when the insert returns.
+Unlike the pinned settings, this is a default: a connection's `settings` can set `async_insert`,
+and a server profile that locks it keeps its value.
+
 Loads also run with the settings SQLLoad sets, over any the server's settings profile gives the
 connection the loads write through (the target's `loader_connection`, else its `connection`):
 
