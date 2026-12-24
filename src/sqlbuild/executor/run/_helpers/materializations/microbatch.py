@@ -113,6 +113,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
     _apply_schema_change,
     _execute_dml,
     _widenable_columns,
+    refuse_ignored_text_changes,
     refuse_null_merge_keys,
     refuse_rows_outside_window,
 )
@@ -3084,6 +3085,14 @@ def _apply_microbatch_schema_change(
                 delta_columns=delta_columns,
                 target_columns=target_columns,
                 statement_recorder=state.statement_recorder,
+            )
+            refuse_ignored_text_changes(
+                adapter=context.adapter,
+                connection=context.connection,
+                on_schema_change=context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
+                target_columns=target_columns,
+                delta_columns=delta_columns,
+                delta_qualified=targets.delta_qualified,
             )
             schema_warnings: tuple[str, ...] = _apply_schema_change(
                 context=context,

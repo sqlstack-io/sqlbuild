@@ -52,6 +52,7 @@ from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_trun
 from sqlbuild.adapter.type_system.main.text_insert_checks_length import (
     text_insert_checks_length,
 )
+from sqlbuild.adapter.type_system.main.text_retyped import text_retyped
 from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
@@ -83,6 +84,7 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
 )
+from sqlbuild.executor.run._helpers.validation.altered_text import refuse_altered_text
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -318,6 +320,14 @@ def execute_incremental_entry(
 
     try:
         with diagnostics_context(sqlbuild_phase="schema_change", sqlbuild_action_name="inspect"):
+            refuse_ignored_text_changes(
+                adapter=adapter,
+                connection=connection,
+                on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
+                target_columns=target_columns,
+                delta_columns=delta_columns,
+                delta_qualified=delta_qualified,
+            )
             warnings.extend(
                 _apply_schema_change(
                     context=context,
@@ -844,6 +854,43 @@ def _insert_holds(
         and text_insert_checks_length(
             target_type=target_type, delta_type=delta_type, dialect=dialect
         )
+    )
+
+
+def refuse_ignored_text_changes(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    on_schema_change: OnSchemaChange,
+    target_columns: tuple[ColumnInfo, ...],
+    delta_columns: tuple[ColumnInfo, ...],
+    delta_qualified: str,
+) -> None:
+    """Refuse delta text an ignored type change would cut or change on insert into the target."""
+
+    if on_schema_change != OnSchemaChange.IGNORE:
+        return
+    target_map: dict[str, str] = {column_name_key(col.name): col.type for col in target_columns}
+    refuse_altered_text(
+        adapter=adapter,
+        connection=connection,
+        qualified=delta_qualified,
+        columns=tuple(
+            ColumnInfo(name=column.name, type=target_map[column_name_key(column.name)])
+            for column in delta_columns
+            if column_name_key(column.name) in target_map
+            and text_retyped(
+                target_type=target_map[column_name_key(column.name)],
+                delta_type=column.type,
+                dialect=adapter.sql_analysis_dialect_name,
+            )
+            and not _insert_holds(
+                adapter=adapter,
+                on_schema_change=on_schema_change,
+                target_type=target_map[column_name_key(column.name)],
+                delta_type=column.type,
+            )
+        ),
     )
 
 

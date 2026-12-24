@@ -219,3 +219,16 @@ class TextWideningE2ETestCase:
     expected_return_code: int
     expected_fragment: str
     expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerDeclaredLengthE2ETestCase:
+    """A table model column declared with a text type its produced text may not fit."""
+
+    description: str
+    column_type: str
+    source_type: str
+    tier: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[str, ...], ...]
