@@ -273,7 +273,9 @@ def compile_and_assemble(*, project_dir: Path) -> CompiledProjectView:
     """Attach and assemble a DuckDB fixture so scope placement is validated."""
 
     return assemble_project(
-        inputs=compile_project_inputs(project_dir=project_dir), skip_column_inference=True
+        inputs=compile_project_inputs(project_dir=project_dir),
+        inference_profile=ExpressionInferenceProfile(sql_analysis_dialect="duckdb"),
+        skip_column_inference=True,
     )
 
 

@@ -1,26 +1,24 @@
 //! Python's dict walk over each parsed statement: tables, CTE names and temporary tables.
 
 use dagnet_core::text::main::python_casefold::python_casefold;
-use polyglot_sql::{Dialect, Expression};
 use serde_json::{Map, Value};
+use sqlbabel_syntax::Expression;
 
-use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
+use crate::analysis_route::main::analysis_route::analysis_route;
+use crate::analysis_route::models::AnalysisRoute;
 use crate::relation_names::constants::{
-    CATALOG_KEY, CREATE_TABLE_KEY, CTE_ALIAS_KEY, CTE_LIST_KEY, GENERIC_DIALECT, NAME_KEY,
-    QUALIFIER_SEPARATOR, SCHEMA_KEY, TABLE_KEYS, TEMPORARY_KEY,
+    CATALOG_KEY, CREATE_TABLE_KEY, CTE_ALIAS_KEY, CTE_LIST_KEY, NAME_KEY, QUALIFIER_SEPARATOR,
+    SCHEMA_KEY, TABLE_KEYS, TEMPORARY_KEY,
 };
 use crate::relation_names::errors::RelationNamesFailure;
 use crate::relation_names::models::{ExtractedRelations, RelationName};
 
-/// Python's `extract_relation_names_impl`: None where the wheel's `parse` raises `PolyglotError`.
+/// Python's `extract_relation_names_impl`: None where the dialect's parser cannot read the SQL whole.
 pub(crate) fn extracted_relations(
     sql: &str,
     dialect: Option<&str>,
 ) -> Result<Option<ExtractedRelations>, RelationNamesFailure> {
-    let dialect: &str = dialect
-        .filter(|name| !name.is_empty())
-        .unwrap_or(GENERIC_DIALECT);
-    let Some(statements) = parsed_statements(sql, dialect)? else {
+    let Some(statements) = parsed_statements(sql, dialect) else {
         return Ok(None);
     };
     let mut extracted: ExtractedRelations = ExtractedRelations::default();
@@ -46,18 +44,15 @@ pub(crate) fn extracted_relations(
     Ok(Some(extracted))
 }
 
-/// The wheel's guarded `parse`: Ok(None) is the `PolyglotError` Python catches.
-fn parsed_statements(
-    sql: &str,
-    dialect: &str,
-) -> Result<Option<Vec<Expression>>, RelationNamesFailure> {
-    let parser: Dialect = Dialect::get_by_name(dialect).ok_or_else(|| {
-        RelationNamesFailure::UnknownDialect(format!("Unknown dialect: {dialect}"))
-    })?;
-    match parser.parse_with_options(sql, &polyglot_parse_options()) {
-        Ok(statements) => Ok(Some(statements)),
-        Err(_polyglot_error) => Ok(None),
-    }
+/// Every statement of `sql` when the dialect's SQLBabel parser reads all of it; none for a dialect it has no parser for.
+fn parsed_statements(sql: &str, dialect: Option<&str>) -> Option<Vec<Expression>> {
+    let AnalysisRoute::Native(module) = analysis_route(dialect) else {
+        return None;
+    };
+    let Ok(parsed) = module.parse(sql) else {
+        return None;
+    };
+    parsed.gaps.is_empty().then_some(parsed.statements)
 }
 
 /// Python's `_walk`: every object, popping the last pending value first.

@@ -55,7 +55,7 @@ class MyDatabaseAdapter(BaseAdapter):
         ...
 ```
 
-Set `sql_analysis_dialect_name` to the SQL dialect name that matches your engine's SQL syntax. This enables compile-time SQL validation, column inference, column lineage, and local scenario replay for your adapter. If omitted, SQLBuild uses generic SQL parsing. 
+Set `sql_analysis_dialect_name` to the dialect whose SQL syntax your engine accepts: `duckdb`, `snowflake`, `bigquery`, `databricks`, `postgres`, `clickhouse`, `sqlserver` or `sqlite`. This enables compile-time SQL validation, column inference, column lineage, and local scenario replay for your adapter. Without it, compile reports `P026` for your models instead of analysing them, and `sqb diff` refuses raw queries with `C234` because it can't check that they are read-only.
 
 For full control with no inherited defaults, subclass `StrictAdapter` instead. Every method is abstract and must be implemented explicitly. SQLBuild raises a clear error listing any unimplemented methods.
 

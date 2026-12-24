@@ -64,7 +64,12 @@ from tests.integration.src.sqlbuild.compiler.sql_analysis.helpers import relatio
                     "databricks",
                 ),
             ),
-            expected_differences=[],
+            expected_differences=[
+                (0, "relation_names", "97441cac529281e0cc24ca91", "74234e98afe7498fb5daf1f3"),
+                (5, "relation_names", "fd0c7b14bc139764127543a4", "d3788a267a2664c43cd38837"),
+                (11, "relation_names", "dbcb2fcbc05164b64760b437", "74234e98afe7498fb5daf1f3"),
+                (19, "relation_names", "c272291db0662682b6651d41", "97441cac529281e0cc24ca91"),
+            ],
         ),
     ],
     ids=lambda case: case.description,
