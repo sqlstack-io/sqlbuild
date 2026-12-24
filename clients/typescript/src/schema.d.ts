@@ -2588,7 +2588,7 @@ export interface components {
             location_id: string;
             location_name: string;
             target: string;
-            /** @description Always `stops_runs`, by `LocationFact::tier`. */
+            /** @description The host's tier for a target that stopped checking in. */
             tier: components["schemas"]["ProblemTier"];
         };
         /** @enum {string} */
@@ -3234,7 +3234,7 @@ export interface components {
             location_name: string;
             name: string;
             target: string;
-            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            /** @description Always `needs_attention`. */
             tier: components["schemas"]["ProblemTier"];
             /** @description The times that were due by the republish but never ticked, oldest first. */
             times: string[];
@@ -4021,7 +4021,7 @@ export interface components {
              */
             refresh_at: string;
             target: string;
-            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            /** @description Always `needs_attention`. */
             tier: components["schemas"]["ProblemTier"];
             /** Format: uuid */
             trigger_id: string;
@@ -4473,7 +4473,7 @@ export interface components {
             /** Format: date-time */
             scheduled_for: string;
             target: string;
-            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            /** @description Always `needs_attention`. */
             tier: components["schemas"]["ProblemTier"];
             /** Format: uuid */
             trigger_id: string;
@@ -4514,7 +4514,7 @@ export interface components {
             /** @description Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0. */
             more: boolean;
         };
-        /** @description A paused sensor, as a person deciding how to turn it back on sees it. */
+        /** @description What a person sees of a paused sensor: its backlog, when an operator paused it, and its `on_resume`. */
         PausedSensor: {
             backlog: components["schemas"]["PausedBacklog"];
             /** @description Whether the reader may choose to skip: they hold trigger.toggle and sensor.reset_cursor on every node of the target. */
@@ -5175,7 +5175,7 @@ export interface components {
          * @enum {string}
          */
         ProblemTier: "stops_runs" | "needs_attention";
-        /** @description Code that injects a provider: a node (`loader`, `asset`, `check`, `hook` or `materialization`, keyed `kind:name`), an `event_exporter` or a `sink`. */
+        /** @description Code that injects a provider: a node (keyed `kind:name`), an `event_exporter` or a `sink`. */
         ProviderConsumer: {
             kind: string;
             name: string;
@@ -5193,7 +5193,7 @@ export interface components {
             /** @description Jobs whose selection includes one of those nodes. */
             jobs?: string[];
             name: string;
-            /** @description Snapshot nodes that run that code: Python nodes, models calling a hook or using a materialization, and sources a loader fills. */
+            /** @description Snapshot nodes that run that code. */
             nodes?: string[];
             /** @description The file declaring the class, relative to the project. */
             path: string;
@@ -5221,14 +5221,14 @@ export interface components {
             /** Format: uuid */
             snapshot_id?: string | null;
         };
-        /** @description A changed subject, such as `model:orders`, or `role:analyst` (`role:` for those who can't assign roles). */
+        /** @description A changed subject, such as `asset:orders`, or `role:analyst` (`role:` for those who can't assign roles). */
         PublishedChange: {
             change_kind: string;
             /** @description A changed node's columns added, removed or retyped since the previous publication, as its definition lists them. */
             columns?: components["schemas"]["ColumnChange"][];
             /** @description A changed node whose source text is the same and whose compiled SQL differs, as through a macro or variable. */
             compiled_only?: boolean;
-            /** @description What changed in a changed node's own source or config, such as `SQL and config changed`; absent when neither did. */
+            /** @description What changed in a changed node's own source or config, such as `Python and config changed`; absent when neither did. */
             detail?: string | null;
             subject_key: string;
         };
@@ -5431,12 +5431,12 @@ export interface components {
             /** Format: date-time */
             rechecked_at: string;
             target: string;
-            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            /** @description Always `needs_attention`. */
             tier: components["schemas"]["ProblemTier"];
             /** Format: uuid */
             trigger_id: string;
         };
-        /** @description The server's newest refusal of a location that runs another SQLBuild release than the server. */
+        /** @description The server's newest refusal of a location that runs another release than the server. */
         ReleaseRefusal: {
             /** @description The refusal the location received, naming both releases. */
             reason: string;
@@ -6009,7 +6009,7 @@ export interface components {
              */
             version: number;
         };
-        /** @description A node in one run of a location target, such as a group member's run. */
+        /** @description One node of one run whose error to read. */
         RunNodeErrorKey: {
             node_key: string;
             /** Format: uuid */
@@ -6033,7 +6033,7 @@ export interface components {
         RunNodeErrorsRequest: {
             nodes: components["schemas"]["RunNodeErrorKey"][];
         };
-        /** @description A node's outcome error in one run: redacted, bounded text and the project file of the node, never its SQL. */
+        /** @description A failed node's error, as a person with view.evidence on it reads it. */
         RunNodeFailure: {
             error_code?: string | null;
             /** @description The node's output in the UI; null when the server has no origin. */
@@ -6043,11 +6043,11 @@ export interface components {
             node_key: string;
             /** @description Relative to the project root, with `/` separators; null when the run's snapshot is gone. */
             path?: string | null;
-            /** @description Where a model failed, such as `staging`, `audit` or `post_hook`; null for other nodes or when not reported. */
+            /** @description Where the node failed, such as `staging`, `audit` or `post_hook`; null for other nodes or when not reported. */
             phase?: string | null;
             /** @description The node in the run's UI page; null when the server has no origin. */
             url?: string | null;
-            /** @description What the node warned of while it ran, such as a capped cursor window. Only the node error reads, which need view.evidence, return them; absent when there are none or the run's history has been pruned. */
+            /** @description What the node warned of while it ran; absent when there are none or the run's history has been pruned. */
             warnings?: string[];
         };
         RunNodeRecord: {
@@ -6488,11 +6488,11 @@ export interface components {
             /** Format: int64 */
             storage_id: number;
         };
-        /** @description The nodes `sqb build --select … --exclude …` selects in the current publication, or why it refuses the selectors. */
+        /** @description The nodes a selection picks in the current publication, or why the host refuses the selectors. */
         SelectionEvaluation: {
             /**
              * Format: int64
-             * @description How many of them are audits, keyed `audit:<name>[:…]`.
+             * @description How many of them are audits, for a host that has them.
              */
             audits?: number;
             /**
@@ -6528,11 +6528,11 @@ export interface components {
             start: number;
             token: string;
         };
-        /** @description Why `sqb` refuses a selection, where, and what might have been meant. */
+        /** @description Why the host refuses a selection, where, and what might have been meant. */
         SelectionProblem: {
             /** @description The selector error code, such as `S007`; `None` when the selection as a whole is refused. */
             code?: string | null;
-            /** @description `sqb`'s own help line, such as "did you mean 'orders'?". */
+            /** @description The host's own help line, such as "did you mean 'orders'?". */
             help?: string | null;
             location?: null | components["schemas"]["SelectionLocation"];
             message: string;
@@ -6549,28 +6549,28 @@ export interface components {
             index: number;
             /** @description The part as typed, such as `+tag:finanse`. */
             part: string;
-            /** @description `tag`, `path`, `job`, `source`, `seed`, `kind`, `test`, `name`, `glob`, or a Python node type such as `asset`. */
+            /** @description The selector type, such as `tag`, `name`, or a node type such as `asset`. */
             type: string;
             /** @description The value the part names, without its type prefix or `+` markers, such as `finanse`. */
             value: string;
         };
-        /** @description One variable: what declares it, each value set for it, and how many SQL nodes read it. */
+        /** @description One variable: what declares it, each value set for it, and how many nodes read it by name. */
         SelectionVariable: {
             /** @description The only values it takes, when its declaration lists them; withheld like a value. */
             allowed?: unknown[] | null;
-            /** @description The project's `[vars]` names it; false for one only a target or job sets, or SQL reads. */
+            /** @description The project declares it; false for one only a target or job sets, or a node reads. */
             declared: boolean;
             description?: string | null;
             /** @description The jobs whose settings set it. */
             jobs: components["schemas"]["JobVariableValue"][];
             name: string;
             project_default?: unknown;
-            /** @description SQL nodes that read `@@name`. */
+            /** @description Nodes that read it by name. */
             read_by: number;
-            /** @description Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
+            /** @description Its value on this target, which overrides the project's. */
             target_value?: unknown;
         };
-        /** @description The project's variables on a target, as the Plan page offers them after `--vars`. */
+        /** @description The project's variables on a target, as a plan offers them after `--vars`. */
         SelectionVariables: {
             /** @description Python nodes that may read any variable through `ctx.vars`. */
             any_readers: number;
@@ -6820,40 +6820,50 @@ export interface components {
             /** @description Its software version; absent for servers that predate reporting it. */
             version?: string | null;
         };
-        /** @description How long the server keeps each kind of record. */
+        /** @description How long the server keeps each kind of record; null where it keeps them until they are removed. */
         ServerRetention: {
             /** Format: int64 */
-            audit_days: number;
+            audit_days?: number | null;
             /** Format: int64 */
-            heartbeat_days: number;
+            heartbeat_days?: number | null;
             /** Format: int64 */
-            location_health_days: number;
+            location_health_days?: number | null;
             /** Format: int64 */
-            platform_alert_days: number;
+            platform_alert_days?: number | null;
             /**
              * Format: int64
              * @description Days a finished run keeps its log of events, statements and output.
              */
-            run_log_days: number;
+            run_log_days?: number | null;
             /**
              * Format: int64
              * @description Finished runs per location target that keep their logs.
              */
-            run_logs_kept: number;
+            run_logs_kept?: number | null;
+            /**
+             * Format: int64
+             * @description Days the control database keeps a finished run and its node statuses.
+             */
+            run_summary_days?: number | null;
+            /**
+             * Format: int64
+             * @description Days the control database keeps the scheduler's events that name no kept run.
+             */
+            scheduler_event_days?: number | null;
             /** Format: int64 */
-            sensor_evaluation_days: number;
+            sensor_evaluation_days?: number | null;
             /**
              * Format: int64
              * @description Publications kept per location target.
              */
-            snapshots_kept: number;
+            snapshots_kept?: number | null;
             /**
              * Format: int64
              * @description Builds of each node, and results of each check, the store mirrors from the warehouse.
              */
-            state_history_versions: number;
+            state_history_versions?: number | null;
             /** Format: int64 */
-            statistics_days: number;
+            statistics_days?: number | null;
         };
         /** @description The server's version, storage, sign-in and retention, for administrators. */
         ServerSettings: {
@@ -7013,7 +7023,7 @@ export interface components {
              */
             skipped_at: string;
             target: string;
-            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            /** @description Always `needs_attention`. */
             tier: components["schemas"]["ProblemTier"];
             /** Format: uuid */
             trigger_id: string;

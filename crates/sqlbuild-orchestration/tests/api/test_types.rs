@@ -1244,3 +1244,16 @@ pub(crate) struct ReissuedCredentialTestCase {
     /// Whether a report on the earlier launch's credential is refused as unauthenticated, whether the same report on the relaunch's credential is applied, and whether the run's observation shows the interruption while the run waits to start and once it started.
     pub(crate) expected_outcome: (bool, bool, bool, bool),
 }
+
+pub(crate) struct HeldTargetTestCase {
+    pub(crate) description: &'static str,
+    /// Whether someone still watches the target when its change signal arrives.
+    pub(crate) watched: bool,
+    pub(crate) expected_refreshed: bool,
+}
+
+pub(crate) struct PushedStatesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) built: usize,
+    pub(crate) expected_pushed: Option<usize>,
+}
