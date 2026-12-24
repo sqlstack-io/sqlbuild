@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.409.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.1...v0.409.2) (2026-12-24)
+
+
+### Performance Improvements
+
+* list Recall delivery runs in rolling windows ([#2759](https://github.com/sqlstack-io/sqlbuild/issues/2759)) ([fa9262f](https://github.com/sqlstack-io/sqlbuild/commit/fa9262f40ee3945aab0ca5fb100d1b37b957489b))
+
 ## [0.409.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.0...v0.409.1) (2026-12-24)
 
 
