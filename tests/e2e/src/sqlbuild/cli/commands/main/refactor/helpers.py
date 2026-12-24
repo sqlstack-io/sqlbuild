@@ -102,8 +102,7 @@ JOIN_GROUP_READS: dict[str, str] = {
     "sql/models/marts/order_group_reads.sql": (
         "MODEL (description 'Test model order_group_reads.',\n  materialized view,\n);\n\n"
         "SELECT j.order_id, j.amount\n"
-        'FROM (__ref("stg_orders") AS o JOIN __ref("customer_totals") AS c '
-        "ON o.customer_id = c.customer_id) AS j\n"
+        'FROM (__ref("stg_orders") JOIN __ref("customer_totals") USING (customer_id)) AS j\n'
     ),
 }
 UDF_FILE: tuple[str, str] = (
