@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "dagnet-selector-syntax"
-version = "0.12.0"
+version = "0.13.0"
 source = "git+https://github.com/sqlstack-io/dagnet.git?rev=451d30f507604d6d0cf9251e73e82bb9459931f2#451d30f507604d6d0cf9251e73e82bb9459931f2"
 
 [[package]]
