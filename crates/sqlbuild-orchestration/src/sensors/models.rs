@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use chrono::{DateTime, Utc};
-use dagnet_server::sensors::models::{AbandonReason, PausedBacklog, SensorCursor};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -260,18 +259,6 @@ pub struct SensorDefinition {
     pub declared_at: Option<DeclaredAt>,
 }
 
-/// A paused sensor, as a person deciding how to turn it back on sees it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PausedSensor {
-    pub backlog: PausedBacklog,
-    /// When an operator paused it; `None` when its code pauses it.
-    pub paused_at: Option<DateTime<Utc>>,
-    pub on_resume: Option<SensorResume>,
-    /// Whether the reader may choose to skip: they hold trigger.toggle and sensor.reset_cursor on every node of the target.
-    pub can_skip: bool,
-}
-
 /// One event a sensor's function is called with; `id` is stable across redeliveries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -418,89 +405,6 @@ impl SensorEvent {
     }
 }
 
-/// A sensor's committed position and recent checks, for a person who may list the target.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonSensorState {
-    /// Absent until the sensor first commits a cursor.
-    pub cursor: Option<PersonSensorCursor>,
-    /// Fingerprint of the published definition; a check with another one ran older code.
-    pub definition_fingerprint: String,
-    /// Newest first.
-    pub evaluations: Vec<PersonSensorEvaluation>,
-    /// Runs the sensor requested, by run key, newest first.
-    pub run_requests: Vec<PersonSensorRunRequest>,
-    /// Present while the latest ticks fail.
-    pub failing: Option<SensorFailing>,
-    /// Present while the sensor is paused: what turning it on would catch up on or skip.
-    pub paused: Option<PausedSensor>,
-}
-
-/// The event position a condition reads from, and a polling sensor's own value after secret redaction; the value needs view.evidence.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonSensorCursor {
-    pub event_storage_id: i64,
-    pub custom: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonSensorEvaluation {
-    pub evaluation_id: Uuid,
-    /// The latest phase: `requested` alone means the tick is in flight; otherwise `completed`, `failed`, `timed_out` or `abandoned`.
-    pub phase: String,
-    /// What the function did: `handled`, `skipped`, `started`, `failed`, `timed_out`, `abandoned`, or `running` while in flight.
-    pub outcome: String,
-    pub requested_at: DateTime<Utc>,
-    pub finished_at: Option<DateTime<Utc>>,
-    pub cursor_before: PersonSensorCursor,
-    /// Present when the tick completed.
-    pub cursor_after: Option<PersonSensorCursor>,
-    /// The event the function was called with; absent for a polling sensor.
-    pub event_id: Option<String>,
-    pub event_summary: Option<String>,
-    /// The runs the tick started.
-    pub run_ids: Vec<Uuid>,
-    /// Why the function skipped, redacted; needs view.evidence.
-    pub skip_reason: Option<String>,
-    /// The failure code of a failed tick.
-    pub failure_code: Option<String>,
-    /// The traceback or refusal of a failed tick, redacted; needs view.evidence.
-    pub error: Option<String>,
-    /// For each requested run the job's `skip` overlap dropped, the run that was active.
-    pub skipped_for: Vec<Uuid>,
-    /// Why an abandoned tick ended before its answer was committed.
-    pub abandoned_because: Option<AbandonReason>,
-    /// The operator who skipped the tick's event, so the function wasn't called.
-    pub skipped_by: Option<String>,
-    /// Why the tick's details are missing: an earlier release recorded them in a form this one can't read.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unreadable: Option<String>,
-    pub definition_fingerprint: String,
-}
-
-/// A sensor whose latest ticks failed: since when, and the event it is stuck on.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SensorFailing {
-    /// Why the newest failing tick failed, when the function gave no error, as for a location that didn't answer.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    /// When the first of the failed ticks since the last good one started.
-    pub since: DateTime<Utc>,
-    pub failed_ticks: usize,
-    /// The event the failed ticks were called with; absent for a polling sensor.
-    pub event_id: Option<String>,
-    pub event_summary: Option<String>,
-}
-
-/// A run key is redacted and withheld like the custom cursor it usually derives from: empty without view.evidence.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PersonSensorRunRequest {
-    pub run_key: String,
-    pub run_id: Uuid,
-    pub evaluation_id: Uuid,
-    pub queued_at: DateTime<Utc>,
-    pub status: dagnet_server::groups::models::RunStatus,
-}
-
 /// One call `sqb sensor try` asks a location interpreter for: local code, no published hash, nothing recorded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -520,48 +424,4 @@ pub struct SensorTrialEvents {
     pub when: Option<SensorCondition>,
     pub timeout_seconds: u32,
     pub events: Vec<SensorEvent>,
-}
-
-/// A published sensor and its committed cursor.
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredSensor {
-    pub(crate) definition_json: SensorDefinition,
-    pub(crate) cursor_json: Option<SensorCursor>,
-    pub(crate) status: Option<TriggerStatus>,
-    pub(crate) snapshot_id: Uuid,
-}
-
-/// One recorded phase of a sensor check; its columns always read, its fact may be in an earlier release's form.
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredEvaluationEvent {
-    pub(crate) evaluation_id: Uuid,
-    pub(crate) phase: String,
-    pub(crate) occurred_at: DateTime<Utc>,
-    pub(crate) subject_event_id: Option<String>,
-    pub(crate) fact_json: serde_json::Value,
-}
-
-/// One recorded phase of a current sensor's newest tick, with the sensor it belongs to.
-#[derive(Debug, Deserialize)]
-pub(crate) struct NewestTickEvent {
-    pub(crate) trigger_id: Uuid,
-    #[serde(flatten)]
-    pub(crate) event: StoredEvaluationEvent,
-}
-
-/// A run one of those newest ticks requested.
-#[derive(Debug, Deserialize)]
-pub(crate) struct NewestRunRequest {
-    pub(crate) run_id: Uuid,
-    pub(crate) evaluation_id: Uuid,
-}
-
-/// A run key the sensor requested and the run it made.
-#[derive(Debug, Deserialize)]
-pub(crate) struct StoredRunRequest {
-    pub(crate) run_key: String,
-    pub(crate) run_id: Uuid,
-    pub(crate) evaluation_id: Uuid,
-    pub(crate) queued_at: DateTime<Utc>,
-    pub(crate) status: dagnet_server::groups::models::RunStatus,
 }

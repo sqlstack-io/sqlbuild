@@ -270,9 +270,30 @@ pub struct PublishedSnapshot {
     pub sqb_version: String,
     pub published_at: DateTime<Utc>,
     /// Added, changed and removed nodes and roles, in publication order.
-    pub changes: Vec<PublishedChange>,
+    pub changes: Vec<dagnet_server::snapshots::models::PublishedChange>,
     /// The target's non-secret connection settings; null when the location published none.
     pub connection: Option<ConnectionDetails>,
+}
+
+impl From<dagnet_server::snapshots::models::PublishedSnapshot<ConnectionDetails>>
+    for PublishedSnapshot
+{
+    fn from(
+        snapshot: dagnet_server::snapshots::models::PublishedSnapshot<ConnectionDetails>,
+    ) -> Self {
+        PublishedSnapshot {
+            snapshot_id: snapshot.snapshot_id,
+            generation: snapshot.generation,
+            git_revision: snapshot.git_revision,
+            git_dirty: snapshot.git_dirty,
+            git_author: snapshot.git_author,
+            environment_hash: snapshot.environment_hash,
+            sqb_version: snapshot.version,
+            published_at: snapshot.published_at,
+            changes: snapshot.changes,
+            connection: snapshot.connection,
+        }
+    }
 }
 
 /// A target with a current publication, at a location that isn't archived.
@@ -337,30 +358,6 @@ pub struct EffectiveWarehouse {
     pub setting: Option<String>,
     /// The environment variables the setting names directly with `ENV:`, such as `SNOWFLAKE_WAREHOUSE`; not through a var.
     pub environment: Vec<String>,
-}
-
-/// A changed subject, such as `model:orders`, or `role:analyst` (`role:` for those who can't assign roles).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PublishedChange {
-    pub change_kind: String,
-    pub subject_key: String,
-    /// A changed node whose source text is the same and whose compiled SQL differs, as through a macro or variable.
-    #[serde(default)]
-    pub compiled_only: bool,
-    /// What changed in a changed node's own source or config, such as `SQL and config changed`; absent when neither did.
-    #[serde(default)]
-    pub detail: Option<String>,
-    /// A changed node's columns added, removed or retyped since the previous publication, as its definition lists them.
-    #[serde(default)]
-    pub columns: Vec<ColumnChange>,
-}
-
-/// One column of a changed node: `added`, `removed` or `changed`, with its type or its type change as `detail`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ColumnChange {
-    pub name: String,
-    pub change_kind: String,
-    pub detail: String,
 }
 
 /// The project's variables on a target, as the Plan page offers them after `--vars`.

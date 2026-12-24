@@ -11,8 +11,6 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
-use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
-use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{AdhocCheckRequest, JobRunRequest, RunRecord};
@@ -35,6 +33,8 @@ use dagnet_server::acknowledgements::models::{
     AcknowledgementRequest, AttentionAcknowledgementRequest, AttentionSnooze,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_person_jobs::list_person_jobs;
+use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
 use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
@@ -519,7 +519,7 @@ pub(crate) async fn timeline(
         .expect("older runs")
         .runs;
     assert!(second.len() < 1000, "the second page is the last");
-    let jobs = list_person_jobs(
+    let jobs = list_person_jobs::<Action, SqlRunHost>(
         store,
         person,
         (location, target),
@@ -527,9 +527,14 @@ pub(crate) async fn timeline(
     )
     .await
     .expect("jobs");
-    let triggers = list_person_triggers(store, person, (location, target), DefaultRole::None)
-        .await
-        .expect("triggers");
+    let triggers = list_person_triggers::<Action, SqlRunHost>(
+        store,
+        person,
+        (location, target),
+        DefaultRole::None,
+    )
+    .await
+    .expect("triggers");
     let since = chrono::Utc::now() - chrono::Duration::days(2);
     let ticks = list_person_target_ticks::<crate::authorization::models::Action>(
         store,

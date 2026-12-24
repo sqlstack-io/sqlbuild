@@ -9,10 +9,11 @@ use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
+use crate::authorization::models::Action;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;
-use crate::sensors::main::read_person_sensor::read_person_sensor;
+use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{
     answer_sensor, append_events, change, complete_starting_job, snapshot,
 };
@@ -24,6 +25,7 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 use dagnet_server::sensors::models::SensorFunctionOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -111,7 +113,7 @@ fn given_a_sensor_stuck_on_a_failing_event_when_an_operator_skips_it_then_the_ne
                 (&roles.context, credentials(&roles.administrator)),
                 (&roles.context, viewer),
             ] {
-                let failed = read_person_sensor(
+                let failed = read_person_sensor::<Action, SensorDefinition>(
                     store,
                     who,
                     ((roles.location_id, "development"), (trigger.trigger_id, 1)),
@@ -186,7 +188,7 @@ fn given_a_sensor_stuck_on_a_failing_event_when_an_operator_skips_it_then_the_ne
                 test_case.description
             );
 
-            let state = read_person_sensor(
+            let state = read_person_sensor::<Action, SensorDefinition>(
                 store,
                 (&roles.context, credentials(&roles.administrator)),
                 ((roles.location_id, "development"), (trigger.trigger_id, 10)),

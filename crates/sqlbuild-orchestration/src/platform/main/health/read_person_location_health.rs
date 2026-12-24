@@ -3,8 +3,6 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::declarations::main::jobs::current_jobs::current_jobs;
-use crate::declarations::models::JobRecord;
 use crate::platform::_helpers::health::failed_deploy::failed_deploy;
 use crate::platform::_helpers::health::failing_syncs::target_sync;
 use crate::platform::_helpers::health::pool_cap_warnings::{
@@ -18,10 +16,13 @@ use crate::platform::models::{
     TestedAt,
 };
 use crate::runs::models::RunLogRetention;
+use crate::runs::models::{RunWork, SqlRunHost};
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::current_jobs::current_jobs;
+use dagnet_server::declarations::models::JobRecord;
 use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
 use dagnet_server::platform::models::SnapshotRecord;
@@ -70,7 +71,8 @@ pub async fn read_person_location_health(
     );
     let (transaction, release_refusal) =
         release_refusal(transaction, (location_id, target)).await?;
-    let (transaction, jobs) = current_jobs(transaction, (location_id, target), caps).await?;
+    let (transaction, jobs) =
+        current_jobs::<SqlRunHost>(transaction, (location_id, target), caps).await?;
     commit(transaction).await?;
     let (observations, failed_deploy) = current_snapshot_findings(observations, snapshot, &jobs);
     Ok(PersonLocationHealth {
@@ -87,7 +89,7 @@ pub async fn read_person_location_health(
 fn current_snapshot_findings(
     mut observations: Vec<LocationHealthObservation>,
     snapshot: Option<SnapshotRecord>,
-    jobs: &[JobRecord],
+    jobs: &[JobRecord<RunWork>],
 ) -> (Vec<LocationHealthObservation>, Option<FailedDeploy>) {
     let failed = failed_deploy(
         &observations,

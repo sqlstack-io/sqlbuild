@@ -1,11 +1,7 @@
 pub mod begin_sensor_evaluation;
 pub mod complete_sensor;
-pub(crate) mod newest_ticks_in;
 pub(crate) mod publish_sensors;
-pub mod read_person_sensor;
-pub mod read_person_sensor_events;
 pub mod read_sensor_events;
-pub mod sensor_failing;
 pub mod sensor_setting_error;
 pub(crate) mod skip_sensor_event;
 pub(crate) mod validate_sensors;

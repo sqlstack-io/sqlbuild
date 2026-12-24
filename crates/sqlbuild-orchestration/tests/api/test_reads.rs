@@ -1,17 +1,17 @@
 //! Real HTTP reads keep both location and target scope, including guessed nested resource IDs.
 
 use crate::authorization::models::Action;
-use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
-use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
 use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
 use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::main::person::read_person_run_output::read_person_run_output;
+use dagnet_server::snapshots::main::list_person_snapshots::list_person_snapshots;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -371,7 +371,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 ("development", ticks[0].clone()),
                 ("validation", json!(null)),
             ] {
-                let listed = list_person_triggers(
+                let listed = list_person_triggers::<Action, SqlRunHost>(
                     store,
                     (&audit, administrator),
                     (location_id, target),
@@ -405,7 +405,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 .await
                 .expect("second publication");
             input.generation = extra.generation;
-            let history = list_person_snapshots(
+            let history = list_person_snapshots::<Action, SqlRunHost>(
                 store,
                 (&audit, administrator),
                 ((location_id, "development"), 20),
@@ -447,7 +447,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             .expect("viewer role");
             assert_eq!(
                 json!(
-                    list_person_snapshots(
+                    list_person_snapshots::<Action, SqlRunHost>(
                         store,
                         (&audit, viewer),
                         ((location_id, "development"), 1),
@@ -463,7 +463,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             );
             assert_eq!(
                 json!(
-                    list_person_snapshots(
+                    list_person_snapshots::<Action, SqlRunHost>(
                         store,
                         (&audit, viewer),
                         ((location_id, "development"), 1),
@@ -680,7 +680,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 "the working-tree flag survives each store's boolean type"
             );
             assert_eq!(
-                list_person_snapshots(
+                list_person_snapshots::<Action, SqlRunHost>(
                     store,
                     (&audit, administrator),
                     ((location_id, "development"), 1),

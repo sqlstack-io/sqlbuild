@@ -1,7 +1,6 @@
 //! Person reads of run nodes and their errors, node run history, catalog nodes, jobs and one job's declaration, triggers, ticks and publications; refusal precedes every lookup, so unknown objects look forbidden.
 
 use crate::authorization::models::Action;
-use crate::runs::models::SqlRunHost;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -16,11 +15,7 @@ use crate::api::models::{
     CostQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery, RunNodePath,
     RunStatementsQuery, ServerFacts, StatementSqlQuery,
 };
-use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
-use crate::declarations::main::jobs::read_person_job::read_person_job;
-use crate::declarations::main::jobs::read_person_providers::read_person_providers;
-use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
-use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord, ProvidersRead};
+use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord};
 use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use crate::node_states::main::read_person_node_states::read_person_node_states;
 use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
@@ -28,13 +23,12 @@ use crate::platform::main::health::read_person_location_health::read_person_loca
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{PersonLocationHealth, PlatformProblems};
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
+use crate::runs::models::SqlRunHost;
 use crate::runs::models::{
     RunEventRecord, RunFamily, RunIgnoredAuditFailure, RunNodeChanges, RunNodeRecord,
 };
-use crate::sensors::main::read_person_sensor::read_person_sensor;
-use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
-use crate::sensors::models::{PersonSensorState, SensorTrialEvents};
-use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
+use crate::sensors::models::SensorDefinition;
+use crate::sensors::models::SensorTrialEvents;
 use crate::snapshots::models::{EffectiveWarehouse, PublishedSnapshot};
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
@@ -49,6 +43,11 @@ use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_server::declarations::main::list_person_jobs::list_person_jobs;
+use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
+use dagnet_server::declarations::main::read_person_job::read_person_job;
+use dagnet_server::declarations::main::read_person_providers::read_person_providers;
+use dagnet_server::declarations::models::ProvidersRead;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::lost_runs::models::LostRunBlocks;
 use dagnet_server::runs::main::lifecycle::read_person_lost_run_blocks::read_person_lost_run_blocks;
@@ -65,6 +64,10 @@ use dagnet_server::runs::models::RunEdgeRecord;
 use dagnet_server::runs::models::{
     NodeRunRecord, RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
 };
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
+use dagnet_server::sensors::main::read_person_sensor_events::read_person_sensor_events;
+use dagnet_server::sensors::models::PersonSensorState;
+use dagnet_server::snapshots::main::list_person_snapshots::list_person_snapshots;
 
 use dagnet_server::api::main::transport::cached_json::cached_json;
 use dagnet_server::api::models::BrowserOrigin;
@@ -641,14 +644,14 @@ pub(crate) async fn job(
     Path((location_id, target, job_key)): Path<(Uuid, String, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<JobDetailRecord>, ApiError> {
-    read_person_job(
+    read_person_job::<Action, SqlRunHost>(
         &store,
         (&context, principal),
         (location_id, &target, &job_key),
         (default_role, &facts.pool_caps),
     )
     .await?
-    .map(Json)
+    .map(|job| Json(job.into()))
     .ok_or_else(|| not_found("job not found"))
 }
 
@@ -662,15 +665,14 @@ pub(crate) async fn jobs(
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<JobRecord>>, ApiError> {
-    Ok(Json(
-        list_person_jobs(
-            &store,
-            (&context, principal),
-            (location_id, &target),
-            (default_role, &facts.pool_caps),
-        )
-        .await?,
-    ))
+    let jobs = list_person_jobs::<Action, SqlRunHost>(
+        &store,
+        (&context, principal),
+        (location_id, &target),
+        (default_role, &facts.pool_caps),
+    )
+    .await?;
+    Ok(Json(jobs.into_iter().map(JobRecord::from).collect()))
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/providers", operation_id = "readPersonProviders",
@@ -684,7 +686,7 @@ pub(crate) async fn providers(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<ProvidersRead>, ApiError> {
     Ok(Json(
-        read_person_providers(
+        read_person_providers::<Action, SqlRunHost>(
             &store,
             (&context, principal),
             (location_id, &target),
@@ -704,14 +706,18 @@ pub(crate) async fn triggers(
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<PersonTriggerRecord>>, ApiError> {
+    let triggers = list_person_triggers::<Action, SqlRunHost>(
+        &store,
+        (&context, principal),
+        (location_id, &target),
+        default_role,
+    )
+    .await?;
     Ok(Json(
-        list_person_triggers(
-            &store,
-            (&context, principal),
-            (location_id, &target),
-            default_role,
-        )
-        .await?,
+        triggers
+            .into_iter()
+            .map(PersonTriggerRecord::from)
+            .collect(),
     ))
 }
 
@@ -732,7 +738,7 @@ pub(crate) async fn sensor_state(
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<PersonSensorState>, ApiError> {
-    read_person_sensor(
+    read_person_sensor::<Action, SensorDefinition>(
         &store,
         (&context, principal),
         (
@@ -765,7 +771,7 @@ pub(crate) async fn sensor_events(
 ) -> Result<Json<SensorTrialEvents>, ApiError> {
     let choice = SensorEventChoice::try_from(options)?;
     let origin = origin.map(|Extension(BrowserOrigin(origin))| origin);
-    read_person_sensor_events(
+    read_person_sensor_events::<Action, SqlRunHost>(
         &store,
         (&context, principal),
         ((location_id, &target), (&name, &choice)),
@@ -795,14 +801,15 @@ pub(crate) async fn snapshots(
     (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<ReadQuery>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<PublishedSnapshot>>, ApiError> {
+    let snapshots = list_person_snapshots::<Action, SqlRunHost>(
+        &store,
+        (&context, principal),
+        ((location_id, &target), options.limit.unwrap_or(20)),
+        default_role,
+    )
+    .await?;
     Ok(Json(
-        list_person_snapshots(
-            &store,
-            (&context, principal),
-            ((location_id, &target), options.limit.unwrap_or(20)),
-            default_role,
-        )
-        .await?,
+        snapshots.into_iter().map(PublishedSnapshot::from).collect(),
     ))
 }
 

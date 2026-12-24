@@ -5,6 +5,7 @@ pub(crate) mod job_detail;
 pub(crate) mod operator_change;
 pub(crate) mod operator_state;
 pub(crate) mod publication;
+pub(crate) mod read_host;
 pub(crate) mod reads;
 pub(crate) mod trigger_scope;
 pub(crate) mod trigger_state;
