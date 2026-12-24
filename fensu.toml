@@ -10,6 +10,7 @@ rule_modules = [
     "scripts.fensu_policy.rules.module_boundaries",
     "scripts.fensu_policy.rules.native_boundary",
     "scripts.fensu_policy.rules.orchestration_dataflow",
+    "scripts.fensu_policy.rules.public_types",
     "scripts.fensu_policy.rules.source_hygiene",
 ]
 select = ["FF", "XSB"]
@@ -1069,6 +1070,12 @@ max_positional_args = 1
 paths = ["src/sqlbuild/__init__.py"]
 thresholds = { max_crate_code_lines = 120000 }
 reason = "The runtime package is above Fensu's default code-line limit. The executor, adapters and user Python code stay in Python, so seeds staging, auditing and promoting through the model path took the package past its earlier 100,157 cap. The cap is 120,000 until a planned review of the package's size decides what moves out; lower it as code moves out."
+
+[targets.python.rule_options.XSB086]
+packages = ["src/sqlbuild"]
+allowed = [
+    "sqlbuild.orchestration.compile_snapshot=SQLBuild's compiler calls it with its own compiled project; users never call it, so its compiler types stay private.",
+]
 
 [targets.python.rule_options.XSB074]
 pending_budgets = [

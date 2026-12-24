@@ -90,15 +90,49 @@ def write_rust_rule_project(
     )
 
 
+def write_public_types_project(*, root: Path, files: dict[str, str]) -> None:
+    """A `shop` package of the given `files`, checked by XSB086."""
+
+    repository: Path = Path(__file__).resolve().parents[4]
+    shutil.copytree(
+        repository / "scripts/fensu_policy",
+        root / "scripts/fensu_policy",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    (root / "scripts/__init__.py").write_text("")
+    package: Path = root / "src/shop"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    for name, source in files.items():
+        (package / name).parent.mkdir(parents=True, exist_ok=True)
+        (package / name).write_text(source)
+    (root / "fensu.toml").write_text(
+        '[targets.python]\nanalyzer = "python"\nroots = ["src/shop"]\n'
+        'rule_modules = ["scripts.fensu_policy.rules.public_types"]\n'
+        'select = ["XSB086"]\n\n'
+        '[targets.python.rule_options.XSB086]\npackages = ["src/shop"]\n'
+    )
+
+
+def check_python(*, root: Path) -> subprocess.CompletedProcess[str]:
+    """Run `fensu check` on the Python target without a cache."""
+
+    return _check(root=root, target="python")
+
+
 def check_rust(*, root: Path) -> subprocess.CompletedProcess[str]:
     """Run `fensu check` on the Rust target without a cache."""
 
+    return _check(root=root, target="rust")
+
+
+def _check(*, root: Path, target: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             str(Path(sys.executable).with_name("fensu")),
             "check",
             "--target",
-            "rust",
+            target,
             "--no-cache",
             "--no-color",
         ],

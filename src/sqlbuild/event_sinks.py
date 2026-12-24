@@ -12,6 +12,7 @@ from dagnet.runtime.output_capture.models import (
 )
 from dagnet.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
 
+from sqlbuild._native import CommandOutputContext as CommandOutputContext
 from sqlbuild._native import command_output_context as command_output_context
 from sqlbuild._native import command_output_from_json as command_output_from_json
 from sqlbuild._native import command_output_to_json as command_output_to_json
@@ -36,6 +37,7 @@ from sqlbuild.runtime.output_capture.models import (
 )
 
 __all__ = (
+    "CommandOutputContext",
     "CommandOutputRecord",
     "CommandOutputEventSinkDefinition",
     "CommandOutputStream",

@@ -16,9 +16,11 @@ from sqlbuild.compiler.auditing.types import (
     ThresholdOperator as ThresholdOperator,
 )
 from sqlbuild.python_nodes.models import AuditCase as AuditCase
+from sqlbuild.python_nodes.models import AuditFactoryDefinition as AuditFactoryDefinition
 
 __all__ = (
     "AuditCase",
+    "AuditFactoryDefinition",
     "AuditSeverity",
     "MeasurementThresholdBound",
     "MeasurementThresholds",
