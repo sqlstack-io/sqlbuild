@@ -1,6 +1,7 @@
 //! A selection evaluates as `sqb build` resolves it, refusals point at their token, and the vocabulary counts nodes.
 
-use sqlbuild_orchestration::runs::models::{SelectionField, SelectionProblem, SelectionRefusal};
+use dagnet_server::runs::models::SelectionField;
+use dagnet_server::runs::models::{SelectionProblem, SelectionRefusal};
 use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::tests::helpers::{

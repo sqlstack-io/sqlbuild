@@ -7,4 +7,3 @@ pub mod models;
 #[cfg(test)]
 #[path = "../../tests/node_states/test_contracts.rs"]
 mod tests;
-pub(crate) mod types;

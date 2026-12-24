@@ -590,7 +590,7 @@ pub(crate) fn mark(publication: &crate::snapshots::models::CachedPublication) ->
 
 /// A selection evaluation as `(count, page, next offset, refusal message)`.
 pub(crate) fn selection_outcome(
-    evaluation: &crate::runs::models::SelectionEvaluation,
+    evaluation: &dagnet_server::runs::models::SelectionEvaluation,
 ) -> (u64, Vec<String>, Option<u32>, Option<String>) {
     (
         evaluation.count,
@@ -1269,4 +1269,15 @@ pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
         .await;
     crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     (steps, pruned)
+}
+
+/// Selections evaluated by the planner that selects exactly the keys it is given.
+pub(crate) fn exact_key_selection() -> &'static crate::runs::models::PlannerSelection {
+    static SELECTION: std::sync::LazyLock<crate::runs::models::PlannerSelection> =
+        std::sync::LazyLock::new(|| {
+            crate::runs::models::PlannerSelection(std::sync::Arc::new(
+                crate::runs::tests::test_types::ExactKeyPlanner,
+            ))
+        });
+    &SELECTION
 }

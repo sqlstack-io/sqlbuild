@@ -11,9 +11,7 @@ use crate::runs::constants::{
 };
 use crate::runs::main::requests::place_member_audits::place_member_audits;
 use crate::runs::main::requests::window_settings::window_settings;
-use crate::runs::models::{
-    PastRunResults, RunAuditFailure, RunWindow, SelectionProblem, SqlRunHost,
-};
+use crate::runs::models::{PastRunResults, RunAuditFailure, RunWindow, SqlRunHost};
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -29,11 +27,10 @@ use dagnet_server::runs::main::groups::load_group::load_group;
 use dagnet_server::runs::main::groups::member_dependencies::member_dependencies;
 use dagnet_server::runs::models::JobGroupContext;
 use dagnet_server::runs::models::RunKind;
+use dagnet_server::runs::models::SelectionProblem;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::begin::begin;
-use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
 /// Each run `ids` names in `(location_id, target)`, or why one can't be read: too short, unknown or ambiguous.
@@ -67,20 +64,18 @@ pub(crate) async fn read_past_runs(
     Ok((transaction, Ok(past)))
 }
 
-/// The past runs `select` and `exclude` name, read in their own transaction; a run that can't be read is a selection problem.
+/// The past runs `select` and `exclude` name; a run that can't be read is a selection problem.
 pub(crate) async fn read_selected_past_runs(
-    store: &ControlStore,
+    transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
     (prepared, select, exclude): (&dyn PreparedPublication, &str, &str),
-) -> Result<Result<PastRuns, Box<SelectionProblem>>, ControlError> {
+) -> Result<(ControlTransaction, Result<PastRuns, Box<SelectionProblem>>), ControlError> {
     let ids = prepared.run_selector_ids(&[select.to_owned(), exclude.to_owned()]);
     if ids.is_empty() {
-        return Ok(Ok(PastRuns::new()));
+        return Ok((transaction, Ok(PastRuns::new())));
     }
-    let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, past) = read_past_runs(transaction, (location_id, target), &ids).await?;
-    commit(transaction).await?;
-    Ok(past.map_err(|message| {
+    let past = past.map_err(|message| {
         Box::new(SelectionProblem {
             code: None,
             message,
@@ -89,7 +84,8 @@ pub(crate) async fn read_selected_past_runs(
             suggestions: Vec::new(),
             refused: None,
         })
-    }))
+    });
+    Ok((transaction, past))
 }
 
 /// The one run whose ID is or starts with `id`, or why there isn't exactly one.

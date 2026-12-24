@@ -1400,37 +1400,6 @@ impl Default for RunLogRetention {
     }
 }
 
-/// A selection to evaluate, as typed: `select` and `exclude` each hold space-separated selectors, as `sqb build -s … --exclude …` takes them.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SelectionQuery {
-    #[serde(default)]
-    pub select: String,
-    #[serde(default)]
-    pub exclude: String,
-    /// How many sorted keys to skip.
-    pub offset: Option<u32>,
-    /// Page size; defaults to 1,000, clamped to 1..10,000.
-    pub limit: Option<u32>,
-}
-
-/// The nodes `sqb build --select … --exclude …` selects in the current publication, or why it refuses the selectors.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SelectionEvaluation {
-    /// The publication evaluated; `None` before the first one.
-    pub snapshot_id: Option<Uuid>,
-    /// Every selected node and audit, across all pages.
-    pub count: u64,
-    /// How many of them are audits, keyed `audit:<name>[:…]`.
-    #[serde(default)]
-    pub audits: u64,
-    /// One page of the selected `kind:name` keys, sorted.
-    pub keys: Vec<String>,
-    /// The offset of the next page, when there is one.
-    pub next_offset: Option<u32>,
-    pub error: Option<SelectionProblem>,
-}
-
 /// A past run's results as node keys, for `run:`, `failed:` and `skipped:`; failed audits are `audit:<name>`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PastRunResults {
@@ -1459,54 +1428,6 @@ pub struct PastRunsQuery {
     pub ids: String,
 }
 
-/// The past runs read, or why one can't be: too short, unknown or ambiguous.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PastRunsRead {
-    /// Each run by the ID as given; empty when `error` is set.
-    pub runs: crate::runs::types::PastRuns,
-    pub error: Option<String>,
-}
-
-/// Why `sqb` refuses a selection, where, and what might have been meant.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SelectionProblem {
-    /// The selector error code, such as `S007`; `None` when the selection as a whole is refused.
-    pub code: Option<String>,
-    pub message: String,
-    /// `sqb`'s own help line, such as "did you mean 'orders'?".
-    pub help: Option<String>,
-    /// The selector token the error comes from, when one token causes it.
-    pub location: Option<SelectionLocation>,
-    /// Replacements for that whole token, closest first.
-    pub suggestions: Vec<String>,
-    /// The comma part of that token `sqb` refused, when it names one selector value.
-    pub refused: Option<SelectionRefusal>,
-}
-
-/// One refused comma part: its exact text and position in the token, its selector type and value.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SelectionRefusal {
-    /// The part as typed, such as `+tag:finanse`.
-    pub part: String,
-    /// Which comma part of the token it is, from 0.
-    pub index: u32,
-    /// `tag`, `path`, `job`, `source`, `seed`, `kind`, `test`, `name`, `glob`, or a Python node type such as `asset`.
-    #[serde(rename = "type")]
-    pub selector_type: String,
-    /// The value the part names, without its type prefix or `+` markers, such as `finanse`.
-    pub value: String,
-}
-
-/// One selector token in the request's `select` or `exclude` text.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SelectionLocation {
-    pub field: SelectionField,
-    pub token: String,
-    /// Where the token starts and ends in its field, in UTF-16 code units, as JavaScript indexes strings.
-    pub start: u32,
-    pub end: u32,
-}
-
 /// The word of a command a refusal comes from: its index in the command, the verb first, and the refused range of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CommandLocation {
@@ -1516,13 +1437,6 @@ pub struct CommandLocation {
     /// Where the refused part starts and ends in the word, in UTF-16 code units, as JavaScript indexes strings.
     pub start: u32,
     pub end: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SelectionField {
-    Select,
-    Exclude,
 }
 
 /// The values each selector type takes in the current publication, with how many nodes each one selects.
@@ -1567,7 +1481,7 @@ pub struct ViewedSelection {
     /// Every picked key; None for an empty selection, which is every node.
     pub keys: Option<std::collections::BTreeSet<String>>,
     /// Why `sqb` refuses the selection; then no key is picked.
-    pub error: Option<SelectionProblem>,
+    pub error: Option<dagnet_server::runs::models::SelectionProblem>,
 }
 
 /// A worker's queued changes in the order it made them, sent together.
@@ -1823,9 +1737,31 @@ impl dagnet_server::runs::types::ListedRunNodesFields for RunNodesRecord {
     }
 }
 
+/// The past runs read, or why one can't be: too short, unknown or ambiguous.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PastRunsRead {
+    /// Each run by the ID as given; empty when `error` is set.
+    pub runs: crate::runs::types::PastRuns,
+    pub error: Option<String>,
+}
+
+impl From<dagnet_server::runs::models::PastRunsRead<PastRunResults>> for PastRunsRead {
+    fn from(read: dagnet_server::runs::models::PastRunsRead<PastRunResults>) -> Self {
+        PastRunsRead {
+            runs: read.runs,
+            error: read.error,
+        }
+    }
+}
+
 /// SQLBuild as the host of the run core: its runs' events go to Recall.
 #[derive(Debug)]
 pub struct SqlRunHost;
+
+/// SQLBuild's selections, evaluated with this server's planner.
+pub(crate) struct PlannerSelection(
+    pub(crate) std::sync::Arc<dyn crate::runs::types::CommandPlanner>,
+);
 
 impl dagnet_server::runs::types::RunRequestFields for RunRequest {
     fn pools(&self) -> &BTreeMap<String, PoolSlots> {

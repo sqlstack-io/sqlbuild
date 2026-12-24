@@ -16,8 +16,6 @@ use crate::api::models::{
     RunStatementsQuery, ServerFacts, StatementSqlQuery,
 };
 use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord};
-use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
-use crate::node_states::main::read_person_node_states::read_person_node_states;
 use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
@@ -50,6 +48,8 @@ use dagnet_server::declarations::main::read_person_providers::read_person_provid
 use dagnet_server::declarations::models::ProvidersRead;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::lost_runs::models::LostRunBlocks;
+use dagnet_server::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
+use dagnet_server::node_states::main::read_person_node_states::read_person_node_states;
 use dagnet_server::runs::main::lifecycle::read_person_lost_run_blocks::read_person_lost_run_blocks;
 use dagnet_server::runs::main::person::list_person_node_changes::list_person_node_changes;
 use dagnet_server::runs::main::person::list_person_root_failures::list_person_root_failures;
@@ -218,7 +218,7 @@ pub(crate) async fn nodes(
     (Path((location_id, target)), headers): (Path<(Uuid, String)>, HeaderMap),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Response, ApiError> {
-    let listing = list_person_catalog_nodes(
+    let listing = list_person_catalog_nodes::<Action, SqlRunHost>(
         &cache,
         (&context, principal),
         (location_id, &target),
@@ -239,7 +239,7 @@ pub(crate) async fn node_states(
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Response, ApiError> {
-    let states = read_person_node_states(
+    let states = read_person_node_states::<Action, SqlRunHost>(
         &cache,
         (&context, principal),
         (location_id, &target),

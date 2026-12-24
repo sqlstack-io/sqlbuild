@@ -360,40 +360,4 @@ pub struct EffectiveWarehouse {
     pub environment: Vec<String>,
 }
 
-/// The project's variables on a target, as the Plan page offers them after `--vars`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SelectionVariables {
-    /// The publication described; `None` before the first one.
-    pub snapshot_id: Option<Uuid>,
-    /// Python nodes that may read any variable through `ctx.vars`.
-    pub any_readers: usize,
-    /// By name.
-    pub variables: Vec<SelectionVariable>,
-}
-
-/// One variable: what declares it, each value set for it, and how many SQL nodes read it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SelectionVariable {
-    pub name: String,
-    /// The project's `[vars]` names it; false for one only a target or job sets, or SQL reads.
-    pub declared: bool,
-    pub description: Option<String>,
-    /// The only values it takes, when its declaration lists them; withheld like a value.
-    pub allowed: Option<Vec<Value>>,
-    pub project_default: Option<Value>,
-    /// Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included.
-    pub target_value: Option<Value>,
-    /// The jobs whose settings set it.
-    pub jobs: Vec<JobVariableValue>,
-    /// SQL nodes that read `@@name`.
-    pub read_by: usize,
-}
-
-/// A job's own value for a variable.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct JobVariableValue {
-    pub job: String,
-    pub value: Value,
-}
-
 use dagnet_server::platform::models::SnapshotRecord;

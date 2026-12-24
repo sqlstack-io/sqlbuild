@@ -363,17 +363,17 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         &self,
         (select, exclude): (&str, &str),
         _past: &crate::runs::types::PastRuns,
-    ) -> Result<Vec<String>, Box<crate::runs::models::SelectionProblem>> {
-        let known = |field: crate::runs::models::SelectionField, text: &str| {
+    ) -> Result<Vec<String>, Box<dagnet_server::runs::models::SelectionProblem>> {
+        let known = |field: dagnet_server::runs::models::SelectionField, text: &str| {
             let mut keys: std::collections::BTreeSet<String> = Default::default();
             for token in text.split(' ').filter(|token| !token.is_empty()) {
                 if !self.resources.iter().any(|resource| resource.key == token) {
                     let start = text.find(token).unwrap_or_default();
-                    return Err(Box::new(crate::runs::models::SelectionProblem {
+                    return Err(Box::new(dagnet_server::runs::models::SelectionProblem {
                         code: Some("S007".into()),
                         message: format!("unknown selector name '{token}'"),
                         help: None,
-                        location: Some(crate::runs::models::SelectionLocation {
+                        location: Some(dagnet_server::runs::models::SelectionLocation {
                             field,
                             token: token.to_owned(),
                             start: u32::try_from(start).unwrap_or_default(),
@@ -387,8 +387,11 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             }
             Ok(keys)
         };
-        let selected = known(crate::runs::models::SelectionField::Select, select)?;
-        let excluded = known(crate::runs::models::SelectionField::Exclude, exclude)?;
+        let selected = known(dagnet_server::runs::models::SelectionField::Select, select)?;
+        let excluded = known(
+            dagnet_server::runs::models::SelectionField::Exclude,
+            exclude,
+        )?;
         let selected = if select.trim().is_empty() {
             self.resources
                 .iter()

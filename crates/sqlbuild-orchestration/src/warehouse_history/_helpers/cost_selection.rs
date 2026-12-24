@@ -7,7 +7,7 @@ use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT, SQL_DIRECTORY};
 use uuid::Uuid;
 
 use crate::runs::main::requests::select_viewed_nodes::select_viewed_nodes;
-use crate::runs::models::{SelectionProblem, ViewedSelection};
+use crate::runs::models::ViewedSelection;
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::warehouse_history::_helpers::costs::{
@@ -15,6 +15,7 @@ use crate::warehouse_history::_helpers::costs::{
 };
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::SelectionProblem;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
