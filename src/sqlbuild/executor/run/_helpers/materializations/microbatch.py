@@ -110,10 +110,10 @@ from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     resolve_full_refresh_relations,
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import (
-    _INSERTING_POLICIES,
     _apply_schema_change,
     _execute_dml,
     _widenable_columns,
+    inserts_rows_on_schema_change,
     refuse_inserted_text_changes,
     refuse_null_merge_keys,
     refuse_rows_outside_window,
@@ -3045,7 +3045,10 @@ def _apply_microbatch_schema_change(
     policy: OnSchemaChange = context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE
     if is_full_refresh or (
         schema_checked
-        and (context.adapter.altered_text_probe_sql is None or policy not in _INSERTING_POLICIES)
+        and (
+            context.adapter.altered_text_probe_sql is None
+            or not inserts_rows_on_schema_change(on_schema_change=policy)
+        )
     ):
         return MicrobatchSchemaPhaseOutcome(state=state, schema_checked=schema_checked)
     try:

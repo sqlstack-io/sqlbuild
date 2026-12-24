@@ -11,6 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
     SqlServerBareTextModelE2ETestCase,
     SqlServerBareTextSeedE2ETestCase,
     SqlServerDeclaredLengthE2ETestCase,
+    SqlServerIgnoredMicrobatchTextE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     build_sqlserver_config,
@@ -52,6 +53,16 @@ _MICROBATCH: str = (
     "  cursor_type timestamp,\n  cursor_grain hour,\n  batch_size 1h,\n"
     "  cursor_inputs (raw_tiers (column loaded_at, roles [filter, watermark])),\n"
     "  columns (tier (type {column_type})));\n\n"
+    'SELECT id, loaded_at, tier FROM __source("raw_tiers")\n'
+    "WHERE loaded_at >= __cursor_start() AND loaded_at < __cursor_end()\n"
+)
+_IGNORING_MICROBATCH: str = (
+    "MODEL (description 'Tiers.',\n  materialized incremental,\n"
+    "  incremental_strategy delete_insert,\n  incremental_mode microbatch,\n"
+    "  microbatch_strategy watermark,\n  cursor_watermark_mode all,\n  cursor loaded_at,\n"
+    "  cursor_type timestamp,\n  cursor_grain hour,\n  batch_size 1h,\n"
+    "  on_schema_change ignore,\n"
+    "  cursor_inputs (raw_tiers (column loaded_at, roles [filter, watermark])));\n\n"
     'SELECT id, loaded_at, tier FROM __source("raw_tiers")\n'
     "WHERE loaded_at >= __cursor_start() AND loaded_at < __cursor_end()\n"
 )
@@ -559,20 +570,24 @@ def test_given_a_declared_text_length_when_building_on_sqlserver_then_text_never
         cleanup_sqlserver_schema(schema_name=schema_name, config=config)
 
 
-_IGNORING_MICROBATCH: str = (
-    "MODEL (description 'Tiers.',\n  materialized incremental,\n"
-    "  incremental_strategy delete_insert,\n  incremental_mode microbatch,\n"
-    "  microbatch_strategy watermark,\n  cursor_watermark_mode all,\n  cursor loaded_at,\n"
-    "  cursor_type timestamp,\n  cursor_grain hour,\n  batch_size 1h,\n"
-    "  on_schema_change ignore,\n"
-    "  cursor_inputs (raw_tiers (column loaded_at, roles [filter, watermark])));\n\n"
-    'SELECT id, loaded_at, tier FROM __source("raw_tiers")\n'
-    "WHERE loaded_at >= __cursor_start() AND loaded_at < __cursor_end()\n"
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerIgnoredMicrobatchTextE2ETestCase(
+            description="a later batch's national text fails and earlier batches stay",
+            later_rows=(
+                "(2, '2026-01-01T02:15:00', N'Silver'), "
+                "(3, '2026-01-01T03:15:00', N'Płatinum Ωmega')"
+            ),
+            expected_fragment="varchar(30) would cut or change, such as 'Płatinum Ωmega'",
+            expected_rows=(("Gold",), ("Silver",)),
+        )
+    ],
+    ids=lambda case: case.description,
 )
-
-
 def test_given_an_ignoring_microbatch_when_a_later_batch_holds_text_varchar_would_change_then_it_fails(
     tmp_path: Path,
+    test_case: SqlServerIgnoredMicrobatchTextE2ETestCase,
 ) -> None:
     config: dict[str, object] = build_sqlserver_config()
     schema_name: str = build_unique_schema_name(prefix="sqb_text_ignore")
@@ -607,8 +622,7 @@ def test_given_an_ignoring_microbatch_when_a_later_batch_holds_text_varchar_woul
         execute_sqlserver_sql(
             sql=(
                 f"ALTER TABLE {relation} ALTER COLUMN tier VARCHAR(30); "
-                f"INSERT INTO {source} VALUES (2, '2026-01-01T02:15:00', N'Silver'), "
-                f"(3, '2026-01-01T03:15:00', N'Płatinum Ωmega')"
+                f"INSERT INTO {source} VALUES {test_case.later_rows}"
             ),
             config=config,
         )
@@ -619,9 +633,10 @@ def test_given_an_ignoring_microbatch_when_a_later_batch_holds_text_varchar_woul
 
         output: str = second.stdout + second.stderr
         assert (first.returncode, second.returncode) == (0, 1), first.stdout + output
-        assert "varchar(30) would cut or change, such as 'Płatinum Ωmega'" in output, output
-        assert fetch_sqlserver_rows(
-            sql=f"SELECT tier FROM {relation} ORDER BY id", config=config
-        ) == (("Gold",), ("Silver",))
+        assert test_case.expected_fragment in output, output
+        assert (
+            fetch_sqlserver_rows(sql=f"SELECT tier FROM {relation} ORDER BY id", config=config)
+            == test_case.expected_rows
+        )
     finally:
         cleanup_sqlserver_schema(schema_name=schema_name, config=config)

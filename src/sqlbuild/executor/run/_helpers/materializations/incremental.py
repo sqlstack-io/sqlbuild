@@ -239,7 +239,7 @@ def execute_incremental_entry(
         return pre_hook_exit
 
     try:
-        _prepare_delta_relation(
+        _stage_delta(
             context=context,
             target_database=target_database,
             target_schema=target_schema,
@@ -247,8 +247,6 @@ def execute_incremental_entry(
             preparation=preparation,
             statement_recorder=statement_recorder,
         )
-        refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
-        refuse_repeated_keys(context=context, relation=delta_qualified, unit="replay")
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -569,6 +567,29 @@ def _no_input_rows_result(
     )
 
 
+def _stage_delta(
+    *,
+    context: ModelMaterializationContext,
+    target_database: str | None,
+    target_schema: str | None,
+    delta_qualified: str,
+    preparation: _DeltaPreparation,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Build the delta relation, then refuse null merge keys and repeated keys in it."""
+
+    _prepare_delta_relation(
+        context=context,
+        target_database=target_database,
+        target_schema=target_schema,
+        delta_qualified=delta_qualified,
+        preparation=preparation,
+        statement_recorder=statement_recorder,
+    )
+    refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
+    refuse_repeated_keys(context=context, relation=delta_qualified, unit="replay")
+
+
 def _prepare_delta_relation(
     *,
     context: ModelMaterializationContext,
@@ -858,6 +879,12 @@ def _insert_holds(
             target_type=target_type, delta_type=delta_type, dialect=dialect
         )
     )
+
+
+def inserts_rows_on_schema_change(*, on_schema_change: OnSchemaChange) -> bool:
+    """Whether `on_schema_change` keeps inserting rows into the existing target columns."""
+
+    return on_schema_change in _INSERTING_POLICIES
 
 
 def refuse_inserted_text_changes(

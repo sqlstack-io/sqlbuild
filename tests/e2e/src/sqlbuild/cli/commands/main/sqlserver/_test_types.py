@@ -232,3 +232,13 @@ class SqlServerDeclaredLengthE2ETestCase:
     expected_return_code: int
     expected_fragment: str
     expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerIgnoredMicrobatchTextE2ETestCase:
+    """An ignoring microbatch whose later batch holds text the stored column would change."""
+
+    description: str
+    later_rows: str
+    expected_fragment: str
+    expected_rows: tuple[tuple[str, ...], ...]
