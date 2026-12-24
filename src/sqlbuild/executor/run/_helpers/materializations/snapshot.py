@@ -28,10 +28,8 @@ from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecord
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
-    NormalizedType,
     SnapshotChangeTarget,
 )
-from sqlbuild.adapter.contract.types import TypeFamily
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
@@ -39,8 +37,7 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
-from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
-from sqlbuild.adapter.type_system.main.types_equal import types_equal
+from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
@@ -86,8 +83,6 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationLifecycle,
 )
 
-_NULLABLE_TYPE_PREFIX: str = "NULLABLE("
-_NATIONAL_STRING_PREFIXES: tuple[str, ...] = ("NATIONAL", "NCHAR", "NTEXT", "NVARCHAR")
 _SCHEMA_CHANGE_STRICTNESS: dict[SnapshotSchemaChangePolicy, int] = {
     SnapshotSchemaChangePolicy.APPEND_NEW_COLUMNS: 0,
     SnapshotSchemaChangePolicy.REQUIRE_CONFIRMATION: 1,
@@ -983,7 +978,7 @@ def _apply_snapshot_schema_change(
         and not untyped_side(
             adapter=adapter, types=(target_map[column.name.lower()].type, column.type)
         )
-        and not _snapshot_types_compatible(
+        and not type_holds(
             target_type=target_map[column.name.lower()].type,
             delta_type=column.type,
             dialect=adapter.sql_analysis_dialect(),
@@ -1042,31 +1037,6 @@ def _apply_snapshot_schema_change(
             statement_recorder=statement_recorder,
         )
         lifecycle.completed(metadata={"changed_count": len(added), "added_count": len(added)})
-
-
-def _snapshot_types_compatible(*, target_type: str, delta_type: str, dialect: str | None) -> bool:
-    if types_equal(left=target_type, right=delta_type, dialect=dialect):
-        return True
-    target: NormalizedType = normalize_type(type_sql=target_type, dialect=dialect)
-    delta: NormalizedType = normalize_type(type_sql=delta_type, dialect=dialect)
-    if target.family != TypeFamily.STRING or delta.family != TypeFamily.STRING:
-        return False
-    if _holds_more(delta=delta.normalized_name, target=target.normalized_name):
-        return False
-    if target.length is None:
-        return True
-    if delta.length is None:
-        return False
-    return delta.length <= target.length
-
-
-def _holds_more(*, delta: str, target: str) -> bool:
-    """Whether `delta` strings hold NULL or national characters that `target` strings cannot."""
-
-    return any(
-        delta.startswith(prefixes) and not target.startswith(prefixes)
-        for prefixes in ((_NULLABLE_TYPE_PREFIX,), _NATIONAL_STRING_PREFIXES)
-    )
 
 
 def _effective_snapshot_schema_change_policy(

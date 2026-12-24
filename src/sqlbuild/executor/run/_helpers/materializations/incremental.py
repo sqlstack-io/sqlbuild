@@ -48,7 +48,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.adapter.type_system.constants import MAX_DECIMAL_PRECISION
 from sqlbuild.adapter.type_system.main.decimal_union import decimal_union
-from sqlbuild.adapter.type_system.main.types_equal import types_equal
+from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
@@ -746,9 +746,9 @@ def _prepare_incremental_delta_types(
             if (
                 incoming_column is not None
                 and column_name_key(target_column.name) not in authoritative_names
-                and not types_equal(
-                    left=target_column.type,
-                    right=incoming_column.type,
+                and not type_holds(
+                    target_type=target_column.type,
+                    delta_type=incoming_column.type,
                     dialect=adapter.sql_analysis_dialect_name,
                 )
                 and _decimal_widening(
@@ -854,8 +854,10 @@ def _apply_schema_change(
             added.append(col)
         elif not untyped_side(
             adapter=adapter, types=(target_map[col_lower], col.type)
-        ) and not types_equal(
-            left=target_map[col_lower], right=col.type, dialect=adapter.sql_analysis_dialect_name
+        ) and not type_holds(
+            target_type=target_map[col_lower],
+            delta_type=col.type,
+            dialect=adapter.sql_analysis_dialect_name,
         ):
             type_changed.append(col)
 
@@ -1012,7 +1014,10 @@ def _decimal_widening(
     if union is None:
         return None
     precision, scale = union
-    if decimal_union(
+    nullable: bool = bool(_NULLABLE_TYPE.match(incoming.type)) and not _NULLABLE_TYPE.match(
+        stored.type
+    )
+    if not nullable and decimal_union(
         stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
     ) == (precision, scale):
         return stored
@@ -1028,12 +1033,9 @@ def _decimal_widening(
             ),
         )
     decimal_type: str = f"DECIMAL({precision},{scale})"
-    template: str = (
-        incoming.type
-        if _NULLABLE_TYPE.match(incoming.type) and not _NULLABLE_TYPE.match(stored.type)
-        else stored.type
+    widened, replaced = _STORED_DECIMAL.subn(
+        decimal_type, incoming.type if nullable else stored.type, count=1
     )
-    widened, replaced = _STORED_DECIMAL.subn(decimal_type, template, count=1)
     return ColumnInfo(name=stored.name, type=widened if replaced else decimal_type)
 
 

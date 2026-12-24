@@ -1,4 +1,4 @@
-"""Real-warehouse e2e: a SQL Server snapshot refuses national text into a varchar column."""
+"""Real-warehouse e2e: a SQL Server snapshot refuses text its column cannot hold."""
 
 from __future__ import annotations
 
@@ -37,16 +37,23 @@ _MODEL: str = (
             expected_fragment="snapshot schema change does not support type changes: status",
         ),
         SqlServerSnapshotStringTypeE2ETestCase(
-            description="a longer varchar into a varchar column is applied",
+            description="a shorter varchar into a varchar column is applied",
             first_type="VARCHAR(20)",
-            second_type="VARCHAR(40)",
+            second_type="VARCHAR(10)",
             expected_return_code=0,
             expected_fragment="Completed successfully",
+        ),
+        SqlServerSnapshotStringTypeE2ETestCase(
+            description="a longer varchar into a varchar column is refused",
+            first_type="VARCHAR(20)",
+            second_type="VARCHAR(40)",
+            expected_return_code=1,
+            expected_fragment="snapshot schema change does not support type changes: status",
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_snapshot_string_column_when_its_type_changes_then_national_text_is_refused(
+def test_given_snapshot_string_column_when_its_type_changes_then_wider_text_is_refused(
     tmp_path: Path,
     test_case: SqlServerSnapshotStringTypeE2ETestCase,
 ) -> None:

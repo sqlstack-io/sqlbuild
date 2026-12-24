@@ -1,7 +1,8 @@
 //! Origin column compatibility under incremental and snapshot policies.
 
 use crate::planner_migrations::constants::{
-    COLUMN_ADDED, COLUMN_TYPE_CHANGED, POLICY_DENY, POLICY_FAIL,
+    COLUMN_ADDED, COLUMN_TYPE_CHANGED, NATIONAL_TEXT_DIALECT, NATIONAL_TEXT_PREFIXES,
+    NULLABLE_TYPE_MARK, POLICY_DENY, POLICY_FAIL,
 };
 use crate::planner_migrations::models::CompatibilityFinding;
 use crate::type_system::main::normalize_type::normalize_type;
@@ -69,7 +70,10 @@ fn convertible(
         if incoming == target {
             return Ok(true);
         }
-        if incoming.family != TypeFamily::String || target.family != TypeFamily::String {
+        if incoming.family != TypeFamily::String
+            || target.family != TypeFamily::String
+            || widens(expected, actual, dialect == NATIONAL_TEXT_DIALECT)
+        {
             return Ok(false);
         }
         return Ok(match (&incoming.length, &target.length) {
@@ -83,6 +87,23 @@ fn convertible(
         || target.family == TypeFamily::Other
         || numeric(incoming.family) && numeric(target.family)
         || temporal(incoming.family) && temporal(target.family))
+}
+
+/// Whether `incoming` text holds NULL, or national characters where they differ, unlike `target`.
+fn widens(incoming: &str, target: &str, national_dialect: bool) -> bool {
+    let compact = |text: &str| -> String {
+        text.split_whitespace()
+            .collect::<String>()
+            .to_ascii_uppercase()
+    };
+    let (incoming, target) = (compact(incoming), compact(target));
+    let national = |text: &str| {
+        NATIONAL_TEXT_PREFIXES
+            .iter()
+            .any(|prefix| text.starts_with(prefix))
+    };
+    incoming.contains(NULLABLE_TYPE_MARK) && !target.contains(NULLABLE_TYPE_MARK)
+        || national_dialect && national(&incoming) && !national(&target)
 }
 
 fn integer_le(left: &str, right: &str) -> bool {

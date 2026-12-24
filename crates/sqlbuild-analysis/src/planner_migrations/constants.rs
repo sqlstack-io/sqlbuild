@@ -40,3 +40,9 @@ pub(crate) const POLICY_FAIL: &str = "fail";
 pub(crate) const MODEL_DONE: &str = "done";
 pub(crate) const MODEL_RENAMED: &str = "renamed";
 pub(crate) const MODEL_CONFLICT: &str = "conflict";
+/// The mark of a ClickHouse type that holds NULL.
+pub(crate) const NULLABLE_TYPE_MARK: &str = "NULLABLE(";
+/// The dialect whose national text types store more than its other text types.
+pub(crate) const NATIONAL_TEXT_DIALECT: &str = "tsql";
+/// Spellings of text types that hold national characters.
+pub(crate) const NATIONAL_TEXT_PREFIXES: [&str; 4] = ["NATIONAL", "NCHAR", "NTEXT", "NVARCHAR"];

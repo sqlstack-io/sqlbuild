@@ -80,6 +80,17 @@ _MODEL: str = (
             expected_type="Nullable(Decimal(4, 2))",
             expected_rows=(("1", "1.50"), ("2", None)),
         ),
+        ClickHouseDecimalWideningE2ETestCase(
+            description="a narrower nullable decimal delta still makes the column nullable",
+            order_by="order_id",
+            column_type="Decimal(4, 2)",
+            widened_column_type="Nullable(Decimal(2, 1))",
+            widened_value="NULL",
+            expected_return_code=0,
+            expected_fragment="Completed successfully",
+            expected_type="Nullable(Decimal(4, 2))",
+            expected_rows=(("1", "1.50"), ("2", None)),
+        ),
     ],
     ids=lambda case: case.description,
 )
