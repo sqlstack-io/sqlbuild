@@ -25,7 +25,10 @@ from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapt
 DATABASE: str = "analytics"
 SCHEMA: str = "marts"
 _OTHER: str = "other"
-_COLUMNS: tuple[tuple[str, str], ...] = (("order_id", "bigint"), ("amount", "decimal(10,2)"))
+_COLUMNS: tuple[tuple[str, str, None, None, None], ...] = (
+    ("order_id", "bigint", None, None, None),
+    ("amount", "decimal(10,2)", None, None, None),
+)
 _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"information_schema\.tables WHERE 1=1", re.I), "listing"),
     (re.compile(r"^SELECT 1 FROM \S*information_schema\.tables", re.I), "existence"),
