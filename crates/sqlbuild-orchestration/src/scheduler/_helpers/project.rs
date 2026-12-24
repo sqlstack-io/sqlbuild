@@ -1,5 +1,5 @@
 //! Bind the shared scheduler to project jobs and sensor evaluation.
-use crate::run_core::runs::models::RunOrigin;
+use dagnet_server::runs::models::RunOrigin;
 use crate::runs::models::RunRequest;
 use crate::scheduler::_helpers::unreadable_trigger::{skip_failed_sensor, skip_unreadable_trigger};
 use crate::scheduler::models::ProjectScheduler;
@@ -39,7 +39,7 @@ impl SchedulerHost for ProjectScheduler {
     }
     type Definition = dagnet_server::declarations::models::TriggerDefinition;
     type Job = crate::declarations::types::JobDefinition;
-    type Kind = crate::run_core::runs::models::RunKind;
+    type Kind = dagnet_server::runs::models::RunKind;
     type Inputs = crate::runs::models::FrozenJobInputs;
     fn decode(
         row: dagnet_store::store::types::Row,

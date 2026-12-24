@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;

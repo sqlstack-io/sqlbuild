@@ -10,7 +10,7 @@ use crate::control_store::tests::schema::helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::tests::helpers::{json_column, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::models::{RunEventKind, SensorDefinition};

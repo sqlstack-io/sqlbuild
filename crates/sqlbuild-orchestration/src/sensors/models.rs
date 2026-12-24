@@ -9,8 +9,8 @@ use dagnet_server::sensors::models::{AbandonReason, PausedBacklog, SensorCursor}
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::run_core::group_outcomes::models::JobGroupRootFailure;
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::models::RunNarrowing;
 use dagnet_server::declarations::models::DeclaredAt;
 use dagnet_server::events::models::PlatformEventKind;

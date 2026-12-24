@@ -13,7 +13,7 @@ use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
 use crate::api::models::{
     RecallDeliveriesQuery, RecallDeliveryPageQuery, RunRecallPath, RunRecallQuery,
 };
-use crate::run_core::runs::models::RecallDeliveryInvocation;
+use dagnet_server::runs::models::RecallDeliveryInvocation;
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;

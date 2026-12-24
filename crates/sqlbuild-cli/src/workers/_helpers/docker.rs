@@ -4,7 +4,7 @@ use dagnet_server::launchers::models::{DockerLauncher, DockerWorker, LaunchFailu
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::declarations::main::jobs::job_resources::job_resources;
-use sqlbuild_orchestration::run_core::runs::models::RunKind;
+use dagnet_server::runs::models::RunKind;
 use sqlbuild_orchestration::runs::models::RunClaim;
 pub(super) fn prepare(
     location: &DockerLauncher,

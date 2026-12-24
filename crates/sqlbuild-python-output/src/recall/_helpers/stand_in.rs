@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use sqlbuild_orchestration::run_core::runs::models::RecallDeliveryInvocation;
+use dagnet_server::runs::models::RecallDeliveryInvocation;
 use sqlbuild_orchestration::run_output::models::RecallRecord;
 use sqlbuild_recall::records::constants::ORCHESTRATED_ORIGIN;
 use sqlbuild_recall::records::main::invocation_row::invocation_row;

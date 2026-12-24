@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use uuid::Uuid;
 
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::worker::tests::helpers::finished;
 use crate::worker::tests::test_types::OutboxAdmissionTestCase;

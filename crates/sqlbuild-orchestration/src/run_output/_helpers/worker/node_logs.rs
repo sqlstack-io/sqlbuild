@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use crate::run_core::runs::models::NodeLogLevel;
+use dagnet_server::runs::models::NodeLogLevel;
 use crate::run_output::constants::{
     NODE_LOG_FLUSH_INTERVAL, NODE_LOG_FLUSH_LINES, NODE_LOG_FLUSH_WAIT, NODE_LOGS_PER_NODE,
 };

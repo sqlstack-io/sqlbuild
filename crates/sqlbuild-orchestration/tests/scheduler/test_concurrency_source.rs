@@ -13,7 +13,7 @@ use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::check_adhoc_run::check_adhoc_run, requests::request_job_run::request_job_run,

@@ -10,7 +10,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,

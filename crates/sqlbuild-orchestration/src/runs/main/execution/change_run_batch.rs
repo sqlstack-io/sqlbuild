@@ -11,7 +11,7 @@ pub async fn change_run_batch(
     changes: (RunAuthority<'_>, &[RunChangeRequest]),
     origin: Option<&str>,
 ) -> Result<Vec<bool>, ControlError> {
-    crate::run_core::runs::main::execution::change_run_batch::change_run_batch::<SqlRunHost>(
+    dagnet_server::runs::main::execution::change_run_batch::change_run_batch::<SqlRunHost>(
         store, changes, origin,
     )
     .await

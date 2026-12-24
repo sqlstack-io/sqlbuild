@@ -4,7 +4,7 @@ use crate::sensors::types::Scanned;
 use dagnet_server::sensors::models::Direction;
 use std::collections::BTreeSet;
 
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::sensors::_helpers::events::conditions::run_url;
 use crate::sensors::_helpers::ticks::transitions::matching_transition;
 use crate::sensors::constants::{CHECK_EVENT_ROWS, EVENT_PAGE_SIZE, NODE_EVENT_ROWS};

@@ -21,7 +21,7 @@ pub(crate) struct NodeFactsFinishTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// The scope of a person's retry the worker finishes in place of the member's first attempt.
-    pub(crate) retry: Option<crate::run_core::runs::models::RetryMemberScope>,
+    pub(crate) retry: Option<dagnet_server::runs::models::RetryMemberScope>,
     /// Pairs of node facts the server takes as the worker derives them: all of them.
     pub(crate) expected_pairs: usize,
 }
@@ -492,7 +492,7 @@ pub(crate) struct OlderNodeReport {
 pub(crate) struct OlderNodeFinished {
     kind: String,
     node_key: String,
-    outcome: crate::run_core::runs::models::NodeOutcome,
+    outcome: dagnet_server::runs::models::NodeOutcome,
     rows_affected: Option<i64>,
     error_code: Option<String>,
     skipped_because_of: Option<String>,

@@ -3,7 +3,7 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_host::models::SqlTestOutcome;
 use sqlbuild_host::types::ResultEnum;
-use sqlbuild_orchestration::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 

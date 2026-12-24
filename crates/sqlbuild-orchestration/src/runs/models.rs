@@ -10,13 +10,13 @@ use uuid::Uuid;
 
 use crate::authorization::models::Action;
 use crate::declarations::models::ShownVariable;
-use crate::run_core::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
-use crate::run_core::lost_runs::models::ConfirmedFrom;
-use crate::run_core::runs::constants::NODES_HELD_BACK_EVENT;
-use crate::run_core::runs::constants::RUN_TERMINATED_EVENT;
-use crate::run_core::runs::constants::UNTAGGED_STATEMENTS_EVENT;
-use crate::run_core::runs::main::lifecycle::bounded_error_text::bounded_error_text;
-use crate::run_core::runs::models::{
+use dagnet_server::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
+use dagnet_server::lost_runs::models::ConfirmedFrom;
+use dagnet_server::runs::constants::NODES_HELD_BACK_EVENT;
+use dagnet_server::runs::constants::RUN_TERMINATED_EVENT;
+use dagnet_server::runs::constants::UNTAGGED_STATEMENTS_EVENT;
+use dagnet_server::runs::main::lifecycle::bounded_error_text::bounded_error_text;
+use dagnet_server::runs::models::{
     NodeLogLevel, NodeOutcome, RunKind, RunOrigin, RunQueueState, RunReasonCode, RunRetry,
     SkippedVersion, StaleRead,
 };
@@ -261,7 +261,7 @@ pub struct RunRecord {
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
-    pub worker_stop: Option<crate::run_core::runs::models::WorkerStop>,
+    pub worker_stop: Option<dagnet_server::runs::models::WorkerStop>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -335,7 +335,7 @@ pub struct RunRecord {
     pub reason_code: Option<RunReasonCode>,
     /// A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub not_waited_for: Vec<crate::run_core::group_outcomes::models::NotWaitedFor>,
+    pub not_waited_for: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
 }
 
 use dagnet_server::runs::models::NodeWait;
@@ -724,7 +724,7 @@ pub struct RunExecution {
     pub waiting_nodes: BTreeSet<String>,
     /// Ended runs whose statements may still write nodes this run holds and hasn't started; it stops each before writing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub takeovers: Vec<crate::run_core::runs::models::Takeover>,
+    pub takeovers: Vec<dagnet_server::runs::models::Takeover>,
     /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upstream_outcomes: Vec<UpstreamOutcome>,
@@ -803,14 +803,14 @@ pub enum RunChange {
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
-            deserialize_with = "crate::run_core::runs::main::lifecycle::bounded_error_text::bounded_error_text"
+            deserialize_with = "dagnet_server::runs::main::lifecycle::bounded_error_text::bounded_error_text"
         )]
         error_message: Option<String>,
         /// Where a failed model failed, such as `staging` or `post_hook`; a short lowercase token or absent.
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
-            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::failure_phase"
+            deserialize_with = "dagnet_server::runs::main::lifecycle::failure_phase::failure_phase"
         )]
         phase: Option<String>,
         /// What a clone or janitor run did to the node; builds send none.
@@ -820,7 +820,7 @@ pub enum RunChange {
         #[serde(
             default,
             skip_serializing_if = "Vec::is_empty",
-            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::node_warnings"
+            deserialize_with = "dagnet_server::runs::main::lifecycle::node_warnings::node_warnings"
         )]
         warnings: Vec<String>,
         /// Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it.
@@ -895,7 +895,7 @@ pub enum RunChange {
     /// The warehouse user the worker connected as, which a run taking over its nodes looks for its statements under; sent once, before any node starts.
     WarehouseUser {
         #[serde(
-            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::bounded_text"
+            deserialize_with = "dagnet_server::runs::main::lifecycle::bounded_text::bounded_text"
         )]
         user: String,
     },
@@ -912,7 +912,7 @@ pub enum RunChange {
         actor: String,
         from: ConfirmedFrom,
         #[serde(
-            deserialize_with = "crate::run_core::runs::_helpers::lifecycle::error_text::bounded_text"
+            deserialize_with = "dagnet_server::runs::main::lifecycle::bounded_text::bounded_text"
         )]
         reason: String,
         node_keys: BTreeSet<String>,
@@ -955,9 +955,9 @@ impl RunChange {
     }
 }
 
-impl crate::run_core::runs::types::RunChangeKind for RunChange {
-    fn view(&self) -> crate::run_core::runs::models::ChangeView<'_> {
-        use crate::run_core::runs::models::{ChangeView, FinishedNodeView};
+impl dagnet_server::runs::types::RunChangeKind for RunChange {
+    fn view(&self) -> dagnet_server::runs::models::ChangeView<'_> {
+        use dagnet_server::runs::models::{ChangeView, FinishedNodeView};
         match self {
             Self::Launched { container_id } => ChangeView::Launched {
                 container_id: container_id.as_deref(),
@@ -1116,7 +1116,7 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
             Self::WorkerSignalled { .. } => {
-                crate::run_core::runs::constants::WORKER_SIGNALLED_EVENT
+                dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT
             }
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
@@ -1144,13 +1144,13 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
     }
 
     /// The failure and warnings a node's finishing fact reports; neither for any other change.
-    fn node_report(self) -> crate::run_core::runs::types::NodeReport {
+    fn node_report(self) -> dagnet_server::runs::types::NodeReport {
         let warnings: Vec<String> = self.node_warnings();
         (self.node_failure(), warnings)
     }
 
     /// The error text and failure phase a node's finishing fact gives it: what its worker reported, or which lost worker it was building on and when the server last heard from that worker.
-    fn node_failure(self) -> crate::run_core::runs::types::NodeFailure {
+    fn node_failure(self) -> dagnet_server::runs::types::NodeFailure {
         match self {
             Self::NodeFinished {
                 error_message,
@@ -1208,7 +1208,7 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
             _ => None,
         }
     }
-    fn node_ended(end: crate::run_core::runs::models::NodeEnd) -> Self {
+    fn node_ended(end: dagnet_server::runs::models::NodeEnd) -> Self {
         Self::NodeFinished {
             node_key: end.node_key,
             outcome: end.outcome,
@@ -1244,7 +1244,7 @@ impl crate::run_core::runs::types::RunChangeKind for RunChange {
     }
     fn statements_confirmed_stopped(
         actor: String,
-        from: crate::run_core::lost_runs::models::ConfirmedFrom,
+        from: dagnet_server::lost_runs::models::ConfirmedFrom,
         reason: String,
         node_keys: BTreeSet<String>,
     ) -> Self {
@@ -1275,7 +1275,7 @@ pub struct RunChangeRequest {
     pub change: RunChange,
 }
 
-impl crate::run_core::runs::types::ChangeRequestFields for RunChangeRequest {
+impl dagnet_server::runs::types::ChangeRequestFields for RunChangeRequest {
     type Change = RunChange;
     fn event_id(&self) -> Uuid {
         self.event_id
@@ -1420,7 +1420,7 @@ pub struct RunSoFar {
 pub enum PersonRunRequest<'a> {
     Job(&'a dyn CommandPlanner, &'a JobRunRequest),
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
-    Cancel(&'a crate::run_core::runs::models::CancelRunRequest),
+    Cancel(&'a dagnet_server::runs::models::CancelRunRequest),
 }
 
 /// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.
@@ -1768,7 +1768,7 @@ impl dagnet_server::runs::types::StopEvent for RunChangeRequest {
     }
 }
 
-impl crate::run_core::runs::types::RunRecordFields for RunRecord {
+impl dagnet_server::runs::types::RunRecordFields for RunRecord {
     fn run_id(&self) -> Uuid {
         self.run_id
     }
@@ -1812,13 +1812,13 @@ impl crate::run_core::runs::types::RunRecordFields for RunRecord {
         self.waiting_for = waits;
     }
 
-    fn set_worker_stop(&mut self, stop: Option<crate::run_core::runs::models::WorkerStop>) {
+    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
         self.worker_stop = stop;
     }
 
     fn set_not_waited_for(
         &mut self,
-        facts: Vec<crate::run_core::group_outcomes::models::NotWaitedFor>,
+        facts: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
     ) {
         self.not_waited_for = facts;
     }
@@ -1831,7 +1831,7 @@ impl crate::run_core::runs::types::RunRecordFields for RunRecord {
     }
 }
 
-impl crate::run_core::runs::types::ListedNodeFields for RunNodeRecord {
+impl dagnet_server::runs::types::ListedNodeFields for RunNodeRecord {
     fn node_key(&self) -> &str {
         &self.node_key
     }
@@ -1864,7 +1864,7 @@ impl crate::run_core::runs::types::ListedNodeFields for RunNodeRecord {
     }
 }
 
-impl crate::run_core::runs::types::ListedRunNodesFields for RunNodesRecord {
+impl dagnet_server::runs::types::ListedRunNodesFields for RunNodesRecord {
     type Node = RunNodeRecord;
     fn run_id(&self) -> Uuid {
         self.run_id
@@ -1891,7 +1891,7 @@ impl crate::run_core::runs::types::ListedRunNodesFields for RunNodesRecord {
 #[derive(Debug)]
 pub(crate) struct SqlRunHost;
 
-impl crate::run_core::runs::types::RunRequestFields for RunRequest {
+impl dagnet_server::runs::types::RunRequestFields for RunRequest {
     fn pools(&self) -> &BTreeMap<String, PoolSlots> {
         &self.pools
     }
@@ -1937,7 +1937,7 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     fn set_selection(&mut self, selection: BTreeSet<String>) {
         self.selection = selection;
     }
-    fn set_scope(&mut self, (selection, write_set): crate::run_core::runs::types::NodeScope) {
+    fn set_scope(&mut self, (selection, write_set): dagnet_server::runs::types::NodeScope) {
         self.selection = selection;
         self.write_set = write_set;
     }
@@ -1962,10 +1962,10 @@ impl crate::run_core::runs::types::RunRequestFields for RunRequest {
     fn origin(&self) -> RunOrigin {
         self.origin
     }
-    fn stale_reads(&self) -> &[crate::run_core::runs::models::StaleRead] {
+    fn stale_reads(&self) -> &[dagnet_server::runs::models::StaleRead] {
         &self.stale_reads
     }
-    fn set_stale_reads(&mut self, reads: Vec<crate::run_core::runs::models::StaleRead>) {
+    fn set_stale_reads(&mut self, reads: Vec<dagnet_server::runs::models::StaleRead>) {
         self.stale_reads = reads;
     }
     fn queued_run(

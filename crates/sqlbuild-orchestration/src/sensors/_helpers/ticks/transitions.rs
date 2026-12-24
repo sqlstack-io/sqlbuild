@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::sensors::models::{NodeEventKind, NodeSensorEvent};
 use dagnet_server::sensors::models::EventScope;
 use dagnet_store::store::errors::ControlError;

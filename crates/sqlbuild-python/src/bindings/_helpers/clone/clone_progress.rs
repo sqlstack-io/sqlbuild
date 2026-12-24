@@ -12,7 +12,7 @@ use sqlbuild_core::clone_text::main::render_clone_fingerprint_interrupted_line::
 use sqlbuild_core::clone_text::main::render_clone_fingerprint_progress_line::render_clone_fingerprint_progress_line;
 use sqlbuild_core::clone_text::main::render_clone_item_line::render_clone_item_line;
 use sqlbuild_core::clone_text::models::{CloneItemText, CloneStatusKind, FingerprintProgress};
-use sqlbuild_orchestration::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use sqlbuild_orchestration::runs::models::NodeAction;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;

@@ -48,7 +48,7 @@ use sqlbuild_host::models::{
     SqlTestColumnDifference, SqlTestDifferenceSample, SqlTestExecutionResult, SqlTestOutcome,
 };
 use sqlbuild_host::types::ResultEnum;
-use sqlbuild_orchestration::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use sqlbuild_python_base::build_progress::main::terminal::known_terminal_columns::known_terminal_columns;
 use sqlbuild_python_base::build_progress::main::terminal::terminal_columns::terminal_columns;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;

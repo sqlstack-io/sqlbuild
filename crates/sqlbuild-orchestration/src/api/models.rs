@@ -379,7 +379,7 @@ pub struct ServerFacts {
     /// How long an acknowledged attention condition stays hidden while unchanged.
     pub attention_snooze: dagnet_server::acknowledgements::models::AttentionSnooze,
     /// How long a lost run blocks the nodes it may still write when its statements can't be confirmed stopped.
-    pub stale_claim_timeout: crate::run_core::lost_runs::models::StaleClaimTimeout,
+    pub stale_claim_timeout: dagnet_server::lost_runs::models::StaleClaimTimeout,
     /// The address people reach the server at, which sensor events link runs under; `None` without a sign-in origin.
     pub origin: Option<String>,
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.

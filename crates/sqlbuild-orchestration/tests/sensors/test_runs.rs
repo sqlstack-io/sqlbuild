@@ -15,7 +15,7 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::run_core::runs::models::{NodeOutcome, RunKind, RunOrigin};
+use dagnet_server::runs::models::{NodeOutcome, RunKind, RunOrigin};
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};

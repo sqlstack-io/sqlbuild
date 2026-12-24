@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::declarations::types::JobDefinition;
-use crate::run_core::runs::models::{RunKind, RunOrigin};
+use dagnet_server::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::requests::adhoc::publication_plan;
 use crate::runs::_helpers::requests::job_rerun::link_group_rerun;
 use crate::runs::_helpers::requests::past_runs::rerun_member_audits;

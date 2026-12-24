@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::declarations::main::jobs::published_job::published_job;
-use crate::run_core::runs::models::RunOrigin;
+use dagnet_server::runs::models::RunOrigin;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::JobRunRequest;

@@ -10,6 +10,6 @@ pub async fn monitor_runs(
     store: &ControlStore,
     lease: &SchedulerLease,
 ) -> Result<usize, ControlError> {
-    crate::run_core::runs::main::execution::monitor_runs::monitor_runs::<SqlRunHost>(store, lease)
+    dagnet_server::runs::main::execution::monitor_runs::monitor_runs::<SqlRunHost>(store, lease)
         .await
 }

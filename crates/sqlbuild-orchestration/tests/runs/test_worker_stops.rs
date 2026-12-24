@@ -10,7 +10,7 @@ use crate::control_store::tests::store_helpers::close_test_store;
 use crate::control_store::tests::store_helpers::open_test_store;
 use crate::control_store::tests::store_helpers::run;
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::RunReasonCode;
+use dagnet_server::runs::models::RunReasonCode;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;

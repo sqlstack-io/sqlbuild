@@ -1,6 +1,6 @@
 //! A job group of a seed member and a wide member of any number of nodes, ended as workers end them.
 
-use crate::run_core::runs::types::RunChangeKind;
+use dagnet_server::runs::types::RunChangeKind;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::costliest_writer_turn;
-use crate::run_core::runs::main::lifecycle::finished_failure::finished_failure;
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::main::lifecycle::finished_failure::finished_failure;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;

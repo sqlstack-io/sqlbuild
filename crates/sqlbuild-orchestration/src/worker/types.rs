@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use uuid::Uuid;
 
-use crate::run_core::runs::models::Takeover;
+use dagnet_server::runs::models::Takeover;
 use crate::runs::models::RunChangeRequest;
 
 /// The nodes other runs still hold, which only ever shrinks.

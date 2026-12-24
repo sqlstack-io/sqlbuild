@@ -6,7 +6,7 @@ use crate::declarations::models::JobRecord;
 use crate::platform::models::{
     LocationHealth, LocationHealthObservation, LocationHealthReport, PoolCapWarning,
 };
-use crate::run_core::runs::models::RunKind;
+use dagnet_server::runs::models::RunKind;
 use dagnet_server::platform::models::SnapshotRecord;
 
 /// Each clamped pool of `jobs`, in job then pool order.

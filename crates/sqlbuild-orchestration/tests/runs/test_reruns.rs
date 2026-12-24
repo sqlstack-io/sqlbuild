@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::{NodeOutcome, RunOrigin};
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,

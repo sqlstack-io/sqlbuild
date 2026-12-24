@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
-use crate::run_core::runs::models::{RunKind, RunOrigin};
+use dagnet_server::runs::models::{RunKind, RunOrigin};
 use crate::runs::constants::LOAD_VERB;
 use crate::runs::models::{PinnedJob, RunNarrowing, RunRequest};
 

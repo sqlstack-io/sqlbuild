@@ -14,7 +14,7 @@ use sqlbuild_core::build_command::main::render_python_node_rows::render_python_n
 use sqlbuild_core::build_command::models::PythonNodeRow;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_orchestration::run_core::runs::models::NodeLogLevel;
+use dagnet_server::runs::models::NodeLogLevel;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;

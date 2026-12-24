@@ -25,7 +25,7 @@ use dagnet_server::scheduler::types::RunLauncher;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
-use sqlbuild_orchestration::run_core::runs::models::{NodeOutcome, RunReasonCode};
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest};

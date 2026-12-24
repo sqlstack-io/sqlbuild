@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
-use crate::run_core::runs::models::RunKind;
+use dagnet_server::runs::models::RunKind;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::constants::{MANUAL_JOB_AUDIT_TAG, UNUSED_WINDOW_HELP};

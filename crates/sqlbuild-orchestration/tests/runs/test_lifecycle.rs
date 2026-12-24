@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::main::execution::run_verdict::run_verdict;
-use crate::run_core::runs::models::{NodeOutcome, RunKind};
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::run_verdict::run_verdict;
+use dagnet_server::runs::models::{NodeOutcome, RunKind};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;

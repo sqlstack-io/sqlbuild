@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 
-use crate::run_core::runs::models::StaleRead;
+use dagnet_server::runs::models::StaleRead;
 use crate::runs::models::{RunCommand, RunNarrowing, RunWindow, RunWork};
 
 /// The narrowing of a stored frozen request, which reruns copy, or of an already projected record.

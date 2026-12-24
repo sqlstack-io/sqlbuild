@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use pyo3::exceptions::PyRuntimeError;
 use sqlbuild_core::models::CompiledResourceType;
-use sqlbuild_orchestration::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 
 /// Failure outranks cancellation, then warnings, then success.
 pub(crate) fn severity(outcome: NodeOutcome) -> u8 {

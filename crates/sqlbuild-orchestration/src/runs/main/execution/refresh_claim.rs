@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::HeartbeatResponse;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::models::HeartbeatResponse;
 use crate::runs::models::SqlRunHost;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -14,7 +14,7 @@ pub(crate) async fn refresh_claim(
     claim: (Uuid, Uuid),
     stale_claim_timeout: StaleClaimTimeout,
 ) -> Result<HeartbeatResponse, ControlError> {
-    crate::run_core::runs::main::execution::refresh_claim::refresh_claim::<SqlRunHost>(
+    dagnet_server::runs::main::execution::refresh_claim::refresh_claim::<SqlRunHost>(
         stores,
         claim,
         stale_claim_timeout,

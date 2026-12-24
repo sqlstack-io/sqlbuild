@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::RetryMemberRequest;
-use crate::run_core::runs::models::RetryMemberScope;
-use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
+use dagnet_server::runs::models::RetryMemberRequest;
+use dagnet_server::runs::models::RetryMemberScope;
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::execution::{
     advance_groups::advance_groups, claim_next_run::claim_next_run,

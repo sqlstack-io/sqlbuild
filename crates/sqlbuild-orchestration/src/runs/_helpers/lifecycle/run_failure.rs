@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
-use crate::run_core::runs::constants::RUN_FAILURE_NODE_LIMIT;
-use crate::run_core::runs::main::groups::group_skipped_versions::group_skipped_versions;
-use crate::run_core::runs::main::lifecycle::finished_failure::finished_failure;
-use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion};
+use dagnet_server::runs::constants::RUN_FAILURE_NODE_LIMIT;
+use dagnet_server::runs::main::groups::group_skipped_versions::group_skipped_versions;
+use dagnet_server::runs::main::lifecycle::finished_failure::finished_failure;
+use dagnet_server::runs::models::{RunKind, RunOrigin, SkippedVersion};
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
     RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunNodeFailure, RunTrigger,

@@ -10,7 +10,7 @@ use sqlbuild_orchestration::declarations::main::triggers::change_trigger::change
 use sqlbuild_orchestration::platform::main::work::location_work::location_work;
 use sqlbuild_orchestration::platform::main::work::request_location_work::request_location_work;
 use sqlbuild_orchestration::platform::models::LocationWorkRequest;
-use sqlbuild_orchestration::run_core::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
+use dagnet_server::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use sqlbuild_orchestration::runs::main::requests::request_job_run::request_job_run;

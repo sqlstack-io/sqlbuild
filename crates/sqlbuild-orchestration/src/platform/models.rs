@@ -3,8 +3,8 @@
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::plan_reads::models::PlanModelDiff;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
-use crate::run_core::group_outcomes::models::JobGroupRootFailure;
-use crate::run_core::runs::models::RunKind;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
+use dagnet_server::runs::models::RunKind;
 use crate::runs::models::{
     PlanJob, RunAuditFailure, RunFailureCause, RunLogRetention, RunNodeFailure, RunTrigger,
 };
@@ -748,7 +748,7 @@ pub struct RunFailureEvent {
     pub root_failure_count: i64,
     /// A group run's versions its members passed over as they started, each with why; empty for other runs.
     #[serde(default)]
-    pub skipped_versions: Vec<crate::run_core::runs::models::SkippedVersion>,
+    pub skipped_versions: Vec<dagnet_server::runs::models::SkippedVersion>,
 }
 
 /// Problems derived from live state when read; nothing here is stored.
@@ -1204,7 +1204,7 @@ pub(crate) struct ProblemScan {
 #[serde(deny_unknown_fields)]
 pub struct PoolCapWarning {
     pub job_key: String,
-    pub kind: crate::run_core::runs::models::RunKind,
+    pub kind: dagnet_server::runs::models::RunKind,
     pub pool: String,
     pub amount: u32,
     pub cap: u32,

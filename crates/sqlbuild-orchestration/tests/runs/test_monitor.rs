@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::RunReasonCode;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::models::RunReasonCode;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::claim_next_run::claim_next_run;

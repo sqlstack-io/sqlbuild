@@ -8,7 +8,7 @@ use sqlbuild_recall::records::models::OutputChunk;
 use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
-use crate::run_core::runs::models::HeartbeatResponse;
+use dagnet_server::runs::models::HeartbeatResponse;
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
 use crate::runs::main::execution::change_run_batch::change_run_batch;

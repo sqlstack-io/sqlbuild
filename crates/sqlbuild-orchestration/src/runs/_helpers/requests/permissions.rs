@@ -8,7 +8,7 @@ use crate::authorization::main::decisions::decide_person_scopes::decide_person_s
 use crate::authorization::main::decisions::denial_detail::with_denial_detail;
 use crate::authorization::models::Action;
 use crate::authorization::types::PermissionScope;
-use crate::run_core::runs::models::RunKind;
+use dagnet_server::runs::models::RunKind;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{
     applied_settings, applying_jobs, gives_build_settings,
 };
@@ -275,9 +275,9 @@ pub(crate) async fn authorize_executions(
 }
 
 /// The permission a person needs to take `action` on a run.
-pub(crate) fn run_action(action: crate::run_core::runs::models::RunAction) -> Action {
+pub(crate) fn run_action(action: dagnet_server::runs::models::RunAction) -> Action {
     match action {
-        crate::run_core::runs::models::RunAction::Rerun => Action::RunRerun,
-        crate::run_core::runs::models::RunAction::Cancel => Action::RunCancel,
+        dagnet_server::runs::models::RunAction::Rerun => Action::RunRerun,
+        dagnet_server::runs::models::RunAction::Cancel => Action::RunCancel,
     }
 }

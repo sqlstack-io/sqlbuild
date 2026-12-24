@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::run_core::group_outcomes::models::JobGroupRootFailure;
-use crate::run_core::runs::main::groups::root_failures::root_failures;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
+use dagnet_server::runs::main::groups::root_failures::root_failures;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;

@@ -7,7 +7,7 @@ use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
 use crate::platform::types::PlatformEvent;
-use crate::run_core::runs::models::{NodeOutcome, RunKind, RunReasonCode};
+use dagnet_server::runs::models::{NodeOutcome, RunKind, RunReasonCode};
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,

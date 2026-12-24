@@ -9,7 +9,7 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
-use crate::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;

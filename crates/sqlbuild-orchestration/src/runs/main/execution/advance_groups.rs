@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::run_core::runs::models::RunDispatch;
+use dagnet_server::runs::models::RunDispatch;
 use crate::runs::models::SqlRunHost;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
@@ -15,7 +15,7 @@ pub async fn advance_groups<'a>(
     lease: &SchedulerLease,
     groups: (&BTreeMap<String, NonZeroU32>, impl Into<RunDispatch<'a>>),
 ) -> Result<(), ControlError> {
-    crate::run_core::runs::main::execution::advance_groups::advance_groups::<SqlRunHost>(
+    dagnet_server::runs::main::execution::advance_groups::advance_groups::<SqlRunHost>(
         store, lease, groups,
     )
     .await

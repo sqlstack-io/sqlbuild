@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::{CancelMemberRequest, RetryMemberScope};
-use crate::run_core::runs::models::{NodeOutcome, RunReasonCode};
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::models::{CancelMemberRequest, RetryMemberScope};
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::{
     advance_groups::advance_groups, change_run::change_run, claim_next_run::claim_next_run,
@@ -213,9 +213,9 @@ pub(crate) async fn start_group_case(
 /// A person's retry of `job_key` inside the group run, as its administrator or as the support person.
 pub(crate) fn member_retry(
     group: &crate::runs::tests::test_types::MemberRetryGroup,
-    (job_key, scope): (&str, crate::run_core::runs::models::RetryMemberScope),
-) -> crate::run_core::runs::models::RetryMemberRequest {
-    crate::run_core::runs::models::RetryMemberRequest {
+    (job_key, scope): (&str, dagnet_server::runs::models::RetryMemberScope),
+) -> dagnet_server::runs::models::RetryMemberRequest {
+    dagnet_server::runs::models::RetryMemberRequest {
         run_id: Uuid::now_v7(),
         job_group_run_id: group.group,
         job_key: job_key.into(),
@@ -612,7 +612,7 @@ pub(crate) async fn retry_while_reporting(
     store: &ControlStore,
     (api, group): (&str, &MemberRetryGroup),
     (retry, (reporting, node_key)): (
-        &crate::run_core::runs::models::RetryMemberRequest,
+        &dagnet_server::runs::models::RetryMemberRequest,
         (&RunClaim, &str),
     ),
 ) -> (u16, bool) {

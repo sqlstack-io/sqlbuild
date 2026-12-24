@@ -8,7 +8,7 @@ use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
     LocationWorkResult,
 };
-use crate::run_core::runs::models::RecallDeliveryInvocation;
+use dagnet_server::runs::models::RecallDeliveryInvocation;
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::warehouse_metadata::models::{
     MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,

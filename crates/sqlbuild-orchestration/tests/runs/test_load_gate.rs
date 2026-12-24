@@ -8,7 +8,7 @@ use crate::api::tests::recall_delivery_helpers::seed_ended_runs;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
+use dagnet_server::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::runs::models::SqlRunHost;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;

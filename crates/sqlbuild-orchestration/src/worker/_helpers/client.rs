@@ -3,7 +3,7 @@
 use sqlbuild_recall::records::models::OutputChunk;
 use uuid::Uuid;
 
-use crate::run_core::runs::models::HeartbeatResponse;
+use dagnet_server::runs::models::HeartbeatResponse;
 use crate::run_output::models::OutputPublication;
 use crate::runs::models::{RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution};
 use crate::worker::errors::WorkerError;

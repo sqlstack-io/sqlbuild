@@ -1,6 +1,6 @@
 //! One `ctx.log` line as the run change a worker reports.
 
-use crate::run_core::runs::models::NodeLogLevel;
+use dagnet_server::runs::models::NodeLogLevel;
 use crate::runs::models::RunChange;
 use dagnet_server::run_output::main::bounded_log_message::bounded_log_message;
 

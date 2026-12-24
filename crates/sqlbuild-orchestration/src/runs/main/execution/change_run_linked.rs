@@ -11,7 +11,7 @@ pub async fn change_run_linked(
     change: (RunAuthority<'_>, &RunChangeRequest),
     origin: Option<&str>,
 ) -> Result<bool, ControlError> {
-    crate::run_core::runs::main::execution::change_run_linked::change_run_linked::<SqlRunHost>(
+    dagnet_server::runs::main::execution::change_run_linked::change_run_linked::<SqlRunHost>(
         store, change, origin,
     )
     .await

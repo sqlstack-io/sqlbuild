@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
-use crate::run_core::runs::models::NodeOutcome;
-use crate::run_core::runs::models::RunOrigin;
+use dagnet_server::runs::models::NodeOutcome;
+use dagnet_server::runs::models::RunOrigin;
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -423,7 +423,7 @@ pub(crate) async fn queue_start_by_group(
                 tick_id: None,
                 rerun_of_run_id: Some(first),
                 chain_run_id: Some(first),
-                retry: automatic.then_some(crate::run_core::runs::models::RunRetry {
+                retry: automatic.then_some(dagnet_server::runs::models::RunRetry {
                     attempt: 1,
                     not_before: now,
                 }),
@@ -466,7 +466,7 @@ pub(crate) async fn rerun_start_by_member(
                 origin: RunOrigin::Rerun,
                 rerun_of_run_id: Some(latest.run_id),
                 chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
-                retry: automatic.then_some(crate::run_core::runs::models::RunRetry {
+                retry: automatic.then_some(dagnet_server::runs::models::RunRetry {
                     attempt: 1,
                     not_before: now,
                 }),
@@ -508,7 +508,7 @@ pub(crate) async fn member_reactions(
         let execution = crate::runs::main::execution::run_execution::run_execution(
             store,
             (claim.request.run_id, claim.claim_id),
-            crate::run_core::lost_runs::models::StaleClaimTimeout::default(),
+            dagnet_server::lost_runs::models::StaleClaimTimeout::default(),
         )
         .await
         .expect("execution")

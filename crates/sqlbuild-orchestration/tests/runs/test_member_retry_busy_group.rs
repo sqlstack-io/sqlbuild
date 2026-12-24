@@ -4,7 +4,7 @@ use crate::api::models::ServerFacts;
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::RetryMemberScope;
+use dagnet_server::runs::models::RetryMemberScope;
 use crate::runs::tests::helpers::rows;
 use crate::runs::tests::retry_helpers::{
     PERSON_HOST, fail_load, member_retry, retry_while_reporting, start_group_case, view_only,

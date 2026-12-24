@@ -6,11 +6,11 @@ use chrono::{Duration, Utc};
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::lost_runs::models::{
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::lost_runs::models::{
     ConfirmStoppedRequest, ConfirmedFrom, LostRunBlock, LostRunBlocks,
 };
-use crate::run_core::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
+use dagnet_server::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_run_blocks;
