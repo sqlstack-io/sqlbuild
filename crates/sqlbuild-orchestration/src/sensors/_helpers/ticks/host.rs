@@ -21,6 +21,9 @@ impl Sensor for SensorDefinition {
     fn trigger_change(id: Uuid) -> ChangeKey {
         dagnet_server::changes::models::Change::Trigger(id).into()
     }
+    fn timeout_seconds(&self) -> u32 {
+        self.timeout_seconds.get()
+    }
     fn listens(&self) -> bool {
         self.when.is_some()
     }

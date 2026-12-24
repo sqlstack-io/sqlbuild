@@ -271,6 +271,7 @@ pub(crate) const COMPONENTS: [Component<'static>; 2] = [
         name: "sqlbuild",
         schema: SQLBUILD_SCHEMA,
         indexes: SQLBUILD_INDEXES,
+        concurrent_indexes: "",
         migrations: SQLBUILD_MIGRATIONS,
         leading_statements: sqlbuild_leading_statements,
     },
