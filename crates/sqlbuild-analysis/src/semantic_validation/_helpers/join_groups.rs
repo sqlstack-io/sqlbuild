@@ -10,13 +10,20 @@ use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
 /// Polyglot's code for a qualifier that names no visible relation.
 const UNKNOWN_QUALIFIER_CODE: &str = "E222";
 
-/// `result` without unknown qualifiers that name a member of the aliased join group they are read in, except on Snowflake, which refuses aliased join groups.
+/// Dialects whose engine refuses an aliased join group, so a read of its members stays unknown.
+const GROUP_ALIAS_REFUSING_DIALECTS: [DialectType; 3] = [
+    DialectType::BigQuery,
+    DialectType::Snowflake,
+    DialectType::TSQL,
+];
+
+/// `result` without unknown qualifiers that name a member of the aliased join group they are read in, except where the engine refuses aliased join groups.
 pub(crate) fn without_group_member_qualifiers(
     sql: &str,
     dialect: DialectType,
     mut result: ValidationResult,
 ) -> ValidationResult {
-    if dialect == DialectType::Snowflake
+    if GROUP_ALIAS_REFUSING_DIALECTS.contains(&dialect)
         || !result
             .errors
             .iter()
@@ -44,23 +51,20 @@ pub(crate) fn without_group_member_qualifiers(
     result
 }
 
-/// Where each qualifier inside `node`, an aliased join group, that names one of its members starts.
+/// Where each qualifier inside `node`, an aliased join group, that names a member visible where it is read starts.
 fn member_reads(node: &Expression) -> Vec<usize> {
-    let Some(group) = aliased_group(node) else {
-        return Vec::new();
-    };
-    let members: Vec<&Identifier> = member_names(group);
-    group
-        .left
+    aliased_group(node)
+        .map(group_scopes)
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(scope_reads)
+        .collect()
+}
+
+/// Where each qualifier in `scope` that names one of its visible members starts.
+fn scope_reads((expression, members): (&Expression, Vec<&Identifier>)) -> Vec<usize> {
+    expression
         .dfs()
-        .chain(group.joins.iter().flat_map(|join| join.this.dfs()))
-        .chain(
-            group
-                .joins
-                .iter()
-                .filter_map(|join| join.on.as_ref())
-                .flat_map(|on| on.dfs()),
-        )
         .filter_map(|inner| match inner {
             Expression::Column(column) => column.table.as_ref(),
             _ => None,
@@ -68,6 +72,32 @@ fn member_reads(node: &Expression) -> Vec<usize> {
         .filter(|qualifier| names_any(&members, qualifier))
         .filter_map(qualifier_start)
         .collect()
+}
+
+/// Each ON clause of `group` and of the unaliased groups in it, and each lateral subquery, with the members visible there.
+fn group_scopes(group: &JoinedTable) -> Vec<(&Expression, Vec<&Identifier>)> {
+    let mut visible: Vec<&Identifier> = exposed_names(&group.left);
+    let mut scopes: Vec<(&Expression, Vec<&Identifier>)> = item_scopes(&group.left, &[]);
+    for join in &group.joins {
+        scopes.extend(item_scopes(&join.this, &visible));
+        visible.extend(exposed_names(&join.this));
+        scopes.extend(join.on.iter().map(|on| (on, visible.clone())));
+    }
+    scopes
+}
+
+/// The scopes inside one FROM item of a group, after `visible` members: an unaliased group's own, or a lateral subquery.
+fn item_scopes<'a>(
+    item: &'a Expression,
+    visible: &[&'a Identifier],
+) -> Vec<(&'a Expression, Vec<&'a Identifier>)> {
+    match item {
+        Expression::JoinedTable(group) if group.alias.is_none() => group_scopes(group),
+        Expression::Paren(paren) => item_scopes(&paren.this, visible),
+        Expression::Subquery(subquery) if subquery.lateral => vec![(item, visible.to_vec())],
+        Expression::Lateral(_) => vec![(item, visible.to_vec())],
+        _ => Vec::new(),
+    }
 }
 
 /// Whether `qualifier` names one of `members`.

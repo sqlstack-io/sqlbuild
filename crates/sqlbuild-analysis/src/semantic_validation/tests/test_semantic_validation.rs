@@ -142,8 +142,34 @@ fn given_an_aliased_join_group_when_validating_then_only_its_own_members_resolve
             ],
         },
         JoinGroupQualifierTestCase {
-            description: "member aliases read in the group's ON on Snowflake, which refuses aliased join groups",
-            dialects: &["snowflake"],
+            description: "a member of the outer group read in an aliased inner group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM ((stg_orders AS o JOIN customer_totals AS c ON o.customer_id = d.customer_id) AS k \
+                  JOIN stg_customers AS d ON d.customer_id = k.customer_id) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'd' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "a member joined later read in an unaliased inner group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM ((stg_orders AS o JOIN customer_totals AS c ON o.customer_id = d.customer_id) \
+                  JOIN stg_customers AS d ON d.customer_id = o.customer_id) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'd' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "a member read inside a subquery in the group that is not lateral",
+            dialects: &["postgresql"],
+            sql: "SELECT j.order_id FROM (stg_orders AS o JOIN (SELECT o.customer_id AS customer_id) AS s ON TRUE) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'o' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "member aliases read in the group's ON where the engine refuses aliased join groups",
+            dialects: &["snowflake", "bigquery", "tsql"],
             sql: "SELECT j.order_id FROM (stg_orders AS o JOIN customer_totals AS c ON o.customer_id = c.customer_id) AS j",
             expected_unknown_qualifiers: &[
                 "Unknown table or alias 'o' referenced by column 'customer_id'",
