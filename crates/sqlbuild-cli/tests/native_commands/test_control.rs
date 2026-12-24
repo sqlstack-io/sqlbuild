@@ -1,11 +1,12 @@
 use std::process::Command;
 
 use crate::helpers::{
-    api_ready, isolated_binary, latest_store_version, start_control, wait_for_health,
+    api_ready, drop_postgres_database, isolated_binary, isolated_postgres_database,
+    latest_store_version, run_postgres, start_control, wait_for_health,
 };
 use crate::test_types::{
-    CommandTestCase, OpenApiTestCase, ServiceTestCase, StoreMigrationCommandTestCase,
-    TriggerCursorTestCase,
+    CommandTestCase, OpenApiTestCase, ServiceTestCase, StoreIndexFailureTestCase,
+    StoreMigrationCommandTestCase, TriggerCursorTestCase,
 };
 use dagnet_api::tls::main::client_builder::client_builder;
 
@@ -418,6 +419,60 @@ fn given_a_control_store_when_running_server_migrate_then_dry_run_lists_and_migr
             "{}: {}",
             test_case.description,
             String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn given_a_postgresql_store_when_running_server_migrate_then_an_index_that_cannot_be_built_fails_the_command()
+ {
+    let test_cases = [
+        StoreIndexFailureTestCase {
+            description: "every index builds",
+            statements: &[],
+            expected_success: true,
+            expected_stderr_fragment: "",
+        },
+        StoreIndexFailureTestCase {
+            description: "a Recall index over a dropped column",
+            statements: &["ALTER TABLE recall_events DROP COLUMN resource_kind"],
+            expected_success: false,
+            expected_stderr_fragment: "recall_events_invocation_resources",
+        },
+    ];
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("test runtime");
+    for test_case in test_cases {
+        let directory = tempfile::tempdir().expect("isolated CLI directory");
+        let binary = isolated_binary(directory.path());
+        let (admin, name, url) = runtime.block_on(isolated_postgres_database());
+        let migrate = || {
+            Command::new(&binary)
+                .args(["server", "migrate"])
+                .current_dir(directory.path())
+                .env("PATH", "")
+                .env("SQLBUILD_CONTROL_DATABASE_URL", &url)
+                .output()
+                .expect("run sqb server migrate")
+        };
+        let created = migrate();
+        runtime.block_on(run_postgres(&url, test_case.statements));
+        let migrated = migrate();
+        runtime.block_on(drop_postgres_database(admin, &name));
+        let stderr = String::from_utf8_lossy(&migrated.stderr).into_owned();
+        assert_eq!(
+            (
+                created.status.success(),
+                migrated.status.success(),
+                stderr.contains(test_case.expected_stderr_fragment),
+            ),
+            (true, test_case.expected_success, true),
+            "{}: {}{}",
+            test_case.description,
+            String::from_utf8_lossy(&created.stderr),
+            stderr
         );
     }
 }
