@@ -74,6 +74,9 @@ pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
 /// A run-failure event names at most this many failed nodes and reports the full count beside them.
 pub(crate) const RUN_FAILURE_NODE_LIMIT: i64 = 20;
 
+/// Finished runs one page of the Recall delivery listing reads, so a page costs the same however many runs a window holds.
+pub const RECALL_DELIVERY_RUNS_PER_PAGE: usize = 200;
+
 /// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
 pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
@@ -96,3 +99,17 @@ use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 
 /// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
 pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
+
+/// A rolling Recall delivery listing reads the runs that ended this recently.
+pub(crate) const RECALL_DELIVERY_RECENT_HOURS: i64 = 2;
+/// It also reads one of this many slices of the run ends a day's listings cover, picked by the time of day, so each run is read once a day.
+pub(crate) const RECALL_DELIVERY_SLICES: i32 = 288;
+/// Seconds of the day each slice is read for.
+pub(crate) const RECALL_DELIVERY_SLICE_SECONDS: u32 = 86_400 / RECALL_DELIVERY_SLICES as u32;
+/// And the runs that ended up to this long after the server's run log cutoff, so a run is read before its log goes.
+pub(crate) const RECALL_DELIVERY_PRUNE_EDGE_HOURS: i64 = 24;
+/// And those that ended up to this long before the cutoff, whose logs retention may not have reached yet.
+pub(crate) const RECALL_DELIVERY_PRUNE_LAG_HOURS: i64 = 1;
+
+/// The run node kinds a run listing that selects one node matches.
+pub(crate) const LISTED_NODE_KINDS: &str = "'node'";

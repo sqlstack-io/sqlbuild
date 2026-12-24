@@ -12,6 +12,7 @@ use crate::native_commands::_helpers::location::compiler_publish::publish;
 #[cfg(unix)]
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
 use crate::native_commands::_helpers::location::health::health_exit_code;
+use crate::native_commands::_helpers::location::recall_delivery::recall_delivery_seconds;
 #[cfg(unix)]
 use crate::native_commands::models::{LocationCompileRequest, LocationServe};
 #[cfg(unix)]
@@ -21,6 +22,7 @@ use crate::native_commands::tests::helpers::{
 use crate::native_commands::tests::test_types::HealthExitTestCase;
 #[cfg(unix)]
 use crate::native_commands::tests::test_types::PublishingReportTestCase;
+use crate::native_commands::tests::test_types::RecallDeliveryIntervalTestCase;
 
 #[test]
 fn given_each_location_state_when_health_exits_then_only_healthy_or_an_allowed_start_exits_zero() {
@@ -178,6 +180,52 @@ fn given_a_runtime_that_announces_its_publication_when_the_location_publishes_th
 
         assert_eq!(
             publishing, test_case.expected_publishing,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_recall_delivery_interval_when_a_location_starts_then_one_that_would_skip_daily_slices_is_refused()
+ {
+    let refused = "invalid control-plane data: SQLBUILD_RECALL_DELIVERY_SECONDS must be a whole number of seconds from 1 to 600; \
+                   passes further apart skip runs when copying them to the target's Recall store";
+    let test_cases = [
+        RecallDeliveryIntervalTestCase {
+            description: "unset keeps the default interval",
+            value: None,
+            expected_seconds: Ok(None),
+        },
+        RecallDeliveryIntervalTestCase {
+            description: "ten minutes reads every slice",
+            value: Some("600"),
+            expected_seconds: Ok(Some(600)),
+        },
+        RecallDeliveryIntervalTestCase {
+            description: "a second longer skips slices",
+            value: Some("601"),
+            expected_seconds: Err(refused),
+        },
+        RecallDeliveryIntervalTestCase {
+            description: "an hour skips slices",
+            value: Some("3600"),
+            expected_seconds: Err(refused),
+        },
+        RecallDeliveryIntervalTestCase {
+            description: "zero is no interval",
+            value: Some("0"),
+            expected_seconds: Err(refused),
+        },
+    ];
+    for test_case in test_cases {
+        let value = test_case
+            .value
+            .map(str::to_owned)
+            .ok_or(std::env::VarError::NotPresent);
+        assert_eq!(
+            recall_delivery_seconds(value).map_err(|error| error.to_string()),
+            test_case.expected_seconds.map_err(str::to_owned),
             "{}",
             test_case.description
         );

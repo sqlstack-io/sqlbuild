@@ -1,21 +1,17 @@
 //! Copy the Recall of a target's finished server runs from the server into the target's own store, which alone records what has arrived.
 
 use std::path::Path;
-use std::time::SystemTime;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use pyo3::Python;
 use sqlbuild_orchestration::platform::models::LocationHealth;
-use sqlbuild_recall::records::main::format_timestamp::format_timestamp;
 use sqlbuild_recall::settings::main::resolve_recall_settings::resolve_recall_settings;
-use sqlbuild_recall::settings::models::{RecallSettings, SettingsRequest, StorePurpose};
+use sqlbuild_recall::settings::models::{SettingsRequest, StorePurpose};
 
-use crate::recall::_helpers::delivery::{
-    close_delivery_store, connect_delivery, copy_missing, open_delivery_store, stopped,
-};
-use crate::recall::models::DeliveryServer;
+use crate::recall::_helpers::delivery::{connect_delivery, deliver_listed, delivery_report};
+use crate::recall::models::{DeliveryServer, DeliveryTally};
 
-/// One pass: list what the server holds within the store's retention, ask the store which invocations rows it has, then copy the rest, oldest run first, child rows before each invocations row. `None` when the target records no Recall. A pass stops after a time budget; the next continues.
+/// One pass: list what the server holds within the store's retention in its rolling windows a page at a time, oldest run first, and for each page ask the store which invocations rows it has, then copy the rest, child rows before each invocations row. `None` when the target records no Recall. Copying stops after a time budget and the next pass continues; counting what the store lacks covers every page the pass read, and one that fails counts only the pages before it, which still name its oldest missing run.
 pub fn deliver_server_recall(
     py: Python<'_>,
     (project_dir, target): (&Path, &str),
@@ -29,44 +25,22 @@ pub fn deliver_server_recall(
     }) {
         Ok(settings) if !settings.enabled => return None,
         Ok(settings) => settings,
-        Err(error) => return Some(stopped((0, None), (0, 0), &error.message)),
+        Err(error) => {
+            return Some(delivery_report(
+                DeliveryTally::default(),
+                Some(&error.message),
+            ));
+        }
     };
     let since: DateTime<Utc> = Utc::now() - TimeDelta::days(i64::from(settings.retention_days));
-    Some(
-        delivery_pass(
+    let (tally, error) = match connect_delivery(server, target) {
+        Ok(connection) => deliver_listed(
             py,
-            (project_dir, target),
-            server,
-            (&settings, since, sqlbuild_version),
-        )
-        .unwrap_or_else(|health| *health),
-    )
-}
-
-/// Connect and list, open the store, copy, then close the store; a step that fails ends the pass with its report, and a listing with nothing in it is a clean pass.
-fn delivery_pass(
-    py: Python<'_>,
-    (project_dir, target): (&Path, &str),
-    server: &DeliveryServer<'_>,
-    (settings, since, sqlbuild_version): (&RecallSettings, DateTime<Utc>, &str),
-) -> Result<LocationHealth, Box<LocationHealth>> {
-    let (connection, listed) = connect_delivery(py, server, target, since)?;
-    if listed.is_empty() {
-        return Ok(LocationHealth::RecallDelivery {
-            missing: 0,
-            oldest_missing_at: None,
-            delivered: 0,
-            incomplete: 0,
-            error: None,
-        });
-    }
-    let store = open_delivery_store(project_dir, settings, &listed, sqlbuild_version)?;
-    let outcome = copy_missing(
-        py,
-        &connection,
-        &store,
-        (&listed, &format_timestamp(SystemTime::from(since))),
-    );
-    close_delivery_store(store);
-    Ok(outcome)
+            &connection,
+            (project_dir, &settings, sqlbuild_version),
+            since,
+        ),
+        Err(error) => (DeliveryTally::default(), Some(error)),
+    };
+    Some(delivery_report(tally, error.as_deref()))
 }

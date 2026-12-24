@@ -37,6 +37,7 @@ use crate::native_commands::_helpers::command::terminal::{live_screen, screen_co
 use crate::native_commands::_helpers::location::api_start::start_platform_roles;
 use crate::native_commands::_helpers::location::dev_cancel::DevRuns;
 use crate::native_commands::_helpers::location::dev_cancel::cancel_active_runs;
+use crate::native_commands::_helpers::location::recall_delivery::recall_delivery_seconds;
 use dagnet_commands::dev_exposure::main::allowed_hosts::allowed_hosts;
 use dagnet_commands::dev_exposure::main::connect_address::connect_address;
 use dagnet_commands::dev_exposure::main::exposure::exposure;
@@ -996,24 +997,8 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
                 "SQLBUILD_METADATA_RECONCILE_SECONDS must be a positive integer".into(),
             )
         })?;
-    let recall_delivery_seconds = match std::env::var("SQLBUILD_RECALL_DELIVERY_SECONDS") {
-        Ok(value) => Some(
-            value
-                .parse::<std::num::NonZeroU64>()
-                .map(std::num::NonZeroU64::get)
-                .map_err(|_| {
-                    ControlError::Invalid(
-                        "SQLBUILD_RECALL_DELIVERY_SECONDS must be a positive integer".into(),
-                    )
-                })?,
-        ),
-        Err(std::env::VarError::NotPresent) => None,
-        Err(std::env::VarError::NotUnicode(_)) => {
-            return Err(ControlError::Invalid(
-                "SQLBUILD_RECALL_DELIVERY_SECONDS must be a positive integer".into(),
-            ));
-        }
-    };
+    let recall_delivery_seconds =
+        recall_delivery_seconds(std::env::var("SQLBUILD_RECALL_DELIVERY_SECONDS"))?;
     let project = || {
         load_control_config(&project_config_paths(&project_dir)).map_err(|failure| {
             failure.into_config_failure().map_or_else(

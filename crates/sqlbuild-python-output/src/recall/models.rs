@@ -796,6 +796,17 @@ pub(crate) struct DeliveryConnection {
     pub(crate) target: String,
 }
 
+/// What a delivery pass has counted so far: listed runs the store lacks, when the oldest of them ended, and the invocations it copied, with how many of those got a stand-in header.
+#[derive(Debug, Default)]
+pub(crate) struct DeliveryTally {
+    pub(crate) missing: u64,
+    pub(crate) run_log_days: Option<u16>,
+    pub(crate) since: Option<chrono::DateTime<chrono::Utc>>,
+    pub(crate) oldest_missing_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub(crate) delivered: u64,
+    pub(crate) incomplete: u64,
+}
+
 /// The target's store, opened for one delivery pass.
 pub(crate) enum DeliveryStore {
     Sqlite(sqlbuild_recall::store::models::SqliteStore),
