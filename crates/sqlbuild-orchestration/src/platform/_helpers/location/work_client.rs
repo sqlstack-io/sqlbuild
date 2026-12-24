@@ -5,8 +5,7 @@ use uuid::Uuid;
 use crate::node_states::models::ChangedBuildReport;
 use crate::platform::constants::PREVIEW_COPY_TIMEOUT;
 use crate::platform::models::{
-    LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
-    LocationWorkResult,
+    LocationHealthReport, LocationWorkClaim, LocationWorkClient, LocationWorkResult,
 };
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::warehouse_metadata::models::{
@@ -52,7 +51,10 @@ impl LocationWorkClient {
     pub async fn recent_health(
         &self,
         target: &str,
-    ) -> Result<Vec<LocationHealthObservation>, ClientError> {
+    ) -> Result<
+        Vec<dagnet_server::location_health::models::Observation<LocationHealthReport>>,
+        ClientError,
+    > {
         let mut endpoint = self.connection.endpoint(&[
             "api",
             "locations",

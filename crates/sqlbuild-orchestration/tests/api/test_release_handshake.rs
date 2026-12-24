@@ -10,12 +10,12 @@ use crate::api::tests::test_types::ReleaseHandshakeTestCase;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkRequest,
 };
+use crate::platform::tests::helpers::read_person_location_health;
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;

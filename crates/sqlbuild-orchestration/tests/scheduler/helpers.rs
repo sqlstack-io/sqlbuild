@@ -349,7 +349,7 @@ pub(crate) async fn problems(
     store: &ControlStore,
     principal_id: uuid::Uuid,
 ) -> crate::platform::models::PlatformProblems {
-    crate::platform::main::person_reads::read_person_problems::read_person_problems(
+    crate::platform::tests::helpers::read_person_problems(
         store,
         principal_id,
         (

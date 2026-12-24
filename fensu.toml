@@ -1324,18 +1324,6 @@ paths = ["src/sqlbuild/adapters/bigquery/_helpers/table_layout.py", "src/sqlbuil
 reason = "Each renders its own warehouse's table layout grammar: BigQuery's PARTITION BY expression, bare CLUSTER BY list and OPTIONS(...) against Databricks' PARTITIONED BY (...), CLUSTER BY (...) and quoted TBLPROPERTIES (...). Only the collect-clauses shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_family.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs"]
-reason = "Each person read hands its own target read to listing_read, which authorizes and reads in one read transaction; only the delegating call shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statements.rs"]
-reason = "Each person run read hands its own read (events of some types, statements up to a limit, ignored audit failures) to run_read, which finds the run and authorizes it in one read transaction; only the delegating call shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_member_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/read_person_lost_run_blocks.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_root_failures.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs"]
-reason = "Each person run listing hands its own read (the run's nodes, its member runs' nodes, its root failures, its lineage, its lost-run blocks) to person_run_read, which authorizes the run and reads in that transaction; only the delegating call shape is alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_check_evidence.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statement_sql.rs"]
 reason = "Each person run read hands its own lookup (a check result's kept rows, a statement's SQL) to sensitive_run_read with the permission and audit action it needs (view.evidence and evidence.read, view.sql and sql.read); only the delegating call shape is alike."
 
@@ -1388,10 +1376,6 @@ paths = ["crates/sqlbuild-orchestration/src/api/_helpers/resources/administrator
 reason = "Each function is one utoipa-annotated axum route: OpenAPI needs one annotated handler per operation, and each body only checks the caller's scope and calls one store operation. Scope checks and store work live in their shared owners."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/list_person_jobs.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_person_triggers.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_triggers.rs", "crates/sqlbuild-orchestration/src/platform/main/work/read_location_work.rs", "crates/sqlbuild-orchestration/src/platform/main/health/read_person_location_health.rs", "crates/sqlbuild-orchestration/src/platform/main/health/location_health.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/current_snapshot_record.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_runs.rs", "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/platform/main/work/location_work.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/facts.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_sensor_events.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_documents.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_nodes.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_statements.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/failing_syncs.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/release_refusal.rs"]
-reason = "Each is one control-store read with its own SQL and record type. Transactions, person authorization and decoding go through the shared begin_authorized, row_in_target, query_records, read_records and query_bodies helpers; what remains alike is the call shape."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/statistics.rs"]
 reason = "Catalog pages read a namespace and statistics pages an exact relation within its retention horizon, each decoding its own record; database scope, keyset cursor and page size share page_tail."
 
@@ -1410,10 +1394,6 @@ reason = "One drains due schedules and the other due sensors, each from its own 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-analysis/src/sql_test_attachment/_helpers/attachment_checks.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/work.rs", "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/sql_test_loop.rs"]
 reason = "Three crates that don't depend on each other each keep the first of every key of their own record type, in order; only the five-line seen-set filter is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/_helpers/job_detail.rs", "crates/sqlbuild-orchestration/src/discovered_sets/main/discovered_readback.rs"]
-reason = "Job settings are shown with credentials withheld and strings redacted; a discovered item's arguments become plain text for its node. Only the map-each-JSON-value shape is alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/_helpers/cost_selection.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_cost_selection.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_cost_series.rs"]
@@ -1874,7 +1854,6 @@ liveness_paths = [
 
 [targets.rust.rule_options.XSB083]
 allowed_paths = [
-    "crates/sqlbuild-orchestration/src/run_core/group_outcomes/main/held_back.rs=Seeds core with the upstream outcomes its caller hands it; it decides no soft skip.",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/verdicts.rs=BuildVerdicts records every outcome of a build, asking KeptOutputs whether what a soft-skipped node last produced still stands.",
     "crates/sqlbuild-python-project/src/project_snapshot/_helpers/snapshot/unplanned_held_back.rs=Names what a run refused before it planned would have held back; with no warehouse to ask, a kept load counts as not run.",
 ]
@@ -2095,12 +2074,6 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/unreadable_runs.rs"
 symbols = ["logged_unreadable_runs"]
 reason = "A run row the store can't read is returned to the caller as a marker, and the server log is where an operator finds which row to repair; a page polling the listing has no other channel to an operator."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/run_core/runs/_helpers/lifecycle/unreadable.rs"
-symbols = ["logged_unreadable_records"]
-reason = "The scheduler reports the unreadable run to the operator after committing its failure."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
@@ -4056,10 +4029,6 @@ paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job
 reason = "Each reads at most one row of its own table by its own key: a published job, one stream of a run's output, the current snapshot record. Only the query-then-take-the-first shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs"]
-reason = "Each lists its own rows for one run: the output segments holding a line range, check results, node runs. Only the keyed query_records call is alike."
-
-[[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/python_nodes/_helpers/ingress_execution.py", "src/sqlbuild/executor/python_nodes/classes/read_side_python_execution_tracker.py"]
 reason = "Each finalizes a successful Python node for its own executor, ingress callbacks or the read-side tracker, which own different result stores and identity recorders. Only the scope-and-fingerprint shape is alike."
 
@@ -4106,24 +4075,8 @@ paths = ["src/sqlbuild/adapter/relations/main/cached_relation_columns.py", "src/
 reason = "Each is the typed entry point for one lookup kind (columns, existence, type) and hands its own adapter read to read_through_relation_metadata_cache, which owns the caching; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/read_person_lost_run_blocks.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/read_person_target_lost_run_blocks.rs"]
-reason = "One reads the nodes one run blocks after authorizing that run's row, the other every lost run's blocks in a target after authorizing the target listing; different authorization and reads, only the authorize-then-read call shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/run_core/runs/_helpers/lifecycle/events.rs"]
-reason = "append_run_event and append_run_progress each name the change their event announces, the run itself or work inside it, and hand it to the shared append; only the one-line delegation is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/main/execution/change_run_batch.rs", "crates/sqlbuild-orchestration/src/runs/main/execution/change_run_linked.rs"]
-reason = "SQLBuild's public entry points for one change and for a worker's batch each call their own generic run-core entry point with SqlRunHost; only the wrapper shape is alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/host/run_host.rs"]
 reason = "SqlRunHost's run-core hooks each hand one call to a different SQLBuild function, such as the authorization, version, snapshot and Recall reads and writes; only the hook signature and delegation shape are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/run_core/runs/_helpers/requests/member_retry.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
-reason = "unbuilt reads a running attempt's built run nodes and keeps the selected nodes not among them; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
 
 [[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/run/_helpers/execution/staging.py", "src/sqlbuild/executor/run/_helpers/materializations/snapshot.py"]

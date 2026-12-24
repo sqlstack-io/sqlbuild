@@ -17,8 +17,6 @@ use crate::api::models::{
 };
 use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord};
 use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
-use crate::platform::main::health::read_person_location_health::read_person_location_health;
-use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{PersonLocationHealth, PlatformProblems};
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
 use crate::runs::models::SqlRunHost;
@@ -50,6 +48,8 @@ use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::lost_runs::models::LostRunBlocks;
 use dagnet_server::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use dagnet_server::node_states::main::read_person_node_states::read_person_node_states;
+use dagnet_server::problems::main::read_person_location_health::read_person_location_health;
+use dagnet_server::problems::main::read_person_problems::read_person_problems;
 use dagnet_server::runs::main::lifecycle::read_person_lost_run_blocks::read_person_lost_run_blocks;
 use dagnet_server::runs::main::person::list_person_node_changes::list_person_node_changes;
 use dagnet_server::runs::main::person::list_person_root_failures::list_person_root_failures;
@@ -824,14 +824,18 @@ pub(crate) async fn health(
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<PersonLocationHealth>, ApiError> {
+    let host = SqlRunHost {
+        run_logs: facts.run_logs,
+    };
     Ok(Json(
-        read_person_location_health(
+        read_person_location_health::<Action, SqlRunHost>(
             &store,
-            (&context, principal),
+            (&host, (&context, principal)),
             (location_id, &target),
-            (default_role, &facts.pool_caps, facts.run_logs),
+            (default_role, &facts.pool_caps),
         )
-        .await?,
+        .await?
+        .into(),
     ))
 }
 
@@ -843,9 +847,14 @@ pub(crate) async fn problems(
     (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<PlatformProblems>, ApiError> {
+    let host = SqlRunHost {
+        run_logs: facts.run_logs,
+    };
+    let problems =
+        read_person_problems::<Action, SqlRunHost>(&store, &host, principal, default_role).await?;
     Ok(Json(PlatformProblems {
         failing_forwarding: failing_forwarding(&facts.health),
-        ..read_person_problems(&store, principal, (default_role, facts.run_logs)).await?
+        ..problems.into()
     }))
 }
 

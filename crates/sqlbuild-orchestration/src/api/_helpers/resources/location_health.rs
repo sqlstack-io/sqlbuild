@@ -47,6 +47,10 @@ pub(crate) async fn recent(
 ) -> Result<Json<Vec<LocationHealthObservation>>, ApiError> {
     require_location(&identity, location_id)?;
     Ok(Json(
-        location_health(&store, (location_id, options.target.as_deref())).await?,
+        location_health(&store, (location_id, options.target.as_deref()))
+            .await?
+            .into_iter()
+            .map(LocationHealthObservation::from)
+            .collect(),
     ))
 }

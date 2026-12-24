@@ -1756,7 +1756,10 @@ impl From<dagnet_server::runs::models::PastRunsRead<PastRunResults>> for PastRun
 
 /// SQLBuild as the host of the run core: its runs' events go to Recall.
 #[derive(Debug)]
-pub struct SqlRunHost;
+pub struct SqlRunHost {
+    /// How long finished runs keep their logs, which decides when a Recall backlog turns urgent.
+    pub(crate) run_logs: RunLogRetention,
+}
 
 /// SQLBuild's selections, evaluated with this server's planner.
 pub(crate) struct PlannerSelection(

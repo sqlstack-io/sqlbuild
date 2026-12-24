@@ -1,9 +1,8 @@
-use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_remote_location_health::report_remote_location_health;
 use crate::platform::models::{
-    ConnectionCheckTrigger, LocationHealth, LocationHealthObservation, LocationHealthReport,
-    LocationState,
+    ConnectionCheckTrigger, LocationHealth, LocationHealthReport, LocationState,
 };
+use crate::platform::tests::helpers::read_person_location_health;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
@@ -12,6 +11,7 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::location_health::models::Observation;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -196,7 +196,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .await
                 .expect("health history");
             assert_eq!(response.headers()["cache-control"], "no-store");
-            let observations: Vec<LocationHealthObservation> =
+            let observations: Vec<Observation<LocationHealthReport>> =
                 response.json().await.expect("typed health history");
             assert_eq!(
                 observations.len(),
@@ -232,7 +232,11 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
             assert_eq!(
                 (read.observations.clone(), read.state),
                 (
-                    observations.clone(),
+                    observations
+                        .iter()
+                        .cloned()
+                        .map(crate::platform::models::LocationHealthObservation::from)
+                        .collect::<Vec<_>>(),
                     LocationState::of(&observations, ("preview #1", Utc::now()))
                 ),
                 "a person sees the same observations for the reporting target, and the server's state of them"
@@ -328,7 +332,11 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                     .await
                     .expect("quiet target health")
                     .observations,
-                observations,
+                observations
+                    .iter()
+                    .cloned()
+                    .map(crate::platform::models::LocationHealthObservation::from)
+                    .collect::<Vec<_>>(),
                 "a busier target's newer observations do not push out this target's"
             );
             stop_api(api).await;

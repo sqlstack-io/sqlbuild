@@ -3,11 +3,9 @@ use std::time::Duration;
 
 use crate::api::main::serve_api::serve_api;
 use crate::api::tests::test_types::{LaunchedRun, TestApi};
-use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::models::{
-    LocationFact, LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
+    LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
 };
-use crate::runs::models::RunLogRetention;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
@@ -197,11 +195,15 @@ pub(crate) fn large_snapshot(location_id: uuid::Uuid) -> crate::snapshots::model
 /// Each `pool_capped` observation's warnings, with the generation and event ID they carry.
 pub(crate) fn pool_capped(
     observations: &[crate::platform::models::LocationHealthObservation],
-) -> Vec<(i64, uuid::Uuid, crate::platform::models::PoolCapWarning)> {
+) -> Vec<(
+    i64,
+    uuid::Uuid,
+    dagnet_server::location_health::models::PoolCapWarning,
+)> {
     let mut warnings = Vec::new();
     for observation in observations {
         let health = serde_json::to_value(&observation.report.health).expect("health as JSON");
-        let jobs: Vec<crate::platform::models::PoolCapWarning> =
+        let jobs: Vec<dagnet_server::location_health::models::PoolCapWarning> =
             serde_json::from_value(health.get("jobs").cloned().unwrap_or_default())
                 .unwrap_or_default();
         let generation = health["generation"].as_i64().unwrap_or_default();
@@ -477,15 +479,14 @@ pub(crate) async fn refusals(store: &ControlStore) -> usize {
 /// Whether the `development` target of `location_id` is a work-refused problem now.
 pub(crate) async fn refused(store: &ControlStore, location_id: Uuid) -> bool {
     let transaction = begin(store, TransactionMode::Read).await.expect("read");
-    let (transaction, problems) = location_problems(
-        transaction,
-        Some((location_id, "development")),
-        RunLogRetention::default(),
-    )
-    .await
-    .expect("problems");
+    let (transaction, rows) =
+        dagnet_server::api::main::machine::refused_targets::refused_targets(transaction)
+            .await
+            .expect("refusals");
     commit(transaction).await.expect("read problems");
-    problems.facts().contains(&LocationFact::WorkRefused)
+    rows.iter().any(|row| {
+        row["location_id"] == serde_json::json!(location_id) && row["target"] == "development"
+    })
 }
 
 /// Moves every recorded refusal past the grace period and the repeat window.

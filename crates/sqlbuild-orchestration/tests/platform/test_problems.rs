@@ -1,8 +1,8 @@
 use crate::authorization::models::Action;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
-use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
+use crate::platform::tests::helpers::read_person_problems;
 use crate::platform::types::{PersonPlatformEvent, PersonPlatformEventPage, PlatformEvent};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;

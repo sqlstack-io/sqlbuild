@@ -26,7 +26,8 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
-use dagnet_server::api::models::GroupRole;
+use dagnet_server::api::models::{DefaultRole, GroupRole};
+use dagnet_server::discovered_sets::main::read_person_discovered::read_person_discovered;
 use dagnet_server::scheduler::models::TriggerChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -936,5 +937,73 @@ permissions = ["view.evidence"]
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_discovered_sets_when_a_custom_role_views_none_of_their_nodes_then_it_reads_back_no_sets() {
+    for backend in [Backend::Sqlite, Backend::Postgres] {
+        run(async {
+            let Some(fixture) = open_test_store(backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            let mut input = snapshot(roles.location_id);
+            input.generation = 2;
+            input.documents.insert(
+                "roles".into(),
+                json!({SUPPORT_ROLE: {"description": "Answer order questions",
+                    "grants": [orders_grant(json!(["view"]), &["orders"])]}}),
+            );
+            input.documents.insert(
+                "discovered".into(),
+                json!({"order_regions": {"status": "ok", "digest": "d-1",
+                    "result": {"items": [{"id": "eu", "depends_on": [], "args": {"region": "eu"}}],
+                        "tags": {}}}}),
+            );
+            input.documents.insert(
+                "discovered_assets".into(),
+                json!({"order_regions": ["load_orders"]}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let mut seen: Vec<Vec<(String, Vec<String>)>> = Vec::new();
+            for principal in [roles.member_id, roles.administrator.identity.principal_id] {
+                let readback = read_person_discovered::<Action>(
+                    store,
+                    (&roles.context, Some(principal)),
+                    (roles.location_id, "development"),
+                    DefaultRole::None,
+                )
+                .await
+                .expect("the person may read the sets back")
+                .expect("published");
+                seen.push(
+                    readback
+                        .sets
+                        .into_iter()
+                        .map(|set| {
+                            (
+                                set.name,
+                                set.nodes.into_iter().map(|node| node.key).collect(),
+                            )
+                        })
+                        .collect(),
+                );
+            }
+            assert_eq!(
+                seen,
+                vec![
+                    vec![],
+                    vec![(
+                        "order_regions".to_owned(),
+                        vec!["asset:load_orders[eu]".to_owned()]
+                    )],
+                ],
+                "{backend:?}: a role viewing only `orders` sees no discovered set; an administrator sees the set and its node"
+            );
+            close_test_store(fixture).await;
+        });
     }
 }
