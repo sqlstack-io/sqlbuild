@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 47
-reason = "SQLBUILD_HOST registers DagNet's shared bindings with SQLBuild's classes, diagnostic names, producer and Recall hook."

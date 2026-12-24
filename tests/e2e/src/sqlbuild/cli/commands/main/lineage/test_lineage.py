@@ -472,6 +472,43 @@ def test_given_invalid_lineage_target_when_running_then_explains_the_error(
     "test_case",
     (
         LineageErrorCliTestCase(
+            description="column trace names the setting that turns SQL analysis on",
+            command=("--no-color", "lineage", "fact_orders.order_id"),
+            expected_fragments=(
+                "error[C307]: column lineage requires SQL analysis, which is turned off",
+                "help: to trace columns, set sql_analysis = true under [settings]",
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_sql_analysis_disabled_when_tracing_a_column_then_help_names_the_setting(
+    test_case: LineageErrorCliTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_waffle_shop(tmp_path)
+    config_path: Path = project_dir / "sqlbuild_project.toml"
+    config_path.write_text(
+        config_path.read_text(encoding="utf-8").replace(
+            "[settings]\n", "[settings]\nsql_analysis = false\n"
+        ),
+        encoding="utf-8",
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command,
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    for fragment in test_case.expected_fragments:
+        assert fragment in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        LineageErrorCliTestCase(
             description="job group selector with depth is refused like a job selector",
             command=("lineage", "--select", "job_group:nightly_orders_job_group", "--depth", "1"),
             expected_fragments=("C309",),

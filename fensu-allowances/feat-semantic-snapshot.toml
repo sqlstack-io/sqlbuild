@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 8
-reason = "Publishing the compiled semantic layer in a location's snapshot as its own definition kind."

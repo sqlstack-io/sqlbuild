@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 7
-reason = "sqb freshness reads the past runs its run:, failed: and skipped: selectors name, like the other commands that select from a past run."

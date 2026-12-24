@@ -1,6 +1,5 @@
 //! Rejected `sql_analysis false` opt-outs, and native-route analysis skipped on a parser gap.
 
-use crate::input_loops::_helpers::model::model_loop::helped_compile_error;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -12,7 +11,7 @@ use sqlbuild_analysis::analysis_route::main::skipped_analysis::skipped_analysis;
 use sqlbuild_analysis::analysis_route::main::unavailable_analysis::unavailable_analysis;
 use sqlbuild_analysis::analysis_route::models::{AnalysisRoute, GapPosition, GapSite, LocatedGap};
 use sqlbuild_analysis::analysis_route::types::NativeDialect;
-use sqlbuild_analysis::assembly::project::models::{SyntaxCheck, SyntaxMode};
+use sqlbuild_analysis::assembly::project::models::SyntaxCheck;
 use sqlbuild_analysis::compiled_project::main::authored_model_offset::authored_model_offset;
 use sqlbuild_analysis::compiled_project::main::opt_out_position::opt_out_position;
 use sqlbuild_analysis::compiled_project::main::text_position::text_position;
@@ -34,8 +33,6 @@ use crate::input_loops::_helpers::model::model_loop_inputs::HOOK_KEYS;
 use crate::input_loops::_helpers::model::model_loop_inputs::present;
 use crate::input_loops::models::NativeModelLoop;
 use crate::project_assembly::main::sql_entry_label::sql_entry_label;
-use crate::project_assembly::main::syntax_error_message::syntax_error_message;
-use crate::project_assembly::main::syntax_valid::syntax_valid;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -50,7 +47,6 @@ const INTEGER_LITERAL: &str = "CAST(0 AS BIGINT)";
 const TEXT_LITERAL: &str = "'2000-01-01'";
 const TIMESTAMP_LITERAL: &str = "CAST('2000-01-01 00:00:00' AS TIMESTAMP)";
 const INTRINSIC_CONTEXT: &str = "Model SQL";
-const GENERIC_DIALECT: &str = "generic";
 const STATEMENT_ATTRIBUTE: &str = "statement";
 const HEADER_KEYS_ATTRIBUTE: &str = "model_header_keys";
 const PATH_DEFAULT_ATTRIBUTE: &str = "matched_path_default";
@@ -121,11 +117,6 @@ pub(crate) fn rejected_opt_out<'py>(
     }
     let checks: Vec<SiteCheck> = model_checks(context, model)?;
     let readable: bool = match model_loop.route {
-        AnalysisRoute::Legacy => {
-            let statements: Vec<SyntaxCheck> =
-                checks.iter().map(|site| site.check.clone()).collect();
-            syntax_valid(model.config.py(), GENERIC_DIALECT, &statements)?
-        }
         AnalysisRoute::Native(dialect) => first_gap(dialect, context, &checks)?.is_none(),
         AnalysisRoute::Unavailable => false,
     };
@@ -494,35 +485,6 @@ fn first_native_gap<'a>(
         }
     }
     Ok(first)
-}
-
-/// `validate_sql_syntax`: raise the model's SQL syntax error before its references are scanned.
-pub(crate) fn reject_unparseable_query(
-    context: &LoopContext<'_, '_>,
-    model: &OptOutModel<'_, '_>,
-) -> PyResult<()> {
-    let check: SyntaxCheck = SyntaxCheck {
-        sql: analysis_sql(context, model)?,
-        placeholders: placeholders(model.values)?,
-    };
-    let Some(error) = syntax_error_message(
-        model.config.py(),
-        &check,
-        GENERIC_DIALECT,
-        SyntaxMode::Validate,
-    )?
-    else {
-        return Ok(());
-    };
-    let message: String = format!(
-        "SQL syntax error in model '{}' ({}): {error}",
-        model.name, model.file_path
-    );
-    Err(helped_compile_error(
-        context.classes,
-        &message,
-        Some(&context.classes.syntax_help),
-    ))
 }
 
 /// `cursor_intrinsics_analysis_sql`: the query with each cursor intrinsic as a typed literal.
