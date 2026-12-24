@@ -29,7 +29,11 @@ def refuse_altered_text(
             connection=connection,
             sql=adapter.altered_text_probe_sql.format(
                 column=quoted,
-                source=f"RTRIM({quoted})" if _fixed_length(column.type) else quoted,
+                source=(
+                    f"RTRIM({quoted})"
+                    if _fixed_length(column.type) or _fixed_length(target)
+                    else quoted
+                ),
                 relation=qualified,
                 target=target,
             ),

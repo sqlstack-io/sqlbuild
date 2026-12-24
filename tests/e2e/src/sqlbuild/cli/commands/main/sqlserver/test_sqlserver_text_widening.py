@@ -103,6 +103,16 @@ _MODEL: str = (
             expected_rows=(("Gold",),),
         ),
         TextWideningE2ETestCase(
+            description="a longer text delta appends trailing spaces a CHAR column pads anyway",
+            first_type="CHAR(5)",
+            second_type="VARCHAR(8)",
+            second_tier="Gold   ",
+            second_declaration="",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold ",), ("Gold ",)),
+        ),
+        TextWideningE2ETestCase(
             description="an explicit shorter length fails on an overlong value",
             first_type="VARCHAR(5)",
             second_type="VARCHAR(8)",
