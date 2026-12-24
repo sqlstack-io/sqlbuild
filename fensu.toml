@@ -4115,3 +4115,19 @@ reason = "json_text builds DagNet's JsonValue and text_value builds the analysis
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-analysis/src/column_references/_helpers/references.rs", "crates/sqlbuild-analysis/src/semantic_validation/main.rs"]
 reason = "analyze_json and validation_json are the JSON entry points of two bindings: each reads its own request type, runs its own analysis and writes its own response, so only the read-run-write shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/declarations/models.rs"]
+reason = "JobRecord and JobDetailRecord each convert their own DagNet record into SQLBuild's named API type field by field; the detail record carries more fields, so only the field-copy shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/checks/check_results.rs"]
+reason = "check_result reads one stored result by event and check_results lists a check's newest results; they read the same table with different filters, so only the one-statement query call is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/authorization/main/decisions/person_holds_target.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/recall_deliveries.rs"]
+reason = "person_holds_target and recall_deliveries each run one different DagNet read in its own read transaction; only the begin, read and commit shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/declarations/main/triggers/list_triggers.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs"]
+reason = "triggers_in reads a target's triggers and latest_results its checks' newest results; only the one-statement query call is alike."
