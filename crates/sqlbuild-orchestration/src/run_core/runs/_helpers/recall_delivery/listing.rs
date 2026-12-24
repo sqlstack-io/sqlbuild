@@ -16,6 +16,17 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
+/// The transaction with PostgreSQL's JIT compilation off until it ends: the listing's statements are short index walks whose estimated cost passes the JIT threshold, and compiling them takes ten times as long as running them.
+pub(crate) async fn without_jit(
+    transaction: ControlTransaction,
+) -> Result<ControlTransaction, ControlError> {
+    let true = transaction.is_postgres() else {
+        return Ok(transaction);
+    };
+    let (transaction, _) = query(transaction, "SET LOCAL jit = off", vec![]).await?;
+    Ok(transaction)
+}
+
 /// Runs of the location target that ended at or after `since`, oldest first.
 pub(crate) async fn ended_runs(
     transaction: ControlTransaction,
@@ -66,12 +77,12 @@ pub(crate) fn worker_claims(
     workers
 }
 
-/// Each run's `scheduler/<run>` invocation that recorded a decision its location delivers, a bounded number of runs per statement.
+/// Each run's `scheduler/<run>` invocation that recorded a decision its location delivers, a bounded number of runs per statement; one decision row each, through the delivered decisions' index, however many events the run recorded.
 pub(crate) async fn scheduler_decisions(
     mut transaction: ControlTransaction,
     ended: &[(Uuid, DateTime<Utc>)],
 ) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
-    let kinds: String = delivered_scheduler_events();
+    let sql: String = decisions_query(transaction.is_postgres());
     let mut deliveries: Vec<RecallDeliveryInvocation> = Vec::new();
     for chunk in ended.chunks(RECALL_DELIVERY_CLAIMS_PER_STATEMENT) {
         let schedulers: Vec<(String, Uuid, DateTime<Utc>)> = chunk
@@ -85,22 +96,22 @@ pub(crate) async fn scheduler_decisions(
             })
             .collect();
         let rows;
-        (transaction, rows) = query(
-            transaction,
-            &format!(
-                "SELECT invocation_id, MIN(invocation_started_at) AS invocation_started_at FROM recall_events \
-                 WHERE invocation_id IN ({}) AND event_type IN ({kinds}) GROUP BY invocation_id",
-                Parameter::placeholders(1..=chunk.len())
-            ),
-            schedulers
-                .iter()
-                .map(|(invocation_id, _, _)| Parameter::Text(invocation_id.clone()))
-                .collect(),
-        )
-        .await?;
+        (transaction, rows) = query(transaction, &sql, vec![invocation_list(&schedulers)]).await?;
         deliveries.extend(owned_invocations(&rows, &schedulers));
     }
     Ok((transaction, deliveries))
+}
+
+/// Each listed scheduler invocation's start, read from one of its delivered decisions, when it recorded one.
+fn decisions_query(postgres: bool) -> String {
+    format!(
+        "SELECT invocation_id, invocation_started_at FROM (SELECT ids.value AS invocation_id, \
+         (SELECT invocation_started_at FROM recall_events WHERE recall_events.invocation_id=ids.value \
+         AND event_type IN ({}) LIMIT 1) AS invocation_started_at FROM {} ids) decided \
+         WHERE invocation_started_at IS NOT NULL",
+        delivered_scheduler_events(),
+        listed_values(postgres)
+    )
 }
 
 /// The invocations stored under the claims, a bounded number of claims per statement.
@@ -108,57 +119,71 @@ pub(crate) async fn claimed_invocations<H: RunHost>(
     mut transaction: ControlTransaction,
     workers: &[(String, Uuid, DateTime<Utc>)],
 ) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
+    let sql: String = claims_query::<H>(transaction.is_postgres());
     let mut deliveries: Vec<RecallDeliveryInvocation> = Vec::new();
     for chunk in workers.chunks(RECALL_DELIVERY_CLAIMS_PER_STATEMENT) {
         let rows;
-        (transaction, rows) = query(
-            transaction,
-            &claims_query::<H>(chunk.len()),
-            claims_parameters(chunk),
-        )
-        .await?;
+        (transaction, rows) = query(transaction, &sql, vec![invocation_list(chunk)]).await?;
         deliveries.extend(owned_invocations(&rows, chunk));
     }
     Ok((transaction, deliveries))
 }
 
-/// Each invocation once, with its earliest start, stored under any of `claims` namespaces: the namespace itself and `worker/<claim>/<session>`, whose byte-ordered range reads the index. An invocation counts when any of its rows remains.
-fn claims_query<H: RunHost>(claims: usize) -> String {
-    let filter: String = (0..claims)
-        .map(|claim| {
-            let first = claim * 3 + 1;
+/// Each invocation once, with its start, stored under any listed claim namespace: the namespace itself and `worker/<claim>/<session>`. Each table's `invocation_id` index is walked from one invocation to the next and each invocation's start read from one of its rows, so the statement reads a few index entries per invocation, never every row; an invocation counts when any of its rows remains.
+fn claims_query<H: RunHost>(postgres: bool) -> String {
+    let tables: Vec<&'static str> = H::invocation_tables();
+    let walks: Vec<String> = tables
+        .iter()
+        .enumerate()
+        .map(|(index, table)| {
             format!(
-                "invocation_id=${first} OR (invocation_id>${} AND invocation_id<${})",
-                first + 1,
-                first + 2
+                "walk_{index}(namespace, low, high, invocation_id) AS (\
+                 SELECT namespace, low, high, (SELECT invocation_id FROM {table} \
+                 WHERE invocation_id>=claims.namespace AND invocation_id<claims.high ORDER BY invocation_id LIMIT 1) FROM claims \
+                 UNION ALL SELECT namespace, low, high, (SELECT invocation_id FROM {table} \
+                 WHERE invocation_id>walk_{index}.invocation_id AND invocation_id<walk_{index}.high ORDER BY invocation_id LIMIT 1) \
+                 FROM walk_{index} WHERE invocation_id IS NOT NULL)"
             )
         })
-        .collect::<Vec<_>>()
-        .join(" OR ");
-    let selects: Vec<String> = H::invocation_tables()
+        .collect();
+    let starts: Vec<String> = tables
         .iter()
-        .map(|table| {
-            format!("SELECT invocation_id, invocation_started_at FROM {table} WHERE {filter}")
+        .enumerate()
+        .map(|(index, table)| {
+            format!(
+                "SELECT invocation_id, (SELECT invocation_started_at FROM {table} \
+                 WHERE {table}.invocation_id=walk_{index}.invocation_id LIMIT 1) AS invocation_started_at \
+                 FROM walk_{index} WHERE invocation_id=namespace OR invocation_id>low"
+            )
         })
         .collect();
     format!(
-        "SELECT invocation_id, MIN(invocation_started_at) AS invocation_started_at \
+        "WITH RECURSIVE claims(namespace, low, high) AS (SELECT value, value || '/', value || '0' FROM {}), {} \
+         SELECT invocation_id, MIN(invocation_started_at) AS invocation_started_at \
          FROM ({}) stored GROUP BY invocation_id ORDER BY invocation_id",
-        selects.join(" UNION ")
+        listed_values(postgres),
+        walks.join(", "),
+        starts.join(" UNION ALL ")
     )
 }
 
-/// Each namespace, the start of its sessions' range, and the end of it.
-fn claims_parameters(workers: &[(String, Uuid, DateTime<Utc>)]) -> Vec<Parameter> {
-    let mut parameters: Vec<Parameter> = Vec::with_capacity(workers.len() * 3);
-    for (namespace, _, _) in workers {
-        parameters.extend([
-            Parameter::Text(namespace.clone()),
-            Parameter::Text(format!("{namespace}/")),
-            Parameter::Text(format!("{namespace}0")),
-        ]);
+/// The rows of the JSON list parameter, each in a `value` column.
+fn listed_values(postgres: bool) -> &'static str {
+    if postgres {
+        "jsonb_array_elements_text(CAST($1 AS JSONB))"
+    } else {
+        "json_each($1)"
     }
-    parameters
+}
+
+/// The listed invocation IDs or claim namespaces as the JSON list parameter.
+fn invocation_list(invocations: &[(String, Uuid, DateTime<Utc>)]) -> Parameter {
+    Parameter::Json(serde_json::Value::from(
+        invocations
+            .iter()
+            .map(|(invocation_id, _, _)| invocation_id.clone())
+            .collect::<Vec<String>>(),
+    ))
 }
 
 /// The found invocations with the run whose claim names them.

@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, TimeDelta, Utc};
 use futures_util::{StreamExt, stream};
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
@@ -19,6 +20,7 @@ use crate::run_output::models::{
     RecallBatch, RecallDeliveryCursor, RecallDeliveryPage, RecallRecord,
 };
 use crate::runs::models::RunChange;
+use dagnet_server::runs::main::claims::claim_id::claim_id;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -278,3 +280,114 @@ pub(crate) fn lifecycle_payload_fields(
         })
         .collect()
 }
+
+/// `runs` runs of `scope`'s target that ended an hour ago, each with its scheduler's claim, `rows` ordinary events and then one delivered decision, and its worker's three invocations of `rows` output lines and events each, the last without an invocations row; returns their earliest end.
+pub(crate) async fn seed_ended_runs(
+    store: &ControlStore,
+    (location_id, snapshot_id): (Uuid, Uuid),
+    (runs, rows): (usize, usize),
+) -> DateTime<Utc> {
+    let ended_at: DateTime<Utc> = Utc::now() - TimeDelta::hours(1);
+    for _ in 0..runs {
+        let run_id = Uuid::now_v7();
+        let claim = claim_id(run_id).to_string();
+        let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        (transaction, _) = query(
+            transaction,
+            "INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, origin, root_run_id, \
+             requested_by, selection_json, request_json, write_set_digest, status, queued_at, ended_at, \
+             node_counts_json, last_event_storage_id) VALUES ($1, $2, 'development', $3, 'job', 'manual', \
+             $1, 'admin', '[]', '{}', 'digest', 'success', $4, $4, '{}', 0)",
+            vec![
+                Parameter::Id(run_id),
+                Parameter::Id(location_id),
+                Parameter::Id(snapshot_id),
+                Parameter::Time(ended_at),
+            ],
+        )
+        .await
+        .expect("ended run");
+        let scheduler = format!("scheduler/{run_id}");
+        let worker = format!("worker/{claim}");
+        let sessions = [
+            (worker.clone(), true),
+            (format!("{worker}/execution"), true),
+            (format!("{worker}/lifecycle"), false),
+        ];
+        (transaction, _) = query(
+            transaction,
+            SEEDED_EVENT,
+            vec![
+                Parameter::Text(claim.clone()),
+                Parameter::Text("run_claimed".into()),
+                Parameter::Text(scheduler.clone()),
+                Parameter::Time(STARTED_AT.parse().expect("start")),
+                Parameter::Json(serde_json::json!({"claim": {"claim_id": claim}})),
+            ],
+        )
+        .await
+        .expect("claim");
+        let started = Parameter::Time(STARTED_AT.parse().expect("start"));
+        for (invocation_id, _) in
+            std::iter::once((scheduler.clone(), false)).chain(sessions.clone())
+        {
+            for sql in [SEEDED_EVENTS, SEEDED_OUTPUT] {
+                (transaction, _) = query(
+                    transaction,
+                    sql,
+                    vec![
+                        Parameter::Text(invocation_id.clone()),
+                        started.clone(),
+                        Parameter::Integer(i64::try_from(rows).expect("rows")),
+                    ],
+                )
+                .await
+                .expect("seeded rows");
+            }
+        }
+        (transaction, _) = query(
+            transaction,
+            SEEDED_EVENT,
+            vec![
+                Parameter::Text(format!("{scheduler}/decision")),
+                Parameter::Text("run_node_waits".into()),
+                Parameter::Text(scheduler.clone()),
+                Parameter::Time(STARTED_AT.parse().expect("start")),
+                Parameter::Json(serde_json::json!({})),
+            ],
+        )
+        .await
+        .expect("delivered decision");
+        for (invocation_id, _) in sessions.iter().filter(|(_, header)| *header) {
+            (transaction, _) = query(
+                transaction,
+                SEEDED_INVOCATION,
+                vec![Parameter::Text(invocation_id.clone()), started.clone()],
+            )
+            .await
+            .expect("invocations row");
+        }
+        commit(transaction).await.expect("commit");
+    }
+    ended_at
+}
+
+/// One event `$1` of type `$2` in invocation `$3`, started at `$4`, with payload `$5`.
+const SEEDED_EVENT: &str = "INSERT INTO recall_events (event_id, occurred_at, event_type, event_kind, severity, \
+    producer, event_schema_version, payload, invocation_id, invocation_started_at, schema_version, \
+    producer_version, ingested_at, content_hash) VALUES ($1, $4, $2, 'run', 'info', 'server', 1, $5, $3, $4, 1, \
+    'test', $4, 'hash')";
+/// `$3` ordinary events of invocation `$1`, started at `$2`.
+const SEEDED_EVENTS: &str = "INSERT INTO recall_events (event_id, occurred_at, event_type, event_kind, severity, \
+    producer, event_schema_version, payload, invocation_id, invocation_started_at, schema_version, \
+    producer_version, ingested_at, content_hash) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n \
+    WHERE i < $3) SELECT $1 || '/event/' || i, $2, 'run_node_started', 'run', 'info', 'server', 1, '{}', $1, $2, \
+    1, 'test', $2, 'hash' FROM n";
+/// `$3` output lines of invocation `$1`, started at `$2`.
+const SEEDED_OUTPUT: &str = "INSERT INTO recall_output (record_id, sequence, stream, occurred_at, data, \
+    byte_offset, byte_count, dropped_before, invocation_id, invocation_started_at, schema_version, \
+    producer_version, ingested_at, content_hash) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n \
+    WHERE i < $3) SELECT $1 || '/line/' || i, i, 'stdout', $2, 'line', i, 4, 0, $1, $2, 1, 'test', $2, 'hash' FROM n";
+/// Invocation `$1`'s invocations row, started at `$2`.
+const SEEDED_INVOCATION: &str = "INSERT INTO recall_invocations (invocation_id, invocation_started_at, \
+    schema_version, producer_version, ingested_at, content_hash) VALUES ($1, $2, 1, 'test', $2, 'hash')";
