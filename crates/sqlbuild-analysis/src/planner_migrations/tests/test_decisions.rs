@@ -12,6 +12,7 @@ fn given_type_changes_when_checking_compatibility_then_history_policy_is_preserv
             actual_type: "BIGINT",
             snapshot: false,
             policy: "append_new_columns",
+            dialect: "snowflake",
             description: "incremental numeric conversion",
             expected_findings: &[],
         },
@@ -21,6 +22,7 @@ fn given_type_changes_when_checking_compatibility_then_history_policy_is_preserv
             description: "incompatible families",
             snapshot: false,
             policy: "append_new_columns",
+            dialect: "snowflake",
             expected_findings: &[
                 "column amount is VARCHAR in the origin but the model produces INTEGER (incompatible types)",
             ],
@@ -30,6 +32,7 @@ fn given_type_changes_when_checking_compatibility_then_history_policy_is_preserv
             actual_type: "BIGINT",
             snapshot: false,
             policy: "fail",
+            dialect: "snowflake",
             description: "fail policy blocks convertible changes",
             expected_findings: &[
                 "column amount is BIGINT in the origin but the model produces INTEGER (on_schema_change fail)",
@@ -41,6 +44,7 @@ fn given_type_changes_when_checking_compatibility_then_history_policy_is_preserv
             actual_type: "VARCHAR(20)",
             snapshot: true,
             policy: "deny",
+            dialect: "snowflake",
             expected_findings: &[],
         },
         CompatibilityTestCase {
@@ -49,8 +53,49 @@ fn given_type_changes_when_checking_compatibility_then_history_policy_is_preserv
             actual_type: "VARCHAR(20)",
             snapshot: true,
             policy: "deny",
+            dialect: "snowflake",
             expected_findings: &[
                 "column amount is VARCHAR(20) in the origin but the model produces VARCHAR(30) (snapshot type change)",
+            ],
+        },
+        CompatibilityTestCase {
+            expected_type: "NVARCHAR(10)",
+            description: "snapshot refuses national text into a SQL Server varchar",
+            actual_type: "varchar(20)",
+            snapshot: true,
+            policy: "deny",
+            dialect: "tsql",
+            expected_findings: &[
+                "column amount is varchar(20) in the origin but the model produces NVARCHAR(10) (snapshot type change)",
+            ],
+        },
+        CompatibilityTestCase {
+            expected_type: "VARCHAR(10)",
+            description: "snapshot keeps varchar into a SQL Server nvarchar",
+            actual_type: "nvarchar(20)",
+            snapshot: true,
+            policy: "deny",
+            dialect: "tsql",
+            expected_findings: &[],
+        },
+        CompatibilityTestCase {
+            expected_type: "NVARCHAR(10)",
+            description: "snapshot keeps Snowflake NVARCHAR, which stores as VARCHAR",
+            actual_type: "VARCHAR(20)",
+            snapshot: true,
+            policy: "deny",
+            dialect: "snowflake",
+            expected_findings: &[],
+        },
+        CompatibilityTestCase {
+            expected_type: "Nullable(String)",
+            description: "snapshot refuses nullable text into a ClickHouse String",
+            actual_type: "String",
+            snapshot: true,
+            policy: "deny",
+            dialect: "clickhouse",
+            expected_findings: &[
+                "column amount is String in the origin but the model produces Nullable(String) (snapshot type change)",
             ],
         },
     ];
@@ -65,7 +110,7 @@ fn given_type_changes_when_checking_compatibility_then_history_policy_is_preserv
             compatibility_findings::compatibility_findings(
                 &findings,
                 (test_case.policy, test_case.snapshot),
-                "snowflake"
+                test_case.dialect
             )?,
             test_case.expected_findings,
             "{}",

@@ -473,7 +473,7 @@ fn given_tsql_type_spellings_when_normalizing_then_they_take_polyglots_canonical
         TsqlTypeTestCase {
             description: "bare dec",
             spelling: "dec",
-            expected_type: Some(("DEC", TypeFamily::Other)),
+            expected_type: Some(("DEC", TypeFamily::Decimal)),
         },
         TsqlTypeTestCase {
             description: "float with a mantissa width",
@@ -513,12 +513,12 @@ fn given_tsql_type_spellings_when_normalizing_then_they_take_polyglots_canonical
         TsqlTypeTestCase {
             description: "nvarchar(max)",
             spelling: "nvarchar(max)",
-            expected_type: Some(("NVARCHAR(MAX)", TypeFamily::Other)),
+            expected_type: Some(("NVARCHAR(MAX)", TypeFamily::String)),
         },
         TsqlTypeTestCase {
             description: "datetime2 with a precision",
             spelling: "datetime2(3)",
-            expected_type: Some(("DATETIME2(3)", TypeFamily::Other)),
+            expected_type: Some(("DATETIME2(3)", TypeFamily::Datetime)),
         },
         TsqlTypeTestCase {
             description: "rowversion",

@@ -1,16 +1,21 @@
 """The type a warehouse stores for a declared column type."""
 
-from sqlbuild.adapter.type_system.constants import BARE_TEXT_DECLARATIONS
+from sqlbuild.adapter.type_system.constants import BARE_TEXT_DECLARATIONS, STORED_TEXT_BASES
 
 
 def stored_declared_type(*, declared: str, bare_text_type: str | None, stored: str | None) -> str:
-    """`bare_text_type` for bare VARCHAR, STRING or TEXT unless `stored` holds another type."""
+    """The text type `stored` holds for a length-less text declaration, else what it creates."""
 
-    if bare_text_type is None or declared.strip().upper() not in BARE_TEXT_DECLARATIONS:
+    if bare_text_type is None:
         return declared
-    if stored is not None and _base(stored) != _base(bare_text_type):
-        return declared
-    return bare_text_type
+    name: str = declared.strip().upper()
+    if name in BARE_TEXT_DECLARATIONS:
+        if stored is None:
+            return bare_text_type
+        return stored if _base(stored) in STORED_TEXT_BASES else declared
+    if stored is not None and name.lower() in STORED_TEXT_BASES and _base(stored) == name.lower():
+        return stored
+    return declared
 
 
 def _base(type_name: str) -> str:

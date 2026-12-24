@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
@@ -47,7 +48,11 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.adapter.type_system.constants import MAX_DECIMAL_PRECISION
 from sqlbuild.adapter.type_system.main.decimal_union import decimal_union
-from sqlbuild.adapter.type_system.main.types_equal import types_equal
+from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_truncates
+from sqlbuild.adapter.type_system.main.text_insert_checks_length import (
+    text_insert_checks_length,
+)
+from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
@@ -101,6 +106,7 @@ from sqlbuild.executor.run._helpers.validation.repeated_keys import (
     refuse_repeated_keys,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import (
+    adopted_stored_columns,
     enforce_types_staged,
     stored_declared_columns,
 )
@@ -130,6 +136,8 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
+_STORED_DECIMAL: re.Pattern[str] = re.compile(r"decimal\s*\(\s*\d+\s*,\s*\d+\s*\)", re.IGNORECASE)
+_NULLABLE_TYPE: re.Pattern[str] = re.compile(r"\s*nullable\s*\(", re.IGNORECASE)
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -743,9 +751,14 @@ def _prepare_incremental_delta_types(
             if (
                 incoming_column is not None
                 and column_name_key(target_column.name) not in authoritative_names
-                and not types_equal(
-                    left=target_column.type,
-                    right=incoming_column.type,
+                and not type_holds(
+                    target_type=target_column.type,
+                    delta_type=incoming_column.type,
+                    dialect=adapter.sql_analysis_dialect_name,
+                )
+                and not text_cast_truncates(
+                    target_type=target_column.type,
+                    delta_type=incoming_column.type,
                     dialect=adapter.sql_analysis_dialect_name,
                 )
                 and _decimal_widening(
@@ -776,6 +789,11 @@ def _prepare_incremental_delta_types(
             declared_columns=tuple(desired_columns),
             table_config={"table_type": TableType.TRANSIENT},
             statement_recorder=statement_recorder,
+            adopted_columns=adopted_stored_columns(
+                adapter=adapter,
+                declared_columns=inputs.declared_columns if entry.type_enforcement else (),
+                stored_columns=inputs.target_columns,
+            ),
         )
 
     refuse_declared_nulls(
@@ -815,6 +833,20 @@ def _widenable_columns(
     return ()
 
 
+def _insert_holds(
+    *, adapter: BaseAdapter, on_schema_change: OnSchemaChange, target_type: str, delta_type: str
+) -> bool:
+    """Whether the target takes the delta's column as is, checking text length at INSERT."""
+
+    dialect: str | None = adapter.sql_analysis_dialect_name
+    return type_holds(target_type=target_type, delta_type=delta_type, dialect=dialect) or (
+        on_schema_change in (OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE)
+        and text_insert_checks_length(
+            target_type=target_type, delta_type=delta_type, dialect=dialect
+        )
+    )
+
+
 def untyped_side(*, adapter: BaseAdapter, types: tuple[str, str]) -> bool:
     """Whether either type is the adapter's marker for a column with no type evidence."""
     return adapter.untyped_column_type is not None and adapter.untyped_column_type in types
@@ -851,8 +883,11 @@ def _apply_schema_change(
             added.append(col)
         elif not untyped_side(
             adapter=adapter, types=(target_map[col_lower], col.type)
-        ) and not types_equal(
-            left=target_map[col_lower], right=col.type, dialect=adapter.sql_analysis_dialect_name
+        ) and not _insert_holds(
+            adapter=adapter,
+            on_schema_change=on_schema_change,
+            target_type=target_map[col_lower],
+            delta_type=col.type,
         ):
             type_changed.append(col)
 
@@ -1009,7 +1044,10 @@ def _decimal_widening(
     if union is None:
         return None
     precision, scale = union
-    if decimal_union(
+    nullable: bool = bool(_NULLABLE_TYPE.match(incoming.type)) and not _NULLABLE_TYPE.match(
+        stored.type
+    )
+    if not nullable and decimal_union(
         stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
     ) == (precision, scale):
         return stored
@@ -1024,7 +1062,11 @@ def _decimal_widening(
                 f"the table with `sqb build --full-refresh --select {model_name}`"
             ),
         )
-    return ColumnInfo(name=stored.name, type=f"DECIMAL({precision},{scale})")
+    decimal_type: str = f"DECIMAL({precision},{scale})"
+    widened, replaced = _STORED_DECIMAL.subn(
+        decimal_type, incoming.type if nullable else stored.type, count=1
+    )
+    return ColumnInfo(name=stored.name, type=widened if replaced else decimal_type)
 
 
 def _split_decimal_widenings(

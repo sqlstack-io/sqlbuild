@@ -287,7 +287,7 @@
     ["TIMESTAMPNTZ", "TIMESTAMPNTZ(0)", "TIMESTAMPNTZ(10)", "TIMESTAMP_NTZ", "TIMESTAMP_NTZ(0)", "TIMESTAMP_NTZ(10)"],
     ["TIMESTAMPTZ(10)", "TIMESTAMP_TZ(10)"],
     ["TIMESTAMP_LTZ", "TIMESTAMP_LTZ(0)", "TIMESTAMP_LTZ(10)"],
-    ["character varying", "VARCHAR", "VARCHAR(MAX)"],
+    ["character varying", "VARCHAR"],
     ["date", "DATE(10)"],
     ["decimal", "NUMERIC"],
     ["decimal(10)", "NUMERIC(10)"],

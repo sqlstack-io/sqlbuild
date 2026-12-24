@@ -144,6 +144,88 @@ def test_given_a_bare_text_seed_column_when_loading_on_sqlserver_then_it_stores_
             expected_rows=(("Gold",),),
         ),
         SqlServerBareTextModelE2ETestCase(
+            description="a bare VARCHAR column given nvarchar(8) widens to NVARCHAR(MAX)",
+            config="materialized table",
+            column_type="VARCHAR",
+            select_sql="SELECT CAST(N'Gold' AS NVARCHAR(8)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("nvarchar", -1), ("nvarchar", -1)),
+            expected_rows=(("Gold",),),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="an incremental bare VARCHAR column given nvarchar(8) stores NVARCHAR(MAX)",
+            config=_INCREMENTAL,
+            column_type="VARCHAR",
+            select_sql="SELECT CAST(N'Gold' AS NVARCHAR(8)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("nvarchar", -1), ("nvarchar", -1)),
+            expected_rows=(("Gold",), ("Gold",)),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="a VARCHAR(MAX) column given varchar(8) stores VARCHAR(MAX)",
+            config="materialized table",
+            column_type="VARCHAR(MAX)",
+            select_sql="SELECT CAST('Gold' AS VARCHAR(8)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("varchar", -1), ("varchar", -1)),
+            expected_rows=(("Gold",),),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="an incremental VARCHAR(MAX) column given varchar(8) stores VARCHAR(MAX)",
+            config=_INCREMENTAL,
+            column_type="VARCHAR(MAX)",
+            select_sql="SELECT CAST('Gold' AS VARCHAR(8)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("varchar", -1), ("varchar", -1)),
+            expected_rows=(("Gold",), ("Gold",)),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="an incremental NVARCHAR(MAX) column given nvarchar(8) stores NVARCHAR(MAX)",
+            config=_INCREMENTAL,
+            column_type="NVARCHAR(MAX)",
+            select_sql="SELECT CAST(N'Gold' AS NVARCHAR(8)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("nvarchar", -1), ("nvarchar", -1)),
+            expected_rows=(("Gold",), ("Gold",)),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="an incremental VARCHAR(8) column widened outside sqb reports its new length",
+            config=_INCREMENTAL,
+            column_type="VARCHAR(8)",
+            select_sql="SELECT CAST('Gold' AS VARCHAR(8)) AS tier",
+            stored_type_sql="ALTER TABLE {relation} ALTER COLUMN tier VARCHAR(30)",
+            expected_types=(("varchar", 8), ("varchar", 30)),
+            expected_rows=(("Gold",), ("Gold",)),
+            expected_plan_findings=("column_type_changed",),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="a length-less NVARCHAR column keeps text longer than 30 characters",
+            config="materialized table",
+            column_type="NVARCHAR",
+            select_sql="SELECT CAST(N'Platinum tier for the longest members' AS NVARCHAR(MAX)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("nvarchar", -1), ("nvarchar", -1)),
+            expected_rows=(("Platinum tier for the longest members",),),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="a length-less CHAR column keeps the produced length",
+            config="materialized table",
+            column_type="CHAR",
+            select_sql="SELECT CAST('Gold' AS CHAR(10)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("char", 10), ("char", 10)),
+            expected_rows=(("Gold      ",),),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="a length-less VARBINARY column keeps the produced length",
+            config="materialized table",
+            column_type="VARBINARY",
+            select_sql="SELECT CAST(0x0102 AS VARBINARY(64)) AS tier",
+            stored_type_sql="SELECT 1",
+            expected_types=(("varbinary", 64), ("varbinary", 64)),
+            expected_rows=((b"\x01\x02",),),
+        ),
+        SqlServerBareTextModelE2ETestCase(
             description="a STRING column given an integer stores NVARCHAR(MAX)",
             config="materialized table",
             column_type="STRING",
@@ -169,7 +251,6 @@ def test_given_a_bare_text_seed_column_when_loading_on_sqlserver_then_it_stores_
             stored_type_sql="SELECT 1",
             expected_types=(("varchar", 8), ("varchar", 8)),
             expected_rows=(("1234",),),
-            expected_plan_findings=("column_type_changed",),
         ),
         SqlServerBareTextModelE2ETestCase(
             description="an enforced contract's bare VARCHAR column stores NVARCHAR(MAX)",
@@ -239,9 +320,11 @@ def test_given_a_bare_text_model_column_when_building_on_sqlserver_then_it_store
             command=("--no-color", "plan", "--json"), project_dir=project_dir
         )
 
-        assert (first.returncode, second.returncode, plan.returncode) == (0, 0, 0), (
-            first.stdout + first.stderr + second.stdout + second.stderr + plan.stderr
-        )
+        assert (first.returncode, second.returncode, plan.returncode) == (
+            0,
+            test_case.expected_second_return_code,
+            0,
+        ), first.stdout + first.stderr + second.stdout + second.stderr + plan.stderr
         assert plan_schema_findings(plan_stdout=plan.stdout) == test_case.expected_plan_findings, (
             plan.stdout
         )
@@ -268,6 +351,16 @@ def test_given_a_bare_text_model_column_when_building_on_sqlserver_then_it_store
             stored_type_sql="SELECT 1",
             expected_types=(("nvarchar", -1), ("nvarchar", -1)),
             expected_rows=(("Gold",), ("Silver",)),
+        ),
+        SqlServerBareTextModelE2ETestCase(
+            description="a microbatch column narrowed outside sqb fails on text that cannot fit",
+            config="",
+            column_type="VARCHAR",
+            select_sql="",
+            stored_type_sql="ALTER TABLE {relation} ALTER COLUMN tier VARCHAR(4)",
+            expected_types=(("nvarchar", -1), ("varchar", 4)),
+            expected_rows=(("Gold",),),
+            expected_second_return_code=1,
         ),
         SqlServerBareTextModelE2ETestCase(
             description="a microbatch table an earlier release stored as varchar keeps it",
@@ -329,9 +422,11 @@ def test_given_a_bare_text_microbatch_column_when_building_twice_on_sqlserver_th
             command=("--no-color", "plan", "--json"), project_dir=project_dir
         )
 
-        assert (first.returncode, second.returncode, plan.returncode) == (0, 0, 0), (
-            first.stdout + first.stderr + second.stdout + second.stderr + plan.stderr
-        )
+        assert (first.returncode, second.returncode, plan.returncode) == (
+            0,
+            test_case.expected_second_return_code,
+            0,
+        ), first.stdout + first.stderr + second.stdout + second.stderr + plan.stderr
         assert plan_schema_findings(plan_stdout=plan.stdout) == test_case.expected_plan_findings, (
             plan.stdout
         )
