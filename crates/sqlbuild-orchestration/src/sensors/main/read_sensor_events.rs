@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::sensors::_helpers::events::trial::sensor_events;
+use crate::sensors::main::sensor_events::sensor_events;
 use crate::sensors::models::SensorTrialEvents;
 use dagnet_server::scheduler::models::SensorEventChoice;
 use dagnet_store::store::errors::ControlError;

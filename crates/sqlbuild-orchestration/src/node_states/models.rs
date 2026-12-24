@@ -168,10 +168,6 @@ impl Serialize for NodeStatesExtra {
     }
 }
 
-/// This server's node state views, keyed by location and target; clones share them.
-pub type NodeStateCache =
-    dagnet_server::node_states::models::NodeStateCache<crate::runs::models::SqlRunHost>;
-
 /// One change stream's hold on its target, which keeps the target's view refreshed until it drops.
 #[derive(Debug)]
 pub struct NodeStatesWatch {

@@ -14,7 +14,7 @@ use crate::node_states::_helpers::reads::read_target;
 use crate::node_states::models::{NodeState, NodeStatesExtra};
 use crate::runs::models::SqlRunHost;
 use crate::snapshots::models::SnapshotNode;
-use crate::warehouse_history::_helpers::checks::check_results;
+use crate::warehouse_history::main::checks::check_results::check_results;
 use crate::warehouse_history::main::checks::read_latest_checks::read_latest_checks;
 use crate::warehouse_history::main::checks::read_person_check_evidence::read_person_check_evidence;
 use crate::warehouse_history::main::runs::read_person_run_check_evidence::read_person_run_check_evidence;
@@ -52,7 +52,7 @@ impl CheckHost for SqlRunHost {
         limit: u32,
     ) -> Result<(ControlTransaction, Vec<CheckResult>), ControlError> {
         let (transaction, rows) = check_results(transaction, check, limit).await?;
-        let results = rows
+        let results: Vec<CheckResult> = rows
             .into_iter()
             .map(|row| CheckResult::new(row.event_id, row.record, row.ignored))
             .collect();

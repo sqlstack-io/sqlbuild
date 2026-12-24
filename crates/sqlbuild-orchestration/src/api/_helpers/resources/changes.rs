@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
 use crate::authorization::models::Action;
-use crate::node_states::models::NodeStateCache;
+use crate::node_states::types::NodeStateCache;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;

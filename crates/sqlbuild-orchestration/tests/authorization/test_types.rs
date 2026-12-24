@@ -113,3 +113,12 @@ pub(crate) struct MatrixSubject {
     pub(crate) principal: uuid::Uuid,
     pub(crate) default_role: dagnet_server::api::models::DefaultRole,
 }
+
+pub(crate) struct DiscoveredViewTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Who reads the sets back: the member whose role views only `orders`, or an administrator.
+    pub(crate) reader: fn(&RoleFixture) -> uuid::Uuid,
+    /// Each set read back with its node keys.
+    pub(crate) expected_sets: Vec<(&'static str, Vec<&'static str>)>,
+}

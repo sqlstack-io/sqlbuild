@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::api::models::CheckResultPath;
 use crate::authorization::models::Action;
-use crate::node_states::models::NodeStateCache;
+use crate::node_states::types::NodeStateCache;
 use crate::runs::models::SqlRunHost;
 use crate::warehouse_history::main::checks::read_person_check_evidence::read_person_check_evidence;
 use crate::warehouse_history::main::checks::read_person_check_sql::read_person_check_sql;

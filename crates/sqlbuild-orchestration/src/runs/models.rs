@@ -1754,6 +1754,13 @@ impl From<dagnet_server::runs::models::PastRunsRead<PastRunResults>> for PastRun
     }
 }
 
+/// Whose access a member's newer version needs: no one's for a group run a schedule, a sensor or the system started, else the starting person's roles for the target, none when they are disabled or unknown.
+#[derive(Debug)]
+pub enum Starter {
+    System,
+    Person(Option<Vec<dagnet_store::store::types::Row>>),
+}
+
 /// SQLBuild as the host of the run core: its runs' events go to Recall.
 #[derive(Debug)]
 pub struct SqlRunHost {
@@ -1765,6 +1772,14 @@ pub struct SqlRunHost {
 pub(crate) struct PlannerSelection(
     pub(crate) std::sync::Arc<dyn crate::runs::types::CommandPlanner>,
 );
+
+impl std::fmt::Debug for PlannerSelection {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PlannerSelection")
+            .finish_non_exhaustive()
+    }
+}
 
 impl dagnet_server::runs::types::RunRequestFields for RunRequest {
     fn pools(&self) -> &BTreeMap<String, PoolSlots> {

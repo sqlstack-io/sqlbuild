@@ -1895,6 +1895,12 @@ exceptions = [
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
+path = "crates/sqlbuild-orchestration/src/runs/models.rs"
+symbols = ["PlannerSelection"]
+reason = "PlannerSelection implements Debug manually because it holds the server's planner, a trait object that does not implement Debug; other models derive it."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
 path = "crates/sqlbuild-python-base/src/compile_context/models.rs"
 symbols = ["PythonProcessClock"]
 reason = "PythonProcessClock implements Debug manually because it holds the interpreter token, which does not implement Debug; other models derive it."

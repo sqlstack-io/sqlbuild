@@ -15,7 +15,8 @@ use crate::authorization::tests::role_helpers::{
     publish_customers_trigger, publish_support_role, role_changes, role_fixture,
 };
 use crate::authorization::tests::test_types::{
-    ProjectRoleTestCase, RefusalRolesTestCase, RolesFileTestCase, UnreadableJobToggleTestCase,
+    DiscoveredViewTestCase, ProjectRoleTestCase, RefusalRolesTestCase, RolesFileTestCase,
+    UnreadableJobToggleTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -942,9 +943,35 @@ permissions = ["view.evidence"]
 
 #[test]
 fn given_discovered_sets_when_a_custom_role_views_none_of_their_nodes_then_it_reads_back_no_sets() {
-    for backend in [Backend::Sqlite, Backend::Postgres] {
+    let test_cases = [
+        DiscoveredViewTestCase {
+            description: "SQLite: a role viewing only orders sees no discovered set",
+            backend: Backend::Sqlite,
+            reader: |roles| roles.member_id,
+            expected_sets: vec![],
+        },
+        DiscoveredViewTestCase {
+            description: "PostgreSQL: a role viewing only orders sees no discovered set",
+            backend: Backend::Postgres,
+            reader: |roles| roles.member_id,
+            expected_sets: vec![],
+        },
+        DiscoveredViewTestCase {
+            description: "SQLite: an administrator sees the set and its node",
+            backend: Backend::Sqlite,
+            reader: |roles| roles.administrator.identity.principal_id,
+            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+        },
+        DiscoveredViewTestCase {
+            description: "PostgreSQL: an administrator sees the set and its node",
+            backend: Backend::Postgres,
+            reader: |roles| roles.administrator.identity.principal_id,
+            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+        },
+    ];
+    for test_case in test_cases {
         run(async {
-            let Some(fixture) = open_test_store(backend).await else {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
                 return;
             };
             let store = &fixture.store;
@@ -968,40 +995,41 @@ fn given_discovered_sets_when_a_custom_role_views_none_of_their_nodes_then_it_re
                 json!({"order_regions": ["load_orders"]}),
             );
             publish_snapshot(store, &input).await.expect("publish");
-            let mut seen: Vec<Vec<(String, Vec<String>)>> = Vec::new();
-            for principal in [roles.member_id, roles.administrator.identity.principal_id] {
-                let readback = read_person_discovered::<Action>(
-                    store,
-                    (&roles.context, Some(principal)),
-                    (roles.location_id, "development"),
-                    DefaultRole::None,
-                )
-                .await
-                .expect("the person may read the sets back")
-                .expect("published");
-                seen.push(
-                    readback
-                        .sets
-                        .into_iter()
-                        .map(|set| {
-                            (
-                                set.name,
-                                set.nodes.into_iter().map(|node| node.key).collect(),
-                            )
-                        })
-                        .collect(),
-                );
-            }
+            let principal = (test_case.reader)(&roles);
+            let readback = read_person_discovered::<Action>(
+                store,
+                (&roles.context, Some(principal)),
+                (roles.location_id, "development"),
+                DefaultRole::None,
+            )
+            .await
+            .expect("the person may read the sets back")
+            .expect("published");
+            let seen: Vec<(String, Vec<String>)> = readback
+                .sets
+                .into_iter()
+                .map(|set| {
+                    (
+                        set.name,
+                        set.nodes.into_iter().map(|node| node.key).collect(),
+                    )
+                })
+                .collect();
             assert_eq!(
                 seen,
-                vec![
-                    vec![],
-                    vec![(
-                        "order_regions".to_owned(),
-                        vec!["asset:load_orders[eu]".to_owned()]
-                    )],
-                ],
-                "{backend:?}: a role viewing only `orders` sees no discovered set; an administrator sees the set and its node"
+                test_case
+                    .expected_sets
+                    .iter()
+                    .map(|(name, nodes)| (
+                        (*name).to_owned(),
+                        nodes
+                            .iter()
+                            .map(|node| (*node).to_owned())
+                            .collect::<Vec<_>>()
+                    ))
+                    .collect::<Vec<_>>(),
+                "{}",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

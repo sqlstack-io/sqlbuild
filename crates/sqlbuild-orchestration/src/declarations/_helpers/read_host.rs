@@ -19,7 +19,7 @@ use crate::declarations::types::JobDefinition;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::runs::models::{RunWork, SqlRunHost};
-use crate::sensors::_helpers::events::trial::sensor_events;
+use crate::sensors::main::sensor_events::sensor_events;
 use crate::sensors::models::{SensorDefinition, SensorTrialEvents};
 use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
 use crate::snapshots::main::reads::newest_connections::newest_connections;

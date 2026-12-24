@@ -16,7 +16,8 @@ use crate::api::models::{
     RunStatementsQuery, ServerFacts, StatementSqlQuery,
 };
 use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord};
-use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
+use crate::node_states::models::NodeStatesRecord;
+use crate::node_states::types::NodeStateCache;
 use crate::platform::models::{PersonLocationHealth, PlatformProblems};
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
 use crate::runs::models::SqlRunHost;

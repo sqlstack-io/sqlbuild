@@ -103,7 +103,7 @@ impl dagnet_server::runs::types::RunHost for SqlRunHost {
     type NodeRecord = RunNodeRecord;
     type Definitions = crate::declarations::models::Definitions;
     type Job = crate::declarations::types::JobDefinition;
-    type FitCache = Option<crate::runs::_helpers::groups::versions::Starter>;
+    type FitCache = Option<crate::runs::models::Starter>;
     const VERSION_SKIPPED_EVENT: &'static str =
         sqlbuild_core::event_export::constants::VERSION_SKIPPED_EVENT_TYPE;
     const MEMBER_NEWER_VERSION_EVENT: &'static str =
