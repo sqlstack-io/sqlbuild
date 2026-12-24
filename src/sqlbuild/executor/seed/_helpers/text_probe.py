@@ -12,9 +12,9 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
 from sqlbuild.adapter.type_system.main.text_retyped import text_retyped
-from sqlbuild.executor.run._helpers.validation.altered_text import refuse_altered_text
-from sqlbuild.executor.run._helpers.validation.type_enforcement import (
-    type_enforcement_relation_name,
+from sqlbuild.executor.run.main._refuse_altered_text import refuse_text_cast_changes
+from sqlbuild.executor.run.main._type_enforcement_relation_name import (
+    resolve_type_enforcement_relation_name,
 )
 from sqlbuild.executor.run.models import TableTargets
 
@@ -47,7 +47,9 @@ def refuse_seed_text_changes(
         adapter=adapter,
         database=targets.target_database,
         schema=targets.target_schema,
-        name=type_enforcement_relation_name(adapter=adapter, staging_table=targets.staging_table),
+        name=resolve_type_enforcement_relation_name(
+            adapter=adapter, staging_table=targets.staging_table
+        ),
     )
     adapter.load_seed(
         connection=connection,
@@ -62,7 +64,7 @@ def refuse_seed_text_changes(
         statement_recorder=statement_recorder,
     )
     try:
-        refuse_altered_text(
+        refuse_text_cast_changes(
             adapter=adapter,
             connection=connection,
             qualified=probe,

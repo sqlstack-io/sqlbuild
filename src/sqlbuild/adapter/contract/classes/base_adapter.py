@@ -148,6 +148,8 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     stored_bare_text_type: ClassVar[str | None] = None
     altered_text_probe_sql: ClassVar[str | None] = None
     """A query for one value of {column} ({source} without padding) a cast to {target} changes."""
+    text_collations_sql: ClassVar[str | None] = None
+    """A query for each char and varchar column of {relation}: name, collation and code page."""
     null_safe_join_key_match: ClassVar[str] = NULL_SAFE_KEY_MATCH
     """The OR form, because PostgreSQL cannot hash-join on `IS NOT DISTINCT FROM`."""
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
@@ -2286,7 +2288,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         return f"CAST({quoted_column} AS {sql_type}) AS {quoted_column}"
 
     def render_source_expression_cast(
-        self, *, expression: str, target_type: str, alias: str
+        self, *, expression: str, target_type: str, alias: str, source_type: str | None = None
     ) -> str:
         """Render a generic cast projection for source expression type enforcement."""
 

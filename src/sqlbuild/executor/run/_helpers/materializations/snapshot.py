@@ -62,6 +62,7 @@ from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     resolve_full_refresh_relations,
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import untyped_side
+from sqlbuild.executor.run._helpers.validation.altered_text import refuse_recoded_text
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
 from sqlbuild.executor.run._helpers.validation.contracts import (
     declared_order_sql,
@@ -491,6 +492,20 @@ def _apply_snapshot_phase(
                 delta_columns=delta_columns,
                 allow_snapshot_schema_change=allow_snapshot_schema_change,
                 statement_recorder=statement_recorder,
+            )
+            target_types: dict[str, str] = {
+                column_name_key(column.name): column.type for column in target_columns
+            }
+            refuse_recoded_text(
+                adapter=context.adapter,
+                connection=context.connection,
+                target_qualified=target_qualified,
+                delta_qualified=delta_qualified,
+                pairs=tuple(
+                    (column, target_types[column_name_key(column.name)])
+                    for column in delta_columns
+                    if column_name_key(column.name) in target_types
+                ),
             )
             _apply_snapshot_changes(
                 adapter=context.adapter,

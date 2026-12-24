@@ -203,6 +203,7 @@ def _build_type_enforcement_projection(
                     expression=quoted_column,
                     target_type=declared_type,
                     alias=quoted_column,
+                    source_type=produced_column.type,
                 )
             )
     return ", ".join(projection_parts)
