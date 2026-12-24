@@ -1,28 +1,22 @@
-//! Parse one raw diff query as the Polyglot wheel's guarded `parse_one` does and read its shape.
+//! Read one raw diff query whole with its dialect's SQLBabel parser and report its shape.
 
-use polyglot_sql::Expression;
-use polyglot_sql::dialects::Dialect;
-use polyglot_sql::traversal::ExpressionWalk;
+use sqlbabel_syntax::{Expression, ExpressionWalk};
 
+use crate::analysis_route::main::analysis_route::analysis_route;
+use crate::analysis_route::models::AnalysisRoute;
 use crate::diff_selection::constants::RAW_QUERY_READ_ONLY_ROOTS;
 use crate::diff_selection::models::RawQueryShape;
-use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
 
-/// The query's shape, or the text of the exception the wheel raises for it.
+/// The query's shape, or why the dialect's parser cannot read it as one whole statement.
 pub fn raw_query_shape(sql: &str, dialect: &str) -> Result<RawQueryShape, String> {
-    let parser: Dialect =
-        Dialect::get_by_name(dialect).ok_or_else(|| format!("Unknown dialect: {dialect}"))?;
-    let mut statements: Vec<Expression> = parser
-        .parse_with_options(sql, &polyglot_parse_options())
-        .map_err(|error| error.to_string())?;
-    if statements.len() != 1 {
-        return Err(format!("Expected 1 statement, found {}", statements.len()));
-    }
-    let root: Expression = statements.remove(0);
-    let root_key: String = root.variant_name().to_lowercase();
+    let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) else {
+        return Err(format!("SQLBabel has no parser for dialect '{dialect}'"));
+    };
+    let root: Expression = module.read_whole(sql).map_err(|gap| gap.message)?;
+    let root_key: String = root.variant_name().to_owned();
     let node_keys: Vec<String> = if RAW_QUERY_READ_ONLY_ROOTS.contains(&root_key.as_str()) {
         root.dfs()
-            .map(|node| node.variant_name().to_lowercase())
+            .map(|node| node.variant_name().to_owned())
             .collect()
     } else {
         Vec::new()

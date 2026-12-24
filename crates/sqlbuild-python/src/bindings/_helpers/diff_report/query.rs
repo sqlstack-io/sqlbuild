@@ -22,6 +22,8 @@ use crate::bindings::_helpers::diff_report::support::error_text;
 use crate::bindings::_helpers::diff_report::support::object;
 use crate::bindings::_helpers::diff_report::support::progress_line;
 use crate::bindings::_helpers::diff_report::tolerances::cli_tolerance_overrides;
+use sqlbuild_analysis::analysis_route::main::analysis_route::analysis_route;
+use sqlbuild_analysis::analysis_route::models::AnalysisRoute;
 use sqlbuild_analysis::diff_selection::main::raw_query_shape::raw_query_shape;
 use sqlbuild_analysis::diff_selection::models::RawQueryShape;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -39,7 +41,7 @@ use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 
-const GENERIC_DIALECT: &str = "generic";
+const NO_PARSER_HELP: &str = "set sql_analysis_dialect_name on the adapter to a dialect SQLBabel reads, such as postgres or duckdb";
 
 fn failure(py: Python<'_>, message: String, code: &str, help: Option<&str>) -> PyErr {
     cli_error(
@@ -137,11 +139,24 @@ fn read_only_query(
             None,
         ));
     }
-    let dialect: Bound<'_, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
-    let dialect: String = if dialect.is_truthy()? {
-        dialect.extract()?
-    } else {
-        GENERIC_DIALECT.to_owned()
+    let declared: Option<String> = adapter
+        .call_method0("sql_analysis_dialect")?
+        .extract::<Option<String>>()?
+        .filter(|name| !name.is_empty());
+    let readable: Option<String> = declared
+        .clone()
+        .filter(|name| matches!(analysis_route(Some(name)), AnalysisRoute::Native(_)));
+    let Some(dialect) = readable else {
+        let reason: String = declared.map_or_else(
+            || "the adapter sets no SQL analysis dialect".to_owned(),
+            |name| format!("SQLBabel has no parser for the adapter's dialect '{name}'"),
+        );
+        return Err(failure(
+            py,
+            format!("{label} query cannot be checked as read-only: {reason}"),
+            "C234",
+            Some(NO_PARSER_HELP),
+        ));
     };
     let shape: RawQueryShape = py
         .compiler_detach(|| Ok::<_, String>(raw_query_shape(normalized, &dialect)))

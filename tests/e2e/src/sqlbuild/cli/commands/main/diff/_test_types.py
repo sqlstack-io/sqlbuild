@@ -26,6 +26,17 @@ class SingleDiffE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ReadOnlyQueryE2ETestCase:
+    """One left query the read-only check refuses, with what it reports."""
+
+    description: str
+    left_query: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    adapter_file: str | None = None
+
+
+@dataclass(frozen=True)
 class QueryDiffOutcomeE2ETestCase:
     """One structured query-diff non-pass outcome."""
 

@@ -17,6 +17,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.diff._test_types import (
     DiffSamplingPrecedenceE2ETestCase,
     DiffSamplingSeedE2ETestCase,
     QueryDiffOutcomeE2ETestCase,
+    ReadOnlyQueryE2ETestCase,
     SingleDiffE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.diff.helpers import (
@@ -882,29 +883,81 @@ def test_given_query_files_target_and_json_output_when_running_diff_then_all_inp
     assert dev_fingerprint_row == (0,)
 
 
+_PLAIN_DUCKDB_ADAPTER: str = """
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+
+
+class PlainDuckDbAdapter(DuckDbAdapter):
+    adapter_name = "plain_duckdb"
+    sql_analysis_dialect_name = None
+"""
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
-        SingleDiffE2ETestCase(
+        ReadOnlyQueryE2ETestCase(
             description="mutating CTE rejection",
+            left_query="WITH changed AS (DELETE FROM orders RETURNING *) SELECT * FROM changed",
             expected_exit_code=2,
-            expected_fragment="must not contain data-changing or administrative statements",
-        )
+            expected_fragments=(
+                "error[C240]",
+                "must not contain data-changing or administrative statements",
+            ),
+        ),
+        ReadOnlyQueryE2ETestCase(
+            description="data-changing statement rejection",
+            left_query="INSERT INTO orders VALUES (1)",
+            expected_exit_code=2,
+            expected_fragments=(
+                "error[C235]",
+                "must be one read-only SELECT, WITH, or VALUES expression",
+            ),
+        ),
+        ReadOnlyQueryE2ETestCase(
+            description="two statements rejection",
+            left_query="SELECT 1 AS order_id; SELECT 2 AS order_id",
+            expected_exit_code=2,
+            expected_fragments=("error[C234]", "left query is not one valid SQL statement"),
+        ),
+        ReadOnlyQueryE2ETestCase(
+            description="adapter without an analysis dialect is refused",
+            left_query="SELECT 1 AS order_id",
+            expected_exit_code=2,
+            expected_fragments=(
+                "error[C234]",
+                "left query cannot be checked as read-only: "
+                "the adapter sets no SQL analysis dialect",
+                "set sql_analysis_dialect_name on the adapter",
+            ),
+            adapter_file=_PLAIN_DUCKDB_ADAPTER,
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_mutating_cte_when_running_query_diff_then_validation_rejects_it(
-    test_case: SingleDiffE2ETestCase,
+def test_given_query_that_may_not_be_read_only_when_running_query_diff_then_validation_rejects_it(
+    test_case: ReadOnlyQueryE2ETestCase,
     tmp_path: Path,
 ) -> None:
     project_dir: Path = prepare_diff_project(tmp_path)
+    adapters_dir: Path = project_dir / "python" / "adapters"
+    adapters_dir.mkdir(parents=True, exist_ok=True)
+    for adapter_source in (test_case.adapter_file,) * (test_case.adapter_file is not None):
+        (adapters_dir / "plain_duckdb.py").write_text(adapter_source, encoding="utf-8")
+        config_path: Path = project_dir / "sqlbuild_project.toml"
+        config_path.write_text(
+            config_path.read_text(encoding="utf-8").replace(
+                'adapter = "duckdb"', 'adapter = "plain_duckdb"'
+            ),
+            encoding="utf-8",
+        )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=(
             "--no-color",
             "diff",
             "--left-query",
-            "WITH changed AS (DELETE FROM orders RETURNING *) SELECT * FROM changed",
+            test_case.left_query,
             "--right-query",
             "SELECT 1 AS order_id",
             "--key",
@@ -913,8 +966,9 @@ def test_given_mutating_cte_when_running_query_diff_then_validation_rejects_it(
         project_dir=project_dir,
     )
 
-    assert result.returncode == test_case.expected_exit_code
-    assert test_case.expected_fragment in result.stderr
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    for fragment in test_case.expected_fragments:
+        assert fragment in result.stderr, result.stderr
 
 
 @pytest.mark.parametrize(

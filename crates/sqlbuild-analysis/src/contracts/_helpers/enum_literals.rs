@@ -1,11 +1,13 @@
 //! Constant string literals that reach an output column, and where the authored file writes them.
 
-use polyglot_sql::expressions::{Cte, Literal, Select, With};
-use polyglot_sql::tokens::{Token, TokenType};
-use polyglot_sql::{Dialect, DialectType, Expression};
+use sqlbabel_syntax::Expression;
+use sqlbabel_syntax::expressions::names::models::Literal;
+use sqlbabel_syntax::expressions::queries::models::{Cte, Select, With};
+use sqlbabel_syntax::tokens::models::{Token, TokenType};
 
+use crate::analysis_route::main::analysis_route::analysis_route;
+use crate::analysis_route::models::AnalysisRoute;
 use crate::contracts::models::LiteralLocation;
-use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
 
 /// How deep the walk follows set operations and passthrough columns before it stops.
 const MAX_DEPTH: usize = 64;
@@ -65,17 +67,12 @@ pub(crate) fn output_literals(query: &Expression, column: &str) -> Vec<String> {
     walk.found
 }
 
-/// The parsed statement of `sql` under `dialect`, when it is one query.
+/// The one statement of `sql` when `dialect`'s parser reads it whole.
 pub(crate) fn parsed_query(sql: &str, dialect: &str) -> Option<Expression> {
-    let Ok(dialect) = dialect.parse::<DialectType>() else {
+    let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) else {
         return None;
     };
-    let Ok(mut statements) =
-        polyglot_sql::parse_with_options(sql, dialect, &polyglot_parse_options())
-    else {
-        return None;
-    };
-    (statements.len() == 1).then(|| statements.pop()).flatten()
+    module.read_whole(sql).ok()
 }
 
 /// The first string literal with text `value` in `query`, located in `authored`, the whole file, at the first copy of `query` from byte `from`.
@@ -84,12 +81,10 @@ pub(crate) fn literal_location(
     value: &str,
     dialect: &str,
 ) -> Option<LiteralLocation> {
-    let dialect: DialectType = dialect
-        .parse::<DialectType>()
-        .unwrap_or(DialectType::Generic);
-    let Ok(tokens) = Dialect::get(dialect).tokenize(query) else {
+    let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) else {
         return None;
     };
+    let tokens: Vec<Token> = module.tokens(query).ok()?;
     let matches = |index: &usize| {
         tokens[*index].token_type == TokenType::String && tokens[*index].text == value
     };
