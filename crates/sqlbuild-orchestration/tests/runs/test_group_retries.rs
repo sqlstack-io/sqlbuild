@@ -1,5 +1,8 @@
 //! A member job's `[retry]` reruns it inside its group run while the members that depend on it wait.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
@@ -8,13 +11,9 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::lost_runs::models::StaleClaimTimeout;
-use dagnet_server::runs::models::NodeOutcome;
-use dagnet_server::runs::models::{RetryMemberRequest, RetryMemberScope};
 use crate::runs::_helpers::lifecycle::reads::{list_runs_in, run_family_in};
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     execution::run_execution::run_execution, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run,
 };
@@ -37,7 +36,10 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{RetryMemberRequest, RetryMemberScope};
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -147,15 +149,15 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let first = claim_next_run(store, &lease, &limits, Some(scope))
+            let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
             finish(store, &first, (test_case.first_outcome, RunOutcome::Failed)).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("advance after the failure");
 
@@ -251,17 +253,17 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 test_case.description,
             )
             .await;
-            let second = claim_next_run(store, &lease, &limits, Some(scope))
+            let second = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim retry")
                 .expect("retry ready");
             assert_eq!(second.request.run_id, retry.run_id);
             assert_eq!(second.request.selection, ["customers".to_owned()].into());
             finish(store, &second, (NodeOutcome::Success, RunOutcome::Success)).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("advance after the retry");
-            let dependent = claim_next_run(store, &lease, &limits, Some(scope))
+            let dependent = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim dependent")
                 .expect("dependent ready");
@@ -288,7 +290,7 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
             )
             .await;
             for _ in 0..2 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }
@@ -386,7 +388,7 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
             let (limits, lease) = (BTreeMap::new(), &started.lease);
             let scope = (started.location_id, "development");
             finish(store, &started.staging, SUCCESS).await;
-            advance_groups(store, lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                 .await
                 .expect("advance after staging");
             for (job, claim) in claim_ready(store, &started).await {
@@ -394,7 +396,7 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
                 finish(store, &claim, outcome).await;
             }
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }
@@ -418,13 +420,13 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
                     "{}: the failed attempt queued the next retry",
                     test_case.description
                 );
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("advance during the delay");
                 assert_eq!(
                     (
                         run_record(store, &started, retry).await.status,
-                        claim_next_run(store, lease, &limits, Some(scope))
+                        claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
                             .await
                             .expect("claim during the delay")
                             .is_none()
@@ -440,7 +442,7 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
                     "group retry",
                 )
                 .await;
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("start the retry");
                 assert_eq!(
@@ -473,7 +475,7 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
                     finish(store, claim, *outcome).await;
                 }
                 for _ in 0..2 {
-                    advance_groups(store, lease, (&limits, scope))
+                    advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                         .await
                         .expect("finish the retry");
                 }
@@ -622,13 +624,13 @@ fn given_a_member_with_one_retry_in_a_group_run_when_it_fails_once_then_only_its
             let scope = (location, "development");
             let advance = || async {
                 for _ in 0..3 {
-                    advance_groups(store, &lease, (&limits, scope))
+                    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                         .await
                         .expect("advance");
                 }
             };
             let next = || async {
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim")
             };

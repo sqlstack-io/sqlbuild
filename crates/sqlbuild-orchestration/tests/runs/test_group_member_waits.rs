@@ -1,5 +1,6 @@
 //! A group member's `not_before` holds it until a time of day, and `wait_for = { exclude }` lets it start without waiting for an upstream member, whose state it records when it starts.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -8,11 +9,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::group_outcomes::models::NotWaitedFor;
-use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
-use crate::runs::main::execution::{
-    advance_groups::advance_groups, claim_next_run::claim_next_run,
-};
 use crate::runs::main::listings::list_person_run_family::list_person_run_family;
 use crate::runs::tests::claim_helpers::{
     claim_members, clock, finish, publish_group_setting, queue_start_by_group, queued_not_before,
@@ -24,8 +20,12 @@ use crate::runs::tests::test_types::{
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::group_outcomes::models::NotWaitedFor;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 
 #[test]
 fn given_a_member_with_not_before_when_the_scheduler_claims_then_it_waits_for_that_time_only_in_runs_no_person_started()
@@ -154,9 +154,13 @@ fn given_a_member_with_not_before_when_the_scheduler_claims_then_it_waits_for_th
                 .await
                 .expect("elect")
                 .expect("leader");
-            advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
-                .await
-                .expect("start group");
+            advance_groups::<SqlRunHost>(
+                store,
+                &lease,
+                (&BTreeMap::new(), (location, "development")),
+            )
+            .await
+            .expect("start group");
             assert_eq!(
                 claim_members(store, &lease, (location, group)).await,
                 test_case.expected_claimed,
@@ -240,15 +244,15 @@ fn given_a_member_with_not_before_when_the_member_it_runs_after_fails_then_its_o
                 .expect("elect")
                 .expect("leader");
             let (limits, scope) = (BTreeMap::new(), (location, "development"));
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let staging = claim_next_run(store, &lease, &limits, Some(scope))
+            let staging = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim")
                 .expect("staging_job ready");
             finish(store, &staging, test_case.staging).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("advance once staging_job ends");
             assert_eq!(
@@ -300,7 +304,7 @@ fn given_a_member_that_excludes_an_upstream_member_when_it_starts_then_it_record
             );
             let products = &first["products_job"];
             finish(store, products, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            advance_groups(store, &started.lease, (&BTreeMap::new(), scope))
+            advance_groups::<SqlRunHost>(store, &started.lease, (&BTreeMap::new(), scope))
                 .await
                 .expect("advance once products_job fails");
             assert!(
@@ -314,7 +318,7 @@ fn given_a_member_that_excludes_an_upstream_member_when_it_starts_then_it_record
                 (NodeOutcome::Success, RunOutcome::Success),
             )
             .await;
-            advance_groups(store, &started.lease, (&BTreeMap::new(), scope))
+            advance_groups::<SqlRunHost>(store, &started.lease, (&BTreeMap::new(), scope))
                 .await
                 .expect("advance once staging_job ends");
             let orders = claim_ready(store, &started)

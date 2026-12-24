@@ -1,9 +1,9 @@
 //! A worker build reports each audit and SQL test it ran as a check result, as `sqb audit` and `sqb test` do, without checking for a cancel: the build is already finishing.
 
+use dagnet_server::runs::models::NodeOutcome;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_host::models::SqlTestOutcome;
 use sqlbuild_host::types::ResultEnum;
-use dagnet_server::runs::models::NodeOutcome;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 

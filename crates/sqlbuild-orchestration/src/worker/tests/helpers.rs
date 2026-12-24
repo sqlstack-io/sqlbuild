@@ -1,7 +1,7 @@
 //! Run changes for outbox tests.
 
-use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::models::RunChange;
+use dagnet_server::runs::models::NodeOutcome;
 
 /// A finished check with `outcome`, all under one check key.
 pub(super) fn finished(outcome: NodeOutcome) -> RunChange {

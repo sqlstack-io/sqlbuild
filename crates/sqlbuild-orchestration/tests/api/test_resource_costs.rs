@@ -11,10 +11,10 @@ use crate::api::tests::warehouse_history_helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::RunKind;
 use crate::runs::tests::helpers::{request, request_run, rows, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
+use dagnet_server::runs::models::RunKind;
 use dagnet_store::store::models::Parameter;
 
 #[test]

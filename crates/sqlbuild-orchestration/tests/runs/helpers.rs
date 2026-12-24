@@ -1,10 +1,10 @@
 //! Run fixtures exercise native queues and Recall against isolated real databases.
 
 use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::authorization::tests::location_helpers::create_location;
-use dagnet_server::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
@@ -23,6 +23,7 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::runs::models::{RunKind, RunOrigin};
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -39,8 +40,6 @@ use sqlbuild_recall::records::models::{
 use uuid::Uuid;
 
 use crate::platform::_helpers::maintenance::retention::prune_run_logs;
-use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunClaim, RunLogRetention};
 use crate::runs::tests::claim_helpers::succeed;
@@ -48,6 +47,8 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_recall::main::append_recall::append_recall;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 
 pub(crate) async fn request_run(
     store: &ControlStore,
@@ -459,7 +460,7 @@ async fn claim_logged_run(
 ) -> RunClaim {
     let run_request = request((location, snapshot_id), index, 0, &["orders"]);
     assert!(request_run(store, &run_request).await.expect("request"));
-    let claim = claim_next_run(
+    let claim = claim_next_run::<SqlRunHost>(
         store,
         lease,
         &BTreeMap::new(),
@@ -798,15 +799,15 @@ pub(crate) async fn group_after_staging(
         .expect("leader");
     let limits = BTreeMap::new();
     let scope = (location, "development");
-    advance_groups(store, &lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
         .await
         .expect("start group");
-    let staging = claim_next_run(store, &lease, &limits, Some(scope))
+    let staging = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
         .await
         .expect("claim staging")
         .expect("staging ready");
     succeed(store, &staging).await;
-    advance_groups(store, &lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
         .await
         .expect("advance after staging");
     (input, group, staging, lease)
@@ -993,7 +994,7 @@ pub(crate) async fn started_daily_group(
         .await
         .expect("elect")
         .expect("leader");
-    advance_groups(
+    advance_groups::<SqlRunHost>(
         store,
         &lease,
         (&BTreeMap::new(), Some((location, "development"))),

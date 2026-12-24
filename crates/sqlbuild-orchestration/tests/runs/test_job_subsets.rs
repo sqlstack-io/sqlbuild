@@ -11,7 +11,6 @@ use crate::authorization::tests::role_helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::RunKind;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -31,6 +30,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunKind;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;

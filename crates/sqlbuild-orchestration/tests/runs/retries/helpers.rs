@@ -1,16 +1,12 @@
 //! Worker reports and automatic-retry reads through the public run lifecycle.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use dagnet_server::lost_runs::models::StaleClaimTimeout;
-use dagnet_server::runs::models::{CancelMemberRequest, RetryMemberScope};
-use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
-use crate::runs::main::execution::{
-    advance_groups::advance_groups, change_run::change_run, claim_next_run::claim_next_run,
-};
+use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
@@ -22,8 +18,13 @@ use crate::warehouse_history::main::runs::read_person_run_events::read_person_ru
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{CancelMemberRequest, RetryMemberScope};
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
@@ -128,13 +129,12 @@ pub(crate) async fn start_group_case(
     use serde_json::json;
 
     use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, credentials, role_fixture};
-    use crate::runs::main::execution::{
-        advance_groups::advance_groups, claim_next_run::claim_next_run,
-    };
     use crate::runs::main::requests::request_job_run::request_job_run;
     use crate::runs::models::JobRunRequest;
     use crate::scheduler::tests::contracts::helpers::acquire_lease;
     use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+    use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+    use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 
     let roles = role_fixture(store).await;
     let mut input = crate::runs::tests::helpers::snapshot(roles.location_id);
@@ -189,10 +189,10 @@ pub(crate) async fn start_group_case(
         .expect("elect")
         .expect("leader");
     let scope = (roles.location_id, "development");
-    advance_groups(store, &lease, (&BTreeMap::new(), scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&BTreeMap::new(), scope))
         .await
         .expect("start group");
-    let staging = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
+    let staging = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), Some(scope))
         .await
         .expect("claim staging")
         .expect("staging ready");
@@ -306,12 +306,12 @@ pub(crate) async fn claim_ready(
     store: &ControlStore,
     group: &crate::runs::tests::test_types::MemberRetryGroup,
 ) -> std::collections::BTreeMap<String, RunClaim> {
-    use crate::runs::main::execution::claim_next_run::claim_next_run;
+    use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 
     let limits = std::collections::BTreeMap::new();
     let mut claimed = std::collections::BTreeMap::new();
     for _ in 0..4 {
-        let claim = claim_next_run(
+        let claim = claim_next_run::<SqlRunHost>(
             store,
             &group.lease,
             &limits,
@@ -333,7 +333,7 @@ pub(crate) async fn fail_load(
     std::collections::BTreeMap<String, RunClaim>,
     std::collections::BTreeMap<String, RunClaim>,
 ) {
-    use crate::runs::main::execution::advance_groups::advance_groups;
+    use dagnet_server::runs::main::execution::advance_groups::advance_groups;
     use dagnet_server::runs::models::RunOutcome;
 
     use crate::runs::tests::claim_helpers::finish;
@@ -349,7 +349,7 @@ pub(crate) async fn fail_load(
         (NodeOutcome::Failed, RunOutcome::Failed),
     )
     .await;
-    advance_groups(
+    advance_groups::<SqlRunHost>(
         store,
         &group.lease,
         (
@@ -545,10 +545,10 @@ pub(crate) async fn retry_while_stopping(store: &ControlStore, retries: usize) -
             )
             .await;
         }
-        advance_groups(store, lease, (&limits, scope))
+        advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
             .await
             .expect("advance after the stopped attempt's last node");
-        running = claim_next_run(store, lease, &limits, Some(scope))
+        running = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
             .await
             .expect("claim the retry")
             .expect("ready once the stopped attempt let go of its nodes");
@@ -570,7 +570,7 @@ pub(crate) async fn retry_while_stopping(store: &ControlStore, retries: usize) -
         },
     )
     .await;
-    advance_groups(store, lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
         .await
         .expect("advance after the last retry");
     started

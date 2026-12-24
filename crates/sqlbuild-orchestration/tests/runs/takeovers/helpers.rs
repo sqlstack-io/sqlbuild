@@ -1,5 +1,6 @@
 //! A run that started `orders` and ended one of the ways a run ends, and the takeovers later runs see.
 
+use crate::runs::models::SqlRunHost;
 use dagnet_server::runs::types::RunChangeKind;
 use std::collections::BTreeSet;
 
@@ -8,11 +9,6 @@ use dagnet_server::launchers::constants::UNREPORTED_END_KEYS;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
-use dagnet_server::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
-use dagnet_server::runs::constants::{WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY};
-use dagnet_server::runs::models::Takeover;
-use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
-use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::{node_finished, report};
 use crate::runs::tests::helpers::{request, snapshot};
@@ -22,8 +18,13 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
+use dagnet_server::runs::constants::{WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY};
+use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::Takeover;
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -53,7 +54,7 @@ pub(crate) async fn started_orders(store: &ControlStore, claim: &RunClaim) {
         claim_id: Some(claim.claim_id),
         change,
     };
-    change_run_batch(
+    change_run_batch::<SqlRunHost>(
         store,
         (
             RunAuthority::Worker {
@@ -104,7 +105,7 @@ pub(crate) async fn end(
             claim_id: Some(claim.claim_id),
             change,
         };
-        change_run_batch(store, (RunAuthority::Scheduler(lease), &[request]), None)
+        change_run_batch::<SqlRunHost>(store, (RunAuthority::Scheduler(lease), &[request]), None)
             .await
             .expect("scheduler ends the run");
     }
@@ -279,7 +280,7 @@ pub(crate) async fn warehouse_deadline(
         })
         .into_iter()
         .collect();
-    change_run_batch(
+    change_run_batch::<SqlRunHost>(
         store,
         (
             RunAuthority::Worker {

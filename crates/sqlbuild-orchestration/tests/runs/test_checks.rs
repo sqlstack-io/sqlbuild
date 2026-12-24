@@ -1,5 +1,7 @@
 //! Check, audit and SQL test observations are claim-bound facts, never implicit runnable selection members.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -8,10 +10,9 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::main::{
-    execution::change_run::change_run, execution::claim_next_run::claim_next_run,
-    listings::list_run_nodes::list_run_nodes, listings::list_runs::list_runs,
+    execution::change_run::change_run, listings::list_run_nodes::list_run_nodes,
+    listings::list_runs::list_runs,
 };
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::selected_nodes;
@@ -23,6 +24,7 @@ use crate::snapshots::models::SnapshotNode;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 
@@ -101,7 +103,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                 &request((location, published.snapshot_id), 1, 1, &["orders"]),
             )
             .await;
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("available");

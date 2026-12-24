@@ -1,14 +1,14 @@
 //! Pinned groups coordinate real transactions, inherited slots, cancellation and replay.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use dagnet_server::lost_runs::models::StaleClaimTimeout;
-use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::change_run::change_run,
-    execution::claim_next_run::claim_next_run, execution::run_execution::run_execution,
+    execution::change_run::change_run, execution::run_execution::run_execution,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
@@ -21,6 +21,8 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::types::RunsListing;
@@ -118,10 +120,10 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             let limits =
                 BTreeMap::from([("warehouse".into(), NonZeroU32::new(1).expect("one slot"))]);
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start virtual parent");
-            let first = claim_next_run(store, &lease, &limits, Some(scope))
+            let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
@@ -130,7 +132,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             assert_eq!(first.job_group_key.as_deref(), Some("daily_orders"));
             assert_eq!(first.request.write_set, ["customers".to_owned()].into());
             assert!(
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("dependency waits")
                     .is_none()
@@ -189,7 +191,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             publish_snapshot(store, &input)
                 .await
                 .expect("redeploy different membership");
-            let second = claim_next_run(store, &lease, &limits, Some(scope))
+            let second = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
@@ -261,7 +263,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 "{}",
                 test_case.description
             );
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("propagate cancellation");
             let runs = list_runs(store, scope, 100).await.expect("runs").runs;
@@ -290,7 +292,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 .await
                 .expect("standalone request");
             assert!(
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("parent retains its slot")
                     .is_none()
@@ -323,13 +325,13 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             };
             install_fault(store, &fault).await;
             assert!(
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .is_err()
             );
             remove_fault(store, &fault).await;
             for _ in 0..2 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("retry group completion");
             }
@@ -350,10 +352,11 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 "{}: a cancel of the group ends it, not the cancels it sent its members",
                 test_case.description
             );
-            let standalone_claim = claim_next_run(store, &lease, &limits, Some(scope))
-                .await
-                .expect("slot released")
-                .expect("standalone staging ready");
+            let standalone_claim =
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
+                    .await
+                    .expect("slot released")
+                    .expect("standalone staging ready");
             assert_eq!(standalone_claim.request.run_id, standalone.run_id);
             assert_eq!(standalone_claim.request.parent_run_id, None);
             let events = read_recall_events(store, 0, 1000).await.expect("facts");
@@ -447,7 +450,7 @@ fn given_opposing_parent_and_child_limits_when_advancing_groups_then_both_groups
             ]);
             let scope = (location, "development");
             for _ in 0..2 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("advance groups");
             }
@@ -462,7 +465,7 @@ fn given_opposing_parent_and_child_limits_when_advancing_groups_then_both_groups
                 test_case.description
             );
             for _ in 0..2 {
-                let child = claim_next_run(store, &lease, &limits, Some(scope))
+                let child = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim child")
                     .expect("a group must make progress");
@@ -474,16 +477,16 @@ fn given_opposing_parent_and_child_limits_when_advancing_groups_then_both_groups
                 );
                 assert!(slots.values().all(|occupied| *occupied == 1), "{slots:?}");
                 assert!(
-                    claim_next_run(store, &lease, &limits, Some(scope))
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                         .await
                         .expect("held child")
                         .is_none()
                 );
                 succeed(store, &child).await;
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("complete parent and retry waiting group");
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("retry independent of run-id ordering");
             }
@@ -596,13 +599,13 @@ fn given_group_members_with_different_audit_settings_when_run_then_each_keeps_it
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start virtual parent");
             let mut settings = BTreeMap::new();
             let mut members: BTreeMap<String, Uuid> = BTreeMap::new();
             for _ in test_case.members {
-                let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim member")
                     .expect("member ready");
@@ -621,7 +624,7 @@ fn given_group_members_with_different_audit_settings_when_run_then_each_keeps_it
                 settings.insert(job, claim.request.settings.clone());
                 succeed_ignoring_audit_failures(store, &claim, ignored).await;
             }
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("finish parent");
             let administrator = bootstrap_user(store, &context, "orders-admin")
@@ -861,7 +864,7 @@ fn given_group_members_that_warn_when_the_group_ends_then_it_ends_warn_unless_ev
             let mut ended: Vec<String> = Vec::new();
             for count in [1, 2] {
                 for _ in 0..2 {
-                    advance_groups(store, &lease, (&limits, scope))
+                    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                         .await
                         .expect("advance group");
                 }
@@ -872,7 +875,7 @@ fn given_group_members_that_warn_when_the_group_ends_then_it_ends_warn_unless_ev
                 }
             }
             for _ in 0..2 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }
@@ -963,7 +966,7 @@ fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_n
                 )
                 .await
                 .expect("request group");
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("advance groups");
             }
@@ -992,7 +995,7 @@ fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_n
             let mut order = Vec::new();
             for count in [1, 2, 1, 2] {
                 for _ in 0..2 {
-                    advance_groups(store, &lease, (&limits, scope))
+                    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                         .await
                         .expect("advance groups");
                 }
@@ -1007,7 +1010,7 @@ fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_n
                 }
             }
             for _ in 0..2 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish groups");
             }

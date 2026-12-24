@@ -6,8 +6,8 @@ use crate::declarations::models::JobRecord;
 use crate::platform::models::{
     LocationHealth, LocationHealthObservation, LocationHealthReport, PoolCapWarning,
 };
-use dagnet_server::runs::models::RunKind;
 use dagnet_server::platform::models::SnapshotRecord;
+use dagnet_server::runs::models::RunKind;
 
 /// Each clamped pool of `jobs`, in job then pool order.
 pub(crate) fn pool_cap_warnings(jobs: &[JobRecord]) -> Vec<PoolCapWarning> {

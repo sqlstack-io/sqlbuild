@@ -1,5 +1,6 @@
 //! Run requests stored before 0.245 still carry `concurrency_groups`, and job group runs stored before the `job_group` rename say `group`; the server reads both, so such runs still claim, retry, rerun and cancel.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -9,10 +10,6 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::CancelRunRequest;
-use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
-use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
@@ -28,8 +25,12 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::CancelRunRequest;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 
 #[test]
 fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim_retry_rerun_and_cancel()
@@ -96,13 +97,13 @@ fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim
                 .expect("request orders");
             age_stored_requests(store).await;
 
-            let first = claim_next_run(store, &lease, &limits, Some(scope))
+            let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim a stored request")
                 .expect("the source run");
             finish(store, &first, (NodeOutcome::Failed, RunOutcome::Failed)).await;
             age_stored_requests(store).await;
-            let retry = claim_next_run(store, &lease, &limits, Some(scope))
+            let retry = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim the retry of a stored request")
                 .expect("the retry");
@@ -220,10 +221,10 @@ fn given_a_job_group_run_stored_with_kind_group_when_the_server_advances_it_then
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("advance a job group run stored as group");
-            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim a member")
                 .expect("the member run");

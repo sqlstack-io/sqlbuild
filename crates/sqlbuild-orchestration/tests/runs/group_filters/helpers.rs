@@ -1,13 +1,11 @@
 //! A job group of four jobs, A then B then C, and D on its own, with one node outside the group, run as a group's run filtered by node.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use dagnet_server::runs::models::NodeOutcome;
-use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunRequest};
 use crate::runs::tests::claim_helpers::finish;
@@ -18,6 +16,9 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -82,10 +83,10 @@ pub(crate) async fn claim_started(
     let limits = BTreeMap::new();
     let scope = (location, "development");
     for _ in 0..GROUP_ROUNDS {
-        advance_groups(store, lease, (&limits, scope))
+        advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
             .await
             .expect("advance group");
-        let claimed = claim_next_run(store, lease, &limits, Some(scope))
+        let claimed = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
             .await
             .expect("claim");
         let Some(claim) = claimed else {
@@ -229,13 +230,13 @@ pub(crate) async fn run_group_rounds_failing_audits(
     let scope = (location, "development");
     let mut rounds: Vec<Vec<String>> = Vec::new();
     for _ in 0..GROUP_ROUNDS {
-        advance_groups(store, lease, (&limits, scope))
+        advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
             .await
             .expect("advance group");
         let mut claims = Vec::new();
         for _ in 0..GROUP_JOBS {
             claims.extend(
-                claim_next_run(store, lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
                     .await
                     .expect("claim"),
             );

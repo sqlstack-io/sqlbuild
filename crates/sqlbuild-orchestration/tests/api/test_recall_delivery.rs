@@ -11,11 +11,7 @@ use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
 use uuid::Uuid;
 
 use crate::platform::main::work::connect_location_work::connect_location_work;
-use dagnet_server::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
-use dagnet_server::runs::models::NodeOutcome;
-use dagnet_server::runs::models::RecallDeliveryInvocation;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunChange, RunChangeRequest, SqlRunHost};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -26,6 +22,10 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
+use dagnet_server::runs::models::NodeOutcome;
+use dagnet_server::runs::models::RecallDeliveryInvocation;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
@@ -98,7 +98,7 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                 .expect("acquire")
                 .expect("leader");
             let holder = hold_lease(store, &lease);
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("work");
@@ -352,13 +352,13 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
                 &request(scopes[test_case.holder_location], 1, 0, &["orders"]),
             )
             .await;
-            let holding = claim_next_run(store, &lease, &limits, None)
+            let holding = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the holder starts");
             report(store, &holding, RunChange::Started).await;
             queue(store, &request(scopes[0], 2, 0, &["orders", "customers"])).await;
-            let waiting = claim_next_run(store, &lease, &limits, None)
+            let waiting = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the waiting run starts");

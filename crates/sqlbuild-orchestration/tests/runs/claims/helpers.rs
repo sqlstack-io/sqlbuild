@@ -1,17 +1,14 @@
 //! Real slot accounting and successful completion through the public worker lifecycle.
 
+use crate::runs::models::SqlRunHost;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
-use dagnet_server::runs::models::NodeOutcome;
-use dagnet_server::runs::models::RunOrigin;
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
@@ -23,7 +20,11 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunOrigin;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::models::{ControlStore, Parameter};
 use dagnet_store::store::testing::STATEMENTS;
@@ -249,14 +250,14 @@ pub(crate) async fn claim_exactly(
     let mut claims: Vec<RunClaim> = Vec::new();
     for _ in 0..count {
         claims.push(
-            claim_next_run(store, lease, caps, None)
+            claim_next_run::<SqlRunHost>(store, lease, caps, None)
                 .await
                 .expect("claim")
                 .expect("claimable within the limit"),
         );
     }
     assert!(
-        claim_next_run(store, lease, caps, None)
+        claim_next_run::<SqlRunHost>(store, lease, caps, None)
             .await
             .expect("claim")
             .is_none(),
@@ -495,12 +496,9 @@ pub(crate) async fn member_reactions(
     use crate::runs::tests::test_types::MemberReaction;
     let mut reactions = std::collections::BTreeMap::new();
     for _ in 0..2 {
-        let Some(claim) = crate::runs::main::execution::claim_next_run::claim_next_run(
-            store,
-            lease,
-            limits,
-            Some(scope),
-        )
+        let Some(claim) = dagnet_server::runs::main::execution::claim_next_run::claim_next_run::<
+            crate::runs::models::SqlRunHost,
+        >(store, lease, limits, Some(scope))
         .await
         .expect("claim dependent") else {
             break;
@@ -592,7 +590,7 @@ pub(crate) async fn wait_out_retry_delay(
         return;
     };
     assert!(
-        claim_next_run(store, lease, limits, Some(scope))
+        claim_next_run::<SqlRunHost>(store, lease, limits, Some(scope))
             .await
             .expect("claim during the delay")
             .is_none(),
@@ -790,16 +788,16 @@ pub(crate) async fn waiting_member_claim(store: &ControlStore, waiting: usize) -
     let lease = extend_lease_through_test(store, elected).await;
     let limits = BTreeMap::new();
     let scope = (location, "development");
-    advance_groups(store, &lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
         .await
         .expect("start group");
-    claim_next_run(store, &lease, &limits, Some(scope))
+    claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
         .await
         .expect("claim staging")
         .expect("staging ready");
     STATEMENTS
         .scope(Cell::new(0), async {
-            let claimed = claim_next_run(store, &lease, &limits, Some(scope))
+            let claimed = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim");
             (claimed.is_some(), STATEMENTS.with(Cell::get))
@@ -863,7 +861,7 @@ pub(crate) async fn claim_after_failing_upstream(store: &ControlStore) -> Option
     let lease = extend_lease_through_test(store, elected).await;
     let limits = BTreeMap::new();
     let scope = (location, "development");
-    advance_groups(store, &lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
         .await
         .expect("start group");
     dagnet_store::store::main::write::write(store, |transaction| async move {
@@ -878,12 +876,12 @@ pub(crate) async fn claim_after_failing_upstream(store: &ControlStore) -> Option
     })
     .await
     .expect("queue upstream_job and downstream_job behind the waiting members");
-    claim_next_run(store, &lease, &limits, Some(scope))
+    claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
         .await
         .expect("claim staging")
         .expect("staging ready");
     crate::runs::tests::helpers::make_unreadable(store, "upstream_job").await;
-    claim_next_run(store, &lease, &limits, Some(scope))
+    claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
         .await
         .expect("claim")
         .and_then(|claim| claim.request.job_key)
@@ -905,9 +903,10 @@ pub(crate) async fn claim_members(
     let limits = BTreeMap::new();
     let mut claimed: Vec<String> = Vec::new();
     for _ in 0..3 {
-        let Some(claim) = claim_next_run(store, lease, &limits, Some((location, "development")))
-            .await
-            .expect("claim a member")
+        let Some(claim) =
+            claim_next_run::<SqlRunHost>(store, lease, &limits, Some((location, "development")))
+                .await
+                .expect("claim a member")
         else {
             break;
         };

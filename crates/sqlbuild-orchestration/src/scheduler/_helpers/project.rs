@@ -1,5 +1,4 @@
 //! Bind the shared scheduler to project jobs and sensor evaluation.
-use dagnet_server::runs::models::RunOrigin;
 use crate::runs::models::RunRequest;
 use crate::scheduler::_helpers::unreadable_trigger::{skip_failed_sensor, skip_unreadable_trigger};
 use crate::scheduler::models::ProjectScheduler;
@@ -7,6 +6,7 @@ use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::models::{RunScope, ScopedRequest};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::models::RunOrigin;
 use dagnet_server::scheduler::types::PublishedSchedule;
 use dagnet_store::store::models::ControlTransaction;
 
@@ -24,7 +24,10 @@ impl SchedulerHost for ProjectScheduler {
         dagnet_server::changes::models::Change::Trigger(id).into()
     }
     async fn monitor(store: &ControlStore, lease: &SchedulerLease) -> Result<usize, ControlError> {
-        crate::runs::main::execution::monitor_runs::monitor_runs(store, lease).await
+        dagnet_server::runs::main::execution::monitor_runs::monitor_runs::<
+            crate::runs::models::SqlRunHost,
+        >(store, lease)
+        .await
     }
     async fn skip(
         store: &ControlStore,

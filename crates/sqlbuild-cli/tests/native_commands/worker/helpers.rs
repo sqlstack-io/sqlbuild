@@ -1,5 +1,6 @@
 //! Privileged test operators stay separate from the API-only worker session.
 
+use sqlbuild_orchestration::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -18,16 +19,16 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope, IssuedToken};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_server::scheduler::types::RunLauncher;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
-use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
-use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest};
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -118,7 +119,7 @@ pub(crate) async fn claim_worker_run(
     .expect("scheduler acquires leadership promptly")
     .expect("scheduler shutdown");
     let lease = lease_receiver.await.expect("public scheduler leadership");
-    let claim = claim_next_run(
+    let claim = claim_next_run::<SqlRunHost>(
         &store,
         &lease,
         &BTreeMap::new(),

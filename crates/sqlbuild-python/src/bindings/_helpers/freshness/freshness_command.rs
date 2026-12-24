@@ -15,8 +15,8 @@ use sqlbuild_core::freshness_text::main::render_freshness_text::render_freshness
 use sqlbuild_core::freshness_text::models::{FreshnessSourceResult, FreshnessStatus};
 use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use sqlbuild_host::entries::models::AdapterHost;
 use dagnet_server::runs::models::NodeOutcome;
+use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;

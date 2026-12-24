@@ -1,3 +1,4 @@
+use crate::runs::models::SqlRunHost;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -7,8 +8,6 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::types::PlatformEvent;
-use dagnet_server::runs::models::NodeOutcome;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunFailurePhase};
 use crate::runs::tests::failure_event_helpers::{MISSING, end_run, report, summarize};
@@ -20,6 +19,8 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -183,7 +184,7 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
                 ),
             )
             .await;
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("available");

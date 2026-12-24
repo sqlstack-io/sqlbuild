@@ -1,5 +1,8 @@
 //! A group run that ends failed names each root failure on its `run_failed` event, with the jobs and nodes it held back.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
@@ -7,13 +10,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::group_outcomes::models::JobGroupRootFailure;
-use dagnet_server::runs::main::groups::root_failures::root_failures;
-use dagnet_server::runs::models::NodeOutcome;
-use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
-    requests::request_job_run::request_job_run,
-};
+use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{group_snapshot, json_column, rows};
@@ -22,6 +19,9 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
+use dagnet_server::runs::main::groups::root_failures::root_failures;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -213,10 +213,10 @@ fn given_a_group_run_with_failed_members_when_it_ends_then_its_run_failed_names_
             let limits = BTreeMap::new();
             let scope = (location, "development");
             for _ in 0..test_case.claims {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("advance");
-                let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim")
                     .expect("a member is ready");
@@ -228,7 +228,7 @@ fn given_a_group_run_with_failed_members_when_it_ends_then_its_run_failed_names_
                 finish(store, &claim, outcome).await;
             }
             for _ in 0..4 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish the group");
             }

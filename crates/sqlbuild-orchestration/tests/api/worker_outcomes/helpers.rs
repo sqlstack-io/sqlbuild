@@ -1,5 +1,6 @@
 //! Every outcome a worker derives, finished through the worker API as a standalone run, a group member and a member's retry.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
@@ -8,12 +9,6 @@ use crate::api::tests::helpers::{start_api, stop_api};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::lost_runs::models::StaleClaimTimeout;
-use dagnet_server::runs::main::execution::run_verdict::run_verdict;
-use dagnet_server::runs::models::NodeOutcome;
-use dagnet_server::runs::models::{RetryMemberRequest, RetryMemberScope};
-use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
@@ -30,7 +25,13 @@ use crate::worker::main::connect_worker::connect_worker;
 use dagnet_api::api::errors::ClientError;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::execution::run_verdict::run_verdict;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{RetryMemberRequest, RetryMemberScope};
 use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// A node's settled outcome and the node its skip names.
@@ -142,7 +143,7 @@ pub(crate) fn finish_standalone_pairs_on(backend: Backend) -> PairResults {
                 ),
             )
             .await;
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("work");
@@ -250,10 +251,10 @@ async fn member_claim(
         .expect("request group"),
         "group queued"
     );
-    advance_groups(store, &group.lease, (&BTreeMap::new(), scope))
+    advance_groups::<SqlRunHost>(store, &group.lease, (&BTreeMap::new(), scope))
         .await
         .expect("start group");
-    let staging = claim_next_run(store, &group.lease, &BTreeMap::new(), Some(scope))
+    let staging = claim_next_run::<SqlRunHost>(store, &group.lease, &BTreeMap::new(), Some(scope))
         .await
         .expect("claim staging")
         .expect("staging ready");
@@ -275,7 +276,7 @@ async fn member_claim(
     ] {
         report(store, &staging, change).await;
     }
-    advance_groups(store, &group.lease, (&BTreeMap::new(), scope))
+    advance_groups::<SqlRunHost>(store, &group.lease, (&BTreeMap::new(), scope))
         .await
         .expect("advance after the failure");
     assert!(
@@ -294,7 +295,7 @@ async fn member_claim(
         .expect("retry"),
         "retry queued"
     );
-    claim_next_run(store, &group.lease, &BTreeMap::new(), Some(scope))
+    claim_next_run::<SqlRunHost>(store, &group.lease, &BTreeMap::new(), Some(scope))
         .await
         .expect("claim retry")
         .expect("retry ready")
@@ -319,10 +320,10 @@ async fn release_downstream(
     group: &MemberRetryGroup,
 ) -> BTreeMap<String, String> {
     let scope = (group.location_id, "development");
-    advance_groups(store, &group.lease, (&BTreeMap::new(), scope))
+    advance_groups::<SqlRunHost>(store, &group.lease, (&BTreeMap::new(), scope))
         .await
         .expect("advance");
-    let claim = claim_next_run(store, &group.lease, &BTreeMap::new(), Some(scope))
+    let claim = claim_next_run::<SqlRunHost>(store, &group.lease, &BTreeMap::new(), Some(scope))
         .await
         .expect("claim")
         .expect("the group starts its next member");

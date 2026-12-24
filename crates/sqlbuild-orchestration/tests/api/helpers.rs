@@ -1,3 +1,4 @@
+use crate::runs::models::SqlRunHost;
 use std::time::Duration;
 
 use crate::api::main::serve_api::serve_api;
@@ -342,7 +343,6 @@ pub(crate) async fn reports_after_reissue(
     backend: crate::control_store::tests::store_test_types::Backend,
 ) -> Option<(bool, bool, bool, bool)> {
     use crate::runs::main::execution::change_run::change_run;
-    use crate::runs::main::execution::claim_next_run::claim_next_run;
     use crate::runs::main::execution::observe_run::observe_run;
     use crate::runs::models::{RunChange, RunChangeRequest};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
@@ -353,6 +353,7 @@ pub(crate) async fn reports_after_reissue(
     use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
     use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
     use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+    use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
     use dagnet_server::runs::models::RunAuthority;
     let fixture = crate::control_store::tests::store_helpers::open_test_store(backend).await?;
     let store = &fixture.store;
@@ -382,10 +383,11 @@ pub(crate) async fn reports_after_reissue(
         .expect("acquire")
         .expect("leader");
     let holder = hold_lease(store, &lease);
-    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
-        .await
-        .expect("claim")
-        .expect("work");
+    let claim =
+        claim_next_run::<SqlRunHost>(store, &lease, &std::collections::BTreeMap::new(), None)
+            .await
+            .expect("claim")
+            .expect("work");
     let identity = (claim.request.run_id, claim.claim_id);
     let context = AuditContext {
         actor: "scheduler/test".into(),
@@ -504,7 +506,6 @@ pub(crate) async fn age_refusals(store: &ControlStore) {
 pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::authorization::tests::location_helpers::create_location;
     use crate::runs::main::execution::change_run::change_run;
-    use crate::runs::main::execution::claim_next_run::claim_next_run;
     use crate::runs::models::{RunChange, RunChangeRequest};
     use crate::runs::tests::helpers::{queue, request, snapshot};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
@@ -512,6 +513,7 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::store_migrations::main::migrate_store::migrate_store;
     use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
     use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+    use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
     use dagnet_server::runs::models::RunAuthority;
 
     migrate_store(store).await.expect("migrate");
@@ -530,10 +532,11 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
         .expect("acquire")
         .expect("leader");
     let holder = hold_lease(store, &lease);
-    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
-        .await
-        .expect("claim")
-        .expect("work");
+    let claim =
+        claim_next_run::<SqlRunHost>(store, &lease, &std::collections::BTreeMap::new(), None)
+            .await
+            .expect("claim")
+            .expect("work");
     let identity = (claim.request.run_id, claim.claim_id);
     change_run(
         store,

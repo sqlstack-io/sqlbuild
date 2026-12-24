@@ -1,11 +1,12 @@
 //! Real database admission preserves completion orders, capacities and fair retries across replicas.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use dagnet_server::runs::models::RunDispatch;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::JobRunRequest;
@@ -14,6 +15,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::RunDispatch;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -115,10 +117,10 @@ fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queu
                     BTreeMap::from([("warehouse".into(), NonZeroU32::new(1).expect("one"))]);
                 let scope = (location, "development");
                 for index in 0..test_case.expected_selections.len() {
-                    advance_groups(store, &lease, (&limits, scope))
+                    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                         .await
                         .expect("advance");
-                    let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                    let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                         .await
                         .expect("claim")
                         .expect(test_case.description);
@@ -131,7 +133,7 @@ fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queu
                     assert_eq!(slot_counts(store).await.get("warehouse"), Some(&1));
                     succeed(store, &claim).await;
                 }
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish parent");
                 assert!(
@@ -216,13 +218,13 @@ fn given_group_children_sharing_a_limit_of_one_when_claiming_then_they_run_one_a
                 .expect("leader");
             let limits = BTreeMap::from([("warehouse".to_owned(), NonZeroU32::MIN)]);
             let dispatch = RunDispatch::from(Some((location, "development")));
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("admit group");
             let mut first = Vec::new();
             for _ in 0..3 {
                 first.extend(
-                    claim_next_run(store, &lease, &limits, dispatch)
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, dispatch)
                         .await
                         .expect("claim"),
                 );
@@ -239,7 +241,7 @@ fn given_group_children_sharing_a_limit_of_one_when_claiming_then_they_run_one_a
             );
             succeed(store, &first[0]).await;
             first.extend(
-                claim_next_run(store, &lease, &limits, dispatch)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, dispatch)
                     .await
                     .expect("claim after finish"),
             );
@@ -325,16 +327,16 @@ fn given_an_unserved_queued_group_when_dispatching_an_eligible_scope_then_unknow
                 scope: Some((served, "development")),
                 eligible: Some(&eligible),
             };
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("eligible parent advances");
-            let claim = claim_next_run(store, &lease, &limits, dispatch)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, dispatch)
                 .await
                 .expect("eligible dispatch")
                 .expect("eligible child");
             assert_eq!(claim.request.location_id, served);
             succeed(store, &claim).await;
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("finish eligible parent");
             assert!(
@@ -562,16 +564,16 @@ fn given_capacity_and_multistage_cycles_when_replicas_admit_and_resume_groups_th
                     .await
                     .expect("request group");
                     let (first, second) = tokio::join!(
-                        advance_groups(store, &lease, (&limits, scope)),
-                        advance_groups(&replica, &lease, (&limits, scope))
+                        advance_groups::<SqlRunHost>(store, &lease, (&limits, scope)),
+                        advance_groups::<SqlRunHost>(&replica, &lease, (&limits, scope))
                     );
                     first.expect("first scheduler admits higher-priority arrival");
                     second.expect("replica admits only within limits");
                 }
                 for _ in 0..test_case.parents.len() {
                     let (first, second) = tokio::join!(
-                        advance_groups(store, &lease, (&limits, scope)),
-                        advance_groups(&replica, &lease, (&limits, scope))
+                        advance_groups::<SqlRunHost>(store, &lease, (&limits, scope)),
+                        advance_groups::<SqlRunHost>(&replica, &lease, (&limits, scope))
                     );
                     first.expect("first scheduler advance");
                     second.expect("second scheduler advance");
@@ -592,16 +594,16 @@ fn given_capacity_and_multistage_cycles_when_replicas_admit_and_resume_groups_th
                 for iteration in 0..child_count {
                     let owner = [store, &replica][iteration % 2];
                     for _ in 0..test_case.parents.len() {
-                        advance_groups(owner, &lease, (&limits, scope))
+                        advance_groups::<SqlRunHost>(owner, &lease, (&limits, scope))
                             .await
                             .expect("resume group from durable state");
                     }
-                    let claim = claim_next_run(owner, &lease, &limits, Some(scope))
+                    let claim = claim_next_run::<SqlRunHost>(owner, &lease, &limits, Some(scope))
                         .await
                         .expect("claim")
                         .expect(test_case.description);
                     // Re-evaluate while a physical child still holds its temporary claims.
-                    advance_groups(&replica, &lease, (&limits, scope))
+                    advance_groups::<SqlRunHost>(&replica, &lease, (&limits, scope))
                         .await
                         .expect("advance during running claim");
                     let occupied = slot_counts(store).await;
@@ -614,7 +616,7 @@ fn given_capacity_and_multistage_cycles_when_replicas_admit_and_resume_groups_th
                     );
                     succeed(owner, &claim).await;
                 }
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("aggregate final children");
                 let finished = list_runs(&replica, scope, 100)
@@ -725,12 +727,12 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                 ("inventory_limit".into(), NonZeroU32::new(1).expect("one")),
             ]);
             let scope = (location, "development");
-            let blocker = claim_next_run(store, &lease, &limits, Some(scope))
+            let blocker = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("physical claim")
                 .expect("higher priority blocker");
             assert_eq!(blocker.request.run_id, physical.run_id);
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("independent group admission");
             let runs = list_runs(store, scope, 100).await.expect("runs").runs;
@@ -750,27 +752,27 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                 "{}",
                 test_case.description
             );
-            let child = claim_next_run(store, &lease, &limits, Some(scope))
+            let child = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("new child")
                 .expect("allow generation can progress");
             assert_eq!(child.request.parent_run_id, Some(newer.run_id));
             assert_eq!(child.request.selection, ["inventory".to_owned()].into());
             succeed(store, &child).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("finish replacement parent");
             succeed(store, &blocker).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("old parent retries after blocker drains");
-            let child = claim_next_run(store, &lease, &limits, Some(scope))
+            let child = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("old child")
                 .expect("older group makes progress");
             assert_eq!(child.request.parent_run_id, Some(older.run_id));
             succeed(store, &child).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("complete all groups");
             assert!(
@@ -856,7 +858,7 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 .pools
                 .insert("warehouse".into(), pool_slots(1, 100));
             queue(store, &physical).await;
-            let blocker = claim_next_run(store, &lease, &limits, Some(scope))
+            let blocker = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim")
                 .expect("blocker");
@@ -881,7 +883,7 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 .expect("request group");
             }
             let started = std::time::Instant::now();
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("admit independent parents");
             eprintln!(
@@ -893,8 +895,13 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             let unrelated = request((location, published.snapshot_id), 2, -1, &["customers"]);
             queue(store, &unrelated).await;
             let started = std::time::Instant::now();
-            let (claim, (statements, _)) =
-                costliest_writer_turn(claim_next_run(store, &lease, &limits, Some(scope))).await;
+            let (claim, (statements, _)) = costliest_writer_turn(claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &limits,
+                Some(scope),
+            ))
+            .await;
             let claim = claim
                 .expect("scan blocked children")
                 .expect("unrelated work");
@@ -919,7 +926,7 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             cancel_run(store, Uuid::new_v5(&parent, b"job_0")).await;
             tokio::time::timeout(
                 std::time::Duration::from_secs(30),
-                advance_groups(store, &lease, (&limits, scope)),
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope)),
             )
             .await
             .expect("a settled parent cannot spin while its pool is occupied")
@@ -1016,7 +1023,7 @@ fn given_a_group_on_a_local_database_file_when_claiming_then_its_members_take_th
                 .expect("elect")
                 .expect("leader");
             let limits = BTreeMap::new();
-            advance_groups(
+            advance_groups::<SqlRunHost>(
                 store,
                 &lease,
                 (&limits, RunDispatch::from(Some((location, "development")))),
@@ -1026,7 +1033,7 @@ fn given_a_group_on_a_local_database_file_when_claiming_then_its_members_take_th
             let mut first = Vec::new();
             for _ in 0..3 {
                 first.extend(
-                    claim_next_run(store, &lease, &limits, None)
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                         .await
                         .expect("claim"),
                 );
@@ -1043,7 +1050,7 @@ fn given_a_group_on_a_local_database_file_when_claiming_then_its_members_take_th
             );
             succeed(store, &first[0]).await;
             first.extend(
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("claim after finish"),
             );

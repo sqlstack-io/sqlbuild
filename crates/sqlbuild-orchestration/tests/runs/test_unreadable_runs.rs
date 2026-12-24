@@ -1,5 +1,6 @@
 //! A run row the store can't read is named by a marker in its listing window; the rows beside it still list and page, and a queued one fails on its own instead of stopping admission, as does one pinned to a snapshot another SQLBuild release published.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
@@ -7,11 +8,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::constants::RUN_TERMINATED_EVENT;
-use dagnet_server::runs::models::{NodeOutcome, RunDispatch, RunReasonCode};
-use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::claim_helpers::{finish, succeed};
 use crate::runs::tests::helpers::{
@@ -26,8 +23,12 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::constants::RUN_TERMINATED_EVENT;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunDispatch, RunReasonCode};
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -179,7 +180,7 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
             let mut claims: Vec<Option<u128>> = Vec::new();
             for _ in 0..4 {
                 claims.push(
-                    claim_next_run(store, &lease, &BTreeMap::new(), None)
+                    claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                         .await
                         .expect("claim past the unreadable run")
                         .map(|claim| claim.request.run_id.as_u128()),
@@ -295,7 +296,7 @@ fn given_a_queued_run_pinned_to_another_release_s_snapshot_when_the_scheduler_cl
             let mut claims: Vec<Option<u128>> = Vec::new();
             for _ in 0..3 {
                 claims.push(
-                    claim_next_run(store, &lease, &BTreeMap::new(), None)
+                    claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                         .await
                         .expect("claim past the other release's run")
                         .map(|claim| claim.request.run_id.as_u128()),
@@ -403,7 +404,7 @@ fn given_a_queued_row_whose_run_id_cannot_be_read_when_the_scheduler_claims_then
             let mut claims: Vec<Option<u128>> = Vec::new();
             for _ in 0..4 {
                 claims.push(
-                    claim_next_run(store, &lease, &BTreeMap::new(), None)
+                    claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                         .await
                         .expect("claim past the unaddressable run")
                         .map(|claim| claim.request.run_id.as_u128()),
@@ -556,12 +557,12 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
             let mut claimed: Vec<RunClaim> = Vec::new();
             for _ in 0..4 {
                 claimed.extend(
-                    claim_next_run(store, &lease, &limits, dispatch)
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, dispatch)
                         .await
                         .expect("claim while the group has an unreadable member"),
                 );
             }
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("advance the group past its unreadable member");
             let mut skipped_by_dependant: Vec<BTreeMap<String, String>> = Vec::new();
@@ -586,7 +587,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
             {
                 succeed(store, claim).await;
             }
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("finish the group");
             let ended: Vec<(String, String, String)> = rows(
@@ -687,7 +688,7 @@ fn given_a_running_member_whose_record_becomes_unreadable_when_it_or_its_group_i
             let mut claimed: Vec<RunClaim> = Vec::new();
             for _ in 0..2 {
                 claimed.extend(
-                    claim_next_run(store, &lease, &limits, dispatch)
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, dispatch)
                         .await
                         .expect("claim the independent members"),
                 );
@@ -730,7 +731,7 @@ fn given_a_running_member_whose_record_becomes_unreadable_when_it_or_its_group_i
                 .await
                 .expect("request the cancel");
             }
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("pass the group's cancel to its members");
             let requested = !rows(
@@ -755,16 +756,16 @@ fn given_a_running_member_whose_record_becomes_unreadable_when_it_or_its_group_i
                 )
                 .await;
             }
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("advance the group past load_orders");
-            let rest = claim_next_run(store, &lease, &limits, dispatch)
+            let rest = claim_next_run::<SqlRunHost>(store, &lease, &limits, dispatch)
                 .await
                 .expect("claim what the group still runs");
             for claim in rest.iter() {
                 succeed(store, claim).await;
             }
-            advance_groups(store, &lease, (&limits, dispatch))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, dispatch))
                 .await
                 .expect("finish the group");
             let status = |job: &'static str| {

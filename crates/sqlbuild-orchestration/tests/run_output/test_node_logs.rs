@@ -4,7 +4,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dagnet_server::runs::models::NodeLogLevel;
 use crate::run_output::constants::NODE_LOGS_PER_NODE;
 use crate::run_output::main::node_log_overflow::node_log_overflow;
 use crate::run_output::models::NodeLogSender;
@@ -13,6 +12,7 @@ use crate::run_output::tests::test_types::{
     NodeLogSendTestCase, RecordingReport, SlowNodeLogTestCase,
 };
 use crate::runs::models::RunChange;
+use dagnet_server::runs::models::NodeLogLevel;
 
 const NODE: &str = "asset:fulfil[pack]";
 

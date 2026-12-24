@@ -1,5 +1,8 @@
 //! A group orders a warehouse round trip by its nearest lineage, SQL to asset to loader to models, on both stores.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -8,11 +11,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::NodeOutcome;
-use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
-    requests::request_job_run::request_job_run,
-};
+use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{snapshot, snapshot_node};
@@ -21,6 +20,7 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 
 #[test]
@@ -149,15 +149,15 @@ fn given_a_round_trip_split_across_jobs_when_the_group_runs_then_members_follow_
             let scope = (location, "development");
             let mut order: Vec<String> = Vec::new();
             for _ in test_case.expected_order {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("advance group");
-                let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim member")
                     .unwrap_or_else(|| panic!("{}: a member is ready", test_case.description));
                 assert!(
-                    claim_next_run(store, &lease, &limits, Some(scope))
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                         .await
                         .expect("claim another")
                         .is_none(),

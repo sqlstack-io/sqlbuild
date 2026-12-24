@@ -1,5 +1,6 @@
 //! A run is admitted with the nodes that are free and waits for each held one; a node the run gives up passes at once to the run that waited longest.
 
+use crate::runs::models::SqlRunHost;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,12 +11,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::lost_runs::models::StaleClaimTimeout;
-use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
-use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
-use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunChange};
@@ -37,10 +33,15 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::constants::NODE_WAITS_CLEARED_EVENT;
 use dagnet_server::runs::constants::NODE_WAITS_EVENT;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::execution::monitor_runs::monitor_runs;
 use dagnet_server::runs::models::NodeWait;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 use dagnet_store::store::testing::STATEMENTS;
 
 #[test]
@@ -86,7 +87,7 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
             let mut active = request(scope, 1, 0, &["customers", "orders", "products"]);
             active.job_key = Some("nightly_job".into());
             queue(store, &active).await;
-            let active = claim_next_run(store, &lease, &limits, None)
+            let active = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the active run starts");
@@ -106,7 +107,7 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
             rerun.origin = RunOrigin::Rerun;
             rerun.rerun_of_run_id = Some(active.request.run_id);
             queue(store, &rerun).await;
-            let rerun = claim_next_run(store, &lease, &limits, None)
+            let rerun = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("a rerun starts while its job's run is still running");
@@ -328,17 +329,17 @@ fn given_runs_overlapping_in_a_cycle_when_one_fails_and_retries_then_every_run_g
             request_job_run(store, (&context, None), &job_run)
                 .await
                 .expect("request the job");
-            let job = claim_next_run(store, &lease, &limits, None)
+            let job = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the job run starts");
             queue(store, &request(scope, 2, 0, &["orders", "products"])).await;
-            let second = claim_next_run(store, &lease, &limits, None)
+            let second = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the second run starts");
             queue(store, &request(scope, 3, 0, &["products", "customers"])).await;
-            let third = claim_next_run(store, &lease, &limits, None)
+            let third = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the third run starts");
@@ -355,7 +356,7 @@ fn given_runs_overlapping_in_a_cycle_when_one_fails_and_retries_then_every_run_g
             );
 
             finish(store, &job, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            let retry = claim_next_run(store, &lease, &limits, None)
+            let retry = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the job's retry starts");
@@ -454,13 +455,13 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
             let mut refresh = request(scope, 1, 0, &nodes);
             refresh.job_key = Some("orders_refresh_job".into());
             queue(store, &refresh).await;
-            let holder = claim_next_run(store, &lease, &limits, None)
+            let holder = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the holder starts");
             report(store, &holder, RunChange::Started).await;
             queue(store, &request(scope, 2, 0, &nodes)).await;
-            claim_next_run(store, &lease, &limits, None)
+            claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the waiting run starts");
@@ -594,13 +595,13 @@ fn given_a_run_waiting_on_a_held_node_when_the_holder_releases_it_then_the_log_r
                 &request(scopes[test_case.holder_location], 1, 0, &["orders"]),
             )
             .await;
-            let holder = claim_next_run(store, &lease, &limits, None)
+            let holder = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the holder starts");
             report(store, &holder, RunChange::Started).await;
             queue(store, &request(scopes[0], 2, 0, &["orders", "customers"])).await;
-            let waiter = claim_next_run(store, &lease, &limits, None)
+            let waiter = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the waiting run starts");
@@ -709,7 +710,9 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
                 "{}: the heartbeat tells the waiting run what it still waits for",
                 test_case.description
             );
-            monitor_runs(store, &lease).await.expect("monitor");
+            monitor_runs::<SqlRunHost>(store, &lease)
+                .await
+                .expect("monitor");
             let runs = list_runs(store, (location, "development"), 10)
                 .await
                 .expect("runs")
@@ -796,15 +799,15 @@ fn given_a_group_member_writing_a_node_another_run_holds_when_it_is_claimed_then
             )
             .await
             .expect("request the refresh");
-            let refresh = claim_next_run(store, lease, &limits, Some(scope))
+            let refresh = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
                 .await
                 .expect("claim the refresh")
                 .expect("refresh ready");
             succeed(store, &started.staging).await;
-            advance_groups(store, lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                 .await
                 .expect("advance after staging");
-            let marts = claim_next_run(store, lease, &limits, Some(scope))
+            let marts = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
@@ -864,7 +867,7 @@ fn given_a_group_member_writing_a_node_another_run_holds_when_it_is_claimed_then
             );
             succeed(store, &marts).await;
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }

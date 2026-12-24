@@ -1,5 +1,6 @@
 //! An ad-hoc build that only reruns the runs its selectors name needs run.rerun; going beyond them needs run.adhoc.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -7,11 +8,7 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::{NodeOutcome, RunKind};
 use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
-use crate::runs::main::execution::{
-    advance_groups::advance_groups, claim_next_run::claim_next_run,
-};
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
@@ -36,7 +33,10 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunKind};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -752,24 +752,24 @@ fn given_a_group_run_that_ended_failed_when_a_rerun_names_it_then_each_past_run_
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location_id, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let load = claim_next_run(store, &lease, &limits, Some(scope))
+            let load = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim the load")
                 .expect("load ready");
             finish(store, &load, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("react to the failure");
-            let marts = claim_next_run(store, &lease, &limits, Some(scope))
+            let marts = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts runs what the failure leaves");
             finish_as_executed(store, (&marts, RunOutcome::Failed)).await;
             for _ in 0..2 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }

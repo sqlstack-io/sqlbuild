@@ -1,5 +1,6 @@
 //! Node and check events name their node, including events stored before they had resource columns.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -8,8 +9,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::NodeOutcome;
-use crate::runs::main::execution::{change_run::change_run, claim_next_run::claim_next_run};
+use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, snapshot, snapshot_node};
 use crate::runs::tests::test_types::{CheckFields, NodeEventResourcesTestCase, NodeOfTestCase};
@@ -21,6 +21,8 @@ use crate::warehouse_history::main::runs::read_person_run_events::read_person_ru
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -146,7 +148,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
                 &request((location, published.snapshot_id), 1, 1, &["model:payments"]),
             )
             .await;
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("available");

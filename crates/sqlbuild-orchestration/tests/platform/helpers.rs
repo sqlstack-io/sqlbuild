@@ -1,3 +1,4 @@
+use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -11,14 +12,14 @@ use crate::platform::models::{
     LocationHealth, LocationHealthObservation, LocationHealthReport, RunFailureEvent,
 };
 use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
-use dagnet_server::runs::models::RunKind;
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::models::{RunTrigger, RunTriggerKind};
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store_recall::tests::helpers::read_recall_events;
 use chrono::{TimeDelta, Utc};
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::RunKind;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -227,7 +228,7 @@ pub(crate) async fn publish_platform_impostor(store: &ControlStore, identity: (U
         .await
         .expect("elect")
         .expect("leader");
-    let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+    let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
         .await
         .expect("claim")
         .expect("work");

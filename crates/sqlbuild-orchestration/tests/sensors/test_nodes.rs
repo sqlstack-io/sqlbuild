@@ -1,5 +1,7 @@
 //! Real lifecycle facts exercise any-run rebuilds, early delivery and paged atomic recovery.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -15,10 +17,9 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use dagnet_server::runs::models::NodeOutcome;
 use crate::runs::main::{
-    execution::change_run::change_run, execution::claim_next_run::claim_next_run,
-    listings::list_runs::list_runs, requests::request_job_run::request_job_run,
+    execution::change_run::change_run, listings::list_runs::list_runs,
+    requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
@@ -29,6 +30,7 @@ use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::TriggerChange;
@@ -185,7 +187,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
             )
             .await
             .expect("request running source");
-            let claim = claim_next_run(
+            let claim = claim_next_run::<SqlRunHost>(
                 store,
                 &lease,
                 &BTreeMap::new(),

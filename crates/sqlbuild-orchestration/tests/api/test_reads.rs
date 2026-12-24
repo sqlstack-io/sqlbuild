@@ -2,6 +2,7 @@
 
 use crate::authorization::models::Action;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
+use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
@@ -23,9 +24,7 @@ use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
-use dagnet_server::runs::models::RunReasonCode;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::request_run;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
@@ -40,8 +39,10 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunReasonCode;
 use reqwest::StatusCode;
 use serde_json::json;
 use sqlbuild_recall::records::main::output_row::output_row;
@@ -164,7 +165,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             )
             .await
             .expect("location token");
-            let claim = claim_next_run(
+            let claim = claim_next_run::<SqlRunHost>(
                 store,
                 &lease,
                 &BTreeMap::new(),

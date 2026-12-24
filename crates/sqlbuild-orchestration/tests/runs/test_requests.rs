@@ -1,9 +1,8 @@
 //! Published-job requests freeze execution inputs and audit atomically on both databases.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
-use dagnet_server::runs::models::RunOrigin;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunWindow};
@@ -13,6 +12,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::RunOrigin;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -210,7 +211,7 @@ fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_an
                 "orders-load".into(),
                 std::num::NonZeroU32::new(1).expect("positive group limit"),
             )]);
-            let claim = claim_next_run(store, &lease, &limits, None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("queued request");

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use dagnet_server::runs::models::NodeOutcome;
 use pyo3::exceptions::PyKeyError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
@@ -12,7 +13,6 @@ use sqlbuild_core::clone_text::main::render_clone_fingerprint_interrupted_line::
 use sqlbuild_core::clone_text::main::render_clone_fingerprint_progress_line::render_clone_fingerprint_progress_line;
 use sqlbuild_core::clone_text::main::render_clone_item_line::render_clone_item_line;
 use sqlbuild_core::clone_text::models::{CloneItemText, CloneStatusKind, FingerprintProgress};
-use dagnet_server::runs::models::NodeOutcome;
 use sqlbuild_orchestration::runs::models::NodeAction;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;

@@ -10,16 +10,6 @@ use uuid::Uuid;
 
 use crate::authorization::models::Action;
 use crate::declarations::models::ShownVariable;
-use dagnet_server::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
-use dagnet_server::lost_runs::models::ConfirmedFrom;
-use dagnet_server::runs::constants::NODES_HELD_BACK_EVENT;
-use dagnet_server::runs::constants::RUN_TERMINATED_EVENT;
-use dagnet_server::runs::constants::UNTAGGED_STATEMENTS_EVENT;
-use dagnet_server::runs::main::lifecycle::bounded_error_text::bounded_error_text;
-use dagnet_server::runs::models::{
-    NodeLogLevel, NodeOutcome, RunKind, RunOrigin, RunQueueState, RunReasonCode, RunRetry,
-    SkippedVersion, StaleRead,
-};
 use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
     LOST_RUN_BLOCK_CLEARED_EVENT, RUN_LAUNCHED_EVENT, SINK_DELIVERIES_EVENT,
@@ -27,8 +17,18 @@ use crate::runs::constants::{
 };
 use crate::runs::types::CommandPlanner;
 use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
+use dagnet_server::lost_runs::models::ConfirmedFrom;
+use dagnet_server::runs::constants::NODES_HELD_BACK_EVENT;
+use dagnet_server::runs::constants::RUN_TERMINATED_EVENT;
+use dagnet_server::runs::constants::UNTAGGED_STATEMENTS_EVENT;
 use dagnet_server::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODE_STOPPING_EVENT,
+};
+use dagnet_server::runs::main::lifecycle::bounded_error_text::bounded_error_text;
+use dagnet_server::runs::models::{
+    NodeLogLevel, NodeOutcome, RunKind, RunOrigin, RunQueueState, RunReasonCode, RunRetry,
+    SkippedVersion, StaleRead,
 };
 
 /// What a run does, read from its frozen request; a request without a command builds.
@@ -1115,9 +1115,7 @@ impl dagnet_server::runs::types::RunChangeKind for RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
-            Self::WorkerSignalled { .. } => {
-                dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT
-            }
+            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
@@ -1889,7 +1887,7 @@ impl dagnet_server::runs::types::ListedRunNodesFields for RunNodesRecord {
 
 /// SQLBuild as the host of the run core: its runs' events go to Recall.
 #[derive(Debug)]
-pub(crate) struct SqlRunHost;
+pub struct SqlRunHost;
 
 impl dagnet_server::runs::types::RunRequestFields for RunRequest {
     fn pools(&self) -> &BTreeMap<String, PoolSlots> {

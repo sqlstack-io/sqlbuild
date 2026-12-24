@@ -1,5 +1,8 @@
 //! A member job's outcome inside a group run is a run event of that job, as soon as the member ends.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -10,10 +13,8 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::change_run::change_run,
-    execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
+    execution::change_run::change_run, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
@@ -31,6 +32,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunReasonCode};
 
 #[test]
 fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_outcome_fires_once_while_the_group_runs()
@@ -179,16 +181,16 @@ fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_ou
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let staging = claim_next_run(store, &lease, &limits, Some(scope))
+            let staging = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
             assert_eq!(staging.request.job_key.as_deref(), Some("staging_job"));
             finish(store, &staging, test_case.staging).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("advance group");
 
@@ -229,13 +231,13 @@ fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_ou
                 test_case.description
             );
 
-            let marts = claim_next_run(store, &lease, &limits, Some(scope))
+            let marts = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
             assert_eq!(marts.request.job_key.as_deref(), Some("marts_job"));
             finish(store, &marts, test_case.marts).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("finish group");
             tokio::time::sleep(Duration::from_millis(1100)).await;
@@ -353,10 +355,10 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let first = claim_next_run(store, &lease, &limits, Some(scope))
+            let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
@@ -408,7 +410,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                 "{}: an attempt the group retries fires nothing",
                 test_case.description
             );
-            let second = claim_next_run(store, &lease, &limits, Some(scope))
+            let second = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim retry")
                 .expect("retry ready");
@@ -556,15 +558,15 @@ fn given_a_member_the_group_skips_when_sensors_and_alerts_watch_it_then_it_is_sk
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let staging = claim_next_run(store, &lease, &limits, Some(scope))
+            let staging = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
             finish(store, &staging, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("skip marts");
             let runs = list_runs(store, scope, 100).await.expect("runs").runs;
@@ -757,18 +759,18 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let staging = claim_next_run(store, &lease, &limits, Some(scope))
+            let staging = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
             finish(store, &staging, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("release marts");
-            let marts = claim_next_run(store, &lease, &limits, Some(scope))
+            let marts = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");

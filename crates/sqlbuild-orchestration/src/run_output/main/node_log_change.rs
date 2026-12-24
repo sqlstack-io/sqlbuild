@@ -1,8 +1,8 @@
 //! One `ctx.log` line as the run change a worker reports.
 
-use dagnet_server::runs::models::NodeLogLevel;
 use crate::runs::models::RunChange;
 use dagnet_server::run_output::main::bounded_log_message::bounded_log_message;
+use dagnet_server::runs::models::NodeLogLevel;
 
 /// The `index`th line `node_key` logged, with the event key it reports under; the same line always gets the same key.
 #[must_use]

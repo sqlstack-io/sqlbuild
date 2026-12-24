@@ -1,5 +1,6 @@
 //! A cancelled run's listing says how the server stopped its worker: the SIGTERM, its grace, the SIGKILL and the exit code it ended the run with.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -10,9 +11,7 @@ use crate::control_store::tests::store_helpers::close_test_store;
 use crate::control_store::tests::store_helpers::open_test_store;
 use crate::control_store::tests::store_helpers::run;
 use crate::control_store::tests::store_test_types::Backend;
-use dagnet_server::runs::models::RunReasonCode;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, snapshot};
@@ -22,8 +21,10 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunReasonCode;
 use dagnet_server::worker::models::WorkerSignal;
 
 #[test]
@@ -62,7 +63,7 @@ fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it
                 .expect("elect")
                 .expect("leader");
             queue(store, &request(scope, 1, 0, &["orders"])).await;
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("available");
