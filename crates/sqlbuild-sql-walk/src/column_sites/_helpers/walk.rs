@@ -9,8 +9,8 @@ use sqlbabel_syntax::expressions::names::models::Column;
 use sqlbabel_syntax::expressions::queries::models::{JoinKind, Select, With};
 
 use crate::column_sites::_helpers::scope::{
-    SourceReader, all_ctes, column_range, derived_query, extended, is_query, projection_site,
-    query_with, star_derived_ctes, star_span, star_table,
+    SourceReader, all_ctes, column_range, extended, is_query, projection_site, star_derived_ctes,
+    star_span, star_table,
 };
 use crate::column_sites::constants::{
     CTE_SCOPE_PREFIX, DERIVED_SCOPE, ROOT_SCOPE, STAR, SUBQUERY_SCOPE,
@@ -20,6 +20,7 @@ use crate::column_sites::models::{
     Source, SourceKind, Visible,
 };
 use crate::direct_uses::models::UsageInput;
+use crate::query_levels::main::derived_subquery::derived_subquery;
 use crate::query_levels::main::level_relations::level_relations;
 
 /// One walk over parsed statements, collecting the sites that use the target column.
@@ -102,7 +103,7 @@ impl<'a> ColumnWalk<'a> {
         (left, right): (&'a Expression, &'a Expression),
         scope: QueryScope<'_, 'a>,
     ) {
-        let with: Option<&'a With> = query_with(query);
+        let with: Option<&'a With> = query.with_clause();
         self.ctes(with, scope.visible);
         let inner: Visible<'a> = extended(scope.visible, with, None);
         self.query(
@@ -433,9 +434,9 @@ fn level_nodes<'a>(query: &'a Expression, select: &'a Select) -> LevelNodes<'a> 
         derived: Vec::new(),
     };
     for relation in level_relations(select).relations {
-        if let Some(derived) = derived_query(relation) {
+        if let Some(derived) = derived_subquery(relation).filter(|subquery| !subquery.lateral) {
             skipped.insert(std::ptr::from_ref(relation));
-            level.derived.push(derived);
+            level.derived.push(&derived.this);
         }
     }
     let mut pending: Vec<&'a Expression> = query.children();

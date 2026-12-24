@@ -10,7 +10,7 @@ use sqlbabel_syntax::expressions::operators::models::Alias;
 use sqlbabel_syntax::expressions::queries::models::{Cte, JoinedTable, LateralView, Select, With};
 use sqlbabel_syntax::tokens::models::Span;
 
-use crate::column_sites::constants::STAR;
+use crate::column_sites::constants::{FUNCTION_ALIAS_COLUMN_DIALECTS, STAR};
 use crate::column_sites::models::{ProjectionSite, Source, SourceKind, Visible};
 use crate::direct_uses::models::UsageInput;
 use crate::query_levels::main::level_relations::level_relations;
@@ -55,11 +55,13 @@ impl<'a> SourceReader<'a> {
                 }),
             }),
             Expression::Alias(alias) => {
-                let (kind, claimed): (SourceKind, Vec<String>) =
-                    match self.relation_source(&alias.this, visible) {
-                        Some(inner) => (inner.kind, inner.columns),
-                        None => (SourceKind::Other, opaque_columns(alias)?),
-                    };
+                let (kind, claimed): (SourceKind, Vec<String>) = match self
+                    .relation_source(&alias.this, visible)
+                {
+                    Some(inner) if alias.column_aliases.is_empty() => (inner.kind, inner.columns),
+                    Some(_) => (SourceKind::Other, Vec::new()),
+                    None => (SourceKind::Other, self.opaque_columns(alias)),
+                };
                 Some(Source {
                     alias: alias.alias.name.clone(),
                     kind,
@@ -141,6 +143,15 @@ impl<'a> SourceReader<'a> {
         )
     }
 
+    /// The columns an aliased relation the walk cannot read claims without an alias list: its alias, in dialects that name a function's one value column after it, and none elsewhere.
+    fn opaque_columns(&self, alias: &Alias) -> Vec<String> {
+        if FUNCTION_ALIAS_COLUMN_DIALECTS.contains(&self.input.profile.dialect()) {
+            vec![alias.alias.name.to_lowercase()]
+        } else {
+            Vec::new()
+        }
+    }
+
     /// The columns of the CTE at `index` among the visible ones, read once and against the CTEs before it.
     fn cte_columns(&self, visible: &Visible<'_>, index: usize) -> Vec<String> {
         let cte: &Cte = visible.ctes[index];
@@ -171,7 +182,7 @@ impl<'a> SourceReader<'a> {
 
     /// The output names of `query`'s first branch, stars read from its sources, unnamed items left out.
     fn query_outputs(&self, query: &Expression, visible: &Visible<'_>) -> Vec<String> {
-        let outer: Visible<'_> = extended(visible, query_with(query), None);
+        let outer: Visible<'_> = extended(visible, query.with_clause(), None);
         let Some(select) = first_branch_select(query) else {
             return Vec::new();
         };
@@ -202,14 +213,6 @@ fn star_columns(level: &[Source], qualifier: Option<&str>) -> Vec<String> {
     columns
 }
 
-/// The columns an aliased relation the walk cannot read claims: its alias list, or a function's alias as its one value column; unknown for anything else.
-fn opaque_columns(alias: &Alias) -> Option<Vec<String>> {
-    match alias.column_aliases.is_empty() {
-        false => Some(Vec::new()),
-        true => Some(vec![alias.alias.name.to_lowercase()]),
-    }
-}
-
 /// A Hive-style LATERAL VIEW as a source claiming the columns it lists.
 fn lateral_view_source(view: &LateralView) -> Source {
     Source {
@@ -228,17 +231,6 @@ fn renamed_or(renamed: &[Identifier], claimed: impl FnOnce() -> Vec<String>) -> 
         claimed()
     } else {
         lowered(renamed.iter().map(|name| &name.name))
-    }
-}
-
-/// The WITH clause of a query, when it has one.
-pub(crate) fn query_with(query: &Expression) -> Option<&With> {
-    match query {
-        Expression::Select(select) => select.with.as_ref(),
-        Expression::Union(union) => union.with.as_ref(),
-        Expression::Intersect(intersect) => intersect.with.as_ref(),
-        Expression::Except(except) => except.with.as_ref(),
-        _ => None,
     }
 }
 
@@ -273,7 +265,7 @@ pub(crate) fn all_ctes(statements: &[Expression]) -> Vec<&Cte> {
 }
 
 fn defined_ctes(query: &Expression) -> &[Cte] {
-    query_with(query).map_or(&[], |with| with.ctes.as_slice())
+    query.with_clause().map_or(&[], |with| with.ctes.as_slice())
 }
 
 /// `visible` and then the CTEs of `with` a body at `position` can read, or all of them when recursive.
@@ -406,16 +398,6 @@ pub(crate) fn column_range(column: &Column) -> Option<(usize, usize)> {
         .or(column.span)
         .map_or(name.start, |span| span.start.min(name.start));
     Some((start, name.end))
-}
-
-/// The query a FROM or JOIN relation reads as a derived table, without correlation.
-pub(crate) fn derived_query(relation: &Expression) -> Option<&Expression> {
-    match relation {
-        Expression::Subquery(subquery) if !subquery.lateral => Some(&subquery.this),
-        Expression::Alias(alias) => derived_query(&alias.this),
-        Expression::Paren(paren) => derived_query(&paren.this),
-        _ => None,
-    }
 }
 
 /// The select item a column reference starting at `start` is, with its alias.

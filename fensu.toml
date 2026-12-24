@@ -4152,3 +4152,7 @@ reason = "cancel_grace_seconds mirrors DagNet's parser but raises SQLBuild's nat
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/frontier/main/json_text.rs", "crates/sqlbuild-python-base/src/python_values/_helpers/values.rs"]
 reason = "json_text builds DagNet's JsonValue and text_value builds the analysis crate's PythonValue from the same Python str; the two value types share no conversion."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-analysis/src/column_references/_helpers/references.rs", "crates/sqlbuild-analysis/src/semantic_validation/main.rs"]
+reason = "analyze_json and validation_json are the JSON entry points of two bindings: each reads its own request type, runs its own analysis and writes its own response, so only the read-run-write shape is alike."
