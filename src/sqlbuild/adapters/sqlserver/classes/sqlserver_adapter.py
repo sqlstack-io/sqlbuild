@@ -170,6 +170,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     SEES_ALL_SESSIONS_SQL,
     SEES_ALL_SESSIONS_VALUE,
     SQLSERVER_DATETIME_FORMS,
+    STORED_LENGTH_TEXT_TYPES,
     TABLE_FUNCTION_RETURN_TYPE,
     USER_TABLE_OBJECT_TYPE,
 )
@@ -3613,8 +3614,8 @@ def _login_timeout(configured: Any) -> int:
 
 
 def _sized_text_type(*, data_type: str, length: int | None) -> str:
-    """A text or binary type with its catalog length, `max` for -1, so lengths compare."""
+    """A text type with its catalog length, `max` for -1, so text lengths compare."""
 
-    if str(data_type).lower() not in DIFF_CHARACTER_LENGTH_TYPES or length is None:
+    if str(data_type).lower() not in STORED_LENGTH_TEXT_TYPES or length is None:
         return data_type
     return f"{data_type}({'max' if length == -1 else length})"

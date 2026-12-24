@@ -10,4 +10,5 @@ STORED_TEXT_BASES: frozenset[str] = frozenset(
 )
 NULLABLE_TYPE_MARK: str = "NULLABLE("
 NATIONAL_TEXT_DIALECT: str = "tsql"
+SILENT_TEXT_CAST_DIALECTS: frozenset[str] = frozenset({"tsql"})
 NATIONAL_TEXT_PREFIXES: tuple[str, ...] = ("NATIONAL", "NCHAR", "NTEXT", "NVARCHAR")

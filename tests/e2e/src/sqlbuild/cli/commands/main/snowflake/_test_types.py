@@ -244,6 +244,9 @@ class TextWideningE2ETestCase:
     """An incremental text column whose next delta has another length or kind of text."""
 
     description: str
+    first_type: str
     second_type: str
+    expected_return_code: int
+    expected_fragment: str
     expected_type_kept: bool
     expected_rows: tuple[tuple[str, ...], ...]

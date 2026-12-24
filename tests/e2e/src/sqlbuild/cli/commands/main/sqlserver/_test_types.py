@@ -169,6 +169,7 @@ class SqlServerBareTextModelE2ETestCase:
     # Schema finding kinds a plan after the builds reports; a sized declaration still reads as
     # changed, since the catalog lists no lengths.
     expected_plan_findings: tuple[str, ...] = ()
+    expected_second_return_code: int = 0
 
 
 @dataclass(frozen=True)
@@ -211,6 +212,10 @@ class TextWideningE2ETestCase:
     """An incremental text column whose next delta has another length or kind of text."""
 
     description: str
+    first_type: str
     second_type: str
-    expected_type_kept: bool
+    second_tier: str
+    second_declaration: str
+    expected_return_code: int
+    expected_fragment: str
     expected_rows: tuple[tuple[str, ...], ...]

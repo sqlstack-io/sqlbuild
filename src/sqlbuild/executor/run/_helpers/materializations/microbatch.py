@@ -3160,6 +3160,7 @@ def _enforce_microbatch_types(
                     ),
                     table_config={"table_type": TableType.TRANSIENT},
                     statement_recorder=state.statement_recorder,
+                    target_columns=target_columns,
                 )
             refuse_declared_nulls(
                 adapter=context.adapter,

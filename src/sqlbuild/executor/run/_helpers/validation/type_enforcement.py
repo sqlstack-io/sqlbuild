@@ -14,6 +14,7 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
 from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
+from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_truncates
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 
@@ -29,6 +30,7 @@ def enforce_types_staged(
     declared_columns: tuple[ColumnInfo, ...],
     table_config: Mapping[str, object],
     statement_recorder: StatementRecorder,
+    target_columns: tuple[ColumnInfo, ...] = (),
 ) -> None:
     """Inspect staging columns and rebuild with casts for declared types."""
 
@@ -39,26 +41,25 @@ def enforce_types_staged(
         schema=staging_schema,
         name=staging_table,
     )
-    declared_map: dict[str, str] = {column_name_key(col.name): col.type for col in declared_columns}
-
-    needs_enforcement: bool = False
-    col: ColumnInfo
-    for col in declared_columns:
-        produced_type: str | None = None
-        produced_col: ColumnInfo
-        for produced_col in produced_columns:
-            if column_name_key(produced_col.name) == column_name_key(col.name):
-                produced_type = produced_col.type
-                break
-        if produced_type is not None and not types_equal(
-            left=produced_type,
-            right=col.type,
-            dialect=adapter.sql_analysis_dialect_name,
-        ):
-            needs_enforcement = True
-            break
-
-    if not needs_enforcement:
+    produced: dict[str, str] = {column_name_key(col.name): col.type for col in produced_columns}
+    stored: dict[str, str] = {column_name_key(col.name): col.type for col in target_columns}
+    declared_map: dict[str, str] = {
+        column_name_key(col.name): col.type
+        for col in declared_columns
+        if not _keeps_produced(
+            adapter=adapter,
+            declared_type=col.type,
+            produced_type=produced.get(column_name_key(col.name)),
+            stored_type=stored.get(column_name_key(col.name)),
+        )
+    }
+    if not any(
+        name in produced
+        and not types_equal(
+            left=produced[name], right=declared_type, dialect=adapter.sql_analysis_dialect_name
+        )
+        for name, declared_type in declared_map.items()
+    ):
         return
 
     projection_sql: str = _build_type_enforcement_projection(
@@ -87,6 +88,28 @@ def enforce_types_staged(
         origin=enforced_qualified,
         destination=staging_qualified,
         statement_recorder=statement_recorder,
+    )
+
+
+def _keeps_produced(
+    *, adapter: BaseAdapter, declared_type: str, produced_type: str | None, stored_type: str | None
+) -> bool:
+    """Whether a column skips its cast: it meets a length-less declaration, or INSERT checks it."""
+
+    if produced_type is None:
+        return False
+    dialect: str | None = adapter.sql_analysis_dialect_name
+    adopted: str = stored_declared_type(
+        declared=declared_type, bare_text_type=adapter.stored_bare_text_type, stored=produced_type
+    )
+    if adopted != declared_type and types_equal(left=produced_type, right=adopted, dialect=dialect):
+        return True
+    return (
+        stored_type is not None
+        and types_equal(left=stored_type, right=declared_type, dialect=dialect)
+        and text_cast_truncates(
+            target_type=declared_type, delta_type=produced_type, dialect=dialect
+        )
     )
 
 

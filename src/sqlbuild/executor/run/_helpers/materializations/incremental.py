@@ -48,6 +48,10 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.adapter.type_system.constants import MAX_DECIMAL_PRECISION
 from sqlbuild.adapter.type_system.main.decimal_union import decimal_union
+from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_truncates
+from sqlbuild.adapter.type_system.main.text_insert_checks_length import (
+    text_insert_checks_length,
+)
 from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
@@ -751,6 +755,11 @@ def _prepare_incremental_delta_types(
                     delta_type=incoming_column.type,
                     dialect=adapter.sql_analysis_dialect_name,
                 )
+                and not text_cast_truncates(
+                    target_type=target_column.type,
+                    delta_type=incoming_column.type,
+                    dialect=adapter.sql_analysis_dialect_name,
+                )
                 and _decimal_widening(
                     adapter=adapter,
                     model_name=entry.name,
@@ -779,6 +788,7 @@ def _prepare_incremental_delta_types(
             declared_columns=tuple(desired_columns),
             table_config={"table_type": TableType.TRANSIENT},
             statement_recorder=statement_recorder,
+            target_columns=inputs.target_columns,
         )
 
     refuse_declared_nulls(
@@ -818,6 +828,20 @@ def _widenable_columns(
     return ()
 
 
+def _insert_holds(
+    *, adapter: BaseAdapter, on_schema_change: OnSchemaChange, target_type: str, delta_type: str
+) -> bool:
+    """Whether the target takes the delta's column as is, checking text length at INSERT."""
+
+    dialect: str | None = adapter.sql_analysis_dialect_name
+    return type_holds(target_type=target_type, delta_type=delta_type, dialect=dialect) or (
+        on_schema_change in (OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE)
+        and text_insert_checks_length(
+            target_type=target_type, delta_type=delta_type, dialect=dialect
+        )
+    )
+
+
 def untyped_side(*, adapter: BaseAdapter, types: tuple[str, str]) -> bool:
     """Whether either type is the adapter's marker for a column with no type evidence."""
     return adapter.untyped_column_type is not None and adapter.untyped_column_type in types
@@ -854,10 +878,11 @@ def _apply_schema_change(
             added.append(col)
         elif not untyped_side(
             adapter=adapter, types=(target_map[col_lower], col.type)
-        ) and not type_holds(
+        ) and not _insert_holds(
+            adapter=adapter,
+            on_schema_change=on_schema_change,
             target_type=target_map[col_lower],
             delta_type=col.type,
-            dialect=adapter.sql_analysis_dialect_name,
         ):
             type_changed.append(col)
 

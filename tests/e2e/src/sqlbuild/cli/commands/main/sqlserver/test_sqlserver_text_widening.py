@@ -1,4 +1,4 @@
-"""Real-warehouse e2e: shorter text appends to a SQL Server incremental as no type change."""
+"""Real-warehouse e2e: SQL Server incrementals append text that fits and never cut or mangle it."""
 
 from __future__ import annotations
 
@@ -22,8 +22,10 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
 _TYPE_KEPT: str = "preserved existing target type"
+_TRUNCATED: str = "String or binary data would be truncated"
 _MODEL: str = (
-    "MODEL (description 'Tiers.', materialized incremental, incremental_strategy append);\n\n"
+    "MODEL (description 'Tiers.', materialized incremental, incremental_strategy append"
+    "{declaration});\n\n"
     "SELECT CAST(N'{tier}' AS {column_type}) AS tier\n"
 )
 
@@ -33,26 +35,58 @@ _MODEL: str = (
     [
         TextWideningE2ETestCase(
             description="a shorter text delta appends",
+            first_type="VARCHAR(30)",
             second_type="VARCHAR(29)",
-            expected_type_kept=False,
+            second_tier="Platinum",
+            second_declaration="",
+            expected_return_code=0,
+            expected_fragment="",
             expected_rows=(("Gold",), ("Platinum",)),
         ),
         TextWideningE2ETestCase(
-            description="a longer text delta is a type change that keeps the stored type",
+            description="a longer text delta whose values fit appends",
+            first_type="VARCHAR(30)",
             second_type="VARCHAR(31)",
-            expected_type_kept=True,
+            second_tier="Platinum",
+            second_declaration="",
+            expected_return_code=0,
+            expected_fragment="",
             expected_rows=(("Gold",), ("Platinum",)),
         ),
         TextWideningE2ETestCase(
-            description="a national text delta is a type change that keeps the stored type",
+            description="a longer text delta with an overlong value fails and stores nothing",
+            first_type="VARCHAR(30)",
+            second_type="VARCHAR(31)",
+            second_tier="Platinum member since the start",
+            second_declaration="",
+            expected_return_code=1,
+            expected_fragment=_TRUNCATED,
+            expected_rows=(("Gold",),),
+        ),
+        TextWideningE2ETestCase(
+            description="a bare text declaration over a shorter column fails on an overlong value",
+            first_type="VARCHAR(5)",
+            second_type="VARCHAR(8)",
+            second_tier="Platinum",
+            second_declaration=",\n  columns (tier (type VARCHAR))",
+            expected_return_code=1,
+            expected_fragment=_TRUNCATED,
+            expected_rows=(("Gold",),),
+        ),
+        TextWideningE2ETestCase(
+            description="a national text delta with non-Latin text is refused",
+            first_type="VARCHAR(30)",
             second_type="NVARCHAR(29)",
-            expected_type_kept=True,
-            expected_rows=(("Gold",), ("Platinum",)),
+            second_tier="Płatinum Ωmega",
+            second_declaration="",
+            expected_return_code=1,
+            expected_fragment="append_new_columns does not support type changes: tier",
+            expected_rows=(("Gold",),),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_incremental_text_when_the_delta_type_changes_on_sqlserver_then_only_wider_changes_type(
+def test_given_incremental_text_when_the_delta_type_changes_on_sqlserver_then_no_text_is_lost(
     tmp_path: Path, test_case: TextWideningE2ETestCase
 ) -> None:
     config: dict[str, object] = build_sqlserver_config()
@@ -64,7 +98,9 @@ def test_given_incremental_text_when_the_delta_type_changes_on_sqlserver_then_on
             "sqlbuild_project.toml": build_sqlserver_project_toml(
                 project_name="sqlserver_text_widening", schema_name=schema_name, config=config
             ),
-            "sql/models/tiers.sql": _MODEL.format(tier="Gold", column_type="VARCHAR(30)"),
+            "sql/models/tiers.sql": _MODEL.format(
+                declaration="", tier="Gold", column_type=test_case.first_type
+            ),
         },
     )
     ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
@@ -74,17 +110,22 @@ def test_given_incremental_text_when_the_delta_type_changes_on_sqlserver_then_on
         )
         assert first.returncode == 0, first.stdout + first.stderr
         _ = (project_dir / "sql" / "models" / "tiers.sql").write_text(
-            _MODEL.format(tier="Platinum", column_type=test_case.second_type), encoding="utf-8"
+            _MODEL.format(
+                declaration=test_case.second_declaration,
+                tier=test_case.second_tier,
+                column_type=test_case.second_type,
+            ),
+            encoding="utf-8",
         )
 
         second: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build"), project_dir=project_dir
         )
 
-        assert second.returncode == 0, second.stdout + second.stderr
-        assert (_TYPE_KEPT in second.stdout + second.stderr) is test_case.expected_type_kept, (
-            second.stdout + second.stderr
-        )
+        output: str = second.stdout + second.stderr
+        assert second.returncode == test_case.expected_return_code, output
+        assert test_case.expected_fragment in output, output
+        assert _TYPE_KEPT not in output, output
         assert (
             fetch_sqlserver_rows(
                 sql=f"SELECT tier FROM {relation_name(schema_name=schema_name, name='tiers')} "

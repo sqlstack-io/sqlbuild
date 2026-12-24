@@ -31,15 +31,30 @@ _MODEL: str = (
     [
         TextWideningE2ETestCase(
             description="a shorter text delta appends",
+            first_type="VARCHAR(30)",
             second_type="VARCHAR(29)",
+            expected_return_code=0,
+            expected_fragment="",
             expected_type_kept=False,
             expected_rows=(("Gold",), ("Platinum",)),
         ),
         TextWideningE2ETestCase(
             description="a longer text delta is a type change that keeps the stored type",
+            first_type="VARCHAR(30)",
             second_type="VARCHAR(31)",
+            expected_return_code=0,
+            expected_fragment="",
             expected_type_kept=True,
             expected_rows=(("Gold",), ("Platinum",)),
+        ),
+        TextWideningE2ETestCase(
+            description="a longer text delta whose values do not fit fails without cutting them",
+            first_type="VARCHAR(5)",
+            second_type="VARCHAR(8)",
+            expected_return_code=1,
+            expected_fragment="is too long and would be truncated",
+            expected_type_kept=False,
+            expected_rows=(("Gold",),),
         ),
     ],
     ids=lambda case: case.description,
@@ -55,7 +70,7 @@ def test_given_incremental_text_when_the_delta_length_changes_on_snowflake_then_
             "sqlbuild_project.toml": build_snowflake_project_toml(
                 project_name="snowflake_text_widening", schema_name=schema_name
             ),
-            "sql/models/tiers.sql": _MODEL.format(tier="Gold", column_type="VARCHAR(30)"),
+            "sql/models/tiers.sql": _MODEL.format(tier="Gold", column_type=test_case.first_type),
         },
     )
     try:
@@ -71,7 +86,10 @@ def test_given_incremental_text_when_the_delta_length_changes_on_snowflake_then_
             command=("--no-color", "build"), project_dir=project_dir
         )
 
-        assert second.returncode == 0, second.stdout + second.stderr
+        assert second.returncode == test_case.expected_return_code, second.stdout + second.stderr
+        assert test_case.expected_fragment in second.stdout + second.stderr, (
+            second.stdout + second.stderr
+        )
         assert (_TYPE_KEPT in second.stdout + second.stderr) is test_case.expected_type_kept, (
             second.stdout + second.stderr
         )
