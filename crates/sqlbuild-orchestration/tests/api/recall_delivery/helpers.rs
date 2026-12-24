@@ -14,6 +14,7 @@ use sqlbuild_recall::store::models::SqliteStore;
 use uuid::Uuid;
 
 use crate::platform::models::LocationWorkClient;
+use crate::run_core::runs::_helpers::recall_delivery::windows::{EndedRange, listed_ranges};
 use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
@@ -457,4 +458,32 @@ pub(crate) async fn window_listing(
         .into_iter()
         .flat_map(|page| page.invocations)
         .collect()
+}
+
+/// The server's run log retention a day of slice listings runs under, long enough that its prune edge lies before every store's retention.
+const SLICE_RUN_LOG_DAYS: u16 = 365;
+
+/// The ends among `ends` that none of a day's listings reads, with one listing every 300 s from `day` plus `offset` and the store keeping `retention`.
+pub(crate) fn unread_on_day(
+    (day, offset): (DateTime<Utc>, TimeDelta),
+    retention: TimeDelta,
+    ends: &[DateTime<Utc>],
+) -> Vec<DateTime<Utc>> {
+    let ranges: Vec<EndedRange> = (0..288)
+        .flat_map(|pass| day_listing(day + offset + TimeDelta::seconds(300 * pass), retention))
+        .collect();
+    ends.iter()
+        .copied()
+        .filter(|end| !ranges.iter().any(|range| range_holds(range, *end)))
+        .collect()
+}
+
+/// The ranges a listing at `listed_at` reads for a store keeping `retention`.
+fn day_listing(listed_at: DateTime<Utc>, retention: TimeDelta) -> Vec<EndedRange> {
+    listed_ranges(listed_at, listed_at - retention, Some(SLICE_RUN_LOG_DAYS))
+}
+
+/// Whether `range` holds the run end `at`.
+fn range_holds((start, end): &EndedRange, at: DateTime<Utc>) -> bool {
+    *start <= at && end.is_none_or(|end| at < end)
 }

@@ -3,7 +3,8 @@
 use chrono::{DateTime, TimeDelta, Timelike, Utc};
 
 use crate::run_core::runs::constants::{
-    RECALL_DELIVERY_PRUNE_EDGE_HOURS, RECALL_DELIVERY_RECENT_HOURS, RECALL_DELIVERY_SLICES,
+    RECALL_DELIVERY_PRUNE_EDGE_HOURS, RECALL_DELIVERY_PRUNE_LAG_HOURS,
+    RECALL_DELIVERY_RECENT_HOURS, RECALL_DELIVERY_SLICES,
 };
 
 /// A range of run ends, from its start up to its end when it has one.
@@ -12,7 +13,7 @@ pub(crate) type EndedRange = (DateTime<Utc>, Option<DateTime<Utc>>);
 /// Seconds of the day each slice of the store's retention is read for.
 const SLICE_SECONDS: u32 = 86_400 / RECALL_DELIVERY_SLICES as u32;
 
-/// The disjoint ranges, earliest first, of the runs that ended since `since` which a listing at `listed_at` reads: all of them without `run_log_days`; with it, those that ended in the last hours, the slice of the store's retention the time of day picks, and those that ended before the server's run log cutoff plus the prune edge.
+/// The disjoint ranges, earliest first, of the runs that ended since `since` which a listing at `listed_at` reads: all of them without `run_log_days`; with it, those that ended in the last hours, the slice the time of day picks of the run ends the day's listings cover, and those near the server's run log cutoff. The day's slices split the ends from its first listing's `since` to its end, so each run in the store's retention falls in one slice a day, which starts a slice early so listings a little apart in time still meet.
 pub(crate) fn listed_ranges(
     listed_at: DateTime<Utc>,
     since: DateTime<Utc>,
@@ -21,21 +22,25 @@ pub(crate) fn listed_ranges(
     let Some(run_log_days) = run_log_days else {
         return vec![(since, None)];
     };
-    let span: TimeDelta = listed_at - since;
-    let slice: i32 = i32::try_from(listed_at.num_seconds_from_midnight() / SLICE_SECONDS)
-        .unwrap_or(RECALL_DELIVERY_SLICES - 1);
-    let edge: DateTime<Utc> = listed_at - TimeDelta::days(i64::from(run_log_days))
-        + TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS);
+    let time_of_day: u32 = listed_at.num_seconds_from_midnight();
+    let slice: i32 =
+        i32::try_from(time_of_day / SLICE_SECONDS).unwrap_or(RECALL_DELIVERY_SLICES - 1);
+    let day_since: DateTime<Utc> = since - TimeDelta::seconds(i64::from(time_of_day));
+    let width: TimeDelta = (listed_at - since + TimeDelta::days(1)) / RECALL_DELIVERY_SLICES;
+    let cutoff: DateTime<Utc> = listed_at - TimeDelta::days(i64::from(run_log_days));
     let mut ranges: Vec<EndedRange> = vec![
         (
             since.max(listed_at - TimeDelta::hours(RECALL_DELIVERY_RECENT_HOURS)),
             None,
         ),
         (
-            since + span * slice / RECALL_DELIVERY_SLICES,
-            Some(since + span * (slice + 1) / RECALL_DELIVERY_SLICES),
+            since.max(day_since + width * slice - TimeDelta::seconds(i64::from(SLICE_SECONDS))),
+            Some(day_since + width * (slice + 1)),
         ),
-        (since, Some(edge)),
+        (
+            since.max(cutoff - TimeDelta::hours(RECALL_DELIVERY_PRUNE_LAG_HOURS)),
+            Some(cutoff + TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS)),
+        ),
     ];
     ranges.retain(|(start, end)| end.is_none_or(|end| end > *start));
     ranges.sort_by_key(|(start, _)| *start);

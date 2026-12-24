@@ -39,12 +39,12 @@ use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::recall_delivery_helpers::{
     STARTED_AT, cells, copy, count, envelope, finish, lifecycle_batch, lifecycle_payload_fields,
     listed_runs, paged_runs, seed_ended_runs, server_count, server_invocations_rows,
-    stored_worker_invocations, window_listing,
+    stored_worker_invocations, unread_on_day, window_listing,
 };
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
     RecallDeliveryTestCase, RecallListingPagesTestCase, RecallListingWindowsTestCase,
-    RecallListingWorkTestCase, SchedulerDecisionDeliveryTestCase,
+    RecallListingWorkTestCase, RecallSliceCoverageTestCase, SchedulerDecisionDeliveryTestCase,
 };
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{
@@ -61,9 +61,10 @@ const FEW_ROWS_LISTING_STEPS: u64 = 40_000;
 /// The listing's SQLite steps for `LISTED_RUNS` runs of 2,000 rows in each invocation: worker invocations cost a few index entries each, a scheduler decision is read from its invocation's events, and reading every row of every invocation takes more than twice this.
 const MANY_ROWS_LISTING_STEPS: u64 = 1_000_000;
 /// Runs the windows test places, as when each ended in minutes before the listing; the store keeps 90 days, and the server 60.
-const WINDOW_RUNS: [(&str, i64); 8] = [
+const WINDOW_RUNS: [(&str, i64); 9] = [
     ("before the store's retention", -91 * 24 * 60),
-    ("oldest held", -89 * 24 * 60),
+    ("between the retention and the prune edge", -89 * 24 * 60),
+    ("awaiting its prune", -(60 * 24 * 60 + 30)),
     ("inside the prune edge", -(59 * 24 + 1) * 60),
     ("past the prune edge", -(59 * 24 - 1) * 60),
     ("inside the time-of-day slice", -(45 * 24 - 1) * 60),
@@ -662,7 +663,7 @@ fn given_runs_across_the_stores_retention_when_a_location_lists_them_with_the_se
             backend: Backend::Sqlite,
             run_log_days: Some(60),
             expected_listed: &[
-                "oldest held",
+                "awaiting its prune",
                 "inside the prune edge",
                 "inside the time-of-day slice",
                 "recent",
@@ -673,7 +674,7 @@ fn given_runs_across_the_stores_retention_when_a_location_lists_them_with_the_se
             backend: Backend::Postgres,
             run_log_days: Some(60),
             expected_listed: &[
-                "oldest held",
+                "awaiting its prune",
                 "inside the prune edge",
                 "inside the time-of-day slice",
                 "recent",
@@ -684,7 +685,8 @@ fn given_runs_across_the_stores_retention_when_a_location_lists_them_with_the_se
             backend: Backend::Sqlite,
             run_log_days: None,
             expected_listed: &[
-                "oldest held",
+                "between the retention and the prune edge",
+                "awaiting its prune",
                 "inside the prune edge",
                 "past the prune edge",
                 "inside the time-of-day slice",
@@ -768,5 +770,56 @@ fn given_runs_across_the_stores_retention_when_a_location_lists_them_with_the_se
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_a_day_of_listings_every_five_minutes_when_their_slices_are_joined_then_every_run_in_the_stores_retention_is_read()
+ {
+    let test_cases = [
+        RecallSliceCoverageTestCase {
+            description: "a 7-day store, listed 100 s into each slice",
+            retention_days: 7,
+            pass_offset_seconds: 100,
+            run_step_seconds: 97,
+            expected_unread: &[],
+        },
+        RecallSliceCoverageTestCase {
+            description: "a 1-day store, listed 250 s into each slice",
+            retention_days: 1,
+            pass_offset_seconds: 250,
+            run_step_seconds: 13,
+            expected_unread: &[],
+        },
+        RecallSliceCoverageTestCase {
+            description: "a 90-day store, listed as each slice starts",
+            retention_days: 90,
+            pass_offset_seconds: 0,
+            run_step_seconds: 997,
+            expected_unread: &[],
+        },
+    ];
+    let day: chrono::DateTime<Utc> = "2026-06-15T00:00:00Z".parse().expect("midnight");
+    for test_case in test_cases {
+        let retention = TimeDelta::days(test_case.retention_days);
+        let oldest = day - retention + TimeDelta::hours(1);
+        let ends: Vec<chrono::DateTime<Utc>> = (0..(day - TimeDelta::hours(3) - oldest)
+            .num_seconds())
+            .step_by(test_case.run_step_seconds)
+            .map(|offset| oldest + TimeDelta::seconds(offset))
+            .collect();
+        let unread: Vec<String> = unread_on_day(
+            (day, TimeDelta::seconds(test_case.pass_offset_seconds)),
+            retention,
+            &ends,
+        )
+        .iter()
+        .map(chrono::DateTime::to_rfc3339)
+        .collect();
+        assert_eq!(
+            unread, test_case.expected_unread,
+            "{}",
+            test_case.description
+        );
     }
 }

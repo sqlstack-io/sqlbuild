@@ -11,7 +11,7 @@ use sqlbuild_recall::settings::models::{SettingsRequest, StorePurpose};
 use crate::recall::_helpers::delivery::{connect_delivery, deliver_listed, delivery_report};
 use crate::recall::models::{DeliveryServer, DeliveryTally};
 
-/// One pass: list what the server holds within the store's retention a page at a time, oldest run first, and for each page ask the store which invocations rows it has, then copy the rest, child rows before each invocations row. `None` when the target records no Recall. Copying stops after a time budget and the next pass continues; counting what the store lacks covers every page.
+/// One pass: list what the server holds within the store's retention in its rolling windows a page at a time, oldest run first, and for each page ask the store which invocations rows it has, then copy the rest, child rows before each invocations row. `None` when the target records no Recall. Copying stops after a time budget and the next pass continues; counting what the store lacks covers every page the pass read, and one that fails counts only the pages before it, which still name its oldest missing run.
 pub fn deliver_server_recall(
     py: Python<'_>,
     (project_dir, target): (&Path, &str),

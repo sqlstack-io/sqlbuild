@@ -167,10 +167,10 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
             expected_runs: 4,
         },
         RunLogRetentionTestCase {
-            description: "SQLite: a pass under the same 14 days of log retention read the run near its prune date and held it",
+            description: "SQLite: a location that copied a run while it was recent and has been quiet for 10 days still holds it",
             backend: Backend::Sqlite,
             report_run_log_days: Some(14),
-            delivery_reports: &[(0, None, 0, None)],
+            delivery_reports: &[(0, None, 479 * 60, None), (0, None, 10 * 24 * 60, None)],
             expectations: "/delivering",
             expected_artifacts: 4,
             expected_runs: 4,
@@ -185,11 +185,20 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
             expected_runs: 4,
         },
         RunLogRetentionTestCase {
-            description: "PostgreSQL: a pass under the same 14 days of log retention read the run near its prune date and held it",
+            description: "PostgreSQL: a location that copied a run while it was recent and has been quiet for 10 days still holds it",
             backend: Backend::Postgres,
             report_run_log_days: Some(14),
-            delivery_reports: &[(0, None, 0, None)],
+            delivery_reports: &[(0, None, 479 * 60, None), (0, None, 10 * 24 * 60, None)],
             expectations: "/delivering",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a location quiet for 10 days since a pass that found a recent run missing loses it",
+            backend: Backend::Postgres,
+            report_run_log_days: Some(14),
+            delivery_reports: &[(1, Some(480), 479 * 60, None), (0, None, 10 * 24 * 60, None)],
+            expectations: "/undelivered",
             expected_artifacts: 4,
             expected_runs: 4,
         },
@@ -243,9 +252,15 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                 let transaction = begin(store, TransactionMode::Write).await.expect("age");
                 let (transaction, _) = query(
                     transaction,
-                    "UPDATE recall_events SET occurred_at=$1 WHERE storage_id=\
+                    "UPDATE recall_events SET occurred_at=$1, invocation_id=$2 WHERE storage_id=\
                      (SELECT MAX(storage_id) FROM recall_events WHERE event_type='location_health')",
-                    vec![Parameter::Time(now - TimeDelta::minutes(*reported_minutes))],
+                    vec![
+                        Parameter::Time(now - TimeDelta::minutes(*reported_minutes)),
+                        Parameter::Text(format!(
+                            "location/{location}/{}",
+                            (now - TimeDelta::minutes(*reported_minutes)).date_naive()
+                        )),
+                    ],
                 )
                 .await
                 .expect("aged report");

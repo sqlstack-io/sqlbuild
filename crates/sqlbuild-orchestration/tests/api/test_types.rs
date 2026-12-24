@@ -73,6 +73,14 @@ pub(crate) struct RecallListingWindowsTestCase {
     pub(crate) expected_listed: &'static [&'static str],
 }
 
+pub(crate) struct RecallSliceCoverageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) retention_days: i64,
+    pub(crate) pass_offset_seconds: i64,
+    pub(crate) run_step_seconds: usize,
+    pub(crate) expected_unread: &'static [&'static str],
+}
+
 pub(crate) struct RecallListingPagesTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
