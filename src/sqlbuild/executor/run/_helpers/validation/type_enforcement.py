@@ -30,7 +30,7 @@ def enforce_types_staged(
     declared_columns: tuple[ColumnInfo, ...],
     table_config: Mapping[str, object],
     statement_recorder: StatementRecorder,
-    target_columns: tuple[ColumnInfo, ...] = (),
+    adopted_columns: tuple[ColumnInfo, ...] = (),
 ) -> None:
     """Inspect staging columns and rebuild with casts for declared types."""
 
@@ -42,7 +42,7 @@ def enforce_types_staged(
         name=staging_table,
     )
     produced: dict[str, str] = {column_name_key(col.name): col.type for col in produced_columns}
-    stored: dict[str, str] = {column_name_key(col.name): col.type for col in target_columns}
+    stored: dict[str, str] = {column_name_key(col.name): col.type for col in adopted_columns}
     declared_map: dict[str, str] = {
         column_name_key(col.name): col.type
         for col in declared_columns
@@ -88,6 +88,30 @@ def enforce_types_staged(
         origin=enforced_qualified,
         destination=staging_qualified,
         statement_recorder=statement_recorder,
+    )
+
+
+def adopted_stored_columns(
+    *,
+    adapter: BaseAdapter,
+    declared_columns: tuple[ColumnInfo, ...],
+    stored_columns: tuple[ColumnInfo, ...],
+) -> tuple[ColumnInfo, ...]:
+    """The stored columns whose type a length-less text declaration takes on."""
+
+    declared: dict[str, str] = {
+        column_name_key(column.name): column.type for column in declared_columns
+    }
+    return tuple(
+        column
+        for column in stored_columns
+        if column_name_key(column.name) in declared
+        and stored_declared_type(
+            declared=declared[column_name_key(column.name)],
+            bare_text_type=adapter.stored_bare_text_type,
+            stored=column.type,
+        )
+        != declared[column_name_key(column.name)]
     )
 
 

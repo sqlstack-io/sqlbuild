@@ -106,6 +106,7 @@ from sqlbuild.executor.run._helpers.validation.repeated_keys import (
     refuse_repeated_keys,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import (
+    adopted_stored_columns,
     enforce_types_staged,
     stored_declared_columns,
 )
@@ -788,7 +789,11 @@ def _prepare_incremental_delta_types(
             declared_columns=tuple(desired_columns),
             table_config={"table_type": TableType.TRANSIENT},
             statement_recorder=statement_recorder,
-            target_columns=inputs.target_columns,
+            adopted_columns=adopted_stored_columns(
+                adapter=adapter,
+                declared_columns=inputs.declared_columns if entry.type_enforcement else (),
+                stored_columns=inputs.target_columns,
+            ),
         )
 
     refuse_declared_nulls(
