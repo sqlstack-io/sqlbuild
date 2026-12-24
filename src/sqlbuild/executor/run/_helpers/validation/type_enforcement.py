@@ -10,9 +10,11 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapter.contract.types import TypeFamily
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
+from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_truncates
 from sqlbuild.adapter.type_system.main.text_retyped import text_retyped
@@ -135,15 +137,27 @@ def adopted_stored_columns(
 
 
 def _cast_may_alter(*, adapter: BaseAdapter, declared_type: str, produced_type: str) -> bool:
-    """Whether casting produced text to the declared text type could change a value."""
+    """Whether casting a produced value to the declared text type could change it."""
 
     dialect: str | None = adapter.sql_analysis_dialect_name
+    if _prints_as_text(declared_type=declared_type, produced_type=produced_type, dialect=dialect):
+        return True
     return text_retyped(
         target_type=declared_type, delta_type=produced_type, dialect=dialect
     ) and not (
         TYPE_ARGUMENTS_OPEN in declared_type
         and type_holds(target_type=declared_type, delta_type=produced_type, dialect=dialect)
     )
+
+
+def _prints_as_text(*, declared_type: str, produced_type: str, dialect: str | None) -> bool:
+    """Whether a known non-text value is cast to a declared text type, which may cut its text."""
+
+    return normalize_type(
+        type_sql=declared_type, dialect=dialect
+    ).family == TypeFamily.STRING and normalize_type(
+        type_sql=produced_type, dialect=dialect
+    ).family not in (TypeFamily.STRING, TypeFamily.OTHER)
 
 
 def _keeps_produced(
