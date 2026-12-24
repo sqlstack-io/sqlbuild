@@ -95,12 +95,8 @@ pub(crate) fn deliver_listed(
                 }
             };
             let failure: Option<String>;
-            (tally, failure) = copy_missing(
-                py,
-                (connection, &opened),
-                (&listed, since, deadline),
-                tally,
-            );
+            (tally, failure) =
+                copy_missing(py, (connection, &opened), (&listed, since, deadline), tally);
             store = Some(opened);
             if let Some(error) = failure {
                 break Some(error);
@@ -209,9 +205,10 @@ fn copy_missing(
             ),
             failure,
         ),
-        (Err(error), _) | (_, Err(error)) => {
-            (count_backlog(tally, (listed, &BTreeSet::new())), Some(error))
-        }
+        (Err(error), _) | (_, Err(error)) => (
+            count_backlog(tally, (listed, &BTreeSet::new())),
+            Some(error),
+        ),
     }
 }
 
