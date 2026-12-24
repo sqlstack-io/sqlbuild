@@ -13,3 +13,6 @@ pub(crate) const UNKNOWN_TAG_CODE: &str = "S008";
 pub(crate) const UNKNOWN_PATH_CODE: &str = "S009";
 pub(crate) const RAW_QUERY_READ_ONLY_ROOTS: [&str; 5] =
     ["except", "intersect", "select", "union", "values"];
+
+/// The help for a raw diff query whose adapter has no dialect SQLBabel reads.
+pub const NO_PARSER_HELP: &str = "set sql_analysis_dialect_name on the adapter to a dialect SQLBabel reads, such as postgres or duckdb";

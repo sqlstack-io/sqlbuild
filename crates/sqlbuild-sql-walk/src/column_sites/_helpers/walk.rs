@@ -254,7 +254,9 @@ impl<'a> ColumnWalk<'a> {
     fn resolve(&self, column: &Column, chain: &[&[Source]]) -> Resolution {
         if let Some(qualifier) = &column.table {
             return source_named(chain, &qualifier.name.to_lowercase())
-                .map_or(Resolution::Unknown, |source| self.classify(source));
+                .map_or(Resolution::Unknown, |source| {
+                    self.classify(source, &column.name.name.to_lowercase())
+                });
         }
         let name: String = column.name.name.to_lowercase();
         for level in chain {
@@ -279,17 +281,22 @@ impl<'a> ColumnWalk<'a> {
             }
         }
         match (owner, owners, claims) {
-            (Some(owner), 1, 1) => Some(self.classify(owner)),
-            (_, 0 | 1, _) => None,
+            (Some(owner), 1, 1) => Some(self.classify(owner, name)),
+            (_, 0, _) => None,
             _ => Some(Resolution::Unknown),
         }
     }
 
-    fn classify(&self, source: &Source) -> Resolution {
-        if self.is_target(source) {
-            Resolution::Target
-        } else {
-            Resolution::Other
+    /// How `name` read from `source` resolves: unknown when the source claims it twice, through the one member of a join group that claims it.
+    fn classify(&self, source: &Source, name: &str) -> Resolution {
+        match (&source.kind, claim_count(source, name)) {
+            (_, 2..) => Resolution::Unknown,
+            (SourceKind::Group(members), _) => members
+                .iter()
+                .find(|member| claim_count(member, name) == 1)
+                .map_or(Resolution::Unknown, |member| self.classify(member, name)),
+            _ if self.is_target(source) => Resolution::Target,
+            _ => Resolution::Other,
         }
     }
 
@@ -300,6 +307,7 @@ impl<'a> ColumnWalk<'a> {
                 qualified: false,
             } => self.target.target_tables.contains(name),
             SourceKind::Cte(name) => self.target_ctes.contains(name),
+            SourceKind::Group(members) => self.has_target(members),
             _ => false,
         }
     }

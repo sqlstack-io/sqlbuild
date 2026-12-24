@@ -75,8 +75,13 @@ pub struct OutputSite {
 /// What a relation a query level reads is.
 #[derive(Debug)]
 pub(crate) enum SourceKind {
-    Table { name: String, qualified: bool },
+    Table {
+        name: String,
+        qualified: bool,
+    },
     Cte(String),
+    /// An aliased join group, read by its members.
+    Group(Vec<Source>),
     Other,
 }
 

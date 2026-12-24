@@ -7,7 +7,7 @@ use sqlbabel_syntax::Expression;
 use sqlbabel_syntax::ExpressionWalk;
 use sqlbabel_syntax::expressions::names::models::{Column, Identifier, TableRef};
 use sqlbabel_syntax::expressions::operators::models::Alias;
-use sqlbabel_syntax::expressions::queries::models::{Cte, LateralView, Select, With};
+use sqlbabel_syntax::expressions::queries::models::{Cte, JoinedTable, LateralView, Select, With};
 use sqlbabel_syntax::tokens::models::Span;
 
 use crate::column_sites::constants::STAR;
@@ -75,8 +75,30 @@ impl<'a> SourceReader<'a> {
                 kind: SourceKind::Other,
                 columns: lowered(values.column_aliases.iter().map(|name| &name.name)),
             }),
+            Expression::JoinedTable(group) => Some(self.group_source(group, visible)),
             Expression::Paren(paren) => self.relation_source(&paren.this, visible),
             _ => None,
+        }
+    }
+
+    /// An aliased join group as one source over the members the walk can read.
+    fn group_source(&self, group: &JoinedTable, visible: &Visible<'_>) -> Source {
+        let members: Vec<Source> = std::iter::once(&group.left)
+            .chain(group.joins.iter().map(|join| &join.this))
+            .filter_map(|member| self.relation_source(member, visible))
+            .chain(group.lateral_views.iter().map(lateral_view_source))
+            .collect();
+        Source {
+            alias: group
+                .alias
+                .as_ref()
+                .map(|alias| alias.name.clone())
+                .unwrap_or_default(),
+            columns: members
+                .iter()
+                .flat_map(|member| member.columns.iter().cloned())
+                .collect(),
+            kind: SourceKind::Group(members),
         }
     }
 
@@ -182,10 +204,9 @@ fn star_columns(level: &[Source], qualifier: Option<&str>) -> Vec<String> {
 
 /// The columns an aliased relation the walk cannot read claims: its alias list, or a function's alias as its one value column; unknown for anything else.
 fn opaque_columns(alias: &Alias) -> Option<Vec<String>> {
-    match (&alias.this, alias.column_aliases.is_empty()) {
-        (_, false) => Some(Vec::new()),
-        (Expression::JoinedTable(_), true) => None,
-        (_, true) => Some(vec![alias.alias.name.to_lowercase()]),
+    match alias.column_aliases.is_empty() {
+        false => Some(Vec::new()),
+        true => Some(vec![alias.alias.name.to_lowercase()]),
     }
 }
 

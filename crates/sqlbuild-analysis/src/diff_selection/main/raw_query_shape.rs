@@ -21,10 +21,10 @@ pub fn raw_query_shape(sql: &str, dialect: &str) -> Result<RawQueryShape, String
     } else {
         Vec::new()
     };
-    let writes_or_locks: bool = match &root {
+    let writes_or_locks: bool = root.dfs().any(|node| match node {
         Expression::Select(select) => select.into.is_some() || !select.locks.is_empty(),
         _ => false,
-    };
+    });
     Ok(RawQueryShape {
         root_key,
         node_keys,

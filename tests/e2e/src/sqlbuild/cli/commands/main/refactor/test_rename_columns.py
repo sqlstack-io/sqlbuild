@@ -24,6 +24,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.refactor.helpers import (
     FLAGGED_LITERAL_AUDIT,
     FLAGGED_SUBQUERY_AUDITS,
     FLAGGED_USING_AUDIT,
+    JOIN_GROUP_READS,
     ORDER_AMOUNT_CHECK,
     ORDER_EXPORT,
     ORDER_SHAPE,
@@ -205,6 +206,17 @@ from tests.e2e.src.sqlbuild.cli.commands.main.refactor.helpers import (
                 ),
             },
             expected_columns={"order_unnest_reads": ("order_id",)},
+        ),
+        ColumnRenameE2ETestCase(
+            description="a column read through an aliased join group follows the rename",
+            command=("rename", "column:stg_orders.amount", "revenue"),
+            extra_files=JOIN_GROUP_READS,
+            expected_fragments={
+                "sql/models/marts/order_group_reads.sql": (
+                    "SELECT j.order_id, j.revenue AS amount",
+                ),
+            },
+            expected_columns={"order_group_reads": ("order_id", "amount")},
         ),
     ],
     ids=lambda case: case.description,
