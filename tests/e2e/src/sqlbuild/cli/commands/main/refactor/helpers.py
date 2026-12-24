@@ -91,6 +91,13 @@ SUBQUERY_STAR_READS: dict[str, str] = {
         'SELECT d.order_id\nFROM (\n  SELECT *\n  FROM __ref("stg_orders")\n) AS d\n'
     ),
 }
+UNNEST_AMOUNT_READS: dict[str, str] = {
+    "sql/models/marts/order_unnest_reads.sql": (
+        "MODEL (description 'Test model order_unnest_reads.',\n  materialized view,\n);\n\n"
+        'SELECT o.order_id\nFROM __ref("stg_orders") AS o\n'
+        "WHERE EXISTS (SELECT 1 FROM UNNEST([1, 2]) AS u(amount) WHERE amount > 1)\n"
+    ),
+}
 UDF_FILE: tuple[str, str] = (
     "sql/functions/sql/udf__is_large_order.sql",
     "FUNCTION (description 'Test function udf__is_large_order.',"

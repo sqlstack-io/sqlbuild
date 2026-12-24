@@ -30,6 +30,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.refactor.helpers import (
     ORDERS_MACRO,
     SPLIT_CENTS_MACROS,
     SUBQUERY_STAR_READS,
+    UNNEST_AMOUNT_READS,
     fragments_present,
     load_raw_orders,
     order_amount_union,
@@ -193,6 +194,17 @@ from tests.e2e.src.sqlbuild.cli.commands.main.refactor.helpers import (
                 ),
             },
             expected_columns={"flagged_orders": ("order_id", "is_marked")},
+        ),
+        ColumnRenameE2ETestCase(
+            description="a nested UNNEST column named like the renamed one keeps its name",
+            command=("rename", "column:stg_orders.amount", "revenue"),
+            extra_files=UNNEST_AMOUNT_READS,
+            expected_fragments={
+                "sql/models/marts/order_unnest_reads.sql": (
+                    "UNNEST([1, 2]) AS u(amount) WHERE amount > 1",
+                ),
+            },
+            expected_columns={"order_unnest_reads": ("order_id",)},
         ),
     ],
     ids=lambda case: case.description,

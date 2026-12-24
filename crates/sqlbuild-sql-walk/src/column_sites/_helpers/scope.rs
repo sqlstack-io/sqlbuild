@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 use sqlbabel_syntax::Expression;
 use sqlbabel_syntax::ExpressionWalk;
 use sqlbabel_syntax::expressions::names::models::{Column, Identifier, TableRef};
-use sqlbabel_syntax::expressions::queries::models::{Cte, Select, With};
+use sqlbabel_syntax::expressions::operators::models::Alias;
+use sqlbabel_syntax::expressions::queries::models::{Cte, LateralView, Select, With};
 use sqlbabel_syntax::tokens::models::Span;
 
 use crate::column_sites::constants::STAR;
@@ -35,6 +36,7 @@ impl<'a> SourceReader<'a> {
             .relations
             .into_iter()
             .filter_map(|relation| self.relation_source(relation, visible))
+            .chain(select.lateral_views.iter().map(lateral_view_source))
             .collect()
     }
 
@@ -53,13 +55,26 @@ impl<'a> SourceReader<'a> {
                 }),
             }),
             Expression::Alias(alias) => {
-                let inner: Source = self.relation_source(&alias.this, visible)?;
+                let (kind, claimed): (SourceKind, Vec<String>) =
+                    match self.relation_source(&alias.this, visible) {
+                        Some(inner) => (inner.kind, inner.columns),
+                        None => (SourceKind::Other, opaque_columns(alias)?),
+                    };
                 Some(Source {
                     alias: alias.alias.name.clone(),
-                    kind: inner.kind,
-                    columns: renamed_or(&alias.column_aliases, || inner.columns),
+                    kind,
+                    columns: renamed_or(&alias.column_aliases, || claimed),
                 })
             }
+            Expression::Values(values) => Some(Source {
+                alias: values
+                    .alias
+                    .as_ref()
+                    .map(|alias| alias.name.clone())
+                    .unwrap_or_default(),
+                kind: SourceKind::Other,
+                columns: lowered(values.column_aliases.iter().map(|name| &name.name)),
+            }),
             Expression::Paren(paren) => self.relation_source(&paren.this, visible),
             _ => None,
         }
@@ -163,6 +178,28 @@ fn star_columns(level: &[Source], qualifier: Option<&str>) -> Vec<String> {
         }
     }
     columns
+}
+
+/// The columns an aliased relation the walk cannot read claims: its alias list, or a function's alias as its one value column; unknown for anything else.
+fn opaque_columns(alias: &Alias) -> Option<Vec<String>> {
+    match (&alias.this, alias.column_aliases.is_empty()) {
+        (_, false) => Some(Vec::new()),
+        (Expression::JoinedTable(_), true) => None,
+        (_, true) => Some(vec![alias.alias.name.to_lowercase()]),
+    }
+}
+
+/// A Hive-style LATERAL VIEW as a source claiming the columns it lists.
+fn lateral_view_source(view: &LateralView) -> Source {
+    Source {
+        alias: view
+            .table_alias
+            .as_ref()
+            .map(|alias| alias.name.clone())
+            .unwrap_or_default(),
+        kind: SourceKind::Other,
+        columns: lowered(view.column_aliases.iter().map(|name| &name.name)),
+    }
 }
 
 fn renamed_or(renamed: &[Identifier], claimed: impl FnOnce() -> Vec<String>) -> Vec<String> {
