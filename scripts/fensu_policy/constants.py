@@ -499,7 +499,10 @@ PUBLIC_TYPE_PACKAGES: RuleOption[tuple[str, ...]] = RuleOption.string_list(
 PUBLIC_TYPE_ALLOWED: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     name="allowed",
     default=(),
-    description="`module.name=reason` entries for public signatures users never call.",
+    description=(
+        "`module.name=reason` entries for public signatures users never call, or for private "
+        "types, such as adapter internals, that public signatures may name without exporting."
+    ),
 )
 UPSTREAM_TYPE_PACKAGES: frozenset[str] = frozenset({"dagnet"})
 PUBLIC_EXPORTS_NAME: str = "__all__"

@@ -2,6 +2,8 @@
 
 from sqlbuild._native import MeasurementThresholdBound as MeasurementThresholdBound
 from sqlbuild._native import MeasurementThresholds as MeasurementThresholds
+from sqlbuild._native import SchemaAuditInstance as SchemaAuditInstance
+from sqlbuild._native import SourceLocation as SourceLocation
 from sqlbuild.compiler.auditing.main.above import above as above
 from sqlbuild.compiler.auditing.main.audit_factory import audit_factory as audit_factory
 from sqlbuild.compiler.auditing.main.below import below as below
@@ -24,6 +26,8 @@ __all__ = (
     "AuditSeverity",
     "MeasurementThresholdBound",
     "MeasurementThresholds",
+    "SchemaAuditInstance",
+    "SourceLocation",
     "ThresholdOperator",
     "above",
     "audit_factory",

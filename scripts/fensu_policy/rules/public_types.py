@@ -68,8 +68,12 @@ def public_signature_types_exported(*, project: Project, ctx: RuleContext) -> li
             for unexported in unexported_types(
                 root=directory.parent, module=module, surface=surface, surfaces=surfaces
             ):
-                if unexported.signature in allowed:
-                    used.add(unexported.signature)
+                private_type: str = f"{unexported.origin}.{unexported.name}"
+                allowance: str | None = next(
+                    (key for key in (unexported.signature, private_type) if key in allowed), None
+                )
+                if allowance is not None:
+                    used.add(allowance)
                     continue
                 faults.append(
                     ctx.fault_for(
@@ -83,7 +87,7 @@ def public_signature_types_exported(*, project: Project, ctx: RuleContext) -> li
                     )
                 )
     problems.extend(
-        f"allowed entry {signature} names no unexported type; remove it"
+        f"allowed entry {signature} names no unexported type or signature; remove it"
         for signature in allowed
         if signature not in used
     )

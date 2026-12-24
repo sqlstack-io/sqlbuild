@@ -154,6 +154,66 @@ _ORDERS: str = (
             expected_fault_count=1,
         ),
         PublicTypesTestCase(
+            description="a re-exported class's members are checked where it is defined",
+            files=(
+                RuleFile(
+                    path="src/shop/customers.py",
+                    source=(
+                        "from shop._helpers.models import Customer as Customer\n"
+                        "__all__ = ('Customer',)\n"
+                    ),
+                ),
+                RuleFile(
+                    path="src/shop/_helpers/models.py",
+                    source=(
+                        "from dagnet.models import Segment\nclass Customer:\n    segment: Segment\n"
+                    ),
+                ),
+            ),
+            expected_fault_count=1,
+        ),
+        PublicTypesTestCase(
+            description="inherited members are checked, and the base class needs no export",
+            files=(
+                RuleFile(
+                    path="src/shop/orders.py",
+                    source=(
+                        "from shop._helpers.base import BaseOrder\n"
+                        "__all__ = ('Order',)\n"
+                        "class Order(BaseOrder): ...\n"
+                    ),
+                ),
+                RuleFile(
+                    path="src/shop/_helpers/base.py",
+                    source=(
+                        "from dagnet.models import Segment\n"
+                        "from shop._helpers.lines import LineSpec\n"
+                        "class BaseOrder:\n"
+                        "    segment: Segment\n"
+                        "    def lines(self) -> LineSpec: ...\n"
+                    ),
+                ),
+            ),
+            expected_fault_count=2,
+        ),
+        PublicTypesTestCase(
+            description="an allowed private type passes in every signature that names it",
+            files=(
+                RuleFile(
+                    path="src/shop/orders.py",
+                    source=(
+                        "from shop._helpers.adapter import Adapter\n"
+                        "__all__ = ('Order', 'order')\n"
+                        "class Order:\n"
+                        "    adapter: Adapter\n"
+                        "def order(adapter: Adapter) -> None: ...\n"
+                    ),
+                ),
+            ),
+            allowed=("shop._helpers.adapter.Adapter=An adapter internal users never call.",),
+            expected_fault_count=0,
+        ),
+        PublicTypesTestCase(
             description="no configured package faults instead of checking nothing",
             files=(RuleFile(path="src/shop/orders.py", source=_ORDERS),),
             packages=(),

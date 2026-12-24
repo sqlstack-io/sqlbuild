@@ -10,7 +10,11 @@ from dagnet.python_nodes.types import ColumnLineageRefSpec, PythonNodeColumnSpec
 
 from sqlbuild._native import SourceColumnEntry
 from sqlbuild.compiler.python_nodes.types import SkipMode
+from sqlbuild.executor.node_results.models import NodeResultEnvelope as NodeResultEnvelope
 from sqlbuild.executor.python_nodes.models import AssetContext
+from sqlbuild.executor.python_nodes.models import DiscoveredContext as DiscoveredContext
+from sqlbuild.executor.python_nodes.models import PythonNodeResult as PythonNodeResult
+from sqlbuild.executor.python_nodes.models import PythonNodeSkipResult as PythonNodeSkipResult
 from sqlbuild.python_nodes.main.apply_asset import apply_asset
 from sqlbuild.python_nodes.models import RetryPolicy, SqlResourceRef
 
@@ -19,7 +23,11 @@ __all__ = (
     "AssetDefinition",
     "ColumnLineageRef",
     "ColumnLineageRefSpec",
+    "DiscoveredContext",
+    "NodeResultEnvelope",
     "PythonNodeColumnSpec",
+    "PythonNodeResult",
+    "PythonNodeSkipResult",
     "SkipMode",
     "asset",
     "get_asset_definition",

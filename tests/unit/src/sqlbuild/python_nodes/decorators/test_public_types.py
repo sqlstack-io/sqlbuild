@@ -2,14 +2,25 @@
 
 import pytest
 
-from sqlbuild.assets import AssetDefinition, ColumnLineageRef
+from sqlbuild.assets import (
+    AssetDefinition,
+    ColumnLineageRef,
+    NodeResultEnvelope,
+    PythonNodeResult,
+)
 from sqlbuild.audits import AuditFactoryDefinition, get_audit_factory_definition
 from sqlbuild.checks import CheckDefinition, PythonCheckSeverity
 from sqlbuild.discovery import DiscoverDefinition, get_discover_definition
-from sqlbuild.event_sinks import CommandOutputContext, command_output_context
+from sqlbuild.event_sinks import (
+    CommandOutputContext,
+    EventExportSeverity,
+    command_output_context,
+)
 from sqlbuild.factories import FactoryDefinition, get_factory_definition
-from sqlbuild.loaders import SourceColumnEntry, SourceWriteStrategy
-from sqlbuild.providers import ProviderContainer
+from sqlbuild.hooks import HookPhase
+from sqlbuild.loaders import LoaderResult, SourceColumnEntry, SourceWriteStrategy
+from sqlbuild.observability import NodeLogger
+from sqlbuild.providers import ProviderContainer, ProviderSession
 from sqlbuild.refs import NodeSetRef, ResourceRef, SqlResourceRef, model
 from sqlbuild.retries import RetryPolicy
 from tests.unit.src.sqlbuild.python_nodes.decorators._test_types import PublicTypeTestCase
@@ -98,6 +109,36 @@ from tests.unit.src.sqlbuild.python_nodes.decorators.helpers import (
         PublicTypeTestCase(
             description="provider container",
             read=lambda: ProviderContainer,
+            expected_type=type,
+        ),
+        PublicTypeTestCase(
+            description="asset definition column",
+            read=lambda: order_totals_definition().columns[0],
+            expected_type=SourceColumnEntry,
+        ),
+        PublicTypeTestCase(
+            description="asset result a context returns",
+            read=lambda: PythonNodeResult(payload=3),
+            expected_type=PythonNodeResult,
+        ),
+        PublicTypeTestCase(
+            description="loader result a context returns",
+            read=lambda: LoaderResult(payload=3),
+            expected_type=LoaderResult,
+        ),
+        PublicTypeTestCase(
+            description="hook phase a context names",
+            read=lambda: HookPhase("pre_hooks"),
+            expected_type=HookPhase,
+        ),
+        PublicTypeTestCase(
+            description="lifecycle sink severity",
+            read=lambda: EventExportSeverity("info"),
+            expected_type=EventExportSeverity,
+        ),
+        PublicTypeTestCase(
+            description="context types users annotate with",
+            read=lambda: (NodeLogger, NodeResultEnvelope, ProviderSession)[0],
             expected_type=type,
         ),
     ],

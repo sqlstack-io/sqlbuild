@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import importlib.machinery
+import importlib.util
 from functools import cache
 from pathlib import Path
 
@@ -50,13 +52,11 @@ def unexported_types(
             continue
         owner_module: str
         path: Path
-        nodes: list[ast.stmt]
-        owner_module, path, nodes = definition
-        tree: ast.Module = _parsed(path=path)
-        imports: dict[str, tuple[str, str]] = _imports(module=owner_module, tree=tree)
-        local: frozenset[str] = _defined_names(tree=tree)
         node: ast.stmt
-        for node in nodes:
+        for owner_module, path, node in _with_bases(root=root, definition=definition):
+            tree: ast.Module = _parsed(path=path)
+            imports: dict[str, tuple[str, str]] = _imports(module=owner_module, tree=tree)
+            local: frozenset[str] = _defined_names(tree=tree)
             name: str
             line: int
             for name, line in _signature_names(node=node):
@@ -84,6 +84,58 @@ def unexported_types(
     return list(found.values())
 
 
+def _with_bases(
+    *, root: Path, definition: tuple[str, Path, list[ast.stmt]]
+) -> list[tuple[str, Path, ast.stmt]]:
+    """Each node of `definition`, then each class it inherits; inherited members are public too."""
+
+    owner_module: str
+    path: Path
+    nodes: list[ast.stmt]
+    owner_module, path, nodes = definition
+    pending: list[tuple[str, Path, ast.stmt]] = [(owner_module, path, node) for node in nodes]
+    seen: set[tuple[Path, int]] = set()
+    walked: list[tuple[str, Path, ast.stmt]] = []
+    while pending:
+        current: tuple[str, Path, ast.stmt] = pending.pop(0)
+        key: tuple[Path, int] = (current[1], current[2].lineno)
+        if key in seen:
+            continue
+        seen.add(key)
+        walked.append(current)
+        statement: ast.stmt = current[2]
+        if isinstance(statement, ast.ClassDef):
+            pending.extend(
+                _base_classes(root=root, owner_module=current[0], path=current[1], node=statement)
+            )
+    return walked
+
+
+def _base_classes(
+    *, root: Path, owner_module: str, path: Path, node: ast.ClassDef
+) -> list[tuple[str, Path, ast.stmt]]:
+    imports: dict[str, tuple[str, str]] = _imports(module=owner_module, tree=_parsed(path=path))
+    bases: list[tuple[str, Path, ast.stmt]] = []
+    base: ast.expr
+    for base in node.bases:
+        if not isinstance(base, ast.Name):
+            continue
+        base_module: str
+        name: str
+        base_module, name = _defined_at(
+            root=root, binding=imports.get(base.id, (owner_module, base.id))
+        )
+        base_path: Path | None = _module_file(root=root, module=base_module)
+        if base_path is None:
+            continue
+        bases.extend(
+            (base_module, base_path, statement)
+            for statement in _parsed(path=base_path).body
+            if isinstance(statement, ast.ClassDef) and statement.name == name
+        )
+    return bases
+
+
 def _definition(
     *, root: Path, module: str, surface: PublicSurface, label: str
 ) -> tuple[str, Path, list[ast.stmt]] | None:
@@ -104,7 +156,10 @@ def _definition(
         node
         for node in _parsed(path=path).body
         if _label(node=node) == name
-        and (owner_module == module or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))
+        and (
+            owner_module == module
+            or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        )
     ]
     return (owner_module, path, nodes) if nodes else None
 
@@ -161,7 +216,11 @@ def _defined_at(*, root: Path, binding: tuple[str, str]) -> tuple[str, str]:
 
 
 def _module_file(*, root: Path, module: str) -> Path | None:
-    base: Path = root.joinpath(*module.split("."))
+    """`module`'s stub or source under `root`, or in its installed upstream package."""
+
+    top: str = module.split(".")[0]
+    upstream: Path | None = _installed_root(package=top) if top in UPSTREAM_TYPE_PACKAGES else None
+    base: Path = (upstream or root).joinpath(*module.split("."))
     candidate: Path
     for candidate in (
         base.with_suffix(".pyi"),
@@ -172,6 +231,13 @@ def _module_file(*, root: Path, module: str) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+@cache
+def _installed_root(*, package: str) -> Path | None:
+    spec: importlib.machinery.ModuleSpec | None = importlib.util.find_spec(package)
+    locations: list[str] = list(spec.submodule_search_locations or []) if spec else []
+    return Path(locations[0]).parent if locations else None
 
 
 @cache
@@ -234,7 +300,6 @@ def _signature_names(*, node: ast.stmt) -> list[tuple[str, int]]:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         annotations.extend(_function_annotations(function=node))
     elif isinstance(node, ast.ClassDef):
-        annotations.extend(node.bases)
         item: ast.stmt
         for item in node.body:
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
