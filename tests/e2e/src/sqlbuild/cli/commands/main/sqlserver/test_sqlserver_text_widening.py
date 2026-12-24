@@ -22,7 +22,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
 _TYPE_KEPT: str = "preserved existing target type"
-_TRUNCATED: str = "String or binary data would be truncated"
 _MODEL: str = (
     "MODEL (description 'Tiers.', materialized incremental, incremental_strategy append"
     "{declaration});\n\n"
@@ -60,7 +59,7 @@ _MODEL: str = (
             second_tier="Platinum member since the start",
             second_declaration="",
             expected_return_code=1,
-            expected_fragment=_TRUNCATED,
+            expected_fragment="varchar(30) would cut or change, such as 'Platinum member since",
             expected_rows=(("Gold",),),
         ),
         TextWideningE2ETestCase(
@@ -70,7 +69,7 @@ _MODEL: str = (
             second_tier="Platinum",
             second_declaration=",\n  columns (tier (type VARCHAR))",
             expected_return_code=1,
-            expected_fragment=_TRUNCATED,
+            expected_fragment="varchar(5) would cut or change, such as 'Platinum'",
             expected_rows=(("Gold",),),
         ),
         TextWideningE2ETestCase(
@@ -92,6 +91,16 @@ _MODEL: str = (
             expected_return_code=0,
             expected_fragment="",
             expected_rows=(("Gold",), ("Platinum",)),
+        ),
+        TextWideningE2ETestCase(
+            description="a longer text delta fails on trailing spaces the column cannot hold",
+            first_type="VARCHAR(5)",
+            second_type="VARCHAR(8)",
+            second_tier="Gold   ",
+            second_declaration="",
+            expected_return_code=1,
+            expected_fragment="varchar(5) would cut or change, such as 'Gold   '",
+            expected_rows=(("Gold",),),
         ),
         TextWideningE2ETestCase(
             description="an explicit shorter length fails on an overlong value",

@@ -138,6 +138,9 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
+_INSERTING_POLICIES: frozenset[OnSchemaChange] = frozenset(
+    {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE}
+)
 _STORED_DECIMAL: re.Pattern[str] = re.compile(r"decimal\s*\(\s*\d+\s*,\s*\d+\s*\)", re.IGNORECASE)
 _NULLABLE_TYPE: re.Pattern[str] = re.compile(r"\s*nullable\s*\(", re.IGNORECASE)
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
@@ -320,7 +323,7 @@ def execute_incremental_entry(
 
     try:
         with diagnostics_context(sqlbuild_phase="schema_change", sqlbuild_action_name="inspect"):
-            refuse_ignored_text_changes(
+            refuse_inserted_text_changes(
                 adapter=adapter,
                 connection=connection,
                 on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
@@ -850,14 +853,14 @@ def _insert_holds(
 
     dialect: str | None = adapter.sql_analysis_dialect_name
     return type_holds(target_type=target_type, delta_type=delta_type, dialect=dialect) or (
-        on_schema_change in (OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE)
+        on_schema_change in _INSERTING_POLICIES
         and text_insert_checks_length(
             target_type=target_type, delta_type=delta_type, dialect=dialect
         )
     )
 
 
-def refuse_ignored_text_changes(
+def refuse_inserted_text_changes(
     *,
     adapter: BaseAdapter,
     connection: Any,
@@ -866,9 +869,9 @@ def refuse_ignored_text_changes(
     delta_columns: tuple[ColumnInfo, ...],
     delta_qualified: str,
 ) -> None:
-    """Refuse delta text an ignored type change would cut or change on insert into the target."""
+    """Refuse delta text the insert into the target would cut or change without an error."""
 
-    if on_schema_change != OnSchemaChange.IGNORE:
+    if on_schema_change not in _INSERTING_POLICIES:
         return
     target_map: dict[str, str] = {column_name_key(col.name): col.type for col in target_columns}
     refuse_altered_text(
@@ -876,7 +879,7 @@ def refuse_ignored_text_changes(
         connection=connection,
         qualified=delta_qualified,
         columns=tuple(
-            ColumnInfo(name=column.name, type=target_map[column_name_key(column.name)])
+            (column, target_map[column_name_key(column.name)])
             for column in delta_columns
             if column_name_key(column.name) in target_map
             and text_retyped(
@@ -884,11 +887,19 @@ def refuse_ignored_text_changes(
                 delta_type=column.type,
                 dialect=adapter.sql_analysis_dialect_name,
             )
-            and not _insert_holds(
-                adapter=adapter,
-                on_schema_change=on_schema_change,
+            and not type_holds(
                 target_type=target_map[column_name_key(column.name)],
                 delta_type=column.type,
+                dialect=adapter.sql_analysis_dialect_name,
+            )
+            and (
+                on_schema_change == OnSchemaChange.IGNORE
+                or _insert_holds(
+                    adapter=adapter,
+                    on_schema_change=on_schema_change,
+                    target_type=target_map[column_name_key(column.name)],
+                    delta_type=column.type,
+                )
             )
         ),
     )

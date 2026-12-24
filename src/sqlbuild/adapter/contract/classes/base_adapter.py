@@ -147,7 +147,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     untyped_column_type: ClassVar[str | None] = None
     stored_bare_text_type: ClassVar[str | None] = None
     altered_text_probe_sql: ClassVar[str | None] = None
-    """A query returning one value of {column} in {relation} that a cast to {target} changes."""
+    """A query for one value of {column} ({source} without padding) a cast to {target} changes."""
     null_safe_join_key_match: ClassVar[str] = NULL_SAFE_KEY_MATCH
     """The OR form, because PostgreSQL cannot hash-join on `IS NOT DISTINCT FROM`."""
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(

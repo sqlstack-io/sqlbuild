@@ -20,7 +20,7 @@ ALTERED_TEXT_PROBE_SQL: str = (
     "CAST(CAST({column} AS {target}) AS NVARCHAR(MAX)) COLLATE Latin1_General_BIN2 "
     "<> CAST({column} AS NVARCHAR(MAX)) COLLATE Latin1_General_BIN2 "
     "OR LEN(CAST(CAST({column} AS {target}) AS NVARCHAR(MAX)) + N'x') "
-    "< LEN(CAST({column} AS NVARCHAR(MAX)) + N'x')"
+    "< LEN(CAST({source} AS NVARCHAR(MAX)) + N'x')"
 )
 STORED_LENGTH_TEXT_TYPES: frozenset[str] = frozenset({"char", "nchar", "nvarchar", "varchar"})
 DIFF_DATETIME_PRECISION_TYPES: frozenset[str] = frozenset({"datetime2", "datetimeoffset", "time"})

@@ -110,10 +110,11 @@ from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     resolve_full_refresh_relations,
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import (
+    _INSERTING_POLICIES,
     _apply_schema_change,
     _execute_dml,
     _widenable_columns,
-    refuse_ignored_text_changes,
+    refuse_inserted_text_changes,
     refuse_null_merge_keys,
     refuse_rows_outside_window,
 )
@@ -3041,7 +3042,11 @@ def _apply_microbatch_schema_change(
     targets: MicrobatchTargets,
     state: MicrobatchLifecycleState,
 ) -> MicrobatchSchemaPhaseOutcome:
-    if schema_checked or is_full_refresh:
+    policy: OnSchemaChange = context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE
+    if is_full_refresh or (
+        schema_checked
+        and (context.adapter.altered_text_probe_sql is None or policy not in _INSERTING_POLICIES)
+    ):
         return MicrobatchSchemaPhaseOutcome(state=state, schema_checked=schema_checked)
     try:
         with diagnostics_context(
@@ -3063,6 +3068,16 @@ def _apply_microbatch_schema_change(
                 schema=targets.target_schema,
                 name=targets.target_table,
             )
+            refuse_inserted_text_changes(
+                adapter=context.adapter,
+                connection=context.connection,
+                on_schema_change=policy,
+                target_columns=target_columns,
+                delta_columns=delta_columns,
+                delta_qualified=targets.delta_qualified,
+            )
+            if schema_checked:
+                return MicrobatchSchemaPhaseOutcome(state=state, schema_checked=True)
             target_columns = context.adapter.widen_target_nullability(
                 connection=context.connection,
                 destination=targets.target_qualified,
@@ -3085,14 +3100,6 @@ def _apply_microbatch_schema_change(
                 delta_columns=delta_columns,
                 target_columns=target_columns,
                 statement_recorder=state.statement_recorder,
-            )
-            refuse_ignored_text_changes(
-                adapter=context.adapter,
-                connection=context.connection,
-                on_schema_change=context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
-                target_columns=target_columns,
-                delta_columns=delta_columns,
-                delta_qualified=targets.delta_qualified,
             )
             schema_warnings: tuple[str, ...] = _apply_schema_change(
                 context=context,
