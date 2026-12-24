@@ -99,19 +99,19 @@ def adopted_stored_columns(
 ) -> tuple[ColumnInfo, ...]:
     """The stored columns whose type a length-less text declaration takes on."""
 
-    declared: dict[str, str] = {
-        column_name_key(column.name): column.type for column in declared_columns
+    stored: dict[str, ColumnInfo] = {
+        column_name_key(column.name): column for column in stored_columns
     }
     return tuple(
-        column
-        for column in stored_columns
-        if column_name_key(column.name) in declared
-        and stored_declared_type(
-            declared=declared[column_name_key(column.name)],
+        stored[key]
+        for column in declared_columns
+        if (key := column_name_key(column.name)) in stored
+        and column.type
+        != stored_declared_type(
+            declared=column.type,
             bare_text_type=adapter.stored_bare_text_type,
-            stored=column.type,
+            stored=stored[key].type,
         )
-        != declared[column_name_key(column.name)]
     )
 
 
