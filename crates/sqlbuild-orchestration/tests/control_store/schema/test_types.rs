@@ -164,3 +164,9 @@ pub(crate) struct ComponentMigrationTestCase {
     /// How many versions past the history each component ends at: core, then sqlbuild.
     pub(crate) expected_versions_past_history: [i64; 2],
 }
+
+pub(crate) struct DeliveredDecisionsIndexTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) sql: &'static str,
+    pub(crate) expected_matches_listing: bool,
+}

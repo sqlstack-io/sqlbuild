@@ -506,6 +506,12 @@ pub(super) struct CheckGraceTestCase {
     pub(super) expected_compiler: bool,
 }
 
+pub(crate) struct RecallDeliveryIntervalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) value: Option<&'static str>,
+    pub(crate) expected_seconds: Result<Option<u64>, &'static str>,
+}
+
 pub(crate) struct HealthExitTestCase {
     pub(crate) description: &'static str,
     pub(crate) state: sqlbuild_orchestration::platform::models::LocationState,

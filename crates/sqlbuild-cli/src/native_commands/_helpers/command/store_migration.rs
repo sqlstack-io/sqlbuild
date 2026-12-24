@@ -1,6 +1,6 @@
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
-use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
+use sqlbuild_orchestration::store_migrations::main::apply_store_migrations::apply_store_migrations;
 use sqlbuild_orchestration::store_migrations::main::plan_store_migration::plan_store_migration;
 
 use crate::native_commands::_helpers::command::decision::{
@@ -21,7 +21,7 @@ pub(crate) async fn apply_migration(url: &str, dry_run: bool) -> Result<StorePla
     let store = open_store(url).await?;
     let plan = plan_store_migration(&store).await?;
     if !dry_run {
-        migrate_store(&store).await?;
+        apply_store_migrations(&store).await?;
     }
     Ok(plan)
 }

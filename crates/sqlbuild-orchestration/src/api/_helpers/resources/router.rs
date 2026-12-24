@@ -103,6 +103,10 @@ pub(crate) fn router(
             get(run_reads::recall_delivery_page),
         )
         .route(
+            "/api/locations/{location_id}/targets/{target}/recall-deliveries/runs",
+            get(run_reads::recall_delivery_runs),
+        )
+        .route(
             "/api/locations/{location_id}/targets/{target}/triggers",
             get(trigger_reads::current),
         )

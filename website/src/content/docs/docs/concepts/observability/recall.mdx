@@ -210,7 +210,9 @@ Runs executed by a SQLBuild server location are copied into that target's Recall
 `sqb recall query --target prod` shows scheduled runs alongside local and CI runs.
 
 The server first records each run in the Recall tables of its control database. `sqb location serve`
-copies finished runs from there every 5 minutes through the target's `write_connection`.
+copies finished runs from there every 5 minutes through the target's `write_connection`. To copy on
+another interval, set `SQLBUILD_RECALL_DELIVERY_SECONDS` from 1 to 600; `sqb location serve` refuses
+to start with a longer interval, because passes further apart skip runs.
 The writer needs `SELECT` and `INSERT` on the store: it reads which runs the store already holds
 before it writes the rest. Copies are idempotent and only cover runs within `retention`.
 

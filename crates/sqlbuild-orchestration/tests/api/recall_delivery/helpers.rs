@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
-use futures_util::{StreamExt, stream};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
 use sqlbuild_recall::schema::constants::DEFAULT_PRODUCER;
@@ -14,12 +14,16 @@ use sqlbuild_recall::store::models::SqliteStore;
 use uuid::Uuid;
 
 use crate::platform::models::LocationWorkClient;
+use crate::run_core::runs::_helpers::recall_delivery::windows::{EndedRange, listed_ranges};
+use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
+use crate::run_core::runs::models::RecallDeliveryRunsPage;
+use crate::run_core::runs::models::RecallDeliveryWindow;
 use crate::run_output::models::{
     RecallBatch, RecallDeliveryCursor, RecallDeliveryPage, RecallRecord,
 };
-use crate::runs::models::RunChange;
+use crate::runs::models::{RunChange, SqlRunHost};
 use dagnet_server::runs::main::claims::claim_id::claim_id;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
@@ -391,3 +395,100 @@ const SEEDED_OUTPUT: &str = "INSERT INTO recall_output (record_id, sequence, str
 /// Invocation `$1`'s invocations row, started at `$2`.
 const SEEDED_INVOCATION: &str = "INSERT INTO recall_invocations (invocation_id, invocation_started_at, \
     schema_version, producer_version, ingested_at, content_hash) VALUES ($1, $2, 1, 'test', $2, 'hash')";
+
+/// Every page of the target's runs that ended at or after `since`, as the location reads them, with how many pages it took.
+pub(crate) async fn paged_runs(
+    client: &LocationWorkClient,
+    since: DateTime<Utc>,
+) -> Result<(Vec<RecallDeliveryInvocation>, usize), dagnet_api::api::errors::ClientError> {
+    let pages: Vec<RecallDeliveryRunsPage> = stream::unfold(Some(None), |after| async move {
+        let page = client
+            .recall_delivery_runs("development", since, after?)
+            .await;
+        let next = page.as_ref().map_or(None, |page| page.next.map(Some));
+        Some((page, next))
+    })
+    .try_collect()
+    .await?;
+    let count = pages.len();
+    Ok((
+        pages
+            .into_iter()
+            .flat_map(|page| page.invocations)
+            .collect(),
+        count,
+    ))
+}
+
+/// Every invocation of the target's runs that ended at or after `since`, read page by page.
+pub(crate) async fn listed_runs(
+    client: &LocationWorkClient,
+    since: DateTime<Utc>,
+) -> Result<Vec<RecallDeliveryInvocation>, dagnet_api::api::errors::ClientError> {
+    paged_runs(client, since).await.map(|(listed, _)| listed)
+}
+
+/// Every invocation a listing from `window` reads, following its pages.
+pub(crate) async fn window_listing(
+    store: &ControlStore,
+    location_id: Uuid,
+    window: RecallDeliveryWindow,
+) -> Vec<RecallDeliveryInvocation> {
+    let pages: Vec<RecallDeliveryRunsPage> =
+        stream::unfold(Some(window.after), |after| async move {
+            let paged = RecallDeliveryWindow {
+                after: after?,
+                ..window
+            };
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, page) = recall_deliveries_in::<SqlRunHost>(
+                transaction,
+                (location_id, "development"),
+                &paged,
+            )
+            .await
+            .expect("listing");
+            commit(transaction).await.expect("commit");
+            let next = page.next.map(Some);
+            Some((page, next))
+        })
+        .collect()
+        .await;
+    pages
+        .into_iter()
+        .flat_map(|page| page.invocations)
+        .collect()
+}
+
+/// The server's run log retention a day of slice listings runs under, long enough that its prune edge lies before every store's retention.
+const SLICE_RUN_LOG_DAYS: u16 = 365;
+
+/// The ends among `ends` that none of a day's listings reads, with one listing each `interval` from `day` plus `offset` and the store keeping `retention`.
+pub(crate) fn unread_on_day(
+    (day, offset, interval): (DateTime<Utc>, TimeDelta, TimeDelta),
+    retention: TimeDelta,
+    ends: &[DateTime<Utc>],
+) -> Vec<DateTime<Utc>> {
+    let ranges: Vec<EndedRange> = (0..TimeDelta::days(1).num_seconds() / interval.num_seconds())
+        .flat_map(|pass| {
+            day_listing(
+                day + offset + interval * i32::try_from(pass).expect("pass"),
+                retention,
+            )
+        })
+        .collect();
+    ends.iter()
+        .copied()
+        .filter(|end| !ranges.iter().any(|range| range_holds(range, *end)))
+        .collect()
+}
+
+/// The ranges a listing at `listed_at` reads for a store keeping `retention`.
+fn day_listing(listed_at: DateTime<Utc>, retention: TimeDelta) -> Vec<EndedRange> {
+    listed_ranges(listed_at, listed_at - retention, Some(SLICE_RUN_LOG_DAYS))
+}
+
+/// Whether `range` holds the run end `at`.
+fn range_holds((start, end): &EndedRange, at: DateTime<Utc>) -> bool {
+    *start <= at && end.is_none_or(|end| at < end)
+}

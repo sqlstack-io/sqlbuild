@@ -123,6 +123,15 @@ pub(crate) struct StoreMigrationCommandTestCase {
     pub(crate) expected_store: bool,
 }
 
+#[derive(Debug)]
+pub(crate) struct StoreIndexFailureTestCase {
+    pub(crate) description: &'static str,
+    /// Statements run on the PostgreSQL store between the two migrations.
+    pub(crate) statements: &'static [&'static str],
+    pub(crate) expected_success: bool,
+    pub(crate) expected_stderr_fragment: &'static str,
+}
+
 pub(crate) struct GeneratedKeyCliTestCase {
     pub(crate) description: &'static str,
     /// The arguments of `sqb admin create-service-account` after the name.

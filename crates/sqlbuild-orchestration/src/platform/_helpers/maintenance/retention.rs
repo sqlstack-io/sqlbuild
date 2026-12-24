@@ -145,7 +145,8 @@ pub(crate) async fn prune_run_logs(
         .await?;
         let expired: Vec<ExpiredClaim> =
             rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
-        let transaction = record_lost_runs(transaction, &expired).await?;
+        let transaction =
+            record_lost_runs(transaction, &expired, now - retention.cutoff(now)).await?;
         let claims: Vec<String> = expired.into_iter().map(|expired| expired.claim).collect();
         let transaction = delete_logs(transaction, &claims).await?;
         commit(transaction).await?;

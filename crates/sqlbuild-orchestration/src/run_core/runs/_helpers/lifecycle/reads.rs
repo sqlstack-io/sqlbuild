@@ -11,6 +11,7 @@ use crate::run_core::runs::_helpers::lifecycle::reason_codes::{reason_codes, sch
 use crate::run_core::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
 use crate::run_core::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 use crate::run_core::runs::_helpers::lifecycle::worker_stops::worker_stops;
+use crate::run_core::runs::constants::LISTED_NODE_KINDS;
 use crate::run_core::runs::types::{ListedRunNodesFields, NodeChanges, RunHost};
 use dagnet_server::runs::models::{FamilyPage, UnreadableRun};
 use dagnet_server::runs::types::RunsListing;
@@ -32,7 +33,7 @@ pub(crate) async fn list_runs_in<H: RunHost>(
             transaction,
             (location_id, target),
             &listing,
-            H::RUN_FIELDS,
+            (H::RUN_FIELDS, LISTED_NODE_KINDS),
         )
         .await?;
     let queue = matches!(listing, RunsListing::Queue(_));
