@@ -24,6 +24,7 @@ use crate::runs::tests::helpers::{rows, snapshot};
 use crate::scheduler::tests::contracts::helpers::store_old_job_definitions;
 use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::models::SnapshotNode;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
@@ -942,31 +943,56 @@ permissions = ["view.evidence"]
 }
 
 #[test]
-fn given_discovered_sets_when_a_custom_role_views_none_of_their_nodes_then_it_reads_back_no_sets() {
+fn given_discovered_sets_when_a_person_reads_them_back_then_they_see_only_the_nodes_their_role_views_and_those_nodes_sets()
+ {
     let test_cases = [
         DiscoveredViewTestCase {
-            description: "SQLite: a role viewing only orders sees no discovered set",
+            description: "SQLite: a role viewing one discovered node sees that node and its set",
             backend: Backend::Sqlite,
+            viewed_nodes: &["asset:load_orders[eu]"],
+            reader: |roles| roles.member_id,
+            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+        },
+        DiscoveredViewTestCase {
+            description: "PostgreSQL: a role viewing one discovered node sees that node and its set",
+            backend: Backend::Postgres,
+            viewed_nodes: &["asset:load_orders[eu]"],
+            reader: |roles| roles.member_id,
+            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+        },
+        DiscoveredViewTestCase {
+            description: "SQLite: a role viewing only a node outside every set sees no set",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["orders"],
             reader: |roles| roles.member_id,
             expected_sets: vec![],
         },
         DiscoveredViewTestCase {
-            description: "PostgreSQL: a role viewing only orders sees no discovered set",
+            description: "PostgreSQL: a role viewing only a node outside every set sees no set",
             backend: Backend::Postgres,
+            viewed_nodes: &["orders"],
             reader: |roles| roles.member_id,
             expected_sets: vec![],
         },
         DiscoveredViewTestCase {
-            description: "SQLite: an administrator sees the set and its node",
+            description: "SQLite: an administrator sees the set and every node",
             backend: Backend::Sqlite,
+            viewed_nodes: &["orders"],
             reader: |roles| roles.administrator.identity.principal_id,
-            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+            expected_sets: vec![(
+                "order_regions",
+                vec!["asset:load_orders[eu]", "asset:load_orders[us]"],
+            )],
         },
         DiscoveredViewTestCase {
-            description: "PostgreSQL: an administrator sees the set and its node",
+            description: "PostgreSQL: an administrator sees the set and every node",
             backend: Backend::Postgres,
+            viewed_nodes: &["orders"],
             reader: |roles| roles.administrator.identity.principal_id,
-            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+            expected_sets: vec![(
+                "order_regions",
+                vec!["asset:load_orders[eu]", "asset:load_orders[us]"],
+            )],
         },
     ];
     for test_case in test_cases {
@@ -982,14 +1008,27 @@ fn given_discovered_sets_when_a_custom_role_views_none_of_their_nodes_then_it_re
             input.documents.insert(
                 "roles".into(),
                 json!({SUPPORT_ROLE: {"description": "Answer order questions",
-                    "grants": [orders_grant(json!(["view"]), &["orders"])]}}),
+                    "grants": [orders_grant(json!(["view"]), test_case.viewed_nodes)]}}),
             );
             input.documents.insert(
                 "discovered".into(),
                 json!({"order_regions": {"status": "ok", "digest": "d-1",
-                    "result": {"items": [{"id": "eu", "depends_on": [], "args": {"region": "eu"}}],
+                    "result": {"items": [{"id": "eu", "depends_on": [], "args": {"region": "eu"}},
+                        {"id": "us", "depends_on": [], "args": {"region": "us"}}],
                         "tags": {}}}}),
             );
+            for item in ["asset:load_orders[eu]", "asset:load_orders[us]"] {
+                input.nodes.insert(
+                    item.into(),
+                    SnapshotNode {
+                        kind: "asset".into(),
+                        definition: json!({}),
+                        raw_sql: None,
+                        compiled_sql: None,
+                        python_source: None,
+                    },
+                );
+            }
             input.documents.insert(
                 "discovered_assets".into(),
                 json!({"order_regions": ["load_orders"]}),
