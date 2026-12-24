@@ -72,7 +72,7 @@ def _replace_partition(
     partitions: tuple[str, ...],
     executor: RewriteExecutor,
 ) -> None:
-    """Swap the only rewritten partition in place; nothing to do without one."""
+    """Swap the only rewritten partition in place, or drop it when no row stays in it."""
 
     if not partitions:
         return
@@ -83,10 +83,14 @@ def _replace_partition(
         run(f"DROP TABLE IF EXISTS {tables.staging}")
         run(f"CREATE TABLE {tables.staging} AS {tables.destination}")
         _insert_rewritten_rows(run=run, tables=tables, partitions=partitions)
-        run(
-            f"ALTER TABLE {tables.destination} REPLACE PARTITION ID "
-            f"{quote_string(partitions[0])} FROM {tables.staging}"
-        )
+        partition: str = quote_string(partitions[0])
+        if int(run(f"SELECT count() FROM {tables.staging}").fetchone()[0]) == 0:
+            run(f"ALTER TABLE {tables.destination} DROP PARTITION ID {partition}")
+        else:
+            run(
+                f"ALTER TABLE {tables.destination} REPLACE PARTITION ID {partition} "
+                f"FROM {tables.staging}"
+            )
 
 
 def _exchange_replacement(
