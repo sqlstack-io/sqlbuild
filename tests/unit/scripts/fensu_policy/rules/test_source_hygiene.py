@@ -53,16 +53,6 @@ from tests.unit.scripts.fensu_policy.rules._test_types import CustomRuleTestCase
             expected_fault_count=2,
         ),
         CustomRuleTestCase(
-            description="source target terminology passes in source deferral",
-            path="src/sqlbuild/compiler/planner/_helpers/warehouse/source_deferral.py",
-            source=(
-                "def resolve() -> str:\n"
-                "    source_target_name = 'prod'\n"
-                "    return source_target_name\n"
-            ),
-            expected_fault_count=0,
-        ),
-        CustomRuleTestCase(
             description="source relation terminology passes outside reuse code",
             path="src/sqlbuild/example/main/build.py",
             source="def render(source_relation: str) -> str:\n    return source_relation\n",

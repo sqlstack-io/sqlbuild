@@ -23,7 +23,6 @@ from scripts.fensu_policy.constants import (
     NODE_FAILURE_EXEMPT_FUNCTIONS,
     NODE_FAILURE_OWNER_PATHS,
     NODE_FAILURE_ROOT_PARTS,
-    PLANNER_PATH_PREFIX,
     POLICY_EVALUATION_SCOPES,
     ROOT_SCOPE_NAME,
     SOURCE_FRESHNESS_MARKERS,
@@ -81,7 +80,7 @@ def dbt_graph_projection(*, module: object, ctx: RuleContext) -> list[Fault]:
 def selector_marker_parsing(*, module: object, ctx: RuleContext) -> list[Fault]:
     del module
     path: str = "/".join(ctx.repo_relative_parts())
-    if not (DBT_INTEGRATION_PATH_PREFIX in path or PLANNER_PATH_PREFIX in path):
+    if DBT_INTEGRATION_PATH_PREFIX not in path:
         return []
     return [
         ctx.fault_at(location=call.location)

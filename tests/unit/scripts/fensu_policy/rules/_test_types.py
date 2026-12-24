@@ -87,3 +87,12 @@ class ReasonedEntriesTestCase:
     entries: tuple[str, ...]
     expected_kept: tuple[object, ...]
     expected_problem_count: int
+
+
+@dataclass(frozen=True)
+class PlannerMarkerTestCase:
+    description: str
+    path: str
+    source: str
+    expected_checked: bool
+    expected_lines: tuple[int, ...]
