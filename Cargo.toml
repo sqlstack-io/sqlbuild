@@ -78,8 +78,6 @@ python-boundary = ["sqlbuild-python-entry", "sqlbuild-python-base", "sqlbuild-py
 polyglot-floor = "sqlbuild-analysis"
 core-prefix = "dagnet-"
 product-prefix = "sqlbuild-"
-# The run core a later DagNet release takes over: it reaches SQLBuild only through its host traits.
-host-free-modules = ["sqlbuild-orchestration/src/run_core"]
 
 [workspace.package]
 # Fixed on purpose: a crate's version is part of its Cargo build identity, so a shared release
