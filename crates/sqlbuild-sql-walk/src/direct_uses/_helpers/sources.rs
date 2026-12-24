@@ -6,6 +6,7 @@ use sqlbabel_syntax::expressions::queries::models::{Cte, Select, With};
 
 use crate::direct_uses::constants::STAR;
 use crate::direct_uses::models::{QuerySource, UsageInput, VisibleCte};
+use crate::query_levels::main::derived_subquery::derived_subquery;
 use crate::query_levels::main::level_relations::level_relations;
 
 /// Whether `name` as written names the column or relation SQLBuild lists unquoted as `listed`.
@@ -82,17 +83,9 @@ pub(crate) fn derived_tables(select: &Select) -> Vec<&Expression> {
     level_relations(select)
         .relations
         .into_iter()
-        .filter_map(derived_query)
+        .filter_map(derived_subquery)
+        .map(|subquery| &subquery.this)
         .collect()
-}
-
-fn derived_query(relation: &Expression) -> Option<&Expression> {
-    match relation {
-        Expression::Subquery(subquery) => Some(&subquery.this),
-        Expression::Alias(alias) => derived_query(&alias.this),
-        Expression::Paren(paren) => derived_query(&paren.this),
-        _ => None,
-    }
 }
 
 fn relation_source(

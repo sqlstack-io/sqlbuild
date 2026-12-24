@@ -10,4 +10,3 @@ pub(crate) const CTE_ALIAS_KEY: &str = "alias";
 pub(crate) const CREATE_TABLE_KEY: &str = "create_table";
 pub(crate) const TEMPORARY_KEY: &str = "temporary";
 pub(crate) const QUALIFIER_SEPARATOR: char = '.';
-pub(crate) const GENERIC_DIALECT: &str = "generic";

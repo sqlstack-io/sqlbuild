@@ -7551,6 +7551,7 @@ dependencies = [
 name = "sqlbuild-sql-walk"
 version = "0.0.0"
 dependencies = [
+ "serde",
  "sqlbabel-semantics",
  "sqlbabel-syntax",
  "sqlbabel-syntax-duckdb",

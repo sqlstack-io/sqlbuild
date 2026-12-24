@@ -189,14 +189,8 @@ fn extracted(
     request: &ReferenceRequest,
     literal: &LiteralSql,
 ) -> Result<Option<ExtractedRelations>, ReferenceFailure> {
-    extract_relation_names(&literal.sql, request.dialect.as_deref()).map_err(
-        |failure| match failure {
-            RelationNamesFailure::UnknownDialect(message) => {
-                ReferenceFailure::UnknownDialect(message)
-            }
-            RelationNamesFailure::Internal(reason) => ReferenceFailure::Internal(reason),
-        },
-    )
+    extract_relation_names(&literal.sql, request.dialect.as_deref())
+        .map_err(|RelationNamesFailure::Internal(reason)| ReferenceFailure::Internal(reason))
 }
 
 /// The relation's non-empty database, schema and name parts joined by `separator`.

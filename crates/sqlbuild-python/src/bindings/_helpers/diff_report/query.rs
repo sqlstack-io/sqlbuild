@@ -22,7 +22,9 @@ use crate::bindings::_helpers::diff_report::support::error_text;
 use crate::bindings::_helpers::diff_report::support::object;
 use crate::bindings::_helpers::diff_report::support::progress_line;
 use crate::bindings::_helpers::diff_report::tolerances::cli_tolerance_overrides;
+use sqlbuild_analysis::diff_selection::constants::NO_PARSER_HELP;
 use sqlbuild_analysis::diff_selection::main::raw_query_shape::raw_query_shape;
+use sqlbuild_analysis::diff_selection::main::read_only_dialect::read_only_dialect;
 use sqlbuild_analysis::diff_selection::models::RawQueryShape;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
@@ -38,8 +40,6 @@ use sqlbuild_python_compile::compile_driver::models::OwnTablesRefusal;
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
-
-const GENERIC_DIALECT: &str = "generic";
 
 fn failure(py: Python<'_>, message: String, code: &str, help: Option<&str>) -> PyErr {
     cli_error(
@@ -137,12 +137,9 @@ fn read_only_query(
             None,
         ));
     }
-    let dialect: Bound<'_, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
-    let dialect: String = if dialect.is_truthy()? {
-        dialect.extract()?
-    } else {
-        GENERIC_DIALECT.to_owned()
-    };
+    let declared: Option<String> = adapter.call_method0("sql_analysis_dialect")?.extract()?;
+    let dialect: String = read_only_dialect(label, declared.as_deref())
+        .map_err(|message| failure(py, message, "C234", Some(NO_PARSER_HELP)))?;
     let shape: RawQueryShape = py
         .compiler_detach(|| Ok::<_, String>(raw_query_shape(normalized, &dialect)))
         .map_err(value_error)?

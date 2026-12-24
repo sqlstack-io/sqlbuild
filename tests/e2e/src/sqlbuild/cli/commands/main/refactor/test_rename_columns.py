@@ -24,11 +24,14 @@ from tests.e2e.src.sqlbuild.cli.commands.main.refactor.helpers import (
     FLAGGED_LITERAL_AUDIT,
     FLAGGED_SUBQUERY_AUDITS,
     FLAGGED_USING_AUDIT,
+    JOIN_GROUP_READS,
     ORDER_AMOUNT_CHECK,
     ORDER_EXPORT,
     ORDER_SHAPE,
     ORDERS_MACRO,
     SPLIT_CENTS_MACROS,
+    SUBQUERY_STAR_READS,
+    UNNEST_AMOUNT_READS,
     fragments_present,
     load_raw_orders,
     order_amount_union,
@@ -193,6 +196,28 @@ from tests.e2e.src.sqlbuild.cli.commands.main.refactor.helpers import (
             },
             expected_columns={"flagged_orders": ("order_id", "is_marked")},
         ),
+        ColumnRenameE2ETestCase(
+            description="a nested UNNEST column named like the renamed one keeps its name",
+            command=("rename", "column:stg_orders.amount", "revenue"),
+            extra_files=UNNEST_AMOUNT_READS,
+            expected_fragments={
+                "sql/models/marts/order_unnest_reads.sql": (
+                    "UNNEST([1, 2]) AS u(amount) WHERE amount > 1",
+                ),
+            },
+            expected_columns={"order_unnest_reads": ("order_id",)},
+        ),
+        ColumnRenameE2ETestCase(
+            description="a column read through an aliased join group follows the rename",
+            command=("rename", "column:stg_orders.amount", "revenue"),
+            extra_files=JOIN_GROUP_READS,
+            expected_fragments={
+                "sql/models/marts/order_group_reads.sql": (
+                    "SELECT j.order_id, j.revenue AS amount",
+                ),
+            },
+            expected_columns={"order_group_reads": ("order_id", "amount")},
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -266,6 +291,15 @@ def test_given_column_rename_when_applied_then_project_tests_and_builds(
             expected_paths=("sql/models/marts/order_export.sql",),
         ),
         RefusedRefactorE2ETestCase(
+            description="SELECT star in a subquery points at the star",
+            command=("rename", "column:stg_orders.amount", "revenue"),
+            extra_files=SUBQUERY_STAR_READS,
+            expected_status="refused",
+            expected_reason="SELECT * in a subquery passes amount through",
+            expected_paths=("sql/models/marts/order_reads.sql",),
+            expected_locations=(("sql/models/marts/order_reads.sql", 7, 10),),
+        ),
+        RefusedRefactorE2ETestCase(
             description="model reference produced by a macro",
             command=("rename", "model:stg_orders", "stg_order_lines"),
             extra_files=ORDERS_MACRO,
@@ -312,6 +346,9 @@ def test_given_unsafe_refactor_when_running_then_no_file_changes(
         tuple(sorted({item["path"] for item in (*payload["manual"], *payload["blocking"])}))
         == test_case.expected_paths
     )
+    assert set(test_case.expected_locations) <= {
+        (item["path"], item["line"], item["column"]) for item in payload["manual"]
+    }
     assert text.returncode == 1
     assert "no files changed" in text.stdout
     assert project_text(project_dir) == before

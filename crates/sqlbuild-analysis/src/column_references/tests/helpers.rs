@@ -1,10 +1,10 @@
 use crate::column_references::main::analyze::analyze_json;
 use serde_json::{Value, json};
 
-pub(crate) fn analyze(sql: &str, output_ctes: &[&str]) -> Result<Value, String> {
+pub(crate) fn analyze(sql: &str, dialect: &str, output_ctes: &[&str]) -> Result<Value, String> {
     let request: Value = json!({
         "sql": sql,
-        "dialect": "duckdb",
+        "dialect": dialect,
         "column": "amount",
         "schema": {"strict": false, "tables": [
             {"name": "orders_fact", "columns": [
