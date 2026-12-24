@@ -2,8 +2,8 @@
 
 use crate::project_assembly::_helpers::syntax_validation::hook_sql_statements;
 use crate::project_assembly::_helpers::syntax_validation::opt_out_help;
-use crate::project_assembly::main::validate_hook_sql_syntax::validate_hook_sql_syntax;
-use crate::project_assembly::main::validate_sql_syntax::validate_sql_syntax;
+use crate::project_assembly::_helpers::syntax_validation::validate_hook_sql_syntax;
+use crate::project_assembly::_helpers::syntax_validation::validate_sql_syntax;
 use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::records::main::registry::add_functions::add_functions;

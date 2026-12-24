@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 27
-reason = "A worker plans a person's load as sqb load, so its cursor window refuses loaders without a cursor, and tells the planner when a run, local or on a server, took its window from another run."

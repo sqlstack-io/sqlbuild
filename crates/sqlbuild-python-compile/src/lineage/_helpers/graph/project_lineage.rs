@@ -5,8 +5,6 @@ use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyRef, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
-use sqlbuild_analysis::analysis_route::main::analysis_route::analysis_route;
-use sqlbuild_analysis::analysis_route::models::AnalysisRoute;
 use sqlbuild_analysis::lineage::main::build_fast_lineage::build_fast_lineage;
 use sqlbuild_analysis::lineage::main::build_rich_lineage::build_rich_lineage;
 use sqlbuild_analysis::lineage::models::{
@@ -103,10 +101,6 @@ pub(crate) fn fast_lineage<'py>(
     let mut work: Vec<FastModel<'py>> = Vec::with_capacity(models.len());
     let mut requests: Vec<FastLineageModel> = Vec::new();
     let dialect_name: Option<String> = dialect.map(|name| name.extract()).transpose()?;
-    let native: bool = !matches!(
-        analysis_route(dialect_name.as_deref()),
-        AnalysisRoute::Legacy
-    );
     for model in models {
         let (has_star, star_resolved): (bool, bool) = star_flags(model)?;
         let expands_star: bool = has_star && !star_resolved;
@@ -128,11 +122,7 @@ pub(crate) fn fast_lineage<'py>(
             requests.push(FastLineageModel::Parse {
                 query_sql: native_field(model, "query_sql")?.extract()?,
                 inferred_columns: inferred_names(model)?,
-                placeholders: if native {
-                    placeholder_pairs(model)?
-                } else {
-                    Vec::new()
-                },
+                placeholders: placeholder_pairs(model)?,
             });
         } else if expands_star {
             requests.push(FastLineageModel::StarExpansion {
@@ -210,11 +200,7 @@ pub(crate) fn fast_lineage<'py>(
                     }
                     Some(FastLineageOutcome::Unparsed(detail)) => log_lineage_event(
                         py,
-                        if native {
-                            "fast column lineage not built: the native parser cannot read the model"
-                        } else {
-                            "fast column lineage parse failed; falling back"
-                        },
+                        "fast column lineage not built: the native parser cannot read the model",
                         &model.name,
                         Some(&detail),
                     )?,

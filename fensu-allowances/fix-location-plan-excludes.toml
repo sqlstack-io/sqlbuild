@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 65
-reason = "A location's plan of a frozen selection takes the excludes its worker's build takes, from the published upstream it keeps per generation."

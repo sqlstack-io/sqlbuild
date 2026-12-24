@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 8
-reason = "Clones and janitors report each preparation step as it starts, so a run's Preparing line names the step under way."

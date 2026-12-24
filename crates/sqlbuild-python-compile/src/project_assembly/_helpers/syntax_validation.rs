@@ -2,6 +2,7 @@
 
 use crate::project_assembly::main::sql_entry_label::sql_entry_label;
 use crate::project_assembly::main::syntax_error_message::syntax_error_message;
+use crate::project_assembly::types::ParseOptions;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::collections::HashMap;
 
@@ -161,4 +162,68 @@ pub(crate) fn hook_sql_statements(value: Bound<'_, PyAny>) -> PyResult<Vec<Strin
 #[pyo3(name = "sql_analysis_opt_out_help", signature = (*, model_owned = true))]
 pub(crate) fn opt_out_help(model_owned: bool) -> String {
     sql_analysis_opt_out_help(model_owned)
+}
+
+/// Validate that a model's query parses, raising its syntax error.
+#[pyfunction]
+#[pyo3(signature = (query_sql, model, parsing=(None, None)))]
+pub(crate) fn validate_sql_syntax(
+    py: Python<'_>,
+    query_sql: &str,
+    model: (String, Bound<'_, PyAny>),
+    parsing: ParseOptions,
+) -> Result<(), PyErr> {
+    let (model_name, file_path) = model;
+    let (placeholders, dialect) = parsing;
+    let check: SyntaxCheck = SyntaxCheck {
+        sql: query_sql.to_owned(),
+        placeholders: placeholders.unwrap_or_default().into_iter().collect(),
+    };
+    let dialect: String = dialect
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| GENERIC_DIALECT.to_owned());
+    match syntax_error_message(py, &check, &dialect, SyntaxMode::Validate)? {
+        Some(message) => Err(syntax_error(
+            py,
+            format!(
+                "SQL syntax error in model '{model_name}' ({}): {message}",
+                file_path.str()?
+            ),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Validate the SQL of one model's hook value, raising the first parse failure.
+#[pyfunction]
+#[pyo3(signature = (value, hook_name, model, parsing=(None, None)))]
+pub(crate) fn validate_hook_sql_syntax(
+    value: Bound<'_, PyAny>,
+    hook_name: &str,
+    model: (String, Bound<'_, PyAny>),
+    parsing: ParseOptions,
+) -> Result<(), PyErr> {
+    let (model_name, file_path) = model;
+    let (placeholders, dialect) = parsing;
+    let py: Python<'_> = value.py();
+    let dialect: String = dialect
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| GENERIC_DIALECT.to_owned());
+    let context: SyntaxContext<'_, '_> = SyntaxContext {
+        py,
+        model_name: &model_name,
+        placeholders: &placeholders,
+        dialect: &dialect,
+        sql_hook_entry: record_class(py, RecordId::SqlHookEntry)?,
+        python_hook_entry: record_class(py, RecordId::PythonHookEntry)?,
+    };
+    check_hook_value(
+        &context,
+        &value,
+        HookSite {
+            hook_name,
+            file_path,
+            label: None,
+        },
+    )
 }

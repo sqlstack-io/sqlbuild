@@ -618,9 +618,6 @@ impl AnalysisSession {
         let Some(mut cache) = self.cache.take() else {
             return Ok((0..models.len()).collect());
         };
-        if matches!(self.route(), AnalysisRoute::Legacy) {
-            self.prepare_catalog(models, schemas);
-        }
         let pool: Arc<ThreadPool> = self.catalog.native.analysis_pool()?;
         let session_digest: ContentDigest = cache.session_digest;
         let names: Vec<&str> = models
@@ -681,27 +678,6 @@ impl AnalysisSession {
         cache.stats.misses += misses.len();
         self.cache = Some(cache);
         Ok(misses)
-    }
-
-    /// Load the relations and schemas a Polyglot analysis of `models` reads into its catalog.
-    fn prepare_catalog(&mut self, models: &[usize], schemas: &[Shapes]) {
-        let mut required: Vec<String> = Vec::new();
-        let mut seen: HashSet<&str> = HashSet::new();
-        for model in models {
-            for reference in &self.request.models[*model].references {
-                if seen.insert(reference.analysis_name.as_str()) {
-                    required.push(reference.analysis_name.clone());
-                }
-            }
-        }
-        self.catalog.prepare_analysis(
-            &required,
-            &self.available_types,
-            &self.available_nullability,
-        );
-        for schema in schemas {
-            let _ = self.catalog.prepare(&[("", schema)]);
-        }
     }
 
     /// Normalize the cleaned SQL of the cache hits among `models` that still lack it.

@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 4
-reason = "Each runtime's part of a group plan logs its source freshness checks as one summary line."

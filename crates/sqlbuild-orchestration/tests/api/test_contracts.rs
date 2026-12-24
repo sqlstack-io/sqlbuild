@@ -39,7 +39,7 @@ mod plans_helpers;
 #[path = "proxy_provisioning/helpers.rs"]
 mod proxy_provisioning_helpers;
 #[path = "recall_delivery/helpers.rs"]
-mod recall_delivery_helpers;
+pub(crate) mod recall_delivery_helpers;
 #[path = "recall/helpers.rs"]
 mod recall_helpers;
 #[path = "republish_load/helpers.rs"]
