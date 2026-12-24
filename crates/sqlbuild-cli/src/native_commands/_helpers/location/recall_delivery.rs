@@ -49,6 +49,7 @@ pub(crate) async fn location_recall_deliveries(
             Ok(None) => continue,
             Err(reason) => LocationHealth::RecallDelivery {
                 missing: 0,
+                run_log_days: None,
                 oldest_missing_at: None,
                 delivered: 0,
                 incomplete: 0,

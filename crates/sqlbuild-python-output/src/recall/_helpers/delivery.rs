@@ -53,7 +53,7 @@ pub(crate) fn connect_delivery(
     })
 }
 
-/// List the finished runs since `since` page by page, copying what the store lacks of each page before fetching the next and counting what it still lacks; the store opens at the first page that lists anything, and closes when the pass ends. The first step that fails ends the pass with its error.
+/// List the finished runs since `since` in the server's rolling windows page by page, copying what the store lacks of each page before fetching the next and counting what it still lacks; the store opens at the first page that lists anything, and closes when the pass ends. The first step that fails ends the pass with its error.
 pub(crate) fn deliver_listed(
     py: Python<'_>,
     connection: &DeliveryConnection,
@@ -77,6 +77,7 @@ pub(crate) fn deliver_listed(
             Ok(page) => page,
             Err(error) => break Some(error.to_string()),
         };
+        tally.run_log_days = page.run_log_days;
         let listed: Vec<RecallDeliveryInvocation> = page
             .invocations
             .into_iter()
@@ -89,19 +90,19 @@ pub(crate) fn deliver_listed(
             {
                 Ok(opened) => opened,
                 Err(error) => {
-                    count_backlog(&mut tally, &listed, &BTreeSet::new());
+                    tally = count_backlog(tally, (&listed, &BTreeSet::new()));
                     break Some(error);
                 }
             };
-            let copied = copy_missing(
+            let failure: Option<String>;
+            (tally, failure) = copy_missing(
                 py,
-                connection,
-                &opened,
+                (connection, &opened),
                 (&listed, since, deadline),
-                &mut tally,
+                tally,
             );
             store = Some(opened);
-            if let Err(error) = copied {
+            if let Some(error) = failure {
                 break Some(error);
             }
         }
@@ -124,8 +125,7 @@ fn started_since(invocation: &RecallDeliveryInvocation, since: DateTime<Utc>) ->
 /// When the invocation started, when its start parses.
 fn invocation_start(invocation: &RecallDeliveryInvocation) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(&invocation.invocation_started_at)
-        .ok()
-        .map(|started| started.with_timezone(&Utc))
+        .map_or(None, |started| Some(started.with_timezone(&Utc)))
 }
 
 /// The target's store, ready to write.
@@ -176,14 +176,13 @@ fn close_delivery_store(store: DeliveryStore) {
     }
 }
 
-/// Copy what the store lacks of one page until the pass's deadline, then count what it still lacks. The store is asked only about invocations that started no earlier than the page's earliest start. A store that cannot be read counts the whole page as missing.
+/// `tally` with one page added: copy what the store lacks of it until the pass's deadline, then count what it still lacks, with the copy's failure. The store is asked only about invocations that started no earlier than the page's earliest start. A store that cannot be read counts the whole page as missing.
 fn copy_missing(
     py: Python<'_>,
-    connection: &DeliveryConnection,
-    store: &DeliveryStore,
+    (connection, store): (&DeliveryConnection, &DeliveryStore),
     (listed, since, deadline): (&[RecallDeliveryInvocation], DateTime<Utc>, Instant),
-    tally: &mut DeliveryTally,
-) -> Result<(), String> {
+    tally: DeliveryTally,
+) -> (DeliveryTally, Option<String>) {
     let ids: Vec<String> = listed
         .iter()
         .map(|invocation| invocation.invocation_id.clone())
@@ -196,28 +195,30 @@ fn copy_missing(
         .unwrap_or(since);
     let started_since: String = format_timestamp(SystemTime::from(earliest));
     let copied = delivered(py, store, (&ids, &started_since))
-        .map(|held| copy_unheld(py, connection, store, (listed, &held), deadline));
+        .map(|held| copy_unheld(py, (connection, store), (listed, &held), deadline));
     let held = delivered(py, store, (&ids, &started_since));
-    let failure: Option<String> = match (copied, held) {
-        (Ok(((copied, incomplete), failure)), Ok(held)) => {
-            tally.delivered += copied;
-            tally.incomplete += incomplete;
-            count_backlog(tally, listed, &held);
-            failure
-        }
+    match (copied, held) {
+        (Ok(((copied, incomplete), failure)), Ok(held)) => (
+            count_backlog(
+                DeliveryTally {
+                    delivered: tally.delivered + copied,
+                    incomplete: tally.incomplete + incomplete,
+                    ..tally
+                },
+                (listed, &held),
+            ),
+            failure,
+        ),
         (Err(error), _) | (_, Err(error)) => {
-            count_backlog(tally, listed, &BTreeSet::new());
-            Some(error)
+            (count_backlog(tally, (listed, &BTreeSet::new())), Some(error))
         }
-    };
-    failure.map_or(Ok(()), Err)
+    }
 }
 
 /// Copy each listed invocation not among `held`, oldest run first, until the deadline passes or one fails; how many it copied, how many of those with a header written for them, and the failure. One still waiting for its header is not counted.
 fn copy_unheld(
     py: Python<'_>,
-    connection: &DeliveryConnection,
-    store: &DeliveryStore,
+    (connection, store): (&DeliveryConnection, &DeliveryStore),
     (listed, held): (&[RecallDeliveryInvocation], &BTreeSet<String>),
     deadline: Instant,
 ) -> ((u64, u64), Option<String>) {
@@ -334,31 +335,32 @@ fn delivered(
     .map_err(|error| error.message)
 }
 
-/// Add the listed invocations not among `held` to the pass's backlog, keeping the earliest end of their runs.
+/// `tally` with the listed invocations not among `held` added to the pass's backlog, keeping the earliest end of their runs.
 fn count_backlog(
-    tally: &mut DeliveryTally,
-    listed: &[RecallDeliveryInvocation],
-    held: &BTreeSet<String>,
-) {
-    for invocation in listed
+    tally: DeliveryTally,
+    (listed, held): (&[RecallDeliveryInvocation], &BTreeSet<String>),
+) -> DeliveryTally {
+    listed
         .iter()
         .filter(|invocation| !held.contains(&invocation.invocation_id))
-    {
-        tally.missing += 1;
-        tally.oldest_missing_at = Some(
-            tally
-                .oldest_missing_at
-                .map_or(invocation.run_ended_at, |oldest| {
-                    oldest.min(invocation.run_ended_at)
-                }),
-        );
-    }
+        .fold(tally, |tally, invocation| DeliveryTally {
+            missing: tally.missing + 1,
+            oldest_missing_at: Some(
+                tally
+                    .oldest_missing_at
+                    .map_or(invocation.run_ended_at, |oldest| {
+                        oldest.min(invocation.run_ended_at)
+                    }),
+            ),
+            ..tally
+        })
 }
 
 /// The pass's report from what it counted, with its error, if any, redacted and bounded.
 pub(crate) fn delivery_report(tally: DeliveryTally, error: Option<&str>) -> LocationHealth {
     LocationHealth::RecallDelivery {
         missing: tally.missing,
+        run_log_days: tally.run_log_days,
         oldest_missing_at: tally.oldest_missing_at,
         delivered: tally.delivered,
         incomplete: tally.incomplete,

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
-use futures_util::{StreamExt, stream};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
 use sqlbuild_recall::schema::constants::DEFAULT_PRODUCER;
@@ -14,12 +14,15 @@ use sqlbuild_recall::store::models::SqliteStore;
 use uuid::Uuid;
 
 use crate::platform::models::LocationWorkClient;
+use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
+use crate::run_core::runs::models::RecallDeliveryRunsPage;
+use crate::run_core::runs::models::RecallDeliveryWindow;
 use crate::run_output::models::{
     RecallBatch, RecallDeliveryCursor, RecallDeliveryPage, RecallRecord,
 };
-use crate::runs::models::RunChange;
+use crate::runs::models::{RunChange, SqlRunHost};
 use dagnet_server::runs::main::claims::claim_id::claim_id;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
@@ -397,18 +400,23 @@ pub(crate) async fn paged_runs(
     client: &LocationWorkClient,
     since: DateTime<Utc>,
 ) -> Result<(Vec<RecallDeliveryInvocation>, usize), dagnet_api::api::errors::ClientError> {
-    let (mut listed, mut pages, mut after) = (Vec::new(), 0, None);
-    loop {
+    let pages: Vec<RecallDeliveryRunsPage> = stream::unfold(Some(None), |after| async move {
         let page = client
-            .recall_delivery_runs("development", since, after)
-            .await?;
-        listed.extend(page.invocations);
-        pages += 1;
-        let Some(next) = page.next else {
-            return Ok((listed, pages));
-        };
-        after = Some(next);
-    }
+            .recall_delivery_runs("development", since, after?)
+            .await;
+        let next = page.as_ref().map_or(None, |page| page.next.map(Some));
+        Some((page, next))
+    })
+    .try_collect()
+    .await?;
+    let count = pages.len();
+    Ok((
+        pages
+            .into_iter()
+            .flat_map(|page| page.invocations)
+            .collect(),
+        count,
+    ))
 }
 
 /// Every invocation of the target's runs that ended at or after `since`, read page by page.
@@ -417,4 +425,36 @@ pub(crate) async fn listed_runs(
     since: DateTime<Utc>,
 ) -> Result<Vec<RecallDeliveryInvocation>, dagnet_api::api::errors::ClientError> {
     paged_runs(client, since).await.map(|(listed, _)| listed)
+}
+
+/// Every invocation a listing from `window` reads, following its pages.
+pub(crate) async fn window_listing(
+    store: &ControlStore,
+    location_id: Uuid,
+    window: RecallDeliveryWindow,
+) -> Vec<RecallDeliveryInvocation> {
+    let pages: Vec<RecallDeliveryRunsPage> =
+        stream::unfold(Some(window.after), |after| async move {
+            let paged = RecallDeliveryWindow {
+                after: after?,
+                ..window
+            };
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, page) = recall_deliveries_in::<SqlRunHost>(
+                transaction,
+                (location_id, "development"),
+                &paged,
+            )
+            .await
+            .expect("listing");
+            commit(transaction).await.expect("commit");
+            let next = page.next.map(Some);
+            Some((page, next))
+        })
+        .collect()
+        .await;
+    pages
+        .into_iter()
+        .flat_map(|page| page.invocations)
+        .collect()
 }

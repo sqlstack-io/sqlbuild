@@ -5,11 +5,14 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::run_core::runs::_helpers::recall_delivery::windows::EndedRange;
 use crate::run_core::runs::constants::{
     RECALL_DELIVERY_CLAIMS_PER_STATEMENT, SCHEDULER_INVOCATION_PREFIX,
 };
 use crate::run_core::runs::main::recall_delivery::delivered_scheduler_events::delivered_scheduler_events;
-use crate::run_core::runs::models::{RecallDeliveryInvocation, RecallDeliveryWindow};
+use crate::run_core::runs::models::{
+    RecallDeliveryInvocation, RecallDeliveryRunCursor, RecallDeliveryWindow,
+};
 use crate::run_core::runs::types::RunHost;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -27,11 +30,39 @@ pub(crate) async fn without_jit(
     Ok(transaction)
 }
 
-/// Runs of the location target in `window`, oldest first, ties by run ID: at most one more than its limit, so the caller can tell whether another page follows.
+/// Runs of the location target in `ranges` after `window`'s cursor, oldest first, ties by run ID: at most one more than its limit, so the caller can tell whether another page follows. Each range is read on its own, so the runs between them are never walked.
 pub(crate) async fn ended_runs(
+    mut transaction: ControlTransaction,
+    scope: (Uuid, &str),
+    (ranges, window): (&[EndedRange], &RecallDeliveryWindow),
+) -> Result<(ControlTransaction, Vec<(Uuid, DateTime<Utc>)>), ControlError> {
+    let wanted: Option<usize> = window.limit.map(|limit| limit + 1);
+    let mut ended: Vec<(Uuid, DateTime<Utc>)> = Vec::new();
+    for range in ranges.iter().filter(|range| after_cursor(range, window)) {
+        let remaining: Option<usize> = wanted.map(|wanted| wanted - ended.len());
+        if remaining == Some(0) {
+            break;
+        }
+        let runs;
+        (transaction, runs) =
+            ended_in(transaction, scope, (*range, window.after), remaining).await?;
+        ended.extend(runs);
+    }
+    Ok((transaction, ended))
+}
+
+/// Whether any of `range` lies after the window's cursor.
+fn after_cursor((_, end): &EndedRange, window: &RecallDeliveryWindow) -> bool {
+    end.zip(window.after)
+        .is_none_or(|(end, after)| end > after.ended_at)
+}
+
+/// Runs of the location target that ended in `range` after `after`, oldest first, at most `limit`.
+async fn ended_in(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    window: &RecallDeliveryWindow,
+    ((start, end), after): (EndedRange, Option<RecallDeliveryRunCursor>),
+    limit: Option<usize>,
 ) -> Result<(ControlTransaction, Vec<(Uuid, DateTime<Utc>)>), ControlError> {
     let mut sql: String = String::from(
         "SELECT run_id, ended_at FROM {prefix}runs WHERE location_id=$1 AND target=$2 \
@@ -40,9 +71,13 @@ pub(crate) async fn ended_runs(
     let mut parameters: Vec<Parameter> = vec![
         Parameter::Id(location_id),
         Parameter::Text(target.to_owned()),
-        Parameter::Time(window.since),
+        Parameter::Time(start),
     ];
-    if let Some(after) = window.after {
+    if let Some(end) = end {
+        parameters.push(Parameter::Time(end));
+        sql.push_str(&format!(" AND ended_at<${}", parameters.len()));
+    }
+    if let Some(after) = after {
         parameters.extend([Parameter::Time(after.ended_at), Parameter::Id(after.run_id)]);
         let (ended, run) = (parameters.len() - 1, parameters.len());
         sql.push_str(&format!(
@@ -50,8 +85,8 @@ pub(crate) async fn ended_runs(
         ));
     }
     sql.push_str(" ORDER BY ended_at, run_id");
-    if let Some(limit) = window.limit {
-        sql.push_str(&format!(" LIMIT {}", limit + 1));
+    if let Some(limit) = limit {
+        sql.push_str(&format!(" LIMIT {limit}"));
     }
     let (transaction, runs) = query(transaction, &sql, parameters).await?;
     let ended = runs

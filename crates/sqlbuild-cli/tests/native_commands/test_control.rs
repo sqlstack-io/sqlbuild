@@ -435,7 +435,7 @@ fn given_a_postgresql_store_when_running_server_migrate_then_an_index_that_canno
         },
         StoreIndexFailureTestCase {
             description: "a Recall index over a dropped column",
-            statements: &["ALTER TABLE recall_events DROP COLUMN resource_kind"],
+            statements: &["ALTER TABLE recall_events DROP COLUMN resource_kind CASCADE"],
             expected_success: false,
             expected_stderr_fragment: "recall_events_invocation_resources",
         },

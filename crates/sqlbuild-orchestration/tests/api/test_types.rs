@@ -66,6 +66,13 @@ pub(crate) struct WorkerDeadlineTestCase {
     pub(crate) expected_arrival: bool,
 }
 
+pub(crate) struct RecallListingWindowsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) run_log_days: Option<u16>,
+    pub(crate) expected_listed: &'static [&'static str],
+}
+
 pub(crate) struct RecallListingPagesTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

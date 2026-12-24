@@ -295,13 +295,14 @@ pub(crate) struct RecallDeliveriesQuery {
     pub(crate) since: chrono::DateTime<chrono::Utc>,
 }
 
-/// One page of a location target's finished runs that ended at or after `since`, after the run `after_ended_at` and `after_run_id` name when continuing.
+/// One page of a location target's finished runs that ended at or after `since`, after the run `after_ended_at` and `after_run_id` name, in the windows of the listing read at `after_listed_at`, when continuing.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RecallDeliveryRunsQuery {
     pub(crate) since: chrono::DateTime<chrono::Utc>,
     pub(crate) after_ended_at: Option<chrono::DateTime<chrono::Utc>>,
     pub(crate) after_run_id: Option<Uuid>,
+    pub(crate) after_listed_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// One page of an invocation's rows, from `table` and `offset` when continuing.

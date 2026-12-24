@@ -65,6 +65,9 @@ impl Sensor for SensorDefinition {
     fn subject(event: &SensorEvent) -> &str {
         event.id()
     }
+    fn timeout_seconds(&self) -> u32 {
+        self.timeout_seconds.get()
+    }
     fn fingerprint(&self) -> Result<String, ControlError> {
         definition_fingerprint(self)
     }

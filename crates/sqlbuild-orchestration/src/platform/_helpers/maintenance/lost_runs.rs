@@ -9,6 +9,7 @@ use crate::platform::constants::{RECALL_DELIVERY_KIND, RECALL_DELIVERY_REPLY_SEC
 use crate::platform::main::health::record_trigger_problem::record_trigger_problem;
 use crate::platform::models::{ExpiredClaim, LocationHealth, LocationSinkRow};
 use crate::platform::types::PlatformEvent;
+use crate::run_core::runs::constants::RECALL_DELIVERY_PRUNE_EDGE_HOURS;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -19,7 +20,7 @@ const SUCCEEDED: &str = "payload->'report'->'health'->>'error' IS NULL";
 const COUNTED: &str = "(payload->'report'->'health'->>'error' IS NULL \
      OR payload->'report'->'health'->>'oldest_missing_at' IS NOT NULL)";
 
-/// Record each expired run of a target that copies Recall to its own store and that neither its latest successful report nor its latest counting report, made after the run ended, shows as held. A pass copies the oldest run first and a store only gains rows, so a report holds every run that ended before its oldest missing one; the latest successful report keeps a store that broke since from losing runs it held, and with no report the run is lost.
+/// Record each expired run of a target that copies Recall to its own store and that neither its latest successful report nor its latest counting report, made after the run ended, shows as held. A pass reads every run near its prune date oldest first and a store only gains rows, so a report holds every run that ended before its oldest missing one, within its prune edge when it names one; the latest successful report keeps a store that broke since from losing runs it held, and with no report the run is lost.
 pub(crate) async fn record_lost_runs(
     mut transaction: ControlTransaction,
     expired: &[ExpiredClaim],
@@ -62,16 +63,25 @@ pub(crate) async fn record_lost_runs(
     Ok(transaction)
 }
 
-/// Whether the report's pass listed the run and counted no missing run that ended as early as it did; the pass listed its runs no earlier than its reply bound before the report arrived, so a run that ended after that may have been missing from its listing.
+/// Whether the report's pass listed the run and counted no missing run that ended as early as it did. The pass listed its runs no earlier than its reply bound before the report arrived, so a run that ended after that may have been missing from its listing. A pass that names the server's `run_log_days` it listed with read the runs near their prune date only up to the edge past that cutoff; one that names none listed every run.
 fn held(report: &LocationSinkRow, ended_at: DateTime<Utc>) -> bool {
-    if report.occurred_at - TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS)) <= ended_at
-    {
+    let listed_by: DateTime<Utc> =
+        report.occurred_at - TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS));
+    if listed_by <= ended_at {
         return false;
     }
     match report.payload.report.health {
         LocationHealth::RecallDelivery {
-            oldest_missing_at, ..
-        } => oldest_missing_at.is_none_or(|oldest| oldest > ended_at),
+            oldest_missing_at,
+            run_log_days,
+            ..
+        } => {
+            run_log_days.is_none_or(|days| {
+                ended_at
+                    < listed_by - TimeDelta::days(i64::from(days))
+                        + TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS)
+            }) && oldest_missing_at.is_none_or(|oldest| oldest > ended_at)
+        }
         _ => false,
     }
 }

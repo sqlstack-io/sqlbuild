@@ -14,6 +14,7 @@ use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::run_core::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
 use crate::run_core::runs::models::NodeOutcome;
 use crate::run_core::runs::models::RecallDeliveryInvocation;
+use crate::run_core::runs::models::RecallDeliveryRunCursor;
 use crate::run_core::runs::models::RecallDeliveryWindow;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -31,18 +32,19 @@ use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
-use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::recall_delivery_helpers::{
     STARTED_AT, cells, copy, count, envelope, finish, lifecycle_batch, lifecycle_payload_fields,
     listed_runs, paged_runs, seed_ended_runs, server_count, server_invocations_rows,
-    stored_worker_invocations,
+    stored_worker_invocations, window_listing,
 };
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
-    RecallDeliveryTestCase, RecallListingPagesTestCase, RecallListingWorkTestCase,
-    SchedulerDecisionDeliveryTestCase,
+    RecallDeliveryTestCase, RecallListingPagesTestCase, RecallListingWindowsTestCase,
+    RecallListingWorkTestCase, SchedulerDecisionDeliveryTestCase,
 };
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{
@@ -58,6 +60,17 @@ const LISTED_RUNS: usize = 20;
 const FEW_ROWS_LISTING_STEPS: u64 = 40_000;
 /// The listing's SQLite steps for `LISTED_RUNS` runs of 2,000 rows in each invocation: worker invocations cost a few index entries each, a scheduler decision is read from its invocation's events, and reading every row of every invocation takes more than twice this.
 const MANY_ROWS_LISTING_STEPS: u64 = 1_000_000;
+/// Runs the windows test places, as when each ended in minutes before the listing; the store keeps 90 days, and the server 60.
+const WINDOW_RUNS: [(&str, i64); 8] = [
+    ("before the store's retention", -91 * 24 * 60),
+    ("oldest held", -89 * 24 * 60),
+    ("inside the prune edge", -(59 * 24 + 1) * 60),
+    ("past the prune edge", -(59 * 24 - 1) * 60),
+    ("inside the time-of-day slice", -(45 * 24 - 1) * 60),
+    ("past the time-of-day slice", -(45 * 24 - 8) * 60),
+    ("between the slice and the recent runs", -3 * 60),
+    ("recent", -60),
+];
 
 #[test]
 fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_target_store_holds_it_once()
@@ -519,6 +532,7 @@ fn given_ended_runs_whose_invocations_hold_many_rows_when_their_location_lists_t
                         since: ended - TimeDelta::minutes(1),
                         after: None,
                         limit: None,
+                        run_log_days: None,
                     },
                 )
                 .await
@@ -601,6 +615,7 @@ fn given_more_ended_runs_than_a_page_when_their_location_lists_them_page_by_page
                     since,
                     after: None,
                     limit: None,
+                    run_log_days: None,
                 },
             )
             .await
@@ -634,6 +649,124 @@ fn given_more_ended_runs_than_a_page_when_their_location_lists_them_page_by_page
                 "{}: the pages hold the unpaged listing's invocations once each, in its order",
                 test_case.description
             );
+        });
+    }
+}
+
+#[test]
+fn given_runs_across_the_stores_retention_when_a_location_lists_them_with_the_servers_log_retention_then_only_recent_sliced_and_nearly_pruned_runs_are_read_whole_or_paged()
+ {
+    let test_cases = [
+        RecallListingWindowsTestCase {
+            description: "SQLite, rolling windows",
+            backend: Backend::Sqlite,
+            run_log_days: Some(60),
+            expected_listed: &[
+                "oldest held",
+                "inside the prune edge",
+                "inside the time-of-day slice",
+                "recent",
+            ],
+        },
+        RecallListingWindowsTestCase {
+            description: "PostgreSQL, rolling windows",
+            backend: Backend::Postgres,
+            run_log_days: Some(60),
+            expected_listed: &[
+                "oldest held",
+                "inside the prune edge",
+                "inside the time-of-day slice",
+                "recent",
+            ],
+        },
+        RecallListingWindowsTestCase {
+            description: "SQLite, every run since the store's retention",
+            backend: Backend::Sqlite,
+            run_log_days: None,
+            expected_listed: &[
+                "oldest held",
+                "inside the prune edge",
+                "past the prune edge",
+                "inside the time-of-day slice",
+                "past the time-of-day slice",
+                "between the slice and the recent runs",
+                "recent",
+            ],
+        },
+    ];
+    let listed_at: chrono::DateTime<Utc> = "2026-06-15T12:00:00Z".parse().expect("noon");
+    let since = listed_at - TimeDelta::days(90);
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let publication = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            seed_ended_runs(
+                store,
+                (location, publication.snapshot_id),
+                (WINDOW_RUNS.len(), 1),
+            )
+            .await;
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (mut transaction, seeded) = query(
+                transaction,
+                "SELECT run_id FROM sqb_runs ORDER BY run_id",
+                vec![],
+            )
+            .await
+            .expect("seeded runs");
+            let mut labels: BTreeMap<Uuid, &str> = BTreeMap::new();
+            for (row, (label, minutes)) in seeded.iter().zip(WINDOW_RUNS) {
+                let run_id = Uuid::parse_str(row["run_id"].as_str().expect("run")).expect("uuid");
+                (transaction, _) = query(
+                    transaction,
+                    "UPDATE sqb_runs SET ended_at=$1 WHERE run_id=$2",
+                    vec![
+                        Parameter::Time(listed_at + TimeDelta::minutes(minutes)),
+                        Parameter::Id(run_id),
+                    ],
+                )
+                .await
+                .expect("placed run");
+                labels.insert(run_id, label);
+            }
+            commit(transaction).await.expect("commit");
+            let first = RecallDeliveryRunCursor {
+                ended_at: since - TimeDelta::seconds(1),
+                run_id: Uuid::nil(),
+                listed_at,
+            };
+            let mut listings: Vec<Vec<&str>> = Vec::new();
+            for limit in [None, Some(2)] {
+                let window = RecallDeliveryWindow {
+                    since,
+                    after: Some(first),
+                    limit,
+                    run_log_days: test_case.run_log_days,
+                };
+                let mut listed: Vec<&str> = window_listing(store, location, window)
+                    .await
+                    .iter()
+                    .map(|invocation| labels[&invocation.run_id])
+                    .collect();
+                listed.dedup();
+                listings.push(listed);
+            }
+            assert_eq!(
+                listings,
+                vec![test_case.expected_listed.to_vec(); 2],
+                "{}: whole, then two runs a page",
+                test_case.description
+            );
+            close_test_store(fixture).await;
         });
     }
 }

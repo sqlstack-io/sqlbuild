@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
 use crate::api::models::{
     RecallDeliveriesQuery, RecallDeliveryPageQuery, RecallDeliveryRunsQuery, RunRecallPath,
-    RunRecallQuery,
+    RunRecallQuery, ServerFacts,
 };
 use crate::run_core::runs::constants::RECALL_DELIVERY_RUNS_PER_PAGE;
 use crate::run_core::runs::models::{
@@ -148,6 +148,7 @@ pub(crate) async fn recall_deliveries(
         since: options.since,
         after: None,
         limit: None,
+        run_log_days: None,
     };
     Ok(Json(
         list_recall_deliveries(&store, (location_id, &target), &window)
@@ -160,36 +161,47 @@ pub(crate) async fn recall_deliveries(
     params(("location_id" = Uuid, Path), ("target" = String, Path),
         ("since" = chrono::DateTime<chrono::Utc>, Query, description = "Runs that ended at or after this time"),
         ("after_ended_at" = Option<chrono::DateTime<chrono::Utc>>, Query, description = "The end of the run the previous page's `next` named"),
-        ("after_run_id" = Option<Uuid>, Query, description = "The run the previous page's `next` named")),
+        ("after_run_id" = Option<Uuid>, Query, description = "The run the previous page's `next` named"),
+        ("after_listed_at" = Option<chrono::DateTime<chrono::Utc>>, Query, description = "When the listing's first page was read, as the previous page's `next` gave it")),
     responses((status = 200, body = RecallDeliveryRunsPage), (status = 400, description = "Invalid page position"),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn recall_delivery_runs(
     State(store): State<ControlStore>,
-    Extension(identity): Extension<TokenIdentity>,
+    (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path((location_id, target)): Path<(Uuid, String)>,
     Query(options): Query<RecallDeliveryRunsQuery>,
 ) -> Result<Json<RecallDeliveryRunsPage>, ApiError> {
     require_location(&identity, location_id)?;
-    let after: Option<RecallDeliveryRunCursor> =
-        match (options.after_ended_at, options.after_run_id) {
-            (Some(ended_at), Some(run_id)) => Some(RecallDeliveryRunCursor { ended_at, run_id }),
-            (None, None) => None,
-            _ => {
-                return Err(ApiError {
-                    status: StatusCode::BAD_REQUEST,
-                    message: "after_ended_at and after_run_id name a page position together".into(),
-                    decision_id: None,
-                    code: None,
-                    field: None,
-                    cause: None,
-                });
-            }
-        };
+    let after: Option<RecallDeliveryRunCursor> = match (
+        options.after_ended_at,
+        options.after_run_id,
+        options.after_listed_at,
+    ) {
+        (Some(ended_at), Some(run_id), Some(listed_at)) => Some(RecallDeliveryRunCursor {
+            ended_at,
+            run_id,
+            listed_at,
+        }),
+        (None, None, None) => None,
+        _ => {
+            return Err(ApiError {
+                status: StatusCode::BAD_REQUEST,
+                message:
+                    "after_ended_at, after_run_id and after_listed_at name a page position together"
+                        .into(),
+                decision_id: None,
+                code: None,
+                field: None,
+                cause: None,
+            });
+        }
+    };
     let window = RecallDeliveryWindow {
         since: options.since,
         after,
         limit: Some(RECALL_DELIVERY_RUNS_PER_PAGE),
+        run_log_days: Some(facts.run_logs.days()),
     };
     Ok(Json(
         list_recall_deliveries(&store, (location_id, &target), &window).await?,

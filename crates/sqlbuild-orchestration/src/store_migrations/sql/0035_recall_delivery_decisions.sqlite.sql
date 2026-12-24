@@ -1,1 +1,0 @@
--- The Recall delivery listing's delivered-decisions index is a concurrent index of the SQLBuild component, built on every open; this version records it.

@@ -204,6 +204,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                         session_id: Uuid::now_v7(),
                         target: "development".into(),
                         health: LocationHealth::RecallDelivery {
+                            run_log_days: None,
                             missing: *missing,
                             oldest_missing_at: (*missing > 0)
                                 .then(|| Utc::now() - TimeDelta::minutes(*minutes)),
@@ -236,6 +237,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                         session_id: Uuid::now_v7(),
                         target: "validation".into(),
                         health: LocationHealth::RecallDelivery {
+                            run_log_days: None,
                             missing: 0,
                             oldest_missing_at: None,
                             delivered: 1,
@@ -488,6 +490,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
                         session_id: Uuid::now_v7(),
                         target: "development".into(),
                         health: LocationHealth::RecallDelivery {
+                            run_log_days: None,
                             missing: *missing,
                             oldest_missing_at: (*missing > 0).then_some(oldest),
                             delivered: 0,

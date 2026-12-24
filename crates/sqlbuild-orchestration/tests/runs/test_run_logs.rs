@@ -30,6 +30,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: the shared SQL and the kept runs' own SQL stay",
             backend: Backend::Sqlite,
+            report_run_log_days: None,
             delivery_reports: &[],
             expectations: "",
             expected_artifacts: 3,
@@ -38,6 +39,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "PostgreSQL: the shared SQL and the kept runs' own SQL stay",
             backend: Backend::Postgres,
+            report_run_log_days: None,
             delivery_reports: &[],
             expectations: "",
             expected_artifacts: 3,
@@ -46,6 +48,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: a target copying Recall to its own store keeps its runs by age alone",
             backend: Backend::Sqlite,
+            report_run_log_days: None,
             delivery_reports: &[(0, None, 0, None)],
             expectations: "/delivering",
             expected_artifacts: 4,
@@ -54,6 +57,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "PostgreSQL: a target copying Recall to its own store keeps its runs by age alone",
             backend: Backend::Postgres,
+            report_run_log_days: None,
             delivery_reports: &[(0, None, 0, None)],
             expectations: "/delivering",
             expected_artifacts: 4,
@@ -62,6 +66,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: a run the store still lacked when its log went is recorded as lost once",
             backend: Backend::Sqlite,
+            report_run_log_days: None,
             delivery_reports: &[(2, Some(480), 0, None)],
             expectations: "/undelivered",
             expected_artifacts: 4,
@@ -70,6 +75,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: a run of a target whose every pass failed before counting is lost",
             backend: Backend::Sqlite,
+            report_run_log_days: None,
             delivery_reports: &[(
                 0,
                 None,
@@ -83,6 +89,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: a pass that reported just after a run ended may not have listed it, so the run is lost when the store breaks",
             backend: Backend::Sqlite,
+            report_run_log_days: None,
             delivery_reports: &[
                 (0, None, 480 * 60 - 1, None),
                 (3, Some(480), 0, Some("the Recall store is unreachable")),
@@ -94,6 +101,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "SQLite: a run a pass held after it ended is not lost when the store breaks later",
             backend: Backend::Sqlite,
+            report_run_log_days: None,
             delivery_reports: &[
                 (0, None, 470 * 60, None),
                 (3, Some(480), 0, Some("the Recall store is unreachable")),
@@ -105,6 +113,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "PostgreSQL: a run the store still lacked when its log went is recorded as lost once",
             backend: Backend::Postgres,
+            report_run_log_days: None,
             delivery_reports: &[(2, Some(480), 0, None)],
             expectations: "/undelivered",
             expected_artifacts: 4,
@@ -113,6 +122,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "PostgreSQL: a run of a target whose every pass failed before counting is lost",
             backend: Backend::Postgres,
+            report_run_log_days: None,
             delivery_reports: &[(
                 0,
                 None,
@@ -126,6 +136,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "PostgreSQL: a pass that reported just after a run ended may not have listed it, so the run is lost when the store breaks",
             backend: Backend::Postgres,
+            report_run_log_days: None,
             delivery_reports: &[
                 (0, None, 480 * 60 - 1, None),
                 (3, Some(480), 0, Some("the Recall store is unreachable")),
@@ -137,10 +148,47 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
         RunLogRetentionTestCase {
             description: "PostgreSQL: a run a pass held after it ended is not lost when the store breaks later",
             backend: Backend::Postgres,
+            report_run_log_days: None,
             delivery_reports: &[
                 (0, None, 470 * 60, None),
                 (3, Some(480), 0, Some("the Recall store is unreachable")),
             ],
+            expectations: "/delivering",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "SQLite: a pass under 30 days of log retention never read a 20-day-old run near its prune date, so the run is lost when retention drops to 14 days",
+            backend: Backend::Sqlite,
+            report_run_log_days: Some(30),
+            delivery_reports: &[(0, None, 0, None)],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "SQLite: a pass under the same 14 days of log retention read the run near its prune date and held it",
+            backend: Backend::Sqlite,
+            report_run_log_days: Some(14),
+            delivery_reports: &[(0, None, 0, None)],
+            expectations: "/delivering",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a pass under 30 days of log retention never read a 20-day-old run near its prune date, so the run is lost when retention drops to 14 days",
+            backend: Backend::Postgres,
+            report_run_log_days: Some(30),
+            delivery_reports: &[(0, None, 0, None)],
+            expectations: "/undelivered",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
+            description: "PostgreSQL: a pass under the same 14 days of log retention read the run near its prune date and held it",
+            backend: Backend::Postgres,
+            report_run_log_days: Some(14),
+            delivery_reports: &[(0, None, 0, None)],
             expectations: "/delivering",
             expected_artifacts: 4,
             expected_runs: 4,
@@ -181,6 +229,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                         target: "development".into(),
                         health: LocationHealth::RecallDelivery {
                             missing: *missing,
+                            run_log_days: test_case.report_run_log_days,
                             oldest_missing_at: oldest_hours
                                 .map(|hours| now - TimeDelta::hours(hours) - TimeDelta::minutes(1)),
                             delivered: 0,

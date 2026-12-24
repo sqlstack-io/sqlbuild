@@ -99,3 +99,13 @@ use dagnet_server::runs::constants::NODE_WAITS_EVENT;
 
 /// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
 pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
+
+/// A rolling Recall delivery listing reads the runs that ended this recently.
+pub(crate) const RECALL_DELIVERY_RECENT_HOURS: i64 = 2;
+/// It also reads one of this many slices of the store's retention, picked by the time of day, so each run is read once a day.
+pub(crate) const RECALL_DELIVERY_SLICES: i32 = 288;
+/// And every run the server holds that ended before its run log cutoff plus this, so a run is read before its log goes.
+pub(crate) const RECALL_DELIVERY_PRUNE_EDGE_HOURS: i64 = 24;
+
+/// The run node kinds a run listing that selects one node matches.
+pub(crate) const LISTED_NODE_KINDS: &str = "'node'";

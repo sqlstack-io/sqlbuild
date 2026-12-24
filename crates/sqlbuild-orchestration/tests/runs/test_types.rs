@@ -743,6 +743,8 @@ pub(crate) struct RunLogRetentionTestCase {
     pub(crate) backend: Backend,
     /// The Recall delivery reports the target sends before pruning, as runs missing, hours since the oldest of them ended, minutes since the report, and the pass's error; any report keeps runs by age alone.
     pub(crate) delivery_reports: &'static [(u64, Option<i64>, i64, Option<&'static str>)],
+    /// The server's `run_log_days` each report's pass listed with; `None` for a report that carries none.
+    pub(crate) report_run_log_days: Option<u16>,
     /// Where in the fixture this case's expectations are, as a JSON pointer.
     pub(crate) expectations: &'static str,
     pub(crate) expected_artifacts: i64,

@@ -570,20 +570,22 @@ pub struct RecallDeliveryInvocation {
     pub run_ended_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// The last finished run one page of a Recall delivery listing named; the next page starts after it.
+/// The last finished run one page of a Recall delivery listing named, and when the listing's first page was read, which fixes its windows; the next page starts after that run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecallDeliveryRunCursor {
     pub ended_at: chrono::DateTime<chrono::Utc>,
     pub run_id: uuid::Uuid,
+    pub listed_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// The finished runs of a target one Recall delivery listing reads: those that ended at or after `since`, after `after` when continuing, at most `limit` runs.
+/// The finished runs of a target one Recall delivery listing reads: those that ended at or after `since` and, with the server's `run_log_days`, only within the rolling windows; after `after` when continuing, at most `limit` runs.
 #[derive(Clone, Copy, Debug)]
 pub struct RecallDeliveryWindow {
     pub since: chrono::DateTime<chrono::Utc>,
     pub after: Option<RecallDeliveryRunCursor>,
     pub limit: Option<usize>,
+    pub run_log_days: Option<u16>,
 }
 
 /// One page of the worker invocations and scheduler decisions of a target's finished runs, oldest run first, and the run the next page starts after; `next` is absent on the last page.
@@ -593,6 +595,9 @@ pub struct RecallDeliveryRunsPage {
     pub invocations: Vec<RecallDeliveryInvocation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<RecallDeliveryRunCursor>,
+    /// The server's `run_log_days` the windows came from, which the location's delivery report carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_log_days: Option<u16>,
 }
 
 /// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.

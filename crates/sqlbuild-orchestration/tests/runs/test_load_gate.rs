@@ -284,6 +284,7 @@ fn given_a_target_holding_heavy_recall_history_on_postgresql_when_its_location_l
                     since: ended - TimeDelta::minutes(1),
                     after: None,
                     limit: None,
+                    run_log_days: None,
                 },
             )
             .await

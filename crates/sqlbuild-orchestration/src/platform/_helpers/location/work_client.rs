@@ -165,6 +165,7 @@ impl LocationWorkClient {
             for (name, value) in [
                 ("after_ended_at", after.map(|after| time(after.ended_at))),
                 ("after_run_id", after.map(|after| after.run_id.to_string())),
+                ("after_listed_at", after.map(|after| time(after.listed_at))),
             ] {
                 if let Some(value) = value {
                     pairs.append_pair(name, &value);
