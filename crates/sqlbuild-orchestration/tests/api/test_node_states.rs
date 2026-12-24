@@ -7,6 +7,8 @@ use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::api::tests::helpers::node_status_signal;
+
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 
 use crate::api::tests::changes_helpers::{next_notice, next_topic, opened, request_person_feed};
@@ -31,9 +33,6 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
 use dagnet_api::tls::main::client_builder::client_builder;
-use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use dagnet_server::changes::models::ChangeTopic;
-use dagnet_server::changes::types::ChangeMessage;
 use dagnet_server::node_states::main::start_node_states::start_node_states;
 use dagnet_server::node_states::main::watch_node_states::watch_node_states;
 use dagnet_store::store::errors::ControlError;
@@ -611,15 +610,6 @@ fn given_a_changed_build_from_before_its_reason_lists_when_read_then_the_new_lis
             "{}",
             test_case.description
         );
-    }
-}
-
-/// The target's change signal, as a build or publication sends it.
-fn node_status_signal(location_id: Uuid) -> ChangeMessage {
-    ChangeMessage::Changed {
-        location_id,
-        target_hash: sha256_hex(b"development"),
-        topic: ChangeTopic::NodeStatus,
     }
 }
 

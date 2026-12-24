@@ -10,7 +10,10 @@ use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_server::api::models::ApiAuthentication;
+use dagnet_server::changes::models::ChangeTopic;
+use dagnet_server::changes::types::ChangeMessage;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -594,4 +597,13 @@ pub(crate) fn withheld_view() -> Value {
         ["lookback_days", null, "[REDACTED]", null, [{"job": "nightly", "value": "[REDACTED]"}]],
         ["region", null, "[REDACTED]", "[REDACTED]", []],
     ])
+}
+
+/// The target's change signal, as a build or publication sends it.
+pub(crate) fn node_status_signal(location_id: Uuid) -> ChangeMessage {
+    ChangeMessage::Changed {
+        location_id,
+        target_hash: sha256_hex(b"development"),
+        topic: ChangeTopic::NodeStatus,
+    }
 }
