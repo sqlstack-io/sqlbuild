@@ -10,8 +10,6 @@ const document = execFileSync(executable, shared ? ["--openapi"] : ["server", "-
   maxBuffer: 16 * 1024 * 1024,
 });
 const contract = JSON.parse(document);
-// Shared views consume response models. Each host owns the routes and session headers.
-if (shared) contract.paths = {};
 const command = "npm run generate";
 const source = shared ? "fixture-host --openapi" : "sqb server --openapi";
 const generated = `// Generated from ${source}. Run ${command}; do not edit.\n`
