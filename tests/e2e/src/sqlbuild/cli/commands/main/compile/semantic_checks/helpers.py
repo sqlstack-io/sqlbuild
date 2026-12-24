@@ -78,3 +78,13 @@ def open_group_files(*, config: str, select_list: str) -> dict[str, str]:
             + _OPEN_GROUP_SQL
         ),
     }
+
+
+def wide_integer_orders(*, sequence_type: str) -> str:
+    """A typed orders source whose sequence column has `sequence_type`."""
+
+    return (
+        "sources:\n  - name: raw_orders\n    description: Orders feed.\n    contract: enforced\n"
+        "    columns:\n      - name: order_id\n        type: BIGINT\n"
+        f"      - name: order_seq\n        type: {sequence_type}\n"
+    )

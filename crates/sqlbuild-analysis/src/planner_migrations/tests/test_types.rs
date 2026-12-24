@@ -13,6 +13,7 @@ pub(super) struct CompatibilityTestCase {
     pub actual_type: &'static str,
     pub snapshot: bool,
     pub policy: &'static str,
+    pub dialect: &'static str,
     pub expected_findings: &'static [&'static str],
 }
 

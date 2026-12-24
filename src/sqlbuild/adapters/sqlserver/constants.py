@@ -15,6 +15,7 @@ TABLE_FUNCTION_RETURN_TYPE: str = "TABLE"
 DIFF_CHARACTER_LENGTH_TYPES: frozenset[str] = frozenset(
     {"binary", "char", "nchar", "nvarchar", "varbinary", "varchar"}
 )
+STORED_LENGTH_TEXT_TYPES: frozenset[str] = frozenset({"char", "nchar", "nvarchar", "varchar"})
 DIFF_DATETIME_PRECISION_TYPES: frozenset[str] = frozenset({"datetime2", "datetimeoffset", "time"})
 DIFF_NUMERIC_PRECISION_TYPES: frozenset[str] = frozenset({"decimal", "numeric"})
 DIFF_UNSUPPORTED_COMPARISON_TYPES: frozenset[str] = frozenset(
