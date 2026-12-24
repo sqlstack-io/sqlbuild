@@ -116,7 +116,12 @@ impl<E> Comparer<'_, '_, E> {
                 )),
                 Some((_, actual)) => {
                     if let Some(expected_type) = kind
-                        && !stores_bare_text(self.dialect, expected_type, actual)
+                        && !stores_bare_text(
+                            self.dialect,
+                            source == SchemaColumnSource::Yml,
+                            expected_type,
+                            actual,
+                        )
                         && !(self.types_equal)(expected_type, actual)?
                     {
                         self.findings.push(finding(
@@ -189,8 +194,8 @@ fn finding(
     }
 }
 
-/// Whether `dialect` stores the length-less text `declared` as the `listed` text type, as its Python adapter keeps it.
-fn stores_bare_text(dialect: Option<&str>, declared: &str, listed: &str) -> bool {
+/// Whether `dialect` stores the length-less text `declared` as the `listed` text type; an inferred one keeps its base.
+fn stores_bare_text(dialect: Option<&str>, yml: bool, declared: &str, listed: &str) -> bool {
     let declared = declared.trim();
     let Some(base) = listed.split('(').next().map(str::trim) else {
         return false;
@@ -202,8 +207,9 @@ fn stores_bare_text(dialect: Option<&str>, declared: &str, listed: &str) -> bool
     };
     dialect == Some(STORED_BARE_TEXT_DIALECT)
         && text(base)
-        && (BARE_TEXT_DECLARATIONS
-            .iter()
-            .any(|bare| declared.eq_ignore_ascii_case(bare))
+        && (yml
+            && BARE_TEXT_DECLARATIONS
+                .iter()
+                .any(|bare| declared.eq_ignore_ascii_case(bare))
             || text(declared) && declared.eq_ignore_ascii_case(base))
 }
