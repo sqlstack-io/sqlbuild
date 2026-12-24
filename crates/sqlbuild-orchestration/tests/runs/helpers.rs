@@ -1281,3 +1281,19 @@ pub(crate) fn exact_key_selection() -> &'static crate::runs::models::PlannerSele
         });
     &SELECTION
 }
+
+/// When the listing that read the run that ended at `ended_at` in the slice before its own reported, on the day `days_back` days ago, for a store keeping `retention_days`: a minute into the 300-second listing after the one whose share of that day's run ends, from the retention start at midnight to the next midnight in 288 equal parts, holds the run.
+pub(crate) fn slice_report_at(
+    ended_at: chrono::DateTime<chrono::Utc>,
+    retention_days: i64,
+    days_back: i64,
+) -> chrono::DateTime<chrono::Utc> {
+    let day = (chrono::Utc::now() - chrono::TimeDelta::days(days_back))
+        .date_naive()
+        .and_time(chrono::NaiveTime::MIN)
+        .and_utc();
+    let retention = chrono::TimeDelta::days(retention_days);
+    let part = (retention + chrono::TimeDelta::days(1)).num_milliseconds() / 288;
+    let share = (ended_at - (day - retention)).num_milliseconds() / part;
+    day + chrono::TimeDelta::seconds(300 * (share + 1) + 60)
+}

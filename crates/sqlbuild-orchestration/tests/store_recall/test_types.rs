@@ -60,8 +60,8 @@ pub(crate) struct LargeRunReadTestCase {
 /// A page read held after taking its snapshot while a statement completes, and a request for the same page meanwhile.
 pub(crate) struct SharedPageTestCase {
     pub(crate) description: &'static str,
-    /// The statement within the run's worker invocation, such as `session#running`.
-    pub(crate) statement_id: &'static str,
+    /// The statement of the run's worker session whose outcome is read, after `#` in its ID.
+    pub(crate) statement: &'static str,
     pub(crate) expected_held_outcome: &'static str,
     pub(crate) expected_later_outcome: &'static str,
 }

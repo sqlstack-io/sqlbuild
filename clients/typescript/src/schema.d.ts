@@ -2073,6 +2073,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{location_id}/targets/{target}/recall-deliveries/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_recall_delivery_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/locations/{location_id}/targets/{target}/runs": {
         parameters: {
             query?: never;
@@ -3725,7 +3741,7 @@ export interface components {
             kind: "recall_delivery";
             /**
              * Format: int64
-             * @description Invocations the server still holds that the store lacked when the pass ended.
+             * @description Invocations the pass listed that the store lacked when it ended.
              */
             missing: number;
             /**
@@ -3733,6 +3749,16 @@ export interface components {
              * @description When the run of the oldest of those ended; the server prunes it by that time plus its run log retention.
              */
             oldest_missing_at?: string | null;
+            /**
+             * Format: int32
+             * @description The server's `run_log_days` the pass's listing windows came from; absent from reports of passes that listed every run.
+             */
+            run_log_days?: number | null;
+            /**
+             * Format: date-time
+             * @description Where the store's retention began for the pass's listing, which places the daily slice it read; absent from reports of locations that do not send it.
+             */
+            since?: string | null;
         } | {
             /** Format: int64 */
             elapsed_millis: number;
@@ -5373,6 +5399,25 @@ export interface components {
             next?: null | components["schemas"]["RecallDeliveryCursor"];
             producer_version: string;
             records: components["schemas"]["RecallRecord"][];
+        };
+        /** @description The last finished run one page of a Recall delivery listing named, and when the listing's first page was read, which fixes its windows; the next page starts after that run. */
+        RecallDeliveryRunCursor: {
+            /** Format: date-time */
+            ended_at: string;
+            /** Format: date-time */
+            listed_at: string;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description One page of the worker invocations and scheduler decisions of a target's finished runs, oldest run first, and the run the next page starts after; `next` is absent on the last page. */
+        RecallDeliveryRunsPage: {
+            invocations: components["schemas"]["RecallDeliveryInvocation"][];
+            next?: null | components["schemas"]["RecallDeliveryRunCursor"];
+            /**
+             * Format: int32
+             * @description The server's `run_log_days` the windows came from, which the location's delivery report carries.
+             */
+            run_log_days?: number | null;
         };
         /** @description A target's finished runs the server deleted before its Recall store held them, counted from the record of each kept by the server. */
         RecallLoss: {
@@ -13912,6 +13957,58 @@ export interface operations {
             };
             /** @description Invocation not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_recall_delivery_runs: {
+        parameters: {
+            query: {
+                /** @description Runs that ended at or after this time */
+                since: string;
+                /** @description The end of the run the previous page's `next` named */
+                after_ended_at?: string;
+                /** @description The run the previous page's `next` named */
+                after_run_id?: string;
+                /** @description When the listing's first page was read, as the previous page's `next` gave it */
+                after_listed_at?: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallDeliveryRunsPage"];
+                };
+            };
+            /** @description Invalid page position */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

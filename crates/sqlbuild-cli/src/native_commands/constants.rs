@@ -286,6 +286,8 @@ pub(crate) const RECALL_DELIVERY_FIRST_PASS: std::time::Duration =
 /// Time between a location's Recall delivery passes.
 pub(crate) const RECALL_DELIVERY_INTERVAL: std::time::Duration =
     std::time::Duration::from_secs(5 * 60);
+/// The longest time between Recall delivery passes a location accepts: a pass reads the daily slice before its own, so passes further apart skip runs.
+pub(crate) const RECALL_DELIVERY_MAX_SECONDS: u64 = 600;
 /// The largest delivery reply read; a report is a few hundred bytes.
 pub(crate) const RECALL_DELIVERY_REPLY_BYTES: u64 = 64 * 1024;
 

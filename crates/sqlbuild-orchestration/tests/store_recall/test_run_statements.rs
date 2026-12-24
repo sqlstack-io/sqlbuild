@@ -17,6 +17,7 @@ use crate::store_recall::tests::test_types::{
 use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, shared_run_statements, summaries_sql,
 };
+use dagnet_server::runs::main::claims::claim_id::claim_id;
 use dagnet_store::store::models::{ControlStore, Parameter};
 use dagnet_store::store::testing::STATEMENTS;
 
@@ -241,7 +242,7 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
  {
     let test_cases = [SharedPageTestCase {
         description: "PostgreSQL, a read held on a lock after taking its snapshot",
-        statement_id: "session#running",
+        statement: "running",
         expected_held_outcome: "no_terminal",
         expected_later_outcome: "completed",
     }];
@@ -258,12 +259,8 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
             };
             migrate_store(&store).await.expect("migrate");
             let run_id = uuid::Uuid::now_v7();
-            let worker = format!(
-                "worker/{}",
-                dagnet_server::runs::main::claims::claim_id::claim_id(run_id)
-            );
-            let session = format!("{worker}/session");
-            publish_recall(&store, &statement_rows(std::slice::from_ref(&session)))
+            let session: String = format!("worker/{}/session", claim_id(run_id));
+            publish_recall(&store, &statement_rows(&[&session]))
                 .await
                 .expect("publish statements");
             publish_recall(&store, &[claimed_row(run_id)])
@@ -292,7 +289,7 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
             let outcome = |records: &[crate::warehouse_history::models::RunStatementRecord]| {
                 records
                     .iter()
-                    .find(|r| r.statement_id == format!("{worker}/{}", test_case.statement_id))
+                    .find(|r| r.statement_id == format!("{session}#{}", test_case.statement))
                     .and_then(|r| r.outcome.clone())
             };
             let held = outcome(&held.await.expect("held read"));

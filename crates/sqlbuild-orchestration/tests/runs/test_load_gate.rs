@@ -19,6 +19,7 @@ use crate::runs::tests::test_types::{
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::runs::main::recall_delivery::recall_deliveries_in::recall_deliveries_in;
+use dagnet_server::runs::models::RecallDeliveryWindow;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;
@@ -276,13 +277,19 @@ fn given_a_target_holding_heavy_recall_history_on_postgresql_when_its_location_l
             analyze_recall(store).await;
             let started = Instant::now();
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, listed) = recall_deliveries_in::<SqlRunHost>(
+            let (transaction, page) = recall_deliveries_in::<SqlRunHost>(
                 transaction,
                 (location, "development"),
-                ended - TimeDelta::minutes(1),
+                &RecallDeliveryWindow {
+                    since: ended - TimeDelta::minutes(1),
+                    after: None,
+                    limit: None,
+                    run_log_days: None,
+                },
             )
             .await
             .expect("list");
+            let listed = page.invocations;
             let listing_ms = started.elapsed().as_millis();
             let (transaction, scanned) = sequential_recall_scans(transaction).await;
             commit(transaction).await.expect("commit");

@@ -3,9 +3,11 @@ import type { ServerSettings } from './types/platform';
 
 type Wire = components['schemas'];
 
-/** Null when the server keeps the records until they are removed. */
-const days = (n: number | null | undefined) => (n == null ? 'Until removed' : `${n} ${n === 1 ? 'day' : 'days'}`);
-const count = (n: number | null | undefined) => (n == null ? 'All' : String(n));
+const UNTIL_REMOVED = 'Until removed';
+
+const days = (n: number | null | undefined) => (n == null ? UNTIL_REMOVED : `${n} ${n === 1 ? 'day' : 'days'}`);
+
+const count = (n: number | null | undefined) => (n == null ? UNTIL_REMOVED : String(n));
 
 /** The server's own facts, with each kind of record and how long the server keeps it. */
 export function toServerSettings(wire: Wire['ServerSettings']): ServerSettings {

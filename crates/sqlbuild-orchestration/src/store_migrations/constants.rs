@@ -20,3 +20,7 @@ pub(crate) const SQLBUILD_SCHEMA: &str = include_str!("sqlbuild.sql");
 
 /// SQLBuild's and Recall's indexes, applied on every open; like `SQLBUILD_SCHEMA`, a change needs a numbered migration.
 pub(crate) const SQLBUILD_INDEXES: &str = include_str!("sqlbuild_indexes.sql");
+
+/// Recall indexes on tables too busy to lock while an index builds: applied on every open after `SQLBUILD_INDEXES`, without blocking writes on PostgreSQL; like `SQLBUILD_SCHEMA`, a change needs a numbered migration.
+pub(crate) const SQLBUILD_CONCURRENT_INDEXES: &str =
+    include_str!("sqlbuild_concurrent_indexes.sql");

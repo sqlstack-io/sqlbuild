@@ -7014,6 +7014,8 @@ dependencies = [
  "sqlbuild-orchestration",
  "sqlbuild-recall",
  "sqlbuild-rules",
+ "sqlx-core",
+ "sqlx-postgres",
  "tempfile",
  "tokio",
  "uuid",

@@ -11,8 +11,8 @@ use crate::store_migrations::_helpers::source_links::{
     allow_legacy_writes, legacy_write_statements, restore_legacy_writes,
 };
 use crate::store_migrations::constants::{
-    BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLBUILD_INDEXES, SQLBUILD_SCHEMA,
-    SQLITE_BASELINE_CHECKSUMS,
+    BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLBUILD_CONCURRENT_INDEXES, SQLBUILD_INDEXES,
+    SQLBUILD_SCHEMA, SQLITE_BASELINE_CHECKSUMS,
 };
 
 /// The single-version history after the baseline, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` and brings a store to version `NNNN = BASELINE_VERSION + i + 1`. It ends at `schema_components`; later changes are numbered migrations of a component.
@@ -259,7 +259,13 @@ const CORE_MIGRATIONS: [Migration; CORE.migrations.len()] = {
 };
 
 /// The SQLBuild component's migrations after the history, in order.
-pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[];
+pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[Migration {
+    name: "recall_delivery_decisions",
+    sqlite: include_str!("../sql/0035_recall_delivery_decisions.sqlite.sql"),
+    postgres: include_str!("../sql/0035_recall_delivery_decisions.postgres.sql"),
+    step: None,
+    rebuilds_views: false,
+}];
 
 /// SQLBuild's components: the core control plane, then SQLBuild's own tables and Recall, which reference it.
 pub(crate) const COMPONENTS: [Component<'static>; 2] = [
@@ -271,7 +277,7 @@ pub(crate) const COMPONENTS: [Component<'static>; 2] = [
         name: "sqlbuild",
         schema: SQLBUILD_SCHEMA,
         indexes: SQLBUILD_INDEXES,
-        concurrent_indexes: "",
+        concurrent_indexes: SQLBUILD_CONCURRENT_INDEXES,
         migrations: SQLBUILD_MIGRATIONS,
         leading_statements: sqlbuild_leading_statements,
     },
