@@ -941,7 +941,7 @@ def test_given_query_that_may_not_be_read_only_when_running_query_diff_then_vali
     project_dir: Path = prepare_diff_project(tmp_path)
     adapters_dir: Path = project_dir / "python" / "adapters"
     adapters_dir.mkdir(parents=True, exist_ok=True)
-    for adapter_source in (test_case.adapter_file,) * (test_case.adapter_file is not None):
+    for adapter_source in filter(None, (test_case.adapter_file,)):
         (adapters_dir / "plain_duckdb.py").write_text(adapter_source, encoding="utf-8")
         config_path: Path = project_dir / "sqlbuild_project.toml"
         config_path.write_text(
