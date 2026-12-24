@@ -482,17 +482,6 @@ def _apply_snapshot_phase(
                 schema=entry.destination.schema,
                 name=entry.destination.name,
             )
-            _apply_snapshot_schema_change(
-                adapter=context.adapter,
-                connection=context.connection,
-                entry=entry,
-                snapshots=snapshots,
-                target_qualified=target_qualified,
-                target_columns=target_columns,
-                delta_columns=delta_columns,
-                allow_snapshot_schema_change=allow_snapshot_schema_change,
-                statement_recorder=statement_recorder,
-            )
             target_types: dict[str, str] = {
                 column_name_key(column.name): column.type for column in target_columns
             }
@@ -506,6 +495,17 @@ def _apply_snapshot_phase(
                     for column in delta_columns
                     if column_name_key(column.name) in target_types
                 ),
+            )
+            _apply_snapshot_schema_change(
+                adapter=context.adapter,
+                connection=context.connection,
+                entry=entry,
+                snapshots=snapshots,
+                target_qualified=target_qualified,
+                target_columns=target_columns,
+                delta_columns=delta_columns,
+                allow_snapshot_schema_change=allow_snapshot_schema_change,
+                statement_recorder=statement_recorder,
             )
             _apply_snapshot_changes(
                 adapter=context.adapter,

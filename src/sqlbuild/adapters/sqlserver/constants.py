@@ -37,6 +37,9 @@ TEXT_COLLATIONS_SQL: str = (
     "AND TYPE_NAME(c.system_type_id) IN ('char', 'varchar') "
     "AND COALESCE(PARSENAME(N'{relation}', 3), DB_NAME()) = DB_NAME()"
 )
+BINARY_SOURCE_BASES: frozenset[str] = frozenset(
+    {"binary", "image", "rowversion", "timestamp", "varbinary"}
+)
 TEXT_CAST_PRESERVING_BASES: frozenset[str] = frozenset({"nchar", "nvarchar"})
 FIXED_LENGTH_TEXT_BASES: frozenset[str] = frozenset({"char", "nchar"})
 UNBOUNDED_TEXT_LENGTH: str = "(max)"

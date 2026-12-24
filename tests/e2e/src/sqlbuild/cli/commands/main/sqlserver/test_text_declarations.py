@@ -647,6 +647,15 @@ def test_given_a_bare_text_microbatch_column_when_building_twice_on_sqlserver_th
             expected_rows=(("Gold ",),),
         ),
         SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(8) keeps a binary value's bytes",
+            column_type="VARCHAR(8)",
+            source_type="VARBINARY(16)",
+            tier="Gold",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("G\x00o\x00l\x00d\x00",),),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
             description="a declared CHAR(10) pads shorter text",
             column_type="CHAR(10)",
             source_type="VARCHAR(8)",

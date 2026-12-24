@@ -140,6 +140,7 @@ from sqlbuild.adapters.sqlserver._helpers.table_index import (
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     ALTERED_TEXT_PROBE_SQL,
+    BINARY_SOURCE_BASES,
     BOOLEAN_RETURN_TYPE,
     CERTIFICATE_ERROR,
     CREATE_RACE_CONFLICTS,
@@ -3654,6 +3655,7 @@ def _cast_may_alter_text(*, cast_type: str, source_type: str | None) -> bool:
     if (
         _text_base(cast_type) not in STORED_LENGTH_TEXT_TYPES
         or compact == (source_type or "").replace(" ", "").lower()
+        or _text_base(source_type or "") in BINARY_SOURCE_BASES
     ):
         return False
     return _text_base(cast_type) not in TEXT_CAST_PRESERVING_BASES or not compact.endswith(
