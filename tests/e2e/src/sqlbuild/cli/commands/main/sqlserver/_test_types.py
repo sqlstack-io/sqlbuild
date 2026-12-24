@@ -193,3 +193,14 @@ class RepeatedUniqueKeyTestCase:
     expected_second_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerSnapshotStringTypeE2ETestCase:
+    """A snapshot whose string column comes back under another string type."""
+
+    description: str
+    first_type: str
+    second_type: str
+    expected_return_code: int
+    expected_fragment: str

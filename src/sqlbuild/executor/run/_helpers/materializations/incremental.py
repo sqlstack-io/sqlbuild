@@ -132,6 +132,7 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
 _STORED_DECIMAL: re.Pattern[str] = re.compile(r"decimal\s*\(\s*\d+\s*,\s*\d+\s*\)", re.IGNORECASE)
+_NULLABLE_TYPE: re.Pattern[str] = re.compile(r"\s*nullable\s*\(", re.IGNORECASE)
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -1027,7 +1028,12 @@ def _decimal_widening(
             ),
         )
     decimal_type: str = f"DECIMAL({precision},{scale})"
-    widened, replaced = _STORED_DECIMAL.subn(decimal_type, stored.type, count=1)
+    template: str = (
+        incoming.type
+        if _NULLABLE_TYPE.match(incoming.type) and not _NULLABLE_TYPE.match(stored.type)
+        else stored.type
+    )
+    widened, replaced = _STORED_DECIMAL.subn(decimal_type, template, count=1)
     return ColumnInfo(name=stored.name, type=widened if replaced else decimal_type)
 
 

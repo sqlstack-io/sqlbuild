@@ -462,10 +462,12 @@ class ClickHouseDecimalWideningE2ETestCase:
     description: str
     order_by: str
     column_type: str
+    widened_column_type: str
+    widened_value: str
     expected_return_code: int
     expected_fragment: str
     expected_type: str
-    expected_rows: tuple[tuple[str, ...], ...]
+    expected_rows: tuple[tuple[str | None, ...], ...]
 
 
 @dataclass(frozen=True)
@@ -546,3 +548,14 @@ class RepeatedUniqueKeyTestCase:
     expected_second_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseSnapshotStringTypeE2ETestCase:
+    """A snapshot whose string column comes back under another string type."""
+
+    description: str
+    first_type: str
+    second_type: str
+    expected_return_code: int
+    expected_fragment: str
