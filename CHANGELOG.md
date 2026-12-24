@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.409.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.2...v0.409.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* give more scalar types a type family, gated by the dialects that accept them ([d108dbf](https://github.com/sqlstack-io/sqlbuild/commit/d108dbff9dd73d43be28b2e92f6aa6f9110546b3))
+* plans show SQL Server's real text lengths, and appending narrower text into a wider column is no longer refused ([d108dbf](https://github.com/sqlstack-io/sqlbuild/commit/d108dbff9dd73d43be28b2e92f6aa6f9110546b3))
+* SQL Server snapshots refuse a longer text column, as Snowflake snapshots do ([d108dbf](https://github.com/sqlstack-io/sqlbuild/commit/d108dbff9dd73d43be28b2e92f6aa6f9110546b3))
+
 ## [0.409.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.1...v0.409.2) (2026-12-24)
 
 
