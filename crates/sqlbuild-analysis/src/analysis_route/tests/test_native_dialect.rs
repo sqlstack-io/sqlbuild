@@ -183,12 +183,6 @@ fn given_adapter_nullability_rules_when_routing_then_only_a_native_route_warns_t
             ),
         },
         UnappliedRulesTestCase {
-            description: "Polyglot calls the adapter's rules, so nothing is unapplied",
-            route: AnalysisRoute::Legacy,
-            functions: &["UPPER"],
-            expected_warning: None,
-        },
-        UnappliedRulesTestCase {
             description: "no model is analysed where no parser reads the dialect",
             route: AnalysisRoute::Unavailable,
             functions: &["UPPER"],

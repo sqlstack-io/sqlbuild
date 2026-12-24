@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 3
-reason = "Pausing the cyclic garbage collector around each plan a location runtime makes."

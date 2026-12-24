@@ -8,9 +8,6 @@ use crate::analysis_route::models::{AnalysisRoute, TypeMatch};
 use crate::analysis_route::types::NativeDialect;
 use crate::contracts::constants::UPPER_FOLDING_DIALECT;
 use crate::contracts::models::{DeclaredColumn, InferredOutputColumn};
-use crate::type_system::errors::TypeNormalizationError;
-use crate::type_system::main::normalize_type::normalize_type;
-use crate::type_system::models::{NormalizedType, TypeNormalization};
 
 /// Whether two type strings normalize to the same comparison shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +23,6 @@ pub(crate) struct TypeComparer<'a> {
     dialect: &'a str,
     /// The dialect's route: a native module compares types itself, and no route compares none.
     route: AnalysisRoute,
-    normalized: RefCell<HashMap<String, Result<NormalizedType, TypeNormalizationError>>>,
     /// A native route's matches by declared type, inferred type and its nullability.
     native_matches: RefCell<HashMap<NativeMatchKey, TypeMatch>>,
 }
@@ -57,37 +53,24 @@ impl<'a> TypeComparer<'a> {
         Self {
             dialect,
             route: analysis_route(Some(dialect)),
-            normalized: RefCell::new(HashMap::new()),
             native_matches: RefCell::new(HashMap::new()),
         }
     }
 
-    /// Compare two types as Python's `types_equal`, or Python's normalization error.
-    pub(crate) fn types_equal(
-        &self,
-        left: &str,
-        right: &str,
-    ) -> Result<TypeComparison, TypeNormalizationError> {
+    /// Compare two types as the dialect's native module does.
+    pub(crate) fn types_equal(&self, left: &str, right: &str) -> TypeComparison {
         match self.route {
-            AnalysisRoute::Legacy => {}
-            AnalysisRoute::Unavailable => return Ok(TypeComparison::NotCompared),
+            AnalysisRoute::Unavailable => TypeComparison::NotCompared,
             AnalysisRoute::Native(dialect) => {
-                return Ok(match self.native_match(dialect, left, Some(right), false) {
+                match self.native_match(dialect, left, Some(right), false) {
                     TypeMatch::NotCompared { .. } => TypeComparison::NotCompared,
                     TypeMatch::Compared {
                         same_type: true, ..
                     } => TypeComparison::Equal,
                     TypeMatch::Compared { .. } => TypeComparison::Different,
-                });
+                }
             }
         }
-        let left: NormalizedType = self.normalized(left)?;
-        let right: NormalizedType = self.normalized(right)?;
-        Ok(if left == right {
-            TypeComparison::Equal
-        } else {
-            TypeComparison::Different
-        })
     }
 
     /// Whether casting a value of `inferred` type to `declared` keeps it, so a casting build stores it.
@@ -153,18 +136,5 @@ impl<'a> TypeComparer<'a> {
         let found: TypeMatch = dialect.type_match(declared, inferred, inferred_nullable);
         self.native_matches.borrow_mut().insert(key, found);
         found
-    }
-
-    fn normalized(&self, type_sql: &str) -> Result<NormalizedType, TypeNormalizationError> {
-        if let Some(known) = self.normalized.borrow().get(type_sql) {
-            return known.clone();
-        }
-        let normalized: Result<NormalizedType, TypeNormalizationError> =
-            normalize_type(type_sql, self.dialect)
-                .map(|TypeNormalization { normalized, .. }| normalized);
-        self.normalized
-            .borrow_mut()
-            .insert(type_sql.to_owned(), normalized.clone());
-        normalized
     }
 }

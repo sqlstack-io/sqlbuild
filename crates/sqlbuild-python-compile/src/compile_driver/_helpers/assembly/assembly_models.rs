@@ -1,11 +1,9 @@
-//! Each compiled model of an assembled project, with its syntax checks and analysis fallback.
+//! Each compiled model of an assembled project, with its analysis fallback.
 
 use pyo3::IntoPyObject;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSetMethods, PyList, PyString, PyTuple};
-use sqlbuild_analysis::analysis_route::main::analysis_route::analysis_route;
-use sqlbuild_analysis::analysis_route::models::AnalysisRoute;
 
 use crate::analysis_session::models::ModelAnalyses;
 use crate::compile_driver::_helpers::assembly::assembly_analysis::AnalysisContext;
@@ -13,9 +11,6 @@ use crate::compile_driver::_helpers::assembly::assembly_analysis::model_stem;
 use crate::compile_driver::_helpers::assembly::assembly_analysis::selected_for_analysis;
 use crate::hand_built::main::compiled_model::compiled_model as hand_built_model;
 use crate::project_assembly::main::model_placeholders::model_placeholders;
-use crate::project_assembly::main::validate_hook_sql_syntax::validate_hook_sql_syntax;
-use crate::project_assembly::main::validate_sql_syntax::validate_sql_syntax;
-use crate::project_assembly::types::ParseOptions;
 use sqlbuild_python_base::boundary::main::native_compiler_error::native_compiler_error;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -30,14 +25,12 @@ use sqlbuild_python_project::compiled_views::main::model_inputs::input_analysis_
 use sqlbuild_python_project::compiled_views::models::NativeModelInput;
 
 const NATIVE_FAILURE_PREFIX: &str = "NativeCompilerError: ";
-const HOOK_NAMES: [&str; 2] = ["pre_hooks", "post_hooks"];
 
-/// One model's assembly inputs: the attached model, its native facts and its two gates.
+/// One model's assembly inputs: the attached model, its native facts and its analysis gate.
 struct ModelRequest<'a, 'py> {
     model_input: &'a Bound<'py, PyAny>,
     native_model: Bound<'py, PyAny>,
     sql_analysis_enabled: bool,
-    sql_validation_enabled: bool,
 }
 
 /// Every model of the project, compiled in input order.
@@ -60,7 +53,6 @@ pub(crate) fn compiled_models<'py>(
         let request: ModelRequest<'_, 'py> = ModelRequest {
             model_input: &model_input,
             sql_analysis_enabled,
-            sql_validation_enabled: selected_for_analysis(&model_input, names)?,
             native_model: native_models.get_item(index)?,
         };
         models.push(compiled_model(context, &request)?);
@@ -76,8 +68,6 @@ fn compiled_model<'py>(
     let model_input: &Bound<'py, PyAny> = request.model_input;
     let py: Python<'py> = model_input.py();
     let model_name: Bound<'py, PyAny> = model_stem(model_input)?;
-    let syntax_validated: bool =
-        native_field(&request.native_model, "syntax_valid")?.is_truthy()?;
     let config_values: Bound<'py, PyAny> =
         native_field(model_input, "config")?.getattr("values")?;
     let analysis_query_sql: Bound<'py, PyAny> = PyString::new(
@@ -95,47 +85,6 @@ fn compiled_model<'py>(
         Some(values) => values.clone().into_any(),
         None => py.None().into_bound(py),
     };
-    let input_validated: bool = native_field(model_input, "sql_validation_enabled")?.is_truthy()?;
-    let location = || -> PyResult<(String, Bound<'py, PyAny>)> {
-        Ok((
-            model_name.extract()?,
-            native_field(model_input, "model_file")?.getattr("file_path")?,
-        ))
-    };
-    let syntax = || -> PyResult<ParseOptions> {
-        Ok((
-            placeholder_values
-                .as_ref()
-                .map(|values| values.extract())
-                .transpose()?,
-            native_field(&context.profile, "sql_analysis_dialect")?.extract()?,
-        ))
-    };
-    let validate_sql = || -> PyResult<()> {
-        validate_sql_syntax(
-            py,
-            &analysis_query_sql.extract::<String>()?,
-            location()?,
-            syntax()?,
-        )
-    };
-    let analysis_dialect: Option<String> =
-        native_field(&context.profile, "sql_analysis_dialect")?.extract()?;
-    let legacy_route: bool = matches!(
-        analysis_route(analysis_dialect.as_deref()),
-        AnalysisRoute::Legacy
-    );
-    let validates: bool = input_validated && !syntax_validated && legacy_route;
-    if request.sql_validation_enabled && validates {
-        for hook_name in HOOK_NAMES {
-            validate_hook_sql_syntax(
-                mapping_get(&config_values, hook_name)?,
-                hook_name,
-                location()?,
-                syntax()?,
-            )?;
-        }
-    }
     let mut session_analysis: Bound<'py, PyAny> = py.None().into_bound(py);
     let mut fallback: Bound<'py, PyAny> = py.None().into_bound(py);
     if request.sql_analysis_enabled {
@@ -159,13 +108,8 @@ fn compiled_model<'py>(
         );
         session_analysis = PyTuple::new(py, [session, position])?.into_any();
         if !analyses.succeeded.contains(&model_name)? {
-            if validates {
-                validate_sql()?;
-            }
             fallback = fallback_columns(context, &analysis_query_sql, &placeholders)?;
         }
-    } else if request.sql_validation_enabled && validates {
-        validate_sql()?;
     }
     let declared_macro_deps: Bound<'py, PyAny> = native_field(model_input, "macro_deps")?;
     let macro_deps: Bound<'py, PyAny> = if declared_macro_deps.is_truthy()? {

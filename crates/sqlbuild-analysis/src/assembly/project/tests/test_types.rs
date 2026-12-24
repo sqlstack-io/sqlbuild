@@ -74,13 +74,6 @@ pub(crate) struct EnvironmentTestCase {
     pub(crate) expected_reads: Vec<InputRead>,
 }
 
-pub(crate) struct SyntaxBatchTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) sqls: &'static [&'static str],
-    /// None where Python raises.
-    pub(crate) expected_valid: Option<bool>,
-}
-
 pub(crate) struct EnvironmentNamesTestCase {
     pub(crate) description: &'static str,
     pub(crate) values: &'static [Option<&'static str>],

@@ -322,7 +322,7 @@ fn column_type(
             },
         }));
     };
-    if check.types.types_equal(declared_type, inferred_type)? != TypeComparison::Different
+    if check.types.types_equal(declared_type, inferred_type) != TypeComparison::Different
         || (check.casts_to_declared && check.types.casts_losslessly(declared_type, inferred_type))
     {
         return Ok(None);

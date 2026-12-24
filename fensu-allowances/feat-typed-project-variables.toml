@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 19
-reason = "The base revision of a --changed build compiles project variable declarations unchecked, so it reads values as their declared types but refuses none."

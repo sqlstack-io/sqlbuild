@@ -49,7 +49,6 @@ use crate::input_loops::_helpers::model_loop::model_loop_opt_out::GapQueue;
 use crate::input_loops::_helpers::model_loop::model_loop_opt_out::OptOut;
 use crate::input_loops::_helpers::model_loop::model_loop_opt_out::OptOutModel;
 use crate::input_loops::_helpers::model_loop::model_loop_opt_out::gap_job;
-use crate::input_loops::_helpers::model_loop::model_loop_opt_out::reject_unparseable_query;
 use crate::input_loops::_helpers::model_loop::model_loop_opt_out::rejected_opt_out;
 use crate::input_loops::_helpers::model_loop::model_loop_opt_out::skip_unavailable;
 use crate::input_loops::_helpers::model_loop::model_loop_prepass::NativeHeader;
@@ -671,20 +670,6 @@ impl NativeModelLoop {
                 macro_sql: &macro_sql,
                 passes: &authored_passes,
             });
-        let opt_out_model: OptOutModel<'_, 'py> = OptOutModel {
-            name,
-            file_path,
-            config: &config,
-            values: &values,
-            query_sql: &query_sql,
-            relative_path,
-            contents,
-            authored: authored_body,
-        };
-        let legacy_gate = match self.route {
-            AnalysisRoute::Legacy => Some(self.analysis(context, &opt_out_model, true, gaps)?),
-            AnalysisRoute::Native(_) | AnalysisRoute::Unavailable => None,
-        };
         let scanned = match extract_sql_references(&query_sql, &self.syntax) {
             ReferenceExtraction::Extracted(scanned) => scanned,
             ReferenceExtraction::Failed(failure) => {
@@ -750,23 +735,19 @@ impl NativeModelLoop {
         } else {
             (values, Vec::new())
         };
-        let (analysed, rejected_opt_out, analysis_skipped) = match legacy_gate {
-            Some(gate) => gate,
-            None => {
-                let expanded_model: OptOutModel<'_, 'py> = OptOutModel {
-                    name,
-                    file_path,
-                    config: &config,
-                    values: &values,
-                    query_sql: &query_sql,
-                    relative_path,
-                    contents,
-                    authored: authored_body,
-                };
-                let calls_valid: bool = scanned.invalid_calls.is_empty();
-                self.analysis(context, &expanded_model, calls_valid, gaps)?
-            }
+        let expanded_model: OptOutModel<'_, 'py> = OptOutModel {
+            name,
+            file_path,
+            config: &config,
+            values: &values,
+            query_sql: &query_sql,
+            relative_path,
+            contents,
+            authored: authored_body,
         };
+        let calls_valid: bool = scanned.invalid_calls.is_empty();
+        let (analysed, rejected_opt_out, analysis_skipped) =
+            self.analysis(context, &expanded_model, calls_valid, gaps)?;
         let analysis: (bool, Option<Bound<'py, PyAny>>) = (
             analysed && scanned.invalid_calls.is_empty(),
             rejected_opt_out,
@@ -813,7 +794,6 @@ impl NativeModelLoop {
         let (analysed, rejected) =
             match analysis_gate(self.settings, analysis_override(model.values)?) {
                 AnalysisGate::Enabled => match self.route {
-                    AnalysisRoute::Legacy => (true, None),
                     AnalysisRoute::Native(_) | AnalysisRoute::Unavailable if !calls_valid => {
                         (false, None)
                     }
@@ -832,10 +812,6 @@ impl NativeModelLoop {
                     OptOut::Rejected(location) => (true, Some(location)),
                 },
             };
-        let legacy: bool = matches!(self.route, AnalysisRoute::Legacy);
-        if analysed && legacy && !self.settings.defer_sql_validation {
-            reject_unparseable_query(context, model)?;
-        }
         Ok((analysed, rejected, skipped))
     }
 

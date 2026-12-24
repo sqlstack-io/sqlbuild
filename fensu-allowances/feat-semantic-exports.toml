@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 14
-reason = "sqb contract write skips the models SQLMetric generates for semantic view exports."

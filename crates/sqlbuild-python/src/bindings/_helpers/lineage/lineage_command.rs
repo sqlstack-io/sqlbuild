@@ -65,7 +65,7 @@ use sqlbuild_python_project::planner_selection::main::select_project_graph::sele
 
 const UNKNOWN_SELECTOR_ERROR_CODE: &str = "S007";
 const RICH_MODE: &str = "rich";
-const ANALYSIS_HELP: &str = "enable SQL analysis or install SQLBuild with Polyglot support";
+const ANALYSIS_HELP: &str = "to trace columns, set sql_analysis = true under [settings]";
 /// Selector views every planner selector function reads.
 const GRAPH_VIEW_NAMES: [&str; 5] = [
     "all_keys",
@@ -428,7 +428,7 @@ fn column_trace(
     if lineage.is_none() {
         return Err(compiled_graph_error(
             py,
-            "column lineage requires SQL analysis to be enabled and available",
+            "column lineage requires SQL analysis, which is turned off",
             true,
         ));
     }

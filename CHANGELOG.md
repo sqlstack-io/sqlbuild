@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.409.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.0...v0.409.1) (2026-12-24)
+
+
+### Performance Improvements
+
+* list Recall deliveries from a few index entries per invocation ([#2755](https://github.com/sqlstack-io/sqlbuild/issues/2755)) ([6e43425](https://github.com/sqlstack-io/sqlbuild/commit/6e43425d4de79244b6f46c3f9f25d2e3e3b33446))
+
+## [0.409.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.408.1...v0.409.0) (2026-12-23)
+
+
+### Features
+
+* pin SQLLoad 0.122.0 and bound loads and sinks by the run's cursor window ([#2749](https://github.com/sqlstack-io/sqlbuild/issues/2749)) ([2d6e72f](https://github.com/sqlstack-io/sqlbuild/commit/2d6e72f699a75076f902946a589558dd27eed453))
+
+
+### Bug Fixes
+
+* rebuild a renamed model once after upgrading, since migration fingerprints now come from the SQLBabel syntax tree ([00dbbc2](https://github.com/sqlstack-io/sqlbuild/commit/00dbbc2d044ce7fe876b3beb00322830f1622f7d))
+
 ## [0.408.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.408.0...v0.408.1) (2026-12-23)
 
 

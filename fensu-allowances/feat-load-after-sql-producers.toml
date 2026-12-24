@@ -1,4 +1,0 @@
-[[allowance]]
-cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 25
-reason = "Ordering a load after the Python that writes its files, when round trips are allowed."

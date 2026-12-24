@@ -11,8 +11,6 @@ use crate::semantic_validation::models::DiagnosticRow;
 /// The engine that analyses a dialect's SQL.
 #[derive(Clone, Copy)]
 pub enum AnalysisRoute {
-    /// Polyglot, as before the dialect's native module.
-    Legacy,
     /// The dialect's native module; a model it cannot read whole is not analysed.
     Native(&'static dyn NativeDialect),
     /// No native module reads the dialect: nothing is analysed, and no Polyglot path stands in.
