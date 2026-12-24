@@ -24,4 +24,15 @@ describe('toServerSettings', () => {
 			['Server heartbeats', '1 day']
 		]);
 	});
+
+	it('says a record the server keeps until it is removed has no limit', () => {
+		const settings = toServerSettings({
+			version: '0.205.1',
+			login_mode: 'password',
+			scheduler: true,
+			installation: { storage: 'sqlite', installed_at: '2026-11-01T00:00:00Z', schema_checksum: 'abc', schema_applied_at: '2026-11-01T00:00:00Z', store_bytes: 1 },
+			retention: { audit_days: null, run_log_days: 14, run_logs_kept: null, snapshots_kept: 1 }
+		});
+		expect(settings.retention.slice(0, 4).map((r) => r.value)).toEqual(['Until removed', '14 days', 'All', '1']);
+	});
 });
