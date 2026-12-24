@@ -461,6 +461,7 @@ class ClickHouseDecimalWideningE2ETestCase:
 
     description: str
     order_by: str
+    column_type: str
     expected_return_code: int
     expected_fragment: str
     expected_type: str

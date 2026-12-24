@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
@@ -130,6 +131,7 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
+_STORED_DECIMAL: re.Pattern[str] = re.compile(r"decimal\s*\(\s*\d+\s*,\s*\d+\s*\)", re.IGNORECASE)
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -1024,7 +1026,9 @@ def _decimal_widening(
                 f"the table with `sqb build --full-refresh --select {model_name}`"
             ),
         )
-    return ColumnInfo(name=stored.name, type=f"DECIMAL({precision},{scale})")
+    decimal_type: str = f"DECIMAL({precision},{scale})"
+    widened, replaced = _STORED_DECIMAL.subn(decimal_type, stored.type, count=1)
+    return ColumnInfo(name=stored.name, type=widened if replaced else decimal_type)
 
 
 def _split_decimal_widenings(

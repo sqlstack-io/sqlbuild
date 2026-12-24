@@ -26,7 +26,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 _MODEL: str = (
     "MODEL (description 'Arrivals.', materialized incremental, incremental_strategy append,\n"
     "  clickhouse (order_by [{order_by}]));\n\n"
-    "SELECT toInt64({order_id}) AS order_id, CAST({value} AS Decimal({precision}, {scale})) "
+    "SELECT toInt64({order_id}) AS order_id, CAST({value} AS {column_type}) "
     "AS amount\n"
 )
 
@@ -37,6 +37,7 @@ _MODEL: str = (
         ClickHouseDecimalWideningE2ETestCase(
             description="a decimal outside the sorting key widens in place",
             order_by="order_id",
+            column_type="Decimal({precision}, {scale})",
             expected_return_code=0,
             expected_fragment="Completed successfully",
             expected_type="Decimal(4, 2)",
@@ -45,12 +46,22 @@ _MODEL: str = (
         ClickHouseDecimalWideningE2ETestCase(
             description="a decimal in the sorting key is refused, naming the key",
             order_by="order_id, amount",
+            column_type="Decimal({precision}, {scale})",
             expected_return_code=1,
             expected_fragment=(
                 "cannot alter them in place: the sorting key and primary key use amount"
             ),
             expected_type="Decimal(2, 1)",
             expected_rows=(("1", "1.5"),),
+        ),
+        ClickHouseDecimalWideningE2ETestCase(
+            description="a nullable decimal widens in place and stays nullable",
+            order_by="order_id",
+            column_type="Nullable(Decimal({precision}, {scale}))",
+            expected_return_code=0,
+            expected_fragment="Completed successfully",
+            expected_type="Nullable(Decimal(4, 2))",
+            expected_rows=(("1", "1.50"), ("2", "12.25")),
         ),
     ],
     ids=lambda case: case.description,
@@ -70,7 +81,10 @@ def test_given_appended_decimal_when_new_values_need_more_room_then_key_columns_
                 project_name="clickhouse_widening", schema_name=schema_name, config=config
             ),
             "sql/models/arrivals.sql": _MODEL.format(
-                order_by=test_case.order_by, order_id=1, value="'1.5'", precision=2, scale=1
+                order_by=test_case.order_by,
+                order_id=1,
+                value="'1.5'",
+                column_type=test_case.column_type.format(precision=2, scale=1),
             ),
         },
     )
@@ -82,7 +96,10 @@ def test_given_appended_decimal_when_new_values_need_more_room_then_key_columns_
         assert first.returncode == 0, first.stdout + first.stderr
         _ = (project_dir / "sql" / "models" / "arrivals.sql").write_text(
             _MODEL.format(
-                order_by=test_case.order_by, order_id=2, value="'12.25'", precision=4, scale=2
+                order_by=test_case.order_by,
+                order_id=2,
+                value="'12.25'",
+                column_type=test_case.column_type.format(precision=4, scale=2),
             ),
             encoding="utf-8",
         )
