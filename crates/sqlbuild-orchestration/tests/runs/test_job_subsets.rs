@@ -1,5 +1,7 @@
 //! A narrowed job run keeps only the job's own nodes, stays a run of that job, writes only what it selects and needs view on every node.
 
+use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
@@ -12,7 +14,6 @@ use crate::authorization::tests::role_helpers::{
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
@@ -28,6 +29,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::person::list_person_runs::list_person_runs;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunKind;
@@ -516,7 +518,7 @@ fn given_a_finished_run_when_rerunning_named_nodes_then_only_those_rerun_for_peo
                 );
             }
             let list = |before| {
-                list_person_runs(
+                list_person_runs::<Action, SqlRunHost>(
                     store,
                     people[0],
                     (
@@ -527,7 +529,7 @@ fn given_a_finished_run_when_rerunning_named_nodes_then_only_those_rerun_for_peo
                     DefaultRole::None,
                 )
             };
-            let everything = list_person_runs(
+            let everything = list_person_runs::<Action, SqlRunHost>(
                 store,
                 people[0],
                 (
@@ -569,7 +571,7 @@ fn given_a_finished_run_when_rerunning_named_nodes_then_only_those_rerun_for_peo
                 let mut paged: Vec<Uuid> = Vec::new();
                 let mut before = None;
                 for _ in 0..=expected.len() {
-                    let page = list_person_runs(
+                    let page = list_person_runs::<Action, SqlRunHost>(
                         store,
                         people[0],
                         (

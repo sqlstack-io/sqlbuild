@@ -1,5 +1,6 @@
 //! A member job's `[retry]` reruns it inside its group run while the members that depend on it wait.
 
+use crate::authorization::models::Action;
 use crate::runs::models::SqlRunHost;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
@@ -11,7 +12,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::_helpers::lifecycle::reads::{list_runs_in, run_family_in};
+use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::{
     execution::run_execution::run_execution, listings::list_runs::list_runs,
@@ -31,12 +32,13 @@ use crate::runs::tests::test_types::{
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::{QueueWait, RunStatus};
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::lifecycle::run_family_in::run_family_in;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{RetryMemberRequest, RetryMemberScope};
@@ -220,9 +222,10 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
             // with its group and its retry, and not its fellow members.
             let around = |run_id| async move {
                 let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-                let (transaction, family) = run_family_in(transaction, scope, (run_id, None))
-                    .await
-                    .expect("family");
+                let (transaction, family) =
+                    run_family_in::<SqlRunHost>(transaction, scope, (run_id, None))
+                        .await
+                        .expect("family");
                 commit(transaction).await.expect("commit");
                 family
                     .expect("run in its family")
@@ -307,7 +310,7 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
             let admin = bootstrap_user(store, &context, "orders-admin")
                 .await
                 .expect("administrator");
-            let events = read_person_run_events(
+            let events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&context, admin),
                 ((location, "development", group), (0, 1000, &[])),

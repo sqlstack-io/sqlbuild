@@ -579,52 +579,6 @@ pub struct RunIgnoredAuditFailure {
     pub violation_count: Option<i64>,
 }
 
-/// A node's outcome error in one run: redacted, bounded text and the project file of the node, never its SQL.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunNodeFailure {
-    pub node_key: String,
-    pub error_code: Option<String>,
-    /// Null when the worker reported none or the run's history has been pruned.
-    pub message: Option<String>,
-    /// Relative to the project root, with `/` separators; null when the run's snapshot is gone.
-    pub path: Option<String>,
-    /// Where a model failed, such as `staging`, `audit` or `post_hook`; null for other nodes or when not reported.
-    pub phase: Option<String>,
-    /// What the node warned of while it ran, such as a capped cursor window. Only the node error reads, which need view.evidence, return them; absent when there are none or the run's history has been pruned.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warnings: Vec<String>,
-    /// The node in the run's UI page; null when the server has no origin.
-    pub url: Option<String>,
-    /// The node's output in the UI; null when the server has no origin.
-    pub logs_url: Option<String>,
-}
-
-/// A node in one run of a location target, such as a group member's run.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunNodeErrorKey {
-    pub run_id: Uuid,
-    pub node_key: String,
-}
-
-/// Up to 100 nodes whose errors to read, from any runs of the location target.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunNodeErrorsRequest {
-    pub nodes: Vec<RunNodeErrorKey>,
-}
-
-/// One node's error read: its failure, its refusal, or neither when the node is not in that run.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunNodeErrorRead {
-    pub run_id: Uuid,
-    pub node_key: String,
-    /// Null when refused or when the node is not in that run.
-    pub error: Option<RunNodeFailure>,
-    /// Why the person may not read this node's error; null when they may.
-    pub refusal: Option<String>,
-    /// The audited decision behind a refusal; null when allowed.
-    pub decision_id: Option<Uuid>,
-}
-
 /// An error-severity audit failure in one run: its name, the warehouse's SQLSTATE and redacted error text, or its failing rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunAuditFailure {
@@ -681,22 +635,6 @@ pub struct RunFailureCause {
     pub code: Option<String>,
     pub message: Option<String>,
     pub help: Option<String>,
-}
-
-/// One build attempt of a node by a run in this target; the same metadata as the run's node list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct NodeRunRecord {
-    pub run_id: Uuid,
-    pub job_key: Option<String>,
-    pub queued_at: DateTime<Utc>,
-    pub status: String,
-    pub started_at: Option<DateTime<Utc>>,
-    pub ended_at: Option<DateTime<Utc>>,
-    pub rows_affected: Option<i64>,
-    /// Rows in a table the build rebuilt, counted after it; None for other builds.
-    pub table_rows: Option<i64>,
-    pub error_code: Option<String>,
-    pub skipped_because_of: Option<String>,
 }
 
 /// The database owns the claim before a launcher sees the pinned request.
@@ -1986,6 +1924,36 @@ impl dagnet_server::runs::types::RunRequestFields for RunRequest {
             selection: &self.selection,
             pending,
             stored,
+        }
+    }
+}
+
+impl From<dagnet_server::runs::models::RunListing<RunRecord>> for RunListing {
+    fn from(listing: dagnet_server::runs::models::RunListing<RunRecord>) -> Self {
+        Self {
+            runs: listing.runs,
+            unreadable: listing.unreadable,
+        }
+    }
+}
+
+impl From<dagnet_server::runs::models::FamilyPage<RunRecord>> for RunFamily {
+    fn from(page: dagnet_server::runs::models::FamilyPage<RunRecord>) -> Self {
+        Self {
+            version: page.version,
+            full: page.full,
+            run_ids: page.run_ids,
+            runs: page.runs,
+        }
+    }
+}
+
+impl From<dagnet_server::runs::models::RunNodeChanges<RunNodesRecord>> for RunNodeChanges {
+    fn from(changes: dagnet_server::runs::models::RunNodeChanges<RunNodesRecord>) -> Self {
+        Self {
+            version: changes.version,
+            full: changes.full,
+            runs: changes.runs,
         }
     }
 }

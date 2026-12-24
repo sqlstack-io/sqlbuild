@@ -1,5 +1,6 @@
 //! A group's `[dependencies] on_failure` decides what each member does after a job it depends on fails.
 
+use crate::authorization::models::Action;
 use crate::runs::models::SqlRunHost;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
@@ -32,7 +33,6 @@ use crate::runs::tests::test_types::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::group_outcomes::models::HeldBackKind;
@@ -40,6 +40,7 @@ use dagnet_server::groups::models::RunStatus;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::main::execution::intended_roots::intended_roots;
 use dagnet_server::runs::main::execution::run_verdict::run_verdict;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 
@@ -454,7 +455,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             for held_back in Some(held).filter(|held| !held.is_empty()).into_iter() {
                 report(store, orders, RunChange::NodesHeldBack { held_back }).await;
             }
-            let events = read_person_run_events(
+            let events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&started.context, started.people.0),
                 (

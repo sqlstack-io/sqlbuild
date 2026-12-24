@@ -18,7 +18,8 @@ pub(super) struct LocationTarget {
 }
 
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
-use sqlbuild_orchestration::runs::models::{RunNodeFailure, RunNodeRecord, RunRecord};
+use dagnet_server::runs::models::RunNodeFailure;
+use sqlbuild_orchestration::runs::models::{RunNodeRecord, RunRecord};
 #[derive(Debug)]
 pub(crate) struct RunViews;
 impl dagnet_commands::person_login::types::RunViews for RunViews {

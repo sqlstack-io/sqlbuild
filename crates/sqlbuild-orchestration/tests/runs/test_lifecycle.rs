@@ -8,9 +8,7 @@ use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{
-    RunChange, RunChangeRequest, RunNodeFailure, RunTrigger, RunTriggerKind,
-};
+use crate::runs::models::{RunChange, RunChangeRequest, RunTrigger, RunTriggerKind};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -21,6 +19,7 @@ use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::execution::run_verdict::run_verdict;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunNodeFailure;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunKind};
 use dagnet_store::store::errors::ControlError;

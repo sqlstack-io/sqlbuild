@@ -1,12 +1,13 @@
 //! A run's page follows each of its runs with one read: events, statements and, when asked, output, each on from its own cursor.
 
+use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::resources::person_reads::event_types;
 use crate::api::models::{FollowedOutput, RunFollowQuery, RunFollowRecord, ServerFacts};
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
@@ -15,6 +16,7 @@ use dagnet_server::api::models::DefaultRole;
 use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
 use dagnet_server::run_output::main::read_person_output_page::read_person_output_page;
 use dagnet_server::run_output::models::OutputPageQuery;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -41,7 +43,7 @@ pub(crate) async fn follow_run(
     let run = (location_id, target.as_str(), run_id);
     let types = event_types(&query.event_types);
     let missing = || not_found("run not found");
-    let events = read_person_run_events(
+    let events = read_person_run_events::<Action, SqlRunHost>(
         &store,
         person,
         (

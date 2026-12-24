@@ -1,5 +1,6 @@
 //! Node and check events name their node, including events stored before they had resource columns.
 
+use crate::authorization::models::Action;
 use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
@@ -17,11 +18,11 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_recall::tests::helpers::read_recall_events;
 use crate::warehouse_history::_helpers::run_recall::node_of;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::main::begin::begin;
@@ -261,7 +262,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
             let admin = bootstrap_user(store, &context, "orders-admin")
                 .await
                 .expect("administrator");
-            let events = read_person_run_events(
+            let events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&context, admin),
                 (
@@ -312,7 +313,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
             .await
             .expect("store a check result");
             commit(transaction).await.expect("commit");
-            let events = read_person_run_events(
+            let events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&context, admin),
                 (

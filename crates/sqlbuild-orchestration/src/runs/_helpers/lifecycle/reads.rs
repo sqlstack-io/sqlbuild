@@ -6,7 +6,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::runs::constants::LOADER_KEY_PREFIX;
-use crate::runs::models::{RunFamily, RunListing, RunNodeChanges, RunNodeRecord, SqlRunHost};
+use crate::runs::models::{RunListing, RunNodeRecord, SqlRunHost};
 use crate::snapshots::constants::SOURCE_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
@@ -33,27 +33,6 @@ pub(crate) async fn list_runs_in(
     Ok((transaction, RunListing { runs, unreadable }))
 }
 
-/// A run and the runs its page shows beside it, changed since `since`; `None` when the run is not in this location and target.
-pub(crate) async fn run_family_in(
-    transaction: ControlTransaction,
-    scope: (Uuid, &str),
-    run: (Uuid, Option<i64>),
-) -> Result<(ControlTransaction, Option<RunFamily>), ControlError> {
-    let (transaction, page) = dagnet_server::runs::main::lifecycle::run_family_in::run_family_in::<
-        SqlRunHost,
-    >(transaction, scope, run)
-    .await?;
-    Ok((
-        transaction,
-        page.map(|page| RunFamily {
-            version: page.version,
-            full: page.full,
-            run_ids: page.run_ids,
-            runs: page.runs,
-        }),
-    ))
-}
-
 /// The run's nodes, each with the materialization its snapshot gave it when the run was queued and, when a missing secret stopped it, that message.
 pub(crate) async fn run_nodes_in(
     transaction: ControlTransaction,
@@ -64,27 +43,6 @@ pub(crate) async fn run_nodes_in(
         run_id,
     )
     .await
-}
-
-/// The nodes of the run and of each of its member runs changed since version `since`, by run, oldest run first.
-pub(crate) async fn node_changes_in(
-    transaction: ControlTransaction,
-    run: (Uuid, Option<i64>),
-) -> Result<(ControlTransaction, RunNodeChanges), ControlError> {
-    let (transaction, (version, full, runs)) =
-        dagnet_server::runs::main::lifecycle::node_changes_in::node_changes_in::<SqlRunHost>(
-            transaction,
-            run,
-        )
-        .await?;
-    Ok((
-        transaction,
-        RunNodeChanges {
-            version,
-            full,
-            runs,
-        },
-    ))
 }
 
 /// Edges between the nodes of the run and its member runs, from the snapshot each was pinned to. A run holds a managed source and its loader as one node, the source, as `sqb dag` draws them: the source reads what its loader reads, and a node reading a loader reads the run's sources that loader writes.

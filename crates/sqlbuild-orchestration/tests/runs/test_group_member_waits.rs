@@ -1,5 +1,6 @@
 //! A group member's `not_before` holds it until a time of day, and `wait_for = { exclude }` lets it start without waiting for an upstream member, whose state it records when it starts.
 
+use crate::authorization::models::Action;
 use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
@@ -9,7 +10,6 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::listings::list_person_run_family::list_person_run_family;
 use crate::runs::tests::claim_helpers::{
     claim_members, clock, finish, publish_group_setting, queue_start_by_group, queued_not_before,
 };
@@ -24,6 +24,7 @@ use dagnet_server::group_outcomes::models::NotWaitedFor;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::person::list_person_run_family::list_person_run_family;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 
@@ -331,7 +332,7 @@ fn given_a_member_that_excludes_an_upstream_member_when_it_starts_then_it_record
                     )
                 });
             let read = |person: Uuid| {
-                list_person_run_family(
+                list_person_run_family::<Action, SqlRunHost>(
                     store,
                     (&started.context, person),
                     (

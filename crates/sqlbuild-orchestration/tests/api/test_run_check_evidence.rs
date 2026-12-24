@@ -1,6 +1,7 @@
 //! A run's check results say what their count counts, and a person with view.evidence reads the rows the run kept.
 
 use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -16,7 +17,6 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::tests::helpers::{claimed_run, reader};
 use crate::warehouse_history::main::runs::read_person_run_check_evidence::read_person_run_check_evidence;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use crate::worker::main::connect_worker::connect_worker;
 use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
 use dagnet_auth::access::models::BuiltinRole;
@@ -25,6 +25,7 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_store::store::errors::ControlError;
 
 #[test]
@@ -146,7 +147,7 @@ fn given_a_runs_check_results_when_a_person_reads_them_then_counts_say_what_they
             assert!(summary.flush_complete, "{summary:?}");
 
             let run_key = (location, "development", claim.request.run_id);
-            let events = read_person_run_events(
+            let events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&context, admin),
                 (run_key, (0, 1000, &["audit_completed".to_owned()])),

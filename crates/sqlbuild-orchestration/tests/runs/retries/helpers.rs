@@ -1,11 +1,11 @@
 //! Worker reports and automatic-retry reads through the public run lifecycle.
 
+use crate::authorization::models::Action;
 use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
@@ -14,13 +14,15 @@ use crate::runs::models::{
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::lifecycle::node_changes_in::node_changes_in;
+use dagnet_server::runs::main::lifecycle::run_family_in::run_family_in;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::models::{CancelMemberRequest, RetryMemberScope};
@@ -93,7 +95,7 @@ pub(crate) async fn messages_of(
     (context, admin): (&AuditContext, Uuid),
     (location, run_id): (Uuid, Uuid),
 ) -> Vec<String> {
-    read_person_run_events(
+    read_person_run_events::<Action, SqlRunHost>(
         store,
         (context, admin),
         ((location, "development", run_id), (0, 1000, &[])),
@@ -411,7 +413,7 @@ pub(crate) async fn run_record(
     run_id: Uuid,
 ) -> RunRecord {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-    let (transaction, family) = run_family_in(
+    let (transaction, family) = run_family_in::<SqlRunHost>(
         transaction,
         (group.location_id, "development"),
         (run_id, None),
@@ -437,11 +439,16 @@ pub(crate) async fn node_changes(
     since: Option<i64>,
 ) -> RunNodeChanges {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-    let (transaction, changes) = node_changes_in(transaction, (run_id, since))
-        .await
-        .expect("node changes");
+    let (transaction, (version, full, runs)) =
+        node_changes_in::<SqlRunHost>(transaction, (run_id, since))
+            .await
+            .expect("node changes");
     commit(transaction).await.expect("commit");
-    changes
+    RunNodeChanges {
+        version,
+        full,
+        runs,
+    }
 }
 
 /// `held` with `answer` applied as a run page applies it: a full answer replaces everything, a whole run its nodes.
@@ -465,11 +472,11 @@ pub(crate) async fn run_family(
     (run_id, since): (Uuid, Option<i64>),
 ) -> RunFamily {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-    let (transaction, family) = run_family_in(transaction, scope, (run_id, since))
+    let (transaction, family) = run_family_in::<SqlRunHost>(transaction, scope, (run_id, since))
         .await
         .expect("family");
     commit(transaction).await.expect("commit");
-    family.expect("run in its family")
+    RunFamily::from(family.expect("run in its family"))
 }
 
 /// `held` with `answer` applied as a run page applies it: the runs it carries replace those held, and runs no longer in the family go.

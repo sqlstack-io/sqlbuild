@@ -1,5 +1,6 @@
 //! A run's lineage is read from the snapshot it was pinned to, and only by a person who may view the whole target.
 
+use crate::authorization::models::Action;
 use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
@@ -9,7 +10,6 @@ use uuid::Uuid;
 use crate::authorization::tests::role_helpers::{credentials, orders_grant, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
 use crate::runs::tests::helpers::{queue, request, set_deps, snapshot};
 use crate::runs::tests::test_types::{EdgeReader, RunEdgesTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -17,6 +17,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::person::list_person_run_edges::list_person_run_edges;
 use dagnet_server::runs::models::RunEdgeRecord;
 use dagnet_store::store::errors::ControlError;
 
@@ -105,7 +106,7 @@ fn given_a_run_and_a_newer_snapshot_when_its_edges_are_read_then_they_come_from_
                     .collect::<Vec<_>>()
             };
             for test_case in &test_cases {
-                let read = list_person_run_edges(
+                let read = list_person_run_edges::<Action, SqlRunHost>(
                     store,
                     (&roles.context, readers[test_case.reader as usize]),
                     (

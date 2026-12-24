@@ -3,9 +3,7 @@
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::plan_reads::models::PlanModelDiff;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
-use crate::runs::models::{
-    PlanJob, RunAuditFailure, RunFailureCause, RunLogRetention, RunNodeFailure, RunTrigger,
-};
+use crate::runs::models::{PlanJob, RunAuditFailure, RunFailureCause, RunLogRetention, RunTrigger};
 use crate::sensors::types::SensorEvaluationRequest;
 use crate::snapshots::models::SnapshotRetention;
 use crate::warehouse_metadata::models::{
@@ -20,6 +18,7 @@ use dagnet_server::events::models::ServerCheckIn;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::platform::models::WorkProgress;
 use dagnet_server::runs::models::RunKind;
+use dagnet_server::runs::models::RunNodeFailure;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::sensors::models::SensorFunctionOutcome;
 use serde::{Deserialize, Serialize};

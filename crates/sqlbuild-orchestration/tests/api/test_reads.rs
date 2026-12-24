@@ -5,13 +5,13 @@ use crate::declarations::main::triggers::list_person_triggers::list_person_trigg
 use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
-use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
 use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
+use dagnet_server::runs::main::person::read_person_run_output::read_person_run_output;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -478,7 +478,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             );
             let run = (location_id, "development", claim.request.run_id);
             let execution = format!("worker/{}/execution", claim.claim_id);
-            let run_events = read_person_run_events(
+            let run_events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&audit, viewer),
                 (run, (0, 1000, &[])),
@@ -511,7 +511,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                     .windows(2)
                     .all(|pair| pair[0].storage_id < pair[1].storage_id)
             );
-            let page = read_person_run_events(
+            let page = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&audit, viewer),
                 (run, (run_events[0].storage_id, 1, &[])),
@@ -528,7 +528,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 "the cursor resumes after the last event"
             );
             let wanted = ["run_claimed".to_owned(), "invocation_started".to_owned()];
-            let typed = read_person_run_events(
+            let typed = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&audit, viewer),
                 (run, (0, 1000, &wanted)),
@@ -599,7 +599,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 )
                 .await
                 .map(|_| ()),
-                read_person_run_output(store, (&audit, viewer), run, DefaultRole::None)
+                read_person_run_output::<Action, SqlRunHost>(store, (&audit, viewer), (run, Action::ViewEvidence), DefaultRole::None)
                     .await
                     .map(|_| ()),
             ] {
@@ -622,7 +622,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 (statement_id.as_str(), None)
             );
             let output =
-                read_person_run_output(store, (&audit, administrator), run, DefaultRole::None)
+                read_person_run_output::<Action, SqlRunHost>(store, (&audit, administrator), (run, Action::ViewEvidence), DefaultRole::None)
                     .await
                     .expect("run output")
                     .expect("claimed run");
@@ -644,7 +644,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             );
             let elsewhere = (location_id, "development", foreign_run.run_id);
             assert!(
-                read_person_run_events(
+                read_person_run_events::<Action, SqlRunHost>(
                     store,
                     (&audit, administrator),
                     (elsewhere, (0, 10, &[])),
@@ -653,10 +653,10 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 .await
                 .expect("foreign run")
                 .is_none()
-                    && read_person_run_output(
+                    && read_person_run_output::<Action, SqlRunHost>(
                         store,
                         (&audit, administrator),
-                        elsewhere,
+                        (elsewhere, Action::ViewEvidence),
                         DefaultRole::None
                     )
                     .await

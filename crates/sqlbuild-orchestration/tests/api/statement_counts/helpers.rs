@@ -1,5 +1,6 @@
 //! A production-sized target and the store statements a person's reads of it issue.
 
+use crate::authorization::models::Action;
 use crate::runs::models::SqlRunHost;
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -12,9 +13,6 @@ use uuid::Uuid;
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
-use crate::runs::main::listings::list_person_node_changes::list_person_node_changes;
-use crate::runs::main::listings::list_person_run_family::list_person_run_family;
-use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{AdhocCheckRequest, JobRunRequest, RunRecord};
@@ -40,6 +38,9 @@ use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::person::list_person_node_changes::list_person_node_changes;
+use dagnet_server::runs::main::person::list_person_run_family::list_person_run_family;
+use dagnet_server::runs::main::person::list_person_runs::list_person_runs;
 use dagnet_server::runs::models::RunKind;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_server::scheduler::main::list_person_target_ticks::list_person_target_ticks;
@@ -240,7 +241,7 @@ fn count_reads<'a>(
             RUNS + 1
         );
         counts.insert("condition acknowledgement list", statements);
-        let (listed, statements) = counted(list_person_runs(
+        let (listed, statements) = counted(list_person_runs::<Action, SqlRunHost>(
             store,
             person,
             (location, target, RunsListing::Newest(1000, None)),
@@ -255,7 +256,7 @@ fn count_reads<'a>(
             "the first group run holds every node's claim"
         );
         counts.insert("runs listing", statements);
-        let (queue, statements) = counted(list_person_runs(
+        let (queue, statements) = counted(list_person_runs::<Action, SqlRunHost>(
             store,
             person,
             (location, target, RunsListing::Queue(1000)),
@@ -296,7 +297,7 @@ fn count_reads<'a>(
         .await
         .expect("missing secrets");
         commit(transaction).await.expect("commit");
-        let (members, statements) = counted(list_person_node_changes(
+        let (members, statements) = counted(list_person_node_changes::<Action, SqlRunHost>(
             store,
             person,
             ((location, target, group_run), None),
@@ -331,7 +332,7 @@ fn count_reads<'a>(
         .await
         .expect("node changes");
         commit(transaction).await.expect("commit");
-        let (changes, statements) = counted(list_person_node_changes(
+        let (changes, statements) = counted(list_person_node_changes::<Action, SqlRunHost>(
             store,
             person,
             ((location, target, group_run), Some(version)),
@@ -355,7 +356,7 @@ fn count_reads<'a>(
         counts.insert("group run node changes", statements);
         // The group run's page reads its family whole once; while its job runs wait in the queue, a read at that version
         // carries the group run alone, and once every run has ended, none.
-        let (live, _) = counted(list_person_run_family(
+        let (live, _) = counted(list_person_run_family::<Action, SqlRunHost>(
             store,
             person,
             ((location, target, group_run), None),
@@ -363,7 +364,7 @@ fn count_reads<'a>(
         ))
         .await;
         let live = live.expect("live group run family").expect("group run");
-        let (waiting, _) = counted(list_person_run_family(
+        let (waiting, _) = counted(list_person_run_family::<Action, SqlRunHost>(
             store,
             person,
             ((location, target, group_run), Some(live.version)),
@@ -393,7 +394,7 @@ fn count_reads<'a>(
         .await
         .expect("settle the group");
         commit(transaction).await.expect("commit");
-        let (family, statements) = counted(list_person_run_family(
+        let (family, statements) = counted(list_person_run_family::<Action, SqlRunHost>(
             store,
             person,
             ((location, target, group_run), None),
@@ -407,7 +408,7 @@ fn count_reads<'a>(
             "the group run and its job runs"
         );
         counts.insert("run family", statements);
-        let (settled, statements) = counted(list_person_run_family(
+        let (settled, statements) = counted(list_person_run_family::<Action, SqlRunHost>(
             store,
             person,
             ((location, target, group_run), Some(family.version)),
@@ -444,7 +445,7 @@ fn count_reads<'a>(
         // A started group run's live node counts cost the listing one statement, whether one group run started or every one
         // did, and a listing with none started reads nothing for them.
         let listing = || async {
-            let (listed, statements) = counted(list_person_runs(
+            let (listed, statements) = counted(list_person_runs::<Action, SqlRunHost>(
                 store,
                 person,
                 (location, target, RunsListing::Newest(1000, None)),
@@ -504,7 +505,7 @@ pub(crate) async fn timeline(
     (location, target): (Uuid, &str),
 ) -> (usize, usize, usize, usize) {
     let newest = |before| {
-        list_person_runs(
+        list_person_runs::<Action, SqlRunHost>(
             store,
             person,
             (location, target, RunsListing::Newest(1000, before)),
