@@ -20,6 +20,7 @@ from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.validation.altered_text import refuse_altered_text
+from sqlbuild.executor.run.constants import TYPE_ARGUMENTS_OPEN
 
 
 def enforce_types_staged(
@@ -140,7 +141,7 @@ def _cast_may_alter(*, adapter: BaseAdapter, declared_type: str, produced_type: 
     return text_retyped(
         target_type=declared_type, delta_type=produced_type, dialect=dialect
     ) and not (
-        "(" in declared_type
+        TYPE_ARGUMENTS_OPEN in declared_type
         and type_holds(target_type=declared_type, delta_type=produced_type, dialect=dialect)
     )
 
