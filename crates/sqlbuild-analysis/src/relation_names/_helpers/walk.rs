@@ -2,7 +2,7 @@
 
 use dagnet_core::text::main::python_casefold::python_casefold;
 use serde_json::{Map, Value};
-use sqlbabel_syntax::{Expression, Parsed};
+use sqlbabel_syntax::Expression;
 
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::AnalysisRoute;
@@ -49,7 +49,9 @@ fn parsed_statements(sql: &str, dialect: Option<&str>) -> Option<Vec<Expression>
     let AnalysisRoute::Native(module) = analysis_route(dialect) else {
         return None;
     };
-    let parsed: Parsed = module.parse(sql).ok()?;
+    let Ok(parsed) = module.parse(sql) else {
+        return None;
+    };
     parsed.gaps.is_empty().then_some(parsed.statements)
 }
 

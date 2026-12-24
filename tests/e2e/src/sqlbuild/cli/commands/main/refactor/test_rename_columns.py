@@ -29,6 +29,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.refactor.helpers import (
     ORDER_SHAPE,
     ORDERS_MACRO,
     SPLIT_CENTS_MACROS,
+    SUBQUERY_STAR_READS,
     fragments_present,
     load_raw_orders,
     order_amount_union,
@@ -266,6 +267,15 @@ def test_given_column_rename_when_applied_then_project_tests_and_builds(
             expected_paths=("sql/models/marts/order_export.sql",),
         ),
         RefusedRefactorE2ETestCase(
+            description="SELECT star in a subquery points at the star",
+            command=("rename", "column:stg_orders.amount", "revenue"),
+            extra_files=SUBQUERY_STAR_READS,
+            expected_status="refused",
+            expected_reason="SELECT * in a subquery passes amount through",
+            expected_paths=("sql/models/marts/order_reads.sql",),
+            expected_locations=(("sql/models/marts/order_reads.sql", 7, 10),),
+        ),
+        RefusedRefactorE2ETestCase(
             description="model reference produced by a macro",
             command=("rename", "model:stg_orders", "stg_order_lines"),
             extra_files=ORDERS_MACRO,
@@ -312,6 +322,9 @@ def test_given_unsafe_refactor_when_running_then_no_file_changes(
         tuple(sorted({item["path"] for item in (*payload["manual"], *payload["blocking"])}))
         == test_case.expected_paths
     )
+    assert set(test_case.expected_locations) <= {
+        (item["path"], item["line"], item["column"]) for item in payload["manual"]
+    }
     assert text.returncode == 1
     assert "no files changed" in text.stdout
     assert project_text(project_dir) == before

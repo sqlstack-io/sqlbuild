@@ -85,6 +85,12 @@ BASE_FILES: dict[str, str] = {
     "sql/models/marts/customer_totals.sql": CUSTOMER_TOTALS,
     "tests/unit/test_fact_orders.sql": FACT_ORDERS_TEST,
 }
+SUBQUERY_STAR_READS: dict[str, str] = {
+    "sql/models/marts/order_reads.sql": (
+        "MODEL (description 'Test model order_reads.',\n  materialized view,\n);\n\n"
+        'SELECT d.order_id\nFROM (\n  SELECT *\n  FROM __ref("stg_orders")\n) AS d\n'
+    ),
+}
 UDF_FILE: tuple[str, str] = (
     "sql/functions/sql/udf__is_large_order.sql",
     "FUNCTION (description 'Test function udf__is_large_order.',"

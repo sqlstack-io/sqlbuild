@@ -72,7 +72,10 @@ pub(crate) fn parsed_query(sql: &str, dialect: &str) -> Option<Expression> {
     let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) else {
         return None;
     };
-    module.read_whole(sql).ok()
+    let Ok(query) = module.read_whole(sql) else {
+        return None;
+    };
+    Some(query)
 }
 
 /// The first string literal with text `value` in `query`, located in `authored`, the whole file, at the first copy of `query` from byte `from`.
@@ -84,7 +87,9 @@ pub(crate) fn literal_location(
     let AnalysisRoute::Native(module) = analysis_route(Some(dialect)) else {
         return None;
     };
-    let tokens: Vec<Token> = module.tokens(query).ok()?;
+    let Ok(tokens) = module.tokens(query) else {
+        return None;
+    };
     let matches = |index: &usize| {
         tokens[*index].token_type == TokenType::String && tokens[*index].text == value
     };

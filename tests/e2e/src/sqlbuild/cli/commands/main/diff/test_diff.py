@@ -30,6 +30,15 @@ from tests.e2e.src.sqlbuild.cli.commands.main.diff.helpers import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
+_PLAIN_DUCKDB_ADAPTER: str = """
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+
+
+class PlainDuckDbAdapter(DuckDbAdapter):
+    adapter_name = "plain_duckdb"
+    sql_analysis_dialect_name = None
+"""
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -881,16 +890,6 @@ def test_given_query_files_target_and_json_output_when_running_diff_then_all_inp
         connection.close()
     assert prod_fingerprint_row == (2,)
     assert dev_fingerprint_row == (0,)
-
-
-_PLAIN_DUCKDB_ADAPTER: str = """
-from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
-
-
-class PlainDuckDbAdapter(DuckDbAdapter):
-    adapter_name = "plain_duckdb"
-    sql_analysis_dialect_name = None
-"""
 
 
 @pytest.mark.parametrize(
