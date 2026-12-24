@@ -5,10 +5,12 @@ use crate::type_system::_helpers::python_text::{
 };
 use crate::type_system::constants::{
     BIGNUMERIC_TYPE_NAME, BOOLEAN_TYPE_NAMES, DATE_TYPE_NAME, DATETIME_TYPE_NAME,
-    DECIMAL_TYPE_NAMES, DEFAULT_TEXT_LENGTH, FLOAT_TYPE_NAMES, INTEGER_PRECISION, INTEGER_SCALE,
-    INTEGER_TYPE_NAMES, NORMALIZED_LTZ_INPUT_TYPE_NAME, NORMALIZED_NTZ_INPUT_TYPE_NAMES,
-    NORMALIZED_TZ_INPUT_TYPE_NAME, SIZED_TEXT_TYPE_NAMES, STRING_TYPE_NAMES, TEXT_TYPE_NAME,
-    TIMESTAMP_TYPE_TOKEN, UNBOUNDED_TEXT_TYPE_NAMES, VARCHAR_TYPE_NAME,
+    DECIMAL_TYPE_NAMES, DEFAULT_TEXT_LENGTH, FIXED_PRECISION_DECIMAL_TYPES, FLOAT_TYPE_NAMES,
+    INTEGER_PRECISION, INTEGER_SCALE, INTEGER_SIGN_WORDS, INTEGER_TYPE_NAMES, MONEY_TYPE_DIALECTS,
+    MONEY_TYPE_NAMES, NORMALIZED_LTZ_INPUT_TYPE_NAME, NORMALIZED_NTZ_INPUT_TYPE_NAMES,
+    NORMALIZED_TZ_INPUT_TYPE_NAME, OFFSET_TIMESTAMP_TYPE_NAMES, PRECISE_DATETIME_TYPE_NAMES,
+    SIZED_TEXT_TYPE_NAMES, STRING_TYPE_NAMES, TEXT_TYPE_NAME, TIMESTAMP_TYPE_TOKEN,
+    TRANSPARENT_TYPE_WRAPPERS, UNBOUNDED_TEXT_TYPE_NAMES, VARCHAR_TYPE_NAME, WIDE_DATE_TYPE_NAMES,
 };
 use crate::type_system::models::{NormalizedType, PythonInteger, TypeDialect, TypeFamily};
 
@@ -18,18 +20,41 @@ pub(crate) fn normalize_with_fallback(
     dialect: Option<TypeDialect>,
 ) -> NormalizedType {
     let normalized: String = remove_python_space(str::trim(&upper(type_sql)));
+    if let Some(wrapped) = wrapped_type(&normalized) {
+        return NormalizedType {
+            normalized_name: normalized.clone(),
+            ..normalize_with_fallback(wrapped, dialect)
+        };
+    }
     let (base_type, params) = split_type_and_params(&normalized);
     let first: Option<PythonInteger> = params.first().cloned();
     let second: Option<PythonInteger> = params.get(1).cloned();
     let snowflake: bool = dialect == Some(TypeDialect::Snowflake);
     let bigquery: bool = dialect == Some(TypeDialect::BigQuery);
 
-    if INTEGER_TYPE_NAMES.contains(&base_type) {
+    if integer_name(base_type) {
         if snowflake {
             return snowflake_integer();
         }
         let name: &str = if bigquery { "INT64" } else { base_type };
         return simple(name, TypeFamily::Integer);
+    }
+    if let Some((_, precision)) = FIXED_PRECISION_DECIMAL_TYPES
+        .iter()
+        .find(|(name, _)| *name == base_type)
+    {
+        return NormalizedType {
+            normalized_name: normalized.clone(),
+            family: TypeFamily::Decimal,
+            precision: Some((*precision).into()),
+            scale: first,
+            length: None,
+        };
+    }
+    if MONEY_TYPE_NAMES.contains(&base_type)
+        && dialect.is_some_and(|dialect| MONEY_TYPE_DIALECTS.contains(&dialect))
+    {
+        return simple(base_type, TypeFamily::Decimal);
     }
     if DECIMAL_TYPE_NAMES.contains(&base_type) {
         let (mut precision, mut scale) = (first, second);
@@ -107,13 +132,43 @@ pub(crate) fn normalize_with_fallback(
             TypeFamily::Timestamp,
         );
     }
-    if base_type == DATE_TYPE_NAME {
+    if base_type == DATE_TYPE_NAME || WIDE_DATE_TYPE_NAMES.contains(&base_type) {
         return simple(base_type, TypeFamily::Date);
     }
     if base_type == DATETIME_TYPE_NAME {
         return simple(base_type, TypeFamily::Datetime);
     }
+    if PRECISE_DATETIME_TYPE_NAMES.contains(&base_type) {
+        return simple(&normalized, TypeFamily::Datetime);
+    }
+    if OFFSET_TIMESTAMP_TYPE_NAMES.contains(&base_type) {
+        return simple(&normalized, TypeFamily::Timestamp);
+    }
     simple(&normalized, TypeFamily::Other)
+}
+
+/// The scalar inside ClickHouse's `Nullable(T)` or `LowCardinality(T)`, where ClickHouse accepts it.
+fn wrapped_type(normalized: &str) -> Option<&str> {
+    let inner: &str = TRANSPARENT_TYPE_WRAPPERS.iter().find_map(|(open, close)| {
+        normalized
+            .strip_prefix(open)
+            .and_then(|rest| rest.strip_suffix(close))
+    })?;
+    (!TRANSPARENT_TYPE_WRAPPERS
+        .iter()
+        .any(|(open, _)| inner.starts_with(open)))
+    .then_some(inner)
+}
+
+/// Whether `name` is an integer type name, alone or with a sign word before or after it.
+fn integer_name(name: &str) -> bool {
+    INTEGER_TYPE_NAMES.contains(&name)
+        || INTEGER_SIGN_WORDS.iter().any(|word| {
+            [name.strip_suffix(word), name.strip_prefix(word)]
+                .into_iter()
+                .flatten()
+                .any(|rest| INTEGER_TYPE_NAMES.contains(&rest))
+        })
 }
 
 /// Python's `_timestamp_normalized_name`: Snowflake spells its timestamp aliases one way.

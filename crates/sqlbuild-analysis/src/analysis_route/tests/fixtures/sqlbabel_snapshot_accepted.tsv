@@ -120,7 +120,7 @@ bigquery	timestamp(10)	TIMESTAMP timestamp (parsed)	gap: Syntax error at or near
 bigquery	timestamptz(0)	TIMESTAMP timestamp (parsed)	ok
 clickhouse	BIGINT	NULLABLE(INT64) integer (parsed)	ok
 clickhouse	BIGINT(10)	NULLABLE(INT64) integer (parsed)	ok
-clickhouse	BLOB	NULLABLE(STRING) other (parsed)	ok
+clickhouse	BLOB	NULLABLE(STRING) string (parsed)	ok
 clickhouse	BOOL(10)	BOOL boolean (text fallback)	ok
 clickhouse	BOOLEAN	BOOL boolean (parsed)	ok
 clickhouse	Bool	BOOL boolean (parsed)	ok
@@ -163,7 +163,7 @@ clickhouse	NOT_A_TYPE	NOT_A_TYPE other (parsed)	ok
 clickhouse	NUMERIC	DECIMAL decimal (parsed)	ok
 clickhouse	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
 clickhouse	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
-clickhouse	Nullable(String)	NULLABLE(STRING) other (parsed)	ok
+clickhouse	Nullable(String)	NULLABLE(STRING) string (parsed)	ok
 clickhouse	REAL	NULLABLE(FLOAT32) float (parsed)	ok
 clickhouse	REAL(10)	NULLABLE(FLOAT32)(10) float (parsed)	ok
 clickhouse	SMALLINT	NULLABLE(INT16) integer (parsed)	ok
@@ -534,7 +534,7 @@ postgres	INT64(MAX)	INT64 integer (parsed)	ok
 postgres	INT[]	INT[] other (parsed)	ok
 postgres	LONG	LONG integer (parsed)	B218
 postgres	LONG(10)	LONG integer (parsed)	B218
-postgres	MONEY	MONEY other (parsed)	B218
+postgres	MONEY	MONEY decimal (parsed)	B218
 postgres	NOT_A_TYPE	NOT_A_TYPE other (parsed)	B218
 postgres	NUMERIC	DECIMAL decimal (parsed)	ok
 postgres	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
@@ -751,17 +751,17 @@ sqlite	TIMESTAMP_TZ	TIMESTAMPTZ timestamp (parsed)	ok
 sqlite	TIMESTAMP_TZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	ok
 sqlite	VARCHAR	TEXT string (parsed)	ok
 sqlite	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
-tsql	ARRAY< DEC( 38 , 0 ) >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< FLOAT64(10,2) >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< TIMESTAMP(10) >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< TIMESTAMP_LTZ>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY< TIMESTAMP_NTZ(0)>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<ARRAY< CHARACTER>>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<DECIMAL(10,2)>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<INT>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<STRUCT(a TIMESTAMPNTZ )>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<TIMESTAMP WITH TIME ZONE >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
-tsql	ARRAY<TIMESTAMPTZ >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< DEC( 38 , 0 ) >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< FLOAT64(10,2) >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP(10) >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP_LTZ>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP_NTZ(0)>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<ARRAY< CHARACTER>>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<DECIMAL(10,2)>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<INT>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<STRUCT(a TIMESTAMPNTZ )>	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<TIMESTAMP WITH TIME ZONE >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<TIMESTAMPTZ >	NVARCHAR string (parsed)	gap: Incorrect syntax near '<'.
 tsql	BIGINT	BIGINT integer (parsed)	ok
 tsql	BOOL	BIT boolean (parsed)	ok
 tsql	BOOLEAN	BIT boolean (parsed)	ok
@@ -794,10 +794,10 @@ tsql	INT64( 38 , 0 )	INT64 integer (parsed)	ok
 tsql	INT64(10)	INT64 integer (parsed)	ok
 tsql	INT64(10,2)	INT64 integer (parsed)	ok
 tsql	INT64(MAX)	INT64 integer (parsed)	ok
-tsql	JSON	NVARCHAR(MAX) other (parsed)	ok
+tsql	JSON	NVARCHAR string (parsed)	ok
 tsql	LONG	LONG integer (parsed)	ok
 tsql	LONG(10)	LONG integer (text fallback)	ok
-tsql	MONEY	MONEY other (parsed)	ok
+tsql	MONEY	MONEY decimal (parsed)	ok
 tsql	NOT_A_TYPE	NOT_A_TYPE other (parsed)	ok
 tsql	NUMERIC	DECIMAL decimal (parsed)	ok
 tsql	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
@@ -834,7 +834,7 @@ tsql	decimal(10)	DECIMAL(10) decimal (parsed)	ok
 tsql	integer	INTEGER integer (parsed)	ok
 tsql	integer(10)	INTEGER(10) integer (parsed)	ok
 tsql	ntext	VARCHAR(MAX) string (parsed)	ok
-tsql	nvarchar(max)	NVARCHAR(MAX) other (parsed)	ok
+tsql	nvarchar(max)	NVARCHAR string (parsed)	ok
 tsql	string(10)	VARCHAR(10) string (parsed)	ok
 tsql	timestamptz(0)	DATETIMEOFFSET(0) timestamp (parsed)	ok
 tsql	uniqueidentifier	UNIQUEIDENTIFIER other (parsed)	ok
