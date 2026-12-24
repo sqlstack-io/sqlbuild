@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.409.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.0...v0.409.1) (2026-12-24)
+
+
+### Performance Improvements
+
+* list Recall deliveries from a few index entries per invocation ([#2755](https://github.com/sqlstack-io/sqlbuild/issues/2755)) ([6e43425](https://github.com/sqlstack-io/sqlbuild/commit/6e43425d4de79244b6f46c3f9f25d2e3e3b33446))
+
 ## [0.409.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.408.1...v0.409.0) (2026-12-23)
 
 
