@@ -212,26 +212,32 @@ pub(crate) const RUN_STATEMENTS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The scheduler's record that `worker/{claim_id}` claimed run `run_id`.
-pub(crate) fn claimed_row(run_id: uuid::Uuid, claim_id: &str) -> RecallRow {
+/// The scheduler's record that the worker named by the run's claim ID claimed run `run_id`, keyed by that ID as the scheduler writes it.
+pub(crate) fn claimed_row(run_id: uuid::Uuid) -> RecallRow {
+    let claim = dagnet_server::runs::main::claims::claim_id::claim_id(run_id).to_string();
     let envelope = RowEnvelope {
         invocation_id: format!("scheduler/{run_id}"),
         invocation_started_at: "2026-01-02T00:00:00Z".into(),
         producer_version: "test".into(),
     };
-    event_object_row(&envelope, json!({"event_id": format!("scheduler/{run_id}-run_claimed"), "event_type": "run_claimed",
+    event_object_row(&envelope, json!({"event_id": claim, "event_type": "run_claimed",
         "schema_version": 1, "occurred_at": "2026-01-02T00:00:00Z", "producer": "sqlbuild", "invocation_sequence": 1,
-        "payload": {"claim": {"claim_id": claim_id}}})
+        "payload": {"claim": {"claim_id": claim}}})
         .as_object().expect("event object")).expect("claim fact")
 }
 
-/// Each invocation's statements, one finished and one running, on one resource id each names differently.
+/// Each scoped invocation's statements, one finished and one running, on one resource id each names differently.
 pub(crate) fn scoped_statement_rows() -> Vec<RecallRow> {
-    SCOPED_INVOCATIONS
+    statement_rows(&SCOPED_INVOCATIONS.map(String::from))
+}
+
+/// Each invocation's statements, one finished and one running, on one resource id each names differently.
+pub(crate) fn statement_rows(invocations: &[String]) -> Vec<RecallRow> {
+    invocations
         .iter()
         .flat_map(|invocation_id| {
             let envelope = RowEnvelope {
-                invocation_id: (*invocation_id).into(),
+                invocation_id: invocation_id.clone(),
                 invocation_started_at: "2026-01-02T00:00:00Z".into(),
                 producer_version: "test".into(),
             };

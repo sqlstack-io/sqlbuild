@@ -8,8 +8,8 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::{
     claimed_row, execute, finished_running_row, large_run_sql, publish_recall, read_statements,
-    rows_read, scoped_statement_rows, settle_recall_events, until_a_read_waits_on_a_lock,
-    whole_scans,
+    rows_read, scoped_statement_rows, settle_recall_events, statement_rows,
+    until_a_read_waits_on_a_lock, whole_scans,
 };
 use crate::store_recall::tests::test_types::{
     LargeRunReadTestCase, SharedPageTestCase, StatementCursorTestCase,
@@ -241,7 +241,7 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
  {
     let test_cases = [SharedPageTestCase {
         description: "PostgreSQL, a read held on a lock after taking its snapshot",
-        statement_id: "worker/orders/session#running",
+        statement_id: "session#running",
         expected_held_outcome: "no_terminal",
         expected_later_outcome: "completed",
     }];
@@ -257,11 +257,16 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
                 return;
             };
             migrate_store(&store).await.expect("migrate");
-            publish_recall(&store, &scoped_statement_rows())
+            let run_id = uuid::Uuid::now_v7();
+            let worker = format!(
+                "worker/{}",
+                dagnet_server::runs::main::claims::claim_id::claim_id(run_id)
+            );
+            let session = format!("{worker}/session");
+            publish_recall(&store, &statement_rows(std::slice::from_ref(&session)))
                 .await
                 .expect("publish statements");
-            let run_id = uuid::Uuid::now_v7();
-            publish_recall(&store, &[claimed_row(run_id, "orders")])
+            publish_recall(&store, &[claimed_row(run_id)])
                 .await
                 .expect("publish the claim");
             let ask = |store: ControlStore| {
@@ -278,7 +283,7 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
                 .expect("hold artifacts");
             let held = ask(store.clone());
             until_a_read_waits_on_a_lock(pool).await;
-            publish_recall(&store, &[finished_running_row("worker/orders/session")])
+            publish_recall(&store, &[finished_running_row(&session)])
                 .await
                 .expect("publish a completion");
             let later = ask(store.clone());
@@ -287,7 +292,7 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
             let outcome = |records: &[crate::warehouse_history::models::RunStatementRecord]| {
                 records
                     .iter()
-                    .find(|r| r.statement_id == test_case.statement_id)
+                    .find(|r| r.statement_id == format!("{worker}/{}", test_case.statement_id))
                     .and_then(|r| r.outcome.clone())
             };
             let held = outcome(&held.await.expect("held read"));
