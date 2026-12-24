@@ -66,6 +66,7 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
             let session_id = Uuid::now_v7();
             let delivery_passes = std::iter::repeat_with(|| LocationHealth::RecallDelivery {
                 run_log_days: None,
+                since: None,
                 missing: 0,
                 oldest_missing_at: None,
                 delivered: 1,

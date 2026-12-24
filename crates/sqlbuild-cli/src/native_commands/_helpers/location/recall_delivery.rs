@@ -22,7 +22,7 @@ use crate::native_commands::_helpers::location::execution::{
 };
 use crate::native_commands::constants::{
     METADATA_READER_CLOSE_SECONDS, RECALL_DELIVERY_FIRST_PASS, RECALL_DELIVERY_INTERVAL,
-    RECALL_DELIVERY_REPLY_BYTES,
+    RECALL_DELIVERY_MAX_SECONDS, RECALL_DELIVERY_REPLY_BYTES,
 };
 use crate::native_commands::models::{LocationCompiler, LocationServe};
 use dagnet_commands::argv::models::Stream;
@@ -50,6 +50,7 @@ pub(crate) async fn location_recall_deliveries(
             Err(reason) => LocationHealth::RecallDelivery {
                 missing: 0,
                 run_log_days: None,
+                since: None,
                 oldest_missing_at: None,
                 delivered: 0,
                 incomplete: 0,
@@ -164,4 +165,30 @@ fn announce(health: &LocationHealth) {
         None => return,
     };
     drop(write_output(&[(Stream::Stderr, &line)]));
+}
+
+/// The interval `SQLBUILD_RECALL_DELIVERY_SECONDS` sets between Recall delivery passes, if any: whole seconds from 1 up to the longest that still reads every daily slice.
+pub(crate) fn recall_delivery_seconds(
+    value: Result<String, std::env::VarError>,
+) -> Result<Option<u64>, ControlError> {
+    let invalid = || {
+        ControlError::Invalid(format!(
+            "SQLBUILD_RECALL_DELIVERY_SECONDS must be a whole number of seconds from 1 to \
+             {RECALL_DELIVERY_MAX_SECONDS}; passes further apart skip runs when copying them to the \
+             target's Recall store"
+        ))
+    };
+    match value {
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => Err(invalid()),
+        Ok(text) => text
+            .parse::<u64>()
+            .map_err(|_| invalid())
+            .and_then(|seconds| {
+                (1..=RECALL_DELIVERY_MAX_SECONDS)
+                    .contains(&seconds)
+                    .then_some(Some(seconds))
+                    .ok_or_else(invalid)
+            }),
+    }
 }

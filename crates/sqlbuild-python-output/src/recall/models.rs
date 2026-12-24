@@ -801,6 +801,7 @@ pub(crate) struct DeliveryConnection {
 pub(crate) struct DeliveryTally {
     pub(crate) missing: u64,
     pub(crate) run_log_days: Option<u16>,
+    pub(crate) since: Option<chrono::DateTime<chrono::Utc>>,
     pub(crate) oldest_missing_at: Option<chrono::DateTime<chrono::Utc>>,
     pub(crate) delivered: u64,
     pub(crate) incomplete: u64,

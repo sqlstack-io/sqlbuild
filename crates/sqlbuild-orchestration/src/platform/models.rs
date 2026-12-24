@@ -111,6 +111,9 @@ pub enum LocationHealth {
         /// The server's `run_log_days` the pass's listing windows came from; absent from reports of passes that listed every run.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         run_log_days: Option<u16>,
+        /// Where the store's retention began for the pass's listing, which places the daily slice it read; absent from reports of locations that do not send it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<DateTime<Utc>>,
         /// When the run of the oldest of those ended; the server prunes it by that time plus its run log retention.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         oldest_missing_at: Option<DateTime<Utc>>,

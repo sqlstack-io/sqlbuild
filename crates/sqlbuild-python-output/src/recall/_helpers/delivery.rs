@@ -78,6 +78,7 @@ pub(crate) fn deliver_listed(
             Err(error) => break Some(error.to_string()),
         };
         tally.run_log_days = page.run_log_days;
+        tally.since = Some(since);
         let listed: Vec<RecallDeliveryInvocation> = page
             .invocations
             .into_iter()
@@ -358,6 +359,7 @@ pub(crate) fn delivery_report(tally: DeliveryTally, error: Option<&str>) -> Loca
     LocationHealth::RecallDelivery {
         missing: tally.missing,
         run_log_days: tally.run_log_days,
+        since: tally.since,
         oldest_missing_at: tally.oldest_missing_at,
         delivered: tally.delivered,
         incomplete: tally.incomplete,

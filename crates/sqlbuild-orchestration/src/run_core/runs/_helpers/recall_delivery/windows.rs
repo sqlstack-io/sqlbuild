@@ -4,14 +4,14 @@ use chrono::{DateTime, TimeDelta, Timelike, Utc};
 
 use crate::run_core::runs::constants::{
     RECALL_DELIVERY_PRUNE_EDGE_HOURS, RECALL_DELIVERY_PRUNE_LAG_HOURS,
-    RECALL_DELIVERY_RECENT_HOURS, RECALL_DELIVERY_SLICES,
+    RECALL_DELIVERY_RECENT_HOURS, RECALL_DELIVERY_SLICE_SECONDS, RECALL_DELIVERY_SLICES,
 };
 
 /// A range of run ends, from its start up to its end when it has one.
 pub(crate) type EndedRange = (DateTime<Utc>, Option<DateTime<Utc>>);
 
-/// Seconds of the day each slice of the store's retention is read for.
-const SLICE_SECONDS: u32 = 86_400 / RECALL_DELIVERY_SLICES as u32;
+/// How long before the slice before its own a listing starts reading: twice the time its report may take to arrive, so the report places that slice whenever the listing began.
+const SLICE_LEAD_SECONDS: i64 = 2 * RECALL_DELIVERY_SLICE_SECONDS as i64;
 
 /// The disjoint ranges, earliest first, of the runs that ended since `since` which a listing at `listed_at` reads: all of them without `run_log_days`, or when a request names a time the calendar cannot step from; with it, those that ended in the last hours, the slice the time of day picks of the run ends the day's listings cover with the slice before it, and those near the server's run log cutoff. The day's slices split the ends from its first listing's `since` to its end, so each run in the store's retention falls in one slice a day, which the next listing also reads when one is late or skipped.
 pub(crate) fn listed_ranges(
@@ -31,8 +31,8 @@ fn rolling_ranges(
     run_log_days: u16,
 ) -> Option<Vec<EndedRange>> {
     let time_of_day: u32 = listed_at.num_seconds_from_midnight();
-    let slice: i32 =
-        i32::try_from(time_of_day / SLICE_SECONDS).unwrap_or(RECALL_DELIVERY_SLICES - 1);
+    let slice: i32 = i32::try_from(time_of_day / RECALL_DELIVERY_SLICE_SECONDS)
+        .unwrap_or(RECALL_DELIVERY_SLICES - 1);
     let day_since: DateTime<Utc> =
         since.checked_sub_signed(TimeDelta::seconds(i64::from(time_of_day)))?;
     let width: TimeDelta = (listed_at - since + TimeDelta::days(1)) / RECALL_DELIVERY_SLICES;
@@ -45,7 +45,9 @@ fn rolling_ranges(
             None,
         ),
         (
-            since.max(day_since.checked_add_signed(width * (slice - 1))?),
+            since.max(day_since.checked_add_signed(
+                width * (slice - 1) - TimeDelta::seconds(SLICE_LEAD_SECONDS),
+            )?),
             Some(day_since.checked_add_signed(width * (slice + 1))?),
         ),
         (
