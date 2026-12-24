@@ -22,7 +22,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
 _TYPE_KEPT: str = "preserved existing target type"
-_TRUNCATED: str = "String or binary data would be truncated"
 _MODEL: str = (
     "MODEL (description 'Tiers.', materialized incremental, incremental_strategy append"
     "{declaration});\n\n"
@@ -60,7 +59,7 @@ _MODEL: str = (
             second_tier="Platinum member since the start",
             second_declaration="",
             expected_return_code=1,
-            expected_fragment=_TRUNCATED,
+            expected_fragment="varchar(30) would cut or change, such as 'Platinum member since",
             expected_rows=(("Gold",),),
         ),
         TextWideningE2ETestCase(
@@ -70,7 +69,7 @@ _MODEL: str = (
             second_tier="Platinum",
             second_declaration=",\n  columns (tier (type VARCHAR))",
             expected_return_code=1,
-            expected_fragment=_TRUNCATED,
+            expected_fragment="varchar(5) would cut or change, such as 'Platinum'",
             expected_rows=(("Gold",),),
         ),
         TextWideningE2ETestCase(
@@ -91,6 +90,56 @@ _MODEL: str = (
             second_declaration=",\n  contract enforced,\n  columns (tier (type VARCHAR(30)))",
             expected_return_code=0,
             expected_fragment="",
+            expected_rows=(("Gold",), ("Platinum",)),
+        ),
+        TextWideningE2ETestCase(
+            description="a longer text delta fails on trailing spaces the column cannot hold",
+            first_type="VARCHAR(5)",
+            second_type="VARCHAR(8)",
+            second_tier="Gold   ",
+            second_declaration="",
+            expected_return_code=1,
+            expected_fragment="varchar(5) would cut or change, such as 'Gold   '",
+            expected_rows=(("Gold",),),
+        ),
+        TextWideningE2ETestCase(
+            description="a longer text delta appends trailing spaces a CHAR column pads anyway",
+            first_type="CHAR(5)",
+            second_type="VARCHAR(8)",
+            second_tier="Gold   ",
+            second_declaration="",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold ",), ("Gold ",)),
+        ),
+        TextWideningE2ETestCase(
+            description="an explicit shorter length fails on an overlong value",
+            first_type="VARCHAR(5)",
+            second_type="VARCHAR(8)",
+            second_tier="Platinum",
+            second_declaration=",\n  columns (tier (type VARCHAR(5)))",
+            expected_return_code=1,
+            expected_fragment="VARCHAR(5) would cut or change, such as 'Platinum'",
+            expected_rows=(("Gold",),),
+        ),
+        TextWideningE2ETestCase(
+            description="an ignored national change fails on text it would change",
+            first_type="VARCHAR(30)",
+            second_type="NVARCHAR(29)",
+            second_tier="Płatinum Ωmega",
+            second_declaration=",\n  on_schema_change ignore",
+            expected_return_code=1,
+            expected_fragment="varchar(30) would cut or change, such as 'Płatinum Ωmega'",
+            expected_rows=(("Gold",),),
+        ),
+        TextWideningE2ETestCase(
+            description="an ignored national change appends text it keeps",
+            first_type="VARCHAR(30)",
+            second_type="NVARCHAR(29)",
+            second_tier="Platinum",
+            second_declaration=",\n  on_schema_change ignore",
+            expected_return_code=0,
+            expected_fragment="schema change ignored: type changes detected: tier",
             expected_rows=(("Gold",), ("Platinum",)),
         ),
         TextWideningE2ETestCase(

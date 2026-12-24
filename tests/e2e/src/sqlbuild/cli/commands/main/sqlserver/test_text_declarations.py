@@ -10,6 +10,8 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
     SqlServerBareTextModelE2ETestCase,
     SqlServerBareTextSeedE2ETestCase,
+    SqlServerDeclaredLengthE2ETestCase,
+    SqlServerIgnoredMicrobatchTextE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     build_sqlserver_config,
@@ -33,6 +35,11 @@ _MODEL: str = (
     "{select_sql}\n"
 )
 _INCREMENTAL: str = "materialized incremental,\n  incremental_strategy append"
+_DECLARED_TABLE: str = (
+    "MODEL (description 'Tiers.', materialized table,\n  columns (tier (type {column_type})));\n\n"
+    "SELECT CAST(N'{tier}' AS {source_type}) AS tier\n"
+)
+_ALTERED: str = "would cut or change"
 _COLUMN_TYPE_SQL: str = (
     "SELECT TYPE_NAME(c.user_type_id), c.max_length FROM sys.columns AS c "
     "WHERE c.object_id = OBJECT_ID(N'{relation}') AND c.name = N'tier'"
@@ -46,6 +53,16 @@ _MICROBATCH: str = (
     "  cursor_type timestamp,\n  cursor_grain hour,\n  batch_size 1h,\n"
     "  cursor_inputs (raw_tiers (column loaded_at, roles [filter, watermark])),\n"
     "  columns (tier (type {column_type})));\n\n"
+    'SELECT id, loaded_at, tier FROM __source("raw_tiers")\n'
+    "WHERE loaded_at >= __cursor_start() AND loaded_at < __cursor_end()\n"
+)
+_IGNORING_MICROBATCH: str = (
+    "MODEL (description 'Tiers.',\n  materialized incremental,\n"
+    "  incremental_strategy delete_insert,\n  incremental_mode microbatch,\n"
+    "  microbatch_strategy watermark,\n  cursor_watermark_mode all,\n  cursor loaded_at,\n"
+    "  cursor_type timestamp,\n  cursor_grain hour,\n  batch_size 1h,\n"
+    "  on_schema_change ignore,\n"
+    "  cursor_inputs (raw_tiers (column loaded_at, roles [filter, watermark])));\n\n"
     'SELECT id, loaded_at, tier FROM __source("raw_tiers")\n'
     "WHERE loaded_at >= __cursor_start() AND loaded_at < __cursor_end()\n"
 )
@@ -434,6 +451,189 @@ def test_given_a_bare_text_microbatch_column_when_building_twice_on_sqlserver_th
             *first_type,
             *fetch_sqlserver_rows(sql=_COLUMN_TYPE_SQL.format(relation=relation), config=config),
         ) == test_case.expected_types
+        assert (
+            fetch_sqlserver_rows(sql=f"SELECT tier FROM {relation} ORDER BY id", config=config)
+            == test_case.expected_rows
+        )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(5) holds text that fits",
+            column_type="VARCHAR(5)",
+            source_type="VARCHAR(8)",
+            tier="Gold",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold",),),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(5) fails on longer text",
+            column_type="VARCHAR(5)",
+            source_type="VARCHAR(8)",
+            tier="Platinum",
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as 'Platinum'",
+            expected_rows=(),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(5) fails on text whose only overflow is trailing spaces",
+            column_type="VARCHAR(5)",
+            source_type="VARCHAR(8)",
+            tier="Gold   ",
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as 'Gold   '",
+            expected_rows=(),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(30) fails on national text it would change",
+            column_type="VARCHAR(30)",
+            source_type="NVARCHAR(30)",
+            tier="Płatinum Ωmega",
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(30) {_ALTERED}, such as 'Płatinum Ωmega'",
+            expected_rows=(),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(30) holds national text it can store",
+            column_type="VARCHAR(30)",
+            source_type="NVARCHAR(30)",
+            tier="Platinum",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Platinum",),),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(5) holds padded CHAR text that fits",
+            column_type="VARCHAR(5)",
+            source_type="CHAR(10)",
+            tier="Gold",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold ",),),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared CHAR(10) pads shorter text",
+            column_type="CHAR(10)",
+            source_type="VARCHAR(8)",
+            tier="Gold",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold      ",),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_declared_text_length_when_building_on_sqlserver_then_text_never_changes_silently(
+    test_case: SqlServerDeclaredLengthE2ETestCase, tmp_path: Path
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_text_length")
+    relation: str = relation_name(schema_name=schema_name, name="tiers")
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    try:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="text_length",
+            repo_files={
+                "sqlbuild_project.toml": build_sqlserver_project_toml(
+                    project_name="text_length", schema_name=schema_name, config=config
+                ),
+                "sql/models/tiers.sql": _DECLARED_TABLE.format(
+                    column_type=test_case.column_type,
+                    source_type=test_case.source_type,
+                    tier=test_case.tier,
+                ),
+            },
+        )
+
+        build: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        output: str = build.stdout + build.stderr
+        assert build.returncode == test_case.expected_return_code, output
+        assert test_case.expected_fragment in output, output
+        assert (
+            fetch_sqlserver_rows(
+                sql=f"IF OBJECT_ID(N'{relation}') IS NULL SELECT N'' AS tier WHERE 1 = 0 "
+                f"ELSE SELECT tier FROM {relation}",
+                config=config,
+            )
+            == test_case.expected_rows
+        )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerIgnoredMicrobatchTextE2ETestCase(
+            description="a later batch's national text fails and earlier batches stay",
+            later_rows=(
+                "(2, '2026-01-01T02:15:00', N'Silver'), "
+                "(3, '2026-01-01T03:15:00', N'Płatinum Ωmega')"
+            ),
+            expected_fragment="varchar(30) would cut or change, such as 'Płatinum Ωmega'",
+            expected_rows=(("Gold",), ("Silver",)),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_ignoring_microbatch_when_a_later_batch_holds_text_varchar_would_change_then_it_fails(
+    tmp_path: Path,
+    test_case: SqlServerIgnoredMicrobatchTextE2ETestCase,
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_text_ignore")
+    relation: str = relation_name(schema_name=schema_name, name="tiers")
+    source: str = relation_name(schema_name=schema_name, name="raw_tiers")
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    try:
+        execute_sqlserver_sql(
+            sql=(
+                f"CREATE TABLE {source} (id INT, loaded_at DATETIME2, tier NVARCHAR(30)); "
+                f"INSERT INTO {source} VALUES (1, '2026-01-01T00:15:00', N'Gold')"
+            ),
+            config=config,
+        )
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="text_ignore",
+            repo_files={
+                "sqlbuild_project.toml": build_sqlserver_project_toml(
+                    project_name="text_ignore", schema_name=schema_name, config=config
+                ),
+                "sql/sources/raw.yml": (
+                    "sources:\n  - name: raw_tiers\n    description: Tiers.\n"
+                    f"    schema: {schema_name}\n    table: raw_tiers\n"
+                ),
+                "sql/models/tiers.sql": _IGNORING_MICROBATCH,
+            },
+        )
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        execute_sqlserver_sql(
+            sql=(
+                f"ALTER TABLE {relation} ALTER COLUMN tier VARCHAR(30); "
+                f"INSERT INTO {source} VALUES {test_case.later_rows}"
+            ),
+            config=config,
+        )
+
+        second: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        output: str = second.stdout + second.stderr
+        assert (first.returncode, second.returncode) == (0, 1), first.stdout + output
+        assert test_case.expected_fragment in output, output
         assert (
             fetch_sqlserver_rows(sql=f"SELECT tier FROM {relation} ORDER BY id", config=config)
             == test_case.expected_rows

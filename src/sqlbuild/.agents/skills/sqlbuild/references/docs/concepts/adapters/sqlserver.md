@@ -145,6 +145,12 @@ Details:
   type until a `--full-refresh` rebuilds the table.
 - With `contract enforced`, the stored `nvarchar(max)` satisfies the bare declaration.
 - A source column's declared type is still cast as written.
+- Model text that its column can't hold unchanged fails the build, naming the column, its type and
+  one value. This covers longer text, trailing spaces that wouldn't fit, and characters a `varchar`
+  column would replace, such as `Ω`. Widen the column or its declared type, or run
+  `--full-refresh`.
+- An incremental append of longer text into an existing column fails on the first value that
+  doesn't fit, and stores nothing.
 
 ## Shared connections across targets
 
