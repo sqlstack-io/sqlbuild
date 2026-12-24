@@ -13,38 +13,50 @@ pub(crate) type EndedRange = (DateTime<Utc>, Option<DateTime<Utc>>);
 /// Seconds of the day each slice of the store's retention is read for.
 const SLICE_SECONDS: u32 = 86_400 / RECALL_DELIVERY_SLICES as u32;
 
-/// The disjoint ranges, earliest first, of the runs that ended since `since` which a listing at `listed_at` reads: all of them without `run_log_days`; with it, those that ended in the last hours, the slice the time of day picks of the run ends the day's listings cover, and those near the server's run log cutoff. The day's slices split the ends from its first listing's `since` to its end, so each run in the store's retention falls in one slice a day, which starts a slice early so listings a little apart in time still meet.
+/// The disjoint ranges, earliest first, of the runs that ended since `since` which a listing at `listed_at` reads: all of them without `run_log_days`, or when a request names a time the calendar cannot step from; with it, those that ended in the last hours, the slice the time of day picks of the run ends the day's listings cover with the slice before it, and those near the server's run log cutoff. The day's slices split the ends from its first listing's `since` to its end, so each run in the store's retention falls in one slice a day, which the next listing also reads when one is late or skipped.
 pub(crate) fn listed_ranges(
     listed_at: DateTime<Utc>,
     since: DateTime<Utc>,
     run_log_days: Option<u16>,
 ) -> Vec<EndedRange> {
-    let Some(run_log_days) = run_log_days else {
-        return vec![(since, None)];
-    };
+    run_log_days
+        .and_then(|days| rolling_ranges(listed_at, since, days))
+        .unwrap_or_else(|| vec![(since, None)])
+}
+
+/// The rolling ranges of a listing at `listed_at` under the server's `run_log_days`, or `None` when one of their bounds falls outside the calendar.
+fn rolling_ranges(
+    listed_at: DateTime<Utc>,
+    since: DateTime<Utc>,
+    run_log_days: u16,
+) -> Option<Vec<EndedRange>> {
     let time_of_day: u32 = listed_at.num_seconds_from_midnight();
     let slice: i32 =
         i32::try_from(time_of_day / SLICE_SECONDS).unwrap_or(RECALL_DELIVERY_SLICES - 1);
-    let day_since: DateTime<Utc> = since - TimeDelta::seconds(i64::from(time_of_day));
+    let day_since: DateTime<Utc> =
+        since.checked_sub_signed(TimeDelta::seconds(i64::from(time_of_day)))?;
     let width: TimeDelta = (listed_at - since + TimeDelta::days(1)) / RECALL_DELIVERY_SLICES;
-    let cutoff: DateTime<Utc> = listed_at - TimeDelta::days(i64::from(run_log_days));
+    let cutoff: DateTime<Utc> =
+        listed_at.checked_sub_signed(TimeDelta::days(i64::from(run_log_days)))?;
     let mut ranges: Vec<EndedRange> = vec![
         (
-            since.max(listed_at - TimeDelta::hours(RECALL_DELIVERY_RECENT_HOURS)),
+            since
+                .max(listed_at.checked_sub_signed(TimeDelta::hours(RECALL_DELIVERY_RECENT_HOURS))?),
             None,
         ),
         (
-            since.max(day_since + width * slice - TimeDelta::seconds(i64::from(SLICE_SECONDS))),
-            Some(day_since + width * (slice + 1)),
+            since.max(day_since.checked_add_signed(width * (slice - 1))?),
+            Some(day_since.checked_add_signed(width * (slice + 1))?),
         ),
         (
-            since.max(cutoff - TimeDelta::hours(RECALL_DELIVERY_PRUNE_LAG_HOURS)),
-            Some(cutoff + TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS)),
+            since
+                .max(cutoff.checked_sub_signed(TimeDelta::hours(RECALL_DELIVERY_PRUNE_LAG_HOURS))?),
+            Some(cutoff.checked_add_signed(TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS))?),
         ),
     ];
     ranges.retain(|(start, end)| end.is_none_or(|end| end > *start));
     ranges.sort_by_key(|(start, _)| *start);
-    ranges.into_iter().fold(Vec::new(), merged)
+    Some(ranges.into_iter().fold(Vec::new(), merged))
 }
 
 /// `ranges` with `range` added, joined to the last one when they touch.

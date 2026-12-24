@@ -463,14 +463,19 @@ pub(crate) async fn window_listing(
 /// The server's run log retention a day of slice listings runs under, long enough that its prune edge lies before every store's retention.
 const SLICE_RUN_LOG_DAYS: u16 = 365;
 
-/// The ends among `ends` that none of a day's listings reads, with one listing every 300 s from `day` plus `offset` and the store keeping `retention`.
+/// The ends among `ends` that none of a day's listings reads, with one listing each `interval` from `day` plus `offset` and the store keeping `retention`.
 pub(crate) fn unread_on_day(
-    (day, offset): (DateTime<Utc>, TimeDelta),
+    (day, offset, interval): (DateTime<Utc>, TimeDelta, TimeDelta),
     retention: TimeDelta,
     ends: &[DateTime<Utc>],
 ) -> Vec<DateTime<Utc>> {
-    let ranges: Vec<EndedRange> = (0..288)
-        .flat_map(|pass| day_listing(day + offset + TimeDelta::seconds(300 * pass), retention))
+    let ranges: Vec<EndedRange> = (0..TimeDelta::days(1).num_seconds() / interval.num_seconds())
+        .flat_map(|pass| {
+            day_listing(
+                day + offset + interval * i32::try_from(pass).expect("pass"),
+                retention,
+            )
+        })
         .collect();
     ends.iter()
         .copied()

@@ -194,10 +194,22 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
             expected_runs: 4,
         },
         RunLogRetentionTestCase {
+            description: "SQLite: a run a pass read near its prune date is held when retention reaches it days late",
+            backend: Backend::Sqlite,
+            report_run_log_days: Some(14),
+            delivery_reports: &[(0, None, 156 * 60, None), (0, None, 0, None)],
+            expectations: "/delivering",
+            expected_artifacts: 4,
+            expected_runs: 4,
+        },
+        RunLogRetentionTestCase {
             description: "PostgreSQL: a location quiet for 10 days since a pass that found a recent run missing loses it",
             backend: Backend::Postgres,
             report_run_log_days: Some(14),
-            delivery_reports: &[(1, Some(480), 479 * 60, None), (0, None, 10 * 24 * 60, None)],
+            delivery_reports: &[
+                (1, Some(480), 479 * 60, None),
+                (0, None, 10 * 24 * 60, None),
+            ],
             expectations: "/undelivered",
             expected_artifacts: 4,
             expected_runs: 4,

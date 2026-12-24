@@ -22,10 +22,11 @@ const SUCCEEDED: &str = "payload->'report'->'health'->>'error' IS NULL";
 const COUNTED: &str = "(payload->'report'->'health'->>'error' IS NULL \
      OR payload->'report'->'health'->>'oldest_missing_at' IS NOT NULL)";
 
-/// Record each expired run of a target that copies Recall to its own store and that neither its latest successful report nor its latest counting report, made after the run ended, nor the counting report made while it was recent, shows as held. A pass reads every run near its prune date and every recent run oldest first, and a store only gains rows, so a report holds every run it read that ended before its oldest missing one; the latest successful report keeps a store that broke since from losing runs it held, the recent one keeps a location that went quiet from losing runs it copied, and with no report the run is lost.
+/// Record each expired run of a target that copies Recall to its own store and that no report shows as held: neither its latest successful report nor its latest counting report, made after the run ended, nor the counting reports made while it was recent and while it was near its prune date, `kept` after it ended. A pass reads every recent run and every run near its prune date oldest first, and a store only gains rows, so a report holds every run it read that ended before its oldest missing one; the latest successful report keeps a store that broke since from losing runs it held, the others keep a location that went quiet or retention that ran late from losing runs it copied, and with no report the run is lost.
 pub(crate) async fn record_lost_runs(
     mut transaction: ControlTransaction,
     expired: &[ExpiredClaim],
+    kept: TimeDelta,
 ) -> Result<ControlTransaction, ControlError> {
     let mut reports: BTreeMap<(Uuid, String), Vec<LocationSinkRow>> = BTreeMap::new();
     for claim in expired.iter().filter(|claim| claim.delivering == 1) {
@@ -53,9 +54,28 @@ pub(crate) async fn record_lost_runs(
         {
             continue;
         }
+        let reply = TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS));
         let recent: Option<LocationSinkRow>;
-        (transaction, recent) = recent_report(transaction, (&key, claim.ended_at)).await?;
+        (transaction, recent) = report_between(
+            transaction,
+            (&key, claim.ended_at + reply),
+            claim.ended_at + TimeDelta::hours(RECALL_DELIVERY_RECENT_HOURS),
+        )
+        .await?;
         if recent.is_some_and(|report| had(&report, claim.ended_at)) {
+            continue;
+        }
+        let pruning: Option<LocationSinkRow>;
+        (transaction, pruning) = report_between(
+            transaction,
+            (
+                &key,
+                claim.ended_at + kept - TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS) + reply,
+            ),
+            claim.ended_at + kept + TimeDelta::hours(RECALL_DELIVERY_PRUNE_LAG_HOURS),
+        )
+        .await?;
+        if pruning.is_some_and(|report| held(&report, claim.ended_at)) {
             continue;
         }
         let lost = PlatformEvent::RecallRunLost {
@@ -101,20 +121,18 @@ fn had(report: &LocationSinkRow, ended_at: DateTime<Utc>) -> bool {
     }
 }
 
-/// The target's newest counting report made after the pass's reply bound past `ended_at` and while every pass still lists the run among its recent runs, so its pass listed the run; it is in the location's invocation of the day it arrived.
-async fn recent_report(
+/// The target's newest counting report that arrived after `after` and by `until`, read from the location's invocations of the days between, whose names sort by day.
+async fn report_between(
     transaction: ControlTransaction,
-    ((location_id, target), ended_at): (&(Uuid, String), DateTime<Utc>),
+    ((location_id, target), after): (&(Uuid, String), DateTime<Utc>),
+    until: DateTime<Utc>,
 ) -> Result<(ControlTransaction, Option<LocationSinkRow>), ControlError> {
-    let after: DateTime<Utc> =
-        ended_at + TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS));
-    let until: DateTime<Utc> = ended_at + TimeDelta::hours(RECALL_DELIVERY_RECENT_HOURS);
     let day =
         |at: DateTime<Utc>| Parameter::Text(format!("location/{location_id}/{}", at.date_naive()));
     let (transaction, rows): (ControlTransaction, Vec<LocationSinkRow>) = query_records(
         transaction,
         &format!(
-            "SELECT occurred_at, payload FROM recall_events WHERE invocation_id IN ($1, $2) \
+            "SELECT occurred_at, payload FROM recall_events WHERE invocation_id>=$1 AND invocation_id<=$2 \
              AND event_type='location_health' AND occurred_at>$3 AND occurred_at<=$4 \
              AND payload->>'location_id'=$5 AND payload->'report'->>'target'=$6 \
              AND payload->'report'->'health'->>'kind'=$7 AND {COUNTED} \
