@@ -188,7 +188,7 @@ pub enum TriggerDeclaration {
 pub struct JobRecord {
     pub job_key: String,
     /// `job` or `group`; a group's selection is the union of its member jobs' selections.
-    pub kind: crate::run_core::runs::models::RunKind,
+    pub kind: dagnet_server::runs::models::RunKind,
     pub description: String,
     pub selection: BTreeSet<String>,
     /// Each pool the job takes, by pool name.
@@ -211,11 +211,9 @@ pub struct JobRecord {
     pub work: RunWork,
 }
 
-/// A `sqb_jobs` row as stored.
+/// A `sqb_jobs` row's snapshot and declaration as stored.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct StoredJob {
-    pub job_key: String,
-    pub kind: crate::run_core::runs::models::RunKind,
     pub snapshot_id: uuid::Uuid,
     pub definition_json: JobDefinition,
 }
@@ -224,7 +222,7 @@ pub(crate) struct StoredJob {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct JobDetailRecord {
     pub job_key: String,
-    pub kind: crate::run_core::runs::models::RunKind,
+    pub kind: dagnet_server::runs::models::RunKind,
     pub description: String,
     pub snapshot_id: uuid::Uuid,
     pub selection: BTreeSet<String>,
@@ -284,12 +282,12 @@ pub struct PersonTriggerRecord {
     pub latest_tick: Option<dagnet_control::scheduler::models::TickRecord>,
     /// A sensor's newest tick, as its own history lists it first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub latest_sensor_tick: Option<crate::sensors::models::PersonSensorEvaluation>,
+    pub latest_sensor_tick: Option<dagnet_server::sensors::models::PersonSensorEvaluation>,
     /// A running schedule's next due times from `next_due_at` on, at most five; empty otherwise.
     pub upcoming: Vec<DateTime<Utc>>,
     /// A sensor whose latest ticks failed: since when and the event it is stuck on.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sensor_failing: Option<crate::sensors::models::SensorFailing>,
+    pub sensor_failing: Option<dagnet_server::sensors::models::SensorFailing>,
     /// The trigger's source in the current snapshot; absent for snapshots published without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declaration: Option<DeclarationSource>,
@@ -346,62 +344,6 @@ pub(crate) enum StoredSchedule {
     Other,
 }
 
-/// Providers the current snapshot declares; empty before a publish or when the project has none.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ProvidersRead {
-    pub snapshot_id: Option<uuid::Uuid>,
-    pub providers: Vec<ProviderRecord>,
-}
-
-/// A provider as its location published it, from the class alone: never a setting value.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ProviderRecord {
-    pub name: String,
-    /// The class as `module.qualname`.
-    pub class: String,
-    /// The class docstring.
-    pub description: String,
-    /// The file declaring the class, relative to the project.
-    pub path: String,
-    pub settings: Vec<ProviderSetting>,
-    /// Code that injects the provider, in discovery order.
-    pub used_by: Vec<ProviderConsumer>,
-    /// Snapshot nodes that run that code: Python nodes, models calling a hook or using a materialization, and sources a loader fills.
-    #[serde(default)]
-    pub nodes: Vec<String>,
-    /// Jobs whose selection includes one of those nodes.
-    #[serde(default)]
-    pub jobs: Vec<String>,
-    /// Each of those jobs with the provider's nodes it selects, in node order.
-    #[serde(default)]
-    pub job_nodes: std::collections::BTreeMap<String, Vec<String>>,
-}
-
-/// One declared setting field; its value stays in the location's environment.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ProviderSetting {
-    pub name: String,
-    /// The annotation as written, such as `str` or `SecretStr | None`.
-    #[serde(rename = "type")]
-    pub type_name: String,
-    pub required: bool,
-    /// Whether the annotation is a pydantic secret type.
-    pub secret: bool,
-    /// The environment variable the setting is read from.
-    pub env: String,
-    pub description: Option<String>,
-    /// Whether this required secret is unset in the location's environment.
-    #[serde(default)]
-    pub missing: bool,
-}
-
-/// Code that injects a provider: a node (`loader`, `asset`, `check`, `hook` or `materialization`, keyed `kind:name`), an `event_exporter` or a `sink`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ProviderConsumer {
-    pub kind: String,
-    pub name: String,
-}
-
 /// Snapshots' declarations as read together, each taken by its snapshot.
 #[derive(Debug, Default)]
 pub(crate) struct FrozenDefinitions {
@@ -429,4 +371,95 @@ pub struct ShownVariable {
     /// Absent for a reader without view.sql on every current node of the target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<serde_json::Value>,
+}
+
+impl From<dagnet_server::declarations::models::JobRecord<RunWork>> for JobRecord {
+    fn from(job: dagnet_server::declarations::models::JobRecord<RunWork>) -> Self {
+        JobRecord {
+            job_key: job.job_key,
+            kind: job.kind,
+            description: job.description,
+            selection: job.selection,
+            pools: job.pools,
+            concurrency: job.concurrency,
+            ignore_audit_failures: job.ignore_audit_failures,
+            resolved_concurrency: job.resolved_concurrency,
+            snapshot_id: job.snapshot_id,
+            select: job.select,
+            declared_at: job.declared_at,
+            owner: job.owner,
+            overlap: job.overlap,
+            on_failure: job.on_failure,
+            work: job.work,
+        }
+    }
+}
+
+impl From<dagnet_server::declarations::models::JobDetailRecord<RunWork, Vec<ShownVariable>>>
+    for JobDetailRecord
+{
+    fn from(
+        job: dagnet_server::declarations::models::JobDetailRecord<RunWork, Vec<ShownVariable>>,
+    ) -> Self {
+        JobDetailRecord {
+            job_key: job.job_key,
+            kind: job.kind,
+            description: job.description,
+            snapshot_id: job.snapshot_id,
+            selection: job.selection,
+            pools: job.pools,
+            concurrency: job.concurrency,
+            ignore_audit_failures: job.ignore_audit_failures,
+            resolved_concurrency: job.resolved_concurrency,
+            settings: job.settings,
+            variables: job.variables,
+            members: job.members,
+            member_of: job.member_of,
+            select: job.select,
+            exclude: job.exclude,
+            targets: job.targets,
+            declared_at: job.declared_at,
+            declaration: job.declaration,
+            cursor_type: job.cursor_type,
+            owner: job.owner,
+            overlap: job.overlap,
+            on_failure: job.on_failure,
+            work: job.work,
+        }
+    }
+}
+
+impl From<dagnet_server::declarations::models::TriggerRecord<TriggerDeclaration>>
+    for TriggerRecord
+{
+    fn from(
+        trigger: dagnet_server::declarations::models::TriggerRecord<TriggerDeclaration>,
+    ) -> Self {
+        TriggerRecord {
+            trigger_id: trigger.trigger_id,
+            name: trigger.name,
+            job_key: trigger.job_key,
+            definition_json: trigger.definition_json,
+            status: trigger.status,
+            last_tick_for: trigger.last_tick_for,
+            next_due_at: trigger.next_due_at,
+        }
+    }
+}
+
+impl From<dagnet_server::declarations::models::PersonTriggerRecord<TriggerDeclaration>>
+    for PersonTriggerRecord
+{
+    fn from(
+        trigger: dagnet_server::declarations::models::PersonTriggerRecord<TriggerDeclaration>,
+    ) -> Self {
+        PersonTriggerRecord {
+            trigger: trigger.trigger.into(),
+            latest_tick: trigger.latest_tick,
+            latest_sensor_tick: trigger.latest_sensor_tick,
+            upcoming: trigger.upcoming,
+            sensor_failing: trigger.sensor_failing,
+            declaration: trigger.declaration,
+        }
+    }
 }

@@ -323,7 +323,7 @@ impl Reader<'_> {
             "TINYINT" => tagged("tiny_int", self.sized_length()?),
             "VARCHAR" => {
                 if self.max_length() {
-                    return Ok(json!({"data_type": "custom", "name": upper}));
+                    return Ok(json!({"data_type": "custom", "name": format!("{upper}(MAX)")}));
                 }
                 tagged("var_char", self.text_length(Self::sized_length)?)
             }

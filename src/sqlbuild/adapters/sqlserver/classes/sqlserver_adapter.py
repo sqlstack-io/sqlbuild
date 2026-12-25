@@ -139,6 +139,7 @@ from sqlbuild.adapters.sqlserver._helpers.table_index import (
 )
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
+    ALTERED_TEXT_PROBE_SQL,
     BOOLEAN_RETURN_TYPE,
     CERTIFICATE_ERROR,
     CREATE_RACE_CONFLICTS,
@@ -170,6 +171,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     SEES_ALL_SESSIONS_SQL,
     SEES_ALL_SESSIONS_VALUE,
     SQLSERVER_DATETIME_FORMS,
+    STORED_LENGTH_TEXT_TYPES,
     TABLE_FUNCTION_RETURN_TYPE,
     USER_TABLE_OBJECT_TYPE,
 )
@@ -215,6 +217,7 @@ class SqlServerAdapter(
     comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "tsql"
     stored_bare_text_type: ClassVar[str | None] = "NVARCHAR(MAX)"
+    altered_text_probe_sql: ClassVar[str | None] = ALTERED_TEXT_PROBE_SQL
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(nested_block_comments=True)
     max_identifier_length: ClassVar[int] = 128
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
@@ -1971,7 +1974,7 @@ class SqlServerAdapter(
         names: tuple[str, ...] | None = None,
     ) -> dict[str, tuple[ColumnInfo, ...]]:
         query: str = (
-            "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE "
+            "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH "
             "FROM INFORMATION_SCHEMA.COLUMNS WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
             + _build_names_filter(names=names, column_name="TABLE_NAME")
@@ -1985,7 +1988,9 @@ class SqlServerAdapter(
             table_name: str = row[0]
             if table_name not in result:
                 result[table_name] = []
-            result[table_name].append(ColumnInfo(name=row[1], type=row[2]))
+            result[table_name].append(
+                ColumnInfo(name=row[1], type=_sized_text_type(data_type=row[2], length=row[3]))
+            )
         return {k: tuple(v) for k, v in result.items()}
 
     def get_columns(
@@ -1996,7 +2001,7 @@ class SqlServerAdapter(
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
-        """Columns in order, decimals with their precision and scale so a widening is seen."""
+        """Columns in order, decimals with precision and scale and text with its length."""
 
         cursor: Any = connection.execute(
             information_schema_columns_sql(
@@ -2005,6 +2010,7 @@ class SqlServerAdapter(
                 name=name,
                 uppercase_catalog=True,
                 numeric_detail=True,
+                character_detail=True,
             )
         )
         return tuple(
@@ -2013,7 +2019,7 @@ class SqlServerAdapter(
                 type=(
                     f"{row[1]}({row[2]},{row[3]})"
                     if str(row[1]).lower() in DIFF_NUMERIC_PRECISION_TYPES
-                    else row[1]
+                    else _sized_text_type(data_type=row[1], length=row[4])
                 ),
             )
             for row in cursor.fetchall()
@@ -3607,3 +3613,11 @@ def _login_timeout(configured: Any) -> int:
     if configured is None or not str(configured).strip():
         return DEFAULT_LOGIN_TIMEOUT_SECONDS
     return int(configured)
+
+
+def _sized_text_type(*, data_type: str, length: int | None) -> str:
+    """A text type with its catalog length, `max` for -1, so text lengths compare."""
+
+    if str(data_type).lower() not in STORED_LENGTH_TEXT_TYPES or length is None:
+        return data_type
+    return f"{data_type}({'max' if length == -1 else length})"

@@ -7,12 +7,12 @@ use crate::api::tests::helpers::check_in;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
-use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, WarehouseReadFailure, WarehouseSyncFailure,
 };
+use crate::platform::tests::helpers::read_person_location_health;
+use crate::platform::tests::helpers::read_person_problems;
 use crate::platform::tests::helpers::sync_report;
 use crate::platform::tests::test_types::SyncCompletionTestCase;
 use crate::runs::models::RunLogRetention;

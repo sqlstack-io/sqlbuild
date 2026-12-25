@@ -1,5 +1,6 @@
 //! The sizes of the production-sized group run, the limits it keeps, and what one run of it measured.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -7,10 +8,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::run_core::runs::models::RunReasonCode;
-use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::load_gate_helpers::launch;
@@ -19,8 +17,11 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunReasonCode;
 use dagnet_server::scheduler::models::SchedulerCycle;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -153,7 +154,7 @@ impl dagnet_server::scheduler::types::RunLauncher for LoadLauncher {
             ended_before_start(store, lease, run).await?;
             self.tally().unreported.retain(|ended| *ended != run);
         }
-        advance_groups(store, lease, (&BTreeMap::new(), scope)).await?;
+        advance_groups::<SqlRunHost>(store, lease, (&BTreeMap::new(), scope)).await?;
         // As the server's launcher does: read each active worker's run, then claim, renewing the lease every few seconds throughout.
         let mut renewed = Instant::now();
         let active: Vec<Uuid> = self.workers.active().iter().copied().collect();
@@ -166,7 +167,9 @@ impl dagnet_server::scheduler::types::RunLauncher for LoadLauncher {
                 break;
             };
             renewed = renewed_by(store, lease, renewed).await?;
-            let Some(claim) = claim_next_run(store, lease, &BTreeMap::new(), scope).await? else {
+            let Some(claim) =
+                claim_next_run::<SqlRunHost>(store, lease, &BTreeMap::new(), scope).await?
+            else {
                 break;
             };
             launch((store, lease), &self.context, claim, &self.workers).await?;

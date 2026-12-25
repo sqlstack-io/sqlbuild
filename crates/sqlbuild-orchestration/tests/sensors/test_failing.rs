@@ -3,14 +3,14 @@
 use chrono::TimeDelta;
 use uuid::Uuid;
 
+use crate::authorization::models::Action;
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::main::read_person_sensor::read_person_sensor;
-use crate::sensors::main::sensor_failing::sensor_failing;
+use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{
     append_events, completed_tick, cursor_reset_tick, failed_tick, paused_tick, record_tick,
     republished_tick, snapshot, unanswered_tick,
@@ -19,6 +19,8 @@ use crate::sensors::tests::test_types::SensorFailingTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
+use dagnet_server::sensors::main::sensor_failing::sensor_failing;
 use dagnet_server::sensors::models::AbandonReason;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -97,7 +99,7 @@ fn given_a_long_failing_streak_when_reading_whether_a_sensor_fails_then_since_is
                     offset += 1;
                 }
             }
-            let (transaction, failing) = sensor_failing(
+            let (transaction, failing) = sensor_failing::<SensorDefinition>(
                 begin(store, TransactionMode::Read).await.expect("read"),
                 trigger.trigger_id,
             )
@@ -123,7 +125,7 @@ fn given_a_long_failing_streak_when_reading_whether_a_sensor_fails_then_since_is
                 "{}: since stays at the first failure",
                 test_case.description
             );
-            let state = read_person_sensor(
+            let state = read_person_sensor::<Action, SensorDefinition>(
                 store,
                 (&roles.context, credentials(&roles.administrator)),
                 ((location, "development"), (trigger.trigger_id, 1)),

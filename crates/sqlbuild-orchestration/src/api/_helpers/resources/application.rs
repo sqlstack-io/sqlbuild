@@ -12,7 +12,7 @@ use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::ServerFacts;
 use crate::health::models::RequestRecording;
 use crate::liveness::models::Liveness;
-use crate::node_states::models::NodeStateCache;
+use crate::node_states::types::NodeStateCache;
 use crate::runs::types::RunHandoff;
 use dagnet_server::api::main::transport::health_routes::health_routes;
 use dagnet_server::api::main::transport::time_request::time_request;

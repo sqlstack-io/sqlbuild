@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::run_core::group_outcomes::models::JobGroupRootFailure;
-use crate::run_core::runs::models::{NodeOutcome, RunOrigin, RunReasonCode};
 use crate::runs::models::{RunChange, RunWindow};
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin, RunReasonCode};
 
 pub(crate) use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_test_types::Backend;
@@ -363,17 +363,17 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         &self,
         (select, exclude): (&str, &str),
         _past: &crate::runs::types::PastRuns,
-    ) -> Result<Vec<String>, Box<crate::runs::models::SelectionProblem>> {
-        let known = |field: crate::runs::models::SelectionField, text: &str| {
+    ) -> Result<Vec<String>, Box<dagnet_server::runs::models::SelectionProblem>> {
+        let known = |field: dagnet_server::runs::models::SelectionField, text: &str| {
             let mut keys: std::collections::BTreeSet<String> = Default::default();
             for token in text.split(' ').filter(|token| !token.is_empty()) {
                 if !self.resources.iter().any(|resource| resource.key == token) {
                     let start = text.find(token).unwrap_or_default();
-                    return Err(Box::new(crate::runs::models::SelectionProblem {
+                    return Err(Box::new(dagnet_server::runs::models::SelectionProblem {
                         code: Some("S007".into()),
                         message: format!("unknown selector name '{token}'"),
                         help: None,
-                        location: Some(crate::runs::models::SelectionLocation {
+                        location: Some(dagnet_server::runs::models::SelectionLocation {
                             field,
                             token: token.to_owned(),
                             start: u32::try_from(start).unwrap_or_default(),
@@ -387,8 +387,11 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             }
             Ok(keys)
         };
-        let selected = known(crate::runs::models::SelectionField::Select, select)?;
-        let excluded = known(crate::runs::models::SelectionField::Exclude, exclude)?;
+        let selected = known(dagnet_server::runs::models::SelectionField::Select, select)?;
+        let excluded = known(
+            dagnet_server::runs::models::SelectionField::Exclude,
+            exclude,
+        )?;
         let selected = if select.trim().is_empty() {
             self.resources
                 .iter()
@@ -784,11 +787,11 @@ pub(crate) struct MemberRetryBudgetTestCase {
     pub(crate) failed_group_runs: usize,
     /// How the member's retry ends, and then the member held back behind it.
     pub(crate) retry_outcome: (
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
         dagnet_server::runs::models::RunOutcome,
     ),
     pub(crate) marts_outcome: (
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
         dagnet_server::runs::models::RunOutcome,
     ),
     /// Each member run claimed after the member's first try failed: its job and member attempt.
@@ -798,7 +801,7 @@ pub(crate) struct MemberRetryBudgetTestCase {
 
 pub(crate) struct GroupMemberRetryTestCase {
     /// How the member's node ended the attempt that retries.
-    pub(crate) first_outcome: crate::run_core::runs::models::NodeOutcome,
+    pub(crate) first_outcome: dagnet_server::runs::models::NodeOutcome,
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// The failing member's `retry_delay_seconds`.
@@ -981,7 +984,7 @@ pub(crate) struct NodeActionsTestCase {
     /// Each reported node with its outcome and action.
     pub(crate) reports: &'static [(
         &'static str,
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
         crate::runs::models::NodeAction,
     )],
     /// Each listed node's key, status and action, in key order.
@@ -1035,7 +1038,7 @@ pub(crate) struct StartMessageTestCase {
 /// A node the worker reports finished: its key, outcome and failure phase.
 pub(crate) type ReportedNode = (
     &'static str,
-    crate::run_core::runs::models::NodeOutcome,
+    dagnet_server::runs::models::NodeOutcome,
     Option<&'static str>,
 );
 
@@ -1219,13 +1222,13 @@ pub(crate) struct ReplacedMemberRetryTestCase {
 pub(crate) struct MemberRetryScopeTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) scope: crate::run_core::runs::models::RetryMemberScope,
+    pub(crate) scope: dagnet_server::runs::models::RetryMemberScope,
     /// The DuckShop orchestration case the group publishes.
     pub(crate) fixture: &'static str,
     /// How the failed attempt's customers and products nodes ended; inventory was skipped because of customers.
     pub(crate) outcomes: (
-        crate::run_core::runs::models::NodeOutcome,
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
     ),
     /// The nodes the person's attempt builds.
     pub(crate) expected_selection: &'static [&'static str],
@@ -1390,7 +1393,7 @@ pub(crate) struct ResumedMemberRetryTestCase {
     pub(crate) backend: Backend,
     /// How the retried member's next attempt ends.
     pub(crate) upstream: (
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
         dagnet_server::runs::models::RunOutcome,
     ),
     /// The nodes the blocked member's next attempt skips, with their causes.
@@ -1398,7 +1401,7 @@ pub(crate) struct ResumedMemberRetryTestCase {
     /// The group's status and reason code once it ends.
     pub(crate) expected_group: (
         dagnet_server::groups::models::RunStatus,
-        Option<crate::run_core::runs::models::RunReasonCode>,
+        Option<dagnet_server::runs::models::RunReasonCode>,
     ),
 }
 
@@ -1430,7 +1433,7 @@ pub(crate) struct GroupRootFailureTestCase {
 
 /// A request: its kind, its job, its own `warehouse` setting, and the build warehouse its version publishes.
 pub(crate) type WarehouseRequest = (
-    crate::run_core::runs::models::RunKind,
+    dagnet_server::runs::models::RunKind,
     Option<&'static str>,
     Option<&'static str>,
     Option<&'static str>,
@@ -1523,21 +1526,21 @@ pub(crate) struct SkippedMemberResumeTestCase {
     pub(crate) backend: Backend,
     /// How the load's first attempt ends: its nodes' outcome and its own.
     pub(crate) upstream_failure: (
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
         dagnet_server::runs::models::RunOutcome,
     ),
     /// Whether the skipped member runs again, then the group's status and reason code once it ends.
     pub(crate) expected_outcome: (
         bool,
         dagnet_server::groups::models::RunStatus,
-        Option<crate::run_core::runs::models::RunReasonCode>,
+        Option<dagnet_server::runs::models::RunReasonCode>,
     ),
 }
 
 /// A node of a member, as (node, outcome, the node it was skipped because of, its message).
 pub(crate) type ChainNode = (
     &'static str,
-    crate::run_core::runs::models::NodeOutcome,
+    dagnet_server::runs::models::NodeOutcome,
     Option<&'static str>,
     Option<&'static str>,
 );
@@ -1560,7 +1563,7 @@ pub(crate) struct SkipRootsTestCase {
     /// What orders_job's build records of holding orders back: the root's member, why, and the chain from the root to orders.
     pub(crate) expected_held_back: Option<(
         &'static str,
-        crate::run_core::group_outcomes::models::HeldBackKind,
+        dagnet_server::group_outcomes::models::HeldBackKind,
         &'static [&'static str],
     )>,
     /// How orders_job ends once its worker runs as told.
@@ -1841,7 +1844,7 @@ pub(crate) struct GroupAuditRerunTestCase {
     pub(crate) source: (&'static str, &'static str),
     /// How that member's nodes end, and the model the audit failed attached to, if any.
     pub(crate) failed_audit: (
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
         Option<&'static str>,
     ),
     /// The rerun's filter, `{failed}` standing for the source run's ID.
@@ -1863,7 +1866,7 @@ pub(crate) struct GroupRerunLinkTestCase {
     /// The selectors besides `run:<source>` the new run adds.
     pub(crate) also_select: &'static [&'static str],
     /// The new run's origin and the run it reruns, `true` for the source.
-    pub(crate) expected_link: (crate::run_core::runs::models::RunOrigin, bool),
+    pub(crate) expected_link: (dagnet_server::runs::models::RunOrigin, bool),
 }
 
 pub(crate) struct GroupAuditSkipTestCase {

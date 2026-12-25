@@ -75,6 +75,8 @@ impl dagnet_server::api::types::ServerConfiguration for ServerFacts {
                 heartbeat_days: Some(HEARTBEAT_RETENTION_DAYS),
                 location_health_days: Some(LOCATION_RETENTION_DAYS),
                 sensor_evaluation_days: Some(SENSOR_EVALUATION_RETENTION_DAYS),
+                run_summary_days: None,
+                scheduler_event_days: None,
             },
         }
     }

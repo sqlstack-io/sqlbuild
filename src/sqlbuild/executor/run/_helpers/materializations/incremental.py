@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
@@ -47,7 +48,12 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 )
 from sqlbuild.adapter.type_system.constants import MAX_DECIMAL_PRECISION
 from sqlbuild.adapter.type_system.main.decimal_union import decimal_union
-from sqlbuild.adapter.type_system.main.types_equal import types_equal
+from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_truncates
+from sqlbuild.adapter.type_system.main.text_insert_checks_length import (
+    text_insert_checks_length,
+)
+from sqlbuild.adapter.type_system.main.text_retyped import text_retyped
+from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
@@ -78,6 +84,7 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
 )
+from sqlbuild.executor.run._helpers.validation.altered_text import refuse_altered_text
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -101,6 +108,7 @@ from sqlbuild.executor.run._helpers.validation.repeated_keys import (
     refuse_repeated_keys,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import (
+    adopted_stored_columns,
     enforce_types_staged,
     stored_declared_columns,
 )
@@ -130,6 +138,11 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
+_INSERTING_POLICIES: frozenset[OnSchemaChange] = frozenset(
+    {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE}
+)
+_STORED_DECIMAL: re.Pattern[str] = re.compile(r"decimal\s*\(\s*\d+\s*,\s*\d+\s*\)", re.IGNORECASE)
+_NULLABLE_TYPE: re.Pattern[str] = re.compile(r"\s*nullable\s*\(", re.IGNORECASE)
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -226,7 +239,7 @@ def execute_incremental_entry(
         return pre_hook_exit
 
     try:
-        _prepare_delta_relation(
+        _stage_delta(
             context=context,
             target_database=target_database,
             target_schema=target_schema,
@@ -234,8 +247,6 @@ def execute_incremental_entry(
             preparation=preparation,
             statement_recorder=statement_recorder,
         )
-        refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
-        refuse_repeated_keys(context=context, relation=delta_qualified, unit="replay")
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -310,6 +321,14 @@ def execute_incremental_entry(
 
     try:
         with diagnostics_context(sqlbuild_phase="schema_change", sqlbuild_action_name="inspect"):
+            refuse_inserted_text_changes(
+                adapter=adapter,
+                connection=connection,
+                on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
+                target_columns=target_columns,
+                delta_columns=delta_columns,
+                delta_qualified=delta_qualified,
+            )
             warnings.extend(
                 _apply_schema_change(
                     context=context,
@@ -548,6 +567,29 @@ def _no_input_rows_result(
     )
 
 
+def _stage_delta(
+    *,
+    context: ModelMaterializationContext,
+    target_database: str | None,
+    target_schema: str | None,
+    delta_qualified: str,
+    preparation: _DeltaPreparation,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Build the delta relation, then refuse null merge keys and repeated keys in it."""
+
+    _prepare_delta_relation(
+        context=context,
+        target_database=target_database,
+        target_schema=target_schema,
+        delta_qualified=delta_qualified,
+        preparation=preparation,
+        statement_recorder=statement_recorder,
+    )
+    refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
+    refuse_repeated_keys(context=context, relation=delta_qualified, unit="replay")
+
+
 def _prepare_delta_relation(
     *,
     context: ModelMaterializationContext,
@@ -743,9 +785,14 @@ def _prepare_incremental_delta_types(
             if (
                 incoming_column is not None
                 and column_name_key(target_column.name) not in authoritative_names
-                and not types_equal(
-                    left=target_column.type,
-                    right=incoming_column.type,
+                and not type_holds(
+                    target_type=target_column.type,
+                    delta_type=incoming_column.type,
+                    dialect=adapter.sql_analysis_dialect_name,
+                )
+                and not text_cast_truncates(
+                    target_type=target_column.type,
+                    delta_type=incoming_column.type,
                     dialect=adapter.sql_analysis_dialect_name,
                 )
                 and _decimal_widening(
@@ -776,6 +823,11 @@ def _prepare_incremental_delta_types(
             declared_columns=tuple(desired_columns),
             table_config={"table_type": TableType.TRANSIENT},
             statement_recorder=statement_recorder,
+            adopted_columns=adopted_stored_columns(
+                adapter=adapter,
+                declared_columns=inputs.declared_columns if entry.type_enforcement else (),
+                stored_columns=inputs.target_columns,
+            ),
         )
 
     refuse_declared_nulls(
@@ -815,6 +867,71 @@ def _widenable_columns(
     return ()
 
 
+def _insert_holds(
+    *, adapter: BaseAdapter, on_schema_change: OnSchemaChange, target_type: str, delta_type: str
+) -> bool:
+    """Whether the target takes the delta's column as is, checking text length at INSERT."""
+
+    dialect: str | None = adapter.sql_analysis_dialect_name
+    return type_holds(target_type=target_type, delta_type=delta_type, dialect=dialect) or (
+        on_schema_change in _INSERTING_POLICIES
+        and text_insert_checks_length(
+            target_type=target_type, delta_type=delta_type, dialect=dialect
+        )
+    )
+
+
+def inserts_rows_on_schema_change(*, on_schema_change: OnSchemaChange) -> bool:
+    """Whether `on_schema_change` keeps inserting rows into the existing target columns."""
+
+    return on_schema_change in _INSERTING_POLICIES
+
+
+def refuse_inserted_text_changes(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    on_schema_change: OnSchemaChange,
+    target_columns: tuple[ColumnInfo, ...],
+    delta_columns: tuple[ColumnInfo, ...],
+    delta_qualified: str,
+) -> None:
+    """Refuse delta text the insert into the target would cut or change without an error."""
+
+    if on_schema_change not in _INSERTING_POLICIES:
+        return
+    target_map: dict[str, str] = {column_name_key(col.name): col.type for col in target_columns}
+    refuse_altered_text(
+        adapter=adapter,
+        connection=connection,
+        qualified=delta_qualified,
+        columns=tuple(
+            (column, target_map[column_name_key(column.name)])
+            for column in delta_columns
+            if column_name_key(column.name) in target_map
+            and text_retyped(
+                target_type=target_map[column_name_key(column.name)],
+                delta_type=column.type,
+                dialect=adapter.sql_analysis_dialect_name,
+            )
+            and not type_holds(
+                target_type=target_map[column_name_key(column.name)],
+                delta_type=column.type,
+                dialect=adapter.sql_analysis_dialect_name,
+            )
+            and (
+                on_schema_change == OnSchemaChange.IGNORE
+                or _insert_holds(
+                    adapter=adapter,
+                    on_schema_change=on_schema_change,
+                    target_type=target_map[column_name_key(column.name)],
+                    delta_type=column.type,
+                )
+            )
+        ),
+    )
+
+
 def untyped_side(*, adapter: BaseAdapter, types: tuple[str, str]) -> bool:
     """Whether either type is the adapter's marker for a column with no type evidence."""
     return adapter.untyped_column_type is not None and adapter.untyped_column_type in types
@@ -851,8 +968,11 @@ def _apply_schema_change(
             added.append(col)
         elif not untyped_side(
             adapter=adapter, types=(target_map[col_lower], col.type)
-        ) and not types_equal(
-            left=target_map[col_lower], right=col.type, dialect=adapter.sql_analysis_dialect_name
+        ) and not _insert_holds(
+            adapter=adapter,
+            on_schema_change=on_schema_change,
+            target_type=target_map[col_lower],
+            delta_type=col.type,
         ):
             type_changed.append(col)
 
@@ -1009,7 +1129,10 @@ def _decimal_widening(
     if union is None:
         return None
     precision, scale = union
-    if decimal_union(
+    nullable: bool = bool(_NULLABLE_TYPE.match(incoming.type)) and not _NULLABLE_TYPE.match(
+        stored.type
+    )
+    if not nullable and decimal_union(
         stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
     ) == (precision, scale):
         return stored
@@ -1024,7 +1147,11 @@ def _decimal_widening(
                 f"the table with `sqb build --full-refresh --select {model_name}`"
             ),
         )
-    return ColumnInfo(name=stored.name, type=f"DECIMAL({precision},{scale})")
+    decimal_type: str = f"DECIMAL({precision},{scale})"
+    widened, replaced = _STORED_DECIMAL.subn(
+        decimal_type, incoming.type if nullable else stored.type, count=1
+    )
+    return ColumnInfo(name=stored.name, type=widened if replaced else decimal_type)
 
 
 def _split_decimal_widenings(

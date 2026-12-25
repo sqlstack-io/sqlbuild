@@ -1,22 +1,22 @@
 //! One job's declaration reads like the job list; a full-refresh launch needs run.rewrite_history down to group children and records it.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::models::Action;
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, assign, credentials, orders_grant, role_fixture,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
-use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, listings::list_runs::list_runs,
-    requests::request_person_run::request_person_run,
+    listings::list_runs::list_runs, requests::request_person_run::request_person_run,
 };
 use crate::runs::models::{JobRunRequest, PersonRunRequest, RunRecord, RunRequest, RunWindow};
 use crate::runs::tests::helpers::{json_column, rows, snapshot};
@@ -28,6 +28,8 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_person_jobs::list_person_jobs;
+use dagnet_server::declarations::main::read_person_job::read_person_job;
 use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -111,7 +113,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 )]),
             };
             let read = |who, job: &'static str| {
-                read_person_job(
+                read_person_job::<Action, SqlRunHost>(
                     store,
                     who,
                     (location, "development", job),
@@ -169,7 +171,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 "{}: a clone job's settings are the flags its run executes with",
                 test_case.description
             );
-            let listed = list_person_jobs(
+            let listed = list_person_jobs::<Action, SqlRunHost>(
                 store,
                 administrator,
                 (location, "development"),
@@ -386,7 +388,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 .expect("elect")
                 .expect("leader");
             let scope = (location, "development");
-            advance_groups(store, &lease, (&BTreeMap::new(), scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&BTreeMap::new(), scope))
                 .await
                 .expect("start the group");
             let runs = list_runs(store, scope, 50).await.expect("runs").runs;

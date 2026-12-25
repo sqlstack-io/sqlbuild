@@ -7,16 +7,17 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::_helpers::health::observations::observe;
-use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationFact, LocationHealth, LocationHealthReport};
 use crate::platform::tests::helpers::deliver_all;
+use crate::platform::tests::helpers::target_problems;
 use crate::platform::tests::test_types::{RecallBacklogTestCase, RecallPruneTestCase};
 use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
 use crate::runs::models::RunLogRetention;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::problems::types::HostProblems;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -253,9 +254,9 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("read");
             let read_at = transaction.now;
-            let (transaction, problems) = location_problems(
+            let (transaction, problems) = target_problems(
                 transaction,
-                Some((location, "development")),
+                (location, "development"),
                 RunLogRetention::default(),
             )
             .await
@@ -289,9 +290,9 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                 test_case.backend,
                 test_case.description
             );
-            let (transaction, other) = location_problems(
+            let (transaction, other) = target_problems(
                 begin(store, TransactionMode::Read).await.expect("read"),
-                Some((location, "validation")),
+                (location, "validation"),
                 RunLogRetention::default(),
             )
             .await
@@ -510,9 +511,9 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
                         .expect("watchdog scan");
                 }
             }
-            let (transaction, problems) = location_problems(
+            let (transaction, problems) = target_problems(
                 begin(store, TransactionMode::Read).await.expect("read"),
-                Some((location, "development")),
+                (location, "development"),
                 retention,
             )
             .await

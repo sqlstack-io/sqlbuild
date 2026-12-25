@@ -7,18 +7,17 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::runs::main::requests::evaluate_selection::evaluate_selection;
-use crate::runs::main::requests::read_person_past_runs::read_person_past_runs;
-use crate::runs::main::requests::read_selection_variables::read_selection_variables;
-use crate::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;
-use crate::runs::models::{
-    PastRunsQuery, PastRunsRead, SelectionEvaluation, SelectionQuery, SelectionVocabulary,
-};
+use crate::authorization::models::Action;
+use crate::runs::models::{PastRunsQuery, PastRunsRead, PlannerSelection, SelectionVocabulary};
 use crate::runs::types::CommandPlanner;
-use crate::snapshots::models::SelectionVariables;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::requests::evaluate_selection::evaluate_selection;
+use dagnet_server::runs::main::requests::read_person_past_runs::read_person_past_runs;
+use dagnet_server::runs::main::requests::read_selection_variables::read_selection_variables;
+use dagnet_server::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;
+use dagnet_server::runs::models::{SelectionEvaluation, SelectionQuery, SelectionVariables};
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/selection",
@@ -42,10 +41,10 @@ pub(crate) async fn evaluate(
     Extension(default_role): Extension<DefaultRole>,
 ) -> Result<Json<SelectionEvaluation>, ApiError> {
     Ok(Json(
-        evaluate_selection(
+        evaluate_selection::<Action, _>(
             &store,
-            (planner.as_ref(), (&context, principal)),
-            (location_id, &target, &query),
+            (&PlannerSelection(planner), (&context, principal)),
+            ((location_id, &target), &query),
             default_role,
         )
         .await?,
@@ -68,9 +67,9 @@ pub(crate) async fn vocabulary(
     Extension(default_role): Extension<DefaultRole>,
 ) -> Result<Json<SelectionVocabulary>, ApiError> {
     Ok(Json(
-        read_selection_vocabulary(
+        read_selection_vocabulary::<Action, _>(
             &store,
-            (planner.as_ref(), (&context, principal)),
+            (&PlannerSelection(planner), (&context, principal)),
             (location_id, &target),
             default_role,
         )
@@ -87,13 +86,16 @@ pub(crate) async fn vocabulary(
 pub(crate) async fn variables(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path((location_id, target)): Path<(Uuid, String)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    (Extension(AuthenticatedPerson(principal, _)), Extension(planner)): (
+        Extension<AuthenticatedPerson>,
+        Extension<Arc<dyn CommandPlanner>>,
+    ),
     Extension(default_role): Extension<DefaultRole>,
 ) -> Result<Json<SelectionVariables>, ApiError> {
     Ok(Json(
-        read_selection_variables(
+        read_selection_variables::<Action, _>(
             &store,
-            (&context, principal),
+            (&PlannerSelection(planner), (&context, principal)),
             (location_id, &target),
             default_role,
         )
@@ -124,13 +126,12 @@ pub(crate) async fn past_runs(
         .filter(|id| !id.is_empty())
         .map(str::to_owned)
         .collect();
-    Ok(Json(
-        read_person_past_runs(
-            &store,
-            (planner.as_ref(), (&context, principal)),
-            (location_id, &target, &ids),
-            default_role,
-        )
-        .await?,
-    ))
+    let read = read_person_past_runs::<Action, _>(
+        &store,
+        (&PlannerSelection(planner), (&context, principal)),
+        ((location_id, &target), &ids),
+        default_role,
+    )
+    .await?;
+    Ok(Json(read.into()))
 }

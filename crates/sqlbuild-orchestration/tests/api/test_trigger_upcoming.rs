@@ -5,16 +5,18 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::test_types::UpcomingTestCase;
+use crate::authorization::models::Action;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
+use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
 
 #[test]
 fn given_running_and_paused_schedules_when_people_list_triggers_then_running_ones_carry_their_next_due_times()
@@ -80,17 +82,18 @@ fn given_running_and_paused_schedules_when_people_list_triggers_then_running_one
             let administrator = bootstrap_user(store, &audit, "orders-admin")
                 .await
                 .expect("administrator");
-            let listed: BTreeMap<String, Vec<DateTime<Utc>>> = list_person_triggers(
-                store,
-                (&audit, administrator),
-                (location, "development"),
-                DefaultRole::None,
-            )
-            .await
-            .expect("person triggers")
-            .into_iter()
-            .map(|record| (record.trigger.name, record.upcoming))
-            .collect();
+            let listed: BTreeMap<String, Vec<DateTime<Utc>>> =
+                list_person_triggers::<Action, SqlRunHost>(
+                    store,
+                    (&audit, administrator),
+                    (location, "development"),
+                    DefaultRole::None,
+                )
+                .await
+                .expect("person triggers")
+                .into_iter()
+                .map(|record| (record.trigger.name, record.upcoming))
+                .collect();
             let times = |texts: &[&str]| -> Vec<DateTime<Utc>> {
                 texts
                     .iter()

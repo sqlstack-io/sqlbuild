@@ -6,7 +6,7 @@ use axum::Router;
 use axum::routing::post;
 
 use crate::platform::main::installation::run_maintenance::run_maintenance;
-use crate::platform::main::person_reads::read_person_problems::read_person_problems;
+use crate::platform::tests::helpers::read_person_problems;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::webhooks::_helpers::delivery::deliver_webhook;

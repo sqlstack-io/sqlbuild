@@ -412,6 +412,21 @@ from tests.unit.src.sqlbuild.compiler.planner._helpers.changes._test_types impor
             expected_findings=(),
         ),
         DetectSchemaChangesTestCase(
+            description="sql server reads inferred bare text as its stored length of the same type",
+            yml_columns=(),
+            inferred_columns=(
+                InferredColumn(name="label", type="VARCHAR"),
+                InferredColumn(name="note", type="NVARCHAR"),
+            ),
+            warehouse_columns=(
+                ColumnInfo(name="label", type="varchar(4)"),
+                ColumnInfo(name="note", type="nvarchar(max)"),
+            ),
+            type_enforcement=True,
+            dialect="tsql",
+            expected_findings=(),
+        ),
+        DetectSchemaChangesTestCase(
             description="sql server still reports sized, non-text and inferred text changes",
             yml_columns=(
                 ColumnInfo(name="tier", type="VARCHAR(8)"),

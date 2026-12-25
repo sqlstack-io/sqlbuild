@@ -1,11 +1,5 @@
-//! Shared shapes of the node states cache.
+//! The node state views this server keeps.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-
-use uuid::Uuid;
-
-use crate::node_states::models::TargetCache;
-
-/// Each held target's view, keyed by location and target hash.
-pub(crate) type TargetCaches = Arc<Mutex<HashMap<(Uuid, String), Arc<TargetCache>>>>;
+/// This server's node state views, keyed by location and target; clones share them.
+pub type NodeStateCache =
+    dagnet_server::node_states::models::NodeStateCache<crate::runs::models::SqlRunHost>;

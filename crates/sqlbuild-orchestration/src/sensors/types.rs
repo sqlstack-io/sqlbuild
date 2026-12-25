@@ -14,9 +14,4 @@ pub type SensorEvaluationRequest =
 pub(crate) type SensorEvaluationFact =
     dagnet_server::sensors::models::SensorEvaluationFact<SensorDefinition, SensorEvent>;
 pub(crate) type NextEvent = dagnet_server::sensors::models::NextEvent<SensorEvent>;
-/// An end of a failing streak: when its tick started, then why it failed, its event and that event's summary.
-pub(crate) type StreakEnd = (
-    chrono::DateTime<chrono::Utc>,
-    (Option<String>, Option<String>, Option<String>),
-);
 pub(crate) type Scanned = dagnet_server::sensors::models::Scanned<SensorEvent>;

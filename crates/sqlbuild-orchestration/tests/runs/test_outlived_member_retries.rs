@@ -1,20 +1,21 @@
 //! A member attempt a person's retry stopped that is still running after the retry ended: the retry speaks for the member, and the group run waits for the stopped attempt.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::group_outcomes::models::UpstreamNodeOutcome;
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::main::execution::{
-    advance_groups::advance_groups, claim_next_run::claim_next_run, run_execution::run_execution,
-};
+use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::{end_stopped_attempt, group_status, retry_while_stopping};
 use crate::runs::tests::test_types::{OutlivedRetryGroupTestCase, OutlivedRetryOutcomesTestCase};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::group_outcomes::models::UpstreamNodeOutcome;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 
 #[test]
@@ -58,10 +59,10 @@ fn given_a_stopped_member_attempt_that_ends_after_its_retry_when_the_dependent_i
             end_stopped_attempt(store, &started).await;
             let (limits, lease) = (BTreeMap::new(), &started.lease);
             let scope = (started.location_id, "development");
-            advance_groups(store, lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                 .await
                 .expect("advance after the stopped attempt");
-            let dependent = claim_next_run(store, lease, &limits, Some(scope))
+            let dependent = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
                 .await
                 .expect("claim dependent")
                 .expect("marts runs after the retry");
@@ -118,7 +119,7 @@ fn given_a_stopped_member_attempt_still_running_when_every_member_has_ended_then
             let started = retry_while_stopping(store, 1).await;
             let (limits, lease) = (BTreeMap::new(), &started.lease);
             let scope = (started.location_id, "development");
-            let dependent = claim_next_run(store, lease, &limits, Some(scope))
+            let dependent = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
                 .await
                 .expect("claim dependent")
                 .expect("marts runs after the retry");
@@ -129,14 +130,14 @@ fn given_a_stopped_member_attempt_still_running_when_every_member_has_ended_then
             )
             .await;
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("advance after every member");
             }
             let while_running: RunStatus = group_status(store, &started).await;
             end_stopped_attempt(store, &started).await;
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("advance after the stopped attempt");
             }

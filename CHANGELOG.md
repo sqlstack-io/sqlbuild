@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.409.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.3...v0.409.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* clear an emptied ClickHouse partition without replacing it from an empty source ([bacf1af](https://github.com/sqlstack-io/sqlbuild/commit/bacf1af08e8740ad917348a401bf4eb35a6ef090))
+* fail on SQL Server text a declared type or an ignored type change would cut or change ([bacf1af](https://github.com/sqlstack-io/sqlbuild/commit/bacf1af08e8740ad917348a401bf4eb35a6ef090))
+
+## [0.409.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.2...v0.409.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* give more scalar types a type family, gated by the dialects that accept them ([d108dbf](https://github.com/sqlstack-io/sqlbuild/commit/d108dbff9dd73d43be28b2e92f6aa6f9110546b3))
+* plans show SQL Server's real text lengths, and appending narrower text into a wider column is no longer refused ([d108dbf](https://github.com/sqlstack-io/sqlbuild/commit/d108dbff9dd73d43be28b2e92f6aa6f9110546b3))
+* SQL Server snapshots refuse a longer text column, as Snowflake snapshots do ([d108dbf](https://github.com/sqlstack-io/sqlbuild/commit/d108dbff9dd73d43be28b2e92f6aa6f9110546b3))
+
+## [0.409.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.1...v0.409.2) (2026-12-24)
+
+
+### Performance Improvements
+
+* list Recall delivery runs in rolling windows ([#2759](https://github.com/sqlstack-io/sqlbuild/issues/2759)) ([fa9262f](https://github.com/sqlstack-io/sqlbuild/commit/fa9262f40ee3945aab0ca5fb100d1b37b957489b))
+
 ## [0.409.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.0...v0.409.1) (2026-12-24)
 
 

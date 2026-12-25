@@ -7,9 +7,9 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::models::CheckResultPath;
-use crate::node_states::main::list_person_checks::list_person_checks;
-use crate::node_states::models::NodeStateCache;
-use crate::warehouse_history::main::checks::read_person_check::read_person_check;
+use crate::authorization::models::Action;
+use crate::node_states::types::NodeStateCache;
+use crate::runs::models::SqlRunHost;
 use crate::warehouse_history::main::checks::read_person_check_evidence::read_person_check_evidence;
 use crate::warehouse_history::main::checks::read_person_check_sql::read_person_check_sql;
 use crate::warehouse_history::models::{CheckEvidence, CheckResult, CheckSql};
@@ -18,6 +18,8 @@ use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::api::main::transport::cached_json::cached_json;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::api::models::ReadQuery;
+use dagnet_server::node_states::main::list_person_checks::list_person_checks;
+use dagnet_server::node_states::main::read_person_check::read_person_check;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks", operation_id = "listPersonChecks",
@@ -34,7 +36,7 @@ pub(crate) async fn list(
     (Path((location_id, target)), headers): (Path<(Uuid, String)>, HeaderMap),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Response, ApiError> {
-    let listing = list_person_checks(
+    let listing = list_person_checks::<Action, SqlRunHost>(
         &cache,
         (&context, principal),
         (location_id, &target),
@@ -60,7 +62,7 @@ pub(crate) async fn history(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<CheckResult>>, ApiError> {
     Ok(Json(
-        read_person_check(
+        read_person_check::<Action, SqlRunHost>(
             &store,
             (&context, principal),
             (location_id, &target, &binding_key),
