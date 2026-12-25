@@ -24,6 +24,14 @@ class SourceSemanticBindingCase:
 
 
 @dataclass(frozen=True)
+class JoinGroupBindingCase:
+    description: str
+    model_sql: str
+    expected_errors: tuple[str, ...]
+    expected_built: bool
+
+
+@dataclass(frozen=True)
 class RelationStubNameCase:
     description: str
     stub_cte_name: str

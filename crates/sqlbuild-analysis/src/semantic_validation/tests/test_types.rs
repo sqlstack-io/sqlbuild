@@ -108,3 +108,10 @@ pub(super) struct CaseOnlyNoteTestCase {
     pub(super) sql: &'static str,
     pub(super) expected_messages: &'static [&'static str],
 }
+
+pub(crate) struct JoinGroupQualifierTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialects: &'static [&'static str],
+    pub(crate) sql: &'static str,
+    pub(crate) expected_unknown_qualifiers: &'static [&'static str],
+}

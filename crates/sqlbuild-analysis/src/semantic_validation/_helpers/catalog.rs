@@ -3,6 +3,7 @@
 use crate::compiler::main::compile_workers::compile_workers;
 use crate::parse_guard::main::polyglot_complexity_guard::polyglot_complexity_guard;
 use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
+use crate::semantic_validation::_helpers::join_groups::without_group_member_qualifiers;
 use crate::semantic_validation::main::normalize_batch;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -595,11 +596,15 @@ impl ProjectCatalog {
                 ));
             }
         }
-        let mut result = polyglot_sql::validation::validate_parsed_with_schema(
-            statements,
+        let mut result = without_group_member_qualifiers(
+            sql,
             self.dialect,
-            schema,
-            &self.options,
+            polyglot_sql::validation::validate_parsed_with_schema(
+                statements,
+                self.dialect,
+                schema,
+                &self.options,
+            ),
         );
         if result.valid {
             result.errors.extend(clause_errors);
