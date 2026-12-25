@@ -132,12 +132,18 @@ def test_given_a_keyed_model_when_its_replayed_rebuild_repeats_a_key_then_the_li
         for fragment in ("R018", "order_id=2 (2 rows)", "No rows from this build were written")
     ), output
     db_path: Path = project_dir / "shop.duckdb"
-    assert query_duckdb(
-        db_path=db_path, sql="SELECT * FROM main.latest_order_amounts ORDER BY order_id"
-    ) == [(1, 1, 450), (2, 2, 525)], output
-    assert query_duckdb(db_path=db_path, sql="SELECT * FROM main.order_amount_totals") == [
-        (2, 975)
-    ], output
+    assert (
+        tuple(
+            query_duckdb(
+                db_path=db_path, sql="SELECT * FROM main.latest_order_amounts ORDER BY order_id"
+            )
+        )
+        == test_case.expected_rows
+    ), output
+    assert (
+        tuple(query_duckdb(db_path=db_path, sql="SELECT * FROM main.order_amount_totals"))
+        == test_case.expected_totals
+    ), output
 
 
 @pytest.mark.parametrize(

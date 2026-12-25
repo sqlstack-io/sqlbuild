@@ -2546,6 +2546,8 @@ class RepeatedKeyRebuildE2ETestCase:
 
     description: str
     promotion_mode: str
+    expected_rows: tuple[tuple[int, int, int], ...] = ((1, 1, 450), (2, 2, 525))
+    expected_totals: tuple[tuple[int, int], ...] = ((2, 975),)
 
 
 @dataclass(frozen=True)

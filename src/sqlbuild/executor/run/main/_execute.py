@@ -472,8 +472,6 @@ def _immediate_lifecycle(
             hook_results=hook_results,
         )
     if rebuilds_live_incremental:
-        # The first-build checks can refuse these rows, and the live table holds rows that a
-        # refusal must not lose, so they are checked and audited before the table is replaced.
         return _staged_lifecycle(
             context=context, targets=targets, state=state, declared_columns=declared_columns
         )
