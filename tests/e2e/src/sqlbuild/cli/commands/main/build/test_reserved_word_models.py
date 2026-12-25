@@ -30,11 +30,51 @@ _RESERVED_WORD_MODEL_FILES: tuple[str, ...] = (
     "sql/models/orders.sql",
     "sql/models/select.sql",
 )
-_EXECUTED_SQL: str = (
+
+# The six models build concurrently and share the run's catalog listing, its commits and the
+# fingerprint table's creation, so whichever model needs one first runs it: `orders` may run
+# any of these or none, on either build, but no other statement besides its own writes.
+_SHARED_STATEMENTS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("COMMIT", "COMMIT"),
+        (
+            "SELECT",
+            "SELECT table_name, table_schema, table_type FROM information_schema.tables "
+            "WHERE 1=1 AND table_schema IN ('main') AND table_catalog = current_database()",
+        ),
+        (
+            "SELECT",
+            "SELECT 1 FROM (SELECT count(*) FILTER (WHERE table_name = 'orders') AS matched "
+            "FROM information_schema.tables WHERE true AND table_schema = 'main' "
+            "AND table_catalog = current_database()) WHERE matched > 0",
+        ),
+        (
+            "SELECT",
+            "SELECT 1 FROM (SELECT count(*) FILTER (WHERE view_name = 'orders') AS matched "
+            "FROM duckdb_views() WHERE NOT internal AND schema_name = 'main' "
+            "AND database_name = current_database()) WHERE matched > 0",
+        ),
+        (
+            "CREATE",
+            "CREATE TABLE IF NOT EXISTS main._sqlbuild_fingerprints (node_type VARCHAR NOT NULL, "
+            "node_name VARCHAR NOT NULL, target_database VARCHAR, target_schema VARCHAR, "
+            "target_name VARCHAR, run_id VARCHAR NOT NULL, definition_hash VARCHAR NOT NULL, "
+            "version_hash VARCHAR NOT NULL, schema_fingerprint VARCHAR NOT NULL, "
+            "definition_b64 VARCHAR NOT NULL, metadata_json_b64 VARCHAR NOT NULL, "
+            "ts TIMESTAMP NOT NULL, event_id VARCHAR)",
+        ),
+    }
+)
+_ORDERS_STATEMENTS: str = (
     "SELECT s.statement_kind, a.text FROM statements AS s JOIN artifacts AS a "
     "ON a.statement_id = s.statement_id AND a.role = 'executed_sql' "
-    "WHERE s.resource_name = 'orders' AND s.statement_kind <> 'INSERT' ORDER BY s.started_at"
+    "WHERE s.resource_name = 'orders' AND s.statement_kind <> 'INSERT' "
 )
+_SHARED_CONDITION: str = (
+    "(s.statement_kind IN ('SELECT', 'COMMIT') OR a.text LIKE '%sqlbuild_fingerprints%')"
+)
+_WRITES_SQL: str = f"{_ORDERS_STATEMENTS}AND NOT {_SHARED_CONDITION} ORDER BY s.started_at"
+_SHARED_SQL: str = f"{_ORDERS_STATEMENTS}AND {_SHARED_CONDITION}"
 
 
 @pytest.mark.parametrize(
@@ -55,8 +95,8 @@ _EXECUTED_SQL: str = (
                 '"select"': [(1, Decimal("5.00")), (2, Decimal("0.00")), (3, Decimal("7.50"))],
                 "order_totals": [(1, Decimal("5.00")), (3, Decimal("7.50"))],
             },
-            # Release 0.409.5 ran exactly these for `orders`, both builds, in this project with the
-            # reserved model names renamed to ordinary ones.
+            # The build without reserved-name quoting writes exactly these for `orders`, both
+            # builds, in this project with the reserved model names renamed to ordinary ones.
             expected_ordinary_statements=[
                 (
                     "CREATE",
@@ -66,10 +106,6 @@ _EXECUTED_SQL: str = (
                     "COMMENT",
                     "COMMENT ON TABLE main.orders__staging IS 'Orders, an ordinary model name beside the reserved ones.'",
                 ),
-                (
-                    "SELECT",
-                    "SELECT table_name, table_schema, table_type FROM information_schema.tables WHERE 1=1 AND table_schema IN ('main') AND table_catalog = current_database()",
-                ),
                 ("ALTER", "ALTER TABLE main.orders__staging RENAME TO orders"),
                 (
                     "CREATE",
@@ -78,14 +114,6 @@ _EXECUTED_SQL: str = (
                 (
                     "COMMENT",
                     "COMMENT ON TABLE main.orders__staging IS 'Orders, an ordinary model name beside the reserved ones.'",
-                ),
-                (
-                    "SELECT",
-                    "SELECT table_name, table_schema, table_type FROM information_schema.tables WHERE 1=1 AND table_schema IN ('main') AND table_catalog = current_database()",
-                ),
-                (
-                    "SELECT",
-                    "SELECT 1 FROM (SELECT count(*) FILTER (WHERE view_name = 'orders') AS matched FROM duckdb_views() WHERE NOT internal AND schema_name = 'main' AND database_name = current_database()) WHERE matched > 0",
                 ),
                 ("ALTER", 'ALTER TABLE main.orders RENAME TO "orders__swap_staging"'),
                 ("ALTER", "ALTER TABLE main.orders__staging RENAME TO orders"),
@@ -129,8 +157,11 @@ def test_given_models_named_after_reserved_words_when_building_twice_then_both_s
     second: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
-    executed: subprocess.CompletedProcess[str] = run_sqb(
-        command=("recall", "query", "--json", _EXECUTED_SQL), project_dir=project_dir
+    writes: subprocess.CompletedProcess[str] = run_sqb(
+        command=("recall", "query", "--json", _WRITES_SQL), project_dir=project_dir
+    )
+    shared: subprocess.CompletedProcess[str] = run_sqb(
+        command=("recall", "query", "--json", _SHARED_SQL), project_dir=project_dir
     )
 
     assert first.returncode == 0, first.stdout + first.stderr
@@ -144,11 +175,13 @@ def test_given_models_named_after_reserved_words_when_building_twice_then_both_s
         assert (
             query_duckdb(db_path=db_path, sql=f"SELECT * FROM main.{relation} ORDER BY 1") == rows
         ), relation
-    assert executed.returncode == 0, executed.stdout + executed.stderr
+    assert writes.returncode == 0, writes.stdout + writes.stderr
+    assert shared.returncode == 0, shared.stdout + shared.stderr
     statements: list[tuple[str, str]] = [
-        (kind, text) for kind, text in json.loads(executed.stdout)["rows"]
+        (kind, text) for kind, text in json.loads(writes.stdout)["rows"]
     ]
     assert statements == test_case.expected_ordinary_statements
+    assert {(kind, text) for kind, text in json.loads(shared.stdout)["rows"]} <= _SHARED_STATEMENTS
     assert query_duckdb(
         db_path=db_path,
         sql=(
