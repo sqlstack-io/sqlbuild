@@ -84,6 +84,7 @@ use pyo3::types::PyTuple;
 use pyo3::types::PyTupleMethods;
 use sqlbuild_analysis::analysis_route::main::key_names_column::key_names_column;
 use sqlbuild_analysis::sql_tokens::main::alias_problem::alias_problem;
+use sqlbuild_analysis::sql_tokens::main::stored_alias::stored_alias;
 use sqlbuild_attachments::audits::models::ArgumentValue;
 use sqlbuild_attachments::functions::models::KnownResources;
 use sqlbuild_discovery::model_files::models::NativeColumn;
@@ -1189,10 +1190,12 @@ pub enum ConfigBuild<'py> {
 #[pymethods]
 impl NativeModelConfigBuilder {
     #[new]
+    #[pyo3(signature = (layers, sources, target, adapter=None))]
     pub fn new(
         layers: (Bound<'_, PyAny>, Bound<'_, PyDict>, Bound<'_, PyTuple>),
         sources: (Bound<'_, PyDict>, Bound<'_, PyAny>),
         target: TargetInputs<'_>,
+        adapter: Option<String>,
     ) -> PyResult<Self> {
         let (run, target_namespace) = target;
         let (defaults, path_defaults, _hook_entry_types) = layers;
@@ -1217,6 +1220,8 @@ impl NativeModelConfigBuilder {
                         Ok((config_node(&database)?, config_node(&schema)?))
                     })
                     .transpose()?,
+                adapter,
+                stored_alias,
             },
             path_keys,
             environment: sources.1.unbind(),
@@ -1357,6 +1362,12 @@ struct SessionWarehouseQuery {
 }
 
 impl NativeModelValidator {
+    /// The effective adapter name, when the project names one.
+    #[must_use]
+    pub fn adapter(&self) -> Option<String> {
+        self.project.adapter.clone()
+    }
+
     /// The project's discovered resource names, which every reference resolves against.
     pub fn known_resources(&self) -> KnownResources<'_> {
         KnownResources {

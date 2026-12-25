@@ -5,3 +5,4 @@ pub mod definition_fingerprint;
 pub mod normalized_query_text;
 pub mod query_fingerprint;
 pub mod reserves_relation_name;
+pub mod stored_alias;

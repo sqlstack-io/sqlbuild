@@ -28,6 +28,8 @@ pub(super) fn built(test_case: &BuildTestCase) -> BuildOutcome {
         run_id: text("run_1"),
         target_name: text("dev"),
         target_namespace: test_case.target_namespace.clone(),
+        adapter: None,
+        stored_alias: |_, _| None,
     };
     let host = FixedHost {
         environment: vec![("SCHEMA_SUFFIX", "eu")],

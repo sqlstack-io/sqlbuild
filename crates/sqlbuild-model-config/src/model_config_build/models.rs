@@ -19,6 +19,10 @@ pub struct ConfigBuildInputs<H> {
     pub target_name: ConfigNode<H>,
     /// The active target's `(database, schema)`, without a target `None`.
     pub target_namespace: Option<(ConfigNode<H>, ConfigNode<H>)>,
+    /// The effective adapter name, when the project names one.
+    pub adapter: Option<String>,
+    /// The name an `alias` written in the adapter's own identifier quotes stores as, if it is one.
+    pub stored_alias: fn(Option<&str>, &str) -> Option<String>,
 }
 
 /// What the native header parse found in one header entry.
