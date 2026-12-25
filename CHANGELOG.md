@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.409.6](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.5...v0.409.6) (2026-12-25)
+
+
+### Bug Fixes
+
+* stop Snowflake --changed builds from rerunning models that read through __ref and __source ([#2773](https://github.com/sqlstack-io/sqlbuild/issues/2773)) ([a47822f](https://github.com/sqlstack-io/sqlbuild/commit/a47822f11df14f4f3f84b15abc3e40ff4136822e))
+
 ## [0.409.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.4...v0.409.5) (2026-12-25)
 
 
