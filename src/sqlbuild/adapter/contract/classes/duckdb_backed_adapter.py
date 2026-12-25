@@ -1351,6 +1351,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
+        name = self.stored_quoted_name(name) or name
         if schema is not None:
             answered, listed = RunRelationListings.listing_answer(
                 adapter=self,
@@ -1395,7 +1396,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted: str = ", ".join(_duckdb_string_literal(schema) for schema in schemas)
             query += f" AND table_schema IN ({quoted})"
         if names:
-            query += _names_filter(column="table_name", names=names)
+            query += _names_filter(
+                column="table_name", names=tuple(self.stored_quoted_name(n) or n for n in names)
+            )
         query += _catalog_filter(column="table_catalog", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(
@@ -1453,6 +1456,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
+        name = self.stored_quoted_name(name) or name
         query: str = (
             "SELECT column_name, data_type FROM information_schema.columns "
             f"WHERE table_name = {_duckdb_string_literal(name)}"
@@ -1469,6 +1473,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     ) -> tuple[ColumnInfo, ...]:
         """Bind the one relation instead of scanning the catalog; a missing one is an error."""
 
+        name = self.stored_quoted_name(name) or name
         relation: str = ".".join(
             _quote_duckdb_identifier(part) for part in (database, schema, name) if part is not None
         )
@@ -1496,7 +1501,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted: str = ", ".join(_duckdb_string_literal(schema) for schema in schemas)
             query += f" AND table_schema IN ({quoted})"
         if names:
-            query += _names_filter(column="table_name", names=names)
+            query += _names_filter(
+                column="table_name", names=tuple(self.stored_quoted_name(n) or n for n in names)
+            )
         query += _catalog_filter(column="table_catalog", database=database)
         query += " ORDER BY table_name, ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()

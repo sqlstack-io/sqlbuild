@@ -1,0 +1,5 @@
+name = "quoted_model_names"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"

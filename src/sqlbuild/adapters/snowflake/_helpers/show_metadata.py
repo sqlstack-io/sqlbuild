@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from sqlbuild.adapter.contract.main.written_name_part import written_name_part
 from sqlbuild.adapter.contract.models import RelationInfo
+from sqlbuild.adapter.contract.types import BuiltinAdapter
 from sqlbuild.adapter.relations.main.relation_age_timestamp import relation_age_timestamp_utc
 from sqlbuild.adapter.relations.models import ListedRelation
 
@@ -89,7 +91,7 @@ def _listed_relation(
         relation=RelationInfo(
             database=database,
             schema=str(row["schema_name"]).lower(),
-            name=stored_name.lower(),
+            name=written_name_part(BuiltinAdapter.SNOWFLAKE.value, stored_name),
             relation_type=relation_type,
             is_transient=is_transient,
             created_at=relation_age_timestamp_utc(row.get("created_on")),

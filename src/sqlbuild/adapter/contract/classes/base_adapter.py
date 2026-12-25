@@ -18,6 +18,7 @@ from sqlbuild._native import (
     SqlValueKind,
     render_insert_source_freshness_records_sql,
     reserves_relation_name,
+    stored_column_name,
 )
 from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
@@ -563,7 +564,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
             + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
+            + _build_names_filter(names=names, stored_quoted=self.stored_quoted_name)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -2174,6 +2175,16 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
             return part
         return self.render_identifier(part.lower() if self.folds_unquoted_names_to_lower else part)
 
+    def stored_quoted_name(self, part: str) -> str | None:
+        """The name the catalog stores for a part written in double quotes; None when unquoted.
+
+        `"large orders"` is stored as `large orders`; an unquoted part keeps the adapter's folding.
+        """
+
+        if not is_quoted_identifier(part):
+            return None
+        return stored_column_name(self.sql_analysis_dialect_name, part[1:-1], True)
+
     def render_identifier(self, name: str) -> str:
         """Render one SQL identifier using standard double-quote escaping."""
 
@@ -2793,14 +2804,23 @@ def _build_names_filter(
     names: tuple[str, ...] | None,
     column_name: str = "table_name",
     fold_unquoted: bool = False,
+    stored_quoted: Callable[[str], str | None] = lambda _name: None,
 ) -> str:
-    """Build an AND clause filtering to the given relation names, or also their lowered forms."""
+    """Build an AND clause filtering to the given relation names, or also their lowered forms.
+
+    A name `stored_quoted` answers for, one written in double quotes, matches only that answer.
+    """
 
     if not names:
         return ""
-    lowered: tuple[str, ...] = tuple(name.lower() for name in names) if fold_unquoted else ()
-    wanted: tuple[str, ...] = tuple(dict.fromkeys(names + lowered))
-    quoted: str = ", ".join(_quote_sql_string(name) for name in wanted)
+    spellings: list[str] = []
+    for name in names:
+        stored: str | None = stored_quoted(name)
+        if stored is not None:
+            spellings.append(stored)
+        else:
+            spellings.extend((name, name.lower()) if fold_unquoted else (name,))
+    quoted: str = ", ".join(_quote_sql_string(name) for name in dict.fromkeys(spellings))
     return f" AND {column_name} IN ({quoted})"
 
 

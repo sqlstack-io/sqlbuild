@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import RelationComments
 
 _PROPERTY: str = "N'MS_Description'"
@@ -66,8 +67,10 @@ def _literal(text: str) -> str:
 
 
 def _unbracketed(part: str) -> str:
-    """A name part as the extended-property procedures take it: without its `[...]` quotes."""
+    """A name part as the extended-property procedures take it: without its `[...]` or `"..."`."""
 
     if part.startswith("[") and part.endswith("]"):
         return part[1:-1].replace("]]", "]")
+    if is_quoted_identifier(part):
+        return part[1:-1]
     return part

@@ -289,3 +289,11 @@ class SqlServerReservedWordModelsE2ETestCase:
     expected_rows: dict[str, tuple[tuple[object, ...], ...]]
     # Each view's MS_Description after the second build.
     expected_view_descriptions: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerQuotedModelNamesE2ETestCase:
+    """The quoted model names edge case, built, given a new order, rebuilt and fully refreshed."""
+
+    description: str
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]

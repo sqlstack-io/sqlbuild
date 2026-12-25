@@ -486,7 +486,10 @@ class PostgresAdapter(
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
-        reachable: tuple[str, ...] = tuple(dict.fromkeys((name, name.lower())))
+        quoted: str | None = self.stored_quoted_name(name)
+        reachable: tuple[str, ...] = (
+            (quoted,) if quoted is not None else tuple(dict.fromkeys((name, name.lower())))
+        )
         if schema:
             answers: list[tuple[bool, RelationInfo | None]] = [
                 RunRelationListings.listing_answer(
@@ -521,7 +524,9 @@ class PostgresAdapter(
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
             + _build_schemas_filter(schemas=_stored_schemas(schemas))
-            + _build_names_filter(names=names, fold_unquoted=True)
+            + _build_names_filter(
+                names=names, fold_unquoted=True, stored_quoted=self.stored_quoted_name
+            )
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -613,7 +618,9 @@ class PostgresAdapter(
             "SELECT table_name, column_name, data_type "
             "FROM information_schema.columns WHERE 1=1"
             + _build_schemas_filter(schemas=_stored_schemas(schemas))
-            + _build_names_filter(names=names, fold_unquoted=True)
+            + _build_names_filter(
+                names=names, fold_unquoted=True, stored_quoted=self.stored_quoted_name
+            )
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY table_name, ordinal_position"
         )
@@ -2552,9 +2559,7 @@ class PostgresAdapter(
         return None
 
     def describe_relation(self, *, connection: Any, relation: str) -> tuple[ColumnInfo, ...]:
-        parts: list[str] = [
-            part[1:-1] if is_quoted_identifier(part) else part for part in relation.split(".")
-        ]
+        parts: list[str] = [self.stored_quoted_name(part) or part for part in relation.split(".")]
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None

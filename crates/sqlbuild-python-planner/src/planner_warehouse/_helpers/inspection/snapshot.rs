@@ -48,6 +48,7 @@ use sqlbuild_python_project::planner_phases::main::text::text;
 use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use sqlbuild_python_project::planner_scope::main::build_upstream_intermediate_source_map::build_upstream_intermediate_source_map;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
+use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Default)]
@@ -380,6 +381,9 @@ fn optional_names<'py>(
 }
 
 /// A lowercased `(database, schema, name)`, the database being the one the relation is read in.
+///
+/// A name written in double quotes, such as `"large orders"`, is compared without them, as the
+/// catalog lists it.
 fn relation_identity<'py>(
     database: &Bound<'py, PyAny>,
     location: &Bound<'py, PyAny>,
@@ -392,12 +396,15 @@ fn relation_identity<'py>(
             value.call_method0("lower")
         }
     };
+    let name: String = native_field(location, "name")?.extract()?;
     Ok(PyTuple::new(
         py,
         [
             lowered(database.clone())?,
             lowered(native_field(location, "schema")?)?,
-            lowered(native_field(location, "name")?)?,
+            unquoted_column_name(&name)
+                .to_lowercase()
+                .into_bound_py_any(py)?,
         ],
     )?
     .into_any())

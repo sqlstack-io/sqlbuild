@@ -90,6 +90,27 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
                 "order_totals": ((3, 103), (4, 104), (5, 105), (6, 206)),
             },
         ),
+        PostgresReservedWordModelsE2ETestCase(
+            description="a table and a delete_insert incremental with mixed-case quoted names",
+            models={
+                "orders": (
+                    "MODEL (description 'Orders over 102 cents.', materialized table,\n"
+                    "  alias '\"Orders\"');\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders") '
+                    "WHERE amount_cents > 102\n"
+                ),
+                "replaced": (
+                    "MODEL (description 'Orders replaced by id.', materialized incremental,\n"
+                    "  incremental_strategy delete_insert, unique_key [order_id],\n"
+                    "  alias '\"Replaced\"');\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders")\n'
+                ),
+            },
+            expected_rows={
+                '"Orders"': ((3, 103), (4, 104), (5, 105), (6, 206)),
+                '"Replaced"': ((1, 101), (2, 102), (3, 103), (4, 104), (5, 105), (6, 206)),
+            },
+        ),
     ],
     ids=lambda case: case.description,
 )

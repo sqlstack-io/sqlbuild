@@ -47,3 +47,11 @@ class CreateRaceTestCase:
     errors: tuple[str, ...]
     expected_attempts: int
     expected_outcome: AbstractContextManager[object]
+
+
+@dataclass(frozen=True)
+class WrittenNamePartTestCase:
+    description: str
+    dialect: str
+    stored: str
+    expected_written: str

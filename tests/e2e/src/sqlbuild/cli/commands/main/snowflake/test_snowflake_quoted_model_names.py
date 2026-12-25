@@ -1,4 +1,4 @@
-"""Snowflake e2e: models given quoted names with spaces build, rebuild and fully refresh."""
+"""Snowflake e2e: models given quoted names build, rebuild and fully refresh."""
 
 from __future__ import annotations
 
@@ -48,6 +48,27 @@ from tests.integration.src.sqlbuild.adapters.snowflake.helpers import build_uniq
                 '"large orders"': ((3, 103), (4, 104), (6, 206)),
                 '"replaced orders"': ((1, 101), (2, 102), (3, 103), (4, 104), (6, 206)),
                 "order_totals": ((3, 103), (4, 104), (6, 206)),
+            },
+        ),
+        SnowflakeQuotedModelNamesE2ETestCase(
+            description="a table and a delete_insert incremental with mixed-case quoted names",
+            models={
+                "orders": (
+                    "MODEL (description 'Orders over 102 cents.', materialized table,\n"
+                    "  alias '\"Orders\"');\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders") '
+                    "WHERE amount_cents > 102\n"
+                ),
+                "replaced": (
+                    "MODEL (description 'Orders replaced by id.', materialized incremental,\n"
+                    "  incremental_strategy delete_insert, unique_key [order_id],\n"
+                    "  alias '\"Replaced\"');\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders")\n'
+                ),
+            },
+            expected_rows={
+                '"Orders"': ((3, 103), (4, 104), (6, 206)),
+                '"Replaced"': ((1, 101), (2, 102), (3, 103), (4, 104), (6, 206)),
             },
         ),
     ],

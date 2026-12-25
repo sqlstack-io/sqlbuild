@@ -2866,3 +2866,12 @@ class ReservedWordModelsE2ETestCase:
     expected_rows: dict[str, list[tuple[object, ...]]]
     expected_ordinary_statements: list[tuple[str, str]]
     expected_ordinary_fingerprint: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class QuotedModelNamesE2ETestCase:
+    """The quoted model names edge case, built, given a new order, rebuilt and fully refreshed."""
+
+    description: str
+    expected_rows: dict[str, list[tuple[object, ...]]]
+    expected_relations: list[tuple[str]]
