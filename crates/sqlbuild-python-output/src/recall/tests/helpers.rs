@@ -5,11 +5,13 @@ use sqlbuild_orchestration::run_core::runs::models::RecallDeliveryInvocation;
 use sqlbuild_orchestration::run_output::models::RecallRecord;
 use sqlbuild_recall::records::constants::ORCHESTRATED_ORIGIN;
 use sqlbuild_recall::records::main::invocation_row::invocation_row;
-use sqlbuild_recall::records::models::{InvocationContext, RecallValue, RowEnvelope};
+use sqlbuild_recall::records::models::{InvocationContext, RecallRow, RecallValue, RowEnvelope};
 use sqlbuild_recall::schema::models::Table;
 use uuid::Uuid;
 
-use crate::recall::_helpers::stand_in::{Header, HeaderWatch, stand_in, watched};
+use crate::recall::_helpers::stand_in::{
+    Header, HeaderWatch, delivery_stand_in, stand_in, watched,
+};
 use crate::recall::tests::test_types::StandInTestCase;
 
 const INVOCATION_ID: &str = "worker/claim";
@@ -70,15 +72,45 @@ pub(crate) fn decided(test_case: &StandInTestCase) -> Header {
             values: BTreeMap::new(),
         }))
         .collect();
-    let invocation = RecallDeliveryInvocation {
+    stand_in(
+        &watched(HeaderWatch::default(), &records),
+        (&claimed(ended), PRODUCER_VERSION),
+        ended + TimeDelta::seconds(test_case.decided_after),
+    )
+}
+
+/// The claimed invocation every test copies, its run ended at `ended`.
+fn claimed(ended: DateTime<Utc>) -> RecallDeliveryInvocation {
+    RecallDeliveryInvocation {
         invocation_id: INVOCATION_ID.to_owned(),
         invocation_started_at: INVOCATION_STARTED_AT.to_owned(),
         run_id: Uuid::nil(),
         run_ended_at: ended,
-    };
-    stand_in(
+    }
+}
+
+/// The `(stream, flush_complete)` of each stand-in delivery row for copied pages that did or did not hold the invocation's own delivery rows.
+pub(crate) fn stand_in_deliveries(own_delivery: bool) -> Option<Vec<(RecallValue, RecallValue)>> {
+    let records: Vec<RecallRecord> = own_delivery
+        .then(|| RecallRecord {
+            table: Table::Delivery,
+            values: BTreeMap::new(),
+        })
+        .into_iter()
+        .collect();
+    let ended: DateTime<Utc> = DateTime::parse_from_rfc3339(RUN_ENDED_AT)
+        .expect("a valid timestamp")
+        .to_utc();
+    let column =
+        |row: &RecallRow, name: &str| row.value(name).cloned().unwrap_or(RecallValue::Null);
+    delivery_stand_in(
         &watched(HeaderWatch::default(), &records),
-        (&invocation, PRODUCER_VERSION),
-        ended + TimeDelta::seconds(test_case.decided_after),
+        (&claimed(ended), PRODUCER_VERSION),
+        RUN_ENDED_AT,
     )
+    .map(|rows| {
+        rows.iter()
+            .map(|row| (column(row, "stream"), column(row, "flush_complete")))
+            .collect()
+    })
 }

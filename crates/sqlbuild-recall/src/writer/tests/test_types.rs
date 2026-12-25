@@ -469,3 +469,85 @@ pub(crate) struct DeliveredLookupTestCase {
     /// SQLite VM instructions the lookup may take; a scan of the stored rows takes many times more.
     pub(crate) expected_instructions_at_most: u64,
 }
+
+/// What a fanned-out session left: delivery rows in the primary and the sink, flush completeness, and stopped-sink notices.
+#[derive(Debug, PartialEq)]
+pub(crate) struct FannedOut {
+    pub(crate) primary_delivery_rows: usize,
+    pub(crate) sink_delivery_rows: usize,
+    pub(crate) flush_complete: bool,
+    pub(crate) stopped_notices: usize,
+}
+
+pub(crate) struct FanOutTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) sink: ScriptedStore,
+    pub(crate) expected_fan_out: FannedOut,
+}
+
+/// A hosted store that fails to open when `unreachable`, refuses its first `refused` inserts, and records the tables of every insert it accepts.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ScriptedStore {
+    pub(crate) unreachable: bool,
+    pub(crate) refused: usize,
+    /// Insert attempts and the tables of accepted rows, woken by each attempt.
+    pub(crate) received: Arc<(Mutex<(usize, Vec<Table>)>, Condvar)>,
+}
+
+impl ScriptedStore {
+    /// The store's attempts and accepted tables once it has seen an insert, or after `bound` without one.
+    pub(crate) fn after_first_insert(&self, bound: Duration) -> (usize, Vec<Table>) {
+        let (received, inserted) = &*self.received;
+        let received = received
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inserted
+            .wait_timeout_while(received, bound, |(attempts, _)| *attempts == 0)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0
+            .clone()
+    }
+}
+
+impl RecallStore for ScriptedStore {
+    fn insert(&self, rows: &[RecallRow], _give_up: Instant) -> Result<InsertOutcome, StoreError> {
+        let (received, inserted) = &*self.received;
+        let mut received = received
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        received.0 += 1;
+        inserted.notify_all();
+        if received.0 <= self.refused {
+            return Err(StoreError::new(
+                StoreErrorKind::Busy,
+                "the insert timed out",
+            ));
+        }
+        received.1.extend(rows.iter().map(|row| row.table));
+        Ok(InsertOutcome::default())
+    }
+}
+
+impl RecallStoreOpener for ScriptedStore {
+    fn open(
+        &self,
+        _envelope: &RowEnvelope,
+        _give_up: Instant,
+    ) -> Result<Box<dyn RecallStore>, StoreError> {
+        if self.unreachable {
+            return Err(StoreError::new(
+                StoreErrorKind::Busy,
+                "the store is unreachable",
+            ));
+        }
+        Ok(Box::new(self.clone()))
+    }
+
+    fn batch_rows(&self) -> usize {
+        1_000
+    }
+
+    fn batch_window(&self) -> Duration {
+        Duration::from_millis(10)
+    }
+}

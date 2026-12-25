@@ -1,4 +1,4 @@
-//! `delivered_invocations`: which of some invocations a store holds the invocations row of, the row a copy writes last.
+//! `delivered_invocations`: which of some invocations a store holds a delivery row of, the rows a session writes at close and a copy writes last.
 
 use std::collections::BTreeSet;
 
@@ -7,8 +7,9 @@ use crate::schema::models::Table;
 use crate::store::constants::DELIVERED_IDS_PER_STATEMENT;
 use crate::store::errors::{StoreError, StoreErrorKind};
 use crate::store::models::SqliteStore;
+use crate::writer::models::DeliveryStream;
 
-/// Each ID is one probe of the table's unique key; the table, not the `invocations` view, so heartbeats or events alone never count as delivered.
+/// Each ID is one probe of the table's unique key, at the invocation stream's row, which every session and copy writes with the other streams'. A header, heartbeats or events alone never count as delivered: a live writer records the header first.
 pub fn delivered_invocations(
     store: &SqliteStore,
     invocation_ids: &[String],
@@ -20,8 +21,9 @@ pub fn delivered_invocations(
         let found: rusqlite::Result<Vec<String>> = store
             .connection
             .prepare(&format!(
-                "SELECT invocation_id FROM {} WHERE invocation_id IN ({})",
-                table_spec(Table::Invocations).name,
+                "SELECT invocation_id FROM {} WHERE stream = '{}' AND invocation_id IN ({})",
+                table_spec(Table::Delivery).name,
+                DeliveryStream::Invocation.as_str(),
                 placeholders.join(", ")
             ))
             .and_then(|mut statement| {

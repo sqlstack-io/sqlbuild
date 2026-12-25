@@ -17,11 +17,12 @@ use crate::writer::_helpers::queue::WriterState;
 use crate::writer::constants::EARLY_BATCH_BYTES;
 use crate::writer::main::start_recall_session::start_recall_session;
 use crate::writer::models::{
-    DeliveryStream, DeliverySummary, Priority, SessionConfig, SessionStore, SetupOutcome,
+    DeliveryStream, DeliverySummary, FanOutOpener, Priority, SessionConfig, SessionStore,
+    SetupOutcome,
 };
 use crate::writer::tests::test_types::{
-    CopyingReplacement, CreatingStore, OutputBytesStore, PartialStore, PrefixReplacement,
-    RecordedSession, RecordingReplacement, SlowFinalRowsStore,
+    CopyingReplacement, CreatingStore, FannedOut, OutputBytesStore, PartialStore,
+    PrefixReplacement, RecordedSession, RecordingReplacement, ScriptedStore, SlowFinalRowsStore,
 };
 
 /// The envelope of invocation `invocation_id`.
@@ -877,18 +878,23 @@ pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (u64, usize) {
     )
     .expect("the schema is created");
     let rows: Vec<RecallRow> = (0..stored)
-        .map(|index| {
-            invocation_row(
-                &RowEnvelope {
-                    invocation_id: format!("worker/claim-{index:06}/session"),
-                    ..setup.clone()
-                },
-                &InvocationContext::default(),
-            )
+        .flat_map(|index| {
+            let envelope = RowEnvelope {
+                invocation_id: format!("worker/claim-{index:06}/session"),
+                ..setup.clone()
+            };
+            DeliveryStream::ALL.map(|stream| {
+                crate::records::main::delivery_row::delivery_row(
+                    &envelope,
+                    stream.as_str(),
+                    (&crate::records::models::DeliveryCounts::default(), true),
+                    "2026-01-02T03:04:05Z",
+                )
+            })
         })
         .collect();
     crate::store::main::insert_rows::insert_rows(&store, &rows, "2026-01-02T03:04:05Z")
-        .expect("the invocations are stored");
+        .expect("the delivery rows are stored");
     let ids: Vec<String> = (0..asked)
         .map(|index| format!("worker/claim-{:06}/session", index * 2))
         .collect();
@@ -912,3 +918,35 @@ pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (u64, usize) {
 
 /// SQLite VM instructions between progress callbacks while counting a lookup's instructions.
 const DELIVERED_LOOKUP_STEP: i32 = 100;
+
+/// Run a session fanned out to a recording primary and `sink`, closing once the first batch has reached the primary.
+pub(crate) fn fanned_out(sink: ScriptedStore) -> FannedOut {
+    let primary = ScriptedStore::default();
+    let session = start_recall_session(SessionConfig {
+        store: SessionStore::Hosted(Arc::new(FanOutOpener {
+            primary: Arc::new(primary.clone()),
+            sink: Arc::new(sink.clone()),
+        })),
+        maintenance: false,
+        ..config(PathBuf::from("unused"), "fanned-out")
+    });
+    session.append_output(OutputStream::Stdout, b"printed\n");
+    primary.after_first_insert(Duration::from_secs(10));
+    let summary = session.close();
+    let delivery_rows = |tables: Vec<Table>| {
+        tables
+            .into_iter()
+            .filter(|table| *table == Table::Delivery)
+            .count()
+    };
+    FannedOut {
+        primary_delivery_rows: delivery_rows(primary.after_first_insert(Duration::ZERO).1),
+        sink_delivery_rows: delivery_rows(sink.after_first_insert(Duration::ZERO).1),
+        flush_complete: summary.flush_complete,
+        stopped_notices: session
+            .notices()
+            .iter()
+            .filter(|notice| notice.contains("live Recall copy"))
+            .count(),
+    }
+}

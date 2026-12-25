@@ -2,6 +2,8 @@
 mod artifacts;
 #[path = "tests/test_delivered.rs"]
 mod delivered;
+#[path = "tests/test_fan_out.rs"]
+mod fan_out;
 #[path = "tests/helpers.rs"]
 mod helpers;
 #[path = "tests/test_queue.rs"]

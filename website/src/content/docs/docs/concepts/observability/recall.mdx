@@ -216,10 +216,22 @@ to start with a longer interval, because passes further apart skip runs.
 The writer needs `SELECT` and `INSERT` on the store: it reads which runs the store already holds
 before it writes the rest. Copies are idempotent and only cover runs within `retention`.
 
+When the `write_connection` is a ClickHouse connection that the worker's own environment resolves,
+the worker also writes its history there while the run is running, so a running run shows in
+`sqb recall query` before it ends. The store holds an invocation once it has the invocation's
+`recall_delivery` rows. A worker that writes its history in full writes them when it exits, and
+the copy skips that invocation. If the store refuses one of the worker's writes, the worker stops
+writing there and the copy writes the whole invocation again. The Recall views show each row once;
+the raw `recall_*` tables can hold a second copy until ClickHouse merges them.
+
 A worker stopped before it recorded its invocation leaves events but no `recall_invocations` row.
 Once its run has ended and no more of its rows can come, the copy writes that row with
 `history_incomplete` set. The row names the command and subcommand when the invocation recorded a
 heartbeat, and leaves them empty otherwise.
+
+A worker stopped before it exited leaves no `recall_delivery` rows. Once no more of its rows can
+come, the copy writes one for each stream with `flush_complete = 0`, so `output_invocations` shows
+the invocation's output as incomplete.
 
 The server deletes a finished run's log
 [`run_log_days`](/docs/concepts/orchestration/server#set-retention) after it ends (14 days by

@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_discovery::models::ConfigValue;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_cli::dispatch::models::CommandFacts;
@@ -32,7 +33,7 @@ use sqlbuild_recall::store::models::QuarantineOutcome;
 use sqlbuild_recall::writer::constants::DEFAULT_HEARTBEAT_INTERVAL_MS;
 use sqlbuild_recall::writer::main::start_recall_session::start_recall_session;
 use sqlbuild_recall::writer::models::{
-    DeliverySummary, RecallSession, SessionConfig, SessionStore, SetupOutcome,
+    DeliverySummary, FanOutOpener, RecallSession, SessionConfig, SessionStore, SetupOutcome,
 };
 
 use crate::recall::_helpers::clickhouse_store::ClickHouseStoreOpener;
@@ -374,6 +375,25 @@ fn quarantined_notice(path: &Path) -> Option<String> {
     }
 }
 
+/// The ClickHouse store `settings` resolved, opened on the delivery thread.
+fn clickhouse_opener(
+    (settings, project_dir): (&RecallSettings, &Path),
+    (config, database): (&[(String, ConfigValue)], &str),
+    sqlbuild_version: &str,
+) -> ClickHouseStoreOpener {
+    ClickHouseStoreOpener {
+        location: ClickHouseLocation::new(
+            config,
+            database,
+            settings.retention_days,
+            sqlbuild_version,
+        ),
+        retention_notice: notice_due,
+        project_dir: project_dir.to_path_buf(),
+        information: Mutex::default(),
+    }
+}
+
 pub(crate) fn started_session(
     py: Python<'_>,
     (args, identity, facts): (&Bound<'_, PyAny>, &Bound<'_, PyAny>, &CommandFacts),
@@ -381,6 +401,19 @@ pub(crate) fn started_session(
     (sqlbuild_version, run_settings): (&str, Option<&str>),
 ) -> PyResult<Option<Arc<RecallSession>>> {
     let store: SessionStore = match hosted {
+        Some(SessionStore::Hosted(server)) => match &settings.store {
+            StoreLocation::ClickHouse {
+                config, database, ..
+            } => SessionStore::Hosted(Arc::new(FanOutOpener {
+                primary: server,
+                sink: Arc::new(clickhouse_opener(
+                    (settings, project_dir),
+                    (config, database),
+                    sqlbuild_version,
+                )),
+            })),
+            _ => SessionStore::Hosted(server),
+        },
         Some(store) => store,
         None => match &settings.store {
             StoreLocation::Sqlite { path } => {
@@ -396,17 +429,11 @@ pub(crate) fn started_session(
             }
             StoreLocation::ClickHouse {
                 config, database, ..
-            } => SessionStore::Hosted(Arc::new(ClickHouseStoreOpener {
-                location: ClickHouseLocation::new(
-                    config,
-                    database,
-                    settings.retention_days,
-                    sqlbuild_version,
-                ),
-                retention_notice: notice_due,
-                project_dir: project_dir.to_path_buf(),
-                information: Mutex::default(),
-            })),
+            } => SessionStore::Hosted(Arc::new(clickhouse_opener(
+                (settings, project_dir),
+                (config, database),
+                sqlbuild_version,
+            ))),
             StoreLocation::Unsupported {
                 connection,
                 adapter,

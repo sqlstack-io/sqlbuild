@@ -27,7 +27,9 @@ use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
 
 use crate::recall::_helpers::clickhouse_store::ClickHouseStoreOpener;
 use crate::recall::_helpers::session::notice_due;
-use crate::recall::_helpers::stand_in::{Header, HeaderWatch, stand_in, watched};
+use crate::recall::_helpers::stand_in::{
+    Header, HeaderWatch, delivery_stand_in, settled, stand_in, watched,
+};
 use crate::recall::constants::{
     RECALL_DELIVERY_ERROR_CHARACTERS, RECALL_DELIVERY_INVOCATION, RECALL_DELIVERY_PASS_SECONDS,
 };
@@ -240,7 +242,7 @@ fn copy_unheld(
     ((copied, incomplete), None)
 }
 
-/// Every page of one invocation, each written as one batch, then a header for one that recorded none once no more of its rows can come: whether it ended with its own header, or `None` while it waits for one. An invocation the server pruned meanwhile is done.
+/// Every page of one invocation, each written as one batch, then, once its header is settled, the header if its worker never recorded one and its delivery rows, stand-ins for any its worker never wrote: whether it ended with its own header, or `None` while it waits. The delivery rows come last, since any of them marks the invocation delivered. An invocation the server pruned meanwhile is done.
 fn copy_invocation(
     py: Python<'_>,
     connection: &DeliveryConnection,
@@ -249,6 +251,7 @@ fn copy_invocation(
 ) -> Result<Option<bool>, String> {
     let mut after: Option<RecallDeliveryCursor> = None;
     let mut watch: HeaderWatch = HeaderWatch::default();
+    let mut delivery: Vec<RecallRow> = Vec::new();
     loop {
         let page: Option<RecallDeliveryPage> = py
             .detach(|| {
@@ -263,13 +266,26 @@ fn copy_invocation(
         let Some(page) = page else {
             return Ok(Some(true));
         };
-        insert_page(store, page_rows(invocation, &page)?)?;
+        delivery.extend(insert_page(store, page_rows(invocation, &page)?)?);
         watch = watched(watch, &page.records);
         let Some(next) = page.next else {
-            return match stand_in(&watch, (invocation, &page.producer_version), Utc::now()) {
-                Header::Own => Ok(Some(true)),
-                Header::StandIn(header) => insert_batch(store, &[header]).map(|()| Some(false)),
-                Header::Waiting => Ok(None),
+            let now: DateTime<Utc> = Utc::now();
+            let header: Header = stand_in(&watch, (invocation, &page.producer_version), now);
+            let stand_ins: Option<Vec<RecallRow>> = delivery_stand_in(
+                &watch,
+                (invocation, &page.producer_version),
+                &format_timestamp(SystemTime::from(now)),
+            );
+            return match (header, stand_ins) {
+                (Header::Waiting, _) => Ok(None),
+                (Header::Own, Some(_)) if !settled(&watch, invocation, now) => Ok(None),
+                (Header::Own, stand_ins) => {
+                    insert_batch(store, &stand_ins.unwrap_or(delivery)).map(|()| Some(true))
+                }
+                (Header::StandIn(header), stand_ins) => {
+                    insert_batch(store, &[header])?;
+                    insert_batch(store, &stand_ins.unwrap_or(delivery)).map(|()| Some(false))
+                }
             };
         };
         after = Some(next);
@@ -293,13 +309,17 @@ fn page_rows(
         .map_err(|error| error.to_string())
 }
 
-/// A page's other rows, then its invocations row once they are all in: a store that holds the invocations row has the whole invocation, even where tables are written apart.
-fn insert_page(store: &DeliveryStore, rows: Vec<RecallRow>) -> Result<(), String> {
+/// A page's other rows, then its invocations row once they are all in; its delivery rows are returned unwritten, for the copy to write once the invocation's header is settled, since a store that holds a delivery row has the whole invocation.
+fn insert_page(store: &DeliveryStore, rows: Vec<RecallRow>) -> Result<Vec<RecallRow>, String> {
+    let (delivery, rows): (Vec<RecallRow>, Vec<RecallRow>) = rows
+        .into_iter()
+        .partition(|row| row.table == Table::Delivery);
     let (invocations, others): (Vec<RecallRow>, Vec<RecallRow>) = rows
         .into_iter()
         .partition(|row| row.table == Table::Invocations);
     insert_batch(store, &others)?;
-    insert_batch(store, &invocations)
+    insert_batch(store, &invocations)?;
+    Ok(delivery)
 }
 
 /// One batch into the store; a batch the store refuses is the failure.
@@ -320,7 +340,7 @@ fn insert_batch(store: &DeliveryStore, rows: &[RecallRow]) -> Result<(), String>
     outcome.failure.map_or(Ok(()), Err)
 }
 
-/// The listed invocations whose invocations row the store has.
+/// The listed invocations the store has a delivery row of.
 fn delivered(
     py: Python<'_>,
     store: &DeliveryStore,
