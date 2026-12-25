@@ -343,6 +343,27 @@ fn rolling_window_bounds<'py>(
     clamp_cursor_end(bounds, model)
 }
 
+/// The window of a build that creates the table: it starts where `--full-refresh` reads from, at
+/// `cursor_start` or unbounded, so a filter on `__cursor_start()` keeps the same rows either way.
+/// Microbatch builds and bounded backfills keep their own start.
+pub(crate) fn creating_build_bounds<'py>(
+    bounds: Bound<'py, PyAny>,
+    model: &Bound<'py, PyAny>,
+    backfill: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    if bounds.is_none()
+        || config_str(model, "incremental_mode")?.eq(MICROBATCH)?
+        || native_field(backfill, "action")?.eq(BOUNDED_BACKFILL)?
+    {
+        return Ok(bounds);
+    }
+    let cursor_start = config_bound(model, "cursor_start")?;
+    if !cursor_start.is_none() {
+        return from_cursor_start(&bounds, cursor_start);
+    }
+    replace(&bounds, &[("start", sentinel(bounds.py(), "START")?)])
+}
+
 /// `bounds` from `cursor_start`, or empty at its end when `cursor_start` is not before the end.
 fn from_cursor_start<'py>(
     bounds: &Bound<'py, PyAny>,

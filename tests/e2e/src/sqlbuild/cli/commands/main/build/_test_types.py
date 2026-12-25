@@ -478,6 +478,17 @@ class AppendCursorBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class HandFilteredCursorE2ETestCase:
+    """A build that creates a merge filtering `updated_at` against `__cursor_start()` by hand."""
+
+    description: str
+    comparison: str
+    command: tuple[str, ...]
+    expected_rows: tuple[tuple[int, int], ...]
+    cursor_start: int | None = None
+
+
+@dataclass(frozen=True)
 class TimestampCursorBuildOverrideE2ETestCase:
     """Test case for timestamp cursor override behavior in sqb build."""
 

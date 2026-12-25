@@ -6,6 +6,7 @@ use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_c
 use crate::planner_entries::models::ModelPlanContext;
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::compute_cursor_bounds;
+use crate::planner_resolution::_helpers::cursor::cursor_ranges::creating_build_bounds;
 use crate::planner_resolution::_helpers::cursor::cursor_policies::future_cursor_config;
 use crate::planner_resolution::_helpers::cursor::cursor_policies::start_cursor_config;
 use crate::planner_resolution::_helpers::cursor::cursor_windows::cursor_inputs_without_rows;
@@ -228,7 +229,7 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
     if bounds.is_none() {
         return Ok(bounds);
     }
-    resolve_future_cursor_safety(
+    let bounds = resolve_future_cursor_safety(
         &bounds,
         (&cursor_type, &cursor_grain),
         (
@@ -242,5 +243,9 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
                 .into_any(),
             &native_field(&cursor_snapshot, "input_evidence")?,
         ),
-    )
+    )?;
+    if replaces {
+        return creating_build_bounds(bounds, &model, backfill);
+    }
+    Ok(bounds)
 }
