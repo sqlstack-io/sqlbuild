@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.410.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.8...v0.410.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* check repeated and NULL keys on first builds and full refreshes ([#2782](https://github.com/sqlstack-io/sqlbuild/issues/2782))
+
+### Bug Fixes
+
+* check repeated and NULL keys on first builds and full refreshes ([#2782](https://github.com/sqlstack-io/sqlbuild/issues/2782)) ([af32a75](https://github.com/sqlstack-io/sqlbuild/commit/af32a75eda88e1054a460cf0bb74d02993c6abb1))
+
 ## [0.409.8](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.7...v0.409.8) (2026-12-25)
 
 
