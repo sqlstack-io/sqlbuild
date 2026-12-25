@@ -1,231 +1,63 @@
 <script lang="ts">
-	import { managedLoaders } from '$lib/lineage/catalog-graph';
-	import { countBy } from '@sqlstack/ui-kit/list/count-by';
-	import { readValues } from '@sqlstack/ui-kit/list/choice';
-	import { folderSelections } from '$lib/selection/folders';
-	import { openRow, to } from '$lib/paths';
-	import PlayIcon from '@lucide/svelte/icons/play';
-	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { CatalogNode } from '$lib/api';
-	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
-	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
-	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
-	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import PlayIcon from '@lucide/svelte/icons/play';
+	import CatalogList from '@sqlstack/dagnet-ui/catalog/catalog-list.svelte';
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
-	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import { readValues } from '@sqlstack/ui-kit/list/choice';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
+	import { DEMO, type CatalogNode } from '$lib/api';
+	import { VOCABULARY } from '$lib/app-hosts';
+	import { KIND_TABS, kindTabLabel, kindTabOf, parseKindTab, shortRunId, type KindTab } from '$lib/build-area/labels';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import StaleBadges from '@sqlstack/dagnet-ui/catalog/stale-badges.svelte';
+	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import { managedLoaders } from '$lib/lineage/catalog-graph';
+	import { openRow, to } from '$lib/paths';
 	import { planHref, selectorOf } from '$lib/run/command';
-	import { folderOf } from '$lib/lineage/catalog-graph';
+	import { folderSelections } from '$lib/selection/folders';
 	import { app } from '$lib/state/app.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
-	import FolderTree from '$lib/components/build-area/folder-tree.svelte';
-	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import { statusLabel } from '$lib/build-area/node-status';
-	import { KIND_TABS, kindLine, kindTabLabel, kindTabOf, nodeIconKey, parseKindTab, shortName, shortRunId, type KindTab } from '$lib/build-area/labels';
-	import { nodeIcon } from '$lib/build-area/node-icons';
-
-	type StatusFilter = 'stale' | 'changed' | 'behind' | 'failed' | 'warn';
 
 	const catalog = useCatalogNodes();
 	const all = $derived(catalog.data ?? []);
-	const byKindTab = $derived(countBy(all, (n) => kindTabOf(n.kind)));
-
-	const params = page.url.searchParams;
-	let query = $state(params.get('q') ?? '');
-	let kindFilter = $state<'all' | KindTab>(parseKindTab(params.get('kind')) ?? 'all');
-	const STATUS_FILTERS: StatusFilter[] = ['stale', 'changed', 'behind', 'failed', 'warn'];
-	// `?status=` comes from links such as a folder's failed count; `?stale=1` from older ones.
-	let statusFilter = $state<StatusFilter[]>([...(params.get('stale') ? ['stale' as const] : []), ...STATUS_FILTERS.filter((s) => params.getAll('status').includes(s))]);
-	// The nodes grouped by folder, as a tree, or listed; kept in `?view=`.
-	let byFolder = $state(params.get('view') === 'folders');
-	async function showFolders(on: boolean) {
-		byFolder = on;
-		const url = new URL(page.url);
-		if (on) url.searchParams.set('view', 'folders');
-		else url.searchParams.delete('view');
-		await goto(url, { replaceState: true, noScroll: true, keepFocus: true });
-	}
-	/** Opens a folder's nodes, or its nodes of one status, in the list. The view leaves the URL first, so the
-	 *  selection bar then writes its selection onto that URL, after it, not at the same time. */
-	async function openFolder(select: string, status: string | null) {
-		statusFilter = status ? [status as StatusFilter] : [];
-		await showFolders(false);
-		selection.select = select;
-	}
-	// What `sqb build -s … --exclude …` selects, kept in the URL; Status only changes the view.
 	const loaders = $derived(managedLoaders(all));
+	// What `sqb build -s … --exclude …` selects, kept in the URL; Status only changes the view.
 	const selection = createSelection({ url: true, replaces: ['group'], loaders: () => loaders });
 	// Older links name top-level folders with `?group=`: once the nodes are known, each becomes its selection.
-	let linkedGroups = readValues(params, 'group');
+	let linkedGroups = readValues(page.url.searchParams, 'group');
 	$effect(() => {
 		if (!linkedGroups.length || !all.length) return;
 		const folders = folderSelections(all);
 		if (!selection.select) selection.select = linkedGroups.map((g) => folders.get(g) ?? '').filter(Boolean).join(' ');
 		linkedGroups = [];
 	});
-	const selectionNames = $derived(all.map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
-
-	const matchesStatus = (n: CatalogNode, f: StatusFilter) =>
-		(f === 'stale' && (n.status === 'changed' || n.status === 'behind')) ||
-		(f === 'changed' && n.status === 'changed') ||
-		(f === 'behind' && n.status === 'behind') ||
-		(f === 'failed' && n.status === 'failed') ||
-		(f === 'warn' && n.lastOutcome === 'warn');
-
-	const kinds = $derived(KIND_TABS.filter((k) => byKindTab.has(k)));
-	/** Outcome and staleness come together; a server that reports neither leaves them unknown. */
-	const showBuildState = $derived(all.some((n) => n.stale !== null));
-	const showChecks = $derived(all.some((n) => n.checks !== null));
-	const linksNodes = $derived(app.client.supports('getCatalogNode'));
+	const linksNodes = app.client.supports('getCatalogNode');
 	const canRun = $derived(app.client.supports('launchAdhocRun'));
-
-	const filtered = $derived(
-		all.filter((n) => {
-			if (!selection.has(n.key)) return false;
-			if (kindFilter !== 'all' && kindTabOf(n.kind) !== kindFilter) return false;
-			// A filter whose control is hidden, for example from a shared link, never narrows the list.
-			if (showBuildState && statusFilter.length && !statusFilter.some((f) => matchesStatus(n, f))) return false;
-			const q = query.trim().toLowerCase();
-			return !q || [n.key, n.description, kindLine(n), ...n.tags].some((s) => s.toLowerCase().includes(q));
-		})
-	);
-
-	const statusOptions: { value: StatusFilter; label: string }[] = [
-		{ value: 'stale', label: 'Stale' },
-		{ value: 'changed', label: 'Stale · changed' },
-		{ value: 'behind', label: 'Stale · behind' },
-		{ value: 'failed', label: 'Last build failed' },
-		{ value: 'warn', label: 'Last build warned' }
-	];
-	/** The status filters a node matches, as `matchesStatus` gives them, in one call. */
-	const statusesOf = (n: CatalogNode): StatusFilter[] => {
-		const out: StatusFilter[] = [];
-		if (n.status === 'changed') out.push('stale', 'changed');
-		else if (n.status === 'behind') out.push('stale', 'behind');
-		else if (n.status === 'failed') out.push('failed');
-		if (n.lastOutcome === 'warn') out.push('warn');
-		return out;
+	const host = {
+		url: page.url,
+		replaceUrl: (url: URL) => goto(url, { replaceState: true, noScroll: true, keepFocus: true }),
+		to,
+		openRow,
+		get now() {
+			return app.now;
+		},
+		catalog,
+		vocabulary: VOCABULARY,
+		readOnly: DEMO,
+		kindTabs: { ids: KIND_TABS, of: kindTabOf, label: (id: string) => kindTabLabel[id as KindTab], parse: parseKindTab },
+		nodeHref: (key: string) => (linksNodes ? to(`/catalog/${key}`) : null),
+		built: (n: CatalogNode) =>
+			n.lastBuild ? { at: n.lastBuild.builtAt, title: `${formatStamp(n.lastBuild.builtAt)} · ${n.lastBuild.runId ? `run ${shortRunId(n.lastBuild.runId)}` : `sqb run ${shortRunId(n.lastBuild.fingerprintRunId)}`}` } : null
 	};
-	const byStatus = $derived(countBy(all, statusesOf));
-	const counts = $derived({ failed: byStatus.get('failed') ?? 0, warn: byStatus.get('warn') ?? 0, changed: byStatus.get('changed') ?? 0, behind: byStatus.get('behind') ?? 0 });
-
-	const ROW_H = 52;
-	const tableColumns = $derived<TableColumn[]>([
-		{ id: 'name', label: 'Name', minWidth: 240 },
-		{ id: 'kind', label: 'Kind', width: '190px' },
-		...(showBuildState ? [{ id: 'outcome', label: 'Last outcome', width: '150px' }, { id: 'stale', label: 'Stale', width: '230px', truncate: false }] : []),
-		...(showChecks ? [{ id: 'checks', label: 'Checks', width: '90px', align: 'right' as const }] : []),
-		{ id: 'built', label: 'Last built', width: '140px' }
-	]);
-
-	const filteredRunnable = $derived(filtered.filter((n) => n.kind !== 'source').map((n) => n.key));
-	const narrowed = $derived(filtered.length !== all.length);
 </script>
 
-<AppTopbar title="Catalog">
-	<RefreshButton onclick={() => catalog.refresh()} />
-	{#if canRun}<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(narrowed ? filteredRunnable.map(selectorOf) : [])))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute{narrowed ? ` ${filteredRunnable.length}` : ''}</GatedButton>{/if}
-</AppTopbar>
-
-
-<SelectionBar {selection} names={selectionNames} total={all.length}>
-	{#snippet view()}
-		{#if showBuildState}<ChoiceFilter multiple label="Status" bind:values={statusFilter} options={statusOptions.map((o) => ({ ...o, count: byStatus.get(o.value) ?? 0 }))} />{/if}
+<CatalogList {host} {selection}>
+	{#snippet topbar({ shown, narrowed })}
+		{@const runnable = shown.filter((n) => n.kind !== 'source').map((n) => n.key)}
+		<AppTopbar title="Catalog">
+			<RefreshButton onclick={() => catalog.refresh()} />
+			{#if canRun}<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(narrowed ? runnable.map(selectorOf) : [])))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute{narrowed ? ` ${runnable.length}` : ''}</GatedButton>{/if}
+		</AppTopbar>
 	{/snippet}
-</SelectionBar>
-<ListToolbar
-	loading={catalog.data === undefined}
-	bind:query
-	placeholder="Search catalog"
-	total="{filtered.length} of {all.length} nodes"
-	counts={showBuildState
-		? [
-				{ tone: 'var(--sb-stale)', count: counts.changed, label: 'changed' },
-				{ tone: 'var(--sb-behind)', count: counts.behind, label: 'behind' },
-				{ tone: 'var(--sb-error)', count: counts.failed, label: 'failed' }
-			]
-		: []}
->
-	{#snippet filters()}
-		{#if showBuildState}<SegmentedFilter label="Show" value={byFolder ? 'folders' : 'nodes'} options={[{ value: 'nodes', label: 'Nodes' }, { value: 'folders', label: 'By folder' }]} onselect={(v) => showFolders(v === 'folders')} />{/if}
-		<SegmentedFilter loading={catalog.data === undefined}
-			bind:value={kindFilter}
-			options={[{ value: 'all' as const, label: 'All', count: all.length }, ...kinds.map((k) => ({ value: k, label: kindTabLabel[k], count: byKindTab.get(k) ?? 0 }))]}
-		/>
-	{/snippet}
-</ListToolbar>
-
-{#if byFolder && showBuildState}
-	<FolderTree nodes={filtered} {linksNodes} onopen={openFolder} />
-{:else}
-<DataTable class="catalog" columns={tableColumns} rows={filtered} key={(n) => n.key} rowHeight={ROW_H} resource={catalog} empty={all.length ? 'No nodes match the filter.' : 'Nothing deployed yet.'}>
-	{#snippet row(n)}
-				{@const Glyph = nodeIcon[nodeIconKey(n)] ?? nodeIcon.table}
-				<tr onclick={(e) => linksNodes && openRow(e, `/catalog/${n.key}`)}>
-					<td>
-						<div class="cell-name">
-							<Glyph size={15} strokeWidth={1.75} />
-							<div class="min-w-0">
-								{#if linksNodes}<a href={to(`/catalog/${n.key}`)} title={n.key}>{shortName(n.key)}</a>{:else}<span class="mono" title={n.key}>{shortName(n.key)}</span>{/if}
-								<div class="cell-desc">{n.description}</div>
-							</div>
-						</div>
-					</td>
-					<td class="muted">{kindLine(n)}{#if n.group}<div class="cell-desc">{n.group}</div>{/if}</td>
-					{#if showBuildState}
-					<td>
-						{#if n.kind === 'source'}
-							{#if n.sourceFreshness?.status}<StatusLabel tone={n.sourceFreshness.status === 'pass' ? 'var(--sb-success)' : n.sourceFreshness.status === 'warn' ? 'var(--sb-warning)' : 'var(--sb-error)'} label="Freshness {n.sourceFreshness.status}" />
-							{:else}<span class="muted">External</span>{/if}
-						{:else if statusLabel(n)}
-							{@const s = statusLabel(n)!}
-							<StatusLabel tone={s.tone} label={s.label} />
-						{:else}<span class="muted">—</span>{/if}
-					</td>
-					<td><StaleBadges reasons={n.stale ?? []} empty="—" /></td>
-					{/if}
-					{#if showChecks}
-					<td class="num" style:color={n.checks?.failing ? 'var(--sb-error)' : n.checks?.warning ? 'var(--sb-warning)' : 'var(--muted-foreground)'}>
-						{n.checks?.total ? `${n.checks.passing} / ${n.checks.total}` : '—'}
-					</td>
-					{/if}
-					<td>
-						{#if n.kind === 'source'}
-							<RelativeTime value={n.sourceFreshness?.loadedAt ? `loaded ${formatAgo(n.sourceFreshness.loadedAt, app.now)}` : '—'} exact={formatStamp(n.sourceFreshness?.loadedAt)} />
-						{:else if n.lastBuild}
-							<RelativeTime value={formatAgo(n.lastBuild.builtAt, app.now)} exact="{formatStamp(n.lastBuild.builtAt)} · {n.lastBuild.runId ? `run ${shortRunId(n.lastBuild.runId)}` : `sqb run ${shortRunId(n.lastBuild.fingerprintRunId)}`}" />
-						{:else if n.statusAt}
-							<!-- A node without a table: when its last run ended. -->
-							<RelativeTime value={formatAgo(n.statusAt, app.now)} exact={formatStamp(n.statusAt)} />
-						{:else}<span class="muted">Never</span>{/if}
-					</td>
-				</tr>
-	{/snippet}
-</DataTable>
-{/if}
-
-<style>
-	:global(.catalog) .cell-name a,
-	:global(.catalog) .cell-name .mono {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	/* Two lines of stale badges stay inside the list's fixed row height. */
-	:global(.catalog .stale-badges) {
-		row-gap: 2px;
-	}
-	:global(.catalog .stale-badges .badge) {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-</style>
+</CatalogList>

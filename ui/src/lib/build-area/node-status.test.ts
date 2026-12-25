@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogNode, NodeBuildStatus } from "$lib/api";
 import { groupStatusOf } from "$lib/api/http-overview";
-import { folderTree } from "$lib/build-area/folder-tree";
+import { folderTree } from "@sqlstack/dagnet-ui/catalog/folder-tree";
+import { VOCABULARY } from "$lib/app-hosts";
 import { NODE_STATUS, statusLabel } from "$lib/build-area/node-status";
 import { cardData } from "$lib/lineage/catalog-graph";
 import { viewSummary } from "$lib/lineage/view-summary";
@@ -57,7 +58,7 @@ function node(
 
 /** What each page shows for one node, as each page's own helper works it out. */
 function pages(n: CatalogNode) {
-  const [folder] = folderTree([n]);
+  const [folder] = folderTree([n], VOCABULARY);
   const [group] = groupStatusOf([n]);
   const summary = viewSummary([n]);
   const card = cardData(n);
@@ -122,7 +123,7 @@ describe("every page shows the server’s status", () => {
     expect([
       statusLabel(source)?.label,
       cardData(source).status,
-      folderTree([source]),
+      folderTree([source], VOCABULARY),
       groupStatusOf([source]),
     ]).toEqual(["Source", "src", [], []]);
   });
