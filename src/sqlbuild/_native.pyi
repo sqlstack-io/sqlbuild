@@ -6406,9 +6406,6 @@ def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | Non
 def baselined_model_definition_hash(
     *, model_name: str, query_sql: str, dialect: str | None, recorded: Fingerprint
 ) -> str: ...
-def python_imported_files(
-    *, path: Path, source: str, search_roots: tuple[Path, ...]
-) -> list[Path]: ...
 def build_version_identity_metadata_json(
     *,
     model_name: str,

@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from sqlbuild._native import PythonNodeIdentity
-from sqlbuild.compiler.python_nodes._helpers.identity import build_python_identity
+from dagnet.python_nodes.main.python_identity import python_identity
+
+from sqlbuild._native import PythonIdentityDependency, PythonNodeIdentity
 
 
 def build_python_node_identity(
@@ -17,12 +18,33 @@ def build_python_node_identity(
     project_dir: Path,
     decorator_config: Mapping[str, object] | None = None,
 ) -> PythonNodeIdentity:
-    """Build read-only identity metadata for one Python node callable."""
+    """Build read-only identity metadata for one Python node callable, by DagNet's identity rule."""
 
-    return build_python_identity(
+    identity = python_identity(
         node_type=node_type,
         node_name=node_name,
         function=function,
         project_dir=project_dir,
         decorator_config=decorator_config or {},
+    )
+    return PythonNodeIdentity(
+        node_type=identity.node_type,
+        node_name=identity.node_name,
+        source_path=identity.source_path,
+        source_hash=identity.source_hash,
+        definition_hash=identity.definition_hash,
+        version_hash=identity.version_hash,
+        dependencies=tuple(
+            PythonIdentityDependency(
+                kind=dependency.kind,
+                module=dependency.module,
+                qualname=dependency.qualname,
+                source_path=dependency.source_path,
+                source_hash=dependency.source_hash,
+                source_text=dependency.source_text,
+            )
+            for dependency in identity.dependencies
+        ),
+        definition_json=identity.definition_json,
+        metadata_json=identity.metadata_json,
     )
