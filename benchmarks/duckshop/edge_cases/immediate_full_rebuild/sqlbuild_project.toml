@@ -1,0 +1,9 @@
+name = "immediate_full_rebuild"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"
+
+# Immediate promotion: a table is built straight into its destination and audited afterwards.
+[settings]
+table_promotion_mode = "immediate"

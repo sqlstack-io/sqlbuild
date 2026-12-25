@@ -82,6 +82,7 @@ class PythonNodeIdentityTestCase:
     unexpected_metadata_fragments: tuple[str, ...] = ()
     extra_sys_paths: tuple[str, ...] = ()
     decorator_config: dict[str, object] | None = None
+    project_parent: str = ""
 
 
 @dataclass(frozen=True)

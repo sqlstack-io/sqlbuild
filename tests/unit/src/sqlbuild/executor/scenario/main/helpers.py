@@ -46,6 +46,12 @@ class ScenarioFixtureTestAdapter(BaseAdapter):
         ](target=self.fail_on_target)
         return object()
 
+    def relation_exists(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> bool:
+        del connection, database, schema, name
+        return False
+
     def close(self, connection: object) -> None:
         del connection
 
