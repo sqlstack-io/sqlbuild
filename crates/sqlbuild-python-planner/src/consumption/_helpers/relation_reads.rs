@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use sqlbuild_analysis::auditing::main::replace_reference_calls::replace_reference_calls;
+use sqlbuild_analysis::auditing::main::bare_reference_calls::bare_reference_calls;
 use sqlbuild_analysis::relation_names::main::extract_relation_names::extract_relation_names;
 use sqlbuild_state::consumption::models::{InputFact, NodeKey, RelationKey};
 
@@ -120,12 +120,7 @@ fn names((name, schema, database): &RelationRow, location: &RelationKey) -> bool
 
 /// `sql` with function calls as plain calls, as the read check parses it.
 fn plain_calls(sql: String) -> String {
-    FUNCTION_CALLS.iter().fold(sql, |sql, function| {
-        replace_reference_calls(&sql, function, |_| {
-            Ok::<_, std::convert::Infallible>(Some((*function).to_owned()))
-        })
-        .unwrap_or_else(|never| match never {})
-    })
+    bare_reference_calls(&sql, &FUNCTION_CALLS)
 }
 
 /// Parse the relations each of `sqls` reads, in parallel, ahead of their read checks.

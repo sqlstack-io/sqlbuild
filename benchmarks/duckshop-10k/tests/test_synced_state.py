@@ -13,7 +13,13 @@ import pytest
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
-from synced_state import inputs, mirror_batches, planned_identities  # noqa: E402
+from synced_state import (  # noqa: E402
+    DIALECT,
+    Warehouse,
+    inputs,
+    mirror_batches,
+    planned_identities,
+)
 
 _METADATA: str = (
     '{"comments_hash":"comments","config":{"refresh_mode":"incremental"},'
@@ -83,7 +89,7 @@ def test_given_a_capture_when_reading_identities_then_a_model_hashes_only_its_ve
         )
     )
 
-    found: dict[str, dict[str, str]] = planned_identities(capture)
+    found: dict[str, dict[str, str]] = planned_identities(capture, DIALECT)
 
     assert (
         found["model:orders"]["local_hash"]
@@ -121,7 +127,15 @@ def test_given_a_node_when_listing_its_inputs_then_functions_expand_to_what_they
 def test_given_built_models_when_mirroring_then_each_executes_after_what_it_reads_with_its_hashes(
     description: str, built_share: float, expected_fingerprints: list[str], expected_relations: int
 ) -> None:
-    batches = mirror_batches(NODES, IDENTITIES, built_share=built_share, changed_share=0.0, seed=1)
+    batches = mirror_batches(
+        NODES,
+        IDENTITIES,
+        built_share=built_share,
+        changed_share=0.0,
+        edited_keys=None,
+        seed=1,
+        warehouse=Warehouse(),
+    )
 
     succeeded: list[dict[str, Any]] = [
         row for row in batches["consumption"] if row["phase"] == "succeeded"
