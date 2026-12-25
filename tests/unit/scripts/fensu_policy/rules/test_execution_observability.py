@@ -433,16 +433,6 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
             expected_fault_count=0,
         ),
         CustomRuleTestCase(
-            description="lifecycle owner constructor passes",
-            path="src/sqlbuild/runtime/observability/_helpers/factory.py",
-            scope_root="src/sqlbuild",
-            source=(
-                "from sqlbuild.runtime.observability.models import LifecycleEvent\n"
-                "event = LifecycleEvent(event_type='run_started')\n"
-            ),
-            expected_fault_count=0,
-        ),
-        CustomRuleTestCase(
             description="diagnostic constructor outside owner faults",
             path="src/sqlbuild/example/main/work.py",
             source=(
@@ -594,7 +584,7 @@ def test_given_event_usage_when_checking_event_owner_then_matches_contract(
         ),
         CustomRuleTestCase(
             description="compiler integration seam passes",
-            path="src/sqlbuild/compiler/discovery/models.py",
+            path="src/sqlbuild/compiler/discovery/main/runtime_extensions.py",
             source=(
                 "from sqlbuild.runtime.event_exporting.models import LifecycleEventSinkDefinition\n"
             ),

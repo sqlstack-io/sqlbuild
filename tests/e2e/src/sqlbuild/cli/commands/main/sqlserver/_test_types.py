@@ -242,3 +242,39 @@ class SqlServerIgnoredMicrobatchTextE2ETestCase:
     later_rows: str
     expected_fragment: str
     expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerSourceTextE2ETestCase:
+    """A source column declared as a text type its stored text may not fit."""
+
+    description: str
+    stored_type: str
+    declared_type: str
+    tier: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerRecodedTextE2ETestCase:
+    """A model whose existing target column stores text in another code page than its delta."""
+
+    description: str
+    model: str
+    later_tier: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerDeclaredSeedE2ETestCase:
+    """A seed column declared with a text type its CSV text may not fit."""
+
+    description: str
+    csv: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]

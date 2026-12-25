@@ -1,6 +1,6 @@
 use crate::semantic_validation::main::{validation_json, validations_json};
 use crate::semantic_validation::tests::test_types::{
-    SemanticValidationBatchTestCase, SemanticValidationTestCase,
+    JoinGroupQualifierTestCase, SemanticValidationBatchTestCase, SemanticValidationTestCase,
 };
 
 #[test]
@@ -103,6 +103,108 @@ fn given_valid_nested_clause_columns_when_validating_then_returns_no_errors() ->
             "{}: {response}",
             test_case.description
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn given_an_aliased_join_group_when_validating_then_only_its_own_members_resolve_inside_it()
+-> Result<(), String> {
+    let test_cases = [
+        JoinGroupQualifierTestCase {
+            description: "member aliases read in the group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM (stg_orders AS o JOIN customer_totals AS c ON o.customer_id = c.customer_id) AS j",
+            expected_unknown_qualifiers: &[],
+        },
+        JoinGroupQualifierTestCase {
+            description: "members of an unaliased inner group read in the outer group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM ((stg_orders AS o JOIN customer_totals AS c ON o.customer_id = c.customer_id) \
+                  JOIN stg_customers AS d ON d.customer_id = o.customer_id) AS j",
+            expected_unknown_qualifiers: &[],
+        },
+        JoinGroupQualifierTestCase {
+            description: "an unknown qualifier in the group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM (stg_orders AS o JOIN customer_totals AS c ON o.customer_id = x.customer_id) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'x' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "a member of an aliased inner group read in the outer group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM ((stg_orders AS o JOIN customer_totals AS c ON o.customer_id = c.customer_id) AS k \
+                  JOIN stg_customers AS d ON d.customer_id = o.customer_id) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'o' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "a member of the outer group read in an aliased inner group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM ((stg_orders AS o JOIN customer_totals AS c ON o.customer_id = d.customer_id) AS k \
+                  JOIN stg_customers AS d ON d.customer_id = k.customer_id) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'd' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "a member joined later read in an unaliased inner group's ON",
+            dialects: &["duckdb", "postgresql"],
+            sql: "SELECT j.order_id FROM ((stg_orders AS o JOIN customer_totals AS c ON o.customer_id = d.customer_id) \
+                  JOIN stg_customers AS d ON d.customer_id = o.customer_id) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'd' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "a member read inside a subquery in the group that is not lateral",
+            dialects: &["postgresql"],
+            sql: "SELECT j.order_id FROM (stg_orders AS o JOIN (SELECT o.customer_id AS customer_id) AS s ON TRUE) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'o' referenced by column 'customer_id'",
+            ],
+        },
+        JoinGroupQualifierTestCase {
+            description: "member aliases read in the group's ON where the engine refuses aliased join groups",
+            dialects: &["snowflake", "bigquery", "tsql"],
+            sql: "SELECT j.order_id FROM (stg_orders AS o JOIN customer_totals AS c ON o.customer_id = c.customer_id) AS j",
+            expected_unknown_qualifiers: &[
+                "Unknown table or alias 'o' referenced by column 'customer_id'",
+                "Unknown table or alias 'c' referenced by column 'customer_id'",
+            ],
+        },
+    ];
+    for test_case in &test_cases {
+        for dialect in test_case.dialects {
+            let request = serde_json::json!({
+                "sql": test_case.sql,
+                "dialect": dialect,
+                "schema": {"strict": true, "tables": [
+                    {"name": "stg_orders", "columns": [{"name": "order_id", "type": "INTEGER"}, {"name": "customer_id", "type": "INTEGER"}]},
+                    {"name": "customer_totals", "columns": [{"name": "customer_id", "type": "INTEGER"}, {"name": "total_amount", "type": "INTEGER"}]},
+                    {"name": "stg_customers", "columns": [{"name": "customer_id", "type": "INTEGER"}, {"name": "email", "type": "VARCHAR"}]}
+                ]},
+                "options": {"check_references": true}
+            });
+            let response: serde_json::Value =
+                serde_json::from_str(&validation_json(&request.to_string())?)
+                    .map_err(|error| error.to_string())?;
+            let unknown_qualifiers: Vec<&str> = response["errors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|error| error["code"] == "E222")
+                .filter_map(|error| error["message"].as_str())
+                .collect();
+            assert_eq!(
+                unknown_qualifiers, test_case.expected_unknown_qualifiers,
+                "{dialect}: {}",
+                test_case.description
+            );
+        }
     }
     Ok(())
 }

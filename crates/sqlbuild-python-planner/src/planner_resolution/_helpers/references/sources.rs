@@ -229,7 +229,7 @@ pub(crate) fn source_contract_violations(
 
 fn cast_projection<'py>(
     dialect: &Bound<'py, Dialect>,
-    name: &str,
+    (name, source_type): (&str, Option<&str>),
     declared: &str,
     kind: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -247,6 +247,7 @@ fn cast_projection<'py>(
                 "alias",
                 dialect.syntax("render_identifier")?.call1((declared,))?,
             ),
+            ("source_type", source_type.into_pyobject(py)?.into_any()),
         ],
     )
 }
@@ -282,6 +283,11 @@ fn cast_source(
         &declared, &available, expression,
     );
     let names: Vec<&str> = available.iter().map(|(name, _)| name.as_str()).collect();
+    let source_types: std::collections::HashMap<String, Option<&str>> = available
+        .iter()
+        .map(|(name, kind)| (column_name_key(name), kind.as_deref()))
+        .collect();
+    let source_type = |name: &str| source_types.get(&column_name_key(name)).copied().flatten();
     if expression {
         let name_map: std::collections::HashMap<String, &str> = names
             .iter()
@@ -311,7 +317,12 @@ fn cast_source(
         let mut projections: Vec<Bound<'_, PyAny>> = Vec::new();
         for projection in &plan.projections {
             projections.push(if let Some((declared, kind)) = &projection.cast {
-                cast_projection(dialect, &projection.name, declared, kind)?
+                cast_projection(
+                    dialect,
+                    (&projection.name, source_type(&projection.name)),
+                    declared,
+                    kind,
+                )?
             } else {
                 dialect
                     .syntax("render_identifier")?
@@ -334,7 +345,12 @@ fn cast_source(
     let mut projections: Vec<Bound<'_, PyAny>> = Vec::new();
     for projection in &plan.projections {
         if let Some((name, kind)) = &projection.cast {
-            projections.push(cast_projection(dialect, &projection.name, name, kind)?);
+            projections.push(cast_projection(
+                dialect,
+                (&projection.name, source_type(&projection.name)),
+                name,
+                kind,
+            )?);
         }
     }
     method(

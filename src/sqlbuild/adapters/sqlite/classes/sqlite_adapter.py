@@ -2441,7 +2441,7 @@ class SqliteAdapter(
         return f"SELECT {select_sql} FROM (VALUES {values_sql}) AS __loader_rows"
 
     def render_source_expression_cast(
-        self, *, expression: str, target_type: str, alias: str
+        self, *, expression: str, target_type: str, alias: str, source_type: str | None = None
     ) -> str:
         """Cast, keeping date and time text and rendering exact decimals as fixed-scale text."""
 
