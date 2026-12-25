@@ -1,8 +1,8 @@
+use crate::runs::models::SqlRunHost;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::RunClaim;
 use crate::runs::models::RunListing;
@@ -12,6 +12,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::claims::list_run_claims::list_run_claims;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
@@ -21,7 +22,6 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::RunQueueState;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::tests::claim_helpers::{
     claim_after_failing_upstream, holders, publish_on_file, succeed, waiters, waiting_member_claim,
@@ -34,6 +34,7 @@ use crate::runs::tests::test_types::{
     WaitingMembersClaimTestCase,
 };
 use dagnet_server::groups::models::QueueWait;
+use dagnet_server::runs::models::RunQueueState;
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -92,7 +93,7 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
                 .await
                 .expect("elect")
                 .expect("leader");
-            let claim = claim_next_run(
+            let claim = claim_next_run::<SqlRunHost>(
                 store,
                 &lease,
                 &BTreeMap::new(),
@@ -138,7 +139,7 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
                     .is_empty()
             );
             assert!(
-                claim_next_run(
+                claim_next_run::<SqlRunHost>(
                     store,
                     &lease,
                     &BTreeMap::new(),
@@ -155,7 +156,7 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
                     .expect("terminal claims are not recoverable")
                     .is_empty()
             );
-            let next = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let next = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("unrestricted claim")
                 .expect("other work was not reserved");
@@ -217,8 +218,8 @@ fn given_overlapping_priority_queues_when_two_launchers_claim_then_free_nodes_ar
             let second = second_store(store).await;
             let limits = BTreeMap::new();
             let (first, other) = tokio::join!(
-                claim_next_run(store, &lease, &limits, None),
-                claim_next_run(&second, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None),
+                claim_next_run::<SqlRunHost>(&second, &lease, &limits, None)
             );
             let first = first.expect("first claimant").expect("claim available");
             let other = other
@@ -238,19 +239,19 @@ fn given_overlapping_priority_queues_when_two_launchers_claim_then_free_nodes_ar
                 "{}",
                 test_case.description
             );
-            let waiting = claim_next_run(store, &lease, &limits, None)
+            let waiting = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim a run writing a held node")
                 .expect("a run writing a held node is admitted and waits");
             assert_eq!(waiting.request.run_id, Uuid::from_u128(1));
             queue(store, &request(scope, 4, 9, &["customers", "orders"])).await;
             queue(store, &request(scope, 5, 0, &["customers"])).await;
-            let overlapping = claim_next_run(store, &lease, &limits, None)
+            let overlapping = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim partly held work")
                 .expect("partly held work is admitted");
             assert_eq!(overlapping.request.run_id, Uuid::from_u128(4));
-            let later = claim_next_run(store, &lease, &limits, None)
+            let later = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim work behind a fresh holder")
                 .expect("work behind a fresh holder is admitted");
@@ -373,18 +374,18 @@ fn given_named_group_limits_when_capacity_is_lowered_then_active_high_slots_stil
                 input.pools.insert("warehouse".into(), pool_slots(1, 100));
                 queue(store, &input).await;
             }
-            let first = claim_next_run(store, &lease, &limits, None)
+            let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("first slot")
                 .expect("available");
-            let second = claim_next_run(store, &lease, &limits, None)
+            let second = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("second slot")
                 .expect("available");
             assert_eq!(first.request.run_id, Uuid::from_u128(1));
             assert_eq!(second.request.run_id, Uuid::from_u128(2));
             assert!(
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("group full")
                     .is_none()
@@ -395,13 +396,13 @@ fn given_named_group_limits_when_capacity_is_lowered_then_active_high_slots_stil
                 NonZeroU32::new(1).expect("nonzero lowered limit"),
             );
             assert!(
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("high slot counts after limit reduction")
                     .is_none()
             );
             finish(store, &lease, &second).await;
-            let third = claim_next_run(store, &lease, &limits, None)
+            let third = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("released group")
                 .expect("third queued run");
@@ -452,7 +453,7 @@ fn given_more_than_one_page_of_runs_writing_a_held_node_when_claiming_then_each_
             let lease = extend_lease_through_test(store, elected).await;
             let limits = BTreeMap::new();
             queue(store, &request(scope, 1, 0, &["orders"])).await;
-            claim_next_run(store, &lease, &limits, None)
+            claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim blocker")
                 .expect("available");
@@ -464,7 +465,8 @@ fn given_more_than_one_page_of_runs_writing_a_held_node_when_claiming_then_each_
             for id in 2..=105 {
                 let (claimed, issued) = STATEMENTS
                     .scope(Cell::new(0), async {
-                        let claimed = claim_next_run(store, &lease, &limits, None).await;
+                        let claimed =
+                            claim_next_run::<SqlRunHost>(store, &lease, &limits, None).await;
                         (claimed, STATEMENTS.with(Cell::get))
                     })
                     .await;
@@ -559,12 +561,12 @@ fn given_a_blocked_multi_limit_waiter_when_younger_work_arrives_then_shared_limi
                 ("orders_limit".into(), NonZeroU32::new(1).expect("one")),
                 ("inventory_limit".into(), NonZeroU32::new(1).expect("one")),
             ]);
-            let blocker = claim_next_run(store, &lease, &limits, None)
+            let blocker = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("highest priority");
             assert_eq!(blocker.request.run_id, Uuid::from_u128(1));
-            let unrelated = claim_next_run(store, &lease, &limits, None)
+            let unrelated = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("unrelated");
@@ -575,19 +577,19 @@ fn given_a_blocked_multi_limit_waiter_when_younger_work_arrives_then_shared_limi
                 test_case.description
             );
             assert!(
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("wait")
                     .is_none()
             );
             succeed(store, &blocker).await;
-            let protected = claim_next_run(store, &lease, &limits, None)
+            let protected = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("older waiter");
             assert_eq!(protected.request.run_id, Uuid::from_u128(2));
             succeed(store, &protected).await;
-            let younger = claim_next_run(store, &lease, &limits, None)
+            let younger = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("younger retry");
@@ -647,7 +649,7 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                 .insert("warehouse".into(), pool_slots(1, 100));
             for input in [&running, &elsewhere] {
                 queue(store, input).await;
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("claim")
                     .expect("claimable");
@@ -758,7 +760,7 @@ fn given_two_targets_on_one_duckdb_file_when_claiming_then_runs_take_the_file_on
             let first = request((location, development), 1, 0, &["orders"]);
             queue(store, &first).await;
             let mut claimed = vec![
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("claim")
                     .expect("claimable"),
@@ -771,7 +773,7 @@ fn given_two_targets_on_one_duckdb_file_when_claiming_then_runs_take_the_file_on
                 queue(store, input).await;
             }
             claimed.extend(
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("claim elsewhere"),
             );
@@ -780,7 +782,7 @@ fn given_two_targets_on_one_duckdb_file_when_claiming_then_runs_take_the_file_on
                 .map(|claim| claim.request.run_id.as_u128())
                 .collect();
             assert!(
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("claim while the file is held")
                     .is_none(),
@@ -836,7 +838,7 @@ fn given_two_targets_on_one_duckdb_file_when_claiming_then_runs_take_the_file_on
                     .expect("a run of the location holds the file");
                 succeed(store, &holder).await;
                 claimed.retain(|claim| claim.request.run_id != holder.request.run_id);
-                let next = claim_next_run(store, &lease, &limits, None)
+                let next = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("claim after the file is free")
                     .expect("claimable");

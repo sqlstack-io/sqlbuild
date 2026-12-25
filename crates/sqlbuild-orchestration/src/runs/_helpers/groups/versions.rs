@@ -9,12 +9,9 @@ use crate::authorization::models::Action;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::Definitions;
 use crate::declarations::types::JobGroupDefinition;
-use crate::run_core::runs::main::groups::recorded_skip::recorded_skip;
-use crate::run_core::runs::models::{RunKind, RunOrigin, SkippedVersion, VersionFit};
-use crate::run_core::runs::types::SchedulerEvent;
 use crate::runs::_helpers::requests::permissions::execution_scopes;
 use crate::runs::constants::{AUDIT_KEY_PREFIX, FULL_REFRESH_SETTING, PRINCIPAL_ACTOR_PREFIX};
-use crate::runs::models::{RunCommand, RunRecord, RunRequest};
+use crate::runs::models::{RunCommand, RunRecord, RunRequest, Starter};
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
@@ -24,6 +21,9 @@ use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_auth::access::models::GrantDecision;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::VersionPolicy;
+use dagnet_server::runs::main::groups::recorded_skip::recorded_skip;
+use dagnet_server::runs::models::{RunKind, RunOrigin, SkippedVersion, VersionFit};
+use dagnet_server::runs::types::SchedulerEvent;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 use dagnet_store::store::types::Row;
@@ -168,12 +168,6 @@ pub(crate) async fn version_fit(
         ..request.clone()
     };
     authorized(transaction, (parent, starter), (fitting, job_key)).await
-}
-
-/// Whose access a member's newer version needs: no one's for a group run a schedule, a sensor or the system started, else the starting person's roles for the target, none when they are disabled or unknown.
-pub(crate) enum Starter {
-    System,
-    Person(Option<Vec<Row>>),
 }
 
 /// `fitting` when whoever started group run `parent` may run it as it now is, with the nodes it now writes and whether it rewrites history; a group run a schedule or sensor started always may. Access is decided again, without auditing, as a launch of the member's job would decide it; the starter's roles are read once per member start, into `starter`.

@@ -1,11 +1,12 @@
 //! Fixed liveness operations. Callers cannot open a transaction or submit arbitrary SQL.
 
-use crate::runs::main::execution::refresh_claim::refresh_claim;
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::refresh_claim::refresh_claim;
 
 use dagnet_server::health::models::ServerHealth;
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::HeartbeatResponse;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::models::HeartbeatResponse;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
@@ -62,7 +63,7 @@ impl Liveness {
     ) -> Result<HeartbeatResponse, ControlError> {
         ControlStore::answered_within(
             dagnet_server::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
-            refresh_claim((&self.store, self.reads()), claim, limit),
+            refresh_claim::<SqlRunHost>((&self.store, self.reads()), claim, limit),
         )
         .await
     }

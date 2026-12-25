@@ -1,17 +1,19 @@
+use crate::runs::models::SqlRunHost;
 use std::time::Duration;
 
 use crate::api::main::serve_api::serve_api;
 use crate::api::tests::test_types::{LaunchedRun, TestApi};
-use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::models::{
-    LocationFact, LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
+    LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
 };
-use crate::runs::models::RunLogRetention;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
 use dagnet_api::tls::main::client_builder::client_builder;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_server::api::models::ApiAuthentication;
+use dagnet_server::changes::models::ChangeTopic;
+use dagnet_server::changes::types::ChangeMessage;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -196,11 +198,15 @@ pub(crate) fn large_snapshot(location_id: uuid::Uuid) -> crate::snapshots::model
 /// Each `pool_capped` observation's warnings, with the generation and event ID they carry.
 pub(crate) fn pool_capped(
     observations: &[crate::platform::models::LocationHealthObservation],
-) -> Vec<(i64, uuid::Uuid, crate::platform::models::PoolCapWarning)> {
+) -> Vec<(
+    i64,
+    uuid::Uuid,
+    dagnet_server::location_health::models::PoolCapWarning,
+)> {
     let mut warnings = Vec::new();
     for observation in observations {
         let health = serde_json::to_value(&observation.report.health).expect("health as JSON");
-        let jobs: Vec<crate::platform::models::PoolCapWarning> =
+        let jobs: Vec<dagnet_server::location_health::models::PoolCapWarning> =
             serde_json::from_value(health.get("jobs").cloned().unwrap_or_default())
                 .unwrap_or_default();
         let generation = health["generation"].as_i64().unwrap_or_default();
@@ -342,7 +348,6 @@ pub(crate) async fn reports_after_reissue(
     backend: crate::control_store::tests::store_test_types::Backend,
 ) -> Option<(bool, bool, bool, bool)> {
     use crate::runs::main::execution::change_run::change_run;
-    use crate::runs::main::execution::claim_next_run::claim_next_run;
     use crate::runs::main::execution::observe_run::observe_run;
     use crate::runs::models::{RunChange, RunChangeRequest};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
@@ -353,6 +358,7 @@ pub(crate) async fn reports_after_reissue(
     use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
     use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
     use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+    use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
     use dagnet_server::runs::models::RunAuthority;
     let fixture = crate::control_store::tests::store_helpers::open_test_store(backend).await?;
     let store = &fixture.store;
@@ -382,10 +388,11 @@ pub(crate) async fn reports_after_reissue(
         .expect("acquire")
         .expect("leader");
     let holder = hold_lease(store, &lease);
-    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
-        .await
-        .expect("claim")
-        .expect("work");
+    let claim =
+        claim_next_run::<SqlRunHost>(store, &lease, &std::collections::BTreeMap::new(), None)
+            .await
+            .expect("claim")
+            .expect("work");
     let identity = (claim.request.run_id, claim.claim_id);
     let context = AuditContext {
         actor: "scheduler/test".into(),
@@ -475,15 +482,14 @@ pub(crate) async fn refusals(store: &ControlStore) -> usize {
 /// Whether the `development` target of `location_id` is a work-refused problem now.
 pub(crate) async fn refused(store: &ControlStore, location_id: Uuid) -> bool {
     let transaction = begin(store, TransactionMode::Read).await.expect("read");
-    let (transaction, problems) = location_problems(
-        transaction,
-        Some((location_id, "development")),
-        RunLogRetention::default(),
-    )
-    .await
-    .expect("problems");
+    let (transaction, rows) =
+        dagnet_server::api::main::machine::refused_targets::refused_targets(transaction)
+            .await
+            .expect("refusals");
     commit(transaction).await.expect("read problems");
-    problems.facts().contains(&LocationFact::WorkRefused)
+    rows.iter().any(|row| {
+        row["location_id"] == serde_json::json!(location_id) && row["target"] == "development"
+    })
 }
 
 /// Moves every recorded refusal past the grace period and the repeat window.
@@ -504,7 +510,6 @@ pub(crate) async fn age_refusals(store: &ControlStore) {
 pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::authorization::tests::location_helpers::create_location;
     use crate::runs::main::execution::change_run::change_run;
-    use crate::runs::main::execution::claim_next_run::claim_next_run;
     use crate::runs::models::{RunChange, RunChangeRequest};
     use crate::runs::tests::helpers::{queue, request, snapshot};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
@@ -512,6 +517,7 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::store_migrations::main::migrate_store::migrate_store;
     use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
     use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+    use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
     use dagnet_server::runs::models::RunAuthority;
 
     migrate_store(store).await.expect("migrate");
@@ -530,10 +536,11 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
         .expect("acquire")
         .expect("leader");
     let holder = hold_lease(store, &lease);
-    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
-        .await
-        .expect("claim")
-        .expect("work");
+    let claim =
+        claim_next_run::<SqlRunHost>(store, &lease, &std::collections::BTreeMap::new(), None)
+            .await
+            .expect("claim")
+            .expect("work");
     let identity = (claim.request.run_id, claim.claim_id);
     change_run(
         store,
@@ -590,4 +597,13 @@ pub(crate) fn withheld_view() -> Value {
         ["lookback_days", null, "[REDACTED]", null, [{"job": "nightly", "value": "[REDACTED]"}]],
         ["region", null, "[REDACTED]", "[REDACTED]", []],
     ])
+}
+
+/// The target's change signal, as a build or publication sends it.
+pub(crate) fn node_status_signal(location_id: Uuid) -> ChangeMessage {
+    ChangeMessage::Changed {
+        location_id,
+        target_hash: sha256_hex(b"development"),
+        topic: ChangeTopic::NodeStatus,
+    }
 }

@@ -4,10 +4,11 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::discovered_sets::models::DiscoveredReadback;
-use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
+use crate::authorization::models::Action;
 use crate::platform::main::work::read_republish::read_republish;
 use crate::platform::main::work::request_republish::request_republish;
+use dagnet_server::discovered_sets::main::read_person_discovered::read_person_discovered;
+use dagnet_server::discovered_sets::models::DiscoveredReadback;
 use dagnet_server::platform::models::{PersonWorkRequest, RepublishStatus};
 
 use dagnet_api::api::errors::ApiError;
@@ -28,7 +29,7 @@ pub(crate) async fn discovered(
     Republisher(principal): Republisher,
 ) -> Result<Json<Option<DiscoveredReadback>>, ApiError> {
     Ok(Json(
-        read_person_discovered(
+        read_person_discovered::<Action>(
             &store,
             (&context, principal),
             (location_id, &target),

@@ -4,7 +4,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::platform::_helpers::plans::plan_errors::plan_error_result;
-use crate::platform::models::{LocationHealth, LocationHealthObservation, LocationHealthReport};
+use crate::platform::models::{LocationHealth, LocationHealthReport};
+use dagnet_server::location_health::models::Observation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -23,7 +24,9 @@ pub(crate) fn load_failure_message(error: Option<&str>) -> String {
 }
 
 /// The error of the newest failed load among `observations`, newest first.
-pub(crate) fn newest_load_error(observations: &[LocationHealthObservation]) -> Option<&str> {
+pub(crate) fn newest_load_error(
+    observations: &[Observation<LocationHealthReport>],
+) -> Option<&str> {
     observations
         .iter()
         .find_map(|observation| match &observation.report.health {

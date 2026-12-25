@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::RunKind;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::models::{AdhocRunRequest, PersonRunRequest, RunCommand};
 use crate::runs::tests::helpers::{
@@ -19,6 +18,7 @@ use crate::runs::tests::test_types::{
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::models::RunKind;
 
 /// A run of the customers job, which narrowed it, set its warehouse and took a pool slot; its source failed and its model was skipped.
 const JOB_RUN: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0101;

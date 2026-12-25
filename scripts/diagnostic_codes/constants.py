@@ -79,10 +79,6 @@ SHARED_CODES: dict[str, SharedCode] = {
     "C954": SharedCode(
         kind=SharedCodeKind.MIRROR, names=frozenset({"MOVE_FILE_ERROR_CODE", "TARGET_ERROR_CODE"})
     ),
-    "D012": SharedCode(
-        kind=SharedCodeKind.MIRROR,
-        names=frozenset({"MISSING_SECRET_CODE", "MISSING_SECRET_ERROR_CODE"}),
-    ),
     "E201": SharedCode(
         kind=SharedCodeKind.MIRROR, names=frozenset({"UNKNOWN_COLUMN", "UNKNOWN_COLUMN_CODE"})
     ),

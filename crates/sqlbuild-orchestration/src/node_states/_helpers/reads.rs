@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use crate::node_states::_helpers::freshness::{newest_observations, node_freshness};
 use crate::node_states::_helpers::status::{StatusNode, apply_statuses};
-use crate::node_states::models::{ChangedBuild, ChangedBuildNodes, NodeState, SnapshotCatalog};
+use crate::node_states::models::{ChangedBuild, ChangedBuildNodes, NodeState, NodeStatesExtra};
+use crate::runs::models::SqlRunHost;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
@@ -21,6 +22,8 @@ use crate::warehouse_metadata::main::node_reads::{
 use crate::warehouse_metadata::models::{
     CatalogNodeBuild, CatalogNodeOutcome, DefinitionEvidence, FingerprintQuery,
 };
+use dagnet_server::node_states::models::{SnapshotCatalog, TargetView};
+use dagnet_server::node_states::types::TargetRead;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -44,25 +47,22 @@ const SOURCE_KIND: &str = "source";
 const VIEW_MATERIALIZATION: &str = "view";
 const FAILED_OUTCOME: &str = "failed";
 
-/// A target's read: its catalog, every node's state, and the changed build planned for the current snapshot.
-pub(crate) type TargetRead = (
-    Arc<SnapshotCatalog>,
-    BTreeMap<String, NodeState>,
-    Option<ChangedBuild>,
-);
-
-/// The current catalog, reusing `held` while the snapshot is unchanged, its node states and changed build.
+/// The current catalog, reusing `previous`'s while the snapshot is unchanged, its node states and changed build.
 pub(crate) async fn read_target(
     store: &ControlStore,
     (location_id, target): (Uuid, &str),
-    held: Option<Arc<SnapshotCatalog>>,
-) -> Result<TargetRead, ControlError> {
+    previous: Option<Arc<TargetView<SqlRunHost>>>,
+) -> Result<TargetRead<SqlRunHost>, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, snapshot) = read_current_record(transaction, (location_id, target)).await?;
     let snapshot_id = snapshot.map(|snapshot| snapshot.snapshot_id);
+    let held = previous.map(|view| view.catalog.clone());
     let (transaction, catalog) = match (held, snapshot_id) {
         (Some(held), _) if held.snapshot_id == snapshot_id => (transaction, held),
-        (_, None) => (transaction, Arc::new(SnapshotCatalog::default())),
+        (_, None) => (
+            transaction,
+            Arc::new(SnapshotCatalog::new(None, Vec::new(), Vec::new())),
+        ),
         (_, Some(snapshot_id)) => {
             commit(transaction).await?;
             let catalog = shared_catalog(store, snapshot_id).await?;
@@ -72,7 +72,7 @@ pub(crate) async fn read_target(
     let (transaction, states) = node_states(transaction, (location_id, target), &catalog).await?;
     let (transaction, changed_build) = changed_build(transaction, (location_id, target)).await?;
     commit(transaction).await?;
-    Ok((catalog, states, changed_build))
+    Ok((catalog, states, NodeStatesExtra { changed_build }))
 }
 
 /// The location's newest changed build, only when it was planned for the current snapshot's generation.
@@ -115,14 +115,17 @@ async fn changed_build(
 async fn shared_catalog(
     store: &ControlStore,
     snapshot_id: Uuid,
-) -> Result<Arc<SnapshotCatalog>, ControlError> {
+) -> Result<Arc<SnapshotCatalog<SqlRunHost>>, ControlError> {
     let nodes = snapshot_nodes(store, snapshot_id).await?;
     Ok(Arc::new(
         tokio::task::spawn_blocking(move || snapshot_catalog(snapshot_id, &nodes)).await?,
     ))
 }
 
-fn snapshot_catalog(snapshot_id: Uuid, nodes: &BTreeMap<String, SnapshotNode>) -> SnapshotCatalog {
+fn snapshot_catalog(
+    snapshot_id: Uuid,
+    nodes: &BTreeMap<String, SnapshotNode>,
+) -> SnapshotCatalog<SqlRunHost> {
     #[cfg(test)]
     crate::snapshots::_helpers::whole_snapshot::count_copy(
         crate::snapshots::_helpers::whole_snapshot::BUILT_CATALOG,
@@ -151,19 +154,14 @@ fn snapshot_catalog(snapshot_id: Uuid, nodes: &BTreeMap<String, SnapshotNode>) -
             },
         ));
     }
-    SnapshotCatalog {
-        snapshot_id: Some(snapshot_id),
-        records,
-        inputs,
-        body: Default::default(),
-    }
+    SnapshotCatalog::new(Some(snapshot_id), records, inputs)
 }
 
 /// Builds are batched indexed seeks; attempts and check results are one read each. Statuses are worked out last, over every node.
 async fn node_states(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    catalog: &SnapshotCatalog,
+    catalog: &SnapshotCatalog<SqlRunHost>,
 ) -> Result<(ControlTransaction, BTreeMap<String, NodeState>), ControlError> {
     let nodes: &[(String, SnapshotNode)] = &catalog.inputs;
     let mut positions: Vec<usize> = Vec::new();

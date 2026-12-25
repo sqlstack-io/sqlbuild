@@ -17,8 +17,6 @@ use crate::api::tests::test_types::{
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::discovered_sets::models::DiscoveredNodeReadback;
-use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::{
     claim_location_work::claim_location_work, complete_location_work::complete_location_work,
     read_republish::read_republish, request_location_work::request_location_work,
@@ -34,6 +32,8 @@ use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::discovered_sets::main::read_person_discovered::read_person_discovered;
+use dagnet_server::discovered_sets::models::DiscoveredNodeReadback;
 use dagnet_server::platform::models::LocationWorkScope;
 use dagnet_server::platform::models::{LocationWorkProgress, WorkProgress};
 use dagnet_server::platform::models::{PersonWorkRequest, RepublishState};
@@ -244,7 +244,7 @@ fn given_a_republish_when_requested_claimed_and_completed_then_it_is_authorized_
                 "{}",
                 test_case.description
             );
-            let readback = read_person_discovered(
+            let readback = read_person_discovered::<crate::authorization::models::Action>(
                 store,
                 (&context, Some(viewer)),
                 (location, "development"),

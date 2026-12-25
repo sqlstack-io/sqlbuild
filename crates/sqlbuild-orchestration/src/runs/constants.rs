@@ -72,9 +72,6 @@ pub(crate) const STATEMENTS_CONFIRMED_STOPPED_EVENT: &str = "run_statements_conf
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;
 
-/// Selected keys per page of a selection evaluation, and the most a request may ask for.
-pub(crate) const SELECTION_PAGE_DEFAULT: u32 = 1_000;
-pub(crate) const SELECTION_PAGE_MAX: u32 = 10_000;
 /// The key prefix of an audit a selection picks, singular or attached.
 pub(crate) const AUDIT_KEY_PREFIX: &str = "audit:";
 

@@ -1,12 +1,12 @@
 //! Terminal retries retain their snapshot and independent limits without repeating successful work.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::change_run::change_run,
-    execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
+    execution::change_run::change_run, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunWindow};
@@ -15,9 +15,11 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 use dagnet_store::store::models::Parameter;
 use serde_json::json;
 use uuid::Uuid;
@@ -148,7 +150,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 ),
             ]);
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("admit source");
             let node_outcomes = BTreeMap::from([
@@ -164,7 +166,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 ("marts", RunOutcome::Failed),
             ]);
             for _ in 0..3 {
-                let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim source")
                     .expect("ready child");
@@ -212,7 +214,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     .expect("source worker fact");
                 }
             }
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("finish source");
             assert_eq!(
@@ -336,12 +338,12 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     selected_nodes(store, request.run_id).await,
                     execution.expected_selection
                 );
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("admit rerun");
                 let mut selected: BTreeSet<String> = BTreeSet::new();
                 for expected_job in execution.expected_jobs {
-                    let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                    let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                         .await
                         .expect("claim rerun")
                         .expect("ready retry child");
@@ -379,7 +381,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     succeed(store, &claim).await;
                 }
                 assert_eq!(selected, execution.expected_selection);
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish rerun");
                 let listed = list_runs(store, scope, 20)
@@ -539,7 +541,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                 .expect("request the chain");
                 let limits = BTreeMap::new();
                 let scope = (location, "development");
-                let source = claim_next_run(store, &lease, &limits, Some(scope))
+                let source = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim")
                     .expect("source run");
@@ -599,11 +601,12 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                 change_run(store, worker(), &change(claimed, ended))
                     .await
                     .expect("finish the run");
-                let retried: Vec<String> = claim_next_run(store, &lease, &limits, Some(scope))
-                    .await
-                    .expect("look for a retry")
-                    .map(|retry| retry.request.selection.into_iter().collect())
-                    .unwrap_or_default();
+                let retried: Vec<String> =
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
+                        .await
+                        .expect("look for a retry")
+                        .map(|retry| retry.request.selection.into_iter().collect())
+                        .unwrap_or_default();
                 assert_eq!(
                     retried, test_case.expected_retried,
                     "{}",
@@ -691,7 +694,7 @@ fn given_a_janitor_run_when_rerun_then_the_rerun_claims_its_whole_target_again()
                 .await
                 .expect("elect")
                 .expect("leader");
-            let source = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let source = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("the janitor run");

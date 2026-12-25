@@ -9,7 +9,7 @@ use crate::api::tests::test_types::SelectionVariablesTestCase;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::requests::read_selection_variables::read_selection_variables;
+use crate::runs::tests::helpers::exact_key_selection;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -20,6 +20,7 @@ use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::requests::read_selection_variables::read_selection_variables;
 use dagnet_store::store::errors::ControlError;
 
 #[test]
@@ -58,9 +59,9 @@ fn given_published_variables_when_people_read_them_then_each_lists_who_sets_and_
                 .await
                 .expect("administrator");
             let read = |person: Uuid| {
-                read_selection_variables(
+                read_selection_variables::<Action, _>(
                     store,
-                    (&audit, person),
+                    (exact_key_selection(), (&audit, person)),
                     (location_id, "development"),
                     DefaultRole::None,
                 )

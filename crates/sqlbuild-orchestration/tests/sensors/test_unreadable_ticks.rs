@@ -4,15 +4,15 @@ use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::models::Action;
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
+use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, execute_with};
-use crate::sensors::constants::UNREADABLE_TICK;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::main::read_person_sensor::read_person_sensor;
+use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{
     append_events, complete_starting_job, completed_tick, failed_tick, record_tick, snapshot,
 };
@@ -20,7 +20,12 @@ use crate::sensors::tests::test_types::UnreadableTickTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 use dagnet_store::store::models::Parameter;
+
+/// The wording a tick recorded by an earlier release shows.
+const UNREADABLE_TICK: &str = "this tick was recorded by an earlier release and can't be read";
 
 #[test]
 fn given_a_tick_an_earlier_release_stored_unreadable_when_people_read_the_sensor_then_the_page_loads_and_that_tick_says_so()
@@ -151,7 +156,7 @@ fn given_a_tick_an_earlier_release_stored_unreadable_when_people_read_the_sensor
             )
             .await;
             let who = (&roles.context, credentials(&roles.administrator));
-            let state = read_person_sensor(
+            let state = read_person_sensor::<Action, SensorDefinition>(
                 store,
                 who,
                 ((location, "development"), (trigger.trigger_id, 10)),
@@ -160,11 +165,15 @@ fn given_a_tick_an_earlier_release_stored_unreadable_when_people_read_the_sensor
             .await
             .expect("the page loads")
             .expect("sensor");
-            let listed =
-                list_person_triggers(store, who, (location, "development"), DefaultRole::None)
-                    .await
-                    .expect("the trigger list loads")
-                    .remove(0);
+            let listed = list_person_triggers::<Action, SqlRunHost>(
+                store,
+                who,
+                (location, "development"),
+                DefaultRole::None,
+            )
+            .await
+            .expect("the trigger list loads")
+            .remove(0);
             let ticks: Vec<(&str, bool)> = state
                 .evaluations
                 .iter()

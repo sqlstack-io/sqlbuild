@@ -7,6 +7,8 @@ use reqwest::{StatusCode, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::api::tests::helpers::node_status_signal;
+
 use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
 
 use crate::api::tests::changes_helpers::{next_notice, next_topic, opened, request_person_feed};
@@ -19,22 +21,20 @@ use crate::api::tests::test_types::{
 use crate::authorization::tests::role_helpers::role_fixture;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};
 use crate::node_states::main::report_changed_build::report_changed_build;
-use crate::node_states::main::start_node_states::start_node_states;
 use crate::node_states::models::{ChangedBuild, ChangedBuildNodes, ChangedBuildReport};
 use crate::platform::main::health::location_health::location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport, LocationState};
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
+use crate::runs::models::SqlRunHost;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
 use dagnet_api::tls::main::client_builder::client_builder;
-use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use dagnet_server::changes::models::ChangeTopic;
-use dagnet_server::changes::types::ChangeMessage;
+use dagnet_server::node_states::main::start_node_states::start_node_states;
+use dagnet_server::node_states::main::watch_node_states::watch_node_states;
 use dagnet_store::store::errors::ControlError;
 
 #[test]
@@ -552,163 +552,6 @@ fn given_changed_build_reports_when_people_read_node_states_then_only_the_curren
 }
 
 #[test]
-fn given_builds_of_many_nodes_when_states_refresh_then_large_changes_ask_clients_to_refetch() {
-    let test_cases = [
-        PushedStatesTestCase {
-            description: "a few changed nodes are pushed",
-            built: 3,
-            expected_pushed: Some(3),
-        },
-        PushedStatesTestCase {
-            description: "more than 2,000 changed nodes are announced in full",
-            built: 2_001,
-            expected_pushed: None,
-        },
-    ];
-    for test_case in test_cases {
-        run(async {
-            let Some(fixture) = open_test_store(Backend::Sqlite).await else {
-                return;
-            };
-            let store = &fixture.store;
-            migrate_store(store).await.expect("migrate");
-            let location = role_fixture(store).await.location_id;
-            let names: Vec<String> = (0..test_case.built)
-                .map(|index| format!("orders_{index:04}"))
-                .collect();
-            let names: Vec<&str> = names.iter().map(String::as_str).collect();
-            let mut input = orders_snapshot(location, &names);
-            input.generation = 2;
-            publish_snapshot(store, &input)
-                .await
-                .expect("wide snapshot");
-            let session_id = reader(store, location).await;
-            let (cache, _) = start_node_states(store, &tokio::sync::broadcast::channel(1).0);
-            let mut updates = cache.updates.subscribe();
-            let held = current_view(&cache, (location, "development"), None)
-                .await
-                .expect("first view");
-            for chunk in names.chunks(100) {
-                ingest_fingerprints(
-                    store,
-                    (location, "development"),
-                    &builds(session_id, (2, chunk), "2026-01-03T10:00:00Z"),
-                )
-                .await
-                .expect("builds");
-            }
-            let entry = target_cache(&cache, (location, "development"));
-            let view = refresh_view(&cache, (location, "development"), (&entry, true))
-                .await
-                .expect("refresh");
-            let update: Value =
-                serde_json::from_str(&updates.recv().await.expect("update").data).expect("JSON");
-            assert_eq!(
-                (
-                    held.version,
-                    view.version,
-                    &update["previous_version"],
-                    update["states"].as_object().map(serde_json::Map::len),
-                    update["full"].as_bool(),
-                ),
-                (
-                    1,
-                    2,
-                    &json!(1),
-                    test_case.expected_pushed,
-                    test_case.expected_pushed.is_none().then_some(true),
-                ),
-                "{}",
-                test_case.description
-            );
-            close_test_store(fixture).await;
-        });
-    }
-}
-
-#[test]
-fn given_held_node_states_when_a_signal_names_their_target_then_only_watched_targets_stay_held() {
-    let test_cases = [
-        HeldTargetTestCase {
-            description: "a target nobody watches is dropped and read again on the next request",
-            watched: false,
-            pending: (false, false),
-            expected_held_and_refreshed: (false, false),
-        },
-        HeldTargetTestCase {
-            description: "a watched target stays held and refreshes",
-            watched: true,
-            pending: (false, false),
-            expected_held_and_refreshed: (true, true),
-        },
-        HeldTargetTestCase {
-            description: "an unwatched target with a refresh pending stays held until it finishes",
-            watched: false,
-            pending: (false, true),
-            expected_held_and_refreshed: (true, false),
-        },
-        HeldTargetTestCase {
-            description: "an unwatched target with another refresh pass due stays held and refreshes",
-            watched: false,
-            pending: (true, false),
-            expected_held_and_refreshed: (true, true),
-        },
-    ];
-    for test_case in test_cases {
-        run(async {
-            let Some(fixture) = open_test_store(Backend::Sqlite).await else {
-                return;
-            };
-            let store = &fixture.store;
-            migrate_store(store).await.expect("migrate");
-            let location = role_fixture(store).await.location_id;
-            let mut input = orders_snapshot(location, &["orders"]);
-            input.generation = 2;
-            publish_snapshot(store, &input).await.expect("orders");
-            let changes = tokio::sync::broadcast::channel(16).0;
-            let (cache, task) = start_node_states(store, &changes);
-            let task = tokio::spawn(task);
-            let scope = (location, "development");
-            let watch = test_case.watched.then(|| watch_target(&cache, scope));
-            current_view(&cache, scope, None).await.expect("first view");
-            let entry = target_cache(&cache, scope);
-            let (dirty, scheduled) = test_case.pending;
-            entry
-                .dirty
-                .store(dirty, std::sync::atomic::Ordering::SeqCst);
-            entry
-                .scheduled
-                .store(scheduled, std::sync::atomic::Ordering::SeqCst);
-            let mut updates = cache.updates.subscribe();
-            changes
-                .send(ChangeMessage::Changed {
-                    location_id: location,
-                    target_hash: sha256_hex(b"development"),
-                    topic: ChangeTopic::NodeStatus,
-                })
-                .expect("signal");
-            let refreshed = tokio::time::timeout(Duration::from_secs(2), updates.recv())
-                .await
-                .is_ok();
-            let held = cache
-                .targets
-                .lock()
-                .expect("targets")
-                .contains_key(&(location, "development".to_owned()));
-            assert_eq!(
-                (held, refreshed),
-                test_case.expected_held_and_refreshed,
-                "{}",
-                test_case.description
-            );
-            drop(watch);
-            task.abort();
-            close_test_store(fixture).await;
-        });
-    }
-}
-
-#[test]
 fn given_a_changed_build_from_before_its_reason_lists_when_read_then_the_new_lists_are_empty() {
     let test_cases = [
         OlderChangedBuildTestCase {
@@ -767,5 +610,130 @@ fn given_a_changed_build_from_before_its_reason_lists_when_read_then_the_new_lis
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_builds_of_many_nodes_when_states_refresh_then_large_changes_ask_clients_to_refetch() {
+    let test_cases = [
+        PushedStatesTestCase {
+            description: "a few changed nodes are pushed",
+            built: 3,
+            expected_pushed: Some(3),
+        },
+        PushedStatesTestCase {
+            description: "more than 2,000 changed nodes are announced in full",
+            built: 2_001,
+            expected_pushed: None,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Sqlite).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = role_fixture(store).await.location_id;
+            let names: Vec<String> = (0..test_case.built)
+                .map(|index| format!("orders_{index:04}"))
+                .collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let mut input = orders_snapshot(location, &names);
+            input.generation = 2;
+            publish_snapshot(store, &input)
+                .await
+                .expect("wide snapshot");
+            let session_id = reader(store, location).await;
+            let changes = tokio::sync::broadcast::channel(16).0;
+            let (cache, task) = start_node_states::<SqlRunHost>(store, &changes);
+            let task = tokio::spawn(task);
+            let (mut updates, watch) = watch_node_states(&cache, (location, "development"))
+                .await
+                .expect("first view");
+            for chunk in names.chunks(100) {
+                ingest_fingerprints(
+                    store,
+                    (location, "development"),
+                    &builds(session_id, (2, chunk), "2026-01-03T10:00:00Z"),
+                )
+                .await
+                .expect("builds");
+            }
+            changes.send(node_status_signal(location)).expect("signal");
+            let update: Value = serde_json::from_str(
+                &tokio::time::timeout(Duration::from_secs(10), updates.recv())
+                    .await
+                    .expect("an update within the deadline")
+                    .expect("update")
+                    .data,
+            )
+            .expect("JSON");
+            assert_eq!(
+                (
+                    &update["previous_version"],
+                    update["states"].as_object().map(serde_json::Map::len),
+                    update["full"].as_bool(),
+                ),
+                (
+                    &json!(1),
+                    test_case.expected_pushed,
+                    test_case.expected_pushed.is_none().then_some(true),
+                ),
+                "{}",
+                test_case.description
+            );
+            drop(watch);
+            task.abort();
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_held_node_states_when_a_signal_names_their_target_then_only_watched_targets_refresh() {
+    let test_cases = [
+        HeldTargetTestCase {
+            description: "a watched target refreshes on its signal",
+            watched: true,
+            expected_refreshed: true,
+        },
+        HeldTargetTestCase {
+            description: "a target nobody watches any more pushes nothing",
+            watched: false,
+            expected_refreshed: false,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Sqlite).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = role_fixture(store).await.location_id;
+            let mut input = orders_snapshot(location, &["orders"]);
+            input.generation = 2;
+            publish_snapshot(store, &input).await.expect("orders");
+            let changes = tokio::sync::broadcast::channel(16).0;
+            let (cache, task) = start_node_states::<SqlRunHost>(store, &changes);
+            let task = tokio::spawn(task);
+            let (mut updates, watch) = watch_node_states(&cache, (location, "development"))
+                .await
+                .expect("first view");
+            let watch = test_case.watched.then_some(watch);
+            changes.send(node_status_signal(location)).expect("signal");
+            let refreshed = tokio::time::timeout(Duration::from_secs(2), updates.recv())
+                .await
+                .is_ok();
+            assert_eq!(
+                refreshed, test_case.expected_refreshed,
+                "{}",
+                test_case.description
+            );
+            drop(watch);
+            task.abort();
+            close_test_store(fixture).await;
+        });
     }
 }

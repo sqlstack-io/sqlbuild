@@ -1,6 +1,7 @@
 //! A job group of a seed member and a wide member of any number of nodes, ended as workers end them.
 
-use crate::run_core::runs::types::RunChangeKind;
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::types::RunChangeKind;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -10,11 +11,7 @@ use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::costliest_writer_turn;
-use crate::run_core::runs::main::lifecycle::finished_failure::finished_failure;
-use crate::run_core::runs::models::NodeOutcome;
-use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunClaim};
@@ -27,6 +24,10 @@ use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::lifecycle::finished_failure::finished_failure;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
@@ -124,7 +125,7 @@ async fn started_wide_group(store: &ControlStore, width: usize) -> (Uuid, Uuid, 
 
 /// One scheduler pass over the location's groups.
 async fn advance(store: &ControlStore, lease: &SchedulerLease, location: Uuid) {
-    advance_groups(store, lease, (&BTreeMap::new(), (location, "development")))
+    advance_groups::<SqlRunHost>(store, lease, (&BTreeMap::new(), (location, "development")))
         .await
         .expect("advance groups");
 }
@@ -132,7 +133,7 @@ async fn advance(store: &ControlStore, lease: &SchedulerLease, location: Uuid) {
 /// The next member a worker claims, after a scheduler pass.
 async fn next_member(store: &ControlStore, lease: &SchedulerLease, location: Uuid) -> RunClaim {
     advance(store, lease, location).await;
-    claim_next_run(store, lease, &BTreeMap::new(), None)
+    claim_next_run::<SqlRunHost>(store, lease, &BTreeMap::new(), None)
         .await
         .expect("claim")
         .expect("a member is claimable")
@@ -313,9 +314,10 @@ pub(crate) async fn end_with_a_finished_group_node(
     .await
     .expect("finish one group node early");
     commit(transaction).await.expect("commit");
-    let refusal = advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
-        .await
-        .expect_err("the scheduler refuses to finish a finished node");
+    let refusal =
+        advance_groups::<SqlRunHost>(store, &lease, (&BTreeMap::new(), (location, "development")))
+            .await
+            .expect_err("the scheduler refuses to finish a finished node");
     let ended = list_runs(store, (location, "development"), 10)
         .await
         .expect("runs")

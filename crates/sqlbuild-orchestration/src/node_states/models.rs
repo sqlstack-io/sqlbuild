@@ -1,21 +1,12 @@
 //! Node states, their versioned in-memory views and the state changes pushed on the change stream.
-use dagnet_server::api::models::CachedJson;
-use dagnet_server::api::models::NodeStatusUpdate;
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
 
-use axum::body::Bytes;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::snapshots::models::SnapshotNode;
-use crate::warehouse_metadata::models::{
-    CatalogNodeBuild, CatalogNodeChecks, CatalogNodeOutcome, CatalogNodeRecord,
-};
-use dagnet_store::store::models::ControlStore;
+use crate::warehouse_metadata::models::{CatalogNodeBuild, CatalogNodeChecks, CatalogNodeOutcome};
 
 /// The state fields of a `CatalogNodeRecord`, with the same meaning, and the status every page shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -155,72 +146,31 @@ pub struct ChangedBuildReport {
     pub failing: Option<String>,
 }
 
-/// This server's views, keyed by location and target; clones share them.
-#[derive(Clone, Debug)]
-pub struct NodeStateCache {
-    pub(crate) store: ControlStore,
-    pub(crate) targets: crate::node_states::types::TargetCaches,
-    pub(crate) updates: tokio::sync::broadcast::Sender<NodeStatusUpdate>,
+/// What SQLBuild shows beside node states: the changed build planned for the current snapshot.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct NodeStatesExtra {
+    /// What the default `sqb build --changed` would run; null until the location plans it for the current snapshot.
+    #[serde(default)]
+    pub changed_build: Option<ChangedBuild>,
 }
 
-/// One target's current view; `refresh` serializes the store reads that replace it.
-#[derive(Debug, Default)]
-pub(crate) struct TargetCache {
-    pub(crate) target_hash: String,
-    pub(crate) view: RwLock<Option<Arc<TargetView>>>,
-    pub(crate) refresh: tokio::sync::Mutex<()>,
-    pub(crate) dirty: AtomicBool,
-    pub(crate) scheduled: AtomicBool,
-    /// A store signal named this target since its last refresh, so the refresh pushes a notice even when nothing changed.
-    pub(crate) announce: AtomicBool,
-    /// Open change streams of this target; a signal refreshes a watched target and drops an unwatched one.
-    pub(crate) watchers: AtomicUsize,
-    /// The serialized check list, dropped by every signal that names the target.
-    pub(crate) checks: Mutex<HeldChecks>,
-}
-
-/// A target's check list and the signal generation it was read at; a signal bumps the generation and drops the list.
-#[derive(Debug, Default)]
-pub(crate) struct HeldChecks {
-    pub(crate) generation: u64,
-    pub(crate) list: Option<HeldCheckList>,
-}
-
-/// A serialized check list, tagged by its snapshot and content, and the snapshot it was read under.
-#[derive(Clone, Debug)]
-pub(crate) struct HeldCheckList {
-    pub(crate) snapshot_id: Option<Uuid>,
-    pub(crate) json: CachedJson,
+/// The states body is the only place the extra is written, so tests count states bodies here.
+impl Serialize for NodeStatesExtra {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        #[cfg(test)]
+        crate::snapshots::_helpers::whole_snapshot::count_copy(
+            crate::snapshots::_helpers::whole_snapshot::STATES_BODY,
+        );
+        let mut extra = serializer.serialize_struct("NodeStatesExtra", 1)?;
+        extra.serialize_field("changed_build", &self.changed_build)?;
+        extra.end()
+    }
 }
 
 /// One change stream's hold on its target, which keeps the target's view refreshed until it drops.
 #[derive(Debug)]
-pub(crate) struct NodeStatesWatch {
-    pub(crate) entry: Arc<TargetCache>,
-}
-
-impl Drop for NodeStatesWatch {
-    fn drop(&mut self) {
-        self.entry.watchers.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-/// One version of a target's states; its states body is serialized at most once.
-#[derive(Debug)]
-pub(crate) struct TargetView {
-    pub(crate) version: u64,
-    pub(crate) catalog: Arc<SnapshotCatalog>,
-    pub(crate) states: Arc<BTreeMap<String, NodeState>>,
-    pub(crate) changed_build: Option<Arc<ChangedBuild>>,
-    pub(crate) states_body: tokio::sync::OnceCell<Bytes>,
-}
-
-/// A snapshot's node records without their states, and the definition fields the states derive from.
-#[derive(Debug, Default)]
-pub(crate) struct SnapshotCatalog {
-    pub(crate) snapshot_id: Option<Uuid>,
-    pub(crate) records: Vec<CatalogNodeRecord>,
-    pub(crate) inputs: Vec<(String, SnapshotNode)>,
-    /// The serialized records, which every state version of the snapshot lists.
-    pub(crate) body: tokio::sync::OnceCell<Bytes>,
+pub struct NodeStatesWatch {
+    pub(crate) _held:
+        dagnet_server::node_states::models::NodeStatesWatch<crate::runs::models::SqlRunHost>,
 }

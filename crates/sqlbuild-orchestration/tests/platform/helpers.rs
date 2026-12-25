@@ -1,3 +1,4 @@
+use crate::runs::models::SqlRunHost;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -7,18 +8,16 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 
-use crate::platform::models::{
-    LocationHealth, LocationHealthObservation, LocationHealthReport, RunFailureEvent,
-};
+use crate::platform::models::{LocationHealth, LocationHealthReport, RunFailureEvent};
 use crate::platform::types::{PlatformEvent, PlatformEventEnvelope};
-use crate::run_core::runs::models::RunKind;
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::models::{RunTrigger, RunTriggerKind};
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store_recall::tests::helpers::read_recall_events;
 use chrono::{TimeDelta, Utc};
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::RunKind;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -227,7 +226,7 @@ pub(crate) async fn publish_platform_impostor(store: &ControlStore, identity: (U
         .await
         .expect("elect")
         .expect("leader");
-    let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+    let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
         .await
         .expect("claim")
         .expect("work");
@@ -285,7 +284,11 @@ pub(crate) fn health_history(
     reported: &[Reported],
     later_reports: usize,
 ) -> (
-    Vec<crate::platform::models::LocationHealthObservation>,
+    Vec<
+        dagnet_server::location_health::models::Observation<
+            crate::platform::models::LocationHealthReport,
+        >,
+    >,
     chrono::DateTime<Utc>,
 ) {
     let now: chrono::DateTime<Utc> =
@@ -310,7 +313,7 @@ pub(crate) fn health_history(
     .into_iter()
     .zip(sessions)
     .collect();
-    let observation = |reported: &Reported| LocationHealthObservation {
+    let observation = |reported: &Reported| dagnet_server::location_health::models::Observation {
         received_at: now - TimeDelta::seconds(reported.seconds_ago),
         report: LocationHealthReport {
             event_id: Uuid::now_v7(),
@@ -324,13 +327,15 @@ pub(crate) fn health_history(
         seconds_ago: 20 - i64::try_from(index % 20).expect("a small index"),
         health: ReportedHealth(secrets, 0),
     });
-    let mut observations: Vec<LocationHealthObservation> = reported
+    let mut observations: Vec<
+        dagnet_server::location_health::models::Observation<LocationHealthReport>,
+    > = reported
         .iter()
         .map(observation)
         .chain(later.map(|reported| observation(&reported)))
         .collect();
     observations.sort_by_key(|observation| std::cmp::Reverse(observation.received_at));
-    observations.truncate(crate::platform::constants::RECENT_HEALTH_LIMIT);
+    observations.truncate(dagnet_server::location_health::constants::RECENT_HEALTH_LIMIT);
     (observations, now)
 }
 
@@ -410,7 +415,9 @@ pub(crate) fn sync(
     minutes: i64,
     failure: Option<crate::platform::models::WarehouseSyncFailure>,
     (read, halted): (Option<crate::platform::models::WarehouseReadFailure>, bool),
-) -> crate::platform::models::LocationHealthObservation {
+) -> dagnet_server::location_health::models::Observation<
+    crate::platform::models::LocationHealthReport,
+> {
     sync_report(minutes, failure, (read, halted, false))
 }
 
@@ -423,8 +430,10 @@ pub(crate) fn sync_report(
         bool,
         bool,
     ),
-) -> crate::platform::models::LocationHealthObservation {
-    crate::platform::models::LocationHealthObservation {
+) -> dagnet_server::location_health::models::Observation<
+    crate::platform::models::LocationHealthReport,
+> {
+    dagnet_server::location_health::models::Observation {
         received_at: at(minutes),
         report: LocationHealthReport {
             event_id: uuid::Uuid::now_v7(),
@@ -683,4 +692,63 @@ pub(crate) fn stored_version_skipped(location: Uuid) -> PlatformEvent {
         reason_code: "writes_more".into(),
         message: "makes orders_job also write customers".into(),
     }
+}
+
+/// SQLBuild's own problems of one target, as its health verdict reads them.
+pub(crate) async fn target_problems(
+    transaction: dagnet_store::store::models::ControlTransaction,
+    scope: (Uuid, &str),
+    run_logs: crate::runs::models::RunLogRetention,
+) -> Result<
+    (
+        dagnet_store::store::models::ControlTransaction,
+        crate::platform::models::SqlProblems,
+    ),
+    ControlError,
+> {
+    use dagnet_server::problems::types::ProblemHost;
+    SqlRunHost { run_logs }
+        .problems(transaction, (Some(scope), &[]))
+        .await
+}
+
+/// The problems a person reads, as the server's handler serves them before adding its failing webhooks.
+pub(crate) async fn read_person_problems(
+    store: &ControlStore,
+    principal_id: Uuid,
+    (default_role, run_logs): (
+        dagnet_server::api::models::DefaultRole,
+        crate::runs::models::RunLogRetention,
+    ),
+) -> Result<crate::platform::models::PlatformProblems, ControlError> {
+    dagnet_server::problems::main::read_person_problems::read_person_problems::<
+        crate::authorization::models::Action,
+        SqlRunHost,
+    >(store, &SqlRunHost { run_logs }, principal_id, default_role)
+    .await
+    .map(crate::platform::models::PlatformProblems::from)
+}
+
+/// A target's health as a person reads it, as the server's handler serves it.
+pub(crate) async fn read_person_location_health(
+    store: &ControlStore,
+    credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+    scope: (Uuid, &str),
+    (default_role, caps, run_logs): (
+        dagnet_server::api::models::DefaultRole,
+        &dagnet_server::declarations::models::ServerPoolCaps,
+        crate::runs::models::RunLogRetention,
+    ),
+) -> Result<crate::platform::models::PersonLocationHealth, ControlError> {
+    dagnet_server::problems::main::read_person_location_health::read_person_location_health::<
+        crate::authorization::models::Action,
+        SqlRunHost,
+    >(
+        store,
+        (&SqlRunHost { run_logs }, credentials),
+        scope,
+        (default_role, caps),
+    )
+    .await
+    .map(crate::platform::models::PersonLocationHealth::from)
 }

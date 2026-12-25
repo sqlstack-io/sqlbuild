@@ -1,5 +1,8 @@
 //! A job's `on_failure` policy reruns failed work from failure until its retries are spent or a person cancels.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -8,11 +11,9 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::change_run::change_run,
-    execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
+    execution::change_run::change_run, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
 };
 use crate::runs::models::RunListing;
@@ -36,6 +37,7 @@ use dagnet_server::groups::models::{QueueWait, RunStatus};
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -108,23 +110,23 @@ fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work
             request_job_run(store, (&context, None), &source)
                 .await
                 .expect("request orders");
-            let first = claim_next_run(store, &lease, &limits, Some(scope))
+            let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim")
                 .expect("source run");
             finish(store, &first, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            let retry_one = claim_next_run(store, &lease, &limits, Some(scope))
+            let retry_one = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim first retry")
                 .expect("first retry");
             finish(store, &retry_one, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            let retry_two = claim_next_run(store, &lease, &limits, Some(scope))
+            let retry_two = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim second retry")
                 .expect("second retry");
             finish(store, &retry_two, (NodeOutcome::Failed, RunOutcome::Failed)).await;
             assert!(
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim after retries are spent")
                     .is_none(),
@@ -165,13 +167,13 @@ fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work
             request_job_run(store, (&context, None), &delayed)
                 .await
                 .expect("request inventory");
-            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim")
                 .expect("inventory run");
             finish(store, &claim, (NodeOutcome::Failed, RunOutcome::Failed)).await;
             assert!(
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim before the delay")
                     .is_none(),
@@ -231,7 +233,7 @@ fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work
                 .await
                 .expect("rerun the cancelled retry");
             assert_eq!(
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim the rerun")
                     .map(|claim| claim.request.run_id),
@@ -314,7 +316,7 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             request_job_run(store, (&context, None), &source)
                 .await
                 .expect("request orders");
-            let first = claim_next_run(store, &lease, &limits, Some(scope))
+            let first = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim")
                 .expect("source run");
@@ -357,7 +359,7 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                 "{}: the run's end adds no second retry for a node already retried",
                 test_case.description
             );
-            let retry = claim_next_run(store, &lease, &limits, Some(scope))
+            let retry = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim the retry")
                 .expect("retry");
@@ -373,7 +375,7 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             );
             finish(store, &retry, (NodeOutcome::Failed, RunOutcome::Failed)).await;
             assert!(
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim after the retry")
                     .is_none(),
@@ -385,7 +387,7 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             request_job_run(store, (&context, None), &cancelled)
                 .await
                 .expect("request customers");
-            let running = claim_next_run(store, &lease, &limits, Some(scope))
+            let running = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim")
                 .expect("customers run");
@@ -434,7 +436,7 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
             request_job_run(store, (&context, None), &delayed)
                 .await
                 .expect("request inventory");
-            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim")
                 .expect("inventory run");
@@ -623,16 +625,26 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             Box::pin(request_job_run(store, (&context, None), &source))
                 .await
                 .expect("request orders");
-            let first = Box::pin(claim_next_run(store, &lease, &limits, Some(scope)))
-                .await
-                .expect("claim")
-                .expect("source run");
+            let first = Box::pin(claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &limits,
+                Some(scope),
+            ))
+            .await
+            .expect("claim")
+            .expect("source run");
             report(store, &first, RunChange::Started).await;
             report(store, &first, node_finished("orders", NodeOutcome::Failed)).await;
-            let retry = Box::pin(claim_next_run(store, &lease, &limits, Some(scope)))
-                .await
-                .expect("claim the retry")
-                .expect("retry");
+            let retry = Box::pin(claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &limits,
+                Some(scope),
+            ))
+            .await
+            .expect("claim the retry")
+            .expect("retry");
             report(
                 store,
                 &first,
@@ -713,10 +725,15 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             Box::pin(request_job_run(store, (&context, None), &source))
                 .await
                 .expect("request inventory");
-            let claim = Box::pin(claim_next_run(store, &lease, &limits, Some(scope)))
-                .await
-                .expect("claim")
-                .expect("inventory run");
+            let claim = Box::pin(claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &limits,
+                Some(scope),
+            ))
+            .await
+            .expect("claim")
+            .expect("inventory run");
             report(store, &claim, RunChange::Started).await;
             report(
                 store,
@@ -802,10 +819,15 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             Box::pin(request_job_run(store, (&context, None), &source))
                 .await
                 .expect("request inventory");
-            let claim = Box::pin(claim_next_run(store, &lease, &limits, Some(scope)))
-                .await
-                .expect("claim")
-                .expect("inventory run");
+            let claim = Box::pin(claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &limits,
+                Some(scope),
+            ))
+            .await
+            .expect("claim")
+            .expect("inventory run");
             report(store, &claim, RunChange::Started).await;
             report(
                 store,
@@ -876,10 +898,15 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             Box::pin(request_job_run(store, (&context, None), &source))
                 .await
                 .expect("request inventory");
-            let claim = Box::pin(claim_next_run(store, &lease, &limits, Some(scope)))
-                .await
-                .expect("claim")
-                .expect("inventory run");
+            let claim = Box::pin(claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &limits,
+                Some(scope),
+            ))
+            .await
+            .expect("claim")
+            .expect("inventory run");
             report(store, &claim, RunChange::Started).await;
             report(
                 store,
@@ -923,17 +950,30 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             Box::pin(request_job_run(store, (&context, None), &group))
                 .await
                 .expect("request group");
-            Box::pin(advance_groups(store, &lease, (&limits, scope)))
-                .await
-                .expect("start group");
-            let member = Box::pin(claim_next_run(store, &lease, &limits, Some(scope)))
-                .await
-                .expect("claim staging")
-                .expect("staging ready");
+            Box::pin(advance_groups::<SqlRunHost>(
+                store,
+                &lease,
+                (&limits, scope),
+            ))
+            .await
+            .expect("start group");
+            let member = Box::pin(claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &limits,
+                Some(scope),
+            ))
+            .await
+            .expect("claim staging")
+            .expect("staging ready");
             finish(store, &member, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            Box::pin(advance_groups(store, &lease, (&limits, scope)))
-                .await
-                .expect("finish group");
+            Box::pin(advance_groups::<SqlRunHost>(
+                store,
+                &lease,
+                (&limits, scope),
+            ))
+            .await
+            .expect("finish group");
             assert_eq!(
                 retries_of(store, group.run_id).await,
                 vec![("queued".to_owned(), vec!["customers".to_owned()])],
@@ -947,9 +987,13 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             ))
             .await
             .expect("rerun the group");
-            Box::pin(advance_groups(store, &lease, (&limits, scope)))
-                .await
-                .expect("advance after the rerun");
+            Box::pin(advance_groups::<SqlRunHost>(
+                store,
+                &lease,
+                (&limits, scope),
+            ))
+            .await
+            .expect("advance after the rerun");
             assert_eq!(
                 (
                     retries_of(store, group.run_id).await,
