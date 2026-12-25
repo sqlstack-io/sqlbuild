@@ -5,11 +5,12 @@
 	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
 	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import AssetNode from '$lib/components/lineage/asset-node.svelte';
+	import AssetNode from '@sqlstack/dagnet-ui/lineage/asset-node.svelte';
 	import FolderNode from '@sqlstack/dagnet-ui/lineage/folder-node.svelte';
 	import StubNode from '@sqlstack/dagnet-ui/lineage/stub-node.svelte';
-	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
-	import MemberGraph from '$lib/lineage/member-graph.svelte';
+	import JobBoxNode from '@sqlstack/dagnet-ui/lineage/job-box-node.svelte';
+	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
+	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
 	import type { MemberInfo, MemberSelection } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { folderTree, settleOpens, withFolderClosed } from '@sqlstack/dagnet-ui/lineage/folder-graph';
 	import { lineageGraph } from '@sqlstack/dagnet-ui/lineage/folder-selection';
@@ -225,7 +226,7 @@
 		{#if groupJob.data?.groupMembers && memberJobs.data && catalog.data}
 			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->
 			{#key drawn}
-				<MemberGraph bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar="folders" fitWhole />
+				<MemberGraph folders={JOB_GRAPH_FOLDERS} bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar="folders" fitWhole />
 			{/key}
 		{:else if groupJob.error || memberJobs.error || catalog.error}
 			<!-- A read that failed says so, with a way to read it again, instead of waiting forever. -->

@@ -12,8 +12,8 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
-	import ScopedLineage from '$lib/lineage/scoped-lineage.svelte';
-	import ColumnLineage from '$lib/lineage/column-lineage.svelte';
+	import ScopedLineage from '@sqlstack/dagnet-ui/lineage/scoped-lineage.svelte';
+	import ColumnLineage from '@sqlstack/dagnet-ui/lineage/column-lineage.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -23,6 +23,7 @@
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { kindTabLabel, kindTabOf, shortName, sqlVersions } from '$lib/build-area/labels';
 	import NodeView from '@sqlstack/dagnet-ui/node-page/node-view.svelte';
+	import { highlightSqlbuild } from '$lib/sql/highlight';
 	import { VOCABULARY } from '$lib/app-hosts';
 	import { cardData } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import OverviewTab from './overview-tab.svelte';
@@ -194,11 +195,11 @@
 				</DriftTab>
 			{:else if tab === 'lineage'}
 				{#if graph.nodes.length}
-					<GraphBoundary><ScopedLineage focal={name} graphNodes={graph.nodes} graphEdges={graph.edges} onExecute={canRun ? execute : undefined} /></GraphBoundary>
+					<GraphBoundary><ScopedLineage focal={name} graphNodes={graph.nodes} graphEdges={graph.edges} onExecute={canRun ? execute : undefined} executeRefusal={app.can('run.adhoc') ? null : 'Requires run.adhoc'} /></GraphBoundary>
 				{/if}
 			{:else if tab === 'collineage'}
 				{#if colLineage.data}
-					<GraphBoundary><ColumnLineage focal={name} models={colLineage.data.models} colEdges={colLineage.data.edges} modelSql={colLineage.data.sql} modelColExpr={colLineage.data.expressions} /></GraphBoundary>
+					<GraphBoundary><ColumnLineage highlight={highlightSqlbuild} focal={name} models={colLineage.data.models} colEdges={colLineage.data.edges} modelSql={colLineage.data.sql} modelColExpr={colLineage.data.expressions} /></GraphBoundary>
 				{/if}
 			{:else if tab === 'runs'}
 				<SyncingNote what="Builds and costs" />

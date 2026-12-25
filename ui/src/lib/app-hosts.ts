@@ -22,6 +22,14 @@ import Table2 from '@lucide/svelte/icons/table-2';
 /** SQLBuild's node icons, by `CatalogNode.icon`. */
 export const NODE_ICONS = { default: Table2, ...nodeIcon };
 
+/** Whether job graphs draw folders, kept with the person's preferences. */
+export const JOB_GRAPH_FOLDERS = {
+	get on() {
+		return app.jobGraphFolders;
+	},
+	set: (on: boolean) => app.setJobGraphFolders(on)
+};
+
 /** How dagnet-ui's catalog views name, order, draw and select SQLBuild's nodes. */
 export const VOCABULARY: CatalogVocabulary = {
 	icons: NODE_ICONS,

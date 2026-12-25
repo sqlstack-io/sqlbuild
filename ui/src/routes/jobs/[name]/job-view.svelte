@@ -29,7 +29,8 @@
 	import { planHref, selectionHref } from '$lib/run/command';
 	import { CONCURRENCY_DOCS, narrowingTag, poolText, runConcurrencyHelp } from '$lib/operate/labels';
 	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
-	import MemberGraph from '$lib/lineage/member-graph.svelte';
+	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
+	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
 	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { discoveredBoxes, setsInJob } from '@sqlstack/dagnet-ui/discovered';
 
@@ -207,7 +208,7 @@
 	{#snippet graph()}
 		{#if def?.kind === 'job_group'}
 			<!-- A group draws its member jobs; each member's page draws that job's nodes. -->
-			<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, selectorOf, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
+			<GraphBoundary><MemberGraph folders={JOB_GRAPH_FOLDERS} members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, selectorOf, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
 		{:else if catalog.data}
 			{#key boxes.length}
 				<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} onpick={(key, event) => pickNode(selection, selectorOf, { node: key }, event)} /></GraphBoundary>

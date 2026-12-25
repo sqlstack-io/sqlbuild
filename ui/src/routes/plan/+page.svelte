@@ -43,7 +43,8 @@
 	import { timingFootnote } from '$lib/run/plan-timings';
 	import PlanTimings from '@sqlstack/dagnet-ui/plan-timings.svelte';
 	import { memberWillRun } from '$lib/run/group-plan';
-	import MemberGraph from '$lib/lineage/member-graph.svelte';
+	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
+	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { waitLinks, type MemberInfo } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { planSectionCounts } from '$lib/run/plan-totals';
@@ -321,7 +322,7 @@
 	{#snippet tabBody()}
 		{#if tab === 'graph' && core.shown?.verb === 'build' && core.members && (core.groupWaits || core.jobDetail.loading || core.jobDetail.error)}
 			{#if core.groupWaits && memberJobs.data}
-				<div class="graph" data-testid="group-plan-graph"><GraphBoundary><MemberGraph members={core.groupWaits} info={memberJobs.data} catalog={catalog.data ?? []} links={waitLinks(core.groupWaits, memberJobs.data, catalog.data ?? [])} /></GraphBoundary></div>
+				<div class="graph" data-testid="group-plan-graph"><GraphBoundary><MemberGraph folders={JOB_GRAPH_FOLDERS} members={core.groupWaits} info={memberJobs.data} catalog={catalog.data ?? []} links={waitLinks(core.groupWaits, memberJobs.data, catalog.data ?? [])} /></GraphBoundary></div>
 			{:else if core.jobDetail.error || memberJobs.error}
 				<p class="faint graph-note">{core.jobDetail.error ?? memberJobs.error}</p>
 			{:else}
