@@ -31,11 +31,12 @@ _RESERVED_WORD_MODEL_FILES: tuple[str, ...] = (
     "sql/models/select.sql",
 )
 
-# The six models build concurrently and share the run's catalog listing, its commits and the
+# The six models build concurrently and share the run's catalog listing, its transactions and the
 # fingerprint table's creation, so whichever model needs one first runs it: `orders` may run
 # any of these or none, on either build, but no other statement besides its own writes.
 _SHARED_STATEMENTS: frozenset[tuple[str, str]] = frozenset(
     {
+        ("BEGIN", "BEGIN"),
         ("COMMIT", "COMMIT"),
         (
             "SELECT",
@@ -71,7 +72,7 @@ _ORDERS_STATEMENTS: str = (
     "WHERE s.resource_name = 'orders' AND s.statement_kind <> 'INSERT' "
 )
 _SHARED_CONDITION: str = (
-    "(s.statement_kind IN ('SELECT', 'COMMIT') OR a.text LIKE '%sqlbuild_fingerprints%')"
+    "(s.statement_kind IN ('SELECT', 'BEGIN', 'COMMIT') OR a.text LIKE '%sqlbuild_fingerprints%')"
 )
 _WRITES_SQL: str = f"{_ORDERS_STATEMENTS}AND NOT {_SHARED_CONDITION} ORDER BY s.started_at"
 _SHARED_SQL: str = f"{_ORDERS_STATEMENTS}AND {_SHARED_CONDITION}"
