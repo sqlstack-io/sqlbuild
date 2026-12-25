@@ -2,7 +2,6 @@
 	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import { to } from '$lib/paths';
 	import { alreadyShown } from '$lib/state/prefetch';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -13,8 +12,6 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
-	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import StaleBadges from '@sqlstack/dagnet-ui/catalog/stale-badges.svelte';
 	import ScopedLineage from '$lib/lineage/scoped-lineage.svelte';
 	import ColumnLineage from '$lib/lineage/column-lineage.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';
@@ -24,9 +21,9 @@
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { untrack } from 'svelte';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
-	import { statusLabel } from '$lib/build-area/node-status';
-	import { kindLine, kindTabLabel, kindTabOf, nodeIconKey, shortName, sqlVersions } from '$lib/build-area/labels';
-	import { nodeIcon } from '$lib/build-area/node-icons';
+	import { kindTabLabel, kindTabOf, shortName, sqlVersions } from '$lib/build-area/labels';
+	import NodeView from '@sqlstack/dagnet-ui/node-page/node-view.svelte';
+	import { VOCABULARY } from '$lib/app-hosts';
 	import { cardData } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import OverviewTab from './overview-tab.svelte';
 	import DriftTab from './drift-tab.svelte';
@@ -141,7 +138,6 @@
 	function execute(selection: string[]) {
 		void goto(to(planHref(selection.map(selectorOf))));
 	}
-	const Glyph = $derived(n ? (nodeIcon[nodeIconKey(n)] ?? nodeIcon.table) : nodeIcon.table);
 	const columnColumns: TableColumn[] = [
 		{ id: 'column', label: 'Column', minWidth: 180 },
 		{ id: 'type', label: 'Type', width: '160px' },
@@ -157,40 +153,22 @@
 	{/if}
 </AppTopbar>
 
-<div class="asset-page">
-	<header class="asset-header">
-		<nav class="crumbs"><a href={to(`/catalog`)}>Catalog</a><span>/</span>{#if n}<a href={to(`/catalog?kind=${kindTabOf(n.kind)}`)}>{kindTabLabel[kindTabOf(n.kind)]}</a>{/if}</nav>
-		<div class="title-row">
-			<Glyph size={18} strokeWidth={1.75} />
-			<h2 title={name}><BreakableName text={shortName(n?.key ?? name)} /></h2>
-			{#if n}
-				{#if n.kind === 'source'}
-					<StatusLabel tone="var(--sb-text-faint)" label="External source" muted />
-				{:else if statusLabel(n)}
-					{@const s = statusLabel(n)!}
-					<StatusLabel tone={s.tone} label={s.label} muted={n.status === 'not_built'} />
-				{/if}
-				<StaleBadges reasons={n.stale} />
-			{/if}
-			<div class="header-actions">
-				<a class="btn-ghost" href={to(`/lineage?focus=${encodeURIComponent(name)}`)}>View in lineage</a>
-			</div>
-		</div>
+<NodeView
+	{name}
+	node={res.data}
+	error={res.error}
+	vocabulary={VOCABULARY}
+	crumbs={[{ label: 'Catalog', href: to('/catalog') }, ...(n ? [{ label: kindTabLabel[kindTabOf(n.kind)], href: to(`/catalog?kind=${kindTabOf(n.kind)}`) }] : [])]}
+	meta={n ? [n.kind === 'source' ? (n.sourceFreshness?.loadedAt ? `Loaded ${formatAgo(n.sourceFreshness.loadedAt, app.now)}` : 'No freshness data') : n.statusAt ? `Last built ${formatAgo(n.statusAt, app.now)}` : 'Never built'] : []}
+	lineageHref={to(`/lineage?focus=${encodeURIComponent(name)}`)}
+	tabs={tabs.map(([value, label]) => ({ value, label }))}
+	{tab}
+	onselect={setTab}
+	fill={tab === 'lineage' || tab === 'collineage' || (tab === 'sql' && !!n?.sql) || tab === 'drift'}
+>
+	{#snippet missing()}There's no node <code><BreakableName text={name} /></code> in the version deployed to {app.location?.name}.{/snippet}
+	{#snippet body(tab)}
 		{#if n}
-			<div class="meta-row">
-				<span>{kindLine(n)}</span>{#if n.group}<span>{n.group}</span>{/if}
-				{#if n.kind === 'source'}<span>{n.sourceFreshness?.loadedAt ? `Loaded ${formatAgo(n.sourceFreshness.loadedAt, app.now)}` : 'No freshness data'}</span>
-				{:else}<span>{n.statusAt ? `Last built ${formatAgo(n.statusAt, app.now)}` : 'Never built'}</span>{/if}
-				<a class="btn-ghost phone-only" href={to(`/lineage?focus=${encodeURIComponent(name)}`)}>View in lineage</a>
-			</div>
-		{/if}
-		<div class="mt-2.5"><PageTabs flush value={tab} tabs={tabs.map(([value, label]) => ({ value, label }))} onselect={setTab} /></div>
-	</header>
-
-	{#if res.error}<div class="msg err">Couldn't load {name}: {res.error}</div>{:else if res.data === null}<div class="msg">There's no node <code><BreakableName text={name} /></code> in the version deployed to {app.location?.name}.</div>{/if}
-
-	{#if n}
-		<div class="asset-body" class:fill={tab === 'lineage' || tab === 'collineage' || (tab === 'sql' && !!n.sql) || tab === 'drift'}>
 			{#if tab === 'overview'}
 				<OverviewTab node={n} onTab={setTab} onSql={(mode) => { viewerMode = mode; setTab('sql'); }} />
 			{:else if tab === 'columns'}
@@ -234,118 +212,11 @@
 				<SyncingNote what="History" />
 				<HistoryTab node={n} history={n.history} />
 			{/if}
-		</div>
-	{/if}
-</div>
+		{/if}
+	{/snippet}
+</NodeView>
 
 <style>
-	.asset-page {
-		display: flex;
-		min-height: 0;
-		flex: 1;
-		flex-direction: column;
-	}
-	.asset-header {
-		padding: 14px 24px 0;
-		border-bottom: 1px solid var(--border);
-	}
-	.crumbs {
-		display: flex;
-		gap: 6px;
-		color: var(--muted-foreground);
-		font-size: 12.5px;
-	}
-	.crumbs a:hover {
-		color: var(--foreground);
-	}
-	/* On a narrow screen the actions wrap onto their own line rather than squeezing the button. */
-	.title-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 10px;
-		margin-top: 8px;
-	}
-	.title-row :global(svg) {
-		color: var(--muted-foreground);
-	}
-	.title-row h2 {
-		min-width: 0;
-		overflow-wrap: anywhere;
-		margin: 0 6px 0 0;
-		font-size: 20px;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-	}
-	.header-actions {
-		display: flex;
-		gap: 6px;
-		margin-left: auto;
-	}
-	.btn-ghost {
-		height: 30px;
-		padding: 0 12px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		color: var(--foreground);
-		font-size: 12.5px;
-		line-height: 28px;
-		white-space: nowrap;
-	}
-	.btn-ghost:hover {
-		background: var(--sb-hover);
-	}
-	.meta-row {
-		display: flex;
-		gap: 12px;
-		margin-top: 6px;
-		color: var(--muted-foreground);
-		font-size: 12.5px;
-	}
-	.phone-only {
-		display: none;
-	}
-	/* On a phone the button ends the meta line, so a long name never pushes it onto a row of its own. */
-	@media (max-width: 767px) {
-		.title-row .header-actions {
-			display: none;
-		}
-		.meta-row {
-			flex-wrap: wrap;
-			align-items: center;
-			row-gap: 8px;
-		}
-		.phone-only {
-			display: block;
-			margin-left: auto;
-		}
-	}
-	.meta-row span + span::before {
-		content: '·';
-		margin-right: 12px;
-		color: var(--sb-text-faint);
-	}
-	.asset-body {
-		min-height: 0;
-		flex: 1;
-		overflow: auto;
-	}
-	.asset-body.fill {
-		display: flex;
-		overflow: hidden;
-	}
-	.asset-body.fill > :global(*) {
-		min-width: 0;
-		flex: 1;
-	}
-	.msg {
-		padding: 14px 24px;
-		color: var(--muted-foreground);
-		font-size: 13px;
-	}
-	.err {
-		color: var(--sb-error);
-	}
 	.muted {
 		color: var(--muted-foreground);
 	}

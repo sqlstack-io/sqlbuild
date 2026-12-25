@@ -4,7 +4,13 @@
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { appPath, to } from '$lib/paths';
-	import PlanEmpty from '$lib/run/plan-empty.svelte';
+	import PlanEmpty from '@sqlstack/dagnet-ui/plan-page/plan-empty.svelte';
+	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
+	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
+	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
+	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
+	import WorkflowIcon from '@lucide/svelte/icons/workflow';
+	import { PLAN_ICON } from '$lib/nav';
 	import { VALUES_OF } from '$lib/selection/suggest';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
@@ -74,6 +80,17 @@
 	const datesJob = $derived.by(() => {
 		const timestamps = new Set((snapshotNodes.data ?? []).filter((n) => n.cursor === 'timestamp').map((n) => n.key));
 		return (jobList.data ?? []).find((j) => j.kind === 'job' && j.work.command === 'build' && j.nodes.some((key) => timestamps.has(key)))?.key ?? null;
+	});
+	/** The empty page's starting points; the date range comes last, so it joins the others without moving them. */
+	const starters = $derived.by(() => {
+		const jobCount = jobList.data?.length ?? 0;
+		return [
+			{ label: 'Build what changed', about: 'Changed nodes and what is downstream of them.', command: 'sqb build --changed', open: false, icon: FileDiffIcon },
+			{ label: 'Run a job', about: jobCount ? `One of ${plural(jobCount, 'job')}, whole or narrowed.` : 'A job, whole or narrowed.', command: 'sqb build --select job:', open: true, icon: WorkflowIcon },
+			{ label: 'Build a selection', about: 'Nodes by name, tag or folder.', command: 'sqb build --select ', open: true, icon: ListFilterIcon },
+			{ label: 'Test a selection', about: 'The tests of the nodes you pick.', command: 'sqb test --select ', open: true, icon: FlaskConicalIcon },
+			...(datesJob ? [{ label: 'Reprocess a date range', about: 'Whole days of a job, rebuilt.', command: `sqb build --select job:${datesJob} --start-cursor-ts `, open: true, icon: CalendarRangeIcon }] : [])
+		];
 	});
 
 	const core = planState<LaunchVerb, Capability, PlanDocument, PlanPageSection, JobDetail, PlanPage, ReturnType<typeof jobWorkPlan>, 'clone' | 'janitor'>({
@@ -285,7 +302,7 @@
 		</div>
 	{/snippet}
 	{#snippet empty()}
-		<PlanEmpty jobCount={jobList.data?.length ?? 0} whole={core.wholeAsk} {datesJob} onstart={core.startFrom} onwhole={() => (core.wholeOk = true)} />
+		<PlanEmpty binary="sqb" icon={PLAN_ICON} {starters} whole={core.wholeAsk} onstart={core.startFrom} onwhole={() => (core.wholeOk = true)} />
 	{/snippet}
 	{#snippet refusedMore(full)}
 		{#each cloneCommands(full) as clone (clone.command)}<CopyButton value={clone.command} label="Copy clone command" text="copy clone from {clone.origin}" />{/each}
