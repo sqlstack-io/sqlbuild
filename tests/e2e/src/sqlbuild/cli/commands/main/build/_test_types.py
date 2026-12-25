@@ -2514,6 +2514,7 @@ class NullMergeKeyBuildE2ETestCase:
     expected_second_exit_code: int
     expected_second_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+    second_command: tuple[str, ...] = ("--no-color", "build")
 
 
 @dataclass(frozen=True)

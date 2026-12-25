@@ -1580,13 +1580,17 @@ def first_build_window_refusal(
     promoted: bool,
     state: TableLifecycleState,
 ) -> ModelExecutionResult | tuple[str, ...]:
-    """Refuse a first build of rows outside its window or repeating a key; else return its notes."""
+    """Refuse a first build of rows outside its window or with NULL or repeated keys; else notes."""
 
     built_qualified, built_name = built
     skipped: str | None = None
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
             _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
+            if keyed_write(context.entry):
+                refuse_null_merge_keys(
+                    context=context, delta_qualified=built_qualified, unit="build"
+                )
             skipped = first_build_repeated_keys(
                 context=context,
                 built=(built_qualified, built_name),

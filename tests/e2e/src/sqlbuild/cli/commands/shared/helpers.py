@@ -1187,14 +1187,24 @@ REPEATED_UNIQUE_KEY_CASES: tuple[RepeatedUniqueKeyE2ETestCase, ...] = (
         expected_rows=((1, 1, 1), (1, 2, 2), (1, 2, 3)),
     ),
     RepeatedUniqueKeyE2ETestCase(
-        description="a full refresh rebuilds a merge model's repeated rows unchanged",
+        description="a full refresh refuses a merge model's repeated rows and keeps the table",
         strategy=_KEYED_MERGE,
         initial_rows="(1, 0, 1, 1)",
         loaded_rows="(1, 0, 2, 2), (1, 0, 2, 3)",
         second_command=(*_SQB_BUILD, "--full-refresh"),
+        expected_second_exit_code=1,
+        expected_fragments=("R018", "id=1 (2 rows)"),
+        expected_rows=((1, 1, 1),),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by keeps each key's newest row on a full refresh",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 1, 1)",
+        loaded_rows="(1, 0, 2, 2), (1, 0, 4, 3), (2, 0, 1, 4)",
+        second_command=(*_SQB_BUILD, "--full-refresh"),
         expected_second_exit_code=0,
-        expected_fragments=(),
-        expected_rows=((1, 2, 2), (1, 2, 3)),
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((1, 4, 3), (2, 1, 4)),
     ),
 )
 

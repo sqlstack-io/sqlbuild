@@ -3,8 +3,8 @@ title: "Repeated keys"
 description: "What a keyed incremental write does when its rows repeat a key, and how newest_by picks one."
 ---
 
-A merge, or a `delete_insert` keyed by `unique_key`, writes one row per key. A run whose rows hold a
-key more than once fails with `R018` before writing them, naming up to five keys and how many rows
+A merge, or a `delete_insert` keyed by `unique_key`, writes one row per key. A build whose rows hold
+a key more than once fails with `R018` before writing them, naming up to five keys and how many rows
 hold each. Set `newest_by` to keep each key's newest row instead:
 
 ```sql
@@ -35,8 +35,11 @@ older rows of a repeated key and rows older than the table's, as in
 
 - Rows that tie on every `newest_by` column fail with `R018`, since none of them is the newest.
 - Two rows whose key holds a NULL in the same columns repeat that key.
-- The check runs on a first build too. `--full-refresh`, `append`, `replace_key` and microbatch
-  models keep every row.
+- The check runs on every build: a first build, a `--full-refresh` and each later run. On a
+  build that creates the table, `newest_by` keeps each key's newest row.
+- `append`, `replace_key` and microbatch models keep every row.
+- A merge also refuses a key that holds a NULL, with `R014`. See
+  [Incremental models](/docs/concepts/incremental).
 - `newest_by` can't name a `unique_key` or `merge_exclude_columns` column. Set `newest_by` or
   `on_duplicate_keys` in the MODEL header, `[defaults]` or `[path_defaults]`. A layer that sets one
   drops the other from the layers below.

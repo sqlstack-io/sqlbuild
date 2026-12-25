@@ -9,7 +9,6 @@ from sqlbuild._native import (
     IncrementalStrategy,
     MaterializationType,
     ModelPlanEntry,
-    PlanReason,
     fit_auxiliary_relation_name,
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -100,7 +99,7 @@ def first_build_repeated_keys(
     """Refuse a first build's repeated keys, or keep each key's newest row; the skipped note."""
 
     entry: ModelPlanEntry = context.entry
-    if entry.reason == PlanReason.FULL_REFRESH or not keyed_write(entry):
+    if not keyed_write(entry):
         return None
     adapter: Any = context.adapter
     qualified, built_name = built
@@ -378,7 +377,8 @@ def _repeated_key_error(
         f"keeps one row per key, and warehouses differ on which one. {nothing_written}",
         code=RUN_REPEATED_KEY_CODE,
         help=(
-            "remove the repeated rows from the model's output, or set newest_by to keep each "
-            "key's row with the highest value of a column such as updated_at"
+            "remove the repeated rows from the model's output, set newest_by to keep each key's "
+            "row with the highest value of a column such as updated_at, or use "
+            "incremental_strategy append or a replace_key to keep every row"
         ),
     )
