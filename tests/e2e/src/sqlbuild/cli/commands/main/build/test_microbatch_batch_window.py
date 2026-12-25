@@ -33,6 +33,14 @@ _TARGET_DROPPED: str = (
     "This build had already replaced main.delivery_events, so it was dropped and the next run "
     "builds it from the start"
 )
+_WINDOWED_FULL_REFRESH: tuple[str, ...] = (
+    *_FULL_REFRESH,
+    "--start-cursor",
+    "2026-02-25",
+    "--end-cursor",
+    "2026-02-27",
+)
+_NOTHING_WRITTEN: str = "No rows from this build were written"
 _FAILS_ON_FOURTH_DAY: str = (
     "CAST(CASE WHEN value = 4 THEN 'x' ELSE CAST(value AS VARCHAR) END AS INTEGER)"
 )
@@ -226,6 +234,32 @@ def test_given_cursor_rows_outside_the_replay_window_when_building_then_the_repl
             steps=(
                 BatchWindowStep("build over 3 deliveries", 3, _BUILD, 1, None),
                 BatchWindowStep("build over 5 deliveries", 5, _BUILD, 1, None),
+            ),
+        ),
+        FirstBuildWindowTestCase(
+            description="an immediate append full refresh is refused and keeps the live rows",
+            strategy="append",
+            cursor="delivered_on",
+            promotion_mode="immediate",
+            expected_refusal=("[R012]", _NOTHING_WRITTEN),
+            steps=(
+                BatchWindowStep("build over 2 deliveries", 2, _BUILD, 0, (1, 2)),
+                BatchWindowStep(
+                    "full refresh over 3 deliveries", 3, _WINDOWED_FULL_REFRESH, 1, (1, 2)
+                ),
+            ),
+        ),
+        FirstBuildWindowTestCase(
+            description="an immediate delete_insert full refresh is refused and keeps the live rows",
+            strategy="delete_insert",
+            cursor="delivered_on",
+            promotion_mode="immediate",
+            expected_refusal=("[R012]", _NOTHING_WRITTEN),
+            steps=(
+                BatchWindowStep("build over 2 deliveries", 2, _BUILD, 0, (1, 2)),
+                BatchWindowStep(
+                    "full refresh over 3 deliveries", 3, _WINDOWED_FULL_REFRESH, 1, (1, 2)
+                ),
             ),
         ),
         FirstBuildWindowTestCase(

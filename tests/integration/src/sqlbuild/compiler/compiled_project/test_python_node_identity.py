@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any, cast
 
@@ -8,6 +9,7 @@ import pytest
 
 from sqlbuild._native import DiscoveredProjectInputs, PythonNodeIdentity, discover_project_inputs
 from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import (
+    PythonNodeIdentityReachTestCase,
     PythonNodeIdentityTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
@@ -47,3 +49,39 @@ def test_given_released_python_nodes_when_discovering_then_their_identities_are_
         identities[test_case.node].definition_hash,
         identities[test_case.node].version_hash,
     ) == (test_case.expected_definition_hash, test_case.expected_version_hash)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PythonNodeIdentityReachTestCase(
+            description="a project in a folder named env covers its helper",
+            project_parent="env",
+            expected_dependency_paths=(
+                "python/nodes/exports/orders_export/__init__.py",
+                "python/nodes/exports/orders_export/asset.py",
+                "python/nodes/helpers/formats.py",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_python_asset_calling_a_helper_when_discovering_then_its_identity_covers_it(
+    test_case: PythonNodeIdentityReachTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / test_case.project_parent / "shop"
+    shutil.copytree(Path("benchmarks/duckshop/edge_cases/python_identity_reach"), project_dir)
+    (project_dir / ".git").mkdir()
+
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=project_dir)
+
+    identity: PythonNodeIdentity = cast(
+        PythonNodeIdentity,
+        {function.name: function.identity for function in discovered.asset_functions}[
+            "orders_export"
+        ],
+    )
+    assert (
+        tuple(sorted(dependency.source_path for dependency in identity.dependencies))
+        == test_case.expected_dependency_paths
+    )
