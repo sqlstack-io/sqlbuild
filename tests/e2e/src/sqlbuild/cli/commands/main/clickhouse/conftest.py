@@ -13,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     create_clickhouse_schema,
     execute_clickhouse_sql,
 )
+from tests.integration.src.sqlbuild.adapters.helpers import warehouse_unavailable
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -38,17 +39,21 @@ def clickhouse_e2e_config() -> Iterator[dict[str, object]]:
     from testcontainers.clickhouse import ClickHouseContainer
 
     try:
-        with ClickHouseContainer(CLICKHOUSE_IMAGE).with_env(
+        container: ClickHouseContainer = ClickHouseContainer(CLICKHOUSE_IMAGE).with_env(
             "CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT", "1"
-        ) as container:
-            yield {
-                "host": container.get_container_host_ip(),
-                "port": int(container.get_exposed_port(8123)),
-                "user": container.username,
-                "password": container.password,
-            }
+        )
+        container.start()
     except Exception as exc:
-        pytest.skip(f"Docker not available for ClickHouse testcontainer: {exc}")
+        warehouse_unavailable(f"Docker not available for ClickHouse testcontainer: {exc}")
+    try:
+        yield {
+            "host": container.get_container_host_ip(),
+            "port": int(container.get_exposed_port(8123)),
+            "user": container.username,
+            "password": container.password,
+        }
+    finally:
+        container.stop()
 
 
 @pytest.fixture

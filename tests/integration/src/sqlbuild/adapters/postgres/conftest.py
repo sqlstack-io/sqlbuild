@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
+from tests.integration.src.sqlbuild.adapters.helpers import warehouse_unavailable
 from tests.integration.src.sqlbuild.adapters.postgres.helpers import build_unique_schema_name
 
 
@@ -24,10 +25,14 @@ def postgres_container() -> Iterator[Any]:
     from testcontainers.postgres import PostgresContainer
 
     try:
-        with PostgresContainer("postgres:17") as container:
-            yield container
+        container: PostgresContainer = PostgresContainer("postgres:17")
+        container.start()
     except Exception as exc:
-        pytest.skip(f"Docker not available for Postgres testcontainer: {exc}")
+        warehouse_unavailable(f"Docker not available for Postgres testcontainer: {exc}")
+    try:
+        yield container
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="session")

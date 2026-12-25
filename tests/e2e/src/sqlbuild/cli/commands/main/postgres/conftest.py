@@ -6,6 +6,8 @@ from typing import Any
 
 import pytest
 
+from tests.integration.src.sqlbuild.adapters.helpers import warehouse_unavailable
+
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     test_dir: Path = Path(__file__).resolve().parent
@@ -21,10 +23,14 @@ def postgres_e2e_container() -> Any:
     from testcontainers.postgres import PostgresContainer
 
     try:
-        with PostgresContainer("postgres:17") as container:
-            yield container
+        container: PostgresContainer = PostgresContainer("postgres:17")
+        container.start()
     except Exception as exc:
-        pytest.skip(f"Docker not available for Postgres testcontainer: {exc}")
+        warehouse_unavailable(f"Docker not available for Postgres testcontainer: {exc}")
+    try:
+        yield container
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="session")
