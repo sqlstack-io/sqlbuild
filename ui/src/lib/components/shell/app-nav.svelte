@@ -1,10 +1,14 @@
 <script lang="ts">
-	import AppSidebar from '../app-sidebar.svelte';
-	import NavDrawer from './nav-drawer.svelte';
+	import { afterNavigate } from '$app/navigation';
+	import AppNav from '@sqlstack/dagnet-ui/shell/app-nav.svelte';
 	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
+	import AppSidebar from '../app-sidebar.svelte';
 
-	/** The sidebar beside the page from 48rem (768 px), Tailwind's `md`; below that, a drawer the page header's menu button opens. */
+	/** SQLBuild's sidebar beside the page, or in the drawer on a phone, which closes when a link navigates. */
 	let { blocked = false }: { blocked?: boolean } = $props();
+	afterNavigate(() => (navDrawer.open = false));
 </script>
 
-{#if navDrawer.narrow}<NavDrawer {blocked} />{:else}<AppSidebar {blocked} />{/if}
+<AppNav>
+	{#snippet sidebar()}<AppSidebar {blocked} />{/snippet}
+</AppNav>

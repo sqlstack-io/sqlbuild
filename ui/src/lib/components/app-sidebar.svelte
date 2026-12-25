@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { DEMO } from '$lib/api';
 	import { openProblems, stopsRuns } from '$lib/platform/labels';
-	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import AccountLine from '@sqlstack/dagnet-ui/shell/account-line.svelte';
+	import ProductMark from '@sqlstack/dagnet-ui/shell/product-mark.svelte';
+	import ScopeSwitcher from '@sqlstack/dagnet-ui/shell/scope-switcher.svelte';
+	import { targetWords } from '$lib/platform/labels';
 	import { appPath, to } from '$lib/paths';
 	import logoForDark from '$website/src/assets/logo-dark.png';
 	import logoForLight from '$website/src/assets/logo-light.png';
@@ -13,7 +16,6 @@
 	import { visibleNav } from '$lib/nav';
 	import { app } from '$lib/state/app.svelte';
 	import { signOutFor } from '$lib/platform/sign-out';
-	import ScopeSwitcher from './shell/scope-switcher.svelte';
 
 	const visibleGroups = $derived(visibleNav(app.client, app.capabilities, app.location?.target.adapter));
 	const signOut = $derived(signOutFor(app.bootstrap));
@@ -29,15 +31,13 @@
 	/** The Locations badge's tone, by the banner's rule: red only when a problem stops runs. */
 	const problemsTone = $derived(app.platformEvents.some((e) => e.active && stopsRuns(e)) ? 'var(--sb-error)' : 'var(--sb-warning)');
 
-	const initials = $derived(
-		(app.user?.displayName ?? '?')
-			.split(/\s+/)
-			.map((part) => part[0])
-			.join('')
-			.slice(0, 2)
-			.toUpperCase()
-	);
-
+	const scope = (location: { id: string; name: string; target: Parameters<typeof targetWords>[0] }) => ({ id: location.id, name: location.name, detail: targetWords(location.target) });
+	const locations = $derived(app.bootstrap?.locations ?? []);
+	/** Each location's line adds its deployed version, once read. */
+	const versionNote = (id: string) => {
+		const snapshot = locations.find((l) => l.id === id)?.snapshot;
+		return snapshot === undefined ? '' : snapshot ? ` · version ${snapshot.generation}` : ' · nothing deployed';
+	};
 </script>
 
 <Sidebar
@@ -51,35 +51,13 @@
 	showStatus={app.client.supports('readHealth')}
 >
 	{#snippet header()}
-		<div class="flex items-center gap-2 px-2 pb-4">
-			{#snippet logo()}
-				<img src={logoForLight} alt="SQLBuild" class="h-6 w-auto dark:hidden" />
-				<img src={logoForDark} alt="SQLBuild" class="hidden h-6 w-auto dark:block" />
-			{/snippet}
-			<span class="grid">
-				<!-- The published demo sits on sqlbuild.com, so its logo leads back to the website. -->
-				{#if DEMO}<a href="https://sqlbuild.com/" title="sqlbuild.com" class="grid" data-testid="demo-home">{@render logo()}</a>{:else}{@render logo()}{/if}
-				<a href="https://sqlstack.io" target="_blank" rel="noreferrer" class="ms-[34%] whitespace-nowrap font-display text-[11px] leading-[14px] font-medium text-[var(--sb-text-faint)] no-underline hover:text-foreground hover:underline" data-testid="by-sqlstack">by SQLStack</a>
-			</span>
-			{#if toolVersion}
-				<!-- SQLBuild's own release, faint and in mono, unlike the deploy version the top bar shows. -->
-				<span class="ml-auto self-start pt-1 font-mono text-[10px] tracking-wide text-[var(--sb-text-faint)]" title={toolVersion.title} data-testid="tool-version">{toolVersion.text}</span>
-			{/if}
-		</div>
-
-		<ScopeSwitcher />
+		<!-- The published demo sits on sqlbuild.com, so its logo leads back to the website. -->
+		<ProductMark product="SQLBuild" logo={{ light: logoForLight, dark: logoForDark }} version={toolVersion} home={DEMO ? { href: 'https://sqlbuild.com/', title: 'sqlbuild.com' } : null} />
+		<ScopeSwitcher current={app.location ? scope(app.location) : null} choices={locations.map(scope)} note={(choice) => versionNote(choice.id)} onchoose={(id) => app.selectLocation(id)} />
 	{/snippet}
 	{#snippet account()}
 		{#if app.user}
-			<div class="text-[var(--sidebar-foreground)] flex items-center gap-2 px-2.5 py-1.5 text-[12.5px]">
-				<span class="bg-primary grid h-[22px] w-[22px] shrink-0 place-items-center rounded-(--radius) text-[10px] font-semibold text-white">{initials}</span>
-				<span class="truncate">{app.user.displayName}{#if app.user.role} · <span class="text-muted-foreground">{app.user.role}</span>{/if}</span>
-				{#if signOut?.kind === 'link'}
-					<Button variant="ghost" size="sm" class="ml-auto" href={signOut.href}>Sign out</Button>
-				{:else if signOut?.kind === 'session' && app.signOut}
-					<Button variant="ghost" size="sm" class="ml-auto" onclick={() => app.signOut?.()}>Sign out</Button>
-				{/if}
-			</div>
+			<AccountLine name={app.user.displayName} role={app.user.role} signOut={signOut?.kind === 'link' ? { href: signOut.href } : signOut?.kind === 'session' && app.signOut ? { end: () => app.signOut?.() } : null} />
 		{/if}
 	{/snippet}
 </Sidebar>

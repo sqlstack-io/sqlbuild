@@ -10,7 +10,6 @@
 	import { pageAvailable, pageLabel } from '$lib/nav';
 	import OutagePanel from '@sqlstack/dagnet-ui/outage-panel.svelte';
 	import { health } from '$lib/state/health.svelte';
-	import { SERVER_DOCS } from '$lib/boot-failure';
 	import { app } from '$lib/state/app.svelte';
 	import { useAppHosts } from '$lib/app-hosts';
 	import { appPath } from '$lib/paths';
@@ -79,7 +78,7 @@
 			<h1 class="text-[15px] font-semibold">{app.bootError.title}</h1>
 			<p class="text-muted-foreground mt-2 text-[13px]">{app.bootError.detail}</p>
 			{#if app.bootError.configuration}
-				<a class="link mt-4 inline-block text-[13px]" href={SERVER_DOCS} target="_blank" rel="noreferrer">Set up sign-in</a>
+				<a class="link mt-4 inline-block text-[13px]" href="https://sqlbuild.com/docs/cli/server/" target="_blank" rel="noreferrer">Set up sign-in</a>
 			{:else}
 				<Button class="mt-4" onclick={() => location.reload()}>Retry</Button>
 			{/if}

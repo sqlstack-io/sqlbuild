@@ -1,20 +1,14 @@
 <script lang="ts">
-	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import SunIcon from '@lucide/svelte/icons/sun';
-	import MoonIcon from '@lucide/svelte/icons/moon';
+	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
 	import type { Snippet } from 'svelte';
 	import type { ConnectionState, PlatformEvent } from '$lib/api';
-	import { theme, toggleTheme } from '$lib/theme.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import { pageTitle } from '$lib/format/page-title';
 	import { app } from '$lib/state/app.svelte';
 	import PlatformEventBanner from './shell/platform-event-banner.svelte';
 	import HealthBanner from '@sqlstack/dagnet-ui/health-banner.svelte';
 	import { health } from '$lib/state/health.svelte';
 	import { to } from '$lib/paths';
 	import WarehouseSyncStatus from './shell/warehouse-sync-status.svelte';
-	import MenuIcon from '@lucide/svelte/icons/menu';
-	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
 	import { DEMO } from '$lib/api';
 	import logoForDark from '$website/src/assets/logo-dark.png';
 	import logoForLight from '$website/src/assets/logo-light.png';
@@ -25,7 +19,6 @@
 	 */
 	type Props = { title: string; subject?: string | null; children?: Snippet; events?: (event: PlatformEvent) => boolean };
 	let { title, subject, children, events }: Props = $props();
-	const narrow = $derived(navDrawer.narrow);
 
 	const connectionTone: Record<ConnectionState, string> = {
 		live: 'var(--sb-success)',
@@ -64,15 +57,29 @@
 	/** Live updates dropped: the page may be behind, so it says since when and offers to catch up. */
 	const dropped = $derived(!serverState && (app.connection === 'reconnecting' || app.connection === 'offline'));
 	const where = $derived(app.location ? `${app.location.name} · ${app.location.target.name}` : '—');
+	// The indicator's title says what is deployed too, as a phone's bar has no room for the version beside it.
+	const deployedTitle = $derived(
+		snapshot
+			? `Version ${snapshot.generation}${snapshot.gitRevision ? `: commit ${snapshot.gitRevision}${snapshot.gitDirty ? ' (with uncommitted changes)' : ''}${snapshot.gitAuthor ? ` by ${snapshot.gitAuthor}` : ''}` : ', not from a git commit'} (snapshot ${snapshot.id}, generation ${snapshot.generation})`
+			: 'Nothing deployed to this location yet'
+	);
+	const indicator = $derived({ tone: indicatorTone, label: indicatorLabel, title: snapshot === undefined ? indicatorTitle : `${indicatorTitle}\n${deployedTitle}`, href: to('/status') });
+	const deployed = $derived(snapshot === undefined ? null : { text: snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed', title: deployedTitle });
+	const updatedAt = $derived(new Date(app.updatedAt).toISOString());
+	const droppedState = $derived(
+		dropped
+			? {
+					updated: { text: `updated ${formatAgo(updatedAt, app.now)}`, title: `Live updates stopped ${formatStamp(updatedAt)}; this page may be behind since.` },
+					reconnect: app.connection === 'reconnecting' ? () => app.reconnect() : undefined
+				}
+			: null
+	);
 </script>
 
-<svelte:head><title>{pageTitle(title, subject)}</title></svelte:head>
+{#snippet warehouseSync()}<WarehouseSyncStatus />{/snippet}
 
-<!-- Below 48rem the bar keeps the title, the connection's dot, the page's actions and the theme; the drawer's
-     location switcher says where and its version, and the location's page the warehouse sync. -->
-<div class="app-topbar flex h-[52px] shrink-0 items-center border-b border-border {narrow ? 'gap-2 px-3' : 'gap-3 px-5'}">
-	{#if narrow}
-		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
+<Topbar product="SQLBuild" {title} {subject} {where} {indicator} {deployed} dropped={droppedState} whereExtra={app.client.supports('getWarehouseSync') ? warehouseSync : undefined} {children}>
+	{#snippet narrowMark()}
 		<!-- On a phone the demo's sidebar is folded away, so its bar carries the logo that leads back to the website.
 		     Below 390px the wordmark would push a page's actions off the bar, such as a paused trigger's Reset to code,
 		     so there the link crops to the logo's stacked mark, and below 340px even that would, so it stays in the drawer. -->
@@ -82,73 +89,7 @@
 				<img src={logoForDark} alt="SQLBuild" class="hidden h-[18px] w-auto max-w-none dark:block" />
 			</a>
 		{/if}
-		<h1 class="shrink-0 whitespace-nowrap text-[15px] font-semibold">{title}</h1>
-	{:else}
-		<h1 class="text-[15px] font-semibold">{title}</h1>
-		<span class="text-muted-foreground min-w-0 truncate text-[12.5px]" title={where}>{where}</span>
-		{#if app.client.supports('getWarehouseSync')}
-			<span class="text-[var(--sb-text-faint)]">·</span>
-			<WarehouseSyncStatus />
-		{/if}
-	{/if}
-	<div class="ml-auto flex items-center {narrow ? 'gap-2' : 'gap-2.5'}">
-		<span
-			class="text-muted-foreground flex items-center gap-[7px] text-[12px]"
-			data-testid="server-indicator"
-			title={snapshot === undefined
-				? indicatorTitle
-				: `${indicatorTitle}\n${snapshot
-					? `Version ${snapshot.generation}${snapshot.gitRevision ? `: commit ${snapshot.gitRevision}${snapshot.gitDirty ? ' (with uncommitted changes)' : ''}${snapshot.gitAuthor ? ` by ${snapshot.gitAuthor}` : ''}` : ', not from a git commit'} (snapshot ${snapshot.id}, generation ${snapshot.generation})`
-					: 'Nothing deployed to this location yet'}`}
-		>
-			<!-- A fixed slot, so going from Connecting to Live doesn't shift the bar. -->
-			{#if narrow}
-				<a class="connection narrow" href={to('/status')} aria-label={indicatorLabel}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span></a>
-			{:else}
-				<a class="connection" href={to('/status')}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span>{indicatorLabel}</a>
-			{/if}
-			<!-- Beside the sidebar below 1024px the version would push a page's actions, such as Lineage's Build, off the bar;
-			     the indicator's title still gives it. -->
-			{#if snapshot !== undefined && !narrow}
-				<span class="text-[var(--sb-text-faint)] max-lg:hidden">·</span>
-				<span class="whitespace-nowrap max-lg:hidden">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
-			{/if}
-		</span>
-		{#if dropped}
-			<!-- A phone's bar keeps room for the page's actions: it offers Reconnect or Reload without the "updated" time. -->
-			{#if !narrow}<span class="text-muted-foreground whitespace-nowrap text-[12px]" title="Live updates stopped {formatStamp(new Date(app.updatedAt).toISOString())}; this page may be behind since.">updated {formatAgo(new Date(app.updatedAt).toISOString(), app.now)}</span>{/if}
-			{#if app.connection === 'reconnecting'}
-				<Button variant="link" size="inline" class="text-[12px]" data-testid="reconnect" title="Connect for live updates now and read this page again" onclick={() => app.reconnect()}>Reconnect</Button>
-			{:else}
-				<Button variant="link" size="inline" class="text-[12px]" data-testid="reload" title="Load the page again, reading everything afresh" onclick={() => window.location.reload()}>Reload</Button>
-			{/if}
-		{/if}
-		{#if children}<span class="ml-1 flex items-center gap-2.5">{@render children()}</span>{/if}
-		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground" aria-label="Toggle theme" title="Toggle theme" onclick={toggleTheme}>
-			{#if theme.value === 'dark'}<SunIcon />{:else}<MoonIcon />{/if}
-		</Button>
-	</div>
-</div>
+	{/snippet}
+</Topbar>
 <HealthBanner parts={health.degraded} href={to('/status')} />
 <PlatformEventBanner only={events} />
-
-<style>
-	.connection {
-		color: inherit;
-		display: inline-flex;
-		min-width: 6.8em;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 7px;
-	}
-	.connection.narrow {
-		min-width: 0;
-	}
-	.app-topbar {
-		background: color-mix(in srgb, var(--background) 94%, transparent);
-		backdrop-filter: blur(12px);
-		/* The blur makes the bar its own layer; this keeps it and its popovers, such as Run now, above the page. */
-		position: relative;
-		z-index: 20;
-	}
-</style>

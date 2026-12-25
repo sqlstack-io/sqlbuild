@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageTitle } from "./page-title";
+import { pageTitle } from "@sqlstack/dagnet-ui/shell/page-title";
 
 describe("pageTitle", () => {
   for (const { description, section, subject, expected } of [
@@ -28,5 +28,5 @@ describe("pageTitle", () => {
       expected: "Plan · SQLBuild",
     },
   ])
-    it(description, () => expect(pageTitle(section, subject)).toBe(expected));
+    it(description, () => expect(pageTitle("SQLBuild", section, subject)).toBe(expected));
 });
