@@ -6981,7 +6981,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.409.4"
+version = "0.409.5"
 dependencies = [
  "axum",
  "chrono",
@@ -7167,7 +7167,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.409.4"
+version = "0.409.5"
 dependencies = [
  "chrono",
  "dagnet-api",

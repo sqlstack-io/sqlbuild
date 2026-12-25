@@ -488,6 +488,26 @@ CONTROL_STORE_ALLOWED: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     description="`table.column=reason` entries for state read outside production code.",
 )
 POLICY_CONFIG_FILE: str = "fensu.toml"
+PUBLIC_TYPE_PACKAGES: RuleOption[tuple[str, ...]] = RuleOption.string_list(
+    name="packages",
+    default=(),
+    description=(
+        "Repository-relative package directories whose public top-level modules must export every "
+        "type of the package or of dagnet that their signatures name."
+    ),
+)
+PUBLIC_TYPE_ALLOWED: RuleOption[tuple[str, ...]] = RuleOption.string_list(
+    name="allowed",
+    default=(),
+    description=(
+        "`module.name=reason` entries for public signatures users never call, or for private "
+        "types, such as adapter internals, that public signatures may name without exporting."
+    ),
+)
+UPSTREAM_TYPE_PACKAGES: frozenset[str] = frozenset({"dagnet"})
+PUBLIC_EXPORTS_NAME: str = "__all__"
+CONSTRUCTOR_NAME: str = "__init__"
+TYPE_VARIABLE_FACTORIES: frozenset[str] = frozenset({"ParamSpec", "TypeVar", "TypeVarTuple"})
 OBSERVATION_ALLOWED_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     name="allowed_paths",
     default=(),
