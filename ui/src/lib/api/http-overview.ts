@@ -1,4 +1,4 @@
-import { countStatus } from '$lib/build-area/node-status';
+import { countStatus } from '@sqlstack/dagnet-ui/catalog/build-status';
 import { topFolder } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 import { recentDeploys } from '@sqlstack/dagnet-ui/changes';
 import { clearedAcknowledgements, visibleEventKey, withConditions } from '$lib/build-area/attention-conditions';
