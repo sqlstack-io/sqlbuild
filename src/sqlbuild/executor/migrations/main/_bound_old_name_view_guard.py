@@ -38,4 +38,5 @@ def bound_old_name_view_guard(
         transaction=transaction if adapter.supports_transactional_ddl() else nullcontext,
         release=views.release,
         rebind=views.rebind,
+        views=tuple((source.old.schema, source.old.name) for source in sources),
     )

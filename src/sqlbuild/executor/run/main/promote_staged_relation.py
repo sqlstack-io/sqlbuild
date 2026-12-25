@@ -10,6 +10,7 @@ from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.executor.run._helpers.execution.promotion import (
     carry_table_grants,
     carry_table_owner,
+    rebinding_dependent_views,
 )
 from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     promote_staged_relation as _promote_staged_relation,
@@ -27,7 +28,7 @@ def promote_staged_relation(
     target_exists: bool,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Promote a staged relation, with a live target's grants and owner, into its `target`."""
+    """Promote a staged relation into `target`, keeping a live target's grants, owner and views."""
 
     grants: tuple[RelationGrant, ...] = (
         carry_table_grants(
@@ -40,15 +41,21 @@ def promote_staged_relation(
         if target_exists
         else ()
     )
-    _ = _promote_staged_relation(
+    with rebinding_dependent_views(
         adapter=adapter,
         connection=connection,
-        target_qualified=target_qualified,
-        staged_qualified=staged_qualified,
-        displaced_qualified=displaced_qualified,
-        target_exists=target_exists,
+        live=target,
         statement_recorder=statement_recorder,
-    )
+    ):
+        _ = _promote_staged_relation(
+            adapter=adapter,
+            connection=connection,
+            target_qualified=target_qualified,
+            staged_qualified=staged_qualified,
+            displaced_qualified=displaced_qualified,
+            target_exists=target_exists,
+            statement_recorder=statement_recorder,
+        )
     _ = carry_table_owner(
         adapter=adapter,
         connection=connection,

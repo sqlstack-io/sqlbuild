@@ -21,10 +21,13 @@ from sqlbuild.adapter.relations.main.cached_relation_type import cached_relation
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run._helpers.execution.promotion import (
     carry_table_grants,
     carry_table_owner,
+    rebinding_dependent_views,
 )
+from sqlbuild.executor.run.constants import RUN_DML_FAILED_CODE
 from sqlbuild.executor.run.models import BoundViewGuard, FullRefreshRelations
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationLifecycle,
@@ -125,40 +128,50 @@ def promote_full_refresh_rebuild(
         )
         with guard.transaction():
             if target_exists:
+                _refuse_views_reading_previous(
+                    adapter=adapter, connection=connection, relations=relations
+                )
                 adapter.drop(
                     connection=connection,
                     destination=relations.previous_qualified,
                     if_exists=True,
                     statement_recorder=statement_recorder,
                 )
-            if (
-                target_exists
-                and adapter.adapter_name in _TABLE_RENAME_MOVES_VIEWS
-                and _live_view(adapter=adapter, connection=connection, relations=relations)
+            with rebinding_dependent_views(
+                adapter=adapter,
+                connection=connection,
+                live=(relations.database, relations.schema, relations.target_name),
+                statement_recorder=statement_recorder,
+                excluding=guard.views,
             ):
-                _replace_live_view(
-                    adapter=adapter,
-                    connection=connection,
-                    relations=relations,
-                    statement_recorder=statement_recorder,
-                )
-            elif target_exists and adapter.adapter_name in _SWAP_ADAPTERS:
-                _swap_through_previous(
-                    adapter=adapter,
-                    connection=connection,
-                    relations=relations,
-                    statement_recorder=statement_recorder,
-                )
-            else:
-                promote_staged_relation(
-                    adapter=adapter,
-                    connection=connection,
-                    target_qualified=relations.target_qualified,
-                    staged_qualified=relations.rebuild_qualified,
-                    displaced_qualified=relations.previous_qualified,
-                    target_exists=target_exists,
-                    statement_recorder=statement_recorder,
-                )
+                if (
+                    target_exists
+                    and adapter.adapter_name in _TABLE_RENAME_MOVES_VIEWS
+                    and _live_view(adapter=adapter, connection=connection, relations=relations)
+                ):
+                    _replace_live_view(
+                        adapter=adapter,
+                        connection=connection,
+                        relations=relations,
+                        statement_recorder=statement_recorder,
+                    )
+                elif target_exists and adapter.adapter_name in _SWAP_ADAPTERS:
+                    _swap_through_previous(
+                        adapter=adapter,
+                        connection=connection,
+                        relations=relations,
+                        statement_recorder=statement_recorder,
+                    )
+                else:
+                    promote_staged_relation(
+                        adapter=adapter,
+                        connection=connection,
+                        target_qualified=relations.target_qualified,
+                        staged_qualified=relations.rebuild_qualified,
+                        displaced_qualified=relations.previous_qualified,
+                        target_exists=target_exists,
+                        statement_recorder=statement_recorder,
+                    )
             _ = guard.rebind()
         carry_table_owner(
             adapter=adapter,
@@ -169,6 +182,30 @@ def promote_full_refresh_rebuild(
             statement_recorder=statement_recorder,
         )
         lifecycle.completed(metadata={"changed_count": 1})
+
+
+def _refuse_views_reading_previous(
+    *, adapter: BaseAdapter, connection: Any, relations: FullRefreshRelations
+) -> None:
+    """Refuse to drop the previous table while views bound to it still read it."""
+
+    if not adapter.views_bind_to_relation_identity():
+        return
+    readers: tuple[str, ...] = adapter.list_dependent_view_names(
+        connection=connection,
+        database=relations.database,
+        schema=relations.schema or "",
+        name=relations.previous_name,
+    )
+    if not readers:
+        return
+    listed: str = ", ".join(readers)
+    raise ExecutorInputError(
+        f"{listed} still read {relations.previous_qualified}, the table an earlier full refresh "
+        "moved aside, so it can't be dropped. The live table was not replaced.",
+        code=RUN_DML_FAILED_CODE,
+        help=f"re-create {listed} to read {relations.target_qualified}, then build again",
+    )
 
 
 def _live_view(*, adapter: BaseAdapter, connection: Any, relations: FullRefreshRelations) -> bool:
