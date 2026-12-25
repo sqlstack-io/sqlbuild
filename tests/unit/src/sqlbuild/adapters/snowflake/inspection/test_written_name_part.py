@@ -2,8 +2,10 @@
 
 import pytest
 
-from sqlbuild.adapter.contract.main.written_name_part import written_name_part
-from tests.unit.src.sqlbuild.adapter.contract.main._test_types import WrittenNamePartTestCase
+from sqlbuild.adapters.snowflake._helpers.show_metadata import written_name_part
+from tests.unit.src.sqlbuild.adapters.snowflake.inspection._test_types import (
+    WrittenNamePartTestCase,
+)
 
 
 @pytest.mark.parametrize(
@@ -51,7 +53,10 @@ from tests.unit.src.sqlbuild.adapter.contract.main._test_types import WrittenNam
 def test_given_stored_name_when_writing_it_then_quotes_only_names_an_unquoted_name_misses(
     test_case: WrittenNamePartTestCase,
 ) -> None:
-    assert written_name_part(test_case.dialect, test_case.stored) == test_case.expected_written
+    assert (
+        written_name_part(dialect=test_case.dialect, stored=test_case.stored)
+        == test_case.expected_written
+    )
 
 
 if __name__ == "__main__":

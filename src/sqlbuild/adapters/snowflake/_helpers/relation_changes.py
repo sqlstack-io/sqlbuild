@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild.adapter.contract.main.written_name_part import written_name_part
 from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.adapter.contract.types import BuiltinAdapter
 from sqlbuild.adapter.relations.main.relation_age_timestamp import relation_age_timestamp_utc
 from sqlbuild.adapter.relations.models import ListedRelation, RelationChange
+from sqlbuild.adapters.snowflake._helpers.show_metadata import written_name_part
 
 _RELATION_TYPES: dict[str, str] = {
     "BASE TABLE": "base table",
@@ -37,7 +37,7 @@ def relation_change_from_row(*, row: tuple[Any, ...], database: str | None) -> R
             relation=RelationInfo(
                 database=database,
                 schema=str(row[1]).lower(),
-                name=written_name_part(BuiltinAdapter.SNOWFLAKE.value, stored_name),
+                name=written_name_part(dialect=BuiltinAdapter.SNOWFLAKE.value, stored=stored_name),
                 relation_type=relation_type,
                 is_transient=None if view else str(row[3] or "").upper() == _YES,
                 created_at=relation_age_timestamp_utc(row[4]),

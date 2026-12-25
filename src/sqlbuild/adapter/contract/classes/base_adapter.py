@@ -564,7 +564,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
             + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names, stored_quoted=self.stored_quoted_name)
+            + _build_names_filter(names=names, stored_quoted=self._stored_quoted_name)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -2171,11 +2171,8 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
             return part
         return self.render_identifier(part.lower() if self.folds_unquoted_names_to_lower else part)
 
-    def stored_quoted_name(self, part: str) -> str | None:
-        """The name the catalog stores for a part written in double quotes; None when unquoted.
-
-        `"large orders"` is stored as `large orders`; an unquoted part keeps the adapter's folding.
-        """
+    def _stored_quoted_name(self, part: str) -> str | None:
+        """The name the catalog stores for a part written in double quotes; None when unquoted."""
 
         if not is_quoted_identifier(part):
             return None
@@ -2802,10 +2799,7 @@ def _build_names_filter(
     fold_unquoted: bool = False,
     stored_quoted: Callable[[str], str | None] = lambda _name: None,
 ) -> str:
-    """Build an AND clause filtering to the given relation names, or also their lowered forms.
-
-    A name `stored_quoted` answers for, one written in double quotes, matches only that answer.
-    """
+    """Filter to the given relation names; a double-quoted name matches only its stored form."""
 
     if not names:
         return ""

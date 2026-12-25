@@ -1985,7 +1985,7 @@ class SqlServerAdapter(
             "FROM INFORMATION_SCHEMA.COLUMNS WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
             + _build_names_filter(
-                names=names, column_name="TABLE_NAME", stored_quoted=self.stored_quoted_name
+                names=names, column_name="TABLE_NAME", stored_quoted=self._stored_quoted_name
             )
             + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY TABLE_NAME, ORDINAL_POSITION"
@@ -2016,7 +2016,7 @@ class SqlServerAdapter(
             information_schema_columns_sql(
                 database=database,
                 schema=schema,
-                name=self.stored_quoted_name(name) or name,
+                name=self._stored_quoted_name(name) or name,
                 uppercase_catalog=True,
                 numeric_detail=True,
                 character_detail=True,
@@ -2090,7 +2090,7 @@ class SqlServerAdapter(
             "FROM INFORMATION_SCHEMA.TABLES WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
             + _build_names_filter(
-                names=names, column_name="TABLE_NAME", stored_quoted=self.stored_quoted_name
+                names=names, column_name="TABLE_NAME", stored_quoted=self._stored_quoted_name
             )
             + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
@@ -2141,7 +2141,7 @@ class SqlServerAdapter(
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
-        name = self.stored_quoted_name(name) or name
+        name = self._stored_quoted_name(name) or name
         if schema:
             answered, listed = RunRelationListings.listing_answer(
                 adapter=self,

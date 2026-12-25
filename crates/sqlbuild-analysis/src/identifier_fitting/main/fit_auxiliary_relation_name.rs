@@ -4,10 +4,7 @@ use crate::identifier_fitting::_helpers::bytes::{short_hash, truncate_bytes};
 use sqlbuild_core::identifier_text::main::quote_identifier::quote_identifier;
 use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
 
-/// `base_name + suffix`, shortening the base with a stable hash when too long; `Err` carries the message.
-///
-/// A base written as one double-quoted name, such as `"my orders"`, gets the suffix inside its
-/// quotes, so the result names one relation: `"my orders__staging"`.
+/// `base_name + suffix` (inside a quoted base's quotes), hash-shortened to fit; `Err` says why not.
 pub fn fit_auxiliary_relation_name(
     base_name: &str,
     suffix: &str,

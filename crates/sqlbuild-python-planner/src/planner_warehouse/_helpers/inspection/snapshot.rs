@@ -380,10 +380,7 @@ fn optional_names<'py>(
     }
 }
 
-/// A lowercased `(database, schema, name)`, the database being the one the relation is read in.
-///
-/// A name written in double quotes, such as `"large orders"`, is compared without them, as the
-/// catalog lists it.
+/// A lowercased, unquoted `(database, schema, name)`, the database being the one it is read in.
 fn relation_identity<'py>(
     database: &Bound<'py, PyAny>,
     location: &Bound<'py, PyAny>,
