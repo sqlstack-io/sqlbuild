@@ -8,16 +8,29 @@ import LayoutWorker from '@sqlstack/dagnet-ui/lineage/layout.worker?worker';
 import { useSelectionHost, type SelectionHost } from '@sqlstack/dagnet-ui/selection/host';
 import type { SelectionVocabulary } from '@sqlstack/dagnet-ui/selection/types';
 import { DEMO } from '$lib/api';
+import type { CatalogVocabulary } from '@sqlstack/dagnet-ui/catalog/vocabulary';
+import { NODE_KINDS, nodeKindPlural } from '$lib/build-area/labels';
 import { nodeIcon } from '$lib/build-area/node-icons';
+import { canSelectByPath, dirOfFolder } from '$lib/project-layout';
 import { SELECTOR_ICONS } from '$lib/components/selection/selector-icons';
 import { to } from '$lib/paths';
-import { selectionHref } from '$lib/run/command';
+import { selectionHref, selectorOf } from '$lib/run/command';
 import { SELECTORS } from '$lib/selection/suggest';
 import { app } from '$lib/state/app.svelte';
 import Table2 from '@lucide/svelte/icons/table-2';
 
 /** SQLBuild's node icons, by `CatalogNode.icon`. */
 export const NODE_ICONS = { default: Table2, ...nodeIcon };
+
+/** How dagnet-ui's catalog views name, order, draw and select SQLBuild's nodes. */
+export const VOCABULARY: CatalogVocabulary = {
+	icons: NODE_ICONS,
+	kindOrder: NODE_KINDS,
+	kindPlural: (kind) => nodeKindPlural[kind as keyof typeof nodeKindPlural] ?? `${kind}s`,
+	pathSelects: canSelectByPath,
+	dirOfFolder,
+	selectorOf
+};
 
 /** Sets the hosts dagnet-ui's views read; call it while the root layout starts. */
 export function useAppHosts() {
@@ -26,7 +39,7 @@ export function useAppHosts() {
 			return app.now;
 		},
 		to,
-		icons: NODE_ICONS
+		icons: VOCABULARY.icons
 	});
 	useLayoutWorker(() => new LayoutWorker());
 	useSelectionHost({
