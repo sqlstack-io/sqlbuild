@@ -278,3 +278,14 @@ class SqlServerDeclaredSeedE2ETestCase:
     expected_return_code: int
     expected_fragment: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerReservedWordModelsE2ETestCase:
+    """The reserved-word edge-case project, built twice on SQL Server."""
+
+    description: str
+    # Bracketed relation name and its rows after the second build.
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]
+    # Each view's MS_Description after the second build.
+    expected_view_descriptions: tuple[tuple[str, str], ...]
