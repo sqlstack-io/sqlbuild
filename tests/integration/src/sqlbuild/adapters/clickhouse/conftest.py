@@ -12,6 +12,7 @@ from tests.integration.src.sqlbuild.adapters.clickhouse.helpers import (
     CLICKHOUSE_IMAGE,
     build_unique_schema_name,
 )
+from tests.integration.src.sqlbuild.adapters.helpers import warehouse_unavailable
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -37,15 +38,19 @@ def clickhouse_config() -> Iterator[dict[str, object]]:
     from testcontainers.clickhouse import ClickHouseContainer
 
     try:
-        with ClickHouseContainer(CLICKHOUSE_IMAGE) as container:
-            yield {
-                "host": container.get_container_host_ip(),
-                "port": int(container.get_exposed_port(8123)),
-                "user": container.username,
-                "password": container.password,
-            }
+        container: ClickHouseContainer = ClickHouseContainer(CLICKHOUSE_IMAGE)
+        container.start()
     except Exception as exc:
-        pytest.skip(f"Docker not available for ClickHouse testcontainer: {exc}")
+        warehouse_unavailable(f"Docker not available for ClickHouse testcontainer: {exc}")
+    try:
+        yield {
+            "host": container.get_container_host_ip(),
+            "port": int(container.get_exposed_port(8123)),
+            "user": container.username,
+            "password": container.password,
+        }
+    finally:
+        container.stop()
 
 
 @pytest.fixture

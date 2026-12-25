@@ -2,6 +2,7 @@ pub mod catalog;
 pub mod diagnostics;
 pub mod function_names;
 pub mod identifiers;
+pub mod join_groups;
 pub mod normalization;
 pub mod positions;
 pub mod sqlite_temporal_casts;

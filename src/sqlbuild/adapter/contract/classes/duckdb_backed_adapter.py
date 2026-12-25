@@ -821,7 +821,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
                 return "TIMESTAMP"
 
     def render_source_expression_cast(
-        self, *, expression: str, target_type: str, alias: str
+        self, *, expression: str, target_type: str, alias: str, source_type: str | None = None
     ) -> str:
         """Render DuckDB source expression type-enforcement casts explicitly."""
 
