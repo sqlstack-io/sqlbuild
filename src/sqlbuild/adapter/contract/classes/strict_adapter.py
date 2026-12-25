@@ -746,9 +746,18 @@ class StrictAdapter(
 
     @abstractmethod
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
-        """Capture statements that re-point identity-bound dependent views at this table name."""
+        """Capture statements that re-point identity-bound dependent views at this table name.
+
+        Views in `excluding`, as (schema, name) pairs, are left to another owner.
+        """
         ...
 
     @abstractmethod

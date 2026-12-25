@@ -578,3 +578,12 @@ class PostgresRebuiltTableViewsE2ETestCase:
     model_sql: str
     rebuild_command: tuple[str, ...]
     expected_ids: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresOldNameViewColumnChangeE2ETestCase:
+    """A renamed table model rebuilt with changed columns under its compatibility view."""
+
+    description: str
+    columns: str
+    expected_view_columns: tuple[tuple[object, ...], ...]

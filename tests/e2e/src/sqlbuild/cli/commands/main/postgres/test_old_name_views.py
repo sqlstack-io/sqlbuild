@@ -9,6 +9,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
     PostgresOldNameJanitorE2ETestCase,
+    PostgresOldNameViewColumnChangeE2ETestCase,
     PostgresOldNameViewE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
@@ -115,6 +116,79 @@ def test_given_renamed_model_when_rebuilding_on_postgres_then_old_name_view_foll
     assert test_case.expected_warning_fragment in migrated.stdout, migrated.stdout
     assert external in migrated.stdout, migrated.stdout
     assert external_ids == test_case.expected_external_ids
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresOldNameViewColumnChangeE2ETestCase(
+            description="a column's type changes",
+            columns="order_id, order_date, amount_cents::numeric AS amount_cents",
+            expected_view_columns=(
+                ("order_id", "integer"),
+                ("order_date", "timestamp without time zone"),
+                ("amount_cents", "numeric"),
+            ),
+        ),
+        PostgresOldNameViewColumnChangeE2ETestCase(
+            description="a column is dropped",
+            columns="order_id, order_date",
+            expected_view_columns=(
+                ("order_id", "integer"),
+                ("order_date", "timestamp without time zone"),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_renamed_table_when_its_columns_change_on_postgres_then_old_name_view_follows_them(
+    tmp_path: Path,
+    test_case: PostgresOldNameViewColumnChangeE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    """The compatibility view is re-created for the new columns, not replaced with its old ones."""
+
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_old_name_columns")
+    raw_schema_name: str = f"{schema_name}_raw"
+    ensure_postgres_schema_ready(schema_name=schema_name, config=postgres_e2e_config)
+    load_raw_orders(raw_schema_name=raw_schema_name, config=postgres_e2e_config)
+    try:
+        models: dict[str, str]
+        for models in (
+            {_ORIGIN: old_name_model_sql(materialized="table")},
+            {_DESTINATION: old_name_model_sql(materialized="table", migrate_from=_ORIGIN)},
+            {
+                _DESTINATION: old_name_model_sql(
+                    materialized="table", migrate_from=_ORIGIN, columns=test_case.columns
+                )
+            },
+        ):
+            _ = build_ok(
+                write_migration_project(
+                    tmp_path=tmp_path,
+                    schema_name=schema_name,
+                    raw_schema_name=raw_schema_name,
+                    config=postgres_e2e_config,
+                    models=models,
+                )
+            )
+        view_columns: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            sql=(
+                "SELECT column_name, data_type FROM information_schema.columns "
+                f"WHERE table_schema = '{schema_name}' AND table_name = '{_ORIGIN}' "
+                "ORDER BY ordinal_position"
+            ),
+            config=postgres_e2e_config,
+        )
+        old_name_ids: tuple[tuple[object, ...], ...] = ordered_ids(
+            relation=f"{schema_name}.{_ORIGIN}", config=postgres_e2e_config
+        )
+    finally:
+        cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
+        cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)
+
+    assert view_columns == test_case.expected_view_columns
+    assert old_name_ids == _FIVE
 
 
 @pytest.mark.parametrize(

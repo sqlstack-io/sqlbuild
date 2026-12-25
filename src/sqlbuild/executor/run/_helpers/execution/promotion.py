@@ -143,16 +143,22 @@ def rebinding_dependent_views(
     connection: Any,
     live: tuple[str | None, str | None, str],
     statement_recorder: StatementRecorder,
+    excluding: tuple[tuple[str | None, str], ...] = (),
 ) -> Iterator[None]:
     """Run the enclosed swap of the live table so views bound to it read the table that replaces it.
 
     Where a view binds to the table it read, not its name, the view follows the live table as
     the swap moves it aside, which would leave the view reading old rows and block the drop.
+    Views in `excluding` are a guard's compatibility views, which the guard itself re-points.
     """
 
     database, schema, name = live
     rebinds: tuple[str, ...] = adapter.capture_dependent_view_rebinds(
-        connection=connection, database=database, schema=schema or "", name=name
+        connection=connection,
+        database=database,
+        schema=schema or "",
+        name=name,
+        excluding=excluding,
     )
     if not rebinds:
         yield
@@ -199,6 +205,7 @@ def _promote(
                 connection=connection,
                 live=live,
                 statement_recorder=statement_recorder,
+                excluding=guard.views,
             ):
                 adapter.swap(
                     connection=connection,

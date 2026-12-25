@@ -137,6 +137,7 @@ def promote_full_refresh_rebuild(
                 connection=connection,
                 live=(relations.database, relations.schema, relations.target_name),
                 statement_recorder=statement_recorder,
+                excluding=guard.views,
             ):
                 if (
                     target_exists
