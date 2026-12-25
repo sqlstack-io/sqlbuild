@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     RepeatedKeyEdgeCaseE2ETestCase,
     RepeatedKeyFirstBuildE2ETestCase,
     RepeatedKeyNewestFirstBuildE2ETestCase,
+    RepeatedKeyRebuildE2ETestCase,
     RepeatedUniqueKeyBuildE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -88,6 +89,55 @@ def test_given_a_keyed_model_when_its_first_build_repeats_a_key_then_no_table_is
         db_path=db_path,
         sql="SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'merged'",
     ) == [(0,)], output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedKeyRebuildE2ETestCase(
+            description="a staged replayed rebuild that repeats a key keeps the live table",
+            promotion_mode="staged",
+        ),
+        RepeatedKeyRebuildE2ETestCase(
+            description="an immediate replayed rebuild that repeats a key keeps the live table",
+            promotion_mode="immediate",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_keyed_model_when_its_replayed_rebuild_repeats_a_key_then_the_live_table_stays(
+    test_case: RepeatedKeyRebuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "immediate_full_rebuild"
+    shutil.copytree(_EDGE_CASES / "immediate_full_rebuild", project_dir)
+    project_toml: Path = project_dir / "sqlbuild_project.toml"
+    _ = project_toml.write_text(
+        project_toml.read_text().replace('"immediate"', f'"{test_case.promotion_mode}"')
+    )
+    first: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    seed: Path = project_dir / "sql/seeds/order_amounts.csv"
+    _ = seed.write_text(seed.read_text() + "2,3,600\n")
+    model: Path = project_dir / "sql/models/latest_order_amounts.sql"
+    _ = model.write_text(
+        model.read_text().replace("amount_cents FROM", "amount_cents + 0 AS amount_cents FROM")
+    )
+
+    rebuild: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+
+    output: str = rebuild.stdout + rebuild.stderr
+    assert rebuild.returncode == 1, output
+    assert all(
+        fragment in output
+        for fragment in ("R018", "order_id=2 (2 rows)", "No rows from this build were written")
+    ), output
+    db_path: Path = project_dir / "shop.duckdb"
+    assert query_duckdb(
+        db_path=db_path, sql="SELECT * FROM main.latest_order_amounts ORDER BY order_id"
+    ) == [(1, 1, 450), (2, 2, 525)], output
+    assert query_duckdb(db_path=db_path, sql="SELECT * FROM main.order_amount_totals") == [
+        (2, 975)
+    ], output
 
 
 @pytest.mark.parametrize(

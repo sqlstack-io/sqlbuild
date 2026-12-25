@@ -2541,6 +2541,14 @@ class RepeatedKeyFirstBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedKeyRebuildE2ETestCase:
+    """A keyed model rebuilt in full over its live table from source rows that repeat a key."""
+
+    description: str
+    promotion_mode: str
+
+
+@dataclass(frozen=True)
 class RepeatedKeyNewestFirstBuildE2ETestCase:
     """A `newest_by` model's first build over source rows that repeat a key."""
 

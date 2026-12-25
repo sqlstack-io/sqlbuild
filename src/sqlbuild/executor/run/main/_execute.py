@@ -13,6 +13,7 @@ from sqlbuild._native import (
     STAGED_PROMOTION_MODE,
     TABLE_PROMOTION_MODE_SETTING_KEY,
     Fingerprint,
+    MaterializationType,
     ModelPlanEntry,
     setting_help,
 )
@@ -20,6 +21,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo, RelationGrant
 from sqlbuild.adapter.contract.types import TablePromotionMode
+from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.models import AuditExecutionResult
@@ -407,7 +409,7 @@ def _immediate_lifecycle(
     state: TableLifecycleState,
     declared_columns: tuple[ColumnInfo, ...],
 ) -> ModelExecutionResult:
-    """Immediate table lifecycle: CTAS target, audit after, no staging."""
+    """Immediate table lifecycle: CTAS target, audit after; a live incremental rebuild stages."""
 
     entry: ModelPlanEntry = context.entry
     adapter: BaseAdapter = context.adapter
@@ -446,6 +448,34 @@ def _immediate_lifecycle(
             audit_results=audit_results,
             statement_recorder=statement_recorder,
             hook_results=hook_results,
+        )
+
+    try:
+        rebuilds_live_incremental: bool = (
+            entry.materialization_type == MaterializationType.INCREMENTAL
+            and cached_relation_exists(
+                adapter=adapter,
+                connection=connection,
+                database=targets.target_database,
+                schema=targets.target_schema,
+                name=targets.target_table,
+            )
+        )
+    except Exception as exc:
+        return build_failed_result(
+            entry=entry,
+            phase=ExecutionPhase.STAGING,
+            error=exc,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
+        )
+    if rebuilds_live_incremental:
+        # The first-build checks can refuse these rows, and the live table holds rows that a
+        # refusal must not lose, so they are checked and audited before the table is replaced.
+        return _staged_lifecycle(
+            context=context, targets=targets, state=state, declared_columns=declared_columns
         )
 
     try:
