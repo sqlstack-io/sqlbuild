@@ -29,7 +29,8 @@ export function usePeople() {
 			return app.bootstrap?.authMode === 'password';
 		},
 		client,
-		resource: (load) => createResource(() => load(client)),
+		// Every read here is wrapped the same way, so each is remembered by the read it wraps.
+		resource: (load) => createResource(() => load(client), [], { read: String(load) }),
 		get url() {
 			return page.url;
 		},

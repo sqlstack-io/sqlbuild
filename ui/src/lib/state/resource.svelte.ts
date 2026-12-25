@@ -44,8 +44,9 @@ export function createResource<T>(
 	/**
 	 * `every`: the least time between reloads a stream of change signals starts, for a large read.
 	 * `raw`: the answer is kept as it came, not made deeply reactive, for large reads replaced whole.
+	 * `read`: what tells this read's remembered answer apart, when `load` wraps another read; by default `load`'s code.
 	 */
-	options: { every?: number; raw?: boolean } = {}
+	options: { every?: number; raw?: boolean; read?: string } = {}
 ): Resource<T> {
 	let deep = $state<T | undefined>(undefined);
 	let flat = $state.raw<T | undefined>(undefined);
@@ -74,7 +75,7 @@ export function createResource<T>(
 		pause = null;
 		reloadAgain = false;
 		// The page's path and query tell apart reads of different jobs, runs and filters made by the same code.
-		const key = `${app.user?.name ?? ''}|${scope.locationId}|${browser ? window.location.pathname + window.location.search : ''}|${load}`;
+		const key = `${app.user?.name ?? ''}|${scope.locationId}|${browser ? window.location.pathname + window.location.search : ''}|${options.read ?? load}`;
 		if (key !== shownKey && remembered.has(key)) write(remembered.get(key) as T);
 		shownKey = key;
 		loading = true;
