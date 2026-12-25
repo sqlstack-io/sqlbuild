@@ -2,7 +2,8 @@
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import NoAccess from '$lib/components/platform/no-access.svelte';
+	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
+	import { auditActionLabel } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';
 	import RoleList from '@sqlstack/dagnet-ui/role-list.svelte';
 	import { openRow, to } from '$lib/paths';
@@ -16,7 +17,7 @@
 </AppTopbar>
 
 {#if !app.can('role.assign')}
-	<NoAccess what="roles" requires="role.assign" />
+	<NoAccess what="roles" requires="role.assign" label={auditActionLabel} />
 {:else}
 	<PageBody padding="0">
 		<RoleList roles={rs.roles} {openRow} {to} />
