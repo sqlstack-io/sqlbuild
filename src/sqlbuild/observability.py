@@ -69,12 +69,14 @@ from dagnet.runtime.observability.models import (
 from dagnet.runtime.observability.models import (
     OperationAttributes as OperationAttributes,
 )
+from dagnet.runtime.observability.types import ArtifactSubscriber as ArtifactSubscriber
 from dagnet.runtime.observability.types import (
     DiagnosticSubscriber as DiagnosticSubscriber,
 )
 from dagnet.runtime.observability.types import (
     HealthCallback as HealthCallback,
 )
+from dagnet.runtime.observability.types import HistorySubscriber as HistorySubscriber
 from dagnet.runtime.observability.types import (
     JSONValue as JSONValue,
 )
@@ -84,10 +86,12 @@ from dagnet.runtime.observability.types import (
 from dagnet.runtime.observability.types import (
     OpaqueLifecycleSubscriber as OpaqueLifecycleSubscriber,
 )
+from dagnet.runtime.observability.types import SkipOrigin as SkipOrigin
 from dagnet.runtime.observability.types import (
     Unsubscribe as Unsubscribe,
 )
 
+from sqlbuild.adapter.contract.classes.node_logger import NodeLogger as NodeLogger
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationLifecycle as OperationLifecycle,
 )
@@ -104,15 +108,18 @@ from sqlbuild.runtime.observability.main.invocation_scope import (
 from sqlbuild.runtime.observability.main.run_scope import run_scope as run_scope
 
 __all__ = (
+    "ArtifactSubscriber",
     "DiagnosticLog",
     "DiagnosticSubscriber",
     "DispatchFailure",
     "EventDispatcher",
     "ExecutionIdentity",
     "HealthCallback",
+    "HistorySubscriber",
     "JSONValue",
     "KnownLifecycleSubscriber",
     "LifecycleEvent",
+    "NodeLogger",
     "ObservabilityValidationError",
     "OpaqueLifecycleEvent",
     "OpaqueLifecycleSubscriber",
@@ -120,6 +127,7 @@ __all__ = (
     "OperationLifecycle",
     "ResourceAttemptLifecycle",
     "RunLifecycle",
+    "SkipOrigin",
     "Unsubscribe",
     "canonicalize_operation_adapter",
     "create_lifecycle_event",

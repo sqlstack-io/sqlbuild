@@ -1,7 +1,9 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from dagnet.python_nodes.models import ColumnLineageRef, RetryPolicy
-from dagnet.python_nodes.types import PythonCheckSeverity
+from sqlbuild.assets import ColumnLineageRef
+from sqlbuild.checks import PythonCheckSeverity
+from sqlbuild.retries import RetryPolicy
 
 
 @dataclass(frozen=True)
@@ -69,3 +71,10 @@ class RetryPolicyErrorTestCase:
     description: str
     max_attempts: int
     expected_error: str
+
+
+@dataclass(frozen=True)
+class PublicTypeTestCase:
+    description: str
+    read: Callable[[], object]
+    expected_type: type

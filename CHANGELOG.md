@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.409.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.4...v0.409.5) (2026-12-25)
+
+
+### Bug Fixes
+
+* export the types public sqlbuild signatures and contexts name, and check every one in Fensu ([#2764](https://github.com/sqlstack-io/sqlbuild/issues/2764)) ([037c209](https://github.com/sqlstack-io/sqlbuild/commit/037c209d1d84e31207a8c94f3e268a4decb5d4ba))
+* support ClickHouse 26.12 alongside 26.1 ([#2768](https://github.com/sqlstack-io/sqlbuild/issues/2768)) ([d58cfac](https://github.com/sqlstack-io/sqlbuild/commit/d58cfac397cf83e23385b899e8a91693c416a8af))
+
 ## [0.409.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.3...v0.409.4) (2026-12-25)
 
 
