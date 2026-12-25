@@ -195,6 +195,7 @@ pub const ORCHESTRATION_AUTHORING: AuthoringModule = AuthoringModule {
         "RunRequest",
         "RunScope",
         "SensorContext",
+        "SensorResult",
         "SkipReason",
         "SourceNewDataEvent",
         "SourceStaleEvent",

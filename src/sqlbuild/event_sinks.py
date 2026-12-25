@@ -11,7 +11,10 @@ from dagnet.runtime.output_capture.models import (
     CommandOutputEventSinkDefinition as CommandOutputEventSinkDefinition,
 )
 from dagnet.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
+from dagnet.runtime.output_capture.types import OutputRecordPriority as OutputRecordPriority
 
+from sqlbuild._native import CommandOutputContext as CommandOutputContext
+from sqlbuild._native import EventExportSeverity as EventExportSeverity
 from sqlbuild._native import command_output_context as command_output_context
 from sqlbuild._native import command_output_from_json as command_output_from_json
 from sqlbuild._native import command_output_to_json as command_output_to_json
@@ -36,16 +39,19 @@ from sqlbuild.runtime.output_capture.models import (
 )
 
 __all__ = (
-    "CommandOutputRecord",
+    "CommandOutputContext",
     "CommandOutputEventSinkDefinition",
+    "CommandOutputRecord",
     "CommandOutputStream",
     "CommandOutputValidationError",
-    "LifecycleEventSinkDefinition",
-    "LifecycleEventKind",
+    "EventExportSeverity",
     "LifecycleEvent",
+    "LifecycleEventKind",
+    "LifecycleEventSinkDefinition",
+    "OutputRecordPriority",
     "command_output_context",
-    "command_output_from_json",
     "command_output_event_sink",
+    "command_output_from_json",
     "command_output_to_json",
     "get_command_output_event_sink_definition",
     "get_lifecycle_event_sink_definition",

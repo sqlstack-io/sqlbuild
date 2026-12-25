@@ -1,4 +1,4 @@
-"""Warehouse metadata call-flow analysis for SQLBuild custom rules."""
+"""Warehouse metadata call-flow analysis and call-name predicates for SQLBuild custom rules."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ from fensu import LocalCallEdgeFact, NamedCallFact, RuleContext
 
 from scripts.fensu_policy.constants import (
     ATTRIBUTE_REFERENCE_KIND,
+    DISCARDED_CALL_ALLOWED_NAMES,
+    DISCARDED_CALL_ALLOWED_PREFIXES,
     NAME_REFERENCE_KIND,
     WAREHOUSE_METADATA_METHODS,
 )
@@ -88,3 +90,12 @@ def metadata_call_label(
 
 def _caller_key(*, edge: LocalCallEdgeFact) -> tuple[str, int, int]:
     return (edge.caller.name, edge.caller.location.line, edge.caller.location.column)
+
+
+def discarded_call_name_is_allowed(*, name: str) -> bool:
+    """Return whether a discarded bare call has an approved side-effect name."""
+
+    normalized_name: str = name.lstrip("_")
+    return normalized_name in DISCARDED_CALL_ALLOWED_NAMES or normalized_name.startswith(
+        DISCARDED_CALL_ALLOWED_PREFIXES
+    )

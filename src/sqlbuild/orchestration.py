@@ -36,6 +36,7 @@ from dagnet.orchestration_declarations.types import (
     RunEventKind,
     RunScope,
 )
+from dagnet.orchestration_declarations.types import SensorResult as SensorResult
 
 from sqlbuild.orchestration_declarations.main.compile_snapshot import compile_snapshot
 
@@ -53,6 +54,7 @@ __all__ = (
     "RunRequest",
     "RunScope",
     "SensorContext",
+    "SensorResult",
     "SkipReason",
     "SourceNewDataEvent",
     "SourceStaleEvent",

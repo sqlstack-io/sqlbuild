@@ -5,11 +5,21 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from sqlbuild.executor.run.models import HookContext, HookSkipResult
+from sqlbuild.executor.run.models import HookRelation as HookRelation
+from sqlbuild.executor.run.types import HookPhase as HookPhase
 from sqlbuild.python_nodes.main.apply_hook import apply_hook
 from sqlbuild.python_nodes.main.read_hook_definition import read_hook_definition
 from sqlbuild.python_nodes.models import HookDefinition, SqlResourceRef
 
-__all__ = ("HookContext", "HookDefinition", "HookSkipResult", "get_hook_definition", "hook")
+__all__ = (
+    "HookContext",
+    "HookDefinition",
+    "HookPhase",
+    "HookRelation",
+    "HookSkipResult",
+    "get_hook_definition",
+    "hook",
+)
 
 
 def hook(
