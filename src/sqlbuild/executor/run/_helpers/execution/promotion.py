@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from dagnet.runtime.observability.constants import RENAME_OPERATION_STRATEGY
@@ -135,6 +136,35 @@ def promote_relation_to_destination(
         lifecycle.completed(metadata={"changed_count": 1}, attributes=terminal_attributes)
 
 
+@contextlib.contextmanager
+def rebinding_dependent_views(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    live: tuple[str | None, str | None, str],
+    statement_recorder: StatementRecorder,
+) -> Iterator[None]:
+    """Run the enclosed swap of the live table so views bound to it read the table that replaces it.
+
+    Where a view binds to the table it read, not its name, the view follows the live table as
+    the swap moves it aside, which would leave the view reading old rows and block the drop.
+    """
+
+    database, schema, name = live
+    rebinds: tuple[str, ...] = adapter.capture_dependent_view_rebinds(
+        connection=connection, database=database, schema=schema or "", name=name
+    )
+    if not rebinds:
+        yield
+        return
+    with adapter.transaction(connection):
+        yield
+        statement_recorder.record_many(rebinds)
+        statement: str
+        for statement in rebinds:
+            _ = adapter.execute(connection=connection, sql=statement)
+
+
 def _promotion_strategy(*, adapter: BaseAdapter, existing: bool) -> str:
     """Rename into an absent destination; otherwise the adapter's replacement strategy."""
 
@@ -164,12 +194,18 @@ def _promote(
         )
     if strategy == PromotionStrategy.ATOMIC_SWAP:
         with guard.transaction():
-            adapter.swap(
+            with rebinding_dependent_views(
+                adapter=adapter,
                 connection=connection,
-                left=destination_relation,
-                right=origin_relation,
+                live=live,
                 statement_recorder=statement_recorder,
-            )
+            ):
+                adapter.swap(
+                    connection=connection,
+                    left=destination_relation,
+                    right=origin_relation,
+                    statement_recorder=statement_recorder,
+                )
             _ = guard.rebind()
             adapter.drop_table(
                 connection=connection,

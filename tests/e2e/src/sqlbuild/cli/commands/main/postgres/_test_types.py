@@ -568,3 +568,13 @@ class RepeatedUniqueKeyTestCase:
     expected_second_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresRebuiltTableViewsE2ETestCase:
+    """A model with views over it, rebuilt twice after its source gains a row."""
+
+    description: str
+    model_sql: str
+    rebuild_command: tuple[str, ...]
+    expected_ids: tuple[tuple[object, ...], ...]

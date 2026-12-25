@@ -24,6 +24,7 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
 from sqlbuild.executor.run._helpers.execution.promotion import (
     carry_table_grants,
     carry_table_owner,
+    rebinding_dependent_views,
 )
 from sqlbuild.executor.run.models import BoundViewGuard, FullRefreshRelations
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
@@ -131,34 +132,40 @@ def promote_full_refresh_rebuild(
                     if_exists=True,
                     statement_recorder=statement_recorder,
                 )
-            if (
-                target_exists
-                and adapter.adapter_name in _TABLE_RENAME_MOVES_VIEWS
-                and _live_view(adapter=adapter, connection=connection, relations=relations)
+            with rebinding_dependent_views(
+                adapter=adapter,
+                connection=connection,
+                live=(relations.database, relations.schema, relations.target_name),
+                statement_recorder=statement_recorder,
             ):
-                _replace_live_view(
-                    adapter=adapter,
-                    connection=connection,
-                    relations=relations,
-                    statement_recorder=statement_recorder,
-                )
-            elif target_exists and adapter.adapter_name in _SWAP_ADAPTERS:
-                _swap_through_previous(
-                    adapter=adapter,
-                    connection=connection,
-                    relations=relations,
-                    statement_recorder=statement_recorder,
-                )
-            else:
-                promote_staged_relation(
-                    adapter=adapter,
-                    connection=connection,
-                    target_qualified=relations.target_qualified,
-                    staged_qualified=relations.rebuild_qualified,
-                    displaced_qualified=relations.previous_qualified,
-                    target_exists=target_exists,
-                    statement_recorder=statement_recorder,
-                )
+                if (
+                    target_exists
+                    and adapter.adapter_name in _TABLE_RENAME_MOVES_VIEWS
+                    and _live_view(adapter=adapter, connection=connection, relations=relations)
+                ):
+                    _replace_live_view(
+                        adapter=adapter,
+                        connection=connection,
+                        relations=relations,
+                        statement_recorder=statement_recorder,
+                    )
+                elif target_exists and adapter.adapter_name in _SWAP_ADAPTERS:
+                    _swap_through_previous(
+                        adapter=adapter,
+                        connection=connection,
+                        relations=relations,
+                        statement_recorder=statement_recorder,
+                    )
+                else:
+                    promote_staged_relation(
+                        adapter=adapter,
+                        connection=connection,
+                        target_qualified=relations.target_qualified,
+                        staged_qualified=relations.rebuild_qualified,
+                        displaced_qualified=relations.previous_qualified,
+                        target_exists=target_exists,
+                        statement_recorder=statement_recorder,
+                    )
             _ = guard.rebind()
         carry_table_owner(
             adapter=adapter,
