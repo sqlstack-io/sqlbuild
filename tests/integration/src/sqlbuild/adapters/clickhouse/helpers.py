@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 import uuid
@@ -25,7 +26,9 @@ from tests.integration.src.sqlbuild.adapters.clickhouse._test_types import (
     ClickHouseRewriteTestCase,
 )
 
-CLICKHOUSE_IMAGE: str = "clickhouse/clickhouse-server:26.1"
+CLICKHOUSE_IMAGE: str = os.environ.get(
+    "SQLBUILD_TEST_CLICKHOUSE_IMAGE", "clickhouse/clickhouse-server:26.1"
+)
 # An empty customer in the rows below is written as NULL, so a key can hold a NULL.
 ORDERS_COLUMNS: str = "order_id Int64, customer Nullable(String), amount Int64, order_date Date"
 ORDER_COLUMN_NAMES: tuple[str, ...] = ("order_id", "customer", "amount", "order_date")

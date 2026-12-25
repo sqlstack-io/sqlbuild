@@ -15,6 +15,7 @@ from sqlbuild.adapters.clickhouse.constants import (
     DEFAULT_HOST,
     DEFAULT_HTTP_PORT,
     DEFAULT_HTTPS_PORT,
+    DEFAULT_SESSION_SETTINGS,
     DEFAULT_USER,
     DSN_ADDRESS_START,
     DSN_CODE,
@@ -27,6 +28,7 @@ from sqlbuild.adapters.clickhouse.constants import (
     MINIMUM_SERVER_VERSION,
     PASSWORD_OPTION,
     PLAIN_DSN_SCHEME,
+    READONLY_CLIENT_ERROR,
     READONLY_SETTING,
     SECURE_DSN_SCHEME,
     SECURE_OPTION,
@@ -67,7 +69,9 @@ def connect_clickhouse(
     secure: bool = bool(config.get(SECURE_OPTION, False))
     user_settings: dict[str, object] = dict(config.get("settings") or {})
     pinned: dict[str, object] = _session_settings(user_settings)
-    settings: dict[str, object] = user_settings if settings_if_allowed else pinned
+    settings: dict[str, object] = (
+        user_settings if settings_if_allowed else {**DEFAULT_SESSION_SETTINGS, **pinned}
+    )
     client_options: dict[str, Any] = {
         "password": str(config.get("password", "")),
         "secure": secure,
@@ -85,11 +89,23 @@ def connect_clickhouse(
     def create_client() -> Any:
         return clickhouse_connect.get_client(**client_options)
 
+    dropped_defaults: set[str] = {
+        READONLY_CLIENT_ERROR.format(name=name)
+        for name in settings.keys() - pinned.keys()
+        if not settings_if_allowed
+    }
     try:
         client: Any = create_client()
-    except ProgrammingError:
-        _refuse_locked_settings(client_options=client_options, settings=settings)
-        raise
+    except ProgrammingError as error:
+        if str(error) not in dropped_defaults:
+            _refuse_locked_settings(client_options=client_options, settings=settings)
+            raise
+        client_options["settings"] = pinned
+        try:
+            client = create_client()
+        except ProgrammingError:
+            _refuse_locked_settings(client_options=client_options, settings=pinned)
+            raise
     version: str = str(client.server_version)
     if _version_tuple(version) < MINIMUM_SERVER_VERSION:
         client.close()

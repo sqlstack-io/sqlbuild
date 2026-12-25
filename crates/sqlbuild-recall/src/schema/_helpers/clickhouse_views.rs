@@ -275,14 +275,14 @@ SELECT
     invocation_id,
     invocation_started_at,
     coalesce(started_occurred_at, invocation_started_at) AS started_at,
-    multiIf(
+    CAST(multiIf(
         terminal_type = 'invocation_completed', 'completed',
         terminal_type = 'invocation_failed' AND terminal_signal_number IS NOT NULL, 'cancelled',
         terminal_type = 'invocation_failed', 'failed',
         stale_at IS NULL, 'unknown',
         stale_at >= now64(6), 'running',
         'abandoned'
-    ) AS status,
+    ) AS String) AS status,
     if(terminal_type IS NOT NULL, terminal_at,
         if(stale_at < now64(6), last_heartbeat_at, NULL)) AS ended_at,
     if(terminal_type IS NOT NULL, terminal_duration_ms,
@@ -423,12 +423,12 @@ SELECT
     statement_started_at AS started_at,
     submitted_at,
     if(has_terminal, last_ended_at, NULL) AS ended_at,
-    multiIf(
+    CAST(multiIf(
         NOT has_terminal, 'no_terminal',
         last_event_type = 'statement_completed', 'completed',
         last_outcome = 'handled', 'handled',
         'failed'
-    ) AS outcome,
+    ) AS String) AS outcome,
     if(has_terminal, last_error_type, NULL) AS error_type,
     if(has_terminal, last_error_code, NULL) AS error_code,
     if(has_terminal, last_duration_ms, NULL) AS duration_ms,
@@ -438,11 +438,11 @@ SELECT
     sql_referenced
         AND concat('sha256:', first_sql_digest) IN (SELECT digest FROM {artifacts})
         AS sql_available,
-    multiIf(
+    CAST(multiIf(
         sql_available, NULL,
         sql_referenced, 'expired_or_not_captured',
         'not_captured'
-    ) AS sql_unavailable_reason
+    ) AS Nullable(String)) AS sql_unavailable_reason
 FROM (
     SELECT *,
         (invocation_id, concat('sha256:', first_sql_digest))
@@ -587,13 +587,13 @@ SELECT
     invocation_id, invocation_started_at, chunks, bytes, stdout_bytes, stderr_bytes,
     truncated_bytes, max_sequence, missing_sequences, reported_drops, filtered, failed,
     filter_active, flush_complete,
-    multiIf(
+    CAST(multiIf(
         missing_sequences = 0 AND truncated_bytes > 0, 'truncated',
         missing_sequences = 0, NULL,
         filtered >= missing_sequences, 'filtered',
         filtered + reported_drops + failed >= missing_sequences, 'dropped',
         'unexplained'
-    ) AS gap_reason,
+    ) AS Nullable(String)) AS gap_reason,
     toUInt8(delivery_reported AND flush_complete = 1 AND missing_sequences = 0
         AND reported_drops = 0 AND filtered = 0 AND failed = 0 AND truncated_bytes = 0
         AND chunks >= delivered)
@@ -651,7 +651,8 @@ fn artifacts(options: &DdlOptions) -> String {
     artifact.stored_media_type AS media_type,
     artifact.stored_size AS size,
     artifact.stored_digest IS NOT NULL AS available,
-    if(artifact.stored_digest IS NULL, 'expired_or_not_captured', NULL) AS unavailable_reason,
+    CAST(if(artifact.stored_digest IS NULL, 'expired_or_not_captured', NULL) AS Nullable(String))
+        AS unavailable_reason,
     if(startsWith(artifact.stored_media_type, 'text/')
         OR artifact.stored_media_type = 'application/json',
         toValidUTF8(artifact.stored_content), NULL) AS text,

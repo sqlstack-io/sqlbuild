@@ -23,11 +23,13 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     create_previous_views,
     described,
     described_except,
+    dictionary_encoded_columns,
     differing_rows,
     duplicate_recall_rows,
     execute_clickhouse_sql,
     fetch_clickhouse_rows,
     limited_user,
+    plain_types,
     primary_key_reads,
     readonly_user,
     representative_store,
@@ -229,6 +231,7 @@ def test_given_a_reader_when_querying_then_pinned_settings_apply_unless_it_may_n
                 (),
                 (),
             ),
+            expected_dictionary_encoded_columns=(),
         ),
     ],
     ids=lambda case: case.description,
@@ -291,8 +294,10 @@ def test_given_representative_invocations_when_views_are_rewritten_then_rows_and
         ]
         types: list[bool] = [
             kept
-            == described(
-                config=clickhouse_e2e_config, relation=f"{recall_database}.previous_{view}"
+            == plain_types(
+                described(
+                    config=clickhouse_e2e_config, relation=f"{recall_database}.previous_{view}"
+                )
             )
             for view, (kept, _) in zip(test_case.replaced_views, compared, strict=True)
         ]
@@ -303,6 +308,9 @@ def test_given_representative_invocations_when_views_are_rewritten_then_rows_and
         os.killpg(running.pid, signal.SIGKILL)
         _ = running.wait(timeout=30)
     snapshot_views(
+        config=clickhouse_e2e_config, database=recall_database, names=test_case.all_views
+    )
+    encoded: tuple[tuple[str, str], ...] = dictionary_encoded_columns(
         config=clickhouse_e2e_config, database=recall_database, names=test_case.all_views
     )
     without_join_nulls: list[int] = [
@@ -348,6 +356,7 @@ def test_given_representative_invocations_when_views_are_rewritten_then_rows_and
     assert against_previous == [0 for _ in test_case.replaced_views]
     assert types == [True for _ in test_case.replaced_views]
     assert added == test_case.expected_added_columns
+    assert encoded == test_case.expected_dictionary_encoded_columns
     assert without_join_nulls == [0 for _ in test_case.all_views]
     assert with_duplicates == [0 for _ in test_case.all_views]
     assert previous_with_duplicates == [0 for _ in test_case.replaced_views]
