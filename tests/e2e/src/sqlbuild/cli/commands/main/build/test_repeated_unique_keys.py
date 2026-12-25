@@ -138,7 +138,10 @@ def test_given_a_newest_by_model_when_its_first_build_repeats_a_key_then_the_new
     "test_case",
     [
         RepeatedKeyEdgeCaseE2ETestCase(
-            description="each order keeps its newest event, a later column breaking a tie",
+            description=(
+                "each order keeps its newest event, a later column breaking a tie, on a first "
+                "build and a full refresh"
+            ),
             edge_case="repeated_keys",
             expected_status=((1, "shipped"), (2, "cancelled"), (None, "paid")),
             expected_sequence=((1, "shipped"), (2, "cancelled"), (3, "paid"), (None, "paid")),
@@ -152,26 +155,28 @@ def test_given_the_repeated_keys_edge_case_when_building_then_each_key_keeps_its
     project_dir: Path = tmp_path / test_case.edge_case
     shutil.copytree(_EDGE_CASES / test_case.edge_case, project_dir)
 
-    build: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
-
-    output: str = build.stdout + build.stderr
-    assert build.returncode == 0, output
     db_path: Path = project_dir / "shop.duckdb"
-    assert (
-        tuple(
-            query_duckdb(
-                db_path=db_path,
-                sql="SELECT order_id, status FROM main.latest_order_status ORDER BY order_id",
+    command: tuple[str, ...]
+    for command in (_BUILD, (*_BUILD, "--full-refresh")):
+        build: subprocess.CompletedProcess[str] = run_sqb(command=command, project_dir=project_dir)
+
+        output: str = build.stdout + build.stderr
+        assert build.returncode == 0, output
+        assert (
+            tuple(
+                query_duckdb(
+                    db_path=db_path,
+                    sql="SELECT order_id, status FROM main.latest_order_status ORDER BY order_id",
+                )
             )
-        )
-        == test_case.expected_status
-    ), output
-    assert (
-        tuple(
-            query_duckdb(
-                db_path=db_path,
-                sql="SELECT order_id, status FROM main.latest_order_sequence ORDER BY order_id",
+            == test_case.expected_status
+        ), output
+        assert (
+            tuple(
+                query_duckdb(
+                    db_path=db_path,
+                    sql="SELECT order_id, status FROM main.latest_order_sequence ORDER BY order_id",
+                )
             )
-        )
-        == test_case.expected_sequence
-    ), output
+            == test_case.expected_sequence
+        ), output

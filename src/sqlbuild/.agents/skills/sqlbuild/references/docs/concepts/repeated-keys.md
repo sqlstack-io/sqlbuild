@@ -38,8 +38,9 @@ older rows of a repeated key and rows older than the table's, as in
 
 - Rows that tie on every `newest_by` column fail with `R018`, since none of them is the newest.
 - Two rows whose key holds a NULL in the same columns repeat that key.
-- The check runs on a first build too. `--full-refresh`, `append`, `replace_key` and microbatch
-  models keep every row.
+- The check runs on a first build too. On `--full-refresh`, a model that sets `newest_by` keeps
+  each key's newest row, and other models keep every row.
+- `append`, `replace_key` and microbatch models keep every row.
 - `newest_by` can't name a `unique_key` or `merge_exclude_columns` column. Set `newest_by` or
   `on_duplicate_keys` in the MODEL header, `[defaults]` or `[path_defaults]`. A layer that sets one
   drops the other from the layers below.

@@ -100,7 +100,7 @@ def first_build_repeated_keys(
     """Refuse a first build's repeated keys, or keep each key's newest row; the skipped note."""
 
     entry: ModelPlanEntry = context.entry
-    if entry.reason == PlanReason.FULL_REFRESH or not keyed_write(entry):
+    if (entry.reason == PlanReason.FULL_REFRESH and not entry.newest_by) or not keyed_write(entry):
         return None
     adapter: Any = context.adapter
     qualified, built_name = built
