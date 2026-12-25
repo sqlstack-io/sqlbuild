@@ -26,3 +26,11 @@ pub(super) struct ReservedWordTestCase {
     pub(super) word: &'static str,
     pub(super) expected_reserved: bool,
 }
+
+/// A model's `alias` in a dialect, and the refusal it gets: its message and help, or none.
+pub(super) struct AliasProblemTestCase {
+    pub(super) description: &'static str,
+    pub(super) dialect: Option<&'static str>,
+    pub(super) alias: &'static str,
+    pub(super) expected: Option<(&'static str, &'static str)>,
+}

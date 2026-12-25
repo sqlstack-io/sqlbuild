@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::errors::ConfigError;
+use crate::model_config_build::constants::ALIAS_KEY;
 use crate::model_sinks::constants::{MODEL_SINKS_KEY, REFRESH_ON_BUILD_KEY};
 use crate::model_sinks::main::model_sink_entries::model_sink_entries;
 use crate::model_sinks::main::model_sinks_problem::model_sinks_problem;
@@ -14,6 +15,9 @@ use crate::model_validation::_helpers::config::parse_duration;
 use crate::model_validation::_helpers::config::python_lower;
 use crate::model_validation::_helpers::config::{
     ConfigView, non_blank_string_check, one_of, sorted_values, text_if_string,
+};
+use crate::model_validation::constants::{
+    ALIAS_ADAPTER_CODE, MODEL_WAREHOUSE_KEY, WAREHOUSE_NAME_ERROR_CODE,
 };
 use crate::model_validation::constants::{
     BUILTIN_MATERIALIZATIONS, CONTRACT_POLICIES, CUSTOM_MATERIALIZATION_DISALLOWED_KEYS,
@@ -31,7 +35,6 @@ use crate::model_validation::constants::{
     MATERIALIZED_VIEW_ADAPTER_CODE, MATERIALIZED_VIEW_MATERIALIZATION, SNAPSHOT_DISALLOWED_KEYS,
     SNOWFLAKE_ADAPTER, SNOWFLAKE_MIN_LAG_SECONDS,
 };
-use crate::model_validation::constants::{MODEL_WAREHOUSE_KEY, WAREHOUSE_NAME_ERROR_CODE};
 use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
 };
@@ -565,6 +568,25 @@ fn unknown_form<N: AuthoredNode>(config: &ConfigView<'_, N>, forms: &[String]) -
         "{REFRESH_KEY} takes exactly one form, such as refresh (lag 1h); got: {}",
         forms.join(", ")
     ))
+}
+
+/// Check that `alias` names a table the project's warehouse can hold (`A017`).
+pub(crate) fn check_model_alias<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    project: &ProjectValidationFacts,
+) -> Check {
+    let Some(alias) = config.string(ALIAS_KEY)? else {
+        return Ok(());
+    };
+    match (project.alias_problem)(project.adapter.as_deref(), &alias) {
+        None => Ok(()),
+        Some(problem) => Err(ValidationStop::Error(
+            config
+                .config_error(problem.message)
+                .with_help(problem.help)
+                .with_code(ALIAS_ADAPTER_CODE),
+        )),
+    }
 }
 
 /// Check that `query_tag` is text the project's warehouse keeps whole (`C262`).

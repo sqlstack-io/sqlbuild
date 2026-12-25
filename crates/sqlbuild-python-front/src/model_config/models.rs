@@ -83,6 +83,7 @@ use pyo3::types::PyStringMethods;
 use pyo3::types::PyTuple;
 use pyo3::types::PyTupleMethods;
 use sqlbuild_analysis::analysis_route::main::key_names_column::key_names_column;
+use sqlbuild_analysis::sql_tokens::main::alias_problem::alias_problem;
 use sqlbuild_attachments::audits::models::ArgumentValue;
 use sqlbuild_attachments::functions::models::KnownResources;
 use sqlbuild_discovery::model_files::models::NativeColumn;
@@ -1484,6 +1485,7 @@ impl NativeModelValidator {
                 table_functions,
                 adapter,
                 same_column_name: key_names_column,
+                alias_problem,
                 warehouse_names: BTreeMap::new(),
                 sink_targets: BTreeMap::new(),
             },

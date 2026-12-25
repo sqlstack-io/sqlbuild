@@ -1,3 +1,5 @@
+#[path = "tests/test_alias_problem.rs"]
+mod alias_problem;
 #[path = "tests/test_baseline_fingerprint.rs"]
 mod baseline_fingerprint;
 #[path = "tests/test_query_fingerprint.rs"]
