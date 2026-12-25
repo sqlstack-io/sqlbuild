@@ -5,15 +5,13 @@
 	import CatalogList from '@sqlstack/dagnet-ui/catalog/catalog-list.svelte';
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { readValues } from '@sqlstack/ui-kit/list/choice';
-	import { formatStamp } from '@sqlstack/ui-kit/time';
-	import { DEMO, type CatalogNode } from '$lib/api';
-	import { VOCABULARY } from '$lib/app-hosts';
-	import { KIND_TABS, kindTabLabel, kindTabOf, parseKindTab, shortRunId, type KindTab } from '$lib/build-area/labels';
+	import { DEMO } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import { managedLoaders } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import { openRow, to } from '$lib/paths';
+	import { catalogListHost } from './catalog-host';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { folderSelections } from '$lib/selection/folders';
 	import { app } from '$lib/state/app.svelte';
@@ -34,22 +32,15 @@
 	});
 	const linksNodes = app.client.supports('getCatalogNode');
 	const canRun = $derived(app.client.supports('launchAdhocRun'));
-	const host = {
+	const host = catalogListHost({
 		url: page.url,
 		replaceUrl: (url: URL) => goto(url, { replaceState: true, noScroll: true, keepFocus: true }),
-		to,
-		openRow,
-		get now() {
-			return app.now;
-		},
+		paths: { to, openRow },
+		now: () => app.now,
 		catalog,
-		vocabulary: VOCABULARY,
 		readOnly: DEMO,
-		kindTabs: { ids: KIND_TABS, of: kindTabOf, label: (id: string) => kindTabLabel[id as KindTab], parse: parseKindTab },
-		nodeHref: (key: string) => (linksNodes ? to(`/catalog/${key}`) : null),
-		built: (n: CatalogNode) =>
-			n.lastBuild ? { at: n.lastBuild.builtAt, title: `${formatStamp(n.lastBuild.builtAt)} · ${n.lastBuild.runId ? `run ${shortRunId(n.lastBuild.runId)}` : `sqb run ${shortRunId(n.lastBuild.fingerprintRunId)}`}` } : null
-	};
+		linksNodes
+	});
 </script>
 
 <CatalogList {host} {selection}>
