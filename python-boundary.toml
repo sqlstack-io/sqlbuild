@@ -16,7 +16,7 @@
 # data instead of projecting those public containers and immediately reading them back.
 remaining_lines = 0
 # Raised to 881: the sink collision check resolves sinks through their connections before delivery.
-native_functions = 880
+native_functions = 879
 
 [[stays]]
 path = "orchestration.py"
@@ -377,21 +377,6 @@ note = "The Python entry point the native sqb executable hands invocations to."
 path = "cli/entry/_helpers/streams.py"
 rule = 3
 note = "Reconfigures the Python process's standard streams for the console entry points."
-
-[[stays]]
-path = "compiler/python_nodes/_helpers/identity.py"
-rule = 2
-note = "Identity hashing over live user functions (source and globals)."
-
-[[stays]]
-path = "compiler/python_nodes/_helpers/object_source.py"
-rule = 2
-note = "Identity hashing over live user functions (source and globals)."
-
-[[stays]]
-path = "compiler/python_nodes/classes/identity_pass.py"
-rule = 2
-note = "Identity hashing over live user functions (source and globals)."
 
 [[stays]]
 path = "compiler/macro_bridge/_helpers/store_environment.py"
