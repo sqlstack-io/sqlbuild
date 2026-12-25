@@ -130,12 +130,12 @@ GROUP BY customer_id
 #### NULL keys
 
 A merge matches rows by key equality, and a NULL key never matches. A row whose `unique_key` holds
-a NULL in any column would be inserted again on every run, so a run or microbatch batch that would
-merge such rows fails with `R014` before writing them. The message names each key column and how
-many rows hold a NULL there. A first build or a full refresh creates the table without merging and
-keeps those rows; on a microbatch model it does so for the first batch only and merges the rest.
-Fix it by filtering out or `COALESCE`-ing the NULL keys in the model's output, or switch to
-`delete_insert`, which replaces rows whose key holds a NULL.
+a NULL in any column would be inserted again on every run, so a build that would write such rows
+fails with `R014` before writing them. This covers a first build, a `--full-refresh` and each later
+run. The message names each key column and how many rows hold a NULL there. On a microbatch model,
+the first batch creates the table and keeps those rows, and later batches are checked. Fix it by
+filtering out or `COALESCE`-ing the NULL keys in the model's output, or switch to `delete_insert`,
+which replaces rows whose key holds a NULL.
 
 ## Full-refresh overrides
 

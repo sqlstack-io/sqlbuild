@@ -2514,6 +2514,7 @@ class NullMergeKeyBuildE2ETestCase:
     expected_second_exit_code: int
     expected_second_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+    second_command: tuple[str, ...] = ("--no-color", "build")
 
 
 @dataclass(frozen=True)
@@ -2578,6 +2579,15 @@ class RepeatedKeyScenarioE2ETestCase:
     description: str
     scenario: str
     expected_summary: str
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScenarioRefusalE2ETestCase:
+    """A keyed model whose scenario fixture repeats a key, and what the failing scenario reports."""
+
+    description: str
+    strategy: str
+    expected_fragments: tuple[str, ...]
 
 
 @dataclass(frozen=True)

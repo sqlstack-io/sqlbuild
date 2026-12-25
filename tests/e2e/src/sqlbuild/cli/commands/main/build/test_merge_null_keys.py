@@ -63,12 +63,17 @@ _BUILD: tuple[str, ...] = ("--no-color", "build")
             expected_rows=(("O-1", "S-1", "packed"),),
         ),
         NullMergeKeyBuildE2ETestCase(
-            description="a first build creates NULL-keyed rows and a later build without one merges",
-            initial_rows="(NULL, 'S-2', 'packed')",
-            loaded_rows="('O-1', 'S-1', 'shipped')",
-            expected_second_exit_code=0,
-            expected_second_fragments=(),
-            expected_rows=((None, "S-2", "packed"), ("O-1", "S-1", "shipped")),
+            description="a full refresh with a NULL shipment is refused and keeps the table",
+            initial_rows="('O-1', 'S-1', 'packed')",
+            loaded_rows="('O-1', 'S-1', 'shipped'), ('O-2', NULL, 'packed')",
+            expected_second_exit_code=1,
+            expected_second_fragments=(
+                "R014",
+                "model 'shipments' produced 1 rows with a NULL unique_key (shipment_id in 1 rows)",
+                "No rows from this build were written",
+            ),
+            expected_rows=(("O-1", "S-1", "packed"),),
+            second_command=("--no-color", "build", "--full-refresh"),
         ),
     ],
     ids=lambda case: case.description,
@@ -93,7 +98,9 @@ def test_given_a_merge_model_when_a_build_stages_a_null_key_then_it_is_refused_b
         connection.execute("DELETE FROM main.raw_shipments")
         connection.execute(f"INSERT INTO main.raw_shipments VALUES {test_case.loaded_rows}")
 
-    second: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+    second: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.second_command, project_dir=project_dir
+    )
     output: str = second.stdout + second.stderr
     assert second.returncode == test_case.expected_second_exit_code, output
     fragment: str
