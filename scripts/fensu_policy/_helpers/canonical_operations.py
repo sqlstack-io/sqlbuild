@@ -1,6 +1,7 @@
 """Canonical-operation predicates for SQLBuild custom rules."""
 
 import ast
+import re
 
 from fensu import ComparisonFact, NamedCallFact
 
@@ -11,7 +12,13 @@ from scripts.fensu_policy.constants import (
     NODE_RESULT_FAILURE_FIELDS,
     NODE_RESULT_RECORD_FIELD,
     NODE_RESULT_STATUS_FIELDS,
+    PLANNER_PATH_PREFIX,
+    PLANNER_SELECTOR_MARKER_OWNERS,
     REPLACE_CALL_NAMES,
+    RUST_SELECTOR_MARKER_CALL,
+    RUST_TEST_DIRECTORY,
+    RUST_TEST_FILE_NAME,
+    RUST_TEST_MODULE_MARKER,
     SELECTOR_MARKER,
     SELECTOR_STRING_METHOD_NAMES,
     SETTLED_NODE_STATUSES,
@@ -46,6 +53,34 @@ def call_parses_selector_marker(*, call: NamedCallFact) -> bool:
         and argument.value == SELECTOR_MARKER
         for argument in call.literal_arguments
     )
+
+
+def is_checked_planner_source(*, path: str) -> bool:
+    """Whether `path` is non-test Rust planner source outside the selector marker owner."""
+
+    parts: list[str] = path.split("/")
+    return (
+        path.startswith(PLANNER_PATH_PREFIX)
+        and path.endswith(".rs")
+        and path not in PLANNER_SELECTOR_MARKER_OWNERS
+        and RUST_TEST_DIRECTORY not in parts[:-1]
+        and parts[-1] != RUST_TEST_FILE_NAME
+    )
+
+
+def selector_marker_lines(*, source: str) -> list[int]:
+    """Lines of Rust `source`, before its tests, passing a selector marker to a string method."""
+
+    call: re.Pattern[str] = re.compile(RUST_SELECTOR_MARKER_CALL)
+    found: list[int] = []
+    number: int
+    line: str
+    for number, line in enumerate(source.splitlines(), start=1):
+        if line.strip().startswith(RUST_TEST_MODULE_MARKER):
+            break
+        if call.search(line.split("//", 1)[0]):
+            found.append(number)
+    return found
 
 
 def unrecorded_failures(

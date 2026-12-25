@@ -116,7 +116,7 @@ class ResolutionOverrideAdapter(DuckDbAdapter):
         return '"' + name.replace('"', '""') + '"'
 
     def render_source_expression_cast(
-        self, *, expression: str, target_type: str, alias: str
+        self, *, expression: str, target_type: str, alias: str, source_type: str | None = None
     ) -> str:
         return f"CAST({expression} AS {target_type}) + 1 AS {alias}"
 

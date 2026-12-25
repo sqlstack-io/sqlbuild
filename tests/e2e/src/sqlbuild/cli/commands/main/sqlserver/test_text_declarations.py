@@ -11,7 +11,10 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
     SqlServerBareTextModelE2ETestCase,
     SqlServerBareTextSeedE2ETestCase,
     SqlServerDeclaredLengthE2ETestCase,
+    SqlServerDeclaredSeedE2ETestCase,
     SqlServerIgnoredMicrobatchTextE2ETestCase,
+    SqlServerRecodedTextE2ETestCase,
+    SqlServerSourceTextE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     build_sqlserver_config,
@@ -45,6 +48,17 @@ _COLUMN_TYPE_SQL: str = (
     "WHERE c.object_id = OBJECT_ID(N'{relation}') AND c.name = N'tier'"
 )
 
+_SOURCE_YAML: str = (
+    "sources:\n  - name: raw_tiers\n    description: Tiers.\n"
+    "    schema: {schema_name}\n    table: raw_tiers\n    type_enforcement: true\n"
+    "    columns:\n      - {{name: id, type: INTEGER}}\n      - {{name: tier, type: {declared_type}}}\n"
+)
+_SOURCE_MODEL: str = (
+    "MODEL (description 'Tiers.', materialized table);\n\n"
+    'SELECT id, tier FROM __source("raw_tiers")\n'
+)
+_SOURCE_ALTERED: str = "sqlbuild: source column [tier] holds text that {declared_type} " + _ALTERED
+
 
 _MICROBATCH: str = (
     "MODEL (description 'Tiers.',\n  materialized incremental,\n"
@@ -66,6 +80,29 @@ _IGNORING_MICROBATCH: str = (
     'SELECT id, loaded_at, tier FROM __source("raw_tiers")\n'
     "WHERE loaded_at >= __cursor_start() AND loaded_at < __cursor_end()\n"
 )
+_RECODED_SELECT: str = 'SELECT id, loaded_at, tier FROM __source("raw_tiers")\n'
+_RECODED_APPEND: str = (
+    "MODEL (description 'Tiers.', materialized incremental,\n  incremental_strategy append);\n\n"
+    + _RECODED_SELECT
+)
+_RECODED_MERGE: str = (
+    "MODEL (description 'Tiers.', materialized incremental,\n  incremental_strategy merge,\n"
+    "  unique_key [id]);\n\n" + _RECODED_SELECT
+)
+_RECODED_MICROBATCH: str = (
+    "MODEL (description 'Tiers.',\n  materialized incremental,\n"
+    "  incremental_strategy delete_insert,\n  incremental_mode microbatch,\n"
+    "  microbatch_strategy watermark,\n  cursor_watermark_mode all,\n  cursor loaded_at,\n"
+    "  cursor_type timestamp,\n  cursor_grain hour,\n  batch_size 1h,\n"
+    "  cursor_inputs (raw_tiers (column loaded_at, roles [filter, watermark])));\n\n"
+    + _RECODED_SELECT
+    + "WHERE loaded_at >= __cursor_start() AND loaded_at < __cursor_end()\n"
+)
+_RECODED_SNAPSHOT: str = (
+    "MODEL (description 'Tiers.', materialized snapshot,\n"
+    "  unique_key [id], snapshot_strategy check, check_columns [tier]);\n\n" + _RECODED_SELECT
+)
+_RECODED_FRAGMENT: str = f"varchar(30) {_ALTERED}, such as 'Ωmega'"
 
 
 @pytest.mark.parametrize(
@@ -133,6 +170,72 @@ def test_given_a_bare_text_seed_column_when_loading_on_sqlserver_then_it_stores_
         ) == (test_case.expected_type,)
         assert (
             fetch_sqlserver_rows(sql=f"SELECT id, tier FROM {relation} ORDER BY id", config=config)
+            == test_case.expected_rows
+        )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerDeclaredSeedE2ETestCase(
+            description="a declared VARCHAR(5) seed column loads text that fits",
+            csv="id,tier\n1,Gold\n",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=((1, "Gold"),),
+        ),
+        SqlServerDeclaredSeedE2ETestCase(
+            description="a declared VARCHAR(5) seed column fails on national text it would change",
+            csv="id,tier\n1,Gold\n2,Ωmega\n",
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as 'Ωmega'",
+            expected_rows=(),
+        ),
+        SqlServerDeclaredSeedE2ETestCase(
+            description="a declared VARCHAR(5) seed column fails on text whose overflow is spaces",
+            csv='id,tier\n1,"Gold   "\n',
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as 'Gold   '",
+            expected_rows=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_declared_text_seed_column_when_loading_on_sqlserver_then_text_never_changes_silently(
+    test_case: SqlServerDeclaredSeedE2ETestCase, tmp_path: Path
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_text_seed_length")
+    relation: str = relation_name(schema_name=schema_name, name="rates")
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    try:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="text_seed_length",
+            repo_files={
+                "sqlbuild_project.toml": build_sqlserver_project_toml(
+                    project_name="text_seed_length", schema_name=schema_name, config=config
+                ),
+                "sql/seeds/rates.csv": test_case.csv,
+                "sql/seeds/rates.yml": _SEED_YAML.format(column_type="VARCHAR(5)"),
+            },
+        )
+
+        build: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        output: str = build.stdout + build.stderr
+        assert build.returncode == test_case.expected_return_code, output
+        assert test_case.expected_fragment in output, output
+        assert (
+            fetch_sqlserver_rows(
+                sql=f"IF OBJECT_ID(N'{relation}') IS NULL SELECT 0 AS id, N'' AS tier WHERE 1 = 0 "
+                f"ELSE SELECT id, tier FROM {relation} ORDER BY id",
+                config=config,
+            )
             == test_case.expected_rows
         )
     finally:
@@ -490,6 +593,33 @@ def test_given_a_bare_text_microbatch_column_when_building_twice_on_sqlserver_th
             expected_rows=(),
         ),
         SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(5) fails on a number it would print as a star",
+            column_type="VARCHAR(5)",
+            source_type="INT",
+            tier="123456",
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as '123456'",
+            expected_rows=(),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(5) holds a number that fits",
+            column_type="VARCHAR(5)",
+            source_type="INT",
+            tier="12345",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("12345",),),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(5) fails on a datetime it would cut",
+            column_type="VARCHAR(5)",
+            source_type="DATETIME",
+            tier="2026-12-24T10:00:00",
+            expected_return_code=1,
+            expected_fragment=f"VARCHAR(5) {_ALTERED}, such as 'Dec 24 2026 10:00AM'",
+            expected_rows=(),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
             description="a declared VARCHAR(30) fails on national text it would change",
             column_type="VARCHAR(30)",
             source_type="NVARCHAR(30)",
@@ -515,6 +645,15 @@ def test_given_a_bare_text_microbatch_column_when_building_twice_on_sqlserver_th
             expected_return_code=0,
             expected_fragment="",
             expected_rows=(("Gold ",),),
+        ),
+        SqlServerDeclaredLengthE2ETestCase(
+            description="a declared VARCHAR(8) keeps a binary value's bytes",
+            column_type="VARCHAR(8)",
+            source_type="VARBINARY(16)",
+            tier="Gold",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("G\x00o\x00l\x00d\x00",),),
         ),
         SqlServerDeclaredLengthE2ETestCase(
             description="a declared CHAR(10) pads shorter text",
@@ -633,6 +772,207 @@ def test_given_an_ignoring_microbatch_when_a_later_batch_holds_text_varchar_woul
 
         output: str = second.stdout + second.stderr
         assert (first.returncode, second.returncode) == (0, 1), first.stdout + output
+        assert test_case.expected_fragment in output, output
+        assert (
+            fetch_sqlserver_rows(sql=f"SELECT tier FROM {relation} ORDER BY id", config=config)
+            == test_case.expected_rows
+        )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerSourceTextE2ETestCase(
+            description="a source column declared VARCHAR(5) holds text that fits",
+            stored_type="NVARCHAR(30)",
+            declared_type="VARCHAR(5)",
+            tier="Gold",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold",),),
+        ),
+        SqlServerSourceTextE2ETestCase(
+            description="a source column declared VARCHAR(5) fails on longer text",
+            stored_type="NVARCHAR(30)",
+            declared_type="VARCHAR(5)",
+            tier="Platinum",
+            expected_return_code=1,
+            expected_fragment=_SOURCE_ALTERED.format(declared_type="VARCHAR(5)")
+            + ", such as Platinum",
+            expected_rows=(),
+        ),
+        SqlServerSourceTextE2ETestCase(
+            description="a source column declared VARCHAR(30) fails on national text it would change",
+            stored_type="NVARCHAR(30)",
+            declared_type="VARCHAR(30)",
+            tier="Płatinum Ωmega",
+            expected_return_code=1,
+            expected_fragment=_SOURCE_ALTERED.format(declared_type="VARCHAR(30)")
+            + ", such as Płatinum Ωmega",
+            expected_rows=(),
+        ),
+        SqlServerSourceTextE2ETestCase(
+            description="a padded CHAR source column declared VARCHAR(5) keeps text that fits",
+            stored_type="CHAR(10)",
+            declared_type="VARCHAR(5)",
+            tier="Gold",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold ",),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_declared_source_text_type_when_building_on_sqlserver_then_text_never_changes_silently(
+    test_case: SqlServerSourceTextE2ETestCase, tmp_path: Path
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_source_text")
+    relation: str = relation_name(schema_name=schema_name, name="tiers")
+    source: str = relation_name(schema_name=schema_name, name="raw_tiers")
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    try:
+        execute_sqlserver_sql(
+            sql=(
+                f"CREATE TABLE {source} (id INT, tier {test_case.stored_type}); "
+                f"INSERT INTO {source} VALUES (1, N'{test_case.tier}')"
+            ),
+            config=config,
+        )
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="source_text",
+            repo_files={
+                "sqlbuild_project.toml": build_sqlserver_project_toml(
+                    project_name="source_text", schema_name=schema_name, config=config
+                ),
+                "sql/sources/raw.yml": _SOURCE_YAML.format(
+                    schema_name=schema_name, declared_type=test_case.declared_type
+                ),
+                "sql/models/tiers.sql": _SOURCE_MODEL,
+            },
+        )
+
+        build: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        output: str = build.stdout + build.stderr
+        assert build.returncode == test_case.expected_return_code, output
+        assert test_case.expected_fragment in output, output
+        assert (
+            fetch_sqlserver_rows(
+                sql=f"IF OBJECT_ID(N'{relation}') IS NULL SELECT N'' AS tier WHERE 1 = 0 "
+                f"ELSE SELECT tier FROM {relation}",
+                config=config,
+            )
+            == test_case.expected_rows
+        )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerRecodedTextE2ETestCase(
+            description="an append fails on text the target's code page would change",
+            model=_RECODED_APPEND,
+            later_tier="Ωmega",
+            expected_return_code=1,
+            expected_fragment=_RECODED_FRAGMENT,
+            expected_rows=(("Gold",),),
+        ),
+        SqlServerRecodedTextE2ETestCase(
+            description="a merge fails on text the target's code page would change",
+            model=_RECODED_MERGE,
+            later_tier="Ωmega",
+            expected_return_code=1,
+            expected_fragment=_RECODED_FRAGMENT,
+            expected_rows=(("Gold",),),
+        ),
+        SqlServerRecodedTextE2ETestCase(
+            description="a merge keeps text the target's code page holds",
+            model=_RECODED_MERGE,
+            later_tier="Silver",
+            expected_return_code=0,
+            expected_fragment="",
+            expected_rows=(("Gold",), ("Silver",)),
+        ),
+        SqlServerRecodedTextE2ETestCase(
+            description="a microbatch fails on text the target's code page would change",
+            model=_RECODED_MICROBATCH,
+            later_tier="Ωmega",
+            expected_return_code=1,
+            expected_fragment=_RECODED_FRAGMENT,
+            expected_rows=(("Gold",),),
+        ),
+        SqlServerRecodedTextE2ETestCase(
+            description="a snapshot fails on text the target's code page would change",
+            model=_RECODED_SNAPSHOT,
+            later_tier="Ωmega",
+            expected_return_code=1,
+            expected_fragment=_RECODED_FRAGMENT,
+            expected_rows=(("Gold",),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_target_column_in_another_code_page_when_building_again_on_sqlserver_then_text_never_changes_silently(
+    tmp_path: Path,
+    test_case: SqlServerRecodedTextE2ETestCase,
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_text_recoded")
+    relation: str = relation_name(schema_name=schema_name, name="tiers")
+    source: str = relation_name(schema_name=schema_name, name="raw_tiers")
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    try:
+        execute_sqlserver_sql(
+            sql=(
+                f"CREATE TABLE {source} (id INT, loaded_at DATETIME2, "
+                "tier VARCHAR(30) COLLATE Latin1_General_100_CI_AS_SC_UTF8); "
+                f"INSERT INTO {source} VALUES (1, '2026-01-01T00:15:00', N'Gold')"
+            ),
+            config=config,
+        )
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="text_recoded",
+            repo_files={
+                "sqlbuild_project.toml": build_sqlserver_project_toml(
+                    project_name="text_recoded", schema_name=schema_name, config=config
+                ),
+                "sql/sources/raw.yml": (
+                    "sources:\n  - name: raw_tiers\n    description: Tiers.\n"
+                    f"    schema: {schema_name}\n    table: raw_tiers\n"
+                ),
+                "sql/models/tiers.sql": test_case.model,
+            },
+        )
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        execute_sqlserver_sql(
+            sql=(
+                f"ALTER TABLE {relation} ALTER COLUMN tier VARCHAR(30) "
+                "COLLATE Latin1_General_CI_AS; "
+                f"INSERT INTO {source} VALUES "
+                f"(2, '2026-01-01T02:15:00', N'{test_case.later_tier}')"
+            ),
+            config=config,
+        )
+
+        second: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        output: str = second.stdout + second.stderr
+        assert (first.returncode, second.returncode) == (0, test_case.expected_return_code), (
+            first.stdout + output
+        )
         assert test_case.expected_fragment in output, output
         assert (
             fetch_sqlserver_rows(sql=f"SELECT tier FROM {relation} ORDER BY id", config=config)

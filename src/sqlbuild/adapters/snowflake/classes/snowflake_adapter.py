@@ -3367,7 +3367,7 @@ class SnowflakeAdapter(
                 return "TIMESTAMP"
 
     def render_source_expression_cast(
-        self, *, expression: str, target_type: str, alias: str
+        self, *, expression: str, target_type: str, alias: str, source_type: str | None = None
     ) -> str:
         """Render Snowflake source expression type-enforcement casts explicitly."""
 

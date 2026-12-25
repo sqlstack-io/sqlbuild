@@ -133,6 +133,16 @@ _MODEL: str = (
             expected_rows=(("Gold",),),
         ),
         TextWideningE2ETestCase(
+            description="an ignored change to a number fails on one the column would print as a star",
+            first_type="VARCHAR(5)",
+            second_type="INT",
+            second_tier="123456",
+            second_declaration=",\n  on_schema_change ignore",
+            expected_return_code=1,
+            expected_fragment="varchar(5) would cut or change, such as '123456'",
+            expected_rows=(("Gold",),),
+        ),
+        TextWideningE2ETestCase(
             description="an ignored national change appends text it keeps",
             first_type="VARCHAR(30)",
             second_type="NVARCHAR(29)",

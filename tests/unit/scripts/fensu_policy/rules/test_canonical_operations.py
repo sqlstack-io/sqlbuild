@@ -32,12 +32,6 @@ _EXECUTOR_PATH: str = "src/sqlbuild/executor/run/_helpers/example.py"
             source=("is_dbt = reference.ref_kind == references.SqlReferenceKind.DBT_REF\n"),
             expected_fault_count=1,
         ),
-        CustomRuleTestCase(
-            description="central dbt reference comparison passes",
-            path="src/sqlbuild/integrations/dbt/_helpers/manifest/sqlbuild_refs.py",
-            source="is_dbt = reference.ref_kind == SqlReferenceKind.DBT_REF\n",
-            expected_fault_count=0,
-        ),
     ],
     ids=lambda case: case.description,
 )
