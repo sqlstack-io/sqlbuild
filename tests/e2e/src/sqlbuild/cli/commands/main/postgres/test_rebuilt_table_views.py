@@ -23,6 +23,15 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _SIX_IDS: tuple[tuple[object, ...], ...] = ((1,), (2,), (3,), (4,), (5,), (6,))
+_MICROBATCH_ORDERS: str = (
+    "MODEL (description 'Orders.', materialized incremental,\n"
+    "  incremental_strategy delete_insert, incremental_mode microbatch,\n"
+    "  microbatch_strategy watermark, cursor_watermark_mode all, cursor order_date,\n"
+    "  cursor_type timestamp, cursor_grain day, cursor_start '2026-01-01',\n"
+    "  cursor_inputs (raw_orders (column order_date, roles [filter, watermark])),\n"
+    "  batch_size 1d);\n\n"
+    'SELECT order_id, order_date, amount_cents FROM __source("raw_orders")\n'
+)
 
 
 @pytest.mark.parametrize(
@@ -39,15 +48,7 @@ _SIX_IDS: tuple[tuple[object, ...], ...] = ((1,), (2,), (3,), (4,), (5,), (6,))
         ),
         PostgresRebuiltTableViewsE2ETestCase(
             description="a microbatch full refresh moves the old table aside under its views",
-            model_sql=(
-                "MODEL (description 'Orders.', materialized incremental,\n"
-                "  incremental_strategy delete_insert, incremental_mode microbatch,\n"
-                "  microbatch_strategy watermark, cursor_watermark_mode all, cursor order_date,\n"
-                "  cursor_type timestamp, cursor_grain day, cursor_start '2026-01-01',\n"
-                "  cursor_inputs (raw_orders (column order_date, roles [filter, watermark])),\n"
-                "  batch_size 1d);\n\n"
-                'SELECT order_id, order_date, amount_cents FROM __source("raw_orders")\n'
-            ),
+            model_sql=_MICROBATCH_ORDERS,
             rebuild_command=("--no-color", "build", "--full-refresh"),
             expected_ids=_SIX_IDS,
         ),
@@ -109,5 +110,45 @@ def test_given_views_over_a_model_when_rebuilding_it_twice_on_postgres_then_view
             config=postgres_e2e_config,
         ) == (("security_barrier=true",),)
     finally:
+        cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
+        cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)
+
+
+def test_given_a_view_reading_the_previous_table_when_full_refreshing_then_the_error_names_it(
+    tmp_path: Path, postgres_e2e_config: dict[str, object]
+) -> None:
+    """A view left on the moved-aside table blocks its drop; the error says which and what to do."""
+
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_previous_views")
+    raw_schema_name: str = f"{schema_name}_raw"
+    load_raw_orders(raw_schema_name=raw_schema_name, config=postgres_e2e_config)
+    stale: str = f"{raw_schema_name}.order_report"
+    try:
+        project_dir: Path = write_migration_project(
+            tmp_path=tmp_path,
+            schema_name=schema_name,
+            raw_schema_name=raw_schema_name,
+            config=postgres_e2e_config,
+            models={"orders": _MICROBATCH_ORDERS},
+        )
+        _ = build_ok(project_dir)
+        refresh: tuple[str, ...] = ("--no-color", "build", "--full-refresh")
+        first: subprocess.CompletedProcess[str] = run_sqb(command=refresh, project_dir=project_dir)
+        execute_postgres_sql(
+            sql=f"CREATE VIEW {stale} AS SELECT order_id FROM {schema_name}.__sqb_prev__orders",
+            config=postgres_e2e_config,
+        )
+
+        refused: subprocess.CompletedProcess[str] = run_sqb(
+            command=refresh, project_dir=project_dir
+        )
+
+        assert first.returncode == 0, first.stdout + first.stderr
+        output: str = " ".join((refused.stdout + refused.stderr).split())
+        assert refused.returncode == 1, output
+        assert f"{stale} still read {schema_name}.__sqb_prev__orders" in output, output
+        assert f"re-create {stale} to read {schema_name}.orders" in output, output
+    finally:
+        execute_postgres_sql(sql=f"DROP VIEW IF EXISTS {stale}", config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)
