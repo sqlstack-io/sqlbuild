@@ -20,7 +20,7 @@
 	import { groupedCount, noun } from '$lib/format/plural';
 	import { copyCommand, problemParts, problemText, problemToken } from '$lib/selection/command';
 	import { selectionHref } from '$lib/run/command';
-	import { parseSelection } from '$lib/selection/syntax';
+	import { parseSelection } from '@sqlstack/dagnet-ui/selection/syntax';
 	import type { NameEntry, SuggestionItem } from '$lib/selection/suggest';
 	import type { SelectionState } from '$lib/state/selection.svelte';
 	import SelectionField from './selection-field.svelte';

@@ -6,9 +6,9 @@
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import ChoiceList from '@sqlstack/ui-kit/list/choice-list.svelte';
 	import { panelWidth, type ChoiceOption } from '@sqlstack/ui-kit/list/choice';
-	import { partText, type Part } from '$lib/selection/syntax';
-	import { pickedValues, setValuesIn } from '$lib/selection/picker';
-	import { replacePart, toggleExpansion, fieldOf } from '$lib/selection/field';
+	import { partText, type Part } from '@sqlstack/dagnet-ui/selection/syntax';
+	import { pickedValues, setValuesIn } from '@sqlstack/dagnet-ui/selection/picker';
+	import { replacePart, toggleExpansion, fieldOf } from '@sqlstack/dagnet-ui/selection/field';
 	import SelectorIcon from '@sqlstack/dagnet-ui/selector-icon.svelte';
 	import { SELECTOR_ICONS } from './selector-icons';
 

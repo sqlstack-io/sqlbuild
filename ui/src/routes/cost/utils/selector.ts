@@ -2,7 +2,7 @@
 // break down), then a job, a folder and a model, each a comma part SQLBuild intersects. Drilling
 // adds a part to every token; breadcrumbs take parts away. Pure.
 import { dirOfFolder, folderOfDir } from '$lib/project-layout';
-import { parseSelection, type Part } from '$lib/selection/syntax';
+import { parseSelection, type Part } from '@sqlstack/dagnet-ui/selection/syntax';
 
 /** A cost folder as `path:` selects it: `marts` is `sql/models/marts`, `python/exports` is `python/nodes/exports`. */
 export const pathOfFolder = (folder: string) => dirOfFolder(folder);

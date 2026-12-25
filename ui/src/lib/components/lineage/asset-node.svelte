@@ -16,7 +16,7 @@
 		TableProperties,
 		type Icon as IconType
 	} from '@lucide/svelte';
-	import { nodeFields } from '$lib/lineage/node-fields.svelte';
+	import { nodeFields } from '@sqlstack/dagnet-ui/lineage/node-fields.svelte';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import CompactFace from '@sqlstack/dagnet-ui/compact-face.svelte';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import AppSidebar from '../app-sidebar.svelte';
-	import { navDrawer } from '$lib/state/nav-drawer.svelte';
+	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
 
 	/** The sidebar as a drawer below 48rem, opened by the page header's menu button. */
 	let { blocked = false }: { blocked?: boolean } = $props();

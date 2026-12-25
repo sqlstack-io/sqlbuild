@@ -13,8 +13,8 @@
 	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
 	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { innerId, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberEdgeData, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
-	import { toggled } from '$lib/lineage/member-expand';
-	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
+	import { toggled } from '@sqlstack/dagnet-ui/lineage/member-expand';
+	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '@sqlstack/dagnet-ui/lineage/member-folders';
 	import JobBoxNode from './job-box-node.svelte';
 	import MemberNode from './member-node.svelte';
 	import MemberBoxNode from './member-box-node.svelte';

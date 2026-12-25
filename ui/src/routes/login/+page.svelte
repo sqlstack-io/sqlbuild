@@ -4,7 +4,7 @@
 	import light from '$website/src/assets/logo-light.png';
 	import { page } from '$app/state';
 	import { keysOnly, loginWithPassword } from '$lib/api/http-client';
-	import { safeNext } from '$lib/next';
+	import { safeNext } from '@sqlstack/dagnet-ui/shell/next';
 	import { to } from '$lib/paths';
 
 	function onSignedIn() {

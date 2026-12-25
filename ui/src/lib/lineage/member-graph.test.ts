@@ -2,9 +2,9 @@ import { withServerStatus } from '$lib/build-area/status-fixtures';
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, JobGroupMember, StaleReason } from '$lib/api';
 import { layoutFolderGraph } from './folder-graph';
-import { toggled, withOpen } from './member-expand';
+import { toggled, withOpen } from '@sqlstack/dagnet-ui/lineage/member-expand';
 import { bigGroupFile, bigGroupShape } from '$lib/api/mock/big-group';
-import { declarationFolder, memberFolderTree } from './member-folders';
+import { declarationFolder, memberFolderTree } from '@sqlstack/dagnet-ui/lineage/member-folders';
 import {
 	directWaits,
 	edgeTitle,

@@ -6,7 +6,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import ActionStatus from './action-status.svelte';
 	import GatedButton from './gated-button.svelte';
-	import ViewError from './view-error.svelte';
+	import ViewError from '@sqlstack/dagnet-ui/lineage/view-error.svelte';
 
 	/**
 	 * `compact` shows one line, e.g. "Warehouse ● connected 54s ago [Test connection]", with the message in the tooltip.

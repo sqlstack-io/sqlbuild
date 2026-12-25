@@ -1,7 +1,7 @@
 // A selection outside the bar: in the URL, as a shell command to copy, and as the plan page's
 // command line. Pure.
 
-import { parseSelection } from './syntax';
+import { parseSelection } from '@sqlstack/dagnet-ui/selection/syntax';
 import type { AdhocRunRequest, SelectionProblem } from '$lib/api';
 
 export const SELECT_PARAM = 'select';

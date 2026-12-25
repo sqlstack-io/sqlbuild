@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { BuiltInRole } from '$lib/api';
-	import MenuSelect from '$lib/components/platform/menu-select.svelte';
+	import MenuSelect from '@sqlstack/dagnet-ui/people-page/menu-select.svelte';
 	import Modal from '@sqlstack/ui-kit/modal.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { errorMessage } from '$lib/platform/labels';

@@ -14,7 +14,7 @@
 	import { to } from '$lib/paths';
 	import WarehouseSyncStatus from './shell/warehouse-sync-status.svelte';
 	import MenuIcon from '@lucide/svelte/icons/menu';
-	import { navDrawer } from '$lib/state/nav-drawer.svelte';
+	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
 	import { DEMO } from '$lib/api';
 	import logoForDark from '$website/src/assets/logo-dark.png';
 	import logoForLight from '$website/src/assets/logo-light.png';

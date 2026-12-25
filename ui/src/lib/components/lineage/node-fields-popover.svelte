@@ -4,7 +4,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import { Checkbox } from '@sqlstack/ui-kit/checkbox';
-	import { NODE_FIELDS, nodeFields } from '$lib/lineage/node-fields.svelte';
+	import { NODE_FIELDS, nodeFields } from '@sqlstack/dagnet-ui/lineage/node-fields.svelte';
 	import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
 
 	let open = $state(false);

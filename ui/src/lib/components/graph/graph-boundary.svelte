@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import ViewError from '$lib/components/platform/view-error.svelte';
+	import ViewError from '@sqlstack/dagnet-ui/lineage/view-error.svelte';
 
 	/**
 	 * Around every graph: a graph that cannot be laid out says so in place of a pile of cards, with the

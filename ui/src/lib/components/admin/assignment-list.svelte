@@ -6,7 +6,7 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import GatedButton from '$lib/components/platform/gated-button.svelte';
 	import ConfirmDialog from '@sqlstack/dagnet-ui/confirm-dialog.svelte';
-	import MenuSelect from '$lib/components/platform/menu-select.svelte';
+	import MenuSelect from '@sqlstack/dagnet-ui/people-page/menu-select.svelte';
 	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import type { Principal, RoleAssignment, RoleDefinition } from '$lib/api';

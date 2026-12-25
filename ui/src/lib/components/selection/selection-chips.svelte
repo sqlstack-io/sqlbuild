@@ -4,8 +4,8 @@
 	import { DEMO } from '$lib/api';
 	import { to } from '$lib/paths';
 	import { SELECT_PARAM, EXCLUDE_PARAM } from '$lib/selection/command';
-	import { readingText } from '$lib/selection/reading';
-	import { parseSelection } from '$lib/selection/syntax';
+	import { readingText } from '@sqlstack/dagnet-ui/selection/reading';
+	import { parseSelection } from '@sqlstack/dagnet-ui/selection/syntax';
 	import SelectionChip from './selection-chip.svelte';
 
 	// A saved selection, such as a job's `select` and `exclude`, as the selection bar draws it, read

@@ -10,7 +10,7 @@
 	import { app } from '$lib/state/app.svelte';
 
 	import type { FolderBoxData } from './folder-graph';
-	import { clickGuard } from './click-guard';
+	import { clickGuard } from '@sqlstack/dagnet-ui/lineage/click-guard';
 	import { discoveredStatusLabel, discoveredStatusTone, type DiscoveredBox } from '@sqlstack/dagnet-ui/discovered';
 
 	type JobBoxData = { jobKey: string; nodeCount: number; drawnElsewhere: number; collapsed: boolean; ontoggle?: (jobKey: string) => void; lastRun?: RunRef | null; discovered?: DiscoveredBox };

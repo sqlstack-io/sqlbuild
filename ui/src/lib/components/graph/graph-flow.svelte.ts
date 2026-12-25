@@ -10,9 +10,9 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { ClassValue } from 'svelte/elements';
 import { tick, untrack } from 'svelte';
 import { absolutePosition, anchoredViewport, viewKeeping, viewShowing, type Viewport } from '@sqlstack/ui-kit/graph/fit';
-import { placed, plainGraph, type LayoutRequest } from '$lib/lineage/layout-request';
-import type { LayoutAnswer, LayoutAsk } from '$lib/lineage/layout.worker';
-import LayoutWorker from '$lib/lineage/layout.worker?worker';
+import { placed, plainGraph, type LayoutRequest } from '@sqlstack/dagnet-ui/lineage/layout-request';
+import type { LayoutAnswer, LayoutAsk } from '@sqlstack/dagnet-ui/lineage/layout.worker';
+import LayoutWorker from '@sqlstack/dagnet-ui/lineage/layout.worker?worker';
 
 /**
  * Whether the layout waits for Svelte Flow to measure a node: cards that size themselves by their content do;

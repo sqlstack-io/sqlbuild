@@ -2,7 +2,7 @@
 // remembered in this browser.
 
 import { browser } from '$app/environment';
-import { DETAILS_KEY_PREFIX, detailsOpen, parseChoice, toggledChoice, type DetailsChoice } from '$lib/lineage/details-panel';
+import { DETAILS_KEY_PREFIX, detailsOpen, parseChoice, toggledChoice, type DetailsChoice } from '@sqlstack/dagnet-ui/lineage/details-panel';
 
 /** `page` names the sidebar, such as `lineage`; `hasSelection` says whether anything is selected now. */
 export function createDetailsPanel(page: string, hasSelection: () => boolean) {

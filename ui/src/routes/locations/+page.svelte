@@ -10,7 +10,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import ServerStatus from './server-status.svelte';
-	import ViewError from '$lib/components/platform/view-error.svelte';
+	import ViewError from '@sqlstack/dagnet-ui/lineage/view-error.svelte';
 
 	const locations = createResource((client) => client.listLocations(), ['snapshot', 'platform_events', 'warehouse_sync', 'location_health']);
 	let status = $state<ServerStatus>();

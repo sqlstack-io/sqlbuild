@@ -4,7 +4,7 @@ import { withServerStatus } from '$lib/build-area/status-fixtures';
 import type { CatalogNode } from '$lib/api';
 import { tangledProjectNodes } from '$lib/api/mock/tangled-project';
 import { folderGraph, folderTree, foldersInScope } from './folder-graph';
-import { plainGraph, runLayout } from './layout-request';
+import { plainGraph, runLayout } from '@sqlstack/dagnet-ui/lineage/layout-request';
 
 // The layout worker's work on Lineage's Expand all for a project whose folders all wait on each other, which
 // takes the compound path: function calls counted, not timed, as the page's work budgets count the page's.

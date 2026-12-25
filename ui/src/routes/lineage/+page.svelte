@@ -10,7 +10,7 @@
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { readSelectionParams } from '$lib/selection/command';
 	import { selectionHref } from '$lib/run/command';
-	import { isKnownType } from '$lib/selection/syntax';
+	import { isKnownType } from '@sqlstack/dagnet-ui/selection/syntax';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -29,14 +29,14 @@
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import { tracePath } from '$lib/lineage/trace';
+	import { tracePath } from '@sqlstack/dagnet-ui/lineage/trace';
 	import { edgeStyle, edgesTouching } from '$lib/lineage/visible-edges';
 	import CountEdge from '$lib/lineage/count-edge.svelte';
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
 	import { READABLE_ZOOM, absolutePosition as positionOn, fitViewport, viewKeeping, type Viewport } from '@sqlstack/ui-kit/graph/fit';
-	import { navDrawer } from '$lib/state/nav-drawer.svelte';
+	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { CARD_HEIGHT } from '@sqlstack/ui-kit/graph/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';

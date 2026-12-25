@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Account, RoleAssignment } from '$lib/api';
 	import ConfirmDialog from '@sqlstack/dagnet-ui/confirm-dialog.svelte';
-	import MenuSelect from '$lib/components/platform/menu-select.svelte';
+	import MenuSelect from '@sqlstack/dagnet-ui/people-page/menu-select.svelte';
 	import { to } from '$lib/paths';
 	import { personHref } from '@sqlstack/dagnet-ui/access';
 	import { errorMessage } from '$lib/platform/labels';

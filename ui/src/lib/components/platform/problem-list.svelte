@@ -4,7 +4,7 @@
 	import { to } from '$lib/paths';
 	import type { PlatformEventLink, PlatformEventRecord } from '$lib/api';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import ViewError from './view-error.svelte';
+	import ViewError from '@sqlstack/dagnet-ui/lineage/view-error.svelte';
 	import { eventKindLabel, eventLinkHref, messageParts, eventLinkLabel, severityTone } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import type { Resource } from '$lib/state/resource.svelte';

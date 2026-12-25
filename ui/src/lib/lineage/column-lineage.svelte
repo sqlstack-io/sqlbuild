@@ -13,7 +13,7 @@
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { LABEL_MIN_ZOOM } from '@sqlstack/ui-kit/graph/fit';
-	import ColCellNode from '$lib/components/lineage/col-cell-node.svelte';
+	import ColCellNode from '@sqlstack/dagnet-ui/lineage/col-cell-node.svelte';
 	import { highlightSqlbuild } from '$lib/sql/highlight';
 	import { untrack } from 'svelte';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';

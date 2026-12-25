@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SelectionProblem, SelectionVocabulary } from '$lib/api';
-import { backspace, choose, comma, commit, EMPTY, fieldOf, fieldText, finished, operator, replacePart, replaceToken, separate, toggleExpansion, type FieldState } from './field';
-import { readingText } from './reading';
-import { parseSelection } from './syntax';
-import { pickedValues, setValuesIn, toggleValueIn } from './picker';
+import { backspace, choose, comma, commit, EMPTY, fieldOf, fieldText, finished, operator, replacePart, replaceToken, separate, toggleExpansion, type FieldState } from '@sqlstack/dagnet-ui/selection/field';
+import { readingText } from '@sqlstack/dagnet-ui/selection/reading';
+import { parseSelection } from '@sqlstack/dagnet-ui/selection/syntax';
+import { pickedValues, setValuesIn, toggleValueIn } from '@sqlstack/dagnet-ui/selection/picker';
 import { copyCommand, runsNamed, problemParts, problemText, problemToken, readSelectionParams, writeSelectionParams } from './command';
 import { suggest } from './suggest';
 

@@ -6,8 +6,8 @@
 	import type { SelectionVocabulary } from '$lib/api';
 	import { nextRow, revealRow, withinWindow } from '@sqlstack/dagnet-ui/suggestion-menu';
 	import type { ChoiceOption } from '@sqlstack/ui-kit/list/choice';
-	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, isPlainText, operator, separate, type FieldState } from '$lib/selection/field';
-	import { parsePart, parseToken } from '$lib/selection/syntax';
+	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, isPlainText, operator, separate, type FieldState } from '@sqlstack/dagnet-ui/selection/field';
+	import { parsePart, parseToken } from '@sqlstack/dagnet-ui/selection/syntax';
 	import { nothingMatches, suggest, typedFragment, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
