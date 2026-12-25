@@ -52,6 +52,7 @@ from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_trun
 from sqlbuild.adapter.type_system.main.text_insert_checks_length import (
     text_insert_checks_length,
 )
+from sqlbuild.adapter.type_system.main.text_retyped import text_retyped
 from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
@@ -83,6 +84,7 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
 )
+from sqlbuild.executor.run._helpers.validation.altered_text import refuse_altered_text
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -136,6 +138,9 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
+_INSERTING_POLICIES: frozenset[OnSchemaChange] = frozenset(
+    {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE}
+)
 _STORED_DECIMAL: re.Pattern[str] = re.compile(r"decimal\s*\(\s*\d+\s*,\s*\d+\s*\)", re.IGNORECASE)
 _NULLABLE_TYPE: re.Pattern[str] = re.compile(r"\s*nullable\s*\(", re.IGNORECASE)
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
@@ -234,7 +239,7 @@ def execute_incremental_entry(
         return pre_hook_exit
 
     try:
-        _prepare_delta_relation(
+        _stage_delta(
             context=context,
             target_database=target_database,
             target_schema=target_schema,
@@ -242,8 +247,6 @@ def execute_incremental_entry(
             preparation=preparation,
             statement_recorder=statement_recorder,
         )
-        refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
-        refuse_repeated_keys(context=context, relation=delta_qualified, unit="replay")
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -318,6 +321,14 @@ def execute_incremental_entry(
 
     try:
         with diagnostics_context(sqlbuild_phase="schema_change", sqlbuild_action_name="inspect"):
+            refuse_inserted_text_changes(
+                adapter=adapter,
+                connection=connection,
+                on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
+                target_columns=target_columns,
+                delta_columns=delta_columns,
+                delta_qualified=delta_qualified,
+            )
             warnings.extend(
                 _apply_schema_change(
                     context=context,
@@ -554,6 +565,29 @@ def _no_input_rows_result(
         audit_results=final_audit_run.results,
         lifecycle_events=statement_recorder.snapshot(),
     )
+
+
+def _stage_delta(
+    *,
+    context: ModelMaterializationContext,
+    target_database: str | None,
+    target_schema: str | None,
+    delta_qualified: str,
+    preparation: _DeltaPreparation,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Build the delta relation, then refuse null merge keys and repeated keys in it."""
+
+    _prepare_delta_relation(
+        context=context,
+        target_database=target_database,
+        target_schema=target_schema,
+        delta_qualified=delta_qualified,
+        preparation=preparation,
+        statement_recorder=statement_recorder,
+    )
+    refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
+    refuse_repeated_keys(context=context, relation=delta_qualified, unit="replay")
 
 
 def _prepare_delta_relation(
@@ -840,10 +874,61 @@ def _insert_holds(
 
     dialect: str | None = adapter.sql_analysis_dialect_name
     return type_holds(target_type=target_type, delta_type=delta_type, dialect=dialect) or (
-        on_schema_change in (OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE)
+        on_schema_change in _INSERTING_POLICIES
         and text_insert_checks_length(
             target_type=target_type, delta_type=delta_type, dialect=dialect
         )
+    )
+
+
+def inserts_rows_on_schema_change(*, on_schema_change: OnSchemaChange) -> bool:
+    """Whether `on_schema_change` keeps inserting rows into the existing target columns."""
+
+    return on_schema_change in _INSERTING_POLICIES
+
+
+def refuse_inserted_text_changes(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    on_schema_change: OnSchemaChange,
+    target_columns: tuple[ColumnInfo, ...],
+    delta_columns: tuple[ColumnInfo, ...],
+    delta_qualified: str,
+) -> None:
+    """Refuse delta text the insert into the target would cut or change without an error."""
+
+    if on_schema_change not in _INSERTING_POLICIES:
+        return
+    target_map: dict[str, str] = {column_name_key(col.name): col.type for col in target_columns}
+    refuse_altered_text(
+        adapter=adapter,
+        connection=connection,
+        qualified=delta_qualified,
+        columns=tuple(
+            (column, target_map[column_name_key(column.name)])
+            for column in delta_columns
+            if column_name_key(column.name) in target_map
+            and text_retyped(
+                target_type=target_map[column_name_key(column.name)],
+                delta_type=column.type,
+                dialect=adapter.sql_analysis_dialect_name,
+            )
+            and not type_holds(
+                target_type=target_map[column_name_key(column.name)],
+                delta_type=column.type,
+                dialect=adapter.sql_analysis_dialect_name,
+            )
+            and (
+                on_schema_change == OnSchemaChange.IGNORE
+                or _insert_holds(
+                    adapter=adapter,
+                    on_schema_change=on_schema_change,
+                    target_type=target_map[column_name_key(column.name)],
+                    delta_type=column.type,
+                )
+            )
+        ),
     )
 
 

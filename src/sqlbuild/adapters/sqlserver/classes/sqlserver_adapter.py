@@ -139,6 +139,7 @@ from sqlbuild.adapters.sqlserver._helpers.table_index import (
 )
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
+    ALTERED_TEXT_PROBE_SQL,
     BOOLEAN_RETURN_TYPE,
     CERTIFICATE_ERROR,
     CREATE_RACE_CONFLICTS,
@@ -216,6 +217,7 @@ class SqlServerAdapter(
     comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "tsql"
     stored_bare_text_type: ClassVar[str | None] = "NVARCHAR(MAX)"
+    altered_text_probe_sql: ClassVar[str | None] = ALTERED_TEXT_PROBE_SQL
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(nested_block_comments=True)
     max_identifier_length: ClassVar[int] = 128
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(

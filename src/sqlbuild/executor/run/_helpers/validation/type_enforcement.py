@@ -15,8 +15,12 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
 )
 from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapter.type_system.main.text_cast_truncates import text_cast_truncates
+from sqlbuild.adapter.type_system.main.text_retyped import text_retyped
+from sqlbuild.adapter.type_system.main.type_holds import type_holds
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
+from sqlbuild.executor.run._helpers.validation.altered_text import refuse_altered_text
+from sqlbuild.executor.run.constants import TYPE_ARGUMENTS_OPEN
 
 
 def enforce_types_staged(
@@ -62,6 +66,21 @@ def enforce_types_staged(
     ):
         return
 
+    refuse_altered_text(
+        adapter=adapter,
+        connection=connection,
+        qualified=staging_qualified,
+        columns=tuple(
+            (column, declared_map[column_name_key(column.name)])
+            for column in produced_columns
+            if column_name_key(column.name) in declared_map
+            and _cast_may_alter(
+                adapter=adapter,
+                declared_type=declared_map[column_name_key(column.name)],
+                produced_type=column.type,
+            )
+        ),
+    )
     projection_sql: str = _build_type_enforcement_projection(
         adapter=adapter,
         produced_columns=produced_columns,
@@ -112,6 +131,18 @@ def adopted_stored_columns(
             bare_text_type=adapter.stored_bare_text_type,
             stored=stored[key].type,
         )
+    )
+
+
+def _cast_may_alter(*, adapter: BaseAdapter, declared_type: str, produced_type: str) -> bool:
+    """Whether casting produced text to the declared text type could change a value."""
+
+    dialect: str | None = adapter.sql_analysis_dialect_name
+    return text_retyped(
+        target_type=declared_type, delta_type=produced_type, dialect=dialect
+    ) and not (
+        TYPE_ARGUMENTS_OPEN in declared_type
+        and type_holds(target_type=declared_type, delta_type=produced_type, dialect=dialect)
     )
 
 
