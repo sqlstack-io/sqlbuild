@@ -12,7 +12,7 @@ import type { BottomTab } from './types';
 import { runState } from '@sqlstack/dagnet-ui/run-page/state.svelte';
 import { DEMO, type Run, type RunCommand, type RunDetail, type RunEvent, type RunNode } from '$lib/api';
 import { errorMessage } from '$lib/platform/labels';
-import { createSelection } from '$lib/state/selection.svelte';
+import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 import { ASKED } from './utils/banners';
 
 /** What the page follows of a run: the shared page's part, and the run's statements. */

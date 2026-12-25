@@ -15,7 +15,7 @@
 	import { JOB_DRAWER } from './utils/job-drawer';
 	import { to } from '$lib/paths';
 	import RunLineage from './run-lineage.svelte';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import { DETAILS_DRAWER } from './utils/details-drawer';
 	import RunWarehouses from './run-warehouses.svelte';
@@ -27,6 +27,8 @@
 	import { jobTree, runTree, TREE_VIEW } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { vocabularyOver } from '$lib/selection/suggest';
+	import type { SelectionVocabulary as SharedVocabulary } from '@sqlstack/dagnet-ui/selection/types';
+	import type { SelectionVocabulary } from '$lib/api';
 	import { runTerms } from './utils/run-terms';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
@@ -103,7 +105,8 @@
 	const terms = $derived(runTerms(view.currentNodes, view.countedNodes, tree, (key) => catalogByKey.get(key), runId, view.active));
 	const runSelectors = $derived(terms.filter((t) => t.kind === 'run').map((t) => ({ insert: t.value, type: null, label: t.value, hint: t.hint, count: t.count, complete: true })));
 	// The selection suggests this run's values only, counted over its nodes: a folder or tag the run never touched has nothing to select here.
-	const runVocabulary = $derived(view.selection.vocabulary && vocabularyOver(view.selection.vocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))));
+	// The selection holds the shared vocabulary type, whose lists are SQLBuild's by name.
+	const runVocabulary = $derived(view.selection.vocabulary && (vocabularyOver(view.selection.vocabulary as unknown as SelectionVocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))) as unknown as SharedVocabulary));
 	/** The graph beside the tree, which Reset view resets too. */
 	let lineage = $state<RunLineage>();
 </script>

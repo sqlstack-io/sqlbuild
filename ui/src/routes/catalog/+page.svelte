@@ -12,8 +12,8 @@
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import { createSelection } from '$lib/state/selection.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';

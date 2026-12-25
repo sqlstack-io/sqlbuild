@@ -15,7 +15,7 @@
 	// a run of it; any other is an ad-hoc command. Both are read from the command alone, which is exactly what runs.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type Capability, type JobDetail, type LaunchVerb, type PlanDocument, type PlanPage, type PlanPageSection, type PlatformEvent } from '$lib/api';
+	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type Capability, type JobDetail, type LaunchVerb, type PlanDocument, type PlanPage, type PlanPageSection, type PlatformEvent, type SelectionVocabulary } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -49,7 +49,8 @@
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { vocabularyFor } from '$lib/state/selection.svelte';
+	import { vocabularyFor } from '@sqlstack/dagnet-ui/selection/state.svelte';
+	import { selectionHost } from '@sqlstack/dagnet-ui/selection/host';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 
@@ -61,7 +62,7 @@
 	const schedulerStopped = $derived(app.platformEvents.some((e) => e.active && e.kind === 'scheduler_no_leader'));
 	const refresh = (job: string) => jobRefreshText(job, triggerList.data ?? [], app.now, schedulerStopped);
 	/** The location's selection vocabulary, as the selection bar suggests from it: selector types, values and counts. */
-	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
+	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? (vocabularyFor(selectionHost(), scope, null) as Promise<unknown> as Promise<SelectionVocabulary>) : Promise.resolve(null)), ['snapshot']);
 	/** The target's warehouses as its newest publication names them, for `--warehouse`. */
 	const location = createResource((client, scope) => client.getLocation(scope.locationId), ['snapshot']);
 	/** The project's variables on the target, for `--vars`; the demo's command is read-only, so it never suggests them. */

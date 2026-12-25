@@ -1,10 +1,10 @@
 <script lang="ts">
 	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
-	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
+	import SelectionChips from '@sqlstack/dagnet-ui/selection/selection-chips.svelte';
 	import JobDetail from '@sqlstack/dagnet-ui/job-detail.svelte';
 	import type { JobHost, PickedNode, SelectedMember } from '@sqlstack/dagnet-ui/job-detail';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import { createSelection } from '$lib/state/selection.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { pickNode } from '$lib/selection/graph-pick';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { groupedCount } from '$lib/format/plural';

@@ -2,7 +2,7 @@
 // the selection bar's draft, which selects nothing until added, so the graph stays whole while picking.
 
 import { selectorOf } from '$lib/run/command';
-import type { SelectionState } from '$lib/state/selection.svelte';
+import type { SelectionState } from '@sqlstack/dagnet-ui/selection/state.svelte';
 
 /**
  * The keys that add to the graph's own selection of cards. Cmd and Ctrl stay among them although they pick

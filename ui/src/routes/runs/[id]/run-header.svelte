@@ -3,7 +3,7 @@
 	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { narrowingTag, narrowingText, shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
-	import { runsNamed } from '$lib/selection/command';
+	import { runsNamed } from '@sqlstack/dagnet-ui/selection/command';
 	import { runFacts, type Fact } from '@sqlstack/dagnet-ui/run-head/facts';
 	import Header from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import { auditCaveat } from '$lib/status';

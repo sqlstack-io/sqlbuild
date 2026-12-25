@@ -5,14 +5,14 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { DEMO, type CostSelection, type CostSeriesGroup } from '$lib/api';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { shortName } from '$lib/build-area/labels';
 	import { folderOf } from '$lib/lineage/catalog-graph';
-	import { writeSelectionParams } from '$lib/selection/command';
+	import { writeSelectionParams } from '@sqlstack/dagnet-ui/selection/command';
 	import { app } from '$lib/state/app.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
-	import type { SelectionState } from '$lib/state/selection.svelte';
+	import type { SelectionState } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import DrillTable from './drill/drill-table.svelte';
 	import LevelStrip from './drill/level-strip.svelte';
 	import ModelDetail from './drill/model-detail.svelte';

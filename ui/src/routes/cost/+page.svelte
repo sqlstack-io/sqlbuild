@@ -8,7 +8,7 @@
 	import { reportsCost } from '$lib/operate/cost';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { EVALUATE_DELAY_MS, createSelection } from '$lib/state/selection.svelte';
+	import { EVALUATE_DELAY_MS, createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { untrack } from 'svelte';
 	import CostView from './cost-view.svelte';
 	import { placeOf } from './utils/selector';

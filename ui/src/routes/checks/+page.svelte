@@ -18,9 +18,9 @@
 	import { ignoredFailure, kindLabel, outcomeOf, parseOutcomeFilter, type OutcomeFilter } from '@sqlstack/dagnet-ui/checks';
 	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { matchesAny, readValues } from '@sqlstack/ui-kit/list/choice';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import { createSelection } from '$lib/state/selection.svelte';
-	import { readSelectionParams } from '$lib/selection/command';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
+	import { readSelectionParams } from '@sqlstack/dagnet-ui/selection/command';
 
 	const checks = useChecks();
 	const all = $derived(checks.data ?? []);

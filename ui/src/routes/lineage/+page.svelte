@@ -6,9 +6,9 @@
 	import LineageInspector from './lineage-inspector.svelte';
 	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
 	import { countBy } from '@sqlstack/ui-kit/list/count-by';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import { createSelection } from '$lib/state/selection.svelte';
-	import { readSelectionParams } from '$lib/selection/command';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
+	import { readSelectionParams } from '@sqlstack/dagnet-ui/selection/command';
 	import { selectionHref } from '$lib/run/command';
 	import { isKnownType } from '@sqlstack/dagnet-ui/selection/syntax';
 	import { groupedCount, plural } from '$lib/format/plural';

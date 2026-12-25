@@ -12,6 +12,7 @@
 	import { health } from '$lib/state/health.svelte';
 	import { SERVER_DOCS } from '$lib/boot-failure';
 	import { app } from '$lib/state/app.svelte';
+	import { useAppHosts } from '$lib/app-hosts';
 	import { appPath } from '$lib/paths';
 	import { DEMO } from '$lib/api';
 	import favicon from '$website/public/favicon.png';
@@ -24,6 +25,8 @@
 	const statusPage = $derived(path === '/status');
 	/** Nothing that reads the control database works: every page but Status says why and waits. */
 	const blocked = $derived(health.outage !== null || app.bootWaiting);
+
+	useAppHosts();
 
 	onMount(() => {
 		if (!signingIn) void app.start();
