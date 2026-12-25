@@ -6,6 +6,8 @@ use sqlbabel_syntax::Expression;
 
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::AnalysisRoute;
+use crate::assembly::analysis_session::constants::DEPENDENCY_FUNCTION_NAMES;
+use crate::auditing::main::replace_reference_calls::replace_reference_calls;
 use crate::relation_names::constants::{
     CATALOG_KEY, CREATE_TABLE_KEY, CTE_ALIAS_KEY, CTE_LIST_KEY, NAME_KEY, QUALIFIER_SEPARATOR,
     SCHEMA_KEY, TABLE_KEYS, TEMPORARY_KEY,
@@ -13,12 +15,12 @@ use crate::relation_names::constants::{
 use crate::relation_names::errors::RelationNamesFailure;
 use crate::relation_names::models::{ExtractedRelations, RelationName};
 
-/// Python's `extract_relation_names_impl`: None where the dialect's parser cannot read the SQL whole.
+/// Python's `extract_relation_names_impl`: None where the dialect's parser cannot read the SQL whole. A dependency call such as `__ref("orders")` names no relation, as a call in `FROM`, which some dialects refuse to parse, reads it as its bare name.
 pub(crate) fn extracted_relations(
     sql: &str,
     dialect: Option<&str>,
 ) -> Result<Option<ExtractedRelations>, RelationNamesFailure> {
-    let Some(statements) = parsed_statements(sql, dialect) else {
+    let Some(statements) = parsed_statements(&bare_dependency_calls(sql), dialect) else {
         return Ok(None);
     };
     let mut extracted: ExtractedRelations = ExtractedRelations::default();
@@ -33,7 +35,10 @@ pub(crate) fn extracted_relations(
         let relations = nodes.iter().filter_map(|node| table_name(node));
         for relation in relations {
             let unqualified: bool = relation.schema.is_none() && relation.database.is_none();
-            if unqualified && cte_names.contains(&str::to_lowercase(&relation.name)) {
+            if unqualified
+                && (cte_names.contains(&str::to_lowercase(&relation.name))
+                    || DEPENDENCY_FUNCTION_NAMES.contains(&relation.name.as_str()))
+            {
                 continue;
             }
             if !extracted.relations.contains(&relation) {
@@ -42,6 +47,18 @@ pub(crate) fn extracted_relations(
         }
     }
     Ok(Some(extracted))
+}
+
+/// `sql` with each dependency call, such as `__ref("orders")`, as its bare name `__ref`.
+fn bare_dependency_calls(sql: &str) -> String {
+    DEPENDENCY_FUNCTION_NAMES
+        .iter()
+        .fold(sql.to_owned(), |sql, function| {
+            replace_reference_calls(&sql, function, |_| {
+                Ok::<_, std::convert::Infallible>(Some((*function).to_owned()))
+            })
+            .unwrap_or_else(|never| match never {})
+        })
 }
 
 /// Every statement of `sql` when the dialect's SQLBabel parser reads all of it; none for a dialect it has no parser for.

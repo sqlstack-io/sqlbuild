@@ -164,3 +164,13 @@ class DeferredAliasedUpstreamE2ETestCase:
     prod_sql: str
     expected_ids: tuple[int, ...] = ()
     expected_output_fragments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SyncedChangedPreviewE2ETestCase:
+    """Models a synced Snowflake warehouse built from older definitions; what `--changed` runs."""
+
+    description: str
+    #: The `synced_state.py` arguments naming the models built with an older definition.
+    edited_arguments: tuple[str, ...]
+    expected_runs: frozenset[str]
