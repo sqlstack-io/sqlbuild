@@ -641,23 +641,33 @@ def test_given_append_cursor_project_when_rerunning_build_then_boundary_behavior
             expected_rows=_ALL_ORDERS,
         ),
         HandFilteredCursorE2ETestCase(
+            description="a keyless delete_insert's first build under a > filter keeps every update",
+            comparison=">",
+            command=("--no-color", "build"),
+            expected_rows=_ALL_ORDERS,
+            config_edit=(
+                "incremental_strategy merge,\n  unique_key [order_id],",
+                "incremental_strategy delete_insert,",
+            ),
+        ),
+        HandFilteredCursorE2ETestCase(
             description="a first build with cursor_start keeps the updates after it",
             comparison=">",
             command=("--no-color", "build"),
             expected_rows=((2, 20), (3, 30)),
-            cursor_start=15,
+            config_edit=("cursor_type integer,", "cursor_type integer,\n  cursor_start 15,"),
         ),
         HandFilteredCursorE2ETestCase(
             description="a full refresh with cursor_start keeps the updates after it",
             comparison=">",
             command=("--no-color", "build", "--full-refresh"),
             expected_rows=((2, 20), (3, 30)),
-            cursor_start=15,
+            config_edit=("cursor_type integer,", "cursor_type integer,\n  cursor_start 15,"),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_hand_filtered_merge_when_building_its_table_then_the_filter_reads_from_the_start(
+def test_given_a_hand_filtered_cursor_when_building_its_table_then_the_filter_reads_from_the_start(
     test_case: HandFilteredCursorE2ETestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = tmp_path / "hand_filtered_cursor"
@@ -666,12 +676,7 @@ def test_given_a_hand_filtered_merge_when_building_its_table_then_the_filter_rea
     sql: str = model.read_text().replace(
         "updated_at > __cursor_start()", f"updated_at {test_case.comparison} __cursor_start()"
     )
-    if test_case.cursor_start is not None:
-        sql = sql.replace(
-            "cursor_type integer,",
-            f"cursor_type integer,\n  cursor_start {test_case.cursor_start},",
-        )
-    _ = model.write_text(sql)
+    _ = model.write_text(sql.replace(*test_case.config_edit))
 
     build: object = run_sqb(command=test_case.command, project_dir=project_dir)
 

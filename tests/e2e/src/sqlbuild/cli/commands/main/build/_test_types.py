@@ -485,7 +485,7 @@ class HandFilteredCursorE2ETestCase:
     comparison: str
     command: tuple[str, ...]
     expected_rows: tuple[tuple[int, int], ...]
-    cursor_start: int | None = None
+    config_edit: tuple[str, str] = ("", "")
 
 
 @dataclass(frozen=True)

@@ -5,5 +5,5 @@
 after the largest `updated_at` the table holds.
 
 A build that creates the table, the first build or `--full-refresh`, reads from the start, so every
-order loads whichever comparison the filter uses. Tests build it once, and again with `>=` and with
-no filter, and expect all three orders each time.
+order loads whichever comparison the filter uses. Tests build it with `>` and `>=`, as a keyless
+`delete_insert`, and with a `cursor_start`, and expect the orders from the start each time.

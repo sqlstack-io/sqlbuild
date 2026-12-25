@@ -210,19 +210,17 @@ Rebuild with `--full-refresh` to load rows a later run left out, unless the mode
 
 Passing `--start-cursor-ts` / `--end-cursor-ts` (or `-int`, or `--start-cursor` / `--end-cursor`)
 applies one window across selected cursor models, clamped per model to `cursor_start`. The window
-includes its start. An end written as a date includes that whole day at every `cursor_grain`; an
-end written with a time stops just before it, even when that splits a grain. An integer end is
-included, as it is in a [loader's](python-nodes/loaders.md#loading-a-chosen-window)
-window:
+includes its start. An end written as a date includes that whole day at every `cursor_grain`; an end
+written with a time stops just before it, even when that splits a grain. An integer end is included,
+as it is in a [loader's](python-nodes/loaders.md#loading-a-chosen-window) window:
 
 - A window that would build nothing fails planning with `P001` before anything runs: an end before
   the start, or a time end equal to it. A date end on the start date covers that day, and an
   integer end equal to the start covers that value.
 - A window starting before `cursor_start` clamps to `cursor_start` with a warning.
 - A window that ends before `cursor_start`, or with a time exactly at it, skips that model
-  (`window_before_cursor_start`). If
-  every selected cursor model is skipped—or the window crosses `cursor_end`—planning fails with
-  `P001`.
+  (`window_before_cursor_start`). If every selected cursor model is skipped—or the window crosses
+  `cursor_end`—planning fails with `P001`.
 - A window that no selected node uses fails planning with `P001` before anything runs. A node uses
   it when it is a cursor model or a loader with `cursor_column`. This holds for local runs, ad-hoc
   runs on a server and backfills. A run that takes its window from another run runs in it whatever
@@ -253,7 +251,9 @@ WHERE ordered_at >= __cursor_start()
 
 `__cursor_start()` (inclusive) and `__cursor_end()` (exclusive) reflect floors, lookback, replay
 policy, and CLI overrides. On a non-microbatch full build without CLI bounds, they span the type's
-full range (`(unbounded)` in `sqb plan`). In microbatch mode they resolve to each batch's bounds.
+full range (`(unbounded)` in `sqb plan`) from `cursor_start` if set; a first build that creates the
+table starts there too, so set `cursor_start` before doing arithmetic on `__cursor_start()`. In
+microbatch mode they resolve to each batch's bounds.
 
 ### Lookback
 

@@ -6,7 +6,6 @@ use crate::planner_resolution::_helpers::cursor::cursor_ranges::INCREMENTAL;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::MICROBATCH;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::bounded_override;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::clamp_cursor_end;
-use crate::planner_resolution::_helpers::cursor::cursor_ranges::creating_build_bounds;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::snapshot_bounds;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::without_destination;
@@ -40,7 +39,7 @@ pub fn plan_cursor_bounds<'py>(
     if native_field(&inputs.backfill, "action")?.eq(FULL_BACKFILL)? {
         cursor_snapshot = without_destination(cursor_snapshot)?;
     }
-    let bounds = snapshot_bounds(
+    snapshot_bounds(
         model,
         inputs,
         BoundsRequest {
@@ -52,9 +51,5 @@ pub fn plan_cursor_bounds<'py>(
             lookback: config_str(model, "lookback")?,
             is_microbatch: config_str(model, "incremental_mode")?.eq(MICROBATCH)?,
         },
-    )?;
-    if inputs.replaces_relation {
-        return creating_build_bounds(bounds, model, &inputs.backfill);
-    }
-    Ok(bounds)
+    )
 }
