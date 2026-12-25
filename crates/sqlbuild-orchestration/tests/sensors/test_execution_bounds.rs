@@ -1,5 +1,8 @@
 //! A wide group forces multiple predicate chunks; the last node is not optional.
 
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::time::Duration;
 
 use serde_json::json;
@@ -10,10 +13,8 @@ use crate::control_store::tests::lease_helpers::extend_lease_through_test;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::change_run::change_run,
-    execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,
+    execution::change_run::change_run, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -24,6 +25,7 @@ use crate::sensors::tests::test_types::SensorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 
@@ -111,10 +113,10 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                 )
                 .await
                 .expect("request");
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("admit parent");
-                let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim")
                     .expect("child");
@@ -167,7 +169,7 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                     .await
                     .expect("real node evidence");
                 }
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish parent");
             }

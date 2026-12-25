@@ -12,11 +12,11 @@ use sqlbuild_recall::schema::models::{ColumnSpec, ColumnType, Table};
 use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
-use crate::run_core::runs::main::recall_delivery::delivered_scheduler_events::delivered_scheduler_events;
 use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
 use crate::runs::constants::{
     RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
 };
+use dagnet_server::runs::main::recall_delivery::delivered_scheduler_events::delivered_scheduler_events;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

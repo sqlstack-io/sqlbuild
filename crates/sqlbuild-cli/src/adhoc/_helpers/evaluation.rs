@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use dagnet_core::text::main::close_matches::close_matches;
 use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
+use dagnet_server::runs::models::SelectionField;
+use dagnet_server::runs::models::SelectionLocation;
+use dagnet_server::runs::models::{SelectionProblem, SelectionRefusal};
 use sqlbuild_analysis::job_settings::main::job_folder::job_folder;
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT};
-use sqlbuild_orchestration::runs::models::{
-    CommandLocation, SelectionField, SelectionLocation, SelectionProblem, SelectionRefusal,
-    SelectionVocabulary, VocabularyEntry,
-};
+use sqlbuild_orchestration::runs::models::{CommandLocation, SelectionVocabulary, VocabularyEntry};
 
 use crate::adhoc::_helpers::planner::{command_parts, resolve_with_tests};
 use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};

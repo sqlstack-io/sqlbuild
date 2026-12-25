@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use crate::bindings::_helpers::scenario_command::presentation::child_records;
+use dagnet_server::runs::models::NodeOutcome;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
@@ -48,7 +49,6 @@ use sqlbuild_host::models::{
     SqlTestColumnDifference, SqlTestDifferenceSample, SqlTestExecutionResult, SqlTestOutcome,
 };
 use sqlbuild_host::types::ResultEnum;
-use sqlbuild_orchestration::run_core::runs::models::NodeOutcome;
 use sqlbuild_python_base::build_progress::main::terminal::known_terminal_columns::known_terminal_columns;
 use sqlbuild_python_base::build_progress::main::terminal::terminal_columns::terminal_columns;
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;

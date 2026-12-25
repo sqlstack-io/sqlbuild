@@ -21,6 +21,9 @@ impl Sensor for SensorDefinition {
     fn trigger_change(id: Uuid) -> ChangeKey {
         dagnet_server::changes::models::Change::Trigger(id).into()
     }
+    fn timeout_seconds(&self) -> u32 {
+        self.timeout_seconds.get()
+    }
     fn listens(&self) -> bool {
         self.when.is_some()
     }
@@ -64,9 +67,6 @@ impl Sensor for SensorDefinition {
     }
     fn subject(event: &SensorEvent) -> &str {
         event.id()
-    }
-    fn timeout_seconds(&self) -> u32 {
-        self.timeout_seconds.get()
     }
     fn fingerprint(&self) -> Result<String, ControlError> {
         definition_fingerprint(self)

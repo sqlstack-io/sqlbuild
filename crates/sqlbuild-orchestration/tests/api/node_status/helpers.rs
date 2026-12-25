@@ -47,24 +47,21 @@ async fn list_person_catalog_nodes(
     scope: (Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<Vec<CatalogNodeRecord>, ControlError> {
-    let (cache, _) = crate::node_states::main::start_node_states::start_node_states(
-        store,
-        &tokio::sync::broadcast::channel(1).0,
-    );
-    let listing = crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes(
-        &cache,
-        credentials,
-        scope,
-        default_role,
-    )
-    .await?;
-    let states = crate::node_states::main::read_person_node_states::read_person_node_states(
-        &cache,
-        credentials,
-        scope,
-        default_role,
-    )
-    .await?;
+    let (cache, _) = dagnet_server::node_states::main::start_node_states::start_node_states::<
+        crate::runs::models::SqlRunHost,
+    >(store, &tokio::sync::broadcast::channel(1).0);
+    let listing =
+        dagnet_server::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes::<
+            crate::authorization::models::Action,
+            crate::runs::models::SqlRunHost,
+        >(&cache, credentials, scope, default_role)
+        .await?;
+    let states =
+        dagnet_server::node_states::main::read_person_node_states::read_person_node_states::<
+            crate::authorization::models::Action,
+            crate::runs::models::SqlRunHost,
+        >(&cache, credentials, scope, default_role)
+        .await?;
     let mut states: std::collections::BTreeMap<String, NodeState> =
         serde_json::from_slice::<NodeStatesRecord>(&states.body)
             .expect("node states JSON")
@@ -92,18 +89,21 @@ async fn node_states(
     credentials: (&AuditContext, Uuid),
     location: Uuid,
 ) -> std::collections::BTreeMap<String, NodeState> {
-    let (cache, _) = crate::node_states::main::start_node_states::start_node_states(
-        store,
-        &tokio::sync::broadcast::channel(1).0,
-    );
-    let states = crate::node_states::main::read_person_node_states::read_person_node_states(
-        &cache,
-        credentials,
-        (location, "development"),
-        DefaultRole::None,
-    )
-    .await
-    .expect("node states");
+    let (cache, _) = dagnet_server::node_states::main::start_node_states::start_node_states::<
+        crate::runs::models::SqlRunHost,
+    >(store, &tokio::sync::broadcast::channel(1).0);
+    let states =
+        dagnet_server::node_states::main::read_person_node_states::read_person_node_states::<
+            crate::authorization::models::Action,
+            crate::runs::models::SqlRunHost,
+        >(
+            &cache,
+            credentials,
+            (location, "development"),
+            DefaultRole::None,
+        )
+        .await
+        .expect("node states");
     serde_json::from_slice::<NodeStatesRecord>(&states.body)
         .expect("node states JSON")
         .states
@@ -899,13 +899,12 @@ async fn list_wide_target(
         })
         .count();
     assert_eq!(built, size, "every wide node keeps its own build");
-    let (cache, _) = crate::node_states::main::start_node_states::start_node_states(
-        store,
-        &tokio::sync::broadcast::channel(1).0,
-    );
+    let (cache, _) = dagnet_server::node_states::main::start_node_states::start_node_states::<
+        crate::runs::models::SqlRunHost,
+    >(store, &tokio::sync::broadcast::channel(1).0);
     STATEMENTS
         .scope(Cell::new(0), async {
-            crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes(
+            dagnet_server::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes::<crate::authorization::models::Action, crate::runs::models::SqlRunHost>(
                 &cache,
                 credentials,
                 (location, "development"),

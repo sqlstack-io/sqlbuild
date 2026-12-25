@@ -291,7 +291,7 @@ pub struct CostSelectionRecord {
     /// The period's days, `YYYY-MM-DD` in UTC, oldest first; every series follows them.
     pub dates: Vec<String>,
     /// Why `sqb` refuses the selection; facts and series are then empty.
-    pub error: Option<crate::runs::models::SelectionProblem>,
+    pub error: Option<dagnet_server::runs::models::SelectionProblem>,
     /// None when any observation had no configured credit price.
     pub price: Option<CostPrice>,
     pub credits: f64,

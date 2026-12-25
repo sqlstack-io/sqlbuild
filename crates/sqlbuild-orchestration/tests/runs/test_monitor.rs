@@ -1,18 +1,14 @@
 //! Real scheduler cycles detect silent workers without surrendering their physical write claims.
 
+use crate::runs::models::SqlRunHost;
 use crate::scheduler::models::ProjectScheduler;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde_json::json;
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::models::RunReasonCode;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::change_run_batch::change_run_batch;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
-use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -20,8 +16,13 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::execution::monitor_runs::monitor_runs;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunReasonCode;
 use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
@@ -247,7 +248,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             let silent = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
             start_run(store, &lease, &request(scope, 2, 0, &["customers"])).await;
             queue(store, &request(scope, 3, 0, &["inventory"])).await;
-            let launching = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let launching = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("launching");
@@ -307,7 +308,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             };
             install_fault(store, &fault).await;
             assert!(
-                monitor_runs(store, &lease).await.is_err(),
+                monitor_runs::<SqlRunHost>(store, &lease).await.is_err(),
                 "{}",
                 test_case.description
             );
@@ -424,7 +425,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             );
             expire_lease(store).await;
             assert!(matches!(
-                monitor_runs(store, &lease).await,
+                monitor_runs::<SqlRunHost>(store, &lease).await,
                 Err(ControlError::Fenced(_))
             ));
             assert_eq!(
@@ -437,7 +438,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .await
                 .expect("takeover")
                 .expect("successor");
-            let waiting = claim_next_run(store, &successor, &BTreeMap::new(), None)
+            let waiting = claim_next_run::<SqlRunHost>(store, &successor, &BTreeMap::new(), None)
                 .await
                 .expect("claim after takeover")
                 .expect("a run writing a held node is admitted");
@@ -460,7 +461,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 claim_id: Some(silent.claim_id),
                 change,
             };
-            change_run_batch(
+            change_run_batch::<SqlRunHost>(
                 store,
                 (
                     RunAuthority::Scheduler(&successor),

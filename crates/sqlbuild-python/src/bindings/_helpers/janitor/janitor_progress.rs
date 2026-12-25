@@ -16,7 +16,7 @@ use sqlbuild_core::janitor_text::main::janitor_phase_start_text::janitor_phase_s
 use sqlbuild_core::janitor_text::main::render_janitor_item_line::render_janitor_item_line;
 use sqlbuild_core::janitor_text::models::{JanitorItemText, JanitorPhase, JanitorPlanText};
 
-use sqlbuild_orchestration::run_core::runs::models::NodeOutcome;
+use dagnet_server::runs::models::NodeOutcome;
 use sqlbuild_orchestration::runs::models::NodeAction;
 use sqlbuild_python_base::build_progress::main::terminal::tty_flag::tty_flag;
 use sqlbuild_python_base::build_progress::main::transient_status::progress_spinners_disabled::progress_spinners_disabled;

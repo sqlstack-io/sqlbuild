@@ -1,5 +1,6 @@
 //! A claimed run's worker reports for `run_failed` tests: node results, an end-of-build audit that can't run, links under an origin.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -8,12 +9,12 @@ use sqlbuild_recall::schema::models::Table;
 use uuid::Uuid;
 
 use crate::platform::models::RunFailureEvent;
-use crate::run_core::runs::models::NodeOutcome;
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::test_types::{ReportedNode, RunFailureSummary};
+use dagnet_server::runs::main::execution::change_run_linked::change_run_linked;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::models::ControlStore;
 
@@ -22,7 +23,7 @@ pub(crate) const MISSING: &str = "002003 (42S02): SQL compilation error: Object 
 
 /// The worker reports `change` for the claimed run, linking a run failure under `ORIGIN`.
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    change_run_linked(
+    change_run_linked::<SqlRunHost>(
         store,
         (
             RunAuthority::Worker {

@@ -3,20 +3,22 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::models::Action;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::close_test_store;
 use crate::control_store::tests::store_helpers::open_test_store;
 use crate::control_store::tests::store_helpers::run;
 use crate::control_store::tests::store_test_types::Backend;
+use crate::runs::models::SqlRunHost;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
 use crate::snapshots::tests::helpers::model;
 use crate::snapshots::tests::test_types::ChangeDetailTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::snapshots::main::list_person_snapshots::list_person_snapshots;
 
 #[test]
 fn given_a_second_publication_when_people_list_publications_then_each_changed_node_says_what_changed()
@@ -121,7 +123,7 @@ fn given_a_second_publication_when_people_list_publications_then_each_changed_no
             publish_snapshot(store, &second)
                 .await
                 .expect("second publication");
-            let listed = list_person_snapshots(
+            let listed = list_person_snapshots::<Action, SqlRunHost>(
                 store,
                 (&audit, person),
                 ((location_id, "development"), 1),

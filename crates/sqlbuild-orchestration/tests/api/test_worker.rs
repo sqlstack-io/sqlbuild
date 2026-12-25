@@ -1,9 +1,7 @@
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
-use crate::run_core::runs::models::NodeOutcome;
-use crate::run_core::runs::models::RetryMemberScope;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
@@ -22,6 +20,9 @@ use dagnet_api::api::models::ApiErrorCode;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::NodeOutcome;
+use dagnet_server::runs::models::RetryMemberScope;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::errors::ControlError;
@@ -82,7 +83,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 .expect("acquire")
                 .expect("leader");
             let holder = hold_lease(store, &lease);
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("work");
@@ -451,10 +452,11 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 &request((location, publication.snapshot_id), 2, 0, &["orders"]),
             )
             .await;
-            let cancelled_claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
-                .await
-                .expect("claim another run")
-                .expect("queued work");
+            let cancelled_claim =
+                claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
+                    .await
+                    .expect("claim another run")
+                    .expect("queued work");
             let cancelled_identity = (cancelled_claim.request.run_id, cancelled_claim.claim_id);
             let cancelled_token = issue_token(
                 store,

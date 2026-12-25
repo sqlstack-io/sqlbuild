@@ -2,10 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::observations::observe_batch;
 use crate::platform::constants::FAILING_LOCATION_PAGE;
 use crate::platform::types::PlatformEvent;
+use crate::runs::models::SqlRunHost;
+use dagnet_server::problems::main::failing_locations::failing_locations;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -48,10 +49,10 @@ pub(crate) async fn observe_failing_locations(
     store: &ControlStore,
     installation_id: Uuid,
 ) -> Result<(), ControlError> {
-    let (transaction, failing) =
-        failing_locations(begin(store, TransactionMode::Read).await?).await?;
+    let (transaction, (failing, _)) =
+        failing_locations::<SqlRunHost>(begin(store, TransactionMode::Read).await?).await?;
     commit(transaction).await?;
-    let mut locations = failing.locations.into_iter().peekable();
+    let mut locations = failing.into_iter().peekable();
     while locations.peek().is_some() {
         let transaction = begin(store, TransactionMode::Write).await?;
         let mut reports: Vec<_> = Vec::new();

@@ -1,5 +1,6 @@
 //! The store statements and the longest writer-lock hold of each scheduler step and heavy write on a job group, whatever its size.
 
+use crate::runs::models::SqlRunHost;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -16,15 +17,7 @@ use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
-use crate::run_core::runs::_helpers::groups::lifecycle::advance_group;
-use crate::run_core::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
-use crate::run_core::runs::constants::RUN_CHANGES_PER_TURN;
-use crate::run_core::runs::models::NodeOutcome;
-use crate::run_core::runs::models::{CancelMemberRequest, RetryMemberRequest, RetryMemberScope};
-use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::change_run_batch::change_run_batch;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
@@ -41,8 +34,16 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::constants::RUN_CHANGES_PER_TURN;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::groups::advance_group::advance_group;
+use dagnet_server::runs::main::lifecycle::fail_unreadable_group_page::fail_unreadable_group_page;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{CancelMemberRequest, RetryMemberRequest, RetryMemberScope};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -163,7 +164,7 @@ async fn renew(store: &ControlStore, started: &Started) {
 
 /// One scheduler pass over the location's groups.
 async fn advance(store: &ControlStore, started: &Started) {
-    advance_groups(
+    advance_groups::<SqlRunHost>(
         store,
         &started.lease,
         (&BTreeMap::new(), (started.location, "development")),
@@ -174,7 +175,7 @@ async fn advance(store: &ControlStore, started: &Started) {
 
 /// The next member a worker claims.
 async fn claim(store: &ControlStore, started: &Started) -> RunClaim {
-    claim_next_run(store, &started.lease, &BTreeMap::new(), None)
+    claim_next_run::<SqlRunHost>(store, &started.lease, &BTreeMap::new(), None)
         .await
         .expect("claim")
         .expect("a member is claimable")
@@ -385,8 +386,12 @@ async fn report_batch(
         claim_id: wide.claim_id,
     };
     let changes = node_results(wide, (from, count));
-    let ((applied, turns), cost) =
-        measured(begun(change_run_batch(store, (authority, &changes), None))).await;
+    let ((applied, turns), cost) = measured(begun(change_run_batch::<SqlRunHost>(
+        store,
+        (authority, &changes),
+        None,
+    )))
+    .await;
     assert!(
         applied.expect("batch").iter().all(|new| *new),
         "a first batch is new"
@@ -395,7 +400,7 @@ async fn report_batch(
         .iter()
         .filter(|mode| matches!(mode, TransactionMode::Write))
         .count();
-    let again = change_run_batch(store, (authority, &changes), None)
+    let again = change_run_batch::<SqlRunHost>(store, (authority, &changes), None)
         .await
         .expect("batch again");
     BatchTurnCost {
@@ -414,7 +419,7 @@ async fn stamped_in_order(store: &ControlStore, wide: &RunClaim, from: usize) ->
     };
     let changes = node_results(wide, (from, count));
     with_database_clock(Utc::now() + TimeDelta::hours(1), async {
-        change_run_batch(store, (authority, &changes), None)
+        change_run_batch::<SqlRunHost>(store, (authority, &changes), None)
             .await
             .expect("batch");
     })
@@ -537,7 +542,7 @@ async fn unreadable_group(
         .await
         .expect("elect")
         .expect("leader");
-    advance_groups(
+    advance_groups::<SqlRunHost>(
         store,
         &lease,
         (&BTreeMap::new(), (roles.location_id, "development")),
@@ -585,7 +590,7 @@ pub(crate) async fn unreadable_group_turn(
     let (fixture, lease, group, location) = unreadable_group(backend, members).await;
     let store = &fixture.store;
     let ((), (statements, _)) = costliest_writer_turn(async {
-        advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
+        advance_groups::<SqlRunHost>(store, &lease, (&BTreeMap::new(), (location, "development")))
             .await
             .expect("fail the group");
     })
@@ -619,7 +624,7 @@ pub(crate) async fn locked_unreadable_group() -> (BTreeMap<String, usize>, BTree
     .await;
     lock.rollback().await.expect("release the parent");
     let skipped = group_statuses(store, group).await;
-    advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
+    advance_groups::<SqlRunHost>(store, &lease, (&BTreeMap::new(), (location, "development")))
         .await
         .expect("resume the group");
     let resumed = group_statuses(store, group).await;
@@ -644,10 +649,10 @@ pub(crate) async fn interrupted_unreadable_group(
         .expect("fail one page");
     let stopped = group_statuses(store, group).await;
     let scope = (location, "development");
-    advance_groups(store, &lease, (&BTreeMap::new(), scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&BTreeMap::new(), scope))
         .await
         .expect("resume the group");
-    let claimed = claim_next_run(store, &lease, &BTreeMap::new(), scope)
+    let claimed = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), scope)
         .await
         .expect("claim")
         .is_some();

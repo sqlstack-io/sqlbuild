@@ -10,10 +10,11 @@ use crate::declarations::main::triggers::list_triggers::list_triggers;
 use dagnet_server::scheduler::main::change_person_triggers::change_person_triggers;
 use dagnet_server::scheduler::models::{TriggerBatchOutcome, TriggerChange, TriggerChangeRequest};
 
+use crate::authorization::models::Action;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::main::read_person_sensor::read_person_sensor;
+use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{
     append_events, change, complete_starting_job, completed_events, drain_sensor, snapshot,
     statuses, turn_on,
@@ -25,6 +26,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::scheduler::models::{SensorChoiceNeeded, SensorResume};
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 use dagnet_server::sensors::models::PausedBacklog;
 
 const BEFORE_PAUSE: &str = "platform:00000000-0000-0000-0000-0000000003e8";
@@ -134,7 +136,7 @@ fn given_a_paused_sensor_with_missed_events_when_an_operator_turns_it_on_then_it
                     .collect();
             change(store, trigger.trigger_id, TriggerChange::Pause).await;
             append_events(store, test_case.paused_events.clone(), chrono::Utc::now()).await;
-            let paused = read_person_sensor(
+            let paused = read_person_sensor::<Action, SensorDefinition>(
                 store,
                 (&roles.context, credentials(&roles.administrator)),
                 ((roles.location_id, "development"), (trigger.trigger_id, 10)),

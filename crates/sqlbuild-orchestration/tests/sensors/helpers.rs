@@ -1,4 +1,7 @@
+use crate::runs::models::SqlRunHost;
 use chrono::{DateTime, Utc};
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -7,10 +10,8 @@ use dagnet_server::scheduler::models::{TriggerChange, TriggerChangeRequest};
 
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
 use crate::platform::types::PlatformEvent;
-use crate::run_core::runs::models::{NodeOutcome, RunKind, RunReasonCode};
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::change_run::change_run,
-    execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,
+    execution::change_run::change_run, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{JobRunRequest, RunChange, RunChangeRequest, RunCommand, RunRequest};
 use crate::sensors::main::complete_sensor::complete_sensor;
@@ -21,6 +22,7 @@ use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::events::models::ControlEvent;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunKind, RunReasonCode};
 use dagnet_server::scheduler::models::SensorResume;
 use dagnet_server::sensors::models::{RequestedRun, SensorFunctionOutcome};
 use dagnet_store::store::main::begin::begin;
@@ -307,10 +309,10 @@ async fn finish_checked_run(
     checks: &[(&str, NodeOutcome)],
 ) {
     let limits = std::collections::BTreeMap::new();
-    advance_groups(store, lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
         .await
         .expect("advance parent");
-    let claim = claim_next_run(store, lease, &limits, Some(scope))
+    let claim = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
         .await
         .expect("claim source")
         .expect("source ready");
@@ -388,7 +390,7 @@ async fn finish_checked_run(
             .await
             .expect("retry finish")
     );
-    advance_groups(store, lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
         .await
         .expect("complete parent");
 }

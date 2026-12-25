@@ -1,9 +1,8 @@
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
@@ -11,6 +10,8 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
@@ -90,7 +91,9 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 };
                 install_fault(store, &point).await;
                 assert!(
-                    claim_next_run(store, &lease, &limits, None).await.is_err(),
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
+                        .await
+                        .is_err(),
                     "{} at {table}",
                     point.description
                 );
@@ -120,14 +123,14 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
             install_fault(store, &expiry).await;
             assert!(
                 matches!(
-                    claim_next_run(store, &lease, &limits, None).await,
+                    claim_next_run::<SqlRunHost>(store, &lease, &limits, None).await,
                     Err(ControlError::Fenced(_))
                 ),
                 "{}",
                 expiry.description
             );
             remove_fault(store, &expiry).await;
-            let claim = claim_next_run(store, &lease, &limits, None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("retry complete claim")
                 .expect("no leaked claims or slots");
@@ -139,7 +142,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 test_case.description
             );
             assert!(
-                claim_next_run(store, &lease, &limits, None)
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                     .await
                     .expect("already claimed run is not relaunched")
                     .is_none()

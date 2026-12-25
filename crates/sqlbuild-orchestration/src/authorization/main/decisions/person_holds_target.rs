@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::holds_target_in::holds_target_in;
 use crate::authorization::models::Action;
+use dagnet_server::access::main::holds_target_in::holds_target_in;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -19,7 +19,7 @@ pub(crate) async fn person_holds_target(
 ) -> Result<bool, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, holds) =
-        holds_target_in(transaction, principal_id, scope, default_role).await?;
+        holds_target_in::<Action>(transaction, principal_id, scope, default_role).await?;
     commit(transaction).await?;
     Ok(holds)
 }

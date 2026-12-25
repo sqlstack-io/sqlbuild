@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::main::person_reads::read_person_problems::read_person_problems;
+use crate::platform::tests::helpers::read_person_problems;
 use crate::platform::tests::helpers::skip_unreadable;
 use crate::platform::tests::test_types::SkippedEventDismissalTestCase;
 use crate::platform::types::PlatformEvent;

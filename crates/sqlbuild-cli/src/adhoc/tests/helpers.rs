@@ -144,8 +144,9 @@ fn publication_of(
 /// An expected evaluation in the owned form the planner returns.
 pub(super) fn owned_evaluation(
     expected: Result<&[&str], super::test_types::ExpectedProblem>,
-) -> Result<Vec<String>, Box<sqlbuild_orchestration::runs::models::SelectionProblem>> {
-    use sqlbuild_orchestration::runs::models::{SelectionLocation, SelectionProblem};
+) -> Result<Vec<String>, Box<dagnet_server::runs::models::SelectionProblem>> {
+    use dagnet_server::runs::models::SelectionLocation;
+    use dagnet_server::runs::models::SelectionProblem;
     expected
         .map(|keys| keys.iter().map(|key| (*key).to_owned()).collect())
         .map_err(|(code, message, location, suggestions)| {

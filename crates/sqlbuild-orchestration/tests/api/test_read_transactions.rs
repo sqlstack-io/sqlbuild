@@ -32,7 +32,7 @@ use crate::run_output::tests::helpers::{
 };
 use crate::run_output::tests::test_types::PageStart;
 use crate::runs::tests::helpers::snapshot;
-use crate::sensors::main::read_person_sensor::read_person_sensor;
+use crate::sensors::models::SensorDefinition;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::location_reads::{
@@ -59,6 +59,7 @@ use dagnet_server::run_output::main::search_person_output::search_person_output;
 use dagnet_server::run_output::models::{
     OutputDownloadQuery, OutputMatchesQuery, OutputSearchQuery, OutputStream,
 };
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -568,7 +569,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 .remove(0);
             let administrator = (&roles.context, credentials(&roles.administrator));
             let scope = (roles.location_id, "development");
-            let (sensor, modes) = begun(read_person_sensor(
+            let (sensor, modes) = begun(read_person_sensor::<Action, SensorDefinition>(
                 store,
                 administrator,
                 (scope, (trigger.trigger_id, 10)),
