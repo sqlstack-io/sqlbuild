@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
-    CLICKHOUSE_IMAGE,
     build_unique_schema_name,
     cleanup_clickhouse_schema,
     create_clickhouse_schema,
     execute_clickhouse_sql,
 )
+from tests.integration.src.sqlbuild.adapters.clickhouse.helpers import CLICKHOUSE_IMAGE
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

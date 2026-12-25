@@ -33,6 +33,7 @@ _LOCKED_FRAGMENTS: tuple[str, ...] = (
 )
 _CLASH: tuple[str, str] = ("max_threads = 4", "settings = { async_insert = 1 }")
 _LOCKED: tuple[str, str] = ("async_insert = 1 CONST", "")
+_NEUTRAL_PROFILE: str = "max_threads = 4"
 
 
 @pytest.mark.parametrize(
@@ -112,10 +113,27 @@ def test_given_a_load_connection_that_cant_run_sqlloads_settings_when_running_th
         ClickHouseLoadSettingsE2ETestCase(
             description="loads override the loader's server profile; models keep their own setting",
             loader_profile="session_timezone = 'Europe/Berlin', async_insert = 1",
+            builder_profile=_NEUTRAL_PROFILE,
             builder_settings="settings = { async_insert = 1 }",
             expected_load_settings=(("0", "UTC", "0", "0"),),
-            expected_model_settings=(("1",),),
-        )
+            expected_model_settings=((1,),),
+        ),
+        ClickHouseLoadSettingsE2ETestCase(
+            description="models insert synchronously unless their connection says otherwise",
+            loader_profile="session_timezone = 'Europe/Berlin', async_insert = 1",
+            builder_profile=_NEUTRAL_PROFILE,
+            builder_settings="",
+            expected_load_settings=(("0", "UTC", "0", "0"),),
+            expected_model_settings=((0,),),
+        ),
+        ClickHouseLoadSettingsE2ETestCase(
+            description="a model connection whose server profile locks async_insert still builds",
+            loader_profile="session_timezone = 'Europe/Berlin', async_insert = 1",
+            builder_profile=_LOCKED[0],
+            builder_settings="",
+            expected_load_settings=(("0", "UTC", "0", "0"),),
+            expected_model_settings=((1,),),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -125,13 +143,16 @@ def test_given_load_and_model_connections_when_building_then_only_loads_run_with
     clickhouse_e2e_config: dict[str, object],
 ) -> None:
     schema: str = build_unique_schema_name(prefix="sqb_load_settings")
-    with profiled_user(config=clickhouse_e2e_config, profile=test_case.loader_profile) as loader:
+    with (
+        profiled_user(config=clickhouse_e2e_config, profile=test_case.loader_profile) as loader,
+        profiled_user(config=clickhouse_e2e_config, profile=test_case.builder_profile) as builder,
+    ):
         project_dir: Path = prepare_inline_project(
             tmp_path=tmp_path,
             project_name="load_settings",
             repo_files=build_load_settings_project_files(
                 schema_name=schema,
-                config=clickhouse_e2e_config,
+                config=builder,
                 loader=loader,
                 settings=(test_case.builder_settings, ""),
                 landing=tmp_path / "load_settings" / "landing",
@@ -155,11 +176,7 @@ def test_given_load_and_model_connections_when_building_then_only_loads_run_with
             )
             model_settings: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
                 config=clickhouse_e2e_config,
-                sql=(
-                    "SELECT DISTINCT Settings['async_insert'] FROM system.query_log "
-                    "WHERE type = 'QueryFinish' AND query_kind IN ('Create', 'Insert') "
-                    f"AND user = '{clickhouse_e2e_config['user']}' AND has(databases, '{schema}')"
-                ),
+                sql=f"SELECT async_insert FROM {schema}.order_count",
             )
             orders: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
                 config=clickhouse_e2e_config, sql=f"SELECT orders FROM {schema}.order_count"
