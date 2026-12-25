@@ -16,6 +16,7 @@ from sqlbuild._native import (
     SqlLexicalSyntax,
     SqlValue,
     SqlValueKind,
+    reserves_relation_name,
     render_insert_source_freshness_records_sql,
 )
 from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
@@ -50,6 +51,7 @@ from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one
 from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -130,6 +132,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     sql_analysis_dialect_name: ClassVar[str | None] = None
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax()
     max_identifier_length: ClassVar[int] = 63
+    folds_unquoted_names_to_lower: ClassVar[bool] = False
     relation_grants_supported: ClassVar[bool] = True
     views_read_with_reader_access: ClassVar[bool] = False
     allows_implicit_managed_write_schema: ClassVar[bool] = False
@@ -2131,10 +2134,26 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         """Render a dot-separated qualified relation name from resolved parts."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self.render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self.render_relation_name_part(schema)}.{self.render_relation_name_part(name)}"
+            )
         return None
+
+    def render_relation_name_part(self, part: str) -> str:
+        """One part of a relation name as written, or quoted when the dialect reserves the word.
+
+        The quoted part names the relation the unquoted word would, so it takes the case the
+        dialect folds unquoted names to. Every other part stays exactly as written.
+        """
+
+        dialect: str = self.sql_analysis_dialect_name or "generic"
+        if is_quoted_identifier(part) or not reserves_relation_name(dialect, part):
+            return part
+        return self.render_identifier(part.lower() if self.folds_unquoted_names_to_lower else part)
 
     def render_identifier(self, name: str) -> str:
         """Render one SQL identifier using standard double-quote escaping."""

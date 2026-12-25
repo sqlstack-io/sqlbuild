@@ -243,7 +243,7 @@ sqlbabel-semantics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev 
 # SQLBabel's diagnostics; named only so sqlbuild-build-features can match the extension's features.
 sqlbabel-diagnostics = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
 # SQLBabel's Snowflake-family parser and tokenizer, reached as SQLBabel exposes them.
-sqlbabel-parse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
+sqlbabel-parse = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "sqlite", "sqlserver"] }
 # SQLBabel's syntax tree and lossless tokens.
 sqlbabel-syntax = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "737b5322f594d061144314e641054f2c1ba1fa7b" }
 # SQLBabel's tokenizer: lossless tokens and tokenize failures.

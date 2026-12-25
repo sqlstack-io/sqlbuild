@@ -2334,7 +2334,7 @@ class SqliteAdapter(
             return None
         physical: str = physical_name(schema=schema, name=name)
         self._logical_relations.remember(schema=schema, name=name, physical=physical)
-        return physical
+        return self.render_relation_name_part(physical)
 
     def render_identifier(self, name: str) -> str:
         return '"' + name.replace('"', '""') + '"'

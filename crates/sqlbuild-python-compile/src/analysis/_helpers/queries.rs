@@ -13,3 +13,9 @@ pub(crate) fn query_fingerprint(py: Python<'_>, sql: &str, dialect: &str) -> PyR
     })
     .map_err(value_error)
 }
+
+/// Whether `dialect` reserves `word`, so a relation it names must be quoted.
+#[pyfunction]
+pub(crate) fn reserves_relation_name(dialect: &str, word: &str) -> bool {
+    sqlbuild_analysis::sql_tokens::main::reserves_relation_name::reserves_relation_name(dialect, word)
+}

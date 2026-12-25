@@ -423,6 +423,15 @@ class PostgresMixedCaseSchemaE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresReservedWordModelsE2ETestCase:
+    """Models named after reserved words, built, given a new source row and built again."""
+
+    description: str
+    models: dict[str, str]
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]
+
+
+@dataclass(frozen=True)
 class PostgresRoleOwnerE2ETestCase:
     description: str
     # Keys added to the login's connection, such as its `role`.

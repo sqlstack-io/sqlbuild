@@ -208,6 +208,7 @@ class PostgresAdapter(
     adapter_name: ClassVar[str] = BuiltinAdapter.POSTGRES.value
     execution_duration_limit_seconds: ClassVar[int | None] = CANCELLABLE_DURATION_LIMIT_SECONDS
     sql_analysis_dialect_name: ClassVar[str | None] = "postgres"
+    folds_unquoted_names_to_lower: ClassVar[bool] = True
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(
         escape_string_prefix=True, nested_block_comments=True
     )
@@ -1786,9 +1787,13 @@ class PostgresAdapter(
         """Render a dot-separated qualified relation name from resolved parts."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self.render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self.render_relation_name_part(schema)}.{self.render_relation_name_part(name)}"
+            )
         return None
 
     def render_framework_type(self, type_name: FrameworkType) -> str:
@@ -2538,7 +2543,9 @@ class PostgresAdapter(
         return None
 
     def describe_relation(self, *, connection: Any, relation: str) -> tuple[ColumnInfo, ...]:
-        parts: list[str] = relation.split(".")
+        parts: list[str] = [
+            part[1:-1] if is_quoted_identifier(part) else part for part in relation.split(".")
+        ]
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
