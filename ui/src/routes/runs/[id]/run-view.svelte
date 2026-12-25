@@ -32,7 +32,7 @@
 	import { runTerms } from './utils/run-terms';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
-	import SelectionActions from './selection-actions.svelte';
+	import SelectionActions from '@sqlstack/dagnet-ui/run-menus/selection-actions.svelte';
 	import { NODE_MENU } from './utils/node-menu';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
@@ -128,7 +128,7 @@
 	{#snippet toolbar(leading, onrerun)}
 		<SelectionBar selection={view.selection} {names} vocabulary={runVocabulary} runs={DEMO ? [] : runSelectors} total={view.currentNodes.length} build={false} copy={false} {leading}>
 			{#snippet trailing()}
-				<SelectionActions {view} {onrerun} />
+				<SelectionActions count={view.selected.length} {onrerun} planHref={view.planLink ? to(view.planLink) : null} rerun={!DEMO} />
 			{/snippet}
 		</SelectionBar>
 	{/snippet}
