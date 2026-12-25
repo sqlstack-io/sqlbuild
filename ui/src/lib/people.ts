@@ -39,7 +39,6 @@ export function usePeople() {
 		auditActionLabel,
 		product: 'SQLBuild',
 		cli: 'sqb',
-		serviceAccountDocs: SERVICE_ACCOUNT_DOCS,
-		setPageRefresh: (refresh) => app.setPageRefresh(refresh)
+		serviceAccountDocs: SERVICE_ACCOUNT_DOCS
 	});
 }

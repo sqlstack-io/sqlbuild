@@ -3,7 +3,7 @@
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseSyncNow from '$lib/components/platform/warehouse-sync-now.svelte';
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';

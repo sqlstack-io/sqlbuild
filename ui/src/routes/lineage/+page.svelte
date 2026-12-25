@@ -10,7 +10,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import { to } from '$lib/paths';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, selectionHref } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';

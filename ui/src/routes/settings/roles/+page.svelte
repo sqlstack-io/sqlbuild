@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
 	import { auditActionLabel } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';

@@ -6,7 +6,7 @@
 
 import type { ApiClient } from '../client';
 import { groupStatusOf } from '../http-overview';
-import { withConditions } from '$lib/build-area/attention-conditions';
+import { withConditions } from '$lib/build-area/conditions';
 import type { AttentionAcknowledgement, AttentionItem, CatalogNode, Overview, StaleReason } from '../types';
 
 const FOLDERS = [

@@ -10,10 +10,8 @@ import {
 } from "./seed-audit-run";
 import { ApiError } from "../client";
 import { groupStatusOf, problemRunsOf } from "../http-overview";
-import {
-  clearedAcknowledgements,
-  withConditions,
-} from "$lib/build-area/attention-conditions";
+import { clearedAcknowledgements } from "@sqlstack/dagnet-ui/attention-conditions";
+import { presentConditions, withConditions } from "$lib/build-area/conditions";
 import { recentDeploys } from "@sqlstack/dagnet-ui/changes";
 import type {
   AttentionItem,
@@ -530,7 +528,7 @@ export class MockBuild {
       attentionSnoozeSeconds: 86_400,
       // The mock holds every condition, so it sees them all.
       clearedAcknowledgements: clearedAcknowledgements(
-        attention,
+        presentConditions(attention),
         this.#ctx.operate.conditionAcknowledgements(),
         () => true,
       ),

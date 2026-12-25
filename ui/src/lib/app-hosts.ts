@@ -3,6 +3,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { setGraphHost } from '@sqlstack/dagnet-ui/lineage/graph-host';
+import { setPageRefreshHost } from '@sqlstack/dagnet-ui/page-refresh';
 import { useLayoutWorker } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 import LayoutWorker from '@sqlstack/dagnet-ui/lineage/layout.worker?worker';
 import { useSelectionHost, type SelectionHost } from '@sqlstack/dagnet-ui/selection/host';
@@ -49,6 +50,8 @@ export function useAppHosts() {
 		to,
 		icons: VOCABULARY.icons
 	});
+	// What the open page reads again when live updates drop and the person clicks Reconnect in the top bar.
+	setPageRefreshHost((refresh) => app.setPageRefresh(refresh));
 	useLayoutWorker(() => new LayoutWorker());
 	useSelectionHost({
 		get url() {

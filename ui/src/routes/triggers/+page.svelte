@@ -4,7 +4,7 @@
 	import type { TriggerState } from '@sqlstack/dagnet-ui/triggers';
 	import { openRow, to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';

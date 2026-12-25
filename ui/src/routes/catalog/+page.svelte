@@ -11,7 +11,7 @@
 	import { KIND_TABS, kindTabLabel, kindTabOf, parseKindTab, shortRunId, type KindTab } from '$lib/build-area/labels';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import { managedLoaders } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import { openRow, to } from '$lib/paths';
 	import { planHref, selectorOf } from '$lib/run/command';

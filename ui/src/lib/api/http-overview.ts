@@ -1,7 +1,8 @@
 import { countStatus } from '@sqlstack/dagnet-ui/catalog/build-status';
 import { topFolder } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 import { recentDeploys } from '@sqlstack/dagnet-ui/changes';
-import { clearedAcknowledgements, visibleEventKey, withConditions } from '$lib/build-area/attention-conditions';
+import { clearedAcknowledgements } from '@sqlstack/dagnet-ui/attention-conditions';
+import { presentConditions, visibleEventKey, withConditions } from '$lib/build-area/conditions';
 import { checkCountsOf } from './http-catalog';
 import type { components } from '$control/schema.d.ts';
 import { toSensorFailing } from './http-jobs';
@@ -131,7 +132,7 @@ export function overviewOf({ runs, checks, nodes, changes, events, triggers, ack
 		attentionSnoozeSeconds: conditions.snoozeSeconds,
 		// Nodes out of date are seen only with build state; late sources aren't checked here. Every viewer
 		// sees the scheduler, but other problems only for targets they may view, so only this target's count.
-		clearedAcknowledgements: clearedAcknowledgements(attention, conditions.acknowledgements, (key) =>
+		clearedAcknowledgements: clearedAcknowledgements(presentConditions(attention), conditions.acknowledgements, (key) =>
 			key === 'stale_models' ? nodes.some((n) => n.stale !== null) : visibleEventKey(key, scopeKey, healthRead)
 		),
 		groups: nodes.some((n) => n.stale !== null) ? groupStatusOf(nodes) : null,

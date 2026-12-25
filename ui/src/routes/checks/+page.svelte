@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { opensCheck, type Check, type CheckAttachment } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';

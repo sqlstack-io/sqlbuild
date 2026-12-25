@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionAcknowledgement, AttentionItem, CatalogNode, PlatformEvent, StaleReason } from '$lib/api';
 import { overviewOf } from '$lib/api/http-overview';
-import { acknowledgementOf, clearedWithdrawalId, conditionOf, judgedRead, snoozeWords, withConditions, withdrawalsDue } from './attention-conditions';
+import { acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords } from '@sqlstack/dagnet-ui/attention-conditions';
+import { conditionOf, withConditions, withdrawalsDue } from './conditions';
 import { toPlatformEvents } from '$lib/api/http-problems';
 import { withViewFields } from '$lib/build-area/status-fixtures';
 

@@ -3,7 +3,7 @@
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';

@@ -7,7 +7,7 @@
 	import { goto } from '$app/navigation';
 	import HammerIcon from '@lucide/svelte/icons/hammer';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { errorMessage, requestedLabel } from '$lib/platform/labels';
 	import ActionStatus from '$lib/components/platform/action-status.svelte';
@@ -24,7 +24,8 @@
 	import { attentionViews } from '$lib/build-area/attention';
 	import { DEMO, type AttentionItem, type CatalogNode, type Overview } from '$lib/api';
 	import { throttled } from '$lib/state/throttle';
-	import { CLEARED_REASON, acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords, withdrawalsDue, type JudgedRead } from '$lib/build-area/attention-conditions';
+	import { CLEARED_REASON, acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords, type JudgedRead } from '@sqlstack/dagnet-ui/attention-conditions';
+	import { withdrawalsDue } from '$lib/build-area/conditions';
 	import { nodeChangeLine } from '$lib/build-area/changes';
 	import { cappedFolders } from '$lib/build-area/overview-panels';
 	import { recentDeployRows } from '@sqlstack/dagnet-ui/changes';
@@ -102,7 +103,7 @@
 	const otherPages = $derived(pagesBeyondTarget(app.client, app.capabilities));
 
 	const viewed = $derived(attentionViews(data?.attention ?? [], app.now, catalogNodes.view.changedBuild));
-	// A run is acknowledged for good; an ongoing condition until it changes (see attention-conditions).
+	// A run is acknowledged for good; an ongoing condition until it changes (see dagnet-ui's attention-conditions).
 	const conditionFor = (item: AttentionItem) => ('condition' in item ? (item.condition ?? null) : null);
 	// The server's snooze: 24 hours unless it says otherwise; null when acknowledgements have no time limit.
 	const snoozeSeconds = $derived(data?.attentionSnoozeSeconds === undefined ? 86_400 : data.attentionSnoozeSeconds);
