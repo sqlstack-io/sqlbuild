@@ -18,7 +18,7 @@ export function lostRun(client: ApiClient): ApiClient {
 		if (confirmed) return null;
 		const lost = await client.getRunDetail(scope, LOST);
 		const unfinished = (lost?.nodes ?? []).filter((n) => n.errorCode === 'R013').map((n) => n.nodeKey);
-		return { runId: LOST, nodeKeys: [...unfinished, BLOCKED_NODE], lostAt, clearsAt, warehouseUser: 'etl_runner' };
+		return { runId: LOST, nodeKeys: [...unfinished, BLOCKED_NODE], lostAt, clearsAt, writer: 'etl_runner' };
 	}
 	const overrides: Partial<ApiClient> = {
 		async getRunDetail(scope, runId) {
