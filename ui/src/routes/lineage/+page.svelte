@@ -1,7 +1,7 @@
 <script lang="ts">
-	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
+	import TooManyCard from '@sqlstack/dagnet-ui/lineage/too-many-card.svelte';
 	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import LineageBrowser from './lineage-browser.svelte';
 	import LineageInspector from './lineage-inspector.svelte';
 	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
@@ -19,7 +19,7 @@
 	import '@xyflow/svelte/dist/style.css';
 	import { type Node, type Edge } from '@xyflow/svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
-	import FolderNode from '$lib/components/lineage/folder-node.svelte';
+	import FolderNode from '@sqlstack/dagnet-ui/lineage/folder-node.svelte';
 	import StubNode from '@sqlstack/dagnet-ui/lineage/stub-node.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import FolderIcon from '@lucide/svelte/icons/folder';

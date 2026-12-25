@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { DEMO } from '$lib/api';
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';

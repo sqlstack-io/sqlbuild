@@ -6,8 +6,8 @@
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
-	import FolderNode from '$lib/components/lineage/folder-node.svelte';
-	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
+	import FolderNode from '@sqlstack/dagnet-ui/lineage/folder-node.svelte';
+	import TooManyCard from '@sqlstack/dagnet-ui/lineage/too-many-card.svelte';
 	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
 	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';

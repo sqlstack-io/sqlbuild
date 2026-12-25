@@ -19,7 +19,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import StaleBadges from '$lib/components/build-area/stale-badges.svelte';
+	import StaleBadges from '@sqlstack/dagnet-ui/catalog/stale-badges.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { app } from '$lib/state/app.svelte';

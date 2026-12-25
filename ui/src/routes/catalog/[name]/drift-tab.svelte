@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { CatalogNodeDetail } from '$lib/api';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
-	import StaleBadges from '$lib/components/build-area/stale-badges.svelte';
+	import StaleBadges from '@sqlstack/dagnet-ui/catalog/stale-badges.svelte';
 
 	// Drift against what was last built in this target, from synced fingerprints.
 	let { node, children }: { node: CatalogNodeDetail; children: Snippet } = $props();

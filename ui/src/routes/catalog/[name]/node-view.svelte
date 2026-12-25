@@ -1,5 +1,5 @@
 <script lang="ts">
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
@@ -14,7 +14,7 @@
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import StaleBadges from '$lib/components/build-area/stale-badges.svelte';
+	import StaleBadges from '@sqlstack/dagnet-ui/catalog/stale-badges.svelte';
 	import ScopedLineage from '$lib/lineage/scoped-lineage.svelte';
 	import ColumnLineage from '$lib/lineage/column-lineage.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';

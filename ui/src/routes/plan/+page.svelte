@@ -1,5 +1,5 @@
 <script lang="ts">
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import { plural } from '$lib/format/plural';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
@@ -21,7 +21,7 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { kindLine } from '$lib/build-area/labels';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
-	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
+	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
 	import { commandJob, commandTokens, commandUnits, isJobClone, jobCommandTokens, parseCommand, shellQuote, withVerb } from '$lib/run/command';
 	import { assist, refusedRange } from '$lib/run/assist';

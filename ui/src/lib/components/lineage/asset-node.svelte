@@ -21,7 +21,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import CompactFace from '@sqlstack/dagnet-ui/compact-face.svelte';
 	import { fonts } from '@sqlstack/dagnet-ui/fonts.svelte';
-	import { fitStatus } from '$lib/lineage/status-line';
+	import { fitStatus } from '@sqlstack/dagnet-ui/lineage/status-line';
 	import { getContext } from 'svelte';
 	import { COMPACT_TAILS, type CompactTails } from '@sqlstack/dagnet-ui/compact-tails';
 	import { measureText, nameOnlyText } from '@sqlstack/dagnet-ui/compact-title';

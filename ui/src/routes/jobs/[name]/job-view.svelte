@@ -1,5 +1,5 @@
 <script lang="ts">
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
 	import JobDetail from '@sqlstack/dagnet-ui/job-detail.svelte';
 	import type { JobHost, PickedNode, SelectedMember } from '@sqlstack/dagnet-ui/job-detail';
@@ -27,7 +27,7 @@
 	import { kindLine, shortName } from '$lib/build-area/labels';
 	import { planHref, selectionHref } from '$lib/run/command';
 	import { CONCURRENCY_DOCS, narrowingTag, poolText, runConcurrencyHelp } from '$lib/operate/labels';
-	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
+	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { discoveredBoxes, setsInJob } from '@sqlstack/dagnet-ui/discovered';

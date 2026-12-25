@@ -6,7 +6,7 @@
 	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
-	import FolderNode from '$lib/components/lineage/folder-node.svelte';
+	import FolderNode from '@sqlstack/dagnet-ui/lineage/folder-node.svelte';
 	import StubNode from '@sqlstack/dagnet-ui/lineage/stub-node.svelte';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
