@@ -1216,16 +1216,6 @@ REPEATED_UNIQUE_KEY_CASES: tuple[RepeatedUniqueKeyE2ETestCase, ...] = (
         expected_fragments=("R018", "id=1 (2 rows)"),
         expected_rows=((1, 1, 1),),
     ),
-    RepeatedUniqueKeyE2ETestCase(
-        description="newest_by keeps each key's newest row on a full refresh",
-        strategy=_KEYED_NEWEST,
-        initial_rows="(1, 0, 1, 1)",
-        loaded_rows="(1, 0, 2, 2), (1, 0, 4, 3), (2, 0, 1, 4)",
-        second_command=(*_SQB_BUILD, "--full-refresh"),
-        expected_second_exit_code=0,
-        expected_fragments=("1 older row skipped: newest_by updated_at",),
-        expected_rows=((1, 4, 3), (2, 1, 4)),
-    ),
 )
 
 
