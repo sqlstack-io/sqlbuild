@@ -13,11 +13,9 @@ from fensu import (
 )
 
 from scripts.fensu_policy._helpers.metadata_calls import (
+    discarded_call_name_is_allowed,
     metadata_bearing_helper_names,
     metadata_call_label,
-)
-from scripts.fensu_policy._helpers.orchestration_dataflow import (
-    discarded_call_name_is_allowed,
 )
 from scripts.fensu_policy._helpers.path_checks import is_adapter_implementation_path
 from scripts.fensu_policy.constants import (

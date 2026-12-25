@@ -15,6 +15,15 @@ class CustomRuleTestCase:
 
 
 @dataclass(frozen=True)
+class PublicTypesTestCase:
+    description: str
+    files: tuple[RuleFile, ...]
+    expected_fault_count: int
+    packages: tuple[str, ...] = ("src/shop",)
+    allowed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class NativeLinesTestCase:
     description: str
     source: str

@@ -10,6 +10,7 @@ rule_modules = [
     "scripts.fensu_policy.rules.module_boundaries",
     "scripts.fensu_policy.rules.native_boundary",
     "scripts.fensu_policy.rules.orchestration_dataflow",
+    "scripts.fensu_policy.rules.public_types",
     "scripts.fensu_policy.rules.source_hygiene",
 ]
 select = ["FF", "XSB"]
@@ -1069,6 +1070,23 @@ max_positional_args = 1
 paths = ["src/sqlbuild/__init__.py"]
 thresholds = { max_crate_code_lines = 120000 }
 reason = "The runtime package is above Fensu's default code-line limit. The executor, adapters and user Python code stay in Python, so seeds staging, auditing and promoting through the model path took the package past its earlier 100,157 cap. The cap is 120,000 until a planned review of the package's size decides what moves out; lower it as code moves out."
+
+[targets.python.rule_options.XSB086]
+packages = ["src/sqlbuild"]
+allowed = [
+    "sqlbuild.orchestration.compile_snapshot=SQLBuild's compiler calls it with its own compiled project; users never call it, so its compiler types stay private.",
+    "sqlbuild.adapter.contract.classes.base_adapter.BaseAdapter=An adapter internal: contexts hand it to user code, but users call the context's own SQL and naming methods, and adapters may change it.",
+    "sqlbuild._native.TargetSettings=An adapter internal: the resolved target settings SQLBuild builds for an adapter, which users read through the context's defaults.",
+    "sqlbuild.executor.python_nodes.classes.runtime_relation_guard.RuntimeRelationGuard=An adapter internal: the context's SQL methods check statements with it, and users never call it.",
+    "sqlbuild.adapter.contract.classes.statement_recorder.StatementRecorder=An adapter internal: the context's SQL methods and log record into it, and users never call it.",
+    "sqlbuild.executor.load.models.LoaderRunState=The executor's run state, which SQLBuild passes when it builds a loader context; users read it through the context's properties.",
+    "sqlbuild.executor.python_nodes.classes.run_state.PythonNodeRunState=The executor's run state, which SQLBuild sets when it builds an asset or check context; users never read it.",
+    "dagnet.runtime.execution_limits.classes.cancel_scope.CancelScope=The executor's cancellation plumbing; users stop through ctx.cancelled and ctx.on_cancel.",
+    "sqlbuild._native.RecallLifecycleSink=SQLBuild attaches its own Recall sink to compute log storage; users never build one.",
+    "dagnet.python_nodes.models.RetryPolicy=sqlbuild.retries.RetryPolicy subclasses it under the same name, and users name and construct that subclass.",
+    "dagnet.python_nodes.models.SourceColumnEntry=DagNet's column shape: SQLBuild fills AssetDefinition.columns with sqlbuild.loaders.SourceColumnEntry, which users import from there.",
+    "dagnet.runtime.output_capture.models.CommandOutputRecord=sqlbuild.event_sinks.CommandOutputRecord subclasses it under the same name, and users name that subclass.",
+]
 
 [targets.python.rule_options.XSB074]
 pending_budgets = [

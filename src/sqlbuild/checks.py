@@ -13,7 +13,14 @@ from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild.executor.python_nodes.models import CheckContext, PythonCheckResult
 from sqlbuild.python_nodes.models import SqlResourceRef
 
-__all__ = ("CheckContext", "PythonCheckResult", "check", "get_check_definition")
+__all__ = (
+    "CheckContext",
+    "CheckDefinition",
+    "PythonCheckResult",
+    "PythonCheckSeverity",
+    "check",
+    "get_check_definition",
+)
 
 
 def check(
