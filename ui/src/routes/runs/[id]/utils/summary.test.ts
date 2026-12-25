@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunEdge, RunEvent, RunNode } from '$lib/api';
 import { rowsText } from './events';
-import { quickPickText, withNameToggled } from './picks';
-import { skipCauses } from './skips';
+import { quickPickText, withNameToggled } from '@sqlstack/dagnet-ui/run-page/picks';
+import { skipCauses } from '@sqlstack/dagnet-ui/run-drawers/skips';
 import { checkTally, NO_CHECKS, summaryOf } from './summary';
 import { checksOf } from './checks';
 

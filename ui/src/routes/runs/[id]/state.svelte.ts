@@ -3,7 +3,7 @@ import { to } from '$lib/paths';
 import { followRun, followedStatements, newFollow, type RunFollow } from './api/follow';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
-import { afterPaint } from '$lib/browser/paint';
+import { afterPaint } from '@sqlstack/dagnet-ui/paint';
 import { rerunBuildCommand, selectionRerun } from './utils/selection-rerun';
 import { commandJob, selectionHref } from '$lib/run/command';
 import { runCostOf, runFailures, summaryOf, type RunFailure } from './utils';

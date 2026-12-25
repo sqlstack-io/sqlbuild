@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunDetail, RunRow } from '$lib/api';
 import { eligible, eligibleIds } from '@sqlstack/dagnet-ui/runs-list/bulk';
-import { rerunChoices } from './rerun';
+import { rerunChoices } from '@sqlstack/dagnet-ui/run-menus/rerun-choices';
 
 const detail = (status: string, unfinished: string[]) =>
 	({ run: { status, kind: 'job', rewriteHistory: false }, rerunFromFailureNodes: unfinished }) as unknown as RunDetail;

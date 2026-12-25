@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import { fixText, runDetailCantRun } from '$lib/run/cant-run';
-import { skipCauses } from '../../routes/runs/[id]/utils/skips';
+import { skipCauses } from '@sqlstack/dagnet-ui/run-drawers/skips';
 import { createHttpClient } from './http-client';
 
 type Wire = components['schemas'];

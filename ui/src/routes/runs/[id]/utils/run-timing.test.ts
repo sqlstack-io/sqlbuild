@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunNode } from '$lib/api';
-import { clock, groupTiming, MAX_SEGMENTS, nodesTimes, timingLines } from './run-timing';
+import { clock, groupTiming, MAX_SEGMENTS, nodesTimes, timingLines } from '@sqlstack/dagnet-ui/run-tree/run-timing';
 import { runTree, timesOf, type TreeRow } from './run-tree';
 
 const T0 = Date.UTC(2026, 11, 6, 1, 0);
