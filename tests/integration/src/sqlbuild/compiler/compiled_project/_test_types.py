@@ -401,3 +401,12 @@ class PythonNodeIdentityTestCase:
     node: str
     expected_definition_hash: str
     expected_version_hash: str
+
+
+@dataclass(frozen=True)
+class PythonNodeIdentityReachTestCase:
+    """A Python asset in a project below `project_parent`, and the files its identity covers."""
+
+    description: str
+    project_parent: str
+    expected_dependency_paths: tuple[str, ...]

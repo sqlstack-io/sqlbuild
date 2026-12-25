@@ -240,7 +240,10 @@ def _resolve_reference(*, ref: tuple[str, ...], globals_map: Mapping[str, object
         return None
     attr: str
     for attr in ref[1:]:
-        current = getattr(current, attr, None)
+        try:
+            current = getattr(current, attr, None)
+        except Exception:
+            return None
         if current is None:
             return None
     return current
@@ -250,9 +253,13 @@ def _is_first_party_source(
     *, source_path: Path, allowed_roots: tuple[Path, ...], memo: IdentityPass
 ) -> bool:
     resolved: Path = memo.resolved(source_path)
-    if any(part in _IGNORED_PATH_PARTS for part in resolved.parts):
-        return False
-    return any(_is_relative_to(path=resolved, root=root, memo=memo) for root in allowed_roots)
+    root: Path
+    for root in allowed_roots:
+        if _is_relative_to(path=resolved, root=root, memo=memo):
+            below: tuple[str, ...] = resolved.parts[len(memo.parts(memo.resolved(root))) :]
+            if not any(part in _IGNORED_PATH_PARTS for part in below):
+                return True
+    return False
 
 
 def _object_qualname(obj: object) -> str:

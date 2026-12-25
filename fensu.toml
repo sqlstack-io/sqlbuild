@@ -1481,6 +1481,12 @@ reason = "A warehouse this connection can't open also fails the build's own conn
 
 [[targets.python.rule_exceptions]]
 rule = "FFH005"
+path = "src/sqlbuild/compiler/python_nodes/_helpers/identity.py"
+symbols = ["_resolve_reference"]
+reason = "Following a dotted call runs the user's properties and __getattr__, which may raise anything; a reference that raises reaches no file, and the node's own run reports the error, so the compile must not fail on it."
+
+[[targets.python.rule_exceptions]]
+rule = "FFH005"
 path = "src/sqlbuild/rule_engine/classes/module_state_monitor.py"
 symbols = ["ModuleStateMonitor._snapshot"]
 reason = "A failed shared snapshot only disables the shortcut; exact per-rule fingerprints then run and keep their own failure behavior, so no snapshot error may fail a Rules run."

@@ -356,6 +356,70 @@ def a_clean(value):
             expected_metadata_fragments=("def a_clean(value):", "def z_clean(value):"),
         ),
         PythonNodeIdentityTestCase(
+            description="a project inside a folder named env still covers its own helpers",
+            repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    """
+from python.nodes.helpers.status import clean_status
+
+
+def build_orders(ctx):
+    return clean_status(" Pending ")
+""".strip()
+                    + "\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/status.py",
+                    """
+def clean_status(value):
+    return value.strip().lower()
+""".strip()
+                    + "\n",
+                ),
+            },
+            entry_module_path="python/nodes/tasks/orders.py",
+            function_name="build_orders",
+            node_type="asset",
+            expected_source_path="python/nodes/tasks/orders.py",
+            expected_dependency_paths=(
+                "python/nodes/helpers/status.py",
+                "python/nodes/tasks/orders.py",
+            ),
+            expected_definition_fragments=("def build_orders(ctx):", "source_text"),
+            expected_metadata_fragments=("def clean_status(value):",),
+            project_parent="env/shop",
+        ),
+        PythonNodeIdentityTestCase(
+            description="a call through a property that raises reaches nothing",
+            repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    """
+class Settings:
+    @property
+    def region(self):
+        raise RuntimeError("no region configured")
+
+
+settings = Settings()
+
+
+def build_orders(ctx):
+    return settings.region.upper()
+""".strip()
+                    + "\n",
+                ),
+            },
+            entry_module_path="python/nodes/tasks/orders.py",
+            function_name="build_orders",
+            node_type="asset",
+            expected_source_path="python/nodes/tasks/orders.py",
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
+            expected_definition_fragments=("def build_orders(ctx):", "source_text"),
+            expected_metadata_fragments=("source_text",),
+        ),
+        PythonNodeIdentityTestCase(
             description="stores decorator config in definition payload",
             repo_files={
                 **node_module_files(
@@ -409,9 +473,10 @@ def test_given_python_node_when_building_identity_then_includes_expected_first_p
     test_case: PythonNodeIdentityTestCase,
     tmp_path: Path,
 ) -> None:
-    write_python_identity_repo(project_dir=tmp_path, repo_files=test_case.repo_files)
+    project_dir: Path = tmp_path / test_case.project_parent
+    write_python_identity_repo(project_dir=project_dir, repo_files=test_case.repo_files)
     module: ModuleType = load_python_identity_module(
-        project_dir=tmp_path,
+        project_dir=project_dir,
         module_path=test_case.entry_module_path,
         extra_sys_paths=test_case.extra_sys_paths,
     )
@@ -421,7 +486,7 @@ def test_given_python_node_when_building_identity_then_includes_expected_first_p
         node_type=test_case.node_type,
         node_name=test_case.function_name,
         function=function,
-        project_dir=tmp_path,
+        project_dir=project_dir,
         decorator_config=test_case.decorator_config,
     )
 
