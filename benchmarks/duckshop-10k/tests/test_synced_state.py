@@ -130,7 +130,8 @@ def test_given_built_models_when_mirroring_then_each_executes_after_what_it_read
     batches = mirror_batches(
         NODES,
         IDENTITIES,
-        shares=(built_share, 0.0),
+        built_share=built_share,
+        changed_share=0.0,
         edited_keys=None,
         seed=1,
         warehouse=Warehouse(),

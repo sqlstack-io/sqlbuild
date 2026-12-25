@@ -211,15 +211,15 @@ def upstream_first(keys: list[str], nodes: dict[str, dict[str, Any]]) -> list[st
 def relation(
     warehouse: Warehouse,
     name: str,
-    shape: tuple[str, list[dict[str, Any]]],
+    relation_type: str,
+    columns: list[dict[str, Any]],
     location: tuple[str | None, str],
 ) -> dict[str, Any]:
-    relation_type, columns = shape
     database, schema = location
     return {
         "state_database": database,
         "state_schema": schema,
-        "name": warehouse.spelled(name),
+        "name": name,
         "relation_type": relation_type,
         "columns": [
             {"name": warehouse.spelled(column["name"]), "data_type": column["type"] or "VARCHAR"}
@@ -232,13 +232,13 @@ def mirror_batches(
     nodes: dict[str, dict[str, Any]],
     identities: dict[str, dict[str, str]],
     *,
-    shares: tuple[float, float],
+    built_share: float,
+    changed_share: float,
     edited_keys: frozenset[str] | None,
     seed: int,
     warehouse: Warehouse,
 ) -> dict[str, list[dict[str, Any]]]:
     """The catalog, fingerprint, consumption and observation records of the built warehouse."""
-    built_share, changed_share = shares
     rng: random.Random = random.Random(seed)
     state: tuple[str | None, str] = (warehouse.database, warehouse.schema)
     models: list[str] = sorted(key for key in nodes if key.startswith("model:"))
@@ -254,10 +254,18 @@ def mirror_batches(
         if kind == "source":
             location = (node["database"] or warehouse.database, node["schema"] or warehouse.schema)
             catalog.append(
-                relation(warehouse, node["table"] or name, ("TABLE", node["columns"]), location)
+                relation(
+                    warehouse,
+                    warehouse.spelled(node["table"] or name),
+                    "TABLE",
+                    node["columns"],
+                    location,
+                )
             )
         elif kind == "seed":
-            catalog.append(relation(warehouse, name, ("TABLE", node["columns"]), state))
+            catalog.append(
+                relation(warehouse, warehouse.spelled(name), "TABLE", node["columns"], state)
+            )
     latest_execution: dict[str, str] = {}
     for position, key in enumerate([*seeds, *upstream_first(built, nodes)]):
         kind, name = key.split(":", 1)
@@ -301,8 +309,9 @@ def mirror_batches(
             catalog.append(
                 relation(
                     warehouse,
-                    name,
-                    ("VIEW" if materialization == "view" else "TABLE", node["columns"]),
+                    warehouse.spelled(name),
+                    "VIEW" if materialization == "view" else "TABLE",
+                    node["columns"],
                     state,
                 )
             )
@@ -371,17 +380,15 @@ def mirror_batches(
         latest_execution[key] = digest("execution", key, "0")[:32]
     for table in STATE_TABLES:
         catalog.append(
-            relation(warehouse, table, ("TABLE", [{"name": "run_id", "type": "VARCHAR"}]), state)
+            relation(warehouse, table, "TABLE", [{"name": "run_id", "type": "VARCHAR"}], state)
         )
     for index in range(STRAY_RELATIONS):
         catalog.append(
             relation(
                 warehouse,
-                f"legacy_report_{index:04d}",
-                (
-                    "VIEW",
-                    [{"name": "id", "type": "NUMBER(38,0)"}, {"name": "value", "type": "VARCHAR"}],
-                ),
+                warehouse.spelled(f"legacy_report_{index:04d}"),
+                "VIEW",
+                [{"name": "id", "type": "NUMBER(38,0)"}, {"name": "value", "type": "VARCHAR"}],
                 state,
             )
         )
@@ -412,7 +419,8 @@ def main() -> None:
     batches = mirror_batches(
         published_nodes(options.control),
         planned_identities(options.capture, warehouse.dialect),
-        shares=(options.built_share, options.changed_share),
+        built_share=options.built_share,
+        changed_share=options.changed_share,
         edited_keys=None if options.edited is None else frozenset(options.edited),
         seed=options.seed,
         warehouse=warehouse,
