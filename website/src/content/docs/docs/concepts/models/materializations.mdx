@@ -134,8 +134,8 @@ Details:
 - When the build's role can't read or give back a grant, the build fails with `R007`. Give the
   build's role the right to manage grants on the table, or run the build as the role that owns it.
 - With staged promotion, that failure leaves the live table in place. With immediate promotion, a
-  table model is already rebuilt and may lack some of its grants; a rebuild of an incremental model
-  that isn't microbatch is staged, so its live table stays in place.
+  table model is already rebuilt and may lack some of its grants. A rebuild of an incremental model
+  that isn't microbatch leaves its live table in place.
 - On Snowflake, a grant to a share can't be given back to a rebuilt table, so the build fails with
   `R007` before it replaces the table.
 - On BigQuery, `GRANT` can't give back a conditional binding, or a binding to a member it can't

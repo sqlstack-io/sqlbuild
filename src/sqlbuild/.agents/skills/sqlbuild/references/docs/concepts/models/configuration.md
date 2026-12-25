@@ -344,7 +344,8 @@ Details:
   complete, also for a changed partition expiration, and copies the rebuilt table in its place, so
   queries in that moment find no table. Immediate promotion of a table model drops it before the
   rebuild, so queries find no table until the rebuild completes, and a rebuild that fails leaves no
-  table; a rebuild of an incremental model that isn't microbatch is staged in either mode. Access
+  table. A rebuild of an incremental model that isn't microbatch is staged in either mode, unless
+  immediate promotion refuses the model before it writes anything. Access
   granted on the table itself, labels and the table description set outside SQLBuild are not kept;
   grant access on the dataset instead, or grant it again after the rebuild.
 
