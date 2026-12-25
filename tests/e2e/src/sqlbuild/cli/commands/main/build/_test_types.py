@@ -2514,6 +2514,7 @@ class NullMergeKeyBuildE2ETestCase:
     expected_second_exit_code: int
     expected_second_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+    second_command: tuple[str, ...] = ("--no-color", "build")
 
 
 @dataclass(frozen=True)
@@ -2569,6 +2570,24 @@ class RepeatedKeyEdgeCaseE2ETestCase:
     edge_case: str
     expected_status: tuple[tuple[object, ...], ...]
     expected_sequence: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScenarioE2ETestCase:
+    """A scenario of the repeated-keys DuckShop edge case, run on the warehouse, and its summary."""
+
+    description: str
+    scenario: str
+    expected_summary: str
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScenarioRefusalE2ETestCase:
+    """A keyed model whose scenario fixture repeats a key, and what the failing scenario reports."""
+
+    description: str
+    strategy: str
+    expected_fragments: tuple[str, ...]
 
 
 @dataclass(frozen=True)
