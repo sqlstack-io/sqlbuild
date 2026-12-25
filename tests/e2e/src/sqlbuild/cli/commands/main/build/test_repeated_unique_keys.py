@@ -15,6 +15,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     RepeatedKeyFirstBuildE2ETestCase,
     RepeatedKeyNewestFirstBuildE2ETestCase,
     RepeatedKeyRebuildE2ETestCase,
+    RepeatedKeyScenarioE2ETestCase,
     RepeatedUniqueKeyBuildE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -238,17 +239,28 @@ def test_given_the_repeated_keys_edge_case_when_building_then_each_key_keeps_its
         ), output
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedKeyScenarioE2ETestCase(
+            description="newest_by models fully built from repeated keys keep each key's newest row",
+            scenario="newest_order_events",
+            expected_summary="PASS=1  FAIL=0  TOTAL=1",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_the_repeated_keys_edge_case_when_running_its_scenario_then_each_key_keeps_its_newest_row(
-    tmp_path: Path,
+    tmp_path: Path, test_case: RepeatedKeyScenarioE2ETestCase
 ) -> None:
     project_dir: Path = tmp_path / "repeated_keys"
     shutil.copytree(_EDGE_CASES / "repeated_keys", project_dir)
 
     scenario: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "scenario", "test", "--run-on", "warehouse", "newest_order_events"),
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse", test_case.scenario),
         project_dir=project_dir,
     )
 
     output: str = scenario.stdout + scenario.stderr
     assert scenario.returncode == 0, output
-    assert "PASS=1  FAIL=0  TOTAL=1" in output, output
+    assert test_case.expected_summary in output, output

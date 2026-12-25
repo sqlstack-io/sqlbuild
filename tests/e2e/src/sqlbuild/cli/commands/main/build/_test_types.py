@@ -2572,6 +2572,15 @@ class RepeatedKeyEdgeCaseE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedKeyScenarioE2ETestCase:
+    """A scenario of the repeated-keys DuckShop edge case, run on the warehouse, and its summary."""
+
+    description: str
+    scenario: str
+    expected_summary: str
+
+
+@dataclass(frozen=True)
 class DeclaredColumnOrderE2ETestCase:
     """An enforced contract declaring columns in another order than the model selects them."""
 
