@@ -14,6 +14,7 @@ from dagnet.runtime.observability.models import OperationAttributes
 from sqlbuild._native import PREVIOUS_RELATION_PREFIX, REBUILD_RELATION_PREFIX
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.adapter.contract.types import BuiltinAdapter, RelationType
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
@@ -328,6 +329,13 @@ def promote_staged_relation(
 
 
 def _artifact_name(*, logical_name: str, fixed_prefix: str, identifier_limit: int) -> str:
+    if is_quoted_identifier(logical_name):
+        fitted_name: str = _artifact_name(
+            logical_name=logical_name[1:-1],
+            fixed_prefix=fixed_prefix,
+            identifier_limit=identifier_limit,
+        )
+        return f'"{fitted_name}"'
     available: int = identifier_limit - len(fixed_prefix)
     if len(logical_name) <= available:
         return fixed_prefix + logical_name

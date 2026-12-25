@@ -861,10 +861,14 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         return ".".join(parts)
 
     def _with_suffixed_relation_name(self, *, relation: str, suffix: str) -> str:
-        """`relation` with `suffix` added to its unquoted name, which then needs no quotes."""
+        """`relation` with `suffix` added to its unquoted name, quoted again if it was quoted."""
 
         parts: list[str] = relation.split(".")
-        parts[-1] = f"{self._relation_name(relation)}{suffix}"
+        name: str = self._relation_name(relation)
+        suffixed: str = f"{name}{suffix}"
+        parts[-1] = (
+            self.render_exact_identifier(suffixed) if parts[-1].strip() != name else suffixed
+        )
         return ".".join(parts)
 
     def render_clone(

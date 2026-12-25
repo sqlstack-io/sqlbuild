@@ -1,4 +1,4 @@
-"""PostgreSQL e2e: models named after reserved words build, merge and read like any other."""
+"""PostgreSQL e2e: models named after reserved words or quoted names build like any other."""
 
 from __future__ import annotations
 
@@ -63,10 +63,37 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
                 "order_totals": ((3, 103), (4, 104), (5, 105), (6, 206)),
             },
         ),
+        PostgresReservedWordModelsE2ETestCase(
+            description="tables and a delete_insert incremental named with spaces rebuild",
+            models={
+                "large_orders": (
+                    "MODEL (description 'Orders over 102 cents.', materialized table,\n"
+                    "  alias '\"large orders\"');\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders") '
+                    "WHERE amount_cents > 102\n"
+                ),
+                "replaced_orders": (
+                    "MODEL (description 'Orders replaced by id.', materialized incremental,\n"
+                    "  incremental_strategy delete_insert, unique_key [order_id],\n"
+                    "  alias '\"replaced orders\"');\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders")\n'
+                ),
+                "order_totals": (
+                    "MODEL (description 'Each large order.', materialized table);\n\n"
+                    'SELECT l.order_id, r.amount_cents FROM __ref("large_orders") AS l\n'
+                    'JOIN __ref("replaced_orders") AS r ON r.order_id = l.order_id\n'
+                ),
+            },
+            expected_rows={
+                '"large orders"': ((3, 103), (4, 104), (5, 105), (6, 206)),
+                '"replaced orders"': ((1, 101), (2, 102), (3, 103), (4, 104), (5, 105), (6, 206)),
+                "order_totals": ((3, 103), (4, 104), (5, 105), (6, 206)),
+            },
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_models_named_after_reserved_words_when_rebuilding_on_postgres_then_rows_merge(
+def test_given_reserved_or_quoted_model_names_when_rebuilding_on_postgres_then_rows_match(
     tmp_path: Path,
     test_case: PostgresReservedWordModelsE2ETestCase,
     postgres_e2e_config: dict[str, object],
@@ -90,19 +117,20 @@ def test_given_models_named_after_reserved_words_when_rebuilding_on_postgres_the
             config=postgres_e2e_config,
         )
 
-        rebuild: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "build"), project_dir=project_dir
-        )
+        for command in (("--no-color", "build"), ("--no-color", "build", "--full-refresh")):
+            rebuild: subprocess.CompletedProcess[str] = run_sqb(
+                command=command, project_dir=project_dir
+            )
 
-        assert rebuild.returncode == 0, rebuild.stdout + rebuild.stderr
-        for relation, rows in test_case.expected_rows.items():
-            assert (
-                fetch_postgres_rows(
-                    sql=f"SELECT * FROM {schema_name}.{relation} ORDER BY 1",
-                    config=postgres_e2e_config,
-                )
-                == rows
-            ), relation
+            assert rebuild.returncode == 0, rebuild.stdout + rebuild.stderr
+            for relation, rows in test_case.expected_rows.items():
+                assert (
+                    fetch_postgres_rows(
+                        sql=f"SELECT * FROM {schema_name}.{relation} ORDER BY 1",
+                        config=postgres_e2e_config,
+                    )
+                    == rows
+                ), (command, relation)
     finally:
         cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)

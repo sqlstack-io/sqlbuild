@@ -87,6 +87,20 @@ _SIBLING_HASH: str = hashlib.sha256(f"{_LONG_BASE[:62]}x".encode()).hexdigest()[
             identifier_limit=63,
             expected_name=f"{'a' * 44}_{_MULTIBYTE_HASH}__staging",
         ),
+        FitAuxiliaryRelationNameTestCase(
+            description="quoted name takes the suffix inside its quotes",
+            base_name='"large orders"',
+            suffix="__staging",
+            identifier_limit=63,
+            expected_name='"large orders__staging"',
+        ),
+        FitAuxiliaryRelationNameTestCase(
+            description="long quoted name is fitted inside its quotes",
+            base_name=f'"{_LONG_BASE[:63]}"',
+            suffix="__staging",
+            identifier_limit=63,
+            expected_name=f'"{_LONG_BASE[:45]}_{_HASHES[63]}__staging"',
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -100,7 +114,10 @@ def test_given_identifier_limit_when_fitting_auxiliary_name_then_returns_expecte
     )
 
     assert fitted == test_case.expected_name
-    assert len(fitted.encode("utf-8")) <= test_case.identifier_limit
+    assert (
+        len(fitted.removeprefix('"').removesuffix('"').encode("utf-8"))
+        <= test_case.identifier_limit
+    )
     assert fitted != test_case.base_name
 
 
