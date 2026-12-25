@@ -894,7 +894,13 @@ class PostgresAdapter(
         )
 
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
         del database
         query: str = (
@@ -915,6 +921,7 @@ class PostgresAdapter(
             "AND dependent.oid <> referenced.oid "
             f"AND referenced_namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND referenced.relname = {_quote_sql_string(name)} "
+            f"{_excluded_views_condition(excluding)}"
             "ORDER BY 1, 2"
         )
         cursor: Any = connection.execute(query)
@@ -3286,6 +3293,18 @@ def _stored_schema(schema: str) -> str:
     """The schema as PostgreSQL stores it unquoted: ASCII capitals folded, others such as Ü kept."""
 
     return schema.translate(_ASCII_FOLD)
+
+
+def _excluded_views_condition(views: tuple[tuple[str | None, str], ...]) -> str:
+    """A condition leaving out each (schema, name) view, as PostgreSQL stores the names."""
+
+    if not views:
+        return ""
+    pairs: str = ", ".join(
+        f"({_quote_sql_string(_stored_schema(schema or ''))}, {_quote_sql_string(name)})"
+        for schema, name in views
+    )
+    return f"AND (dependent_namespace.nspname, dependent.relname) NOT IN ({pairs}) "
 
 
 def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:

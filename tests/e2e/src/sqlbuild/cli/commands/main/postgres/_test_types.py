@@ -577,3 +577,31 @@ class RepeatedUniqueKeyTestCase:
     expected_second_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresRebuiltTableViewsE2ETestCase:
+    """A model with views over it, rebuilt twice after its source gains a row."""
+
+    description: str
+    model_sql: str
+    rebuild_command: tuple[str, ...]
+    expected_ids: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresOldNameViewColumnChangeE2ETestCase:
+    """A renamed table model rebuilt with changed columns under its compatibility view."""
+
+    description: str
+    columns: str
+    expected_view_columns: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresPreviousTableViewE2ETestCase:
+    """A view left reading the moved-aside table when a full refresh runs again."""
+
+    description: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]

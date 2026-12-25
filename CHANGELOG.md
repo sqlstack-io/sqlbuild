@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.409.7](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.6...v0.409.7) (2026-12-25)
+
+
+### Bug Fixes
+
+* fail on SQL Server text casts, seeds and code pages that would change text, and drop dead Fensu scopes ([c79f12f](https://github.com/sqlstack-io/sqlbuild/commit/c79f12f44fc6df2837467d1545f6ba9ef1e8867f))
+* resolve an aliased join group's members when checking a build against open sources ([#2762](https://github.com/sqlstack-io/sqlbuild/issues/2762)) ([afdfbb0](https://github.com/sqlstack-io/sqlbuild/commit/afdfbb018240264f875dc2ed574dd64c4f2d5514))
+
 ## [0.409.6](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.5...v0.409.6) (2026-12-25)
 
 

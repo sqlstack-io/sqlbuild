@@ -60,20 +60,7 @@ def promote_and_record(
             sql=old_name_state_table_sql(adapter=adapter, relation=requirement.new),
         )
     with adapter.transaction(connection):
-        rebinds: tuple[str, ...] = (
-            adapter.capture_dependent_view_rebinds(
-                connection=connection,
-                database=entry.destination.database,
-                schema=entry.destination.schema or "",
-                name=entry.destination.name,
-            )
-            if names.destination_exists
-            else ()
-        )
         _promote(adapter=adapter, connection=connection, entry=entry, names=names)
-        statement: str
-        for statement in rebinds:
-            _ = adapter.execute(connection=connection, sql=statement)
         if requirement is not None:
             record_old_name_fact(
                 adapter=adapter,
