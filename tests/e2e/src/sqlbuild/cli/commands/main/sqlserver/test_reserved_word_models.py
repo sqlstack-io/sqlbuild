@@ -27,6 +27,14 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _RESERVED_WORD_MODELS: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/reserved_word_models"
+_RESERVED_WORD_MODEL_FILES: tuple[str, ...] = (
+    "sql/sources/raw.yml",
+    "sql/models/inner.sql",
+    "sql/models/order.sql",
+    "sql/models/order_totals.sql",
+    "sql/models/orders.sql",
+    "sql/models/select.sql",
+)
 
 
 @pytest.mark.parametrize(
@@ -62,11 +70,10 @@ def test_given_models_named_after_reserved_words_when_building_twice_on_sqlserve
             config=config,
         )
         repo_files: dict[str, str] = {
-            str(path.relative_to(_RESERVED_WORD_MODELS)): path.read_text(encoding="utf-8").replace(
-                "schema: main", f"schema: {schema}"
-            )
-            for path in sorted(_RESERVED_WORD_MODELS.rglob("*"))
-            if path.is_file()
+            path: (_RESERVED_WORD_MODELS / path)
+            .read_text(encoding="utf-8")
+            .replace("schema: main", f"schema: {schema}")
+            for path in _RESERVED_WORD_MODEL_FILES
         }
         repo_files["sqlbuild_project.toml"] = build_sqlserver_project_toml(
             project_name="reserved_word_models", schema_name=schema, config=config

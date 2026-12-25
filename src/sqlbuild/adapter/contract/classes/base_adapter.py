@@ -2159,11 +2159,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         return None
 
     def render_relation_name_part(self, part: str) -> str:
-        """One part of a relation name as written, or quoted when the dialect reserves the word.
-
-        The quoted part names the relation the unquoted word would, so it takes the case the
-        dialect folds unquoted names to. Every other part stays exactly as written.
-        """
+        """One relation name part as written, or quoted in its folded case when reserved."""
 
         dialect: str = self.sql_analysis_dialect_name or "generic"
         if is_quoted_identifier(part) or not reserves_relation_name(dialect, part):
