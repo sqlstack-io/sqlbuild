@@ -1275,7 +1275,9 @@ class SnowflakeAdapter(
         unique_key: tuple[str, ...],
         columns: tuple[str, ...] | None = None,
     ) -> tuple[str, ...]:
-        staged: str = f"{destination}{DELETE_INSERT_RELATION_SUFFIX}"
+        staged: str = self._with_suffixed_relation_name(
+            relation=destination, suffix=DELETE_INSERT_RELATION_SUFFIX
+        )
         key_condition: str = " AND ".join(
             f"{destination}.{self.render_identifier(k)} = {staged}.{self.render_identifier(k)}"
             for k in unique_key

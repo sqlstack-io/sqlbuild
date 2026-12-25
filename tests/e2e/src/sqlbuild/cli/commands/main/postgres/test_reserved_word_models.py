@@ -42,6 +42,13 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
                     "  incremental_strategy merge, unique_key [order_id]);\n\n"
                     'SELECT order_id, amount_cents FROM __source("raw_orders")\n'
                 ),
+                "table": (
+                    "MODEL (description 'Orders over 102 cents replaced by id.',\n"
+                    "  materialized incremental, incremental_strategy delete_insert,\n"
+                    "  unique_key [order_id]);\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders") '
+                    "WHERE amount_cents > 102\n"
+                ),
                 "order_totals": (
                     "MODEL (description 'Each order with its amount.', materialized table);\n\n"
                     'SELECT d.order_id, i.amount_cents FROM __ref("order") AS d\n'
@@ -52,6 +59,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
                 '"inner"': ((3, 103), (4, 104), (5, 105), (6, 206)),
                 '"order"': ((3,), (4,), (5,), (6,)),
                 '"select"': ((1, 101), (2, 102), (3, 103), (4, 104), (5, 105), (6, 206)),
+                '"table"': ((3, 103), (4, 104), (5, 105), (6, 206)),
                 "order_totals": ((3, 103), (4, 104), (5, 105), (6, 206)),
             },
         ),

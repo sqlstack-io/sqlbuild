@@ -16,8 +16,8 @@ from sqlbuild._native import (
     SqlLexicalSyntax,
     SqlValue,
     SqlValueKind,
-    reserves_relation_name,
     render_insert_source_freshness_records_sql,
+    reserves_relation_name,
 )
 from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
@@ -858,6 +858,13 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     def _with_replaced_relation_name(self, *, relation: str, name: str) -> str:
         parts: list[str] = relation.split(".")
         parts[-1] = self.render_identifier(name)
+        return ".".join(parts)
+
+    def _with_suffixed_relation_name(self, *, relation: str, suffix: str) -> str:
+        """`relation` with `suffix` added to its unquoted name, which then needs no quotes."""
+
+        parts: list[str] = relation.split(".")
+        parts[-1] = f"{self._relation_name(relation)}{suffix}"
         return ".".join(parts)
 
     def render_clone(
