@@ -21,6 +21,15 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _RESERVED_WORD_MODELS: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/reserved_word_models"
+_RESERVED_WORD_MODEL_FILES: tuple[str, ...] = (
+    "sqlbuild_project.toml",
+    "sql/sources/raw.yml",
+    "sql/models/inner.sql",
+    "sql/models/order.sql",
+    "sql/models/order_totals.sql",
+    "sql/models/orders.sql",
+    "sql/models/select.sql",
+)
 _EXECUTED_SQL: str = (
     "SELECT s.statement_kind, a.text FROM statements AS s JOIN artifacts AS a "
     "ON a.statement_id = s.statement_id AND a.role = 'executed_sql' "
@@ -98,9 +107,8 @@ def test_given_models_named_after_reserved_words_when_building_twice_then_both_s
         tmp_path=tmp_path,
         project_name="reserved_word_models",
         repo_files={
-            str(path.relative_to(_RESERVED_WORD_MODELS)): path.read_text(encoding="utf-8")
-            for path in sorted(_RESERVED_WORD_MODELS.rglob("*"))
-            if path.is_file()
+            path: (_RESERVED_WORD_MODELS / path).read_text(encoding="utf-8")
+            for path in _RESERVED_WORD_MODEL_FILES
         },
     )
     db_path: Path = project_dir / "shop.duckdb"

@@ -1,0 +1,10 @@
+seeds:
+  - name: order_amounts
+    description: Order amounts, one row per order until a test repeats one.
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: updated_at
+        type: INTEGER
+      - name: amount_cents
+        type: INTEGER

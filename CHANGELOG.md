@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.409.8](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.7...v0.409.8) (2026-12-25)
+
+
+### Bug Fixes
+
+* check an immediate full rebuild in staging before it replaces the live table ([#2777](https://github.com/sqlstack-io/sqlbuild/issues/2777)) ([24873a9](https://github.com/sqlstack-io/sqlbuild/commit/24873a9587623478d85bd2c094e88403eb32b037))
+* keep a Python node's helpers in its identity when the project sits in a folder named env ([#2778](https://github.com/sqlstack-io/sqlbuild/issues/2778)) ([a3e46d3](https://github.com/sqlstack-io/sqlbuild/commit/a3e46d34463ade50e6539c9cd95097cb485d5c04))
+* **postgres:** stop views over a rebuilt table reading its old rows ([#2776](https://github.com/sqlstack-io/sqlbuild/issues/2776)) ([ca03ad4](https://github.com/sqlstack-io/sqlbuild/commit/ca03ad416ce7798140e3d47899526dba48374b57))
+
 ## [0.409.7](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.6...v0.409.7) (2026-12-25)
 
 

@@ -404,7 +404,7 @@ class ClickHouseAdapter(
             )
         if schema is not None:
             return (
-                f"{self.render_relation_name_part(schema)}.{self.render_relation_name_part(name)}"
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
             )
         return None
 

@@ -20,6 +20,13 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 )
 
 _QUOTED_MODEL_NAMES: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/quoted_model_names"
+_QUOTED_MODEL_NAME_FILES: tuple[str, ...] = (
+    "sqlbuild_project.toml",
+    "sql/sources/raw.yml",
+    "sql/models/large_orders.sql",
+    "sql/models/order_totals.sql",
+    "sql/models/replaced_orders.sql",
+)
 
 
 @pytest.mark.parametrize(
@@ -54,9 +61,8 @@ def test_given_quoted_model_names_when_rebuilding_and_fully_refreshing_then_rows
         tmp_path=tmp_path,
         project_name="quoted_model_names",
         repo_files={
-            str(path.relative_to(_QUOTED_MODEL_NAMES)): path.read_text(encoding="utf-8")
-            for path in sorted(_QUOTED_MODEL_NAMES.rglob("*"))
-            if path.is_file()
+            path: (_QUOTED_MODEL_NAMES / path).read_text(encoding="utf-8")
+            for path in _QUOTED_MODEL_NAME_FILES
         },
     )
     db_path: Path = project_dir / "shop.duckdb"

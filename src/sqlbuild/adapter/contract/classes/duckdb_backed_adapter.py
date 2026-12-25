@@ -805,11 +805,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
 
         if database is not None and schema is not None:
             return ".".join(
-                self.render_relation_name_part(part) for part in (database, schema, name)
+                self._render_relation_name_part(part) for part in (database, schema, name)
             )
         if schema is not None:
             return (
-                f"{self.render_relation_name_part(schema)}.{self.render_relation_name_part(name)}"
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
             )
         return None
 
