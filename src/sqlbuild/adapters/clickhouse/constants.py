@@ -21,6 +21,8 @@ SESSION_SETTINGS: dict[str, object] = {
     "cast_string_to_date_time_mode": "best_effort",
     "insert_null_as_default": 0,
 }
+DEFAULT_SESSION_SETTINGS: dict[str, object] = {"async_insert": 0}
+READONLY_CLIENT_ERROR: str = "Setting {name} is readonly"
 SETTING_CONFLICT_CODE: str = "A710"
 READONLY_SETTING: str = "readonly"
 SETTINGS_LOCKED_READONLY: str = "1"

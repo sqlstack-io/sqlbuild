@@ -58,6 +58,7 @@ class ClickHousePhysicalLayoutE2ETestCase:
     first_events: str
     later_events: str
     expected_create_fragments: tuple[str, ...]
+    expected_primary_key_columns: tuple[str, ...]
     expected_partition_rewrites: dict[str, bool]
     expected_totals: tuple[tuple[object, ...], ...]
 
@@ -275,6 +276,7 @@ class ClickHouseRecallViewEquivalenceTestCase:
     all_views: tuple[str, ...]
     expected_statuses: list[list[object]]
     expected_added_columns: tuple[tuple[tuple[object, ...], ...], ...]
+    expected_dictionary_encoded_columns: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -509,6 +511,7 @@ class ClickHouseLoadSettingClashE2ETestCase:
 class ClickHouseLoadSettingsE2ETestCase:
     description: str
     loader_profile: str
+    builder_profile: str
     builder_settings: str
     expected_load_settings: tuple[tuple[object, ...], ...]
     expected_model_settings: tuple[tuple[object, ...], ...]
