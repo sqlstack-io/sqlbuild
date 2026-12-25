@@ -1,5 +1,6 @@
 //! Why a model's `alias` cannot name its table in the project's dialect, if it cannot.
 
+use sqlbabel_syntax::tokens::errors::Error as TokenError;
 use sqlbabel_syntax::tokens::models::{Token, TokenType};
 
 use crate::analysis_route::constants::{BIGQUERY_DIALECT, DATABRICKS_DIALECT};
@@ -19,7 +20,18 @@ pub fn alias_problem(dialect_name: Option<&str>, alias: &str) -> Option<AliasPro
     let AnalysisRoute::Native(native) = analysis_route(dialect_name) else {
         return None;
     };
-    let tokens: Vec<Token> = native.tokens(alias).ok()?;
+    let tokens: Vec<Token> = match native.tokens(alias) {
+        Ok(tokens) => tokens,
+        Err(TokenError::Tokenize { .. }) => Vec::new(),
+        Err(error) => {
+            return Some(AliasProblem {
+                message: format!("alias {alias} could not be read as {engine} SQL: {error}"),
+                help: format!(
+                    "write the name bare, or in backticks, the way {engine} quotes names"
+                ),
+            });
+        }
+    };
     let name: String = match tokens.as_slice() {
         [token] if token.token_type == TokenType::String && alias.starts_with('"') => {
             return Some(double_quoted(dialect_name, engine, alias, &token.text));

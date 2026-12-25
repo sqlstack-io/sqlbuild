@@ -1380,14 +1380,14 @@ class DatabricksAdapter(
             database=database,
             schema=schema,
             name=name,
-            fold=str,
+            fold=str.lower,
         )
         if answered:
             return listed is not None
         query: str = (
             f"SELECT 1 FROM {self._information_schema(database)}.tables "
             f"WHERE table_schema = {self._string_literal(schema)} "
-            f"AND table_name = {self._string_literal(name)}"
+            f"AND table_name = {self._string_literal(name.lower())}"
         )
         cursor: Any = connection.cursor()
         try:
@@ -1413,7 +1413,9 @@ class DatabricksAdapter(
         )
         query += self._build_in_filter(column="table_schema", values=schemas)
         if names:
-            query += self._build_in_filter(column="table_name", values=names)
+            query += self._build_in_filter(
+                column="table_name", values=tuple(name.lower() for name in names)
+            )
         cursor: Any = connection.cursor()
         try:
             cursor.execute(query)
@@ -1528,7 +1530,7 @@ class DatabricksAdapter(
             "SELECT column_name, full_data_type "
             f"FROM {self._information_schema(database)}.columns "
             f"WHERE table_schema = {self._string_literal(schema)} "
-            f"AND table_name = {self._string_literal(name)} "
+            f"AND table_name = {self._string_literal(name.lower())} "
             "ORDER BY ordinal_position"
         )
         cursor: Any = connection.cursor()
@@ -1565,7 +1567,13 @@ class DatabricksAdapter(
             "SELECT table_schema, table_name, column_name, full_data_type "
             f"FROM {self._information_schema(database)}.columns WHERE 1=1"
             + self._build_in_filter(column="table_schema", values=schemas)
-            + (self._build_in_filter(column="table_name", values=names) if names else "")
+            + (
+                self._build_in_filter(
+                    column="table_name", values=tuple(name.lower() for name in names)
+                )
+                if names
+                else ""
+            )
             + " ORDER BY table_schema, table_name, ordinal_position"
         )
         cursor: Any = connection.cursor()

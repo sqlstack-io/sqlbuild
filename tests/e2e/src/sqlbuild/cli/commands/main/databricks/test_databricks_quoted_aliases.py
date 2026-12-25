@@ -17,7 +17,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.databricks.helpers import (
     cleanup_databricks_schema,
     fetch_databricks_rows,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    aliased_orders_model,
+    prepare_inline_project,
+    run_sqb,
+)
 from tests.integration.src.sqlbuild.adapters.databricks.helpers import (
     build_databricks_connection_config,
     build_unique_schema_name,
@@ -27,13 +31,6 @@ _ORDER_TOTALS_SQL: str = (
     "MODEL (description 'Each order.', materialized table);\n\n"
     'SELECT order_id, amount_cents FROM __ref("large_orders")\n'
 )
-
-
-def _aliased_model(*, alias: str) -> str:
-    return (
-        f"MODEL (description 'Orders.', materialized table, alias '{alias}');\n\n"
-        "SELECT 1 AS order_id, 103 AS amount_cents\n"
-    )
 
 
 @pytest.mark.parametrize(
@@ -82,7 +79,7 @@ def test_given_alias_databricks_cannot_hold_when_compiling_then_compile_refuses_
             "sqlbuild_project.toml": build_databricks_project_toml(
                 project_name="databricks_refused_alias", schema_name=schema_name
             ),
-            "sql/models/large_orders.sql": _aliased_model(alias=test_case.alias),
+            "sql/models/large_orders.sql": aliased_orders_model(alias=test_case.alias),
         },
     )
 
@@ -105,10 +102,16 @@ def test_given_alias_databricks_cannot_hold_when_compiling_then_compile_refuses_
             expected_tables=(("order_totals",), ("orders",)),
             expected_rows={"`Orders`": ((1, 103),), "order_totals": ((1, 103),)},
         ),
+        DatabricksQuotedAliasE2ETestCase(
+            description="a bare mixed-case name is found as the lower-case table it names",
+            aliases={"large_orders": "Orders"},
+            expected_tables=(("order_totals",), ("orders",)),
+            expected_rows={"Orders": ((1, 103),), "order_totals": ((1, 103),)},
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_backticked_alias_when_building_on_databricks_then_it_names_its_table(
+def test_given_mixed_case_alias_when_building_on_databricks_then_it_names_its_table(
     tmp_path: Path, test_case: DatabricksQuotedAliasE2ETestCase
 ) -> None:
     schema_name: str = build_unique_schema_name(prefix="sqlbuild_quoted_alias")
@@ -120,7 +123,9 @@ def test_given_backticked_alias_when_building_on_databricks_then_it_names_its_ta
             "sqlbuild_project.toml": build_databricks_project_toml(
                 project_name="databricks_quoted_alias", schema_name=schema_name
             ),
-            "sql/models/large_orders.sql": _aliased_model(alias=test_case.aliases["large_orders"]),
+            "sql/models/large_orders.sql": aliased_orders_model(
+                alias=test_case.aliases["large_orders"]
+            ),
             "sql/models/order_totals.sql": _ORDER_TOTALS_SQL,
         },
     )
@@ -138,7 +143,9 @@ def test_given_backticked_alias_when_building_on_databricks_then_it_names_its_ta
         assert first.returncode == 0, first.stdout + first.stderr
         assert plan.returncode == 0, plan.stdout + plan.stderr
         assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
-        assert {model["reason"] for model in json.loads(plan.stdout)["models"]} == {"no_change"}
+        assert {
+            model["name"]: model["reason"] for model in json.loads(plan.stdout)["models"]
+        } == dict.fromkeys(test_case.aliases.keys() | {"order_totals"}, "no_change")
         assert (
             fetch_databricks_rows(
                 schema_name=schema_name,

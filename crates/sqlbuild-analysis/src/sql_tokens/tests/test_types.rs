@@ -32,7 +32,7 @@ pub(super) struct AliasProblemTestCase {
     pub(super) description: &'static str,
     pub(super) dialect: Option<&'static str>,
     pub(super) alias: &'static str,
-    pub(super) expected: Option<(&'static str, &'static str)>,
+    pub(super) expected_problem: Option<(&'static str, &'static str)>,
 }
 
 /// A model's `alias` in a dialect, and the name it stores as when its quotes are the dialect's own.
@@ -40,5 +40,5 @@ pub(super) struct StoredAliasTestCase {
     pub(super) description: &'static str,
     pub(super) dialect: Option<&'static str>,
     pub(super) alias: &'static str,
-    pub(super) expected: Option<&'static str>,
+    pub(super) expected_name: Option<&'static str>,
 }

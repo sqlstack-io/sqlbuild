@@ -17,7 +17,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.bigquery.helpers import (
     cleanup_bigquery_dataset,
     fetch_bigquery_rows,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    aliased_orders_model,
+    prepare_inline_project,
+    run_sqb,
+)
 from tests.integration.src.sqlbuild.adapters.bigquery.helpers import (
     build_bigquery_connection_config,
     build_unique_dataset_name,
@@ -27,13 +31,6 @@ _ORDER_TOTALS_SQL: str = (
     "MODEL (description 'Each large order.', materialized table);\n\n"
     'SELECT order_id, amount_cents FROM __ref("large_orders")\n'
 )
-
-
-def _aliased_model(*, alias: str, order_id: int) -> str:
-    return (
-        f"MODEL (description 'Orders.', materialized table, alias '{alias}');\n\n"
-        f"SELECT {order_id} AS order_id, {order_id + 102} AS amount_cents\n"
-    )
 
 
 @pytest.mark.parametrize(
@@ -71,7 +68,7 @@ def test_given_double_quoted_alias_when_compiling_on_bigquery_then_compile_refus
             "sqlbuild_project.toml": build_bigquery_project_toml(
                 project_name="bigquery_refused_alias", dataset_name=dataset_name
             ),
-            "sql/models/large_orders.sql": _aliased_model(alias=test_case.alias, order_id=1),
+            "sql/models/large_orders.sql": aliased_orders_model(alias=test_case.alias, order_id=1),
         },
     )
 
@@ -112,10 +109,10 @@ def test_given_backticked_aliases_when_building_on_bigquery_then_they_name_their
             "sqlbuild_project.toml": build_bigquery_project_toml(
                 project_name="bigquery_quoted_alias", dataset_name=dataset_name
             ),
-            "sql/models/large_orders.sql": _aliased_model(
+            "sql/models/large_orders.sql": aliased_orders_model(
                 alias=test_case.aliases["large_orders"], order_id=1
             ),
-            "sql/models/mixed_orders.sql": _aliased_model(
+            "sql/models/mixed_orders.sql": aliased_orders_model(
                 alias=test_case.aliases["mixed_orders"], order_id=2
             ),
             "sql/models/order_totals.sql": _ORDER_TOTALS_SQL,
@@ -136,7 +133,9 @@ def test_given_backticked_aliases_when_building_on_bigquery_then_they_name_their
         assert first.returncode == 0, first.stdout + first.stderr
         assert plan.returncode == 0, plan.stdout + plan.stderr
         assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
-        assert {model["reason"] for model in json.loads(plan.stdout)["models"]} == {"no_change"}
+        assert {
+            model["name"]: model["reason"] for model in json.loads(plan.stdout)["models"]
+        } == dict.fromkeys(test_case.aliases.keys() | {"order_totals"}, "no_change")
         assert (
             fetch_bigquery_rows(
                 dataset_name=dataset_name,

@@ -209,6 +209,7 @@ pub(crate) fn finished<B: ConfigBuildHost>(
     let stored: Option<String> = string_entry(&values, ALIAS_KEY).and_then(|alias| {
         (model.inputs.stored_alias)(model.inputs.adapter.as_deref(), &alias.text()?)
     });
+    let rewritten_alias: bool = stored.is_some();
     if let Some(name) = stored {
         values = inserted_entry(
             values,
@@ -227,6 +228,9 @@ pub(crate) fn finished<B: ConfigBuildHost>(
         .filter(|name| !own_header_keys.contains(name))
         .collect();
     own_header_keys.extend(restored);
+    if rewritten_alias {
+        own_header_keys.retain(|name| name != ALIAS_KEY);
+    }
     Ok(BuiltModelConfig {
         values,
         header_keys: sorted_header_keys(header.entries)?,

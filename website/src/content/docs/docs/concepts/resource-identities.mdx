@@ -30,6 +30,25 @@ A rename you make by hand creates a new resource. Its build history, fingerprint
 start fresh, and selectors and integrations that use the old name, such as Dagster asset keys, need
 updating too. Compile before you build.
 
+## Quoting an alias
+
+`alias` names the table or view a model builds. To keep a name with a space or capital letters,
+write it inside the warehouse's own identifier quotes, within the header string:
+
+```sql
+MODEL (
+  description 'Orders over 100.',
+  materialized table,
+  alias '`large orders`',
+);
+```
+
+| Adapter | Quotes | Refused with `A017` |
+|---------|--------|---------------------|
+| BigQuery | Backticks, as in ``alias '`large orders`'`` | Double quotes, which BigQuery reads as a string |
+| Databricks | Backticks, as in ``alias '`Orders`'`` | Double quotes; names with spaces, periods, forward slashes or control characters, which Unity Catalog can't hold |
+| DuckDB, PostgreSQL, Snowflake | Double quotes, as in `alias '"large orders"'` | |
+
 ## Details
 
 - A private scoped declaration starts with exactly one underscore, such as `_country_codes`. Public
@@ -39,6 +58,11 @@ updating too. Compile before you build.
   snake_case.
 - Warehouse names are not affected: databases, schemas, tables, aliases, columns, tags and groups
   follow the warehouse's own rules.
+- Databricks stores every table name in lower case, so `` alias '`Orders`' `` and `alias 'Orders'`
+  both build the table `orders`.
+- A Databricks table built from a double-quoted alias such as `alias '"Orders"'` is named
+  `"orders"`, quotes included. The `A017` error names that table; pick a new alias, then rename or
+  drop the old table yourself.
 - Paths SQLBuild reads, such as models, tests, scenarios and source or schema YAML files, must be
   valid UTF-8, including the folders above them. Otherwise compilation fails with `D016`, showing
   each invalid byte as `\xNN`. `sqb scope` reports such a file and continues.
