@@ -1,6 +1,6 @@
 <script lang="ts">
 	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
-	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import LineageBrowser from './lineage-browser.svelte';
 	import LineageInspector from './lineage-inspector.svelte';
@@ -20,24 +20,24 @@
 	import { type Node, type Edge } from '@xyflow/svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
-	import StubNode from '$lib/components/lineage/stub-node.svelte';
+	import StubNode from '@sqlstack/dagnet-ui/lineage/stub-node.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import HammerIcon from '@lucide/svelte/icons/hammer';
-	import NodeFieldsPopover from '$lib/components/lineage/node-fields-popover.svelte';
+	import NodeFieldsPopover from '@sqlstack/dagnet-ui/lineage/node-fields-popover.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { tracePath } from '@sqlstack/dagnet-ui/lineage/trace';
-	import { edgeStyle, edgesTouching } from '$lib/lineage/visible-edges';
+	import { edgeStyle, edgesTouching } from '@sqlstack/dagnet-ui/lineage/visible-edges';
 	import CountEdge from '$lib/lineage/count-edge.svelte';
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
 	import { READABLE_ZOOM, absolutePosition as positionOn, fitViewport, viewKeeping, type Viewport } from '@sqlstack/ui-kit/graph/fit';
 	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
-	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
+	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import { CARD_HEIGHT } from '@sqlstack/ui-kit/graph/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
 	import { page } from '$app/state';
@@ -48,7 +48,7 @@
 	import { catalogNodes as sharedCatalog, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { shortName } from '$lib/build-area/labels';
 	import { cardStatus, folderOf, managedLoaders } from '$lib/lineage/catalog-graph';
-	import { LOOP, MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, opensByFolder, settleOpens, tooManyToDraw, folderTree, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
+	import { LOOP, MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, opensByFolder, settleOpens, tooManyToDraw, folderTree, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '@sqlstack/dagnet-ui/lineage/folder-graph';
 	import { coveredFolders, folderTerms, holdsTerms, lineageGraph, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';

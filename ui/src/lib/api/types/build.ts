@@ -60,6 +60,12 @@ export type CatalogNode = {
 	kind: NodeKind;
 	/** e.g. `table`, `view`, `incremental · merge`, `incremental · microbatch`; null for sources and Python nodes. */
 	materialization: string | null;
+	/** The kind as cards and inspectors name it (`kindLine`). */
+	kindLine: string;
+	/** The node's icon (`nodeIconKey`). */
+	icon: string;
+	/** The folder the project layout groups the node in, without its declared group (`viewFields`). */
+	folder: string;
 	/** Null when the server does not report groups. */
 	group: string | null;
 	tags: string[];

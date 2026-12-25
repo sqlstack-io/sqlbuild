@@ -9,7 +9,7 @@
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import { app } from '$lib/state/app.svelte';
 
-	import type { FolderBoxData } from './folder-graph';
+	import type { FolderBoxData } from '@sqlstack/dagnet-ui/lineage/folder-graph';
 	import { clickGuard } from '@sqlstack/dagnet-ui/lineage/click-guard';
 	import { discoveredStatusLabel, discoveredStatusTone, type DiscoveredBox } from '@sqlstack/dagnet-ui/discovered';
 

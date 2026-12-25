@@ -3,7 +3,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { DEMO, type CatalogNode } from '$lib/api';
 	import { cardData } from '$lib/lineage/catalog-graph';
-	import { withFolderClosed, type FolderTree } from '$lib/lineage/folder-graph';
+	import { withFolderClosed, type FolderTree } from '@sqlstack/dagnet-ui/lineage/folder-graph';
 	import type { createSelection } from '$lib/state/selection.svelte';
 
 	// Lineage's side tree: the project's folders and nodes, opened and closed with the graph's folders. A folder's

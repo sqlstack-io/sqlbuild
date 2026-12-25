@@ -13,6 +13,7 @@ import type {
 import type { SqlVersion } from '$lib/sql/versions';
 import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 import { groupedCount } from '$lib/format/plural';
+import { PYTHON_FOLDER, folderOfDir } from '$lib/project-layout';
 
 export const nodeKindLabel: Record<NodeKind, string> = {
 	source: 'Source',
@@ -80,6 +81,23 @@ export function nodeIconKey(node: Pick<CatalogNode, 'kind' | 'materialization'>)
 /** `incremental · merge` style kind line, falling back to the node kind. */
 export function kindLine(node: Pick<CatalogNode, 'kind' | 'materialization'>): string {
 	return node.materialization ?? nodeKindLabel[node.kind].toLowerCase();
+}
+
+/**
+ * The fields dagnet-ui's views draw a node by, from its kind, materialization and path: its kind line, its icon,
+ * and its folder as the project layout groups it (`folderOfDir`): a model's folder below `sql/models/`, such as
+ * `marts/core`, a source's file below `sql/`, such as `sources/orders`, or `python/exports` for a Python node.
+ */
+export function viewFields(node: Pick<CatalogNode, 'kind' | 'materialization' | 'path'>): Pick<CatalogNode, 'kindLine' | 'icon' | 'folder'> {
+	return { kindLine: kindLine(node), icon: nodeIconKey(node), folder: folderOfNode(node) };
+}
+
+function folderOfNode({ kind, path }: Pick<CatalogNode, 'kind' | 'path'>): string {
+	if (kind === 'source') return folderOfDir(path.replace(/\.[^./]+$/, '')) || 'sources';
+	const slash = path.lastIndexOf('/');
+	const folder = slash > 0 ? folderOfDir(path.slice(0, slash)) : '';
+	if (folder) return folder;
+	return kind === 'seed' ? 'seeds' : PYTHON_KINDS.includes(kind) ? PYTHON_FOLDER : FUNCTION_KINDS.includes(kind) ? 'functions' : 'models';
 }
 
 /** What a check looks at, as a short fact; `runScopePhaseHelp` says when. */

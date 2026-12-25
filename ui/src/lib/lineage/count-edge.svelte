@@ -2,7 +2,7 @@
 	import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/svelte';
 	import { trunkPath } from '@sqlstack/ui-kit/graph/trunk-path';
 	import { routedPath, sharedObstacles } from '@sqlstack/ui-kit/graph/edge-routes';
-	import type { VisibleEdgeData } from './visible-edges';
+	import type { VisibleEdgeData } from '@sqlstack/dagnet-ui/lineage/visible-edges';
 	import { BOX_PAD, CARD_HEIGHT } from '@sqlstack/ui-kit/graph/geometry';
 
 	// Every graph's edge: routed through the gaps between the cards in its way (edge-routes.ts), and

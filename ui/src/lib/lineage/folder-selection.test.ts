@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from '$lib/api';
-import { fitOpenFolders, folderTree, foldersInScope, scopeGraph } from './folder-graph';
+import { fitOpenFolders, folderTree, foldersInScope, scopeGraph } from '@sqlstack/dagnet-ui/lineage/folder-graph';
 import { coveredFolders, folderTerms, holdsTerms, inSelection, lineageGraph, selectionStubs, stubLabel, withTerms } from './folder-selection';
 
 function node(key: string, path: string, upstream: string[] = [], extra: Partial<CatalogNode> = {}): CatalogNode {

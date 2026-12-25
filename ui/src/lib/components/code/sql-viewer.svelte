@@ -12,7 +12,7 @@
 	import { diffLines, diffStats, foldDiff, type DiffLine, type DiffRow } from '$lib/sql/diff';
 	import type { SqlVersion } from '$lib/sql/versions';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
-	import PanelDivider from '$lib/components/panel-divider.svelte';
+	import PanelDivider from '@sqlstack/dagnet-ui/lineage/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 
 	type Mode = 'raw' | 'compiled' | 'diff' | 'drift';

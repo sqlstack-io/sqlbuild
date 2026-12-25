@@ -6,7 +6,7 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { canSelectByPath } from '$lib/project-layout';
-import { folderTree, scopeGraph, type FolderFit, type FolderTree } from './folder-graph';
+import { folderTree, scopeGraph, type FolderFit, type FolderTree } from '@sqlstack/dagnet-ui/lineage/folder-graph';
 import { groupedCount } from '$lib/format/plural';
 
 /**

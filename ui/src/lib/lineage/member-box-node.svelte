@@ -6,7 +6,7 @@
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { memberRunLabel, runStatusTone } from '$lib/status';
 	import { app } from '$lib/state/app.svelte';
-	import type { MemberCardData } from './member-graph';
+	import type { MemberCardData } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { clickGuard } from '@sqlstack/dagnet-ui/lineage/click-guard';
 
 	// A member job opened in place: a box around its nodes, as an open folder on Lineage, whose header closes it.

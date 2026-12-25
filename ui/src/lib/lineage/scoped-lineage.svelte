@@ -8,8 +8,8 @@
 	// depth, lets you select nodes, and Execute acts on the current selection.
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import type { Node, Edge } from '@xyflow/svelte';
-	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
-	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
+	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
+	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import { LABEL_MIN_ZOOM } from '@sqlstack/ui-kit/graph/fit';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import { untrack } from 'svelte';

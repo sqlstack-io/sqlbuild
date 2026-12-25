@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { MAX_DRAWN } from '$lib/lineage/folder-graph';
+	import { MAX_DRAWN } from '@sqlstack/dagnet-ui/lineage/folder-graph';
 	import { groupedCount } from '$lib/format/plural';
 
 	// Shown over a graph instead of laying out more cards than the browser can, with ways to draw fewer.

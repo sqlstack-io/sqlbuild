@@ -39,7 +39,7 @@
 	import { memberWillRun } from '$lib/run/group-plan';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
-	import { waitLinks, type MemberInfo } from '$lib/lineage/member-graph';
+	import { waitLinks, type MemberInfo } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { planSectionCounts } from '$lib/run/plan-totals';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';

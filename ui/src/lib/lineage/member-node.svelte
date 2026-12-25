@@ -7,7 +7,7 @@
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { memberRunLabel, runStatusTone } from '$lib/status';
 	import { app } from '$lib/state/app.svelte';
-	import type { MemberCardData } from './member-graph';
+	import type { MemberCardData } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import CompactFace from '@sqlstack/dagnet-ui/compact-face.svelte';
 
 	// A job group's member job, drawn as a Lineage card; clicking it opens the member in place, as a

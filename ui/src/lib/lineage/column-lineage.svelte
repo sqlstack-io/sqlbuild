@@ -10,14 +10,14 @@
 	// transform-lens tags on each hop). Bounded by a column's depth, not by the
 	// model's column count — so it scales to 100+ columns.
 	import type { Node, Edge } from '@xyflow/svelte';
-	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
-	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
+	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
+	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import { LABEL_MIN_ZOOM } from '@sqlstack/ui-kit/graph/fit';
 	import ColCellNode from '@sqlstack/dagnet-ui/lineage/col-cell-node.svelte';
 	import { highlightSqlbuild } from '$lib/sql/highlight';
 	import { untrack } from 'svelte';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
-	import PanelDivider from '$lib/components/panel-divider.svelte';
+	import PanelDivider from '@sqlstack/dagnet-ui/lineage/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 
 	type ColModel = { id: string; name: string; kind: string; status: 'ok' | 'fail' | 'warn' | 'stale' | 'src' | 'none'; columns: { name: string; type: string }[] };

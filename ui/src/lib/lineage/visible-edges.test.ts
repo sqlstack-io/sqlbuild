@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from '$lib/api';
-import { folderGraph, folderTree, standInOf } from './folder-graph';
-import { edgeStyle, edgeWidth, edgesTouching, visibleEdges, type VisibleEdgeData } from './visible-edges';
+import { folderGraph, folderTree, standInOf } from '@sqlstack/dagnet-ui/lineage/folder-graph';
+import { edgeStyle, edgeWidth, edgesTouching, visibleEdges, type VisibleEdgeData } from '@sqlstack/dagnet-ui/lineage/visible-edges';
 
 function node(key: string, path: string, upstream: string[] = []): CatalogNode {
 	return { key, kind: 'table', path, upstream, group: null, tags: [], stale: [], lastOutcome: null, lastBuild: null } as unknown as CatalogNode;

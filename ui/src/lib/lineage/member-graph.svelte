@@ -8,18 +8,18 @@
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
 	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
-	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
-	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
+	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
+	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
-	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
-	import { innerId, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberEdgeData, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
+	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '@sqlstack/dagnet-ui/lineage/folder-graph';
+	import { innerId, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberEdgeData, type MemberInfo, type MemberSelection, type NodeLink } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { toggled } from '@sqlstack/dagnet-ui/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '@sqlstack/dagnet-ui/lineage/member-folders';
 	import JobBoxNode from './job-box-node.svelte';
 	import MemberNode from './member-node.svelte';
 	import MemberBoxNode from './member-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
-	import { edgeStyle } from '$lib/lineage/visible-edges';
+	import { edgeStyle } from '@sqlstack/dagnet-ui/lineage/visible-edges';
 	import { groupedCount } from '$lib/format/plural';
 
 	// A job group's member jobs, one card each. Clicking a card selects it and opens the member in

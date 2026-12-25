@@ -7,12 +7,12 @@
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
 	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
-	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
-	import { GraphFlow, shapeOf } from '$lib/components/graph/graph-flow.svelte';
+	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
+	import { GraphFlow, shapeOf } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
-	import { folderGraph, folderTree, foldersInScope, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
-	import { jobGraph } from '$lib/lineage/job-graph';
+	import { folderGraph, folderTree, foldersInScope, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '@sqlstack/dagnet-ui/lineage/folder-graph';
+	import { jobGraph } from '@sqlstack/dagnet-ui/lineage/job-graph';
 	import type { JobBox } from '@sqlstack/dagnet-ui/discovered';
 	import { MULTI_SELECT_KEY } from '$lib/selection/graph-pick';
 	import JobBoxNode from './job-box-node.svelte';
