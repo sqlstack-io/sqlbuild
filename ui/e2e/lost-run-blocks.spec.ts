@@ -51,6 +51,8 @@ test("Maintenance's Claims tab lists the lost run until someone confirms it stop
 	await expect(claim).toContainText('e3f8');
 	await expect(claim).toContainText('daily_revenue');
 	await expect(claim).toContainText('etl_runner');
+	// The worker's writer, in SQLBuild's words.
+	await expect(page.getByRole('columnheader', { name: 'Warehouse user' })).toBeVisible();
 
 	await claim.getByRole('button', { name: 'Confirm stopped' }).click();
 	const dialog = page.getByTestId('confirm-stopped-dialog');
