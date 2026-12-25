@@ -37,12 +37,12 @@ older rows of a repeated key and rows older than the table's, as in
 ## Ties, NULLs and where the check runs
 
 - Rows that tie on every `newest_by` column fail with `R018`, since none of them is the newest.
-- Two rows whose key holds a NULL in the same columns repeat that key.
+- In a keyed `delete_insert`, two rows whose key holds a NULL in the same columns repeat that key.
+  A merge refuses any key that holds a NULL with `R014` before it checks for repeats. See
+  [Incremental models](incremental.md).
 - The check runs on every build: a first build, a `--full-refresh` and each later run. On a
   build that creates the table, `newest_by` keeps each key's newest row.
 - `append`, `replace_key` and microbatch models keep every row.
-- A merge also refuses a key that holds a NULL, with `R014`. See
-  [Incremental models](incremental.md).
 - `newest_by` can't name a `unique_key` or `merge_exclude_columns` column. Set `newest_by` or
   `on_duplicate_keys` in the MODEL header, `[defaults]` or `[path_defaults]`. A layer that sets one
   drops the other from the layers below.

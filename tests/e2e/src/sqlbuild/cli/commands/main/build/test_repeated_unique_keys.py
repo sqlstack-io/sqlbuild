@@ -186,3 +186,34 @@ def test_given_the_repeated_keys_edge_case_when_building_then_each_key_keeps_its
             )
             == test_case.expected_sequence
         ), output
+
+
+def test_given_a_keyed_merge_scenario_when_its_fixture_repeats_a_key_then_the_scenario_fails(
+    tmp_path: Path,
+) -> None:
+    project_dir, _ = prepare_repeated_keys_project(
+        strategy="incremental_strategy merge,\n  unique_key [id],", tmp_path=tmp_path
+    )
+    scenario_file: Path = project_dir / "tests/scenarios/repeated_orders.sql"
+    scenario_file.parent.mkdir(parents=True)
+    _ = scenario_file.write_text(
+        'SCENARIO (description "A scenario builds the merge in full, so a repeated key fails.");\n'
+        "WITH\n"
+        "__source__orders AS (\n"
+        "  SELECT 1 AS id, 0 AS loaded_at, 1 AS updated_at, 10 AS amount\n"
+        "  UNION ALL SELECT 1, 0, 2, 20\n"
+        "),\n"
+        "__expected__merged AS (\n"
+        "  SELECT 1 AS id, 1 AS updated_at, 10 AS amount\n"
+        "  UNION ALL SELECT 1, 2, 20\n"
+        ")\n"
+    )
+
+    scenario: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse", "repeated_orders"),
+        project_dir=project_dir,
+    )
+
+    output: str = scenario.stdout + scenario.stderr
+    assert scenario.returncode == 1, output
+    assert all(fragment in output for fragment in ("R018", "id=1 (2 rows)")), output
