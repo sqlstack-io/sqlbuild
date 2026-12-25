@@ -145,12 +145,7 @@ def rebinding_dependent_views(
     statement_recorder: StatementRecorder,
     excluding: tuple[tuple[str | None, str], ...] = (),
 ) -> Iterator[None]:
-    """Run the enclosed swap of the live table so views bound to it read the table that replaces it.
-
-    Where a view binds to the table it read, not its name, the view follows the live table as
-    the swap moves it aside, which would leave the view reading old rows and block the drop.
-    Views in `excluding` are a guard's compatibility views, which the guard itself re-points.
-    """
+    """Swap the live table so identity-bound views, except `excluding`, read its replacement."""
 
     database, schema, name = live
     rebinds: tuple[str, ...] = adapter.capture_dependent_view_rebinds(

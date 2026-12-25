@@ -754,10 +754,7 @@ class StrictAdapter(
         name: str,
         excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
-        """Capture statements that re-point identity-bound dependent views at this table name.
-
-        Views in `excluding`, as (schema, name) pairs, are left to another owner.
-        """
+        """Capture statements re-pointing identity-bound views at this name, except `excluding`."""
         ...
 
     @abstractmethod

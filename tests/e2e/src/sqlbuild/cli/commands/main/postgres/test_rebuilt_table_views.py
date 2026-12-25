@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    PostgresPreviousTableViewE2ETestCase,
     PostgresRebuiltTableViewsE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
@@ -114,10 +115,25 @@ def test_given_views_over_a_model_when_rebuilding_it_twice_on_postgres_then_view
         cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresPreviousTableViewE2ETestCase(
+            description="a view on the moved-aside table blocks its drop and is named",
+            expected_exit_code=1,
+            expected_fragments=(
+                "{stale} still read {schema}.__sqb_prev__orders",
+                "re-create {stale} to read {schema}.orders",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_view_reading_the_previous_table_when_full_refreshing_then_the_error_names_it(
-    tmp_path: Path, postgres_e2e_config: dict[str, object]
+    test_case: PostgresPreviousTableViewE2ETestCase,
+    tmp_path: Path,
+    postgres_e2e_config: dict[str, object],
 ) -> None:
-    """A view left on the moved-aside table blocks its drop; the error says which and what to do."""
 
     schema_name: str = build_unique_schema_name(prefix="sqlbuild_previous_views")
     raw_schema_name: str = f"{schema_name}_raw"
@@ -145,9 +161,11 @@ def test_given_a_view_reading_the_previous_table_when_full_refreshing_then_the_e
 
         assert first.returncode == 0, first.stdout + first.stderr
         output: str = " ".join((refused.stdout + refused.stderr).split())
-        assert refused.returncode == 1, output
-        assert f"{stale} still read {schema_name}.__sqb_prev__orders" in output, output
-        assert f"re-create {stale} to read {schema_name}.orders" in output, output
+        assert refused.returncode == test_case.expected_exit_code, output
+        assert all(
+            fragment.format(stale=stale, schema=schema_name) in output
+            for fragment in test_case.expected_fragments
+        ), output
     finally:
         execute_postgres_sql(sql=f"DROP VIEW IF EXISTS {stale}", config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
