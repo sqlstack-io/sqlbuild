@@ -145,7 +145,11 @@ pub(crate) struct FailingLocationTestCase {
 pub(crate) struct SyncStateTestCase {
     pub(crate) description: &'static str,
     /// Newest first, as `recent_health` returns them.
-    pub(crate) observations: Vec<crate::platform::models::LocationHealthObservation>,
+    pub(crate) observations: Vec<
+        dagnet_server::location_health::models::Observation<
+            crate::platform::models::LocationHealthReport,
+        >,
+    >,
     pub(crate) now_minutes: i64,
     /// When the running sync started and whether it stalled; absent when none runs.
     pub(crate) expected_running: Option<(DateTime<Utc>, bool)>,
@@ -203,7 +207,11 @@ pub(crate) struct AgedHealthTestCase {
 pub(crate) struct FailingSyncTestCase {
     pub(crate) description: &'static str,
     /// Newest first, as `recent_health` returns them.
-    pub(crate) observations: Vec<crate::platform::models::LocationHealthObservation>,
+    pub(crate) observations: Vec<
+        dagnet_server::location_health::models::Observation<
+            crate::platform::models::LocationHealthReport,
+        >,
+    >,
     pub(crate) expected_sync: Option<crate::platform::models::FailingSync>,
 }
 

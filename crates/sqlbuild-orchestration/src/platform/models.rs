@@ -2,12 +2,7 @@
 
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::plan_reads::models::PlanModelDiff;
-use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
-use crate::run_core::group_outcomes::models::JobGroupRootFailure;
-use crate::run_core::runs::models::RunKind;
-use crate::runs::models::{
-    PlanJob, RunAuditFailure, RunFailureCause, RunLogRetention, RunNodeFailure, RunTrigger,
-};
+use crate::runs::models::{PlanJob, RunAuditFailure, RunFailureCause, RunLogRetention, RunTrigger};
 use crate::sensors::types::SensorEvaluationRequest;
 use crate::snapshots::models::SnapshotRetention;
 use crate::warehouse_metadata::models::{
@@ -17,9 +12,16 @@ use chrono::{DateTime, Utc};
 use dagnet_api::api::models::ControlClient;
 use dagnet_auth::credentials::models::AuditRetention;
 use dagnet_server::acknowledgements::models::{ProblemTier, SkippedEvent};
-use dagnet_server::declarations::models::TriggerDefinition;
 use dagnet_server::events::models::ServerCheckIn;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
+use dagnet_server::location_health::main::current_instance::current_instance;
+use dagnet_server::location_health::models::{CurrentInstance, Observation};
 use dagnet_server::platform::models::WorkProgress;
+use dagnet_server::problems::models::{
+    BrokenLocation, DroppedCalendarTimes, LowCalendar, OverdueTick, RecheckedSensor, SkippedTrigger,
+};
+use dagnet_server::runs::models::RunKind;
+use dagnet_server::runs::models::RunNodeFailure;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::sensors::models::SensorFunctionOutcome;
 use serde::{Deserialize, Serialize};
@@ -102,7 +104,7 @@ pub enum LocationHealth {
     /// Jobs and groups this server's `pool_caps` clamp, derived by the server, never reported by a location.
     PoolCapped {
         generation: i64,
-        jobs: Vec<PoolCapWarning>,
+        jobs: Vec<dagnet_server::location_health::models::PoolCapWarning>,
     },
     /// What the location's newest pass of copying finished server runs' Recall into the target's own store found; only a target with Recall enabled reports it.
     RecallDelivery {
@@ -257,7 +259,7 @@ pub struct PersonLocationHealth {
     /// Newest first, with this server's pool-cap warning on the current snapshot.
     pub observations: Vec<LocationHealthObservation>,
     /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
-    pub release_refusal: Option<crate::releases::models::ReleaseRefusal>,
+    pub release_refusal: Option<dagnet_server::location_health::models::ReleaseRefusal>,
     pub failed_deploy: Option<FailedDeploy>,
 }
 
@@ -268,6 +270,48 @@ pub struct FailedDeploy {
     pub attempted_at: DateTime<Utc>,
     pub error: Option<String>,
     pub rules: Option<LocationRuleFailure>,
+}
+
+impl From<dagnet_server::location_health::models::FailedDeploy<DeployRules>> for FailedDeploy {
+    fn from(deploy: dagnet_server::location_health::models::FailedDeploy<DeployRules>) -> Self {
+        Self {
+            git_revision: deploy.git_revision,
+            image_id: deploy.image_id,
+            attempted_at: deploy.attempted_at,
+            error: deploy.error,
+            rules: deploy.host.rules,
+        }
+    }
+}
+
+impl From<dagnet_server::problems::types::TargetHealth<crate::runs::models::SqlRunHost>>
+    for PersonLocationHealth
+{
+    fn from(
+        health: dagnet_server::problems::types::TargetHealth<crate::runs::models::SqlRunHost>,
+    ) -> Self {
+        Self {
+            state: health.state,
+            verdict: health.verdict.into(),
+            warehouse_sync: health.host.warehouse_sync,
+            observations: health
+                .observations
+                .into_iter()
+                .map(LocationHealthObservation::from)
+                .collect(),
+            release_refusal: health.release_refusal,
+            failed_deploy: health.failed_deploy.map(FailedDeploy::from),
+        }
+    }
+}
+
+impl From<Observation<LocationHealthReport>> for LocationHealthObservation {
+    fn from(observation: Observation<LocationHealthReport>) -> Self {
+        Self {
+            received_at: observation.received_at,
+            report: observation.report,
+        }
+    }
 }
 
 /// A location target's open fact, worst first: its health names the worst wherever it is shown.
@@ -373,6 +417,29 @@ impl LocationFact {
     }
 }
 
+impl dagnet_server::location_health::types::HealthFact for LocationFact {
+    fn tier(self) -> Option<ProblemTier> {
+        Self::tier(self)
+    }
+}
+
+impl From<dagnet_server::location_health::models::ProblemFact> for LocationFact {
+    fn from(fact: dagnet_server::location_health::models::ProblemFact) -> Self {
+        use dagnet_server::location_health::models::ProblemFact;
+        match fact {
+            ProblemFact::NotCheckingIn => Self::NotCheckingIn,
+            ProblemFact::WorkRefused => Self::WorkRefused,
+            ProblemFact::ScheduleOverdue => Self::ScheduleOverdue,
+            ProblemFact::TriggerSkipped => Self::TriggerSkipped,
+            ProblemFact::CalendarLow => Self::CalendarLow,
+            ProblemFact::CalendarTimesDropped => Self::CalendarTimesDropped,
+            ProblemFact::SensorRechecked => Self::SensorRechecked,
+            ProblemFact::EventSkipped => Self::EventSkipped,
+            ProblemFact::Healthy => Self::Healthy,
+        }
+    }
+}
+
 /// A target's health verdict: its worst open fact and its tier, none when nothing is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct LocationVerdict {
@@ -380,30 +447,15 @@ pub struct LocationVerdict {
     pub tier: Option<ProblemTier>,
 }
 
-impl LocationVerdict {
-    /// The worst of the target's open facts: its state, sync, other open `problems` and an untested connection; healthy if none.
-    #[must_use]
-    pub fn of(
-        (state, published_at): (LocationState, Option<DateTime<Utc>>),
-        (sync, tested_at): (&WarehouseSyncState, Option<DateTime<Utc>>),
-        problems: &[LocationFact],
+impl From<dagnet_server::location_health::models::LocationVerdict<LocationFact>>
+    for LocationVerdict
+{
+    fn from(
+        verdict: dagnet_server::location_health::models::LocationVerdict<LocationFact>,
     ) -> Self {
-        let stalled = sync.running.as_ref().is_some_and(|running| running.stalled);
-        let untested = tested_at.is_none_or(|tested| published_at.is_some_and(|at| tested < at));
-        let fact = [
-            Some(LocationFact::of_state(state, published_at.is_some())),
-            sync.failing.then_some(LocationFact::SyncFailing),
-            stalled.then_some(LocationFact::SyncStalled),
-            untested.then_some(LocationFact::NotTested),
-        ]
-        .into_iter()
-        .flatten()
-        .chain(problems.iter().copied())
-        .min()
-        .unwrap_or(LocationFact::Healthy);
         Self {
-            fact,
-            tier: fact.tier(),
+            fact: verdict.fact,
+            tier: verdict.tier,
         }
     }
 }
@@ -476,15 +528,15 @@ impl LocationState {
     /// `target`'s state at `now`: down without a recent check-in, starting until the newest instance's first load compiles, publishing until that load fails or its connection check reports, then from that instance's reports a failed load (the newest load report by arrival decides, as failed loads keep the generation they tried), missing secrets, the server's record of a failed plan of what changed, a failed discover function, then a failed connection.
     #[must_use]
     pub fn of(
-        observations: &[LocationHealthObservation],
+        observations: &[Observation<LocationHealthReport>],
         (target, now): (&str, DateTime<Utc>),
     ) -> Self {
-        let own: Vec<&LocationHealthObservation> = observations
+        let own: Vec<&Observation<LocationHealthReport>> = observations
             .iter()
             .filter(|observation| observation.report.target == target)
             .collect();
         let silence =
-            chrono::TimeDelta::seconds(crate::platform::constants::LOCATION_SILENCE_SECONDS);
+            chrono::TimeDelta::seconds(dagnet_server::health::constants::LOCATION_SILENCE_SECONDS);
         if !own.iter().any(|observation| {
             !matches!(observation.report.health, LocationHealth::PoolCapped { .. })
                 && now - observation.received_at <= silence
@@ -497,7 +549,7 @@ impl LocationState {
                 LocationHealth::ChangePlanFailed { .. }
             )
         });
-        let own: Vec<&LocationHealthObservation> =
+        let own: Vec<&Observation<LocationHealthReport>> =
             match current_instance((&own, observations.len()), (silence, now)) {
                 CurrentInstance::Starting => return Self::Starting,
                 CurrentInstance::Publishing => return Self::Publishing,
@@ -754,7 +806,7 @@ pub struct RunFailureEvent {
     pub root_failure_count: i64,
     /// A group run's versions its members passed over as they started, each with why; empty for other runs.
     #[serde(default)]
-    pub skipped_versions: Vec<crate::run_core::runs::models::SkippedVersion>,
+    pub skipped_versions: Vec<dagnet_server::runs::models::SkippedVersion>,
 }
 
 /// Problems derived from live state when read; nothing here is stored.
@@ -812,148 +864,85 @@ pub struct PlatformProblems {
     pub skipped_events: Vec<SkippedEvent>,
 }
 
-/// A calendar whose pending past-due times a republish dropped, because its previous definition can't be read; it clears at its next successful tick.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct DroppedCalendarTimes {
-    pub trigger_id: Uuid,
-    pub name: String,
-    pub location_id: Uuid,
-    pub location_name: String,
-    pub target: String,
-    pub dropped_at: DateTime<Utc>,
-    /// The times that were due by the republish but never ticked, oldest first.
-    pub times: Vec<DateTime<Utc>>,
-    /// Always `needs_attention`, by `LocationFact::problem_tier`.
-    pub tier: ProblemTier,
-}
-
-/// The open problems scoped to location targets other than the target's own state and sync: one target's, or every target's.
-#[derive(Debug, Default)]
-pub(crate) struct ScopedProblems {
-    pub(crate) late_targets: std::collections::BTreeSet<(Uuid, String)>,
-    pub(crate) refused_targets: std::collections::BTreeSet<(Uuid, String)>,
-    pub(crate) low_calendars: Vec<LowCalendar>,
-    pub(crate) triggers: TriggerProblems,
-    pub(crate) sinks: Vec<FailingSink>,
-    pub(crate) recall_backlogs: Vec<RecallBacklog>,
-    pub(crate) recall_losses: Vec<RecallLoss>,
-    pub(crate) skipped_events: Vec<SkippedEvent>,
-}
-
-impl ScopedProblems {
-    /// The fact of each kind of problem open here, for a target's verdict.
-    #[must_use]
-    pub(crate) fn facts(&self) -> Vec<LocationFact> {
-        [
-            (!self.refused_targets.is_empty(), LocationFact::WorkRefused),
-            (!self.late_targets.is_empty(), LocationFact::ScheduleOverdue),
-            (
-                !self.triggers.skipped.is_empty(),
-                LocationFact::TriggerSkipped,
-            ),
-            (!self.sinks.is_empty(), LocationFact::SinkFailing),
-            (
-                self.recall_backlogs
-                    .iter()
-                    .any(|backlog| backlog.fact == LocationFact::RecallPruneSoon),
-                LocationFact::RecallPruneSoon,
-            ),
-            (!self.recall_losses.is_empty(), LocationFact::RecallRunsLost),
-            (
-                self.recall_backlogs
-                    .iter()
-                    .any(|backlog| backlog.fact == LocationFact::RecallBacklog),
-                LocationFact::RecallBacklog,
-            ),
-            (!self.low_calendars.is_empty(), LocationFact::CalendarLow),
-            (
-                !self.triggers.dropped.is_empty(),
-                LocationFact::CalendarTimesDropped,
-            ),
-            (
-                !self.triggers.rechecked.is_empty(),
-                LocationFact::SensorRechecked,
-            ),
-            (!self.skipped_events.is_empty(), LocationFact::EventSkipped),
-        ]
-        .into_iter()
-        .filter_map(|(open, fact)| open.then_some(fact))
-        .collect()
+impl From<dagnet_server::problems::models::PlatformProblems<LocationState, SqlProblems>>
+    for PlatformProblems
+{
+    fn from(
+        problems: dagnet_server::problems::models::PlatformProblems<LocationState, SqlProblems>,
+    ) -> Self {
+        Self {
+            scheduler_leader: problems.scheduler_leader,
+            scheduler_lease_expires_at: problems.scheduler_lease_expires_at,
+            scheduler_lease_holder: problems.scheduler_lease_holder,
+            scheduler_lease_epoch: problems.scheduler_lease_epoch,
+            servers: problems.servers,
+            broken_locations: problems.broken_locations,
+            failing_locations: problems
+                .failing_locations
+                .into_iter()
+                .map(FailingLocation::from)
+                .collect(),
+            failing_syncs: problems.host.failing_syncs,
+            stalled_syncs: problems.host.stalled_syncs,
+            failing_sinks: problems.host.failing_sinks,
+            recall_backlogs: problems.host.recall_backlogs,
+            recall_losses: problems.host.recall_losses,
+            failing_forwarding: problems.failing_forwarding,
+            overdue_ticks: problems.overdue_ticks,
+            low_calendars: problems.low_calendars,
+            skipped_triggers: problems.skipped_triggers,
+            dropped_calendar_times: problems.dropped_calendar_times,
+            rechecked_sensors: problems.rechecked_sensors,
+            skipped_events: problems.skipped_events,
+        }
     }
 }
 
-/// The live trigger problems, each list with its own withdrawal.
-#[derive(Debug, Default)]
-pub(crate) struct TriggerProblems {
-    pub(crate) skipped: Vec<SkippedTrigger>,
-    pub(crate) rechecked: Vec<RecheckedSensor>,
-    pub(crate) dropped: Vec<DroppedCalendarTimes>,
+/// SQLBuild's own problems beside the server's: run-history syncs, lifecycle event sinks and Recall delivery.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SqlProblems {
+    /// Checking-in locations whose run-history sync is failing, until a sync report succeeds.
+    #[serde(default)]
+    pub failing_syncs: Vec<FailingSync>,
+    /// Checking-in locations whose run-history sync reported no progress for ten minutes, until it moves, completes or fails.
+    #[serde(default)]
+    pub stalled_syncs: Vec<StalledSync>,
+    /// Lifecycle event sinks whose newest run lost events, until a run delivers all of its events.
+    #[serde(default)]
+    pub failing_sinks: Vec<FailingSink>,
+    /// Targets whose finished server runs have waited over an hour to reach their Recall store, until a pass copies them.
+    #[serde(default)]
+    pub recall_backlogs: Vec<RecallBacklog>,
+    /// Targets with finished runs the server deleted before their Recall store held them.
+    #[serde(default)]
+    pub recall_losses: Vec<RecallLoss>,
 }
 
-/// A sensor whose last check, recorded by an earlier release, can't be read, so it is checked again from scratch; it clears once a check completes.
+/// What SQLBuild shows of one target beside its state: its run-history sync.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SqlTargetHealth {
+    pub warehouse_sync: WarehouseSyncState,
+}
+
+/// What a failed deploy carries beside the server's fields: the rules' findings that failed the load.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RecheckedSensor {
-    pub trigger_id: Uuid,
-    pub name: String,
-    pub location_id: Uuid,
-    pub location_name: String,
-    pub target: String,
-    pub rechecked_at: DateTime<Utc>,
-    /// Always `needs_attention`, by `LocationFact::problem_tier`.
-    pub tier: ProblemTier,
+pub struct DeployRules {
+    pub rules: Option<LocationRuleFailure>,
 }
 
-/// A trigger the scheduler skips because its stored job or pinned snapshot can't be read, or a sensor whose check failed; it clears once its location publishes again or, for a sensor, a later check completes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SkippedTrigger {
-    pub trigger_id: Uuid,
-    pub name: String,
-    pub location_id: Uuid,
-    pub location_name: String,
-    pub target: String,
-    /// When it was first skipped for this snapshot.
-    pub skipped_at: DateTime<Utc>,
-    pub reason: String,
-    /// Always `needs_attention`, by `LocationFact::problem_tier`.
-    pub tier: ProblemTier,
-}
-
-/// A running calendar schedule whose last date is at most a day away, or which has none left.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct LowCalendar {
-    pub trigger_id: Uuid,
-    pub name: String,
-    pub location_id: Uuid,
-    pub location_name: String,
-    pub target: String,
-    /// When the location next works out the calendar's dates.
-    pub refresh_at: DateTime<Utc>,
-    /// The calendar's last date; absent when none are left.
-    pub horizon_end: Option<DateTime<Utc>>,
-    /// Always `needs_attention`, by `LocationFact::problem_tier`.
-    pub tier: ProblemTier,
-}
-
-/// A running schedule of a live location, with its declaration.
-#[derive(Debug, Deserialize)]
-pub(crate) struct RunningSchedule {
-    pub(crate) trigger_id: Uuid,
-    pub(crate) name: String,
-    pub(crate) location_id: Uuid,
-    pub(crate) location_name: String,
-    pub(crate) target: String,
-    pub(crate) definition_json: TriggerDefinition,
-}
-
-/// Every instance of this location target has missed two check-ins.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct BrokenLocation {
-    pub location_id: Uuid,
-    pub location_name: String,
-    pub target: String,
-    pub last_seen_at: DateTime<Utc>,
-    /// Always `stops_runs`, by `LocationFact::tier`.
-    pub tier: ProblemTier,
+impl From<dagnet_server::problems::models::FailingLocation<LocationState>> for FailingLocation {
+    fn from(location: dagnet_server::problems::models::FailingLocation<LocationState>) -> Self {
+        Self {
+            location_id: location.location_id,
+            location_name: location.location_name,
+            target: location.target,
+            state: location.state,
+            failed_at: location.failed_at,
+            error: location.error,
+            serving: location.serving,
+            tier: location.tier,
+        }
+    }
 }
 
 /// A checking-in location whose latest load, plan of what changed, discovery or connection check failed, and what it serves instead.
@@ -972,14 +961,6 @@ pub struct FailingLocation {
     pub serving: Option<SnapshotRecord>,
     /// Whether the failure stops runs, by `LocationFact::tier` of `state`.
     pub tier: ProblemTier,
-}
-
-/// Every checking-in location's failing load, plan, discovery or connection check, and failing run-history sync.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct LocationFailures {
-    pub(crate) locations: Vec<FailingLocation>,
-    pub(crate) syncs: Vec<FailingSync>,
-    pub(crate) stalled: Vec<StalledSync>,
 }
 
 /// A checking-in location whose run-history sync reported no progress for `SYNC_STALL_SECONDS`.
@@ -1155,67 +1136,6 @@ pub(crate) enum SinkStreak {
     Failing(FailingSink),
     Ended(FailingSink),
     Clear,
-}
-
-/// A running schedule whose next tick is more than 30 seconds late.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct OverdueTick {
-    pub trigger_id: Uuid,
-    pub name: String,
-    pub location_id: Uuid,
-    pub location_name: String,
-    pub target: String,
-    pub scheduled_for: DateTime<Utc>,
-    /// Always `needs_attention`, by `LocationFact::problem_tier`.
-    pub tier: ProblemTier,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct SchedulerLease {
-    pub(crate) holder: Uuid,
-    pub(crate) epoch: i64,
-    pub(crate) expires_at: DateTime<Utc>,
-}
-
-/// A location target a problem query found.
-#[derive(Debug, Deserialize)]
-pub(crate) struct ProblemTarget {
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
-}
-
-/// Problems found at one instant: the scheduler lease, broken location targets and targets with late ticks.
-#[derive(Debug)]
-pub(crate) struct ProblemScan {
-    pub(crate) now: DateTime<Utc>,
-    pub(crate) lease: Option<SchedulerLease>,
-    pub(crate) servers: Vec<ServerCheckIn>,
-    pub(crate) broken: Vec<BrokenLocation>,
-    pub(crate) failing: Vec<FailingLocation>,
-    pub(crate) failing_syncs: Vec<FailingSync>,
-    pub(crate) stalled_syncs: Vec<StalledSync>,
-    pub(crate) failing_sinks: Vec<FailingSink>,
-    pub(crate) recall_backlogs: Vec<RecallBacklog>,
-    pub(crate) recall_losses: Vec<RecallLoss>,
-    pub(crate) late_targets: std::collections::BTreeSet<(Uuid, String)>,
-    pub(crate) low_calendars: Vec<LowCalendar>,
-    pub(crate) skipped_triggers: Vec<SkippedTrigger>,
-    pub(crate) rechecked_sensors: Vec<RecheckedSensor>,
-    pub(crate) dropped_calendar_times: Vec<DroppedCalendarTimes>,
-    pub(crate) skipped_events: Vec<SkippedEvent>,
-}
-
-/// A job or group asking for more of a pool than this server's cap, so it runs alone in that pool.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PoolCapWarning {
-    pub job_key: String,
-    pub kind: crate::run_core::runs::models::RunKind,
-    pub pool: String,
-    pub amount: u32,
-    pub cap: u32,
-    /// Such as "job X takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool".
-    pub message: String,
 }
 
 /// When a location checks its warehouse connection on its own.

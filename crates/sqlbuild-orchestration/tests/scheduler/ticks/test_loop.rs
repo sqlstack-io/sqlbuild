@@ -1,5 +1,6 @@
 //! Embedded and standalone schedulers share takeover and shutdown semantics.
 
+use crate::runs::models::SqlRunHost;
 use crate::scheduler::models::ProjectScheduler;
 use std::time::Duration;
 
@@ -29,7 +30,7 @@ use crate::scheduler::tests::contracts::ticks::test_types::{
 #[test]
 fn given_a_stuck_launcher_when_it_stalls_repeatedly_then_old_epochs_are_fenced_and_health_names_the_step()
  {
-    use crate::runs::main::execution::monitor_runs::monitor_runs;
+    use dagnet_server::runs::main::execution::monitor_runs::monitor_runs;
     let test_cases = [StalledLoopTestCase {
         description: "three fresh elections before stopping a stuck launcher",
         expected_epochs: [1, 2, 3, 4],
@@ -52,7 +53,10 @@ fn given_a_stuck_launcher_when_it_stalls_repeatedly_then_old_epochs_are_fenced_a
                     assert_eq!(lease.epoch, epoch, "{}", test_case.description);
                     for old in &prior {
                         assert!(
-                            matches!(monitor_runs(store, old).await, Err(ControlError::Fenced(_))),
+                            matches!(
+                                monitor_runs::<SqlRunHost>(store, old).await,
+                                Err(ControlError::Fenced(_))
+                            ),
                             "{}",
                             test_case.description
                         );

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.409.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.3...v0.409.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* clear an emptied ClickHouse partition without replacing it from an empty source ([bacf1af](https://github.com/sqlstack-io/sqlbuild/commit/bacf1af08e8740ad917348a401bf4eb35a6ef090))
+* fail on SQL Server text a declared type or an ignored type change would cut or change ([bacf1af](https://github.com/sqlstack-io/sqlbuild/commit/bacf1af08e8740ad917348a401bf4eb35a6ef090))
+
 ## [0.409.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.2...v0.409.3) (2026-12-24)
 
 

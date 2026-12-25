@@ -6,13 +6,14 @@ use dagnet_server::launchers::types::SupervisedWorker;
 use dagnet_server::worker::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
+use sqlbuild_orchestration::runs::models::SqlRunHost;
 
 use sqlbuild_orchestration::runs::models::RunChangeRequest;
 
 use dagnet_server::launchers::models::{LaunchResult, Launcher, LauncherScope};
-use sqlbuild_orchestration::run_core::runs::models::RunDispatch;
-use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
-use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::models::RunDispatch;
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
@@ -37,7 +38,8 @@ impl SupervisedWorker for ClaimedWorker {
         scope: LauncherScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<(), ControlError> {
-        advance_groups(store, lease, (scope.pool_caps, dispatch(scope, eligible))).await?;
+        advance_groups::<SqlRunHost>(store, lease, (scope.pool_caps, dispatch(scope, eligible)))
+            .await?;
         Ok(())
     }
     async fn next(
@@ -45,7 +47,7 @@ impl SupervisedWorker for ClaimedWorker {
         scope: LauncherScope<'_>,
         eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<Option<Self::Claim>, ControlError> {
-        claim_next_run(store, lease, scope.pool_caps, dispatch(scope, eligible)).await
+        claim_next_run::<SqlRunHost>(store, lease, scope.pool_caps, dispatch(scope, eligible)).await
     }
     fn pending(claim: Self::Claim) -> Self {
         ClaimedWorker {

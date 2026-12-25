@@ -1,7 +1,5 @@
 //! SQLBuild as the run core's host: where its runs' facts, definitions, permissions and requests come from.
 
-use crate::run_core::runs::models::RunOrigin;
-use crate::run_core::runs::models::RunRetry;
 use crate::runs::models::RunChange;
 use crate::runs::models::RunChangeRequest;
 use crate::runs::models::RunClaim;
@@ -12,12 +10,14 @@ use crate::runs::models::RunRecord;
 use crate::runs::models::RunRequest;
 use crate::runs::models::SqlRunHost;
 use dagnet_server::groups::models::VersionPolicy;
+use dagnet_server::runs::models::RunOrigin;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunRetry;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
-impl crate::run_core::runs::types::RunHost for SqlRunHost {
+impl dagnet_server::runs::types::RunHost for SqlRunHost {
     type Request = RunRequest;
     type Change = RunChange;
     type ChangeRequest = RunChangeRequest;
@@ -60,6 +60,8 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     type Record = RunRecord;
     const RUN_FIELDS: &'static str = "s.sqb_version, r.request_json AS rewrite_history, r.ignored_audit_failures, r.request_json AS narrowing, r.request_json AS backfill_window, r.request_json AS member_attempt, r.authored_json AS command, \
          r.request_json AS work, r.request_json AS stale_reads, r.request_json AS settings, r.request_json AS adhoc_jobs";
+    /// Checks are recorded apart from run nodes, so only models and other nodes are listed.
+    const LISTED_NODE_KINDS: &'static str = "'node'";
     type RunNodes = RunNodesRecord;
 
     fn invocation_tables() -> Vec<&'static str> {
@@ -92,7 +94,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
 
     fn describe_events(
         mut runs: Vec<RunRecord>,
-        events: &[crate::run_core::runs::types::SchedulerEvent],
+        events: &[dagnet_server::runs::types::SchedulerEvent],
     ) -> Result<Vec<RunRecord>, dagnet_store::store::errors::ControlError> {
         crate::runs::_helpers::groups::versions::skipped_versions(&mut runs, events)?;
         Ok(runs)
@@ -101,7 +103,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     type NodeRecord = RunNodeRecord;
     type Definitions = crate::declarations::models::Definitions;
     type Job = crate::declarations::types::JobDefinition;
-    type FitCache = Option<crate::runs::_helpers::groups::versions::Starter>;
+    type FitCache = Option<crate::runs::models::Starter>;
     const VERSION_SKIPPED_EVENT: &'static str =
         sqlbuild_core::event_export::constants::VERSION_SKIPPED_EVENT_TYPE;
     const MEMBER_NEWER_VERSION_EVENT: &'static str =
@@ -114,7 +116,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     ) -> Result<
         (
             dagnet_store::store::models::ControlTransaction,
-            crate::run_core::runs::models::VersionFit<RunRequest>,
+            dagnet_server::runs::models::VersionFit<RunRequest>,
         ),
         dagnet_store::store::errors::ControlError,
     > {
@@ -166,7 +168,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     fn version_skipped(
         request: &RunRequest,
         (job_group_run_id, started_generation): (Uuid, i64),
-        skip: &crate::run_core::runs::models::SkippedVersion,
+        skip: &dagnet_server::runs::models::SkippedVersion,
     ) -> (&'static str, serde_json::Value) {
         let platform = crate::platform::types::PlatformEvent::VersionSkipped {
             location_id: request.location_id,
@@ -205,7 +207,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
         transaction: dagnet_store::store::models::ControlTransaction,
         ended: (&'a RunChangeRequest, RunOutcome),
         origin: Option<&'a str>,
-    ) -> crate::run_core::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
+    ) -> dagnet_server::runs::types::HookFuture<'a, dagnet_store::store::models::ControlTransaction>
     {
         Box::pin(
             crate::runs::_helpers::lifecycle::run_failure::publish_run_failure(
@@ -219,7 +221,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     async fn authorize_run(
         transaction: dagnet_store::store::models::ControlTransaction,
         credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
-        (request, action): (&RunRequest, crate::run_core::runs::models::RunAction),
+        (request, action): (&RunRequest, dagnet_server::runs::models::RunAction),
     ) -> Result<
         (
             dagnet_store::store::models::ControlTransaction,
@@ -241,7 +243,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     async fn authorize_runs(
         transaction: dagnet_store::store::models::ControlTransaction,
         credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
-        (requests, action): (&[RunRequest], crate::run_core::runs::models::RunAction),
+        (requests, action): (&[RunRequest], dagnet_server::runs::models::RunAction),
     ) -> Result<
         dagnet_store::store::models::ControlTransaction,
         dagnet_store::store::errors::ControlError,
@@ -279,7 +281,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     async fn authorize_action(
         transaction: dagnet_store::store::models::ControlTransaction,
         credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
-        action: crate::run_core::runs::models::RunAction,
+        action: dagnet_server::runs::models::RunAction,
     ) -> Result<
         dagnet_store::store::models::ControlTransaction,
         dagnet_store::store::errors::ControlError,
@@ -301,7 +303,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     fn next_attempt(
         latest: &RunRequest,
         (run_id, attempt): (Uuid, u8),
-        (selection, write_set): crate::run_core::runs::types::NodeScope,
+        (selection, write_set): dagnet_server::runs::types::NodeScope,
         requested_by: Option<&str>,
     ) -> RunRequest {
         RunRequest {
@@ -326,7 +328,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     ) -> Result<
         (
             dagnet_store::store::models::ControlTransaction,
-            crate::run_core::runs::types::FailurePolicy,
+            dagnet_server::runs::types::FailurePolicy,
         ),
         dagnet_store::store::errors::ControlError,
     > {
@@ -504,8 +506,8 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
         Ok((transaction, frozen.take(snapshot_id)?))
     }
 
-    fn planned_nodes(request: &RunRequest) -> crate::run_core::runs::models::PlannedNodes {
-        use crate::run_core::runs::models::PlannedNodes;
+    fn planned_nodes(request: &RunRequest) -> dagnet_server::runs::models::PlannedNodes {
+        use dagnet_server::runs::models::PlannedNodes;
         match request.command {
             RunCommand::Clone => PlannedNodes::Narrowed,
             RunCommand::Janitor => PlannedNodes::Replaced,
@@ -582,7 +584,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     ) -> Result<
         (
             dagnet_store::store::models::ControlTransaction,
-            crate::run_core::runs::models::AppendedEvent,
+            dagnet_server::runs::models::AppendedEvent,
         ),
         dagnet_store::store::errors::ControlError,
     > {
@@ -618,7 +620,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
     ) -> Result<
         (
             dagnet_store::store::models::ControlTransaction,
-            Vec<crate::run_core::runs::models::AppendedEvent>,
+            Vec<dagnet_server::runs::models::AppendedEvent>,
         ),
         dagnet_store::store::errors::ControlError,
     > {
@@ -633,7 +635,7 @@ impl crate::run_core::runs::types::RunHost for SqlRunHost {
 }
 
 impl From<crate::store_recall::models::RecallAppendOutcome>
-    for crate::run_core::runs::models::AppendedEvent
+    for dagnet_server::runs::models::AppendedEvent
 {
     fn from(outcome: crate::store_recall::models::RecallAppendOutcome) -> Self {
         Self {

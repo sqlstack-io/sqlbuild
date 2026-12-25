@@ -251,7 +251,7 @@ pub(crate) async fn report_run(
     store: &ControlStore,
     claim: &crate::runs::models::RunClaim,
     (node, run): (
-        crate::run_core::runs::models::NodeOutcome,
+        dagnet_server::runs::models::NodeOutcome,
         dagnet_server::runs::models::RunOutcome,
     ),
 ) -> Vec<String> {
@@ -349,7 +349,7 @@ pub(crate) async fn problems(
     store: &ControlStore,
     principal_id: uuid::Uuid,
 ) -> crate::platform::models::PlatformProblems {
-    crate::platform::main::person_reads::read_person_problems::read_person_problems(
+    crate::platform::tests::helpers::read_person_problems(
         store,
         principal_id,
         (

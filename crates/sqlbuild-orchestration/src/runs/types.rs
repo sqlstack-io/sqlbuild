@@ -4,10 +4,11 @@ use crate::authorization::types::PermissionScope;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::models::{
-    CommandLocation, CommandPlan, PastRunResults, PlannerResource, PublishedJobs, SelectionProblem,
+    CommandLocation, CommandPlan, PastRunResults, PlannerResource, PublishedJobs,
     SelectionVocabulary,
 };
 use crate::snapshots::models::{CachedPublication, PublicationCache};
+use dagnet_server::runs::models::SelectionProblem;
 
 /// Each past run a command's selectors name, by the run ID as typed.
 pub type PastRuns = BTreeMap<String, PastRunResults>;

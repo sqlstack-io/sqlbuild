@@ -4,6 +4,7 @@ use sqlbuild_python_compile::compile_driver::main::setup::load_refusals::load_re
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use dagnet_server::runs::models::NodeLogLevel;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{pyclass, pymethods};
@@ -14,7 +15,6 @@ use sqlbuild_core::build_command::main::render_python_node_rows::render_python_n
 use sqlbuild_core::build_command::models::PythonNodeRow;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_orchestration::run_core::runs::models::NodeLogLevel;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;

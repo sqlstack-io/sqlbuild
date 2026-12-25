@@ -1,6 +1,9 @@
 //! The server decides a sync's state and a target's verdict, so every page reads one rule: what stops runs is red.
 
+use crate::platform::_helpers::health::problem_host::target_facts;
+use crate::runs::models::SqlRunHost;
 use chrono::TimeDelta;
+use dagnet_server::problems::types::ProblemHost;
 use uuid::Uuid;
 
 use crate::platform::_helpers::health::failing_syncs::{stalled_sync, sync_state};
@@ -278,13 +281,20 @@ fn given_a_target_when_judged_then_its_worst_open_fact_decides_and_only_what_sto
         },
     ];
     for test_case in test_cases {
-        let verdict = LocationVerdict::of(
-            (test_case.state, test_case.published.then(|| at(0))),
-            (&test_case.sync, test_case.tested_minutes.map(at)),
-            &test_case.problems,
+        let published_at = test_case.published.then(|| at(0));
+        let verdict = dagnet_server::location_health::models::LocationVerdict::of(
+            std::iter::once(<SqlRunHost as ProblemHost>::fact_of(
+                test_case.state,
+                published_at.is_some(),
+            ))
+            .chain(target_facts(
+                &test_case.sync,
+                (test_case.tested_minutes.map(at), published_at),
+            ))
+            .chain(test_case.problems.iter().copied()),
         );
         assert_eq!(
-            verdict,
+            LocationVerdict::from(verdict),
             LocationVerdict {
                 fact: test_case.expected_fact,
                 tier: test_case.expected_tier,

@@ -1,3 +1,4 @@
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
@@ -8,7 +9,6 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{PastRunResults, RunWindow};
 use crate::runs::tests::claim_helpers::{publish_audit_results, succeed};
 use crate::runs::tests::helpers::{insert_check, queue, request, set_node_status, snapshot};
@@ -18,6 +18,7 @@ use crate::runs::tests::test_types::{
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;
@@ -297,7 +298,7 @@ fn given_ignored_audit_failures_when_failed_names_the_run_then_only_failures_it_
                 .await
                 .expect("elect")
                 .expect("leader");
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("claimable");

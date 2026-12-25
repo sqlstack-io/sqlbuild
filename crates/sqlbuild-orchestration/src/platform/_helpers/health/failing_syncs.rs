@@ -7,17 +7,18 @@ use crate::platform::_helpers::health::first_record::query_first_record;
 use crate::platform::_helpers::health::sync_completions::sync_completed_at;
 use crate::platform::constants::SYNC_STALL_SECONDS;
 use crate::platform::models::{
-    FailingSync, LocationFact, LocationHealth, LocationHealthObservation, RunningSync, StalledSync,
+    FailingSync, LocationFact, LocationHealth, LocationHealthReport, RunningSync, StalledSync,
     SyncRequest, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
     WarehouseSyncState,
 };
+use dagnet_server::location_health::models::Observation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The sync of `target` from its newest report, with the newest request for one the location hasn't started.
 pub(crate) async fn target_sync(
     transaction: ControlTransaction,
-    observations: &[LocationHealthObservation],
+    observations: &[Observation<LocationHealthReport>],
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, WarehouseSyncState), ControlError> {
     let mut sync = sync_state(observations, (target, transaction.now));
@@ -51,7 +52,7 @@ async fn pending_sync(
 
 /// The sync of `target` at `now` from its newest report: running since when and stalled, or failing; not the request.
 pub(crate) fn sync_state(
-    observations: &[LocationHealthObservation],
+    observations: &[Observation<LocationHealthReport>],
     (target, now): (&str, DateTime<Utc>),
 ) -> WarehouseSyncState {
     let newest = observations
@@ -93,7 +94,7 @@ pub(crate) fn sync_state(
 
 /// The sync of `place` while it is running and stalled.
 pub(crate) fn stalled_sync(
-    observations: &[LocationHealthObservation],
+    observations: &[Observation<LocationHealthReport>],
     (location_id, location_name, target): (Uuid, &str, &str),
     now: DateTime<Utc>,
 ) -> Option<StalledSync> {
@@ -114,10 +115,13 @@ pub(crate) fn stalled_sync(
 
 /// The sync of `place`, newest report first, while its newest report is a failure; a waiting or slow sync isn't one, nor is a slow read a success.
 pub(crate) fn failing_sync(
-    observations: &[LocationHealthObservation],
+    observations: &[Observation<LocationHealthReport>],
     (location_id, location_name, target): (Uuid, &str, &str),
 ) -> Option<FailingSync> {
-    let syncs: Vec<(&LocationHealthObservation, Option<WarehouseSyncFailure>)> = observations
+    let syncs: Vec<(
+        &Observation<LocationHealthReport>,
+        Option<WarehouseSyncFailure>,
+    )> = observations
         .iter()
         .filter(|observation| observation.report.target == target)
         .filter_map(|observation| match &observation.report.health {
@@ -139,7 +143,7 @@ pub(crate) fn failing_sync(
     else {
         return None;
     };
-    let failing: Vec<&LocationHealthObservation> = syncs
+    let failing: Vec<&Observation<LocationHealthReport>> = syncs
         .iter()
         .take_while(|(_, failure)| {
             failure.is_some_and(|failure| failure != WarehouseSyncFailure::Busy)

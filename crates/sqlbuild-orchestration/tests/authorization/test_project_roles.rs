@@ -15,7 +15,8 @@ use crate::authorization::tests::role_helpers::{
     publish_customers_trigger, publish_support_role, role_changes, role_fixture,
 };
 use crate::authorization::tests::test_types::{
-    ProjectRoleTestCase, RefusalRolesTestCase, RolesFileTestCase, UnreadableJobToggleTestCase,
+    DiscoveredViewTestCase, ProjectRoleTestCase, RefusalRolesTestCase, RolesFileTestCase,
+    UnreadableJobToggleTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -23,10 +24,12 @@ use crate::runs::tests::helpers::{rows, snapshot};
 use crate::scheduler::tests::contracts::helpers::store_old_job_definitions;
 use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::models::SnapshotNode;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
-use dagnet_server::api::models::GroupRole;
+use dagnet_server::api::models::{DefaultRole, GroupRole};
+use dagnet_server::discovered_sets::main::read_person_discovered::read_person_discovered;
 use dagnet_server::scheduler::models::TriggerChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -936,5 +939,138 @@ permissions = ["view.evidence"]
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_discovered_sets_when_a_person_reads_them_back_then_they_see_only_the_nodes_their_role_views_and_those_nodes_sets()
+ {
+    let test_cases = [
+        DiscoveredViewTestCase {
+            description: "SQLite: a role viewing one discovered node sees that node and its set",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["asset:load_orders[eu]"],
+            reader: |roles| roles.member_id,
+            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+        },
+        DiscoveredViewTestCase {
+            description: "PostgreSQL: a role viewing one discovered node sees that node and its set",
+            backend: Backend::Postgres,
+            viewed_nodes: &["asset:load_orders[eu]"],
+            reader: |roles| roles.member_id,
+            expected_sets: vec![("order_regions", vec!["asset:load_orders[eu]"])],
+        },
+        DiscoveredViewTestCase {
+            description: "SQLite: a role viewing only a node outside every set sees no set",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["orders"],
+            reader: |roles| roles.member_id,
+            expected_sets: vec![],
+        },
+        DiscoveredViewTestCase {
+            description: "PostgreSQL: a role viewing only a node outside every set sees no set",
+            backend: Backend::Postgres,
+            viewed_nodes: &["orders"],
+            reader: |roles| roles.member_id,
+            expected_sets: vec![],
+        },
+        DiscoveredViewTestCase {
+            description: "SQLite: an administrator sees the set and every node",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["orders"],
+            reader: |roles| roles.administrator.identity.principal_id,
+            expected_sets: vec![(
+                "order_regions",
+                vec!["asset:load_orders[eu]", "asset:load_orders[us]"],
+            )],
+        },
+        DiscoveredViewTestCase {
+            description: "PostgreSQL: an administrator sees the set and every node",
+            backend: Backend::Postgres,
+            viewed_nodes: &["orders"],
+            reader: |roles| roles.administrator.identity.principal_id,
+            expected_sets: vec![(
+                "order_regions",
+                vec!["asset:load_orders[eu]", "asset:load_orders[us]"],
+            )],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            let mut input = snapshot(roles.location_id);
+            input.generation = 2;
+            input.documents.insert(
+                "roles".into(),
+                json!({SUPPORT_ROLE: {"description": "Answer order questions",
+                    "grants": [orders_grant(json!(["view"]), test_case.viewed_nodes)]}}),
+            );
+            input.documents.insert(
+                "discovered".into(),
+                json!({"order_regions": {"status": "ok", "digest": "d-1",
+                    "result": {"items": [{"id": "eu", "depends_on": [], "args": {"region": "eu"}},
+                        {"id": "us", "depends_on": [], "args": {"region": "us"}}],
+                        "tags": {}}}}),
+            );
+            for item in ["asset:load_orders[eu]", "asset:load_orders[us]"] {
+                input.nodes.insert(
+                    item.into(),
+                    SnapshotNode {
+                        kind: "asset".into(),
+                        definition: json!({}),
+                        raw_sql: None,
+                        compiled_sql: None,
+                        python_source: None,
+                    },
+                );
+            }
+            input.documents.insert(
+                "discovered_assets".into(),
+                json!({"order_regions": ["load_orders"]}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let principal = (test_case.reader)(&roles);
+            let readback = read_person_discovered::<Action>(
+                store,
+                (&roles.context, Some(principal)),
+                (roles.location_id, "development"),
+                DefaultRole::None,
+            )
+            .await
+            .expect("the person may read the sets back")
+            .expect("published");
+            let seen: Vec<(String, Vec<String>)> = readback
+                .sets
+                .into_iter()
+                .map(|set| {
+                    (
+                        set.name,
+                        set.nodes.into_iter().map(|node| node.key).collect(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                seen,
+                test_case
+                    .expected_sets
+                    .iter()
+                    .map(|(name, nodes)| (
+                        (*name).to_owned(),
+                        nodes
+                            .iter()
+                            .map(|node| (*node).to_owned())
+                            .collect::<Vec<_>>()
+                    ))
+                    .collect::<Vec<_>>(),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
     }
 }

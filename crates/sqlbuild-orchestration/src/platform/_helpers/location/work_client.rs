@@ -5,10 +5,8 @@ use uuid::Uuid;
 use crate::node_states::models::ChangedBuildReport;
 use crate::platform::constants::PREVIEW_COPY_TIMEOUT;
 use crate::platform::models::{
-    LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
-    LocationWorkResult,
+    LocationHealthReport, LocationWorkClaim, LocationWorkClient, LocationWorkResult,
 };
-use crate::run_core::runs::models::{RecallDeliveryRunCursor, RecallDeliveryRunsPage};
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::warehouse_metadata::models::{
     MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,
@@ -21,6 +19,7 @@ use dagnet_api::api::main::client_response::client_response;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_server::platform::models::LocationWorkProgress;
+use dagnet_server::runs::models::{RecallDeliveryRunCursor, RecallDeliveryRunsPage};
 
 impl LocationWorkClient {
     /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends or reaches its time limit. A change notice it cannot read wakes it too, since it may have been about work; keepalives never do.
@@ -52,7 +51,10 @@ impl LocationWorkClient {
     pub async fn recent_health(
         &self,
         target: &str,
-    ) -> Result<Vec<LocationHealthObservation>, ClientError> {
+    ) -> Result<
+        Vec<dagnet_server::location_health::models::Observation<LocationHealthReport>>,
+        ClientError,
+    > {
         let mut endpoint = self.connection.endpoint(&[
             "api",
             "locations",

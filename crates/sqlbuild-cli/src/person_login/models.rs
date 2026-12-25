@@ -17,8 +17,9 @@ pub(super) struct LocationTarget {
     pub(super) target: String,
 }
 
-use sqlbuild_orchestration::run_core::group_outcomes::models::JobGroupRootFailure;
-use sqlbuild_orchestration::runs::models::{RunNodeFailure, RunNodeRecord, RunRecord};
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
+use dagnet_server::runs::models::RunNodeFailure;
+use sqlbuild_orchestration::runs::models::{RunNodeRecord, RunRecord};
 #[derive(Debug)]
 pub(crate) struct RunViews;
 impl dagnet_commands::person_login::types::RunViews for RunViews {
@@ -32,7 +33,7 @@ impl dagnet_commands::person_login::types::RunViews for RunViews {
         run.status_reason.as_deref()
     }
     fn is_adhoc(run: &Self::Run) -> bool {
-        run.kind == sqlbuild_orchestration::run_core::runs::models::RunKind::Adhoc
+        run.kind == dagnet_server::runs::models::RunKind::Adhoc
     }
     fn root(failure: &Self::Root) -> (&str, Option<&str>, i64) {
         (

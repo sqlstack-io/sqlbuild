@@ -1,5 +1,7 @@
 //! A failed node's error text and its warnings are redacted and bounded once a worker reports them, and only evidence on that node reads them; the run's nodes give only how many warnings each has.
 
+use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -9,17 +11,18 @@ use crate::authorization::tests::role_helpers::{credentials, orders_grant, role_
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
-use crate::runs::models::{RunChangeRequest, RunNodeErrorKey, RunNodeErrorRead};
+use crate::runs::models::RunChangeRequest;
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::test_types::RunNodeErrorTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::warehouse_history::main::runs::read_person_run_node_errors::read_person_run_node_errors;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::person::read_person_run_node_errors::read_person_run_node_errors;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::{RunNodeErrorKey, RunNodeErrorRead};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 
@@ -78,7 +81,7 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
                 .await
                 .expect("elect")
                 .expect("leader");
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("queued run");
@@ -132,10 +135,10 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
             })
             .collect();
             let read = |who, keys| {
-                read_person_run_node_errors(
+                read_person_run_node_errors::<Action, SqlRunHost>(
                     store,
                     (who, DefaultRole::None),
-                    (location, "development"),
+                    ((location, "development"), Action::ViewEvidence),
                     keys,
                 )
             };
@@ -315,7 +318,7 @@ fn given_a_nul_in_a_failed_nodes_error_when_reported_then_its_failure_and_messag
                 .await
                 .expect("elect")
                 .expect("leader");
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("queued run");
@@ -347,13 +350,13 @@ fn given_a_nul_in_a_failed_nodes_error_when_reported_then_its_failure_and_messag
                 vec![Parameter::Id(run_id)],
             )
             .await;
-            let error = read_person_run_node_errors(
+            let error = read_person_run_node_errors::<Action, SqlRunHost>(
                 store,
                 (
                     (&roles.context, credentials(&roles.administrator)),
                     DefaultRole::None,
                 ),
-                (roles.location_id, "development"),
+                ((roles.location_id, "development"), Action::ViewEvidence),
                 &[RunNodeErrorKey {
                     run_id,
                     node_key: "orders".into(),

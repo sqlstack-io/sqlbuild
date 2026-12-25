@@ -1,5 +1,6 @@
 //! A worker refuses a run request with any part its release can't read, an unknown field or variant at any depth, failing the run with why, rather than run part of what was asked.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use chrono::Utc;
@@ -11,9 +12,7 @@ use crate::api::tests::test_types::NewerServerTestCase;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::RunReasonCode;
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, snapshot};
@@ -25,8 +24,10 @@ use crate::worker::main::start_worker::start_worker;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunReasonCode;
 
 #[test]
 fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_part_fails_the_run()
@@ -171,7 +172,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
                 .expect("acquire")
                 .expect("leader");
             let holder = hold_lease(store, &lease);
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("work");

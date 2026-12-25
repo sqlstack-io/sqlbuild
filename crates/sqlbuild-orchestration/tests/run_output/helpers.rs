@@ -1,5 +1,6 @@
 //! A claimed run, an output store in a temporary folder, a person who may read evidence, and batches.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -11,7 +12,6 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::run_output::main::open_output_store::open_output_store;
 use crate::run_output::models::OutputSettings;
 use crate::run_output::tests::test_types::PageStart;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::RunClaim;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -22,6 +22,7 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::run_output::models::{
     OutputBatch, OutputLine, OutputPageQuery, OutputRow, OutputSegment, OutputStore, OutputStream,
 };
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_store::store::models::ControlStore;
 
 /// A migrated store's location and a claimed run that selects `orders`.
@@ -50,7 +51,7 @@ pub(crate) async fn claimed_run_in(
         .await
         .expect("elect")
         .expect("leader");
-    claim_next_run(store, &lease, &BTreeMap::new(), None)
+    claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
         .await
         .expect("claim")
         .expect("claimable")

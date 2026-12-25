@@ -15,7 +15,7 @@ pub(crate) async fn published_job(
 ) -> Result<(ControlTransaction, Option<StoredJob>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT job_key, kind, snapshot_id, definition_json FROM sqb_jobs \
+        "SELECT snapshot_id, definition_json FROM sqb_jobs \
          WHERE location_id=$1 AND target=$2 AND job_key=$3",
         vec![
             Parameter::Id(location_id),

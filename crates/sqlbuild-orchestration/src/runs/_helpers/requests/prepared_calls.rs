@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use crate::runs::models::{CommandLocation, CommandPlan, SelectionProblem, SelectionVocabulary};
+use crate::runs::models::{CommandLocation, CommandPlan, SelectionVocabulary};
 use crate::runs::types::{PastRuns, PreparedPublication};
+use dagnet_server::runs::models::SelectionProblem;
 use dagnet_store::store::errors::ControlError;
 
 /// `call` on the prepared publication, off the async workers.

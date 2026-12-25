@@ -1,5 +1,9 @@
 //! A group's `[dependencies] on_failure` decides what each member does after a job it depends on fails.
 
+use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 
 use chrono::{TimeDelta, Utc};
@@ -9,14 +13,8 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::group_outcomes::models::HeldBackKind;
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::main::execution::intended_roots::intended_roots;
-use crate::run_core::runs::main::execution::run_verdict::run_verdict;
-use crate::run_core::runs::models::{NodeOutcome, RunOrigin};
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::{
-    execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::JobRunRequest;
@@ -35,11 +33,16 @@ use crate::runs::tests::test_types::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::group_outcomes::models::HeldBackKind;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::intended_roots::intended_roots;
+use dagnet_server::runs::main::execution::run_verdict::run_verdict;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunOrigin};
 
 const SKIPPED_CHAIN: &[ChainNode] = &[
     (
@@ -208,10 +211,10 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
-            let staging = claim_next_run(store, &lease, &limits, Some(scope))
+            let staging = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                 .await
                 .expect("claim staging")
                 .expect("staging ready");
@@ -222,7 +225,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
                 test_case.description
             );
             assert!(
-                claim_next_run(store, &lease, &limits, Some(scope))
+                claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("dependents wait")
                     .is_none(),
@@ -230,7 +233,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
                 test_case.description
             );
             finish(store, &staging, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("react to the failure");
             let reactions: BTreeMap<String, MemberReaction> =
@@ -242,7 +245,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
                 test_case.description
             );
             for _ in 0..2 {
-                advance_groups(store, &lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }
@@ -417,7 +420,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             for products in first.get("products_job").into_iter() {
                 finish(store, products, (NodeOutcome::Failed, RunOutcome::Failed)).await;
             }
-            advance_groups(store, lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                 .await
                 .expect("advance once the upstream members end");
             let orders = &claim_ready(store, &started).await["orders_job"];
@@ -452,7 +455,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             for held_back in Some(held).filter(|held| !held.is_empty()).into_iter() {
                 report(store, orders, RunChange::NodesHeldBack { held_back }).await;
             }
-            let events = read_person_run_events(
+            let events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&started.context, started.people.0),
                 (
@@ -548,9 +551,9 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
 #[test]
 fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_learns_how_the_nodes_the_retry_left_out_ended()
  {
-    use crate::run_core::runs::models::RetryMemberScope;
     use crate::runs::main::requests::request_member_retry::request_member_retry;
     use crate::runs::tests::retry_helpers::{member_retry, report_member, skipped_because};
+    use dagnet_server::runs::models::RetryMemberScope;
 
     let test_cases = [
         MemberRetryScopeTestCase {
@@ -582,7 +585,7 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
             let (limits, scope) = (BTreeMap::new(), (started.location_id, "development"));
             let customers: &[ChainNode] = &[("customers", NodeOutcome::Failed, None, Some("bad"))];
             report_member(store, &started.staging, (customers, RunOutcome::Failed)).await;
-            advance_groups(store, &started.lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &started.lease, (&limits, scope))
                 .await
                 .expect("advance");
             let marts: &[ChainNode] = &[
@@ -591,7 +594,7 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
             ];
             let first = claim_ready(store, &started).await;
             report_member(store, &first["marts_job"], (marts, RunOutcome::Failed)).await;
-            advance_groups(store, &started.lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &started.lease, (&limits, scope))
                 .await
                 .expect("advance");
             let orders = claim_ready(store, &started).await;
@@ -613,13 +616,13 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
                 help: None,
             };
             report(store, running, ended).await;
-            advance_groups(store, &started.lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &started.lease, (&limits, scope))
                 .await
                 .expect("advance");
             let retried = claim_ready(store, &started).await;
             let rebuilt: &[ChainNode] = &[("products", NodeOutcome::Success, None, None)];
             report_member(store, &retried["marts_job"], (rebuilt, RunOutcome::Success)).await;
-            advance_groups(store, &started.lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &started.lease, (&limits, scope))
                 .await
                 .expect("advance");
             let resumed = &claim_ready(store, &started).await["orders_job"];
@@ -828,13 +831,13 @@ fn given_a_member_with_start_by_when_its_upstream_still_runs_at_the_deadline_the
                 .expect("leader");
             let limits = BTreeMap::new();
             let scope = (location, "development");
-            advance_groups(store, &lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
                 .await
                 .expect("start group");
             rerun_start_by_member(store, group, test_case.member_rerun).await;
             let mut claimed: Vec<String> = Vec::new();
             for _ in 0..3 {
-                let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
+                let Some(claim) = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
                     .await
                     .expect("claim a member")
                 else {
