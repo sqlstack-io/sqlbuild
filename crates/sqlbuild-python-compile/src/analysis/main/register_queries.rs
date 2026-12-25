@@ -1,6 +1,6 @@
 //! Register the queries functions and classes, and the shared parse call depth.
 
-use crate::analysis::_helpers::queries::{reserves_relation_name, query_fingerprint};
+use crate::analysis::_helpers::queries::{query_fingerprint, reserves_relation_name};
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
 use pyo3::wrap_pyfunction;
 use sqlbuild_analysis::parse_guard::constants::MAX_FUNCTION_CALL_DEPTH;
