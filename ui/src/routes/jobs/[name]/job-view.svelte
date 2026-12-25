@@ -7,7 +7,7 @@
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { pickNode } from '@sqlstack/dagnet-ui/lineage/graph-pick';
 	import { selectorOf } from '$lib/run/command';
-	import { folderOf } from '$lib/lineage/catalog-graph';
+	import { folderOf } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import { groupedCount } from '$lib/format/plural';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import GroupGrid from './group-grid.svelte';

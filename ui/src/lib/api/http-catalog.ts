@@ -1,6 +1,6 @@
 import type { components } from "$control/schema.d.ts";
 import { shortName, viewFields } from "$lib/build-area/labels";
-import { cardStatus } from "$lib/lineage/catalog-graph";
+import { cardStatus } from "@sqlstack/dagnet-ui/lineage/catalog-graph";
 import { withBehind } from "./node-states";
 import type {
   CatalogNode,

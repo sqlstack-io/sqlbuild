@@ -12,7 +12,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import { managedLoaders } from '$lib/lineage/catalog-graph';
+	import { managedLoaders } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import { openRow, to } from '$lib/paths';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { folderSelections } from '$lib/selection/folders';

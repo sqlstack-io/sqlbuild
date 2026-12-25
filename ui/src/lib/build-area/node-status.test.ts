@@ -4,7 +4,7 @@ import { groupStatusOf } from "$lib/api/http-overview";
 import { folderTree } from "@sqlstack/dagnet-ui/catalog/folder-tree";
 import { VOCABULARY } from "$lib/app-hosts";
 import { NODE_STATUS, statusLabel } from "$lib/build-area/node-status";
-import { cardData } from "$lib/lineage/catalog-graph";
+import { cardData } from "@sqlstack/dagnet-ui/lineage/catalog-graph";
 import { viewSummary } from "@sqlstack/dagnet-ui/lineage/view-summary";
 import { NODE_KINDS, viewFields } from "$lib/build-area/labels";
 

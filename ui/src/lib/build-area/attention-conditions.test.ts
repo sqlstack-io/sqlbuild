@@ -3,6 +3,7 @@ import type { AttentionAcknowledgement, AttentionItem, CatalogNode, PlatformEven
 import { overviewOf } from '$lib/api/http-overview';
 import { acknowledgementOf, clearedWithdrawalId, conditionOf, judgedRead, snoozeWords, withConditions, withdrawalsDue } from './attention-conditions';
 import { toPlatformEvents } from '$lib/api/http-problems';
+import { withViewFields } from '$lib/build-area/status-fixtures';
 
 const now = Date.parse('2026-11-18T12:00:00Z');
 const iso = (hoursFromNow: number) => new Date(now + hoursFromNow * 3_600_000).toISOString();
@@ -139,7 +140,7 @@ describe('the server’s limits', () => {
 
 describe('acknowledgements of conditions that cleared', () => {
 	const ack = (key: string, shape = {}): AttentionAcknowledgement => ({ eventId: `ack-${key}`, key, shape, by: 'ada', at: iso(-2), until: iso(22) });
-	const built = (stale: StaleReason[] | null): CatalogNode => ({ key: 'model:orders', kind: 'table', path: 'models/orders.sql', group: null, upstream: [], stale, lastOutcome: 'success', lastBuild: { builtAt: iso(-1) } }) as unknown as CatalogNode;
+	const built = (stale: StaleReason[] | null): CatalogNode => withViewFields(({ key: 'model:orders', kind: 'table', path: 'models/orders.sql', group: null, upstream: [], stale, lastOutcome: 'success', lastBuild: { builtAt: iso(-1) } }) as unknown as CatalogNode);
 	const changed: StaleReason = { reason: 'changed', change: 'definition', detail: '', since: iso(-3) };
 	const read = (nodes: CatalogNode[], acks: AttentionAcknowledgement[]) =>
 		overviewOf({ runs: [], checks: [], nodes, changes: [], events: [], triggers: [], acknowledgements: new Map(), conditions: { snoozeSeconds: 86_400, acknowledgements: acks }, now, scopeKey: 'loc-1:dev' });

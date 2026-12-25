@@ -3,7 +3,7 @@
 
 import type { CatalogNode } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
-import { topFolder } from '$lib/lineage/catalog-graph';
+import { topFolder } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 import { canSelectByPath } from '$lib/project-layout';
 
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');

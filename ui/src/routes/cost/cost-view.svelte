@@ -8,7 +8,7 @@
 	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { shortName } from '$lib/build-area/labels';
-	import { folderOf } from '$lib/lineage/catalog-graph';
+	import { folderOf } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import { writeSelectionParams } from '@sqlstack/dagnet-ui/selection/command';
 	import { app } from '$lib/state/app.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
