@@ -4,7 +4,7 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { launches } from '$lib/run/launches.svelte';
+	import { launches } from '@sqlstack/dagnet-ui/launches.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';

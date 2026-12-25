@@ -9,7 +9,7 @@
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
 	import OutcomeStrip from '@sqlstack/dagnet-ui/outcome-strip.svelte';
 	import StaleBadges from '@sqlstack/dagnet-ui/catalog/stale-badges.svelte';
-	import type { ViewSummary } from '$lib/lineage/view-summary';
+	import type { ViewSummary } from '@sqlstack/dagnet-ui/lineage/view-summary';
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName, shortRunId, sqlVersions } from '$lib/build-area/labels';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';

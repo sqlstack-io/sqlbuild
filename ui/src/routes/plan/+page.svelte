@@ -45,7 +45,8 @@
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { adhocErrorText, changedModelKeys, cloneCommands, jobRefreshText } from '$lib/run/plan-text';
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
-	import { trackLaunch } from '$lib/run/launches.svelte';
+	import { trackLaunch } from '@sqlstack/dagnet-ui/launches.svelte';
+	import { RunStartedError } from '@sqlstack/dagnet-ui/api-errors';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -116,7 +117,7 @@
 		noBuildPlan: 'The location answered this build with a clone or janitor plan.',
 		demo: DEMO ? demoPlanCommands : null,
 		newRunId: newRequestId,
-		trackLaunch
+		trackLaunch: (runId, launch, start) => trackLaunch(runId, launch, start, (e) => e instanceof RunStartedError)
 	});
 
 	/** Each member's nodes and folder, for a group plan's graph; null for any other command. */

@@ -18,7 +18,7 @@
 	import { untrack } from 'svelte';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PanelDivider from '@sqlstack/dagnet-ui/lineage/panel-divider.svelte';
-	import { createPanelWidth } from '$lib/state/panel-width.svelte';
+	import { createPanelWidth } from '@sqlstack/dagnet-ui/lineage/panel-width.svelte';
 
 	type ColModel = { id: string; name: string; kind: string; status: 'ok' | 'fail' | 'warn' | 'stale' | 'src' | 'none'; columns: { name: string; type: string }[] };
 	type Lens = 'raw' | 'passthrough' | 'rename' | 'transform';

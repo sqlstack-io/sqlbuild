@@ -5,8 +5,8 @@ import { folderTree } from "@sqlstack/dagnet-ui/catalog/folder-tree";
 import { VOCABULARY } from "$lib/app-hosts";
 import { NODE_STATUS, statusLabel } from "$lib/build-area/node-status";
 import { cardData } from "$lib/lineage/catalog-graph";
-import { viewSummary } from "$lib/lineage/view-summary";
-import { viewFields } from "$lib/build-area/labels";
+import { viewSummary } from "@sqlstack/dagnet-ui/lineage/view-summary";
+import { NODE_KINDS, viewFields } from "$lib/build-area/labels";
 
 const KINDS: { kind: CatalogNode["kind"]; path: string }[] = [
   { kind: "table", path: "sql/models/marts/orders.sql" },
@@ -60,7 +60,7 @@ function node(
 function pages(n: CatalogNode) {
   const [folder] = folderTree([n], VOCABULARY);
   const [group] = groupStatusOf([n]);
-  const summary = viewSummary([n]);
+  const summary = viewSummary([n], NODE_KINDS);
   const card = cardData(n);
   const counted = (counts: {
     current: number;

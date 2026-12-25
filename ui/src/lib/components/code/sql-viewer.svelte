@@ -13,7 +13,7 @@
 	import type { SqlVersion } from '$lib/sql/versions';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PanelDivider from '@sqlstack/dagnet-ui/lineage/panel-divider.svelte';
-	import { createPanelWidth } from '$lib/state/panel-width.svelte';
+	import { createPanelWidth } from '@sqlstack/dagnet-ui/lineage/panel-width.svelte';
 
 	type Mode = 'raw' | 'compiled' | 'diff' | 'drift';
 

@@ -17,7 +17,7 @@
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import PanelDivider from '@sqlstack/dagnet-ui/lineage/panel-divider.svelte';
-	import { createPanelWidth } from '$lib/state/panel-width.svelte';
+	import { createPanelWidth } from '@sqlstack/dagnet-ui/lineage/panel-width.svelte';
 
 	let { node, onTab, onSql }: { node: CatalogNodeDetail; onTab: (tab: Tab) => void; onSql: (mode: 'raw' | 'compiled' | 'drift') => void } = $props();
 

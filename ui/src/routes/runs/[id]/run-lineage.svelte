@@ -12,7 +12,7 @@
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import type { MemberInfo, MemberSelection } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { folderTree, settleOpens, withFolderClosed } from '@sqlstack/dagnet-ui/lineage/folder-graph';
-	import { lineageGraph } from '$lib/lineage/folder-selection';
+	import { lineageGraph } from '@sqlstack/dagnet-ui/lineage/folder-selection';
 	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '@sqlstack/ui-kit/graph/fit';
 	import type { CatalogNode, CheckCounts, RunNode } from '$lib/api';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -21,7 +21,7 @@
 	import { latestAttempts } from './utils';
 	import type { NodelessJobs } from './utils/run-tree';
 	import { checksOf } from './utils/checks';
-	import { picks } from '$lib/selection/graph-pick';
+	import { picks } from '@sqlstack/dagnet-ui/lineage/graph-pick';
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as

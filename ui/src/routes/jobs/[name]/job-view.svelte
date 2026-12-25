@@ -5,14 +5,15 @@
 	import type { JobHost, PickedNode, SelectedMember } from '@sqlstack/dagnet-ui/job-detail';
 	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
-	import { pickNode } from '$lib/selection/graph-pick';
+	import { pickNode } from '@sqlstack/dagnet-ui/lineage/graph-pick';
+	import { selectorOf } from '$lib/run/command';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { groupedCount } from '$lib/format/plural';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import GroupGrid from './group-grid.svelte';
 	import { page } from '$app/state';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
+	import { createDetailsPanel } from '@sqlstack/dagnet-ui/lineage/details-panel.svelte';
 	import { openRow, to } from '$lib/paths';
 	import { goto } from '$app/navigation';
 	import type { CatalogNode, JobDetail as Job, RunNode } from '$lib/api';
@@ -206,10 +207,10 @@
 	{#snippet graph()}
 		{#if def?.kind === 'job_group'}
 			<!-- A group draws its member jobs; each member's page draws that job's nodes. -->
-			<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
+			<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, selectorOf, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
 		{:else if catalog.data}
 			{#key boxes.length}
-				<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} onpick={(key, event) => pickNode(selection, { node: key }, event)} /></GraphBoundary>
+				<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} onpick={(key, event) => pickNode(selection, selectorOf, { node: key }, event)} /></GraphBoundary>
 			{/key}
 		{/if}
 	{/snippet}
