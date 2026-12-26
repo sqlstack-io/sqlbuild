@@ -63,7 +63,7 @@ pub(super) async fn report_changed_build(
         (
             ((&BTreeSet::new(), &BTreeMap::new()), &[]),
             (&settings, &BTreeSet::new()),
-            (false, RunCommand::Build),
+            (false, RunCommand::Build, false),
         ),
         ((client, session_id, generation), None),
         stopped,

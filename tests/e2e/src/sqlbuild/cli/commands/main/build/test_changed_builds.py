@@ -26,6 +26,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     CHANGED_ANY,
     CHANGED_BUILDS_AUDITS_FIXTURE,
+    CHANGED_BUILDS_AUDITS_NO_ROWS_FIXTURE,
     CHANGED_BUILDS_FAILED_BUILD_FIXTURE,
     CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE,
     CHANGED_BUILDS_REACH_FIXTURE,
@@ -76,6 +77,7 @@ EXPECTED_CHANGED_RUNS: tuple[tuple[str, frozenset[str]], ...] = (
 
 _CUSTOMER_QUALITY: str = "python/nodes/audits/customer_quality.py"
 _UNAUDITED_JOB: str = "staging_unaudited_job"
+_REFUND_AUDIT: str = "sql/audits/generic/refund_below_limit.sql"
 
 
 @pytest.mark.parametrize(
@@ -225,6 +227,44 @@ def test_given_builds_without_audits_when_building_with_changed_then_audited_mod
             "a changed build without audits",
             run_changed_build(project_dir, ("--changed", "--no-audits")),
         ),
+    )
+
+    assert observed == test_case.expected_ran
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedBuildE2ETestCase(
+            description="duckdb",
+            warehouse=DUCKDB_CHANGED,
+            expected_ran=(
+                ("the first build", EVERY_MODEL | {"stg_refunds"}),
+                ("the audit edited", frozenset({"stg_refunds"})),
+                ("after its checks ran", frozenset()),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_audit_edit_on_a_model_without_input_rows_when_building_with_changed_then_its_checks_run_once(
+    test_case: ChangedBuildE2ETestCase, tmp_path: Path
+) -> None:
+    warehouse: ChangedWarehouse = test_case.warehouse
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=warehouse)
+    warehouse.execute(
+        project_dir / warehouse.warehouse_file,
+        "CREATE TABLE raw.refunds (refund_id INTEGER, load_id INTEGER)",
+    )
+    add_changed_overlay(project_dir, CHANGED_BUILDS_AUDITS_NO_ROWS_FIXTURE)
+    first: frozenset[str] = run_changed_build(project_dir, ("--changed",))
+    audit: Path = project_dir / _REFUND_AUDIT
+    audit.write_text(audit.read_text(encoding="utf-8").replace("> 1000", "> 999"), encoding="utf-8")
+    edited: frozenset[str] = run_changed_build(project_dir, ("--changed",))
+    observed: tuple[tuple[str, frozenset[str]], ...] = (
+        ("the first build", first),
+        ("the audit edited", edited),
+        ("after its checks ran", run_changed_build(project_dir, ("--changed",))),
     )
 
     assert observed == test_case.expected_ran

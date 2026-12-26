@@ -1,14 +1,17 @@
 //! A finished run's worker invocation, or the scheduler's decisions about it, read as transported Recall records, one bounded page at a time.
 
 use std::collections::BTreeMap;
+use std::time::SystemTime;
 
 use serde_json::Value;
 use sqlbuild_recall::records::constants::ORCHESTRATED_ORIGIN;
 use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
+use sqlbuild_recall::records::main::format_timestamp::format_timestamp;
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::main::restore_relational_values::restore_relational_values;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::{ColumnSpec, ColumnType, Table};
+use sqlbuild_recall::writer::models::DeliveryStream;
 use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
@@ -183,6 +186,7 @@ async fn table_rows(
                 delivered_scheduler_events()
             ),
             Table::Invocations => return Ok((transaction, scheduler_invocation(offset))),
+            Table::Delivery => return Ok((transaction, scheduler_delivery(offset))),
             _ => return Ok((transaction, Vec::new())),
         }
     } else if table == Table::Artifacts {
@@ -209,7 +213,7 @@ async fn table_rows(
     .await
 }
 
-/// The invocations row of a `scheduler/<run>`, which the control store doesn't keep: a target store counts an invocation as delivered once it holds that row.
+/// The invocations row of a `scheduler/<run>`, which the control store doesn't keep.
 fn scheduler_invocation(offset: u64) -> Vec<Row> {
     if offset > 0 {
         return Vec::new();
@@ -222,6 +226,37 @@ fn scheduler_invocation(offset: u64) -> Vec<Row> {
             Value::from(release_version().unwrap_or("unknown")),
         ),
     ])]
+}
+
+/// The delivery row of a `scheduler/<run>`, which the control store doesn't keep: the server writes its decisions whole, and a target store counts an invocation as delivered once it holds its header and a delivery row.
+fn scheduler_delivery(offset: u64) -> Vec<Row> {
+    if offset > 0 {
+        return Vec::new();
+    }
+    let counts = [
+        "accepted",
+        "delivered",
+        "filtered",
+        "dropped",
+        "failed",
+        "conflicts",
+    ]
+    .map(|column| (column.to_owned(), Value::from(0)));
+    vec![Row::from_iter(counts.into_iter().chain([
+        (
+            "stream".to_owned(),
+            Value::from(DeliveryStream::Invocation.as_str()),
+        ),
+        ("flush_complete".to_owned(), Value::from(1)),
+        (
+            "written_at".to_owned(),
+            Value::from(format_timestamp(SystemTime::now())),
+        ),
+        (
+            "producer_version".to_owned(),
+            Value::from(release_version().unwrap_or("unknown")),
+        ),
+    ]))]
 }
 
 /// The row's own columns as a transported record, which the receiver gives its envelope and digest, and the bytes of its text and content.

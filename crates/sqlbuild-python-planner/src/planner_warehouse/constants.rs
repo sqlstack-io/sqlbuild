@@ -52,6 +52,14 @@ pub const PREVIEW_UNKNOWNS: [&str; 5] = [
     "recorded migrations",
 ];
 
+/// Items a clone's preview always reports as known only once the run reads the origin live.
+pub const CLONE_PREVIEW_UNKNOWNS: [&str; 4] = [
+    "origin relation existence",
+    "origin relation kinds",
+    "origin transient tables",
+    "sources outside mirrored schemas",
+];
+
 /// What a preview's cursor reads leave to the run.
 pub const CURSOR_INPUTS: &str = "cursor inputs";
 

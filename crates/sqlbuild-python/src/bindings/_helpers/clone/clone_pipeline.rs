@@ -6,6 +6,7 @@ use pyo3::types::{PyDict, PyTuple};
 use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
+use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
@@ -41,13 +42,14 @@ const PLANNED_FIELDS: [&str; 8] = [
     "origin_source_entries",
 ];
 
-/// The discovered project, adapter, destination connection, options and reference resolver.
+/// The discovered project, adapter, destination connection, options and reference resolver, and the reads planning goes through: a location preview's over its synced copy, else live over the connection.
 pub(crate) struct ClonePipeline<'py> {
     pub(crate) discovered: Bound<'py, PyAny>,
     pub(crate) adapter: Bound<'py, PyAny>,
     pub(crate) connection: Bound<'py, PyAny>,
     pub(crate) options: Bound<'py, PyAny>,
     pub(crate) resolver: Bound<'py, PyAny>,
+    pub(crate) reads: Option<Bound<'py, PlannerReads>>,
 }
 
 /// Compiled environments by target name, so each target a clone reads compiles once.
@@ -114,6 +116,20 @@ fn read_target_name<'py>(
     Ok(target_name.clone())
 }
 
+/// The reads the pipeline plans through: its own, else live over its destination connection.
+fn reads<'py>(pipeline: &ClonePipeline<'py>) -> PyResult<Bound<'py, PyAny>> {
+    if let Some(reads) = &pipeline.reads {
+        return Ok(reads.clone().into_any());
+    }
+    Ok(LiveReads::new(
+        &pipeline.adapter,
+        &native_field(&pipeline.connection, "handle")?,
+        None,
+    )
+    .handle(pipeline.adapter.py())?
+    .into_any())
+}
+
 /// Compile both environments, plan the clone and return the `ClonePipelineResult`.
 pub(crate) fn prepared_clone_pipeline<'py>(
     pipeline: &ClonePipeline<'py>,
@@ -169,16 +185,7 @@ pub(crate) fn timed_clone_pipeline<'py>(
                 ("select", native_field(&pipeline.options, "select")?),
                 ("exclude", native_field(&pipeline.options, "exclude")?),
                 ("dialect", Dialect::of(&pipeline.adapter)?.into_any()),
-                (
-                    "reads",
-                    LiveReads::new(
-                        &pipeline.adapter,
-                        &native_field(&pipeline.connection, "handle")?,
-                        None,
-                    )
-                    .handle(pipeline.adapter.py())?
-                    .into_any(),
-                ),
+                ("reads", reads(pipeline)?),
                 ("origin_project", origin_project.clone()),
                 ("origin_source_project", origin_source_project),
                 ("destination_source_project", destination_source_project),
@@ -216,6 +223,7 @@ pub(crate) fn run_clone_pipeline_with_options<'py>(
             resolver: request
                 .optional("external_sql_reference_resolver")?
                 .unwrap_or_else(|| py.None().into_bound(py)),
+            reads: None,
         },
         (
             &request.get("origin_target_name")?,

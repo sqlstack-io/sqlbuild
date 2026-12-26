@@ -43,9 +43,13 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
 - Identical requests reuse a cached plan for up to 10 minutes while the publication and synced copy
   are unchanged; click **Plan again** (or pass `"fresh": true`) for a fresh plan.
 - A `clone` or `janitor` plan lists each object its run would touch, with what it would do to it
-  (for example `copy` or `archived`). Unlike a build's plan, it reads the live warehouse to find
-  them, so it needs `run.clone` or `run.janitor` and is never reused. It changes nothing; the run
-  then touches the objects its own plan names.
+  (for example `copy` or `archived`). It needs `run.clone` or `run.janitor`, is never reused, and
+  changes nothing; the run then touches the objects its own plan names.
+- A `clone` plan reads the synced copy too. Its `synced_copy` says when the copy synced, and its
+  `unknown_until_run` lists what only the run knows: whether each origin relation exists, its kind,
+  whether it is transient, and the columns of sources outside mirrored schemas. Pass
+  `"live": true` to plan a clone against the live warehouse instead; other plans refuse `live`.
+- A `janitor` plan reads the live warehouse to find what to clean up.
 - A clone or janitor job is planned with `job` (`job_key`, plus optional `select` and `exclude`)
   instead of `command`, and the plan runs exactly what launching the job runs, including its
   settings such as `hard_copy`. Opening such a job on the **Plan** page shows this plan.

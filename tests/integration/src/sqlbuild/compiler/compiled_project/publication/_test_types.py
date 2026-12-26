@@ -250,6 +250,9 @@ class RecallDeliveryTestCase(WorkerExecutionTestCase):
     heartbeat_seconds: str = "30"
     # Invocations the store holds with a header written from their first heartbeat.
     expected_incomplete: int = 0
+    # Recall tables whose rows of one worker invocation are deleted on the server, as a worker
+    # killed before writing them leaves it.
+    removed: tuple[str, ...] = ("recall_invocations",)
 
 
 @dataclass(frozen=True)
@@ -1659,6 +1662,20 @@ class CloneJanitorPlanTestCase:
     # Each node the plan names, with what it would do; `worker.warehouse_query` counts 0 before
     # the run and 1 after it.
     expected_plan: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ClonePreviewTestCase:
+    description: str
+    # Whether the person asks to check the plan against the live warehouse.
+    live: bool
+    # What the test holds on the warehouse file while the plan runs: its write lock, so any
+    # connection fails, or nothing.
+    holding: Callable[[Path], AbstractContextManager[object]]
+    # The plan's account of the synced copy it planned from; `None` for a plan that read live.
+    expected_unknowns: list[str] | None
+    # Whether planning opened a warehouse connection.
+    expected_connected: bool
 
 
 @dataclass(frozen=True)

@@ -31,7 +31,7 @@ pub async fn run_execution(
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.request_json, s.environment_hash, s.sqb_version FROM {prefix}runs r \
+        "SELECT r.request_json, s.environment_hash, s.sqb_version, r.claimed_at FROM {prefix}runs r \
          JOIN {prefix}snapshots s ON s.snapshot_id=r.snapshot_id \
          WHERE r.run_id=$1 AND r.worker_instance=$2",
         vec![Parameter::Id(run_id), Parameter::Id(claim_id)],
@@ -90,6 +90,7 @@ pub async fn run_execution(
         },
         environment_hash: metadata.environment_hash,
         sqb_version: metadata.sqb_version,
+        claimed_at: Some(metadata.claimed_at),
         node_hashes,
         upstream_outcomes,
         discovered,

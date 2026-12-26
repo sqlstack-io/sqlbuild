@@ -1,6 +1,6 @@
 //! Normalize Recall output under its physical claim's invocation envelope.
 
-use chrono::{DateTime, SecondsFormat};
+use chrono::{DateTime, SecondsFormat, Utc};
 use sqlbuild_recall::records::main::output_row::output_row;
 use sqlbuild_recall::records::models::{OutputChunk, RecallRow, RowEnvelope};
 use uuid::Uuid;
@@ -38,14 +38,28 @@ pub(crate) async fn claim_envelope(
     })?)?;
     Ok((
         transaction,
-        RowEnvelope {
-            invocation_id: format!("worker/{claim_id}"),
-            invocation_started_at: metadata
-                .claimed_at
-                .to_rfc3339_opts(SecondsFormat::Micros, true),
-            producer_version: metadata.sqb_version,
-        },
+        claim_row_envelope(claim_id, (metadata.claimed_at, metadata.sqb_version)),
     ))
+}
+
+/// The envelope the server records a claim's rows under: the claim's invocation, started when the run was claimed, in the snapshot's SQLBuild version.
+pub(crate) fn claim_row_envelope(
+    claim_id: Uuid,
+    (claimed_at, sqb_version): (DateTime<Utc>, String),
+) -> RowEnvelope {
+    RowEnvelope {
+        invocation_id: format!("worker/{claim_id}"),
+        invocation_started_at: claimed_at.to_rfc3339_opts(SecondsFormat::Micros, true),
+        producer_version: sqb_version,
+    }
+}
+
+/// The claim envelope of the worker's own invocation `local`, as the server stores its Recall rows.
+pub(crate) fn worker_invocation_envelope(claim: RowEnvelope, local: &str) -> RowEnvelope {
+    RowEnvelope {
+        invocation_id: format!("{}/{local}", claim.invocation_id),
+        ..claim
+    }
 }
 
 /// Keep MAX(sequence) + 1 representable for Recall completeness accounting.

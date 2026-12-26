@@ -10,11 +10,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_discovery::models::ConfigValue;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_cli::dispatch::models::CommandFacts;
 use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_orchestration::worker::models::WorkerClient;
 use sqlbuild_recall::records::main::bounded_selection::bounded_selection;
 use sqlbuild_recall::records::main::command_mode::command_mode;
 use sqlbuild_recall::records::main::format_timestamp::format_timestamp;
@@ -43,6 +45,8 @@ use crate::recall::constants::GIT_DIRTY_ENVIRONMENT;
 use crate::recall::constants::GIT_REVISION_ENVIRONMENT;
 use crate::recall::constants::HEARTBEAT_ENVIRONMENT;
 use crate::recall::constants::HOST_TOKEN_LENGTH;
+use crate::recall::constants::LIVE_SINK_TIMEOUT_KEY;
+use crate::recall::constants::LIVE_SINK_TIMEOUT_SECONDS;
 use crate::recall::constants::MINIMUM_HEARTBEAT_SECONDS;
 use crate::recall::constants::NO_CONNECTION_ATTRIBUTE;
 use crate::recall::constants::NOTICE_INTERVAL_SECONDS;
@@ -374,14 +378,53 @@ fn quarantined_notice(path: &Path) -> Option<String> {
     }
 }
 
+/// The ClickHouse store `settings` resolved, opened on the delivery thread.
+fn clickhouse_opener(
+    (settings, project_dir): (&RecallSettings, &Path),
+    (config, database): (&[(String, ConfigValue)], &str),
+    sqlbuild_version: &str,
+) -> ClickHouseStoreOpener {
+    ClickHouseStoreOpener {
+        location: ClickHouseLocation::new(
+            config,
+            database,
+            settings.retention_days,
+            sqlbuild_version,
+        ),
+        retention_notice: notice_due,
+        project_dir: project_dir.to_path_buf(),
+        information: Mutex::default(),
+    }
+}
+
 pub(crate) fn started_session(
     py: Python<'_>,
     (args, identity, facts): (&Bound<'_, PyAny>, &Bound<'_, PyAny>, &CommandFacts),
-    (settings, project_dir, hosted): (&RecallSettings, &Path, Option<SessionStore>),
+    (settings, project_dir, worker): (&RecallSettings, &Path, Option<WorkerClient>),
     (sqlbuild_version, run_settings): (&str, Option<&str>),
 ) -> PyResult<Option<Arc<RecallSession>>> {
-    let store: SessionStore = match hosted {
-        Some(store) => store,
+    let store: SessionStore = match worker {
+        Some(client) => match &settings.store {
+            StoreLocation::ClickHouse {
+                config, database, ..
+            } => {
+                let config: Vec<(String, ConfigValue)> = config
+                    .iter()
+                    .filter(|(key, _)| key != LIVE_SINK_TIMEOUT_KEY)
+                    .cloned()
+                    .chain([(
+                        LIVE_SINK_TIMEOUT_KEY.to_owned(),
+                        ConfigValue::Integer(LIVE_SINK_TIMEOUT_SECONDS),
+                    )])
+                    .collect();
+                client.recall_store_with_sink(Arc::new(clickhouse_opener(
+                    (settings, project_dir),
+                    (&config, database),
+                    sqlbuild_version,
+                )))
+            }
+            _ => client.recall_store(),
+        },
         None => match &settings.store {
             StoreLocation::Sqlite { path } => {
                 notify(py, quarantined_notice(path));
@@ -396,17 +439,11 @@ pub(crate) fn started_session(
             }
             StoreLocation::ClickHouse {
                 config, database, ..
-            } => SessionStore::Hosted(Arc::new(ClickHouseStoreOpener {
-                location: ClickHouseLocation::new(
-                    config,
-                    database,
-                    settings.retention_days,
-                    sqlbuild_version,
-                ),
-                retention_notice: notice_due,
-                project_dir: project_dir.to_path_buf(),
-                information: Mutex::default(),
-            })),
+            } => SessionStore::Hosted(Arc::new(clickhouse_opener(
+                (settings, project_dir),
+                (config, database),
+                sqlbuild_version,
+            ))),
             StoreLocation::Unsupported {
                 connection,
                 adapter,
@@ -464,7 +501,7 @@ pub(crate) fn worker_invocation(args: &Bound<'_, PyAny>, facts: &CommandFacts) -
             == Some("execute"))
 }
 
-pub(crate) fn worker_store(args: &Bound<'_, PyAny>) -> PyResult<SessionStore> {
+pub(crate) fn worker_store(args: &Bound<'_, PyAny>) -> PyResult<WorkerClient> {
     let identity = (
         attribute(args, "location_run_id")?
             .extract::<String>()?
@@ -482,7 +519,6 @@ pub(crate) fn worker_store(args: &Bound<'_, PyAny>) -> PyResult<SessionStore> {
         sqlbuild_orchestration::worker::main::connect_worker::connect_worker(
             &url, &bearer, identity,
         )
-        .map(|client| client.recall_store())
         .map_err(|error| PyValueError::new_err(error.to_string()))
     })
 }
