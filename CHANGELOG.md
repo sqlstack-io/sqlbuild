@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.411.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.411.0...v0.411.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* let --since compile a merge base whose macros read inferred columns ([#2791](https://github.com/sqlstack-io/sqlbuild/issues/2791)) ([314fcb8](https://github.com/sqlstack-io/sqlbuild/commit/314fcb8225d85a2ba82fc9e2be4cba2e213384b8))
+* rerun a model's checks under --changed when an attached audit changes ([#2789](https://github.com/sqlstack-io/sqlbuild/issues/2789)) ([a351705](https://github.com/sqlstack-io/sqlbuild/commit/a351705971a6ac47c291fd950b182b08f11e0e03))
+
 ## [0.411.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.2...v0.411.0) (2026-12-26)
 
 
