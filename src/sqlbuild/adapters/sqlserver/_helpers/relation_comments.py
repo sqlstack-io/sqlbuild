@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
+from sqlbuild.adapter.contract.constants import (
+    MIN_QUOTED_IDENTIFIER_LENGTH,
+    QUOTED_IDENTIFIER_DELIMITER,
+)
 from sqlbuild.adapter.contract.models import RelationComments
 
 _PROPERTY: str = "N'MS_Description'"
@@ -71,6 +74,12 @@ def _unbracketed(part: str) -> str:
 
     if part.startswith("[") and part.endswith("]"):
         return part[1:-1].replace("]]", "]")
-    if is_quoted_identifier(part):
-        return part[1:-1]
+    quote: str = QUOTED_IDENTIFIER_DELIMITER
+    inner: str = part[1:-1]
+    if (
+        len(part) >= MIN_QUOTED_IDENTIFIER_LENGTH
+        and part[0] == part[-1] == quote
+        and quote not in inner.replace(quote * 2, "")
+    ):
+        return inner.replace(quote * 2, quote)
     return part

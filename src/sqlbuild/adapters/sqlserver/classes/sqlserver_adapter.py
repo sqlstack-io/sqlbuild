@@ -3021,6 +3021,9 @@ class SqlServerAdapter(
         return f"EXEC {parts[0]}.sys.sp_executesql N'{local}'"
 
     def _unquote_relation_part(self, part: str) -> str:
+        stored: str | None = self._stored_quoted_name(part.strip())
+        if stored is not None:
+            return stored
         return part.strip().strip('"').strip("`").removeprefix("[").removesuffix("]")
 
     def render_table_function_call(self, *, target: str, call_suffix_sql: str) -> str:

@@ -33,6 +33,7 @@ _QUOTED_MODEL_NAME_FILES: tuple[str, ...] = (
     "sql/sources/raw.yml",
     "sql/models/large_orders.sql",
     "sql/models/order_totals.sql",
+    "sql/models/quoted_quote_orders.sql",
     "sql/models/replaced_orders.sql",
 )
 _RESERVED_WORD_MODEL_FILES: tuple[str, ...] = (
@@ -126,10 +127,16 @@ def test_given_models_named_after_reserved_words_when_building_twice_on_sqlserve
     "test_case",
     [
         SqlServerQuotedModelNamesE2ETestCase(
-            description="a spaced table and a mixed-case delete_insert rebuild and fully refresh",
+            description="spaced, mixed-case and quote-holding names rebuild and fully refresh",
             expected_rows={
                 '"large orders"': ((3, Decimal("7.50")), (4, Decimal("9.00"))),
                 '"Replaced"': (
+                    (1, Decimal("5.00")),
+                    (2, Decimal("0.00")),
+                    (3, Decimal("7.50")),
+                    (4, Decimal("9.00")),
+                ),
+                '"the ""best"" orders"': (
                     (1, Decimal("5.00")),
                     (2, Decimal("0.00")),
                     (3, Decimal("7.50")),
