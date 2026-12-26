@@ -7590,7 +7590,7 @@ dependencies = [
 [[package]]
 name = "sqlclean"
 version = "0.28.2"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=c6058bb0ce32b2a50ee6fea1d82e1cd91a63ae06#c6058bb0ce32b2a50ee6fea1d82e1cd91a63ae06"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=135ebfdcb712a27057f66b13ca1212f88aeee2c9#135ebfdcb712a27057f66b13ca1212f88aeee2c9"
 dependencies = [
  "rayon",
  "rustc-hash",
@@ -7609,7 +7609,7 @@ dependencies = [
 [[package]]
 name = "sqlclean-lint"
 version = "0.28.2"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=c6058bb0ce32b2a50ee6fea1d82e1cd91a63ae06#c6058bb0ce32b2a50ee6fea1d82e1cd91a63ae06"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=135ebfdcb712a27057f66b13ca1212f88aeee2c9#135ebfdcb712a27057f66b13ca1212f88aeee2c9"
 dependencies = [
  "rayon",
  "serde",
@@ -7624,7 +7624,7 @@ dependencies = [
 [[package]]
 name = "sqlclean-rules"
 version = "0.28.2"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=c6058bb0ce32b2a50ee6fea1d82e1cd91a63ae06#c6058bb0ce32b2a50ee6fea1d82e1cd91a63ae06"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=135ebfdcb712a27057f66b13ca1212f88aeee2c9#135ebfdcb712a27057f66b13ca1212f88aeee2c9"
 dependencies = [
  "sqlbabel-syntax",
 ]
@@ -7754,7 +7754,7 @@ dependencies = [
 [[package]]
 name = "sqlmetric"
 version = "0.30.0"
-source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=2e96e76f2889c3cafa361769d87567fd7c06ff16#2e96e76f2889c3cafa361769d87567fd7c06ff16"
+source = "git+https://github.com/sqlstack-io/sqlmetric.git?rev=cedfda631600fc468085cd95b89c16f98cff5832#cedfda631600fc468085cd95b89c16f98cff5832"
 dependencies = [
  "serde",
  "serde_json",

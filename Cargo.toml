@@ -233,9 +233,9 @@ sqlbuild-sql-walk = { path = "crates/sqlbuild-sql-walk" }
 sqlbuild-sqltext = { path = "crates/sqlbuild-sqltext" }
 sqlbuild-state = { path = "crates/sqlbuild-state" }
 # Metric definitions, planned into warehouse SQL (v0.9.0).
-sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "2e96e76f2889c3cafa361769d87567fd7c06ff16" }
+sqlmetric = { git = "https://github.com/sqlstack-io/sqlmetric.git", rev = "cedfda631600fc468085cd95b89c16f98cff5832" }
 # SQL lint Rules, quality Rules and the formatter.
-sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "c6058bb0ce32b2a50ee6fea1d82e1cd91a63ae06" }
+sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "135ebfdcb712a27057f66b13ca1212f88aeee2c9" }
 # SQL change fingerprints over SQLBabel's tokenizers.
 sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "c3c08d7d16cd67bf6c0a41824cdb92ee9897f9b5", features = ["bigquery", "clickhouse", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # Scopes, name resolution, types and lineage for the native analysis route.
