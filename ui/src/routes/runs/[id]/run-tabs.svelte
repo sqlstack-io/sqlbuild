@@ -243,7 +243,7 @@
 	readError={view.tab !== 'cost' ? view.followRes.error : null}
 	loadedBefore={!!view.followRes.data}
 	readWhat="this run's log and statements"
-	nameOf={(id) => jobByRun.get(id) ?? shortRunId(id)}
+	nameOf={(id) => (id === view.run?.id ? 'this run' : (jobByRun.get(id) ?? shortRunId(id)))}
 >
 	{#if view.tab === 'statements'}
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
