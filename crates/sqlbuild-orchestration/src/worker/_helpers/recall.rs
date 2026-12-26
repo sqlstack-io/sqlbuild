@@ -150,10 +150,10 @@ impl RecallStoreOpener for ClaimedSinkOpener {
     ) -> Result<Box<dyn RecallStore>, StoreError> {
         let (runtime, client) = independent(&self.client, give_up)?;
         let execution: RunExecution = runtime
-            .block_on(tokio::time::timeout_at(
-                tokio::time::Instant::from_std(give_up),
-                client.execution(),
-            ))
+            .block_on(async {
+                tokio::time::timeout_at(tokio::time::Instant::from_std(give_up), client.execution())
+                    .await
+            })
             .map_err(|_| failure("Recall delivery deadline expired", true))?
             .map_err(|error| failure(error.to_string(), error.retryable()))?;
         let claimed_at = execution

@@ -1,6 +1,8 @@
-//! The fan-out store: every batch goes to the primary store, and to a sink until the sink misses one.
+//! The fan-out store: every batch goes to the primary store, and to a sink on its own thread until the sink misses one or falls behind.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::records::models::{RecallRow, RowEnvelope};
@@ -8,13 +10,32 @@ use crate::schema::models::Table;
 use crate::store::errors::{StoreError, StoreErrorKind};
 use crate::store::models::{InsertOutcome, MaintenanceRequest};
 use crate::store::types::{RecallStore, RecallStoreOpener};
-use crate::writer::constants::LIVE_SINK_MINIMUM_MS;
+use crate::writer::constants::{
+    LIVE_SINK_CLOSE_MARGIN_MS, LIVE_SINK_MINIMUM_MS, LIVE_SINK_QUEUE_BATCHES,
+};
 use crate::writer::models::FanOutOpener;
+
+/// A batch for the sink and the time its writes end by.
+type SinkBatch = (Vec<RecallRow>, Instant);
 
 struct FanOutStore {
     primary: Box<dyn RecallStore>,
-    sink: Mutex<Sink>,
+    /// Sends the sink its batches; `None` once the sink was stopped or has ended.
+    feed: Mutex<Option<SyncSender<SinkBatch>>>,
+    shared: Arc<SinkShared>,
+    /// The latest batch's budget, which bounds the wait for the sink when the session ends.
+    give_up: Mutex<Option<Instant>>,
+    waited: AtomicBool,
+}
+
+/// What the fan-out store and its sink thread share.
+#[derive(Default)]
+struct SinkShared {
+    /// Why the store stopped the sink, which the sink reports when it ends.
+    stop: Mutex<Option<String>>,
     notices: Mutex<Vec<String>>,
+    finished: Mutex<bool>,
+    wake: Condvar,
 }
 
 /// The sink: opened on its first batch, holding rows until its own batch fills, its window passes or the delivery rows come, and stopped at its first miss.
@@ -54,19 +75,15 @@ fn missed(written: &Result<InsertOutcome, StoreError>) -> Option<String> {
     }
 }
 
-/// The notices of `sink` stopped because the primary store will be sent the same batch again, which the sink would then hold twice.
-fn stopped(sink: Sink) -> Vec<String> {
-    let mut notices: Vec<String> = match sink {
-        Sink::Stopped => return Vec::new(),
-        Sink::Pending { .. } => Vec::new(),
-        Sink::Open { mut store, .. } => {
-            let notices: Vec<String> = store.take_notices();
-            store.close();
-            notices
-        }
-    };
-    notices.push(stopped_notice("a batch to the server's store is being sent again"));
-    notices
+/// Why the sink missed `rows`, if it did. Delivery rows go in their own insert after every other row is in, so a table refused alongside them never leaves the store holding delivery rows over a gap.
+fn written(store: &dyn RecallStore, rows: Vec<RecallRow>, give_up: Instant) -> Option<String> {
+    let (deliveries, others): (Vec<RecallRow>, Vec<RecallRow>) = rows
+        .into_iter()
+        .partition(|row| row.table == Table::Delivery);
+    [others, deliveries]
+        .into_iter()
+        .filter(|rows| !rows.is_empty())
+        .find_map(|rows| missed(&store.insert(&rows, give_up)))
 }
 
 /// Whether `give_up` leaves the sink less than its minimum.
@@ -74,7 +91,7 @@ fn short_of_time(give_up: Instant) -> bool {
     give_up.saturating_duration_since(Instant::now()) < Duration::from_millis(LIVE_SINK_MINIMUM_MS)
 }
 
-/// `sink` once it has seen `rows`, with the notices of a sink that stopped. The sink is opened, and a held batch written, only while `give_up` leaves it its minimum, so it never takes the time the primary store needs.
+/// `sink` once it has seen `rows`, with the notices of a sink that stopped. The sink is opened, and a held batch written, only while `give_up` leaves it its minimum.
 fn fed(sink: Sink, rows: &[RecallRow], give_up: Instant) -> (Sink, Vec<String>) {
     match sink {
         Sink::Stopped => (Sink::Stopped, Vec::new()),
@@ -118,7 +135,7 @@ fn fed(sink: Sink, rows: &[RecallRow], give_up: Instant) -> (Sink, Vec<String>) 
             let reason: Option<String> = if short_of_time(give_up) {
                 Some("too little time was left to write to it".to_owned())
             } else {
-                missed(&store.insert(&held, give_up))
+                written(store.as_ref(), held, give_up)
             };
             if let Some(reason) = reason {
                 let mut notices: Vec<String> = store.take_notices();
@@ -139,19 +156,93 @@ fn fed(sink: Sink, rows: &[RecallRow], give_up: Instant) -> (Sink, Vec<String>) 
     }
 }
 
+/// Feed `sink` the batches it is sent until it stops, they end, or the store stops it, then close it and report how it ended.
+fn run_sink(mut sink: Sink, batches: &Receiver<SinkBatch>, shared: &SinkShared) {
+    for (rows, give_up) in batches {
+        if matches!(sink, Sink::Stopped) || guarded(&shared.stop).is_some() {
+            break;
+        }
+        let notices: Vec<String>;
+        (sink, notices) = fed(sink, &rows, give_up);
+        guarded(&shared.notices).extend(notices);
+    }
+    let mut notices: Vec<String> = Vec::new();
+    let ended_itself: bool = matches!(sink, Sink::Stopped);
+    if let Sink::Open { mut store, .. } = sink {
+        notices = store.take_notices();
+        store.close();
+    }
+    if let Some(reason) = guarded(&shared.stop).as_deref()
+        && !ended_itself
+    {
+        notices.push(stopped_notice(reason));
+    }
+    guarded(&shared.notices).extend(notices);
+    *guarded(&shared.finished) = true;
+    shared.wake.notify_all();
+}
+
+impl FanOutStore {
+    /// Let the sink finish what it was sent, waiting for it only until shortly before the latest batch's budget ends, so a slow sink never holds the session past it.
+    fn finish_sink(&self) {
+        if self.waited.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        drop(guarded(&self.feed).take());
+        let margin = Duration::from_millis(LIVE_SINK_CLOSE_MARGIN_MS);
+        let until: Instant = guarded(&self.give_up).map_or_else(
+            || Instant::now() + margin,
+            |give_up| give_up.checked_sub(margin).unwrap_or(give_up),
+        );
+        let finished = self
+            .shared
+            .wake
+            .wait_timeout_while(
+                guarded(&self.shared.finished),
+                until.saturating_duration_since(Instant::now()),
+                |finished| !*finished,
+            )
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0;
+        if !*finished {
+            drop(finished);
+            guarded(&self.shared.notices)
+                .push(stopped_notice("it had not finished by the shutdown deadline"));
+        }
+    }
+}
+
 impl RecallStoreOpener for FanOutOpener {
     fn open(
         &self,
         envelope: &RowEnvelope,
         give_up: Instant,
     ) -> Result<Box<dyn RecallStore>, StoreError> {
+        let primary: Box<dyn RecallStore> = self.primary.open(envelope, give_up)?;
+        let shared: Arc<SinkShared> = Arc::new(SinkShared::default());
+        let (sender, batches) = std::sync::mpsc::sync_channel::<SinkBatch>(LIVE_SINK_QUEUE_BATCHES);
+        let sink = Sink::Pending {
+            opener: Arc::clone(&self.sink),
+            envelope: envelope.clone(),
+        };
+        let thread_shared: Arc<SinkShared> = Arc::clone(&shared);
+        let feed: Option<SyncSender<SinkBatch>> = match std::thread::Builder::new()
+            .name("recall-live-sink".to_owned())
+            .spawn(move || run_sink(sink, &batches, &thread_shared))
+        {
+            Ok(_) => Some(sender),
+            Err(error) => {
+                guarded(&shared.notices).push(stopped_notice(&error.to_string()));
+                *guarded(&shared.finished) = true;
+                None
+            }
+        };
         Ok(Box::new(FanOutStore {
-            primary: self.primary.open(envelope, give_up)?,
-            sink: Mutex::new(Sink::Pending {
-                opener: Arc::clone(&self.sink),
-                envelope: envelope.clone(),
-            }),
-            notices: Mutex::default(),
+            primary,
+            feed: Mutex::new(feed),
+            shared,
+            give_up: Mutex::default(),
+            waited: AtomicBool::new(false),
         }))
     }
 
@@ -173,14 +264,24 @@ impl RecallStoreOpener for FanOutOpener {
 impl RecallStore for FanOutStore {
     fn insert(&self, rows: &[RecallRow], give_up: Instant) -> Result<InsertOutcome, StoreError> {
         let outcome: Result<InsertOutcome, StoreError> = self.primary.insert(rows, give_up);
-        let mut sink = guarded(&self.sink);
-        let current: Sink = std::mem::replace(&mut *sink, Sink::Stopped);
-        let (next, mut notices) = match &outcome {
-            Err(error) if error.kind == StoreErrorKind::Busy => (Sink::Stopped, stopped(current)),
-            _ => fed(current, rows, give_up),
-        };
-        *sink = next;
-        guarded(&self.notices).append(&mut notices);
+        *guarded(&self.give_up) = Some(give_up);
+        let mut feed = guarded(&self.feed);
+        let sent: Option<Result<(), Option<&str>>> = feed.as_ref().map(|sender| match &outcome {
+            Err(error) if error.kind == StoreErrorKind::Busy => {
+                Err(Some("a batch to the server's store is being sent again"))
+            }
+            _ => match sender.try_send((rows.to_vec(), give_up)) {
+                Ok(()) => Ok(()),
+                Err(TrySendError::Full(_)) => Err(Some("it fell behind the server's copy")),
+                Err(TrySendError::Disconnected(_)) => Err(None),
+            },
+        });
+        if let Some(Err(reason)) = sent {
+            if let Some(reason) = reason {
+                guarded(&self.shared.stop).get_or_insert_with(|| reason.to_owned());
+            }
+            *feed = None;
+        }
         outcome
     }
 
@@ -189,20 +290,14 @@ impl RecallStore for FanOutStore {
     }
 
     fn take_notices(&mut self) -> Vec<String> {
+        self.finish_sink();
         let mut notices: Vec<String> = self.primary.take_notices();
-        notices.append(guarded(&self.notices).as_mut());
-        if let Sink::Open { store, .. } = &mut *guarded(&self.sink) {
-            notices.extend(store.take_notices());
-        }
+        notices.append(guarded(&self.shared.notices).as_mut());
         notices
     }
 
     fn close(&mut self) {
         self.primary.close();
-        if let Sink::Open { mut store, .. } =
-            std::mem::replace(&mut *guarded(&self.sink), Sink::Stopped)
-        {
-            store.close();
-        }
+        self.finish_sink();
     }
 }

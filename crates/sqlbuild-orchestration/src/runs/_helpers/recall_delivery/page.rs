@@ -252,6 +252,10 @@ fn scheduler_delivery(offset: u64) -> Vec<Row> {
             "written_at".to_owned(),
             Value::from(format_timestamp(SystemTime::now())),
         ),
+        (
+            "producer_version".to_owned(),
+            Value::from(release_version().unwrap_or("unknown")),
+        ),
     ]))]
 }
 

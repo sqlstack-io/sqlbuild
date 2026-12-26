@@ -1,5 +1,8 @@
-//! A fanned-out session writes every batch to its primary store and stops its sink at the first batch the sink misses or the primary will be sent again.
+//! A fanned-out session writes every batch to its primary store and stops its sink at the first batch the sink misses, the primary will be sent again, or the sink is too slow for.
 
+use std::time::Duration;
+
+use crate::schema::models::Table;
 use crate::writer::models::DeliveryStream;
 use crate::writer::tests::helpers::fanned_out;
 use crate::writer::tests::test_types::{FanOutTestCase, FannedOut, ScriptedStore};
@@ -18,6 +21,7 @@ fn given_a_fanned_out_session_when_the_sink_misses_a_batch_then_it_gets_no_deliv
                 sink_headers: 1,
                 flush_complete: true,
                 stopped_notices: 0,
+                closed_within_budget: true,
             },
         },
         FanOutTestCase {
@@ -33,6 +37,7 @@ fn given_a_fanned_out_session_when_the_sink_misses_a_batch_then_it_gets_no_deliv
                 sink_headers: 0,
                 flush_complete: true,
                 stopped_notices: 1,
+                closed_within_budget: true,
             },
         },
         FanOutTestCase {
@@ -48,6 +53,7 @@ fn given_a_fanned_out_session_when_the_sink_misses_a_batch_then_it_gets_no_deliv
                 sink_headers: 0,
                 flush_complete: true,
                 stopped_notices: 1,
+                closed_within_budget: true,
             },
         },
         FanOutTestCase {
@@ -64,6 +70,7 @@ fn given_a_fanned_out_session_when_the_sink_misses_a_batch_then_it_gets_no_deliv
                 sink_headers: 1,
                 flush_complete: false,
                 stopped_notices: 0,
+                closed_within_budget: true,
             },
         },
         FanOutTestCase {
@@ -79,6 +86,39 @@ fn given_a_fanned_out_session_when_the_sink_misses_a_batch_then_it_gets_no_deliv
                 sink_headers: 0,
                 flush_complete: true,
                 stopped_notices: 1,
+                closed_within_budget: true,
+            },
+        },
+        FanOutTestCase {
+            description: "a sink slower than the whole shutdown budget never holds the primary up or the session past it",
+            primary: ScriptedStore::default(),
+            sink: ScriptedStore {
+                delay: Duration::from_secs(3),
+                ..ScriptedStore::default()
+            },
+            expected_fan_out: FannedOut {
+                primary_delivery_rows: streams,
+                sink_delivery_rows: 0,
+                sink_headers: 0,
+                flush_complete: true,
+                stopped_notices: 1,
+                closed_within_budget: true,
+            },
+        },
+        FanOutTestCase {
+            description: "a table the sink refuses in its closing batch keeps the delivery rows out of it",
+            primary: ScriptedStore::default(),
+            sink: ScriptedStore {
+                refused_table: Some(Table::Output),
+                ..ScriptedStore::default()
+            },
+            expected_fan_out: FannedOut {
+                primary_delivery_rows: streams,
+                sink_delivery_rows: 0,
+                sink_headers: 1,
+                flush_complete: true,
+                stopped_notices: 1,
+                closed_within_budget: true,
             },
         },
     ];

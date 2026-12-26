@@ -241,7 +241,7 @@ fn copy_unheld(
     ((copied, incomplete), None)
 }
 
-/// Every page of one invocation, each written as one batch, then, once its header is settled, the header if its worker never recorded one and its delivery rows, stand-ins for any its worker never wrote: whether it ended with its own header, or `None` while it waits. The delivery rows come last, since any of them marks the invocation delivered. An invocation the server pruned meanwhile is done.
+/// Every page of one invocation, each written as one batch, then, once its header is settled, the header if its worker never recorded one and its delivery rows, stand-ins for any its worker never wrote: whether it ended with its own header, or `None` while it waits. The delivery rows come last, since with the header the invocation-stream one marks the invocation delivered. An invocation the server pruned meanwhile is done.
 fn copy_invocation(
     py: Python<'_>,
     connection: &DeliveryConnection,
@@ -308,7 +308,7 @@ fn page_rows(
         .map_err(|error| error.to_string())
 }
 
-/// A page's other rows, then its invocations row once they are all in; its delivery rows are returned unwritten, for the copy to write once the invocation's header is settled, since a store that holds a delivery row has the whole invocation.
+/// A page's other rows, then its invocations row once they are all in; its delivery rows are returned unwritten, for the copy to write once the invocation's header is settled, since a store that holds the header and the invocation-stream delivery row has the whole invocation.
 fn insert_page(store: &DeliveryStore, rows: Vec<RecallRow>) -> Result<Vec<RecallRow>, String> {
     let (delivery, rows): (Vec<RecallRow>, Vec<RecallRow>) = rows
         .into_iter()

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::records::main::invocation_row::invocation_row;
 use crate::records::models::{
@@ -956,11 +956,14 @@ pub(crate) fn fanned_out(primary: ScriptedStore, sink: ScriptedStore) -> FannedO
             sink: Arc::new(sink.clone()),
         })),
         maintenance: false,
+        shutdown_timeout: FANNED_OUT_SHUTDOWN,
         ..config(PathBuf::from("unused"), "fanned-out")
     });
     session.append_output(OutputStream::Stdout, b"printed\n");
     primary.after_first_insert(Duration::from_secs(10));
+    let closing = Instant::now();
     let summary = session.close();
+    let closed_within_budget: bool = closing.elapsed() <= FANNED_OUT_SHUTDOWN;
     let rows_of = |tables: &[Table], wanted: Table| tables.iter().filter(|table| **table == wanted).count();
     let sink_tables: Vec<Table> = sink.after_first_insert(Duration::ZERO).1;
     FannedOut {
@@ -973,5 +976,9 @@ pub(crate) fn fanned_out(primary: ScriptedStore, sink: ScriptedStore) -> FannedO
             .iter()
             .filter(|notice| notice.contains("live Recall copy"))
             .count(),
+        closed_within_budget,
     }
 }
+
+/// The shutdown budget of a fanned-out session.
+const FANNED_OUT_SHUTDOWN: Duration = Duration::from_secs(2);

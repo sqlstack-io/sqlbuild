@@ -486,6 +486,7 @@ pub(crate) struct FannedOut {
     pub(crate) sink_headers: usize,
     pub(crate) flush_complete: bool,
     pub(crate) stopped_notices: usize,
+    pub(crate) closed_within_budget: bool,
 }
 
 pub(crate) struct FanOutTestCase {
@@ -495,12 +496,14 @@ pub(crate) struct FanOutTestCase {
     pub(crate) expected_fan_out: FannedOut,
 }
 
-/// A hosted store that fails to open when `unreachable`, refuses its first `refused` inserts, for good when `lasting` and otherwise to be retried, and records the tables of every insert it accepts.
+/// A hosted store that fails to open when `unreachable`, refuses its first `refused` inserts, for good when `lasting` and otherwise to be retried, takes `delay` over each insert, reports `refused_table` failed in any insert holding its rows, and records the tables of every row it writes.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ScriptedStore {
     pub(crate) unreachable: bool,
     pub(crate) refused: usize,
     pub(crate) lasting: bool,
+    pub(crate) delay: Duration,
+    pub(crate) refused_table: Option<Table>,
     /// Insert attempts and the tables of accepted rows, woken by each attempt.
     pub(crate) received: Arc<(Mutex<(usize, Vec<Table>)>, Condvar)>,
 }
@@ -522,6 +525,7 @@ impl ScriptedStore {
 
 impl RecallStore for ScriptedStore {
     fn insert(&self, rows: &[RecallRow], _give_up: Instant) -> Result<InsertOutcome, StoreError> {
+        std::thread::sleep(self.delay);
         let (received, inserted) = &*self.received;
         let mut received = received
             .lock()
@@ -536,8 +540,21 @@ impl RecallStore for ScriptedStore {
             };
             return Err(StoreError::new(kind, "the insert timed out"));
         }
-        received.1.extend(rows.iter().map(|row| row.table));
-        Ok(InsertOutcome::default())
+        received.1.extend(
+            rows.iter()
+                .map(|row| row.table)
+                .filter(|table| Some(*table) != self.refused_table),
+        );
+        let failed: Vec<Table> = self
+            .refused_table
+            .filter(|refused| rows.iter().any(|row| row.table == *refused))
+            .into_iter()
+            .collect();
+        Ok(InsertOutcome {
+            failure: failed.first().map(|table| format!("{table:?} refused its rows")),
+            failed,
+            ..InsertOutcome::default()
+        })
     }
 }
 

@@ -21,8 +21,12 @@ pub const SETUP_RETRY_MS: u64 = 50;
 pub const CLOCK_CHECK_MS: u64 = 1_000;
 /// Least time the final delivery rows get; rows landing after close then leave the CLI under-reporting, not the store.
 pub const FINAL_ROWS_BUDGET_MS: u64 = 500;
-/// A live sink is stopped rather than written when less than this remains of a batch's budget, so it never takes the time the primary store needs.
+/// A live sink is stopped rather than written when less than this remains of a batch's budget.
 pub const LIVE_SINK_MINIMUM_MS: u64 = 1_000;
+/// Batches a live sink may fall behind the primary store before it is stopped; it writes on its own thread, so a slow sink never holds the primary up.
+pub const LIVE_SINK_QUEUE_BATCHES: usize = 64;
+/// Closing stops waiting for a live sink this long before the last batch's budget ends, so the session still finishes within it.
+pub const LIVE_SINK_CLOSE_MARGIN_MS: u64 = 200;
 /// Maintenance is skipped when less than this remains of the shutdown budget.
 pub const MINIMUM_MAINTENANCE_MS: u64 = 200;
 /// SQL longer than this is counted as dropped without hashing or copying it.

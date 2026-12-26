@@ -104,7 +104,7 @@ pub(crate) fn settled(
     now >= settles_at
 }
 
-/// A delivery row for each stream, its flush incomplete, for a copied invocation whose worker wrote none; `None` when its own came. Any delivery row marks the invocation delivered, so a store holding these is not copied again, and readers see its history as incomplete.
+/// A delivery row for each stream, its flush incomplete, for a copied invocation whose worker wrote none; `None` when its own came. With the header, its invocation-stream row marks the invocation delivered, so a store holding these is not copied again, and readers see its history as incomplete.
 pub(crate) fn delivery_stand_in(
     watch: &HeaderWatch,
     (invocation, producer_version): (&RecallDeliveryInvocation, &str),
