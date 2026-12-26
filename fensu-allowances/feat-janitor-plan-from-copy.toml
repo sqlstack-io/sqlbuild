@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 309
+lines = 319
 reason = "Janitor plans from the synced copy: work and unreadable relations, relation ages, old-name views still owned by the project, and what only the run can know."

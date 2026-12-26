@@ -132,8 +132,7 @@ fn old_key(history: &Bound<'_, PyAny>) -> PyResult<Key> {
     Key::of(&native_field(history, "old")?)
 }
 
-/// Each history's listed relation at its old name, listing only schemas not already scanned, and
-/// for a preview the old names in schemas its synced copy does not hold.
+/// Each history's listed relation at its old name, and a preview's old names in unlisted schemas.
 fn physical_old_names<'py>(
     warehouse: &Warehouse<'py>,
     histories: &[Bound<'py, PyAny>],
