@@ -24,8 +24,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     bearer_headers,
-    build_moved_views,
     hold_write_lock,
+    moved_views,
     plan_document,
     plan_nodes,
     scheduled_worker,
@@ -186,7 +186,23 @@ _STALE_ORDERS_KEPT_NO_DAYS: WorkerExecutionTestCase = replace(
 )
 # Two moved models' due old-name views, one of them replaced by hand, instead of the stale table.
 _MOVED_VIEWS_KEPT_NO_DAYS: WorkerExecutionTestCase = replace(
-    _STALE_ORDERS_KEPT_NO_DAYS, warehouse_setup=build_moved_views
+    _STALE_ORDERS_KEPT_NO_DAYS,
+    warehouse_setup=moved_views(
+        "benchmarks/duckshop/edge_cases/orchestration/changed_old_name_view.json"
+    ),
+)
+# A due old-name view left in a schema no model writes any more, which the catalog sync never reads.
+_MOVED_OUT_OF_SCHEMA_KEPT_NO_DAYS: WorkerExecutionTestCase = replace(
+    _STALE_ORDERS_KEPT_NO_DAYS,
+    files={
+        "sqlbuild_project.toml": _JANITOR_PROJECT.replace(
+            'schema = "main"', 'default_schema = "main"'
+        )
+        + "retention_days = 0\n"
+    },
+    warehouse_setup=moved_views(
+        "benchmarks/duckshop/edge_cases/orchestration/moved_out_of_schema.json"
+    ),
 )
 
 
@@ -624,6 +640,19 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_n
             live=False,
             holding=hold_write_lock,
             expected_unknowns=[],
+            expected_connected=False,
+        ),
+        CopyPreviewTestCase(
+            description="a janitor's plan from the copy leaves an old-name view in a schema the sync never reads unknown",
+            worker=_MOVED_OUT_OF_SCHEMA_KEPT_NO_DAYS,
+            command=_JANITOR_COMMAND,
+            expected_plan={
+                "state:main._sqlbuild_consumption": "pruned",
+                "state:main._sqlbuild_fingerprints": "pruned",
+            },
+            live=False,
+            holding=hold_write_lock,
+            expected_unknowns=["whether old-name view legacy.legacy_orders still exists"],
             expected_connected=False,
         ),
         CopyPreviewTestCase(

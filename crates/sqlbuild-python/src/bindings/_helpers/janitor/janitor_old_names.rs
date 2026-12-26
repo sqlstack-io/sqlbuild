@@ -132,12 +132,13 @@ fn old_key(history: &Bound<'_, PyAny>) -> PyResult<Key> {
     Key::of(&native_field(history, "old")?)
 }
 
-/// Each history's listed relation at its old name, listing only schemas not already scanned.
+/// Each history's listed relation at its old name, listing only schemas not already scanned, and
+/// for a preview the old names in schemas its synced copy does not hold.
 fn physical_old_names<'py>(
     warehouse: &Warehouse<'py>,
     histories: &[Bound<'py, PyAny>],
     relations: &SchemaRelations<'py>,
-) -> PyResult<HashMap<Folded, Bound<'py, PyAny>>> {
+) -> PyResult<(HashMap<Folded, Bound<'py, PyAny>>, HashSet<Folded>)> {
     let mut known: Vec<(String, &Vec<Bound<'py, PyAny>>)> = Vec::new();
     for ((_, schema), listed) in relations {
         let folded: String = schema.as_deref().unwrap_or("").to_lowercase();
@@ -155,7 +156,10 @@ fn physical_old_names<'py>(
         }
     }
     let mut scanned: Vec<Bound<'py, PyAny>> = Vec::new();
-    if let Some(first) = unscanned.first() {
+    let mut unread: HashSet<Folded> = HashSet::new();
+    if warehouse.synced.is_some() {
+        unread.extend(unscanned.iter().map(Key::folded));
+    } else if let Some(first) = unscanned.first() {
         let mut schemas: Vec<String> = unscanned
             .iter()
             .map(|key| key.schema.clone().unwrap_or_default())
@@ -205,7 +209,7 @@ fn physical_old_names<'py>(
             physical.insert(key.folded(), relation.clone());
         }
     }
-    Ok(physical)
+    Ok((physical, unread))
 }
 
 fn view<'py>(
@@ -343,7 +347,7 @@ pub(crate) fn plan_old_name_views<'py>(
             keys: HashSet::new(),
         });
     }
-    let physical: HashMap<Folded, Bound<'py, PyAny>> =
+    let (physical, unread): (HashMap<Folded, Bound<'py, PyAny>>, HashSet<Folded>) =
         physical_old_names(warehouse, &histories, relations)?;
     let mut requested: Vec<(String, bool)> = Vec::new();
     for name in early_drops {
@@ -384,6 +388,13 @@ pub(crate) fn plan_old_name_views<'py>(
                 *found = true;
                 matched = true;
             }
+        }
+        if let (Some(synced), true) = (&warehouse.synced, unread.contains(&key.folded())) {
+            synced.note_unknown(format!(
+                "whether old-name view {} still exists",
+                key.display_name()
+            ));
+            continue;
         }
         let Some(relation) = physical.get(&key.folded()) else {
             missing.push(view((&key, history), Some("MISSING"), None)?);

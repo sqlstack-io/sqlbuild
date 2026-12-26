@@ -5117,12 +5117,15 @@ def dag_edges_within(
     return edges & set(itertools.product(nodes, nodes))
 
 
-def build_moved_views(warehouse: Path) -> None:
-    """Build the DuckShop case whose two models move and leave one-second old-name views, then
-    replace one of those views by hand, leaving the moved models as the project's own."""
-    fixture: dict[str, Any] = json.loads(
-        Path("benchmarks/duckshop/edge_cases/orchestration/changed_old_name_view.json").read_text()
-    )
+def moved_views(fixture_path: str) -> Callable[[Path], None]:
+    """A warehouse setup that builds a DuckShop case's models before and after they move, leaving
+    one-second old-name views, then runs the case's SQL, leaving the moved models as the project's
+    own."""
+    return lambda warehouse: _build_moved_views(warehouse, fixture_path)
+
+
+def _build_moved_views(warehouse: Path, fixture_path: str) -> None:
+    fixture: dict[str, Any] = json.loads(Path(fixture_path).read_text())
     project: Path = warehouse.parent
     executable: str = str(Path(sys.executable).with_name("sqb"))
     for models in ("origin_models", "moved_models"):
