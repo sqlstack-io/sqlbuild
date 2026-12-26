@@ -195,15 +195,6 @@ pub(crate) struct CostSeriesQuery {
     pub(crate) groups: String,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunEventsQuery {
-    pub(crate) after: Option<i64>,
-    pub(crate) limit: Option<u32>,
-    #[serde(default)]
-    pub(crate) types: String,
-}
-
 /// The version of a run's nodes a page holds, from the last answer it applied.
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -302,30 +293,6 @@ pub(crate) struct RecallDeliveryPageQuery {
 pub(crate) struct RunRecallQuery {
     pub(crate) invocation: String,
     pub(crate) limit: Option<u32>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct CheckResultPath {
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) target: String,
-    pub(crate) binding_key: String,
-    pub(crate) event_id: uuid::Uuid,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct RunNodePath {
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) target: String,
-    pub(crate) run_id: uuid::Uuid,
-    pub(crate) node_key: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct RunCheckResultPath {
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) target: String,
-    pub(crate) run_id: uuid::Uuid,
-    pub(crate) result_id: String,
 }
 
 #[derive(Debug, Deserialize)]

@@ -1,25 +1,13 @@
 //! Check reads use live person grants; the list is served from the held copy with its ETag, and SQL and evidence need their own permissions and are audited.
 
-use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::models::CheckResultPath;
-use crate::authorization::models::Action;
-use crate::node_states::types::NodeStateCache;
-use crate::runs::models::SqlRunHost;
-use crate::warehouse_history::main::checks::read_person_check_evidence::read_person_check_evidence;
 use crate::warehouse_history::main::checks::read_person_check_sql::read_person_check_sql;
 use crate::warehouse_history::models::{CheckEvidence, CheckResult, CheckSql};
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
-use dagnet_server::api::main::transport::cached_json::cached_json;
-use dagnet_server::api::models::DefaultRole;
-use dagnet_server::api::models::ReadQuery;
-use dagnet_server::node_states::main::list_person_checks::list_person_checks;
-use dagnet_server::node_states::main::read_person_check::read_person_check;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks", operation_id = "listPersonChecks",
