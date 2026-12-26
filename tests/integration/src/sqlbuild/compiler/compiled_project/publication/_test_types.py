@@ -1477,6 +1477,8 @@ class CancelledWriteTestCase:
     files: dict[str, str]
     expected_statuses: dict[str, str]
     expected_rerun: list[str]
+    # How long after the cancel lands a finished step's result write still runs; 0 adds no wait.
+    result_write_seconds: float = 0
 
 
 @dataclass(frozen=True)
