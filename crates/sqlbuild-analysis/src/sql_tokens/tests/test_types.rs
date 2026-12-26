@@ -42,3 +42,11 @@ pub(super) struct StoredAliasTestCase {
     pub(super) alias: &'static str,
     pub(super) expected_name: Option<&'static str>,
 }
+
+/// A stored model alias in a dialect, and the SQL that names it, when it needs quoting.
+pub(super) struct QuotedAliasTestCase {
+    pub(super) description: &'static str,
+    pub(super) dialect: Option<&'static str>,
+    pub(super) name: &'static str,
+    pub(super) expected_sql: Option<&'static str>,
+}

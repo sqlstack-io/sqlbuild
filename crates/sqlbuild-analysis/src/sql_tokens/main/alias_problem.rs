@@ -65,7 +65,10 @@ fn double_quoted(
     let mut help: String = format!(
         "write the name bare, {inner}, or in backticks, `{inner}`, the way {engine} quotes names"
     );
-    if dialect_name == Some(DATABRICKS_DIALECT) {
+    let holdable = |character: char| {
+        !character.is_control() && !UNITY_CATALOG_REFUSED_CHARACTERS.contains(character)
+    };
+    if dialect_name == Some(DATABRICKS_DIALECT) && inner.chars().all(holdable) {
         help.push_str(&format!(
             "; a build with this alias created a table named \"{}\", quote characters included, \
              which SQLBuild no longer manages: rename or drop it yourself",

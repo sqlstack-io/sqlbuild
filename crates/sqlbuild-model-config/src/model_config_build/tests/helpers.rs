@@ -66,6 +66,7 @@ fn built_config(
                 })
                 .flatten()
         },
+        quoted_alias: |_, _| None,
     };
     let host = FixedHost {
         environment: vec![("SCHEMA_SUFFIX", "eu")],

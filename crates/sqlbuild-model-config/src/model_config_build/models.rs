@@ -23,6 +23,8 @@ pub struct ConfigBuildInputs<H> {
     pub adapter: Option<String>,
     /// The name an `alias` written in the adapter's own identifier quotes stores as, if it is one.
     pub stored_alias: fn(Option<&str>, &str) -> Option<String>,
+    /// A stored alias as SQL in the adapter's own identifier quotes, when SQL can't read it bare.
+    pub quoted_alias: fn(Option<&str>, &str) -> Option<String>,
 }
 
 /// What the native header parse found in one header entry.

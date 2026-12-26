@@ -84,6 +84,7 @@ use pyo3::types::PyTuple;
 use pyo3::types::PyTupleMethods;
 use sqlbuild_analysis::analysis_route::main::key_names_column::key_names_column;
 use sqlbuild_analysis::sql_tokens::main::alias_problem::alias_problem;
+use sqlbuild_analysis::sql_tokens::main::quoted_alias::quoted_alias;
 use sqlbuild_analysis::sql_tokens::main::stored_alias::stored_alias;
 use sqlbuild_attachments::audits::models::ArgumentValue;
 use sqlbuild_attachments::functions::models::KnownResources;
@@ -1222,6 +1223,7 @@ impl NativeModelConfigBuilder {
                     .transpose()?,
                 adapter,
                 stored_alias,
+                quoted_alias,
             },
             path_keys,
             environment: sources.1.unbind(),

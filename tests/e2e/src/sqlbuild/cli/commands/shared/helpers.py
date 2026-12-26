@@ -1242,10 +1242,10 @@ def run_repeated_key_builds(
     return second
 
 
-def aliased_orders_model(*, alias: str, order_id: int = 1) -> str:
-    """A one-row `orders` table model whose header names its table with `alias`."""
+def aliased_orders_model(*, alias: str, order_id: int = 1, header_extra: str = "") -> str:
+    """A one-row `orders` table model whose header sets `alias`, then any `header_extra` keys."""
 
     return (
-        f"MODEL (description 'Orders.', materialized table, alias '{alias}');\n\n"
+        f"MODEL (description 'Orders.', materialized table, alias '{alias}'{header_extra});\n\n"
         f"SELECT {order_id} AS order_id, {order_id + 102} AS amount_cents\n"
     )

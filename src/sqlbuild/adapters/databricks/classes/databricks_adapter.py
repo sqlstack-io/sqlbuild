@@ -1619,11 +1619,10 @@ class DatabricksAdapter(
         schema: str | None,
         name: str,
     ) -> str | None:
-        if database is not None and schema is not None:
-            return f"`{database}`.`{schema}`.`{name}`"
-        if schema is not None:
-            return f"`{schema}`.`{name}`"
-        return None
+        if schema is None:
+            return None
+        parts: tuple[str, ...] = (schema, name) if database is None else (database, schema, name)
+        return ".".join(self.render_identifier(part) for part in parts)
 
     def render_framework_type(self, type_name: FrameworkType) -> str:
         match type_name:

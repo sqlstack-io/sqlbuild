@@ -41,6 +41,16 @@ fn given_a_model_alias_when_checking_it_in_its_dialect_then_only_names_the_engin
             )),
         },
         AliasProblemTestCase {
+            description: "a double-quoted Databricks name Unity Catalog can't hold made no table",
+            dialect: Some("databricks"),
+            alias: "\"large orders\"",
+            expected_problem: Some((
+                "alias \"large orders\" is a string in Databricks SQL, not a quoted name",
+                "write the name bare, large orders, or in backticks, `large orders`, the way \
+                 Databricks quotes names",
+            )),
+        },
+        AliasProblemTestCase {
             description: "a backticked Databricks name Unity Catalog holds",
             dialect: Some("databricks"),
             alias: "`Orders`",

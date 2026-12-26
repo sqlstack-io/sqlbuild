@@ -27,6 +27,11 @@ from tests.integration.src.sqlbuild.adapters.bigquery.helpers import (
     build_unique_dataset_name,
 )
 
+# Hook SQL names the model's table through its context, which keeps the alias's backticks.
+_ADD_ONE_CENT_HOOK: str = (
+    ", post_hooks [inline_sql('UPDATE @@CTX:destination.qualified "
+    "SET amount_cents = amount_cents + 1 WHERE TRUE')]"
+)
 _ORDER_TOTALS_SQL: str = (
     "MODEL (description 'Each large order.', materialized table);\n\n"
     'SELECT order_id, amount_cents FROM __ref("large_orders")\n'
@@ -86,13 +91,13 @@ def test_given_double_quoted_alias_when_compiling_on_bigquery_then_compile_refus
     "test_case",
     [
         BigQueryQuotedAliasE2ETestCase(
-            description="backticked names with a space and in mixed case build and rebuild",
+            description="backticked names build and rebuild, and a hook updates its own table",
             aliases={"large_orders": "`large orders`", "mixed_orders": "`Orders`"},
             expected_tables=(("Orders",), ("large orders",), ("order_totals",)),
             expected_rows={
-                "`large orders`": ((1, 103),),
+                "`large orders`": ((1, 104),),
                 "`Orders`": ((2, 104),),
-                "order_totals": ((1, 103),),
+                "order_totals": ((1, 104),),
             },
         ),
     ],
@@ -110,7 +115,8 @@ def test_given_backticked_aliases_when_building_on_bigquery_then_they_name_their
                 project_name="bigquery_quoted_alias", dataset_name=dataset_name
             ),
             "sql/models/large_orders.sql": aliased_orders_model(
-                alias=test_case.aliases["large_orders"], order_id=1
+                alias=test_case.aliases["large_orders"],
+                header_extra=_ADD_ONE_CENT_HOOK,
             ),
             "sql/models/mixed_orders.sql": aliased_orders_model(
                 alias=test_case.aliases["mixed_orders"], order_id=2
