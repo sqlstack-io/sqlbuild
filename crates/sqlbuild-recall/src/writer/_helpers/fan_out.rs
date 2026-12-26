@@ -1,6 +1,6 @@
 //! The fan-out store: every batch goes to the primary store, and to a sink on its own thread until the sink misses one or falls behind.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -10,13 +10,15 @@ use crate::schema::models::Table;
 use crate::store::errors::{StoreError, StoreErrorKind};
 use crate::store::models::{InsertOutcome, MaintenanceRequest};
 use crate::store::types::{RecallStore, RecallStoreOpener};
+use crate::writer::_helpers::delivery::LIVE_DELIVERIES;
+use crate::writer::_helpers::queue::row_bytes;
 use crate::writer::constants::{
-    LIVE_SINK_CLOSE_MARGIN_MS, LIVE_SINK_MINIMUM_MS, LIVE_SINK_QUEUE_BATCHES,
+    LIVE_SINK_CLOSE_MARGIN_MS, LIVE_SINK_MINIMUM_MS, LIVE_SINK_QUEUE_BATCHES, QUEUE_BYTE_CAPACITY,
 };
 use crate::writer::models::FanOutOpener;
 
-/// A batch for the sink and the time its writes end by.
-type SinkBatch = (Vec<RecallRow>, Instant);
+/// A batch for the sink, the time its writes end by, and its bytes.
+type SinkBatch = (Vec<RecallRow>, Instant, usize);
 
 struct FanOutStore {
     primary: Box<dyn RecallStore>,
@@ -34,6 +36,8 @@ struct SinkShared {
     /// Why the store stopped the sink, which the sink reports when it ends.
     stop: Mutex<Option<String>>,
     notices: Mutex<Vec<String>>,
+    /// Bytes of the batches sent and not yet taken, held to the writer's own queue capacity.
+    queued_bytes: AtomicUsize,
     finished: Mutex<bool>,
     wake: Condvar,
 }
@@ -158,7 +162,8 @@ fn fed(sink: Sink, rows: &[RecallRow], give_up: Instant) -> (Sink, Vec<String>) 
 
 /// Feed `sink` the batches it is sent until it stops, they end, or the store stops it, then close it and report how it ended.
 fn run_sink(mut sink: Sink, batches: &Receiver<SinkBatch>, shared: &SinkShared) {
-    for (rows, give_up) in batches {
+    for (rows, give_up, bytes) in batches {
+        shared.queued_bytes.fetch_sub(bytes, Ordering::SeqCst);
         if matches!(sink, Sink::Stopped) || guarded(&shared.stop).is_some() {
             break;
         }
@@ -206,8 +211,11 @@ impl FanOutStore {
             .0;
         if !*finished {
             drop(finished);
-            guarded(&self.shared.notices)
-                .push(stopped_notice("it had not finished by the shutdown deadline"));
+            guarded(&self.shared.stop)
+                .get_or_insert_with(|| "it had not finished by the shutdown deadline".to_owned());
+            guarded(&self.shared.notices).push(stopped_notice(
+                "it had not finished by the shutdown deadline",
+            ));
         }
     }
 }
@@ -226,12 +234,18 @@ impl RecallStoreOpener for FanOutOpener {
             envelope: envelope.clone(),
         };
         let thread_shared: Arc<SinkShared> = Arc::clone(&shared);
+        // Counted like the delivery thread, so a process never shuts its interpreter down under a sink still writing.
+        LIVE_DELIVERIES.fetch_add(1, Ordering::SeqCst);
         let feed: Option<SyncSender<SinkBatch>> = match std::thread::Builder::new()
             .name("recall-live-sink".to_owned())
-            .spawn(move || run_sink(sink, &batches, &thread_shared))
-        {
+            .spawn(move || {
+                run_sink(sink, &batches, &thread_shared);
+                drop((batches, thread_shared));
+                LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
+            }) {
             Ok(_) => Some(sender),
             Err(error) => {
+                LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
                 guarded(&shared.notices).push(stopped_notice(&error.to_string()));
                 *guarded(&shared.finished) = true;
                 None
@@ -270,11 +284,23 @@ impl RecallStore for FanOutStore {
             Err(error) if error.kind == StoreErrorKind::Busy => {
                 Err(Some("a batch to the server's store is being sent again"))
             }
-            _ => match sender.try_send((rows.to_vec(), give_up)) {
-                Ok(()) => Ok(()),
-                Err(TrySendError::Full(_)) => Err(Some("it fell behind the server's copy")),
-                Err(TrySendError::Disconnected(_)) => Err(None),
-            },
+            _ => {
+                let bytes: usize = row_bytes(rows);
+                let queued: usize = self.shared.queued_bytes.fetch_add(bytes, Ordering::SeqCst);
+                let sent = if queued > 0 && queued + bytes > QUEUE_BYTE_CAPACITY {
+                    Err(TrySendError::Full((Vec::new(), give_up, bytes)))
+                } else {
+                    sender.try_send((rows.to_vec(), give_up, bytes))
+                };
+                if sent.is_err() {
+                    self.shared.queued_bytes.fetch_sub(bytes, Ordering::SeqCst);
+                }
+                match sent {
+                    Ok(()) => Ok(()),
+                    Err(TrySendError::Full(_)) => Err(Some("it fell behind the server's copy")),
+                    Err(TrySendError::Disconnected(_)) => Err(None),
+                }
+            }
         });
         if let Some(Err(reason)) = sent {
             if let Some(reason) = reason {

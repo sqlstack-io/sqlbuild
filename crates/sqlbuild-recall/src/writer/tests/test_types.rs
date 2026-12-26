@@ -551,7 +551,9 @@ impl RecallStore for ScriptedStore {
             .into_iter()
             .collect();
         Ok(InsertOutcome {
-            failure: failed.first().map(|table| format!("{table:?} refused its rows")),
+            failure: failed
+                .first()
+                .map(|table| format!("{table:?} refused its rows")),
             failed,
             ..InsertOutcome::default()
         })

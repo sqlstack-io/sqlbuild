@@ -23,7 +23,7 @@ pub const CLOCK_CHECK_MS: u64 = 1_000;
 pub const FINAL_ROWS_BUDGET_MS: u64 = 500;
 /// A live sink is stopped rather than written when less than this remains of a batch's budget.
 pub const LIVE_SINK_MINIMUM_MS: u64 = 1_000;
-/// Batches a live sink may fall behind the primary store before it is stopped; it writes on its own thread, so a slow sink never holds the primary up.
+/// Batches a live sink may fall behind the primary store before it is stopped, as it is when the batches it has not taken pass the queue's byte capacity; it writes on its own thread, so a slow sink never holds the primary up.
 pub const LIVE_SINK_QUEUE_BATCHES: usize = 64;
 /// Closing stops waiting for a live sink this long before the last batch's budget ends, so the session still finishes within it.
 pub const LIVE_SINK_CLOSE_MARGIN_MS: u64 = 200;

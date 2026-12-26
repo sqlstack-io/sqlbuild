@@ -898,16 +898,26 @@ fn lookup_delivery_rows(index: usize) -> [RecallRow; DeliveryStream::ALL.len()] 
 }
 
 /// Which of the first `asked` invocations a store holding the headers of `headers` and the delivery rows of `deliveries` counts as delivered.
-pub(crate) fn delivered_among(headers: &[usize], deliveries: &[usize], asked: usize) -> BTreeSet<String> {
+pub(crate) fn delivered_among(
+    headers: &[usize],
+    deliveries: &[usize],
+    asked: usize,
+) -> BTreeSet<String> {
     let (_directory, store) = empty_store();
     let rows: Vec<RecallRow> = headers
         .iter()
         .map(|index| invocation_row(&lookup_envelope(*index), &InvocationContext::default()))
-        .chain(deliveries.iter().flat_map(|index| lookup_delivery_rows(*index)))
+        .chain(
+            deliveries
+                .iter()
+                .flat_map(|index| lookup_delivery_rows(*index)),
+        )
         .collect();
     crate::store::main::insert_rows::insert_rows(&store, &rows, "2026-01-02T03:04:05Z")
         .expect("the headers and delivery rows are stored");
-    let ids: Vec<String> = (0..asked).map(|index| lookup_envelope(index).invocation_id).collect();
+    let ids: Vec<String> = (0..asked)
+        .map(|index| lookup_envelope(index).invocation_id)
+        .collect();
     crate::writer::main::delivered_invocations::delivered_invocations(&store, &ids)
         .expect("the lookup runs")
 }
@@ -919,7 +929,10 @@ pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (u64, usize) {
         .flat_map(|index| {
             lookup_delivery_rows(index)
                 .into_iter()
-                .chain([invocation_row(&lookup_envelope(index), &InvocationContext::default())])
+                .chain([invocation_row(
+                    &lookup_envelope(index),
+                    &InvocationContext::default(),
+                )])
         })
         .collect();
     crate::store::main::insert_rows::insert_rows(&store, &rows, "2026-01-02T03:04:05Z")
@@ -964,10 +977,14 @@ pub(crate) fn fanned_out(primary: ScriptedStore, sink: ScriptedStore) -> FannedO
     let closing = Instant::now();
     let summary = session.close();
     let closed_within_budget: bool = closing.elapsed() <= FANNED_OUT_SHUTDOWN;
-    let rows_of = |tables: &[Table], wanted: Table| tables.iter().filter(|table| **table == wanted).count();
+    let rows_of =
+        |tables: &[Table], wanted: Table| tables.iter().filter(|table| **table == wanted).count();
     let sink_tables: Vec<Table> = sink.after_first_insert(Duration::ZERO).1;
     FannedOut {
-        primary_delivery_rows: rows_of(&primary.after_first_insert(Duration::ZERO).1, Table::Delivery),
+        primary_delivery_rows: rows_of(
+            &primary.after_first_insert(Duration::ZERO).1,
+            Table::Delivery,
+        ),
         sink_delivery_rows: rows_of(&sink_tables, Table::Delivery),
         sink_headers: rows_of(&sink_tables, Table::Invocations),
         flush_complete: summary.flush_complete,

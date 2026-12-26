@@ -20,8 +20,8 @@ use sqlbuild_recall::schema::models::Table;
 use sqlbuild_recall::store::errors::StoreError;
 use sqlbuild_recall::store::models::InsertOutcome;
 use sqlbuild_recall::store::types::{RecallStore, RecallStoreOpener};
-use sqlbuild_recall::writer::models::DeliveryStream;
 use sqlbuild_recall::writer::main::start_recall_session::start_recall_session;
+use sqlbuild_recall::writer::models::DeliveryStream;
 use sqlbuild_recall::writer::models::SessionConfig;
 use uuid::Uuid;
 
@@ -39,7 +39,11 @@ impl RecordingSink {
 }
 
 impl RecallStoreOpener for RecordingSink {
-    fn open(&self, _envelope: &RowEnvelope, _give_up: Instant) -> Result<Box<dyn RecallStore>, StoreError> {
+    fn open(
+        &self,
+        _envelope: &RowEnvelope,
+        _give_up: Instant,
+    ) -> Result<Box<dyn RecallStore>, StoreError> {
         Ok(Box::new(self.clone()))
     }
 
@@ -370,7 +374,11 @@ async fn native_session(store: &ControlStore, worker: &WorkerClient, claim_id: U
 }
 
 /// The live sink's copy carries the identities the server stored: the claim's invocation ID and start, and the server's namespaced event IDs, ending with every stream's delivery row.
-async fn live_copy(store: &ControlStore, worker: &WorkerClient, (invocation, rows): (&str, &[RecallRow])) {
+async fn live_copy(
+    store: &ControlStore,
+    worker: &WorkerClient,
+    (invocation, rows): (&str, &[RecallRow]),
+) {
     let claimed_at = worker
         .execution()
         .await
@@ -380,8 +388,10 @@ async fn live_copy(store: &ControlStore, worker: &WorkerClient, (invocation, row
         .to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
     let text = |row: &RecallRow, column: &str| row.value(column).map(RecallValue::key_text);
     assert!(
-        rows.iter().all(|row| text(row, "invocation_id").as_deref() == Some(invocation)
-            && text(row, "invocation_started_at").as_deref() == Some(claimed_at.as_str())),
+        rows.iter().all(
+            |row| text(row, "invocation_id").as_deref() == Some(invocation)
+                && text(row, "invocation_started_at").as_deref() == Some(claimed_at.as_str())
+        ),
         "every sunk row carries the claim's envelope: {rows:?}"
     );
     let stored_events: Vec<serde_json::Value> = read_recall_view(store, ("events", invocation), 10)
@@ -395,9 +405,14 @@ async fn live_copy(store: &ControlStore, worker: &WorkerClient, (invocation, row
         .filter(|row| row.table == Table::Events)
         .map(|row| json!(text(row, "event_id")))
         .collect();
-    assert_eq!(sunk_events, stored_events, "the sink holds the server's event IDs");
     assert_eq!(
-        rows.iter().filter(|row| row.table == Table::Delivery).count(),
+        sunk_events, stored_events,
+        "the sink holds the server's event IDs"
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.table == Table::Delivery)
+            .count(),
         DeliveryStream::ALL.len(),
         "the sink ends with every stream's delivery row"
     );
