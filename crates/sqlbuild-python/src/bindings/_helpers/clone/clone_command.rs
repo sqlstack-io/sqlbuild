@@ -60,6 +60,9 @@ use sqlbuild_python_planner::planner_entries::constants::PLANNING_PHASE;
 use sqlbuild_python_planner::planner_entries::types::PhaseTimings;
 use sqlbuild_python_planner::planner_phases::constants::{CONNECTING, DISCOVERING};
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
+use sqlbuild_python_planner::planner_warehouse::constants::CLONE_PREVIEW_UNKNOWNS;
+use sqlbuild_python_planner::planner_warehouse::models::{PlannerReads, SyncedReads};
+use sqlbuild_state::warehouse_state::models::WarehouseState;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
 const CLONE_LOGGER: &str = "sqlbuild.clone";
@@ -220,18 +223,29 @@ fn connected<'py, T>(
     Ok(value)
 }
 
+/// The destination's resolved connection config.
+fn destination_config<'py>(
+    request: &Bound<'py, PyAny>,
+    invocation: &Invocation<'py>,
+) -> PyResult<Bound<'py, PyAny>> {
+    project_connection_config(
+        &invocation.discovered,
+        (
+            &invocation.project_dir,
+            &text(request.py(), &invocation.destination),
+        ),
+        (&native_field(request, "cli_vars")?, true),
+        ConnectionRole::Writer,
+    )
+}
+
 /// Resolve the destination connection config and connect, returning both.
 fn connect<'py>(
     request: &Bound<'py, PyAny>,
     invocation: &Invocation<'py>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let py: Python<'py> = request.py();
-    let config: Bound<'py, PyAny> = project_connection_config(
-        &invocation.discovered,
-        (&invocation.project_dir, &text(py, &invocation.destination)),
-        (&native_field(request, "cli_vars")?, true),
-        ConnectionRole::Writer,
-    )?;
+    let config: Bound<'py, PyAny> = destination_config(request, invocation)?;
     let progress: Bound<'py, PlanningProgressReporter> =
         progress_reporter(&invocation.stream, invocation.style)?;
     progress
@@ -264,11 +278,12 @@ fn connect<'py>(
     Ok((config, connection))
 }
 
-/// Run the clone pipeline and refuse an empty selection.
+/// Run the clone pipeline, reading through `reads` when given and else over `connection`, and refuse an empty selection.
 fn prepare<'py>(
     request: &Bound<'py, PyAny>,
     invocation: &Invocation<'py>,
     (config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    reads: Option<Bound<'py, PlannerReads>>,
 ) -> PyResult<(Bound<'py, PyAny>, PhaseTimings)> {
     let py: Python<'py> = request.py();
     let progress: Bound<'py, PlanningProgressReporter> =
@@ -306,6 +321,7 @@ fn prepare<'py>(
                     connection: destination_connection,
                     options,
                     resolver,
+                    reads,
                 },
                 (
                     &native_field(request, "origin_target_name")?,
@@ -336,7 +352,7 @@ fn clone<'py>(
     (config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, PhaseTimings)> {
     start_phase(request.py(), PLANNED_PHASE)?;
-    let (pipeline, mut timings) = prepare(request, invocation, (config, connection))?;
+    let (pipeline, mut timings) = prepare(request, invocation, (config, connection), None)?;
     let planned: usize = destination_entry_count(&pipeline)?;
     publish_invocation_phase(
         request.py(),
@@ -433,26 +449,54 @@ pub(crate) fn run_clone(
     Ok(clone_exit_code(&items))
 }
 
-/// What one clone request would do, planned without running it: its origin, destination and each relation it would copy or recreate. It reads the warehouse to plan and changes nothing; its progress goes to stderr.
+/// What one clone request would do, planned without running it: its origin, destination and each relation it would copy or recreate. It changes nothing and plans from the `synced` state when given, opening no connection, with a `synced_copy` section saying when that state synced and what stays unknown until the run, and else reads the warehouse live; its progress goes to stderr.
 pub(crate) fn clone_plan_document(
     py: Python<'_>,
     request: &Bound<'_, PyAny>,
+    synced: Option<Arc<WarehouseState>>,
 ) -> PyResult<serde_json::Value> {
     let invocation: Invocation<'_> = invocation(py, request, (None, "stderr"))?;
-    let (pipeline, _) = connected(request, &invocation, |connected| {
-        prepare(request, &invocation, connected)
-    })?;
+    let (pipeline, synced_copy) = match synced {
+        Some(state) => {
+            let synced: Arc<SyncedReads> = Arc::new(SyncedReads::new(state, false));
+            let reads: Bound<'_, PlannerReads> =
+                Bound::new(py, PlannerReads::new(synced.clone()))?;
+            let config: Bound<'_, PyAny> = destination_config(request, &invocation)?;
+            let (pipeline, _) = prepare(
+                request,
+                &invocation,
+                (&config, &py.None().into_bound(py)),
+                Some(reads),
+            )?;
+            let copy = serde_json::json!({
+                "synced_at": synced.synced_at(),
+                "cursor_window_starts": {},
+                "unknown_until_run": synced.unknowns_after(&CLONE_PREVIEW_UNKNOWNS),
+            });
+            (pipeline, Some(copy))
+        }
+        None => {
+            let (pipeline, _) = connected(request, &invocation, |connected| {
+                prepare(request, &invocation, connected, None)
+            })?;
+            (pipeline, None)
+        }
+    };
     let zero_copy: bool = !native_field(request, "hard_copy")?.is_truthy()?
         && invocation
             .adapter
             .call_method0("supports_zero_copy_clone")?
             .is_truthy()?;
-    Ok(serde_json::json!({
+    let mut document = serde_json::json!({
         "command": "clone",
         "from": native_field(request, "origin_target_name")?.extract::<String>()?,
         "to": invocation.destination,
         "nodes": clone_plan_nodes(&pipeline, zero_copy)?,
-    }))
+    });
+    if let Some(copy) = synced_copy {
+        document["synced_copy"] = copy;
+    }
+    Ok(document)
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

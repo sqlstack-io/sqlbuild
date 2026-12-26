@@ -175,6 +175,18 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                 "{description}: a load is not a build preview",
                 description = test_case.description
             );
+            let live_build = PlanRequest {
+                live: true,
+                ..plan_request(&["build", "orders"])
+            };
+            assert!(
+                matches!(
+                    ask(store, (&context, viewer), location, &live_build).await,
+                    Err(ControlError::Invalid(message)) if message.contains("checked live")
+                ),
+                "{description}: a build's plan always reads the synced copy",
+                description = test_case.description
+            );
             assert!(
                 matches!(
                     ask(
@@ -302,6 +314,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     given: Default::default(),
                     members: Vec::new(),
                     previews: RunCommand::Build,
+                    live: false,
                     job: None,
                 },
             };

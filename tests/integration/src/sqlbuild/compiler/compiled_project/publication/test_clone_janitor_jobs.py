@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import time
+from contextlib import nullcontext
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -18,10 +20,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     AdhocJanitorBoundTestCase,
     CloneJanitorJobTestCase,
     CloneJanitorPlanTestCase,
+    ClonePreviewTestCase,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     bearer_headers,
+    hold_write_lock,
+    location_health_reports,
+    plan_document,
     plan_nodes,
     scheduled_worker,
     signed_in_admin,
@@ -547,6 +553,79 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_n
 
     assert planned == test_case.expected_plan, f"{test_case.description}: {log}"
     assert rows == [(0,)], f"{test_case.description}: a plan changes nothing"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClonePreviewTestCase(
+            description="a clone's plan reads the synced copy, so it plans while the warehouse is locked",
+            live=False,
+            locked=True,
+            expected_unknowns=[
+                "origin relation existence",
+                "origin relation kinds",
+                "origin transient tables",
+                "sources outside mirrored schemas",
+            ],
+            expected_connected=False,
+        ),
+        ClonePreviewTestCase(
+            description="a clone's plan checked live reads the warehouse instead of the copy",
+            live=True,
+            locked=False,
+            expected_unknowns=None,
+            expected_connected=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_clone_command_when_a_person_plans_it_then_it_plans_from_the_synced_copy_unless_checked_live(
+    test_case: ClonePreviewTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started: datetime = datetime.now(UTC)
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        _CLONE_ORIGIN,
+        server_arguments=("--password-origin", "https://control.example.com"),
+        serve_location=True,
+    ) as worker:
+        session: tuple[str, str] = signed_in_admin(worker)
+        location_log: Path = worker.log.parent / "location.log"
+        deadline: float = time.monotonic() + 45
+        while not any(
+            (health["kind"], health.get("table"), health.get("failure"))
+            == ("warehouse_sync", "catalog", None)
+            and datetime.fromisoformat(report["received_at"]) > started
+            for report in location_health_reports(worker.api)
+            for health in [report["report"]["health"]]
+        ):
+            assert time.monotonic() < deadline, location_log.read_text()
+            time.sleep(0.1)
+        logged: int = len(location_log.read_text())
+        with (
+            hold_write_lock(worker.project / "warehouse.duckdb")
+            if test_case.locked
+            else nullcontext()
+        ):
+            document: dict[str, Any] = plan_document(
+                worker, session, _CLONE_COMMAND, live=test_case.live
+            )
+        planning_log: str = location_log.read_text()[logged:]
+
+    nodes: dict[str, str] = {node["node"]: node["action"] for node in document.get("nodes", [])}
+    assert nodes == _PLANNED_CLONE, f"{test_case.description}: {document} {planning_log}"
+    copy: dict[str, Any] | None = document.get("synced_copy")
+    assert (copy or {}).get("unknown_until_run") == test_case.expected_unknowns, (
+        test_case.description
+    )
+    assert copy is None or copy["synced_at"] is not None, test_case.description
+    assert ("Warehouse connected" in planning_log) == test_case.expected_connected, (
+        f"{test_case.description}: {planning_log}"
+    )
 
 
 @pytest.mark.parametrize(

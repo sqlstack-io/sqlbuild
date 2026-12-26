@@ -881,21 +881,29 @@ def wait_for_location_work(
     return result
 
 
-def plan_nodes(
-    worker: ScheduledWorker, session: tuple[str, str], command: list[str]
-) -> dict[str, str]:
-    """Each node a person's plan of `command` names, with what it would do to it."""
+def plan_document(
+    worker: ScheduledWorker, session: tuple[str, str], command: list[str], *, live: bool = False
+) -> dict[str, Any]:
+    """The document of a person's plan of `command`, read `live` from the warehouse if asked."""
     request_id: str = str(uuid4())
     _ = person_request(
         worker.api,
         f"/api/control/locations/{worker.api.location_id}/targets/development/plans",
-        body={"request_id": request_id, "command": command, "fresh": True},
+        body={"request_id": request_id, "command": command, "fresh": True}
+        | ({"live": True} if live else {}),
         session=session,
     )
     work: dict[str, Any] = wait_for_location_work(
         worker.api, request_id, worker.process, worker.log.parent / "location.log"
     )
-    document: dict[str, Any] = work["result_json"]["outcome"]["document"]
+    return work["result_json"]["outcome"]["document"]
+
+
+def plan_nodes(
+    worker: ScheduledWorker, session: tuple[str, str], command: list[str]
+) -> dict[str, str]:
+    """Each node a person's plan of `command` names, with what it would do to it."""
+    document: dict[str, Any] = plan_document(worker, session, command)
     return {node["node"]: node["action"] for node in document["nodes"]}
 
 

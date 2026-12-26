@@ -167,7 +167,9 @@ fn runtime_plan<'py>(
         None => RunCommand::Build,
     };
     let planned = match previews {
-        RunCommand::Clone | RunCommand::Janitor => previewed(py, (&argv, &select), previews),
+        RunCommand::Clone | RunCommand::Janitor => {
+            previewed(py, (&argv, &select), (previews, request))
+        }
         _ => build_plan(py, (held, upstream), request, (argv, &select)),
     };
     Ok(match planned {
@@ -206,11 +208,11 @@ fn parsed_args<'py>(
     Ok(args)
 }
 
-/// What a clone or janitor command would do, planned by the command itself without running it, as a plan document.
+/// What a clone or janitor command would do, planned by the command itself without running it, as a plan document; a clone whose request names a synced copy plans from it.
 fn previewed(
     py: Python<'_>,
     (argv, select): (&[String], &[String]),
-    previews: RunCommand,
+    (previews, plan): (RunCommand, &Value),
 ) -> PyResult<(i32, Option<String>)> {
     let args = parsed_args(py, (argv, select))?;
     let Dispatch::Run(route, None) = command_dispatch(&command_facts(&args)?) else {
@@ -218,7 +220,11 @@ fn previewed(
     };
     let request = Invocation::new(&args)?.value(route.arguments[0].source)?;
     let document: Value = if previews == RunCommand::Clone {
-        clone_plan_document(py, &request)?
+        let synced: Option<Arc<WarehouseState>> = match plan.get("copy") {
+            Some(_) => Some(requested_state(&HELD_STATE, plan)?),
+            None => None,
+        };
+        clone_plan_document(py, &request, synced)?
     } else {
         janitor_plan_document(py, &request)?
     };

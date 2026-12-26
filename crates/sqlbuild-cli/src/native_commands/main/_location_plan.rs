@@ -27,10 +27,10 @@ use crate::native_commands::types::{PlanSelection, PlanSettings};
 /// The plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a group's plan holds each member planned on its own in the group's order, its diffs stored under its name, bounded as one plan is, and is never kept.
 pub(super) async fn plan_location(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
-    ((selection, members), settings, (fresh, previews)): (
+    ((selection, members), settings, (fresh, previews, live)): (
         (PlanSelection<'_>, &[PlanMember]),
         PlanSettings<'_>,
-        (bool, RunCommand),
+        (bool, RunCommand, bool),
     ),
     copy: ((&LocationWorkClient, Uuid, i64), Option<&WorkProgressPings>),
     stopped: impl Future<Output = Result<(), ControlError>>,
@@ -38,7 +38,7 @@ pub(super) async fn plan_location(
     if members.is_empty() {
         return plan_one(
             (options, runtime),
-            (selection, settings, (fresh, &BTreeSet::new(), previews)),
+            (selection, settings, (fresh, &BTreeSet::new(), (previews, live))),
             copy,
             stopped,
         )
@@ -53,13 +53,13 @@ pub(super) async fn plan_location(
     .await
 }
 
-/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone or janitor plans from the live warehouse, so never from the synced copy or a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
+/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone plans from the synced copy unless asked to plan `live`, and a janitor from the live warehouse, neither ever from a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
 async fn plan_one(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
-    ((selection, jobs), (settings, given), (fresh, upstream, previews)): (
+    ((selection, jobs), (settings, given), (fresh, upstream, (previews, live))): (
         PlanSelection<'_>,
         PlanSettings<'_>,
-        (bool, &BTreeSet<String>, RunCommand),
+        (bool, &BTreeSet<String>, (RunCommand, bool)),
     ),
     ((client, session_id, generation), pings): (
         (&LocationWorkClient, Uuid, i64),
@@ -81,8 +81,26 @@ async fn plan_one(
         Ok(input) => input,
         Err(message) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
     };
+    tokio::pin!(stopped);
+    let from_copy: bool = previews == RunCommand::Build || (previews == RunCommand::Clone && !live);
+    let planned: Option<PinnedCopy> = if from_copy {
+        match read_copy(
+            options,
+            ((client, session_id, generation), pings),
+            consumption,
+            stopped.as_mut(),
+        )
+        .await?
+        {
+            Some(Ok(planned)) => Some(planned),
+            Some(Err(message)) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
+            None => return Ok(None),
+        }
+    } else {
+        None
+    };
     if previews != RunCommand::Build {
-        let request = json!({"plan": {
+        let mut request = json!({"plan": {
             "argv": argv,
             "select": select,
             "previews": previews,
@@ -90,25 +108,21 @@ async fn plan_one(
             "target": options.target,
             "stop_marker": pings.map(|pings| &pings.stop_marker),
         }});
+        if let Some(planned) = &planned {
+            request["plan"]["copy"] = json!(planned.path.to_string_lossy());
+            request["plan"]["version"] = json!(planned.version);
+            request["plan"]["consumption"] = json!(planned.consumption);
+        }
         if let Some(pings) = pings {
             pings.set_step(PLANNING_STEP);
         }
-        return Ok(run_plan(runtime, request, on_step, stopped)
-            .await?
-            .map(|plan| (plan, None)));
+        // The pinned copy stays until the plan answers, as the runtime reads its file.
+        let plan = run_plan(runtime, request, on_step, stopped).await?;
+        drop(planned);
+        return Ok(plan.map(|plan| (plan, None)));
     }
-    tokio::pin!(stopped);
-    let planned: PinnedCopy = match read_copy(
-        options,
-        ((client, session_id, generation), pings),
-        consumption,
-        stopped.as_mut(),
-    )
-    .await?
-    {
-        Some(Ok(planned)) => planned,
-        Some(Err(message)) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
-        None => return Ok(None),
+    let Some(planned) = planned else {
+        return Ok(None);
     };
     let key: PlanKey = PlanKey {
         argv: argv.clone(),
