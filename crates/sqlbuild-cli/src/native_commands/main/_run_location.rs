@@ -26,6 +26,9 @@ use dagnet_commands::terminal::main::write_output::write_output;
 use crate::native_commands::_helpers::location::compile_turn::compile_turn;
 use crate::native_commands::_helpers::location::execution::apply_dev_controls;
 use crate::native_commands::_helpers::location::execution::next_turn;
+use crate::native_commands::_helpers::location::held_copy::{
+    HELD_COPY, release_copy, remove_stale_copies,
+};
 use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
 use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
 use crate::native_commands::_helpers::location::plan_slots::{
@@ -53,6 +56,7 @@ pub(super) async fn run_location(
     script: &Path,
     bearer: &str,
 ) -> Result<(), ControlError> {
+    remove_stale_copies(&std::env::temp_dir(), &options);
     let session_id = Uuid::now_v7();
     let client = connect_location_work((&options.server_url, bearer), options.location_id)
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -110,6 +114,7 @@ pub(super) async fn run_location(
                 (planned, slot_inputs.clone())
             )))
         );
+    release_copy(&HELD_COPY);
     serving.and(compiler).and(planners.map(drop))
 }
 
