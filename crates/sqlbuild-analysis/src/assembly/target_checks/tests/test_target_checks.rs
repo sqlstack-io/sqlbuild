@@ -6,7 +6,7 @@ use crate::assembly::target_checks::main::first_duplicate_relation::first_duplic
 use crate::assembly::target_checks::main::first_shared_namespace::first_shared_namespace;
 use crate::assembly::target_checks::main::target_error_message::target_error_message;
 use crate::assembly::target_checks::models::{
-    AttachedDatabase, Catalog, CatalogOrigin, CatalogSchemaClash, DuplicateRelation,
+    AttachedDatabase, CaseCollision, Catalog, CatalogOrigin, CatalogSchemaClash, DuplicateRelation,
     LoaderCollision, MissingParts, WrittenRelation,
 };
 use crate::assembly::target_checks::tests::helpers::owned;
@@ -151,6 +151,21 @@ fn given_target_error_when_formatting_then_matches_python_message() {
             expected_message: "The project writes model 'a' and model 'b' to the same relation 'main.orders', so one would overwrite the other. Set a different alias on one of them.",
         },
         MessageTestCase {
+            description: "two resources whose relations differ only in case on a named target",
+            error: TargetError::CaseCollision(CaseCollision {
+                target: owned(Some("prod")),
+                first: WrittenRelation {
+                    resource: "model 'orders'".to_owned(),
+                    relation: "analytics.orders".to_owned(),
+                },
+                second: WrittenRelation {
+                    resource: "model 'mixed_orders'".to_owned(),
+                    relation: "analytics.\"Orders\"".to_owned(),
+                },
+            }),
+            expected_message: "Target 'prod' writes model 'orders' to analytics.orders and model 'mixed_orders' to analytics.\"Orders\", names that differ only in case or quotes. SQLBuild treats them as one table, so the two models would overwrite or rebuild each other. Give one of them a different alias, or move it to another schema.",
+        },
+        MessageTestCase {
             description: "a Snowflake preserve target without a loader schema for its cost history",
             error: TargetError::UnplacedOwnTables {
                 target: Some("prod".to_owned()),
@@ -282,7 +297,7 @@ fn given_written_relations_when_finding_a_duplicate_then_names_the_first_pair_th
             description: "distinct relations do not clash",
             dialect: Some("duckdb"),
             relations: &[("model 'a'", "dev.a"), ("model 'b'", "dev.b")],
-            expected_pair: None,
+            expected_clash: None,
         },
         DuplicateRelationTestCase {
             description: "the earlier writer comes first, past an unrelated relation",
@@ -292,25 +307,25 @@ fn given_written_relations_when_finding_a_duplicate_then_names_the_first_pair_th
                 ("model 'b'", "dev.customers"),
                 ("seed 'c'", "dev.orders"),
             ],
-            expected_pair: Some(("model 'a'", "seed 'c'")),
+            expected_clash: Some(("model 'a'", "seed 'c'", false)),
         },
         DuplicateRelationTestCase {
             description: "DuckDB names that differ only in case are one relation",
             dialect: Some("duckdb"),
             relations: &[("model 'a'", "dev.Orders"), ("model 'b'", "DEV.orders")],
-            expected_pair: Some(("model 'a'", "model 'b'")),
+            expected_clash: Some(("model 'a'", "model 'b'", false)),
         },
         DuplicateRelationTestCase {
-            description: "BigQuery names that differ only in case are two relations",
+            description: "BigQuery names that differ only in case are two relations SQLBuild can't tell apart",
             dialect: Some("bigquery"),
             relations: &[("model 'a'", "p.ds.Orders"), ("model 'b'", "p.ds.orders")],
-            expected_pair: None,
+            expected_clash: Some(("model 'a'", "model 'b'", true)),
         },
         DuplicateRelationTestCase {
-            description: "ClickHouse names that differ only in case are two relations",
+            description: "ClickHouse names that differ only in case are two relations SQLBuild can't tell apart",
             dialect: Some("clickhouse"),
             relations: &[("model 'a'", "dev.Orders"), ("model 'b'", "dev.orders")],
-            expected_pair: None,
+            expected_clash: Some(("model 'a'", "model 'b'", true)),
         },
         DuplicateRelationTestCase {
             description: "a case-sensitive dialect still finds an exact match behind a case variant",
@@ -320,7 +335,35 @@ fn given_written_relations_when_finding_a_duplicate_then_names_the_first_pair_th
                 ("model 'b'", "dev.orders"),
                 ("model 'c'", "dev.orders"),
             ],
-            expected_pair: Some(("model 'b'", "model 'c'")),
+            expected_clash: Some(("model 'b'", "model 'c'", false)),
+        },
+        DuplicateRelationTestCase {
+            description: "a PostgreSQL bare name and a quoted name differing in case are two relations SQLBuild can't tell apart",
+            dialect: Some("postgres"),
+            relations: &[
+                ("model 'orders'", "dev.orders"),
+                ("model 'mixed_orders'", "dev.\"Orders\""),
+            ],
+            expected_clash: Some(("model 'orders'", "model 'mixed_orders'", true)),
+        },
+        DuplicateRelationTestCase {
+            description: "an exact duplicate wins over an earlier case-only pair",
+            dialect: Some("postgres"),
+            relations: &[
+                ("model 'a'", "dev.orders"),
+                ("model 'b'", "dev.\"Orders\""),
+                ("model 'c'", "dev.\"Orders\""),
+            ],
+            expected_clash: Some(("model 'b'", "model 'c'", false)),
+        },
+        DuplicateRelationTestCase {
+            description: "PostgreSQL names in different schemas don't clash",
+            dialect: Some("postgres"),
+            relations: &[
+                ("model 'a'", "dev.orders"),
+                ("model 'b'", "prod.\"Orders\""),
+            ],
+            expected_clash: None,
         },
     ];
 
@@ -334,10 +377,15 @@ fn given_written_relations_when_finding_a_duplicate_then_names_the_first_pair_th
             })
             .collect();
 
-        let pair = first_duplicate_relation(test_case.dialect, &relations)
-            .map(|(first, second)| (first.resource.as_str(), second.resource.as_str()));
+        let clash = first_duplicate_relation(test_case.dialect, &relations).map(|clash| {
+            (
+                clash.first.resource.as_str(),
+                clash.second.resource.as_str(),
+                clash.case_only,
+            )
+        });
 
-        assert_eq!(pair, test_case.expected_pair, "{}", test_case.description);
+        assert_eq!(clash, test_case.expected_clash, "{}", test_case.description);
     }
 }
 

@@ -12,7 +12,7 @@ use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::model_config::main::model_nodes::unicode_environment::unicode_environment;
-use sqlbuild_python_front::model_config::models::NativeModelConfigBuilder;
+use sqlbuild_python_front::model_config::models::{NativeModelConfigBuilder, NativeModelValidator};
 
 /// Capture the project inputs every model's native config build and validation read.
 #[pyfunction]
@@ -68,6 +68,7 @@ pub(crate) fn native_model_config_session<'py>(
                 ),
                 target_namespace,
             ),
+            validator.cast::<NativeModelValidator>()?.borrow().adapter(),
         )?,
     )?
     .into_any();

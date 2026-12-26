@@ -1,7 +1,7 @@
 //! The target namespace check failures.
 
 use crate::assembly::target_checks::models::{
-    CatalogSchemaClash, DuplicateRelation, LoaderCollision, MissingParts,
+    CaseCollision, CatalogSchemaClash, DuplicateRelation, LoaderCollision, MissingParts,
 };
 
 /// One target namespace check failure.
@@ -30,6 +30,8 @@ pub enum TargetError {
     },
     /// Two resources that write one relation on a target.
     DuplicateRelation(DuplicateRelation),
+    /// Two resources whose relations differ only in case or quotes, which SQLBuild matches as one.
+    CaseCollision(CaseCollision),
     /// A DuckDB resource whose schema has the name of a database the connection can see.
     CatalogSchemaClash(CatalogSchemaClash),
 }

@@ -14,6 +14,10 @@ from dagnet.runtime.observability.models import OperationAttributes
 from sqlbuild._native import PREVIOUS_RELATION_PREFIX, REBUILD_RELATION_PREFIX
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.constants import (
+    MIN_QUOTED_IDENTIFIER_LENGTH,
+    QUOTED_IDENTIFIER_DELIMITER,
+)
 from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.adapter.contract.types import BuiltinAdapter, RelationType
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
@@ -328,11 +332,31 @@ def promote_staged_relation(
 
 
 def _artifact_name(*, logical_name: str, fixed_prefix: str, identifier_limit: int) -> str:
+    quote: str = QUOTED_IDENTIFIER_DELIMITER
+    inner: str = logical_name[1:-1]
+    quoted: bool = (
+        len(logical_name) >= MIN_QUOTED_IDENTIFIER_LENGTH
+        and logical_name[0] == logical_name[-1] == quote
+        and quote not in inner.replace(quote * 2, "")
+    )
+    if quoted:
+        fitted_name: str = _fitted_name(
+            name=inner.replace(quote * 2, quote),
+            fixed_prefix=fixed_prefix,
+            identifier_limit=identifier_limit,
+        )
+        return quote + fitted_name.replace(quote, quote * 2) + quote
+    return _fitted_name(
+        name=logical_name, fixed_prefix=fixed_prefix, identifier_limit=identifier_limit
+    )
+
+
+def _fitted_name(*, name: str, fixed_prefix: str, identifier_limit: int) -> str:
     available: int = identifier_limit - len(fixed_prefix)
-    if len(logical_name) <= available:
-        return fixed_prefix + logical_name
-    digest: str = hashlib.sha256(logical_name.encode()).hexdigest()[:12]
-    fitted: str = logical_name[: max(1, available - len(digest) - 1)]
+    if len(name) <= available:
+        return fixed_prefix + name
+    digest: str = hashlib.sha256(name.encode()).hexdigest()[:12]
+    fitted: str = name[: max(1, available - len(digest) - 1)]
     return f"{fixed_prefix}{fitted}_{digest}"
 
 

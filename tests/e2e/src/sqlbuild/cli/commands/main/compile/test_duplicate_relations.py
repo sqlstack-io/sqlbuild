@@ -23,6 +23,7 @@ _DATABASE: str = "warehouse.duckdb"
 _EXTRA_ORDERS: str = "sql/models/extra/extra_orders.sql"
 _OTHER_ORDERS: str = "sql/models/other/other_orders.sql"
 _ORDER_CODE_LOOKUP: str = "sql/models/extra/order_code_lookup.sql"
+_QUOTED_ORDERS: str = "sql/models/extra/quoted_orders.sql"
 _RETIRED_ORDERS: str = "sql/models/other/retired_orders.sql"
 _TARGET_ORDERS: str = "sql/models/other/target_orders.sql"
 _ORDER_CODES: tuple[str, ...] = ("sql/seeds/order_codes.csv", "sql/seeds/order_codes.yml")
@@ -56,6 +57,17 @@ _PROD_CLASH_ERROR: str = (
             expected_error=(
                 "error[S106]: Target 'prod' writes model 'extra_orders' and model 'other_orders' "
                 "to the same relation 'analytics.shared_orders'"
+            ),
+        ),
+        DuplicateRelationTestCase(
+            description="a quoted mixed-case alias beside the same bare alias in one schema",
+            targets_toml='[targets.dev]\nschema = "preserve"\n',
+            fixture_files=(_EXTRA_ORDERS, _QUOTED_ORDERS),
+            expected_exit_code=1,
+            expected_error=(
+                "error[S106]: Target 'dev' writes model 'extra_orders' to extra.shared_orders "
+                "and model 'quoted_orders' to extra.\"Shared_Orders\", names that differ only "
+                "in case or quotes."
             ),
         ),
         DuplicateRelationTestCase(

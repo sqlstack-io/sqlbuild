@@ -52,3 +52,13 @@ pub(super) struct BuildTestCase {
     pub(super) target_namespace: Option<(Node, Node)>,
     pub(super) expected_outcome: BuildOutcome,
 }
+
+/// The built alias, and whether the build reports it as the header's own value.
+pub(super) type StoredAliasOutcome = (Option<Node>, bool);
+
+pub(super) struct StoredAliasBuildTestCase {
+    pub(super) description: &'static str,
+    pub(super) adapter: Option<&'static str>,
+    pub(super) alias: &'static str,
+    pub(super) expected_outcome: StoredAliasOutcome,
+}

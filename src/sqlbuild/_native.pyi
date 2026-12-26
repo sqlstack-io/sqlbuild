@@ -4465,6 +4465,7 @@ class NativeModelConfigBuilder:
         layers: tuple[DefaultsConfig, dict[str, dict[str, object]], tuple[type, ...]],
         sources: tuple[dict[str, object], object],
         target: tuple[tuple[str | None, str], tuple[str | None, str | None] | None],
+        adapter: str | None = None,
     ) -> None: ...
     def model_config(
         self,

@@ -5,6 +5,13 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use crate::errors::ConfigError;
 use crate::model_sinks::models::SinkTarget;
 
+/// Why an alias cannot name its table, and how to write it instead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AliasProblem {
+    pub message: String,
+    pub help: String,
+}
+
 /// Project-wide facts every model's validation reads.
 #[derive(Clone, Debug)]
 pub struct ProjectValidationFacts {
@@ -26,6 +33,8 @@ pub struct ProjectValidationFacts {
     pub adapter: Option<String>,
     /// Whether a model key, such as a `unique_key` entry, names a contract column in the adapter's SQL dialect, as the warehouse reads the key the executor renders.
     pub same_column_name: fn(Option<&str>, &str, &str) -> bool,
+    /// Why a model's `alias` cannot name its table in the adapter's SQL dialect, if it cannot.
+    pub alias_problem: fn(Option<&str>, &str) -> Option<AliasProblem>,
     /// Each target with the warehouse names it defines, none for some; a model's `warehouse` must be one of each.
     pub warehouse_names: BTreeMap<String, BTreeSet<String>>,
     /// Every configured target with the model sinks it configures; a model's sinks must each be configured or switched off on the targets it delivers on.
