@@ -50,16 +50,17 @@ use sqlbuild_python_project::job_settings::main::pinned_plan::pinned_plan;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::FrozenSelection;
 
-/// The synced state the runtime plans previews from, and the mirror version it was read at.
+/// The synced state the runtime plans previews from, the mirror version it was read at, and whether it holds the consumption history.
 struct HeldState {
     version: String,
+    consumption: bool,
     state: Arc<WarehouseState>,
 }
 
-/// One state for the runtime's life; a newer mirror version replaces it.
+/// One state for the runtime's life; a newer mirror version, or a copy with the consumption history it lacks, replaces it.
 static HELD_STATE: Mutex<Option<HeldState>> = Mutex::new(None);
 
-/// The state a request plans from: the held state at its mirror version, else built from its copy file, which replaces the held state when `keep`.
+/// The state a request plans from: the held state at its mirror version when it holds the consumption history the request's copy has, else built from its copy file, which replaces the held state when `keep`.
 fn requested_state(
     held_state: &Mutex<Option<HeldState>>,
     request: &Value,
@@ -67,9 +68,10 @@ fn requested_state(
 ) -> PyResult<Arc<WarehouseState>> {
     let mut held = held_state.lock().unwrap_or_else(PoisonError::into_inner);
     let version: Option<&str> = request["version"].as_str();
+    let consumption: bool = request["consumption"].as_bool().unwrap_or(false);
     if let Some(current) = held
         .as_ref()
-        .filter(|held| Some(held.version.as_str()) == version)
+        .filter(|held| Some(held.version.as_str()) == version && (held.consumption || !consumption))
     {
         return Ok(Arc::clone(&current.state));
     }
@@ -79,13 +81,11 @@ fn requested_state(
     let copy: PreviewCopy = serde_json::from_str(&text)
         .map_err(|error| PyValueError::new_err(format!("invalid synced copy: {error}")))?;
     let version: String = copy.version.clone();
-    let state: Arc<WarehouseState> = Arc::new(warehouse_state(preview_state_parts(
-        copy,
-        request["consumption"].as_bool().unwrap_or(false),
-    )));
+    let state = Arc::new(warehouse_state(preview_state_parts(copy, consumption)));
     if keep {
         *held = Some(HeldState {
             version,
+            consumption,
             state: Arc::clone(&state),
         });
     }

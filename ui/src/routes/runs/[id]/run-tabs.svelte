@@ -11,7 +11,7 @@
 	import { countsOf, logParts, perPart, type LogBudget, type LogEntry, type LogPart } from './utils/events';
 	import type { RunNode, RunNodeError } from '$lib/api';
 	import { plural } from '$lib/format/plural';
-	import { nodeLabel } from '$lib/operate/labels';
+	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
 	import type { RunTerm } from './utils/run-terms';
 	import type { NodelessJobs } from './utils/run-tree';
@@ -239,11 +239,12 @@
 	{printed}
 	active={view.active}
 	memory={mem}
+	notice={view.tab !== 'cost' ? view.followNotice : null}
+	readError={view.tab !== 'cost' ? view.followRes.error : null}
+	loadedBefore={!!view.followRes.data}
+	readWhat="this run's log and statements"
+	nameOf={(id) => (id === view.run?.id ? 'this run' : (jobByRun.get(id) ?? shortRunId(id)))}
 >
-	{#if view.followRes.error && view.tab !== 'cost'}
-		<!-- The read's own failure, on the tabs it fills: other pages and the server's health are untouched. -->
-		<p class="err" data-testid="follow-error">Couldn't load this run's log and statements{view.followRes.data ? '; showing what was loaded before' : ''}: {view.followRes.error}</p>
-	{/if}
 	{#if view.tab === 'statements'}
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
 	{:else if view.tab === 'cost'}

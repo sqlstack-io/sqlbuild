@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.412.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.1...v0.412.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* keep finished Python steps succeeded when a cancel outlasts their result write ([#2799](https://github.com/sqlstack-io/sqlbuild/issues/2799)) ([5a99e44](https://github.com/sqlstack-io/sqlbuild/commit/5a99e440fe2c35ca81030fc973ef83f185d26d42))
+* plan --changed previews from the history the plan copy holds ([#2796](https://github.com/sqlstack-io/sqlbuild/issues/2796)) ([4d1e552](https://github.com/sqlstack-io/sqlbuild/commit/4d1e5527186de8f5b82a3e14d552f07a62c15fda))
+
+## [0.412.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.0...v0.412.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* keep following a run whose output can't be read ([#2797](https://github.com/sqlstack-io/sqlbuild/issues/2797)) ([31d4c75](https://github.com/sqlstack-io/sqlbuild/commit/31d4c75f58d52268c1508a9f1faede6174da7eb4))
+* plan a clone from the synced copy ([#2795](https://github.com/sqlstack-io/sqlbuild/issues/2795)) ([3e89fea](https://github.com/sqlstack-io/sqlbuild/commit/3e89fea10c91910a549760f4889501913261a547))
+
 ## [0.412.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.411.1...v0.412.0) (2026-12-26)
 
 

@@ -213,9 +213,10 @@ export type RunFollowRead = {
 	statements: RunStatementPage;
 	/**
 	 * The output when asked: `behind` when more lines came since `outputAfter` than one read holds; `not_kept` where
-	 * the server keeps no output store, so Recall's output stands in; `refused` where the person may not see it.
+	 * the server keeps no output store, so Recall's output stands in; `refused` where the person may not see it;
+	 * `failed` with the reason when the server couldn't read it, while the read's events and statements still came.
 	 */
-	output: (RunOutputFollow & { behind: boolean }) | 'not_kept' | 'refused' | null;
+	output: (RunOutputFollow & { behind: boolean }) | 'not_kept' | 'refused' | { failed: string } | null;
 };
 
 export type RunEventPage = {

@@ -213,7 +213,7 @@ fn given_each_control_database_failure_when_a_request_meets_it_then_the_response
                     serde_json::json!(test_case.expected_message),
                     serde_json::json!(test_case.expected_case),
                     test_case.expected_unavailable,
-                    request_id.filter(|_| test_case.expected_unavailable),
+                    request_id,
                     test_case.expected_unavailable,
                     true,
                     true,

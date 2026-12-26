@@ -3469,7 +3469,7 @@ export interface components {
             source_event_id: string;
             version_hash: string;
         };
-        /** @description The run's output as the follow read found it. */
+        /** @description A run's output as a follow read found it. */
         FollowedOutput: {
             /** @enum {string} */
             state: "not_asked";
@@ -3484,6 +3484,10 @@ export interface components {
             page: components["schemas"]["OutputPage"];
             /** @enum {string} */
             state: "read";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            state: "failed";
         };
         /**
          * @description How old a source's data was when observed, against its age policy.

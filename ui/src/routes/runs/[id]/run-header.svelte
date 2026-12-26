@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { to } from '$lib/paths';
 	import { formatStamp } from '@sqlstack/ui-kit/time';
-	import { narrowingTag, narrowingText, shortRunId } from '$lib/operate/labels';
+	import { narrowingTag, shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { runsNamed } from '@sqlstack/dagnet-ui/selection/command';
-	import { runFacts, type Fact } from '@sqlstack/dagnet-ui/run-head/facts';
+	import { narrowingFact, runFacts, type Fact } from '@sqlstack/dagnet-ui/run-head/facts';
 	import Header from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import { auditCaveat } from '$lib/status';
 	import RunSummary from './run-summary.svelte';
@@ -57,7 +57,7 @@
 						: null,
 			selected: view.detail ? view.detail.selection.length : null,
 			narrowed: [
-				...(run.narrowing ? [{ text: `${narrowingTag(run.narrowing, run.jobKey).text}: ${narrowingText(run.narrowing)}`, title: narrowingTag(run.narrowing, run.jobKey).title }] : []),
+				...(run.narrowing ? [narrowingFact(run.narrowing, narrowingTag(run.narrowing, run.jobKey))] : []),
 				...fromRuns.map((written): Fact => ({ text: `from run ${shortRunId(written)}`, href: FULL_RUN_ID.test(written) ? `/runs/${written}` : undefined, title: `sqb ${run.command?.join(' ')}` })),
 				...(run.window ? [{ text: `window ${run.window.start} → ${run.window.end}` }] : [])
 			],
@@ -73,6 +73,7 @@
 	{runId}
 	loadError={view.detailRes.error ?? null}
 	missing={view.detailRes.data === null}
+	starting={view.starting}
 	selection={view.detail?.selection ?? []}
 	{facts}
 	active={view.active}

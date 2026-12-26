@@ -77,6 +77,30 @@ describe('following a run', () => {
 		]);
 	});
 
+	it('keeps an ended run unfinished while its output fails, keeping the lines it had, and finishes once a read gets it', async () => {
+		const { fake, reads } = client([
+			answer({ output: { lines: [line('a')], logs: [], last: 1, replaced: true, behind: false } }),
+			answer({ events: [1], output: { failed: 'output store unreachable' } }),
+			answer({ output: { lines: [line('b')], logs: [], last: 2, replaced: false, behind: false } })
+		]);
+		const follow = newFollow(true);
+		const seen = [];
+		for (const ended of [false, true, true, true]) {
+			await followRun(fake, scope, follow, { id: 'r1', ended });
+			seen.push([follow.lines.map((l) => l.text).join(''), follow.failedOutput, follow.done]);
+		}
+		expect([seen, reads.length, follow.events.map((e) => e.storageId)]).toEqual([
+			[
+				['a', null, false],
+				['a', 'output store unreachable', false],
+				['ab', null, true],
+				['ab', null, true]
+			],
+			3,
+			[1]
+		]);
+	});
+
 	it('reads statements on in one read while pages are full, keeps the latest record of each, and numbers them by start', async () => {
 		const { fake, reads } = client([
 			// Listed by first new event, not by start: the second page starts before part of the first.
