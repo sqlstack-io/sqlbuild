@@ -3,6 +3,7 @@ import { shortName } from '$lib/build-area/labels';
 import { isActiveRun } from '$lib/status';
 import type { components, paths } from '$control/schema.d.ts';
 import { ApiError, isUnsupported, RunStartedError, SensorChoiceNeeded, type ApiClient } from './client';
+import { errorText, isRefusalStatus } from '@sqlstack/dagnet-ui/api-errors';
 import { STATEMENT_LIMIT } from './types/operate';
 import { applyNodeStates } from './node-states';
 import { applyNodeChanges, heldNodes, type HeldNodes } from './node-changes';
@@ -457,7 +458,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 						? { ...followedOutput(out.page, out.index, runId, from.outputAfter == null), behind: from.outputAfter != null && out.page.next != null }
 						: out.state === 'not_kept'
 							? 'not_kept'
-							: 'refused'
+							: out.state === 'failed'
+								? { failed: out.reason }
+								: 'refused'
 			};
 		},
 		async listRunIgnoredAudits(scope: Scope, runId: string): Promise<IgnoredAuditFailure[]> {
@@ -1967,16 +1970,6 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 /** A lost run's block as the server sends it. */
 function toLostRunBlock(b: Wire['LostRunBlock']): LostRunBlock {
 	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, writer: b.warehouse_user ?? null };
-}
-
-const isRefusalStatus = (status: number) => status === 401 || status === 403 || status === 404;
-
-/** The server's message: a JSON error body's text, or a 4xx plain-text body such as a request the route couldn't read; never an HTML page. */
-function errorText(error: unknown, response: Response): string {
-	// Plain text comes from the server's request rejections; a 5xx one can name internal types, so it shows as the status.
-	if (typeof error === 'string' && error.trim() && response.status < 500 && response.headers.get('content-type')?.startsWith('text/plain')) return error.trim();
-	const message = (error as { message?: unknown; error?: unknown } | undefined)?.message ?? (error as { error?: unknown } | undefined)?.error;
-	return typeof message === 'string' ? message : `${response.status} ${response.statusText}`;
 }
 
 /** What writes send when no sign-in cookie holds a token: behind a trusted proxy, the header itself is the proof. */

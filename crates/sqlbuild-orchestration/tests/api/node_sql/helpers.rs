@@ -103,9 +103,15 @@ pub(crate) async fn node_sql_boundaries(
     let before = logical_state(store).await;
     let response = request(client, session, (Method::GET, &path), (&Value::Null, "")).await;
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let mut refusal = response.json::<Value>().await.expect("sanitized refusal");
+    assert!(
+        refusal["request_id"].is_string(),
+        "the refusal names its request"
+    );
+    refusal["request_id"] = Value::Null;
     assert_eq!(
-        response.json::<Value>().await.expect("sanitized refusal"),
-        json!({"error":"control-store operation failed"})
+        refusal,
+        json!({"error":"control-store operation failed", "request_id": null})
     );
     assert_eq!(
         logical_state(store).await,

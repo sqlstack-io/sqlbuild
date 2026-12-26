@@ -262,24 +262,7 @@ pub(crate) struct RunFollowRecord {
     pub(crate) events: Vec<crate::runs::models::RunEventRecord>,
     /// Statement metadata in start order, each with the cursor to read on from.
     pub(crate) statements: Vec<crate::warehouse_history::models::RunStatementRecord>,
-    pub(crate) output: FollowedOutput,
-}
-
-/// The run's output as the follow read found it.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub(crate) enum FollowedOutput {
-    /// Output was not asked for.
-    NotAsked,
-    /// The server keeps no run output, so the run's Recall output stands in.
-    NotKept,
-    /// The person may not view the evidence of every node the run selected.
-    Refused,
-    /// The run's output index and the page of lines asked for.
-    Read {
-        index: dagnet_server::run_output::models::RunOutputIndex,
-        page: dagnet_server::run_output::models::OutputPage,
-    },
+    pub(crate) output: dagnet_server::run_output::models::FollowedOutput,
 }
 
 #[derive(Debug, Deserialize)]
