@@ -6,7 +6,6 @@ use std::sync::{Mutex, PoisonError};
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy;
 
-use crate::native_commands::constants::SHARED_COPY_EXTENSION;
 use crate::native_commands::models::{HeldCopy, LocationServe, PinnedCopy};
 
 /// The location's one held copy; the runtime holds the state built from it under the same version.
@@ -50,7 +49,7 @@ fn copy_file_prefix(options: &LocationServe) -> String {
 /// This process's one held copy file for the location's target, which each newer copy overwrites. The process ID in its name, which its writes and pins keep, tells a later start whose copy a file is.
 fn held_copy_path(options: &LocationServe) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "{}.{}.{SHARED_COPY_EXTENSION}",
+        "{}.{}.json",
         copy_file_prefix(options),
         std::process::id()
     ))
@@ -67,7 +66,7 @@ pub(crate) fn release_copy(held_copies: &Mutex<Option<HeldCopy>>) {
     }
 }
 
-/// Remove the copy files of the location's target in `directory` that no live process holds: a stopped or killed process's held copy, its unfinished writes and its pins, and the one file versions without a process ID in the name shared.
+/// Remove the copy files of the location's target in `directory` that no live process holds: a stopped or killed process's held copy, its unfinished writes and its pins. The one file versions without a process ID in the name shared stays, since an older process may still hold it.
 pub(crate) fn remove_stale_copies(directory: &Path, options: &LocationServe) {
     let prefix: String = copy_file_prefix(options);
     let Ok(entries) = std::fs::read_dir(directory) else {
@@ -79,13 +78,11 @@ pub(crate) fn remove_stale_copies(directory: &Path, options: &LocationServe) {
             .to_str()
             .and_then(|name| name.strip_prefix(&prefix))
             .and_then(|rest| rest.strip_prefix('.'))
-            .is_some_and(|rest| {
-                rest == SHARED_COPY_EXTENSION
-                    || rest.split_once('.').is_some_and(|(owner, _)| {
-                        owner
-                            .parse::<u32>()
-                            .is_ok_and(|owner| owner != std::process::id() && !process_alive(owner))
-                    })
+            .and_then(|rest| rest.split_once('.'))
+            .is_some_and(|(owner, _)| {
+                owner
+                    .parse::<u32>()
+                    .is_ok_and(|owner| owner != std::process::id() && !process_alive(owner))
             });
         if stale {
             drop(std::fs::remove_file(entry.path()));

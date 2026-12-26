@@ -302,6 +302,3 @@ pub(crate) const REPUBLISH_COMPILING_STEP: &str = "Compiling and publishing";
 
 /// The variable holding the control database URL unless `database_env` or `--database-env` names another.
 pub(crate) const DEFAULT_CONTROL_DATABASE_VARIABLE: &str = "SQLBUILD_CONTROL_DATABASE_URL";
-
-/// The extension of a location's held plan copy file; versions that held one file per target named it only by this extension.
-pub(crate) const SHARED_COPY_EXTENSION: &str = "json";

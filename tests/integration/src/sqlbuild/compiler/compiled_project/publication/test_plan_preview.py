@@ -1099,14 +1099,14 @@ def test_given_an_idle_location_when_a_person_asks_for_a_plan_then_it_is_planned
     "test_case",
     [
         PlanCopyCleanupTestCase(
-            description="copies of exited processes and the shared copy of older versions go",
-            expected_removed=(
+            description="copies of exited processes go; live ones and older versions' shared copy stay",
+            expected_removed=(".{dead}.json", ".{dead}.{dead}.0.tmp", ".{dead}.{dead}.0.pin"),
+            expected_kept=(
                 ".json",
-                ".{dead}.json",
-                ".{dead}.{dead}.0.tmp",
-                ".{dead}.{dead}.0.pin",
+                ".{live}.json",
+                ".{live}.{live}.0.pin",
+                "-2.{dead}.json",
             ),
-            expected_kept=(".{live}.json", ".{live}.{live}.0.pin", "-2.{dead}.json"),
         ),
     ],
     ids=lambda case: case.description,
