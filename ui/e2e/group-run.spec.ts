@@ -1773,7 +1773,8 @@ test("a group run's page shows its jobs while its lineage can't be read, says so
 	);
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByRole('alert').filter({ hasText: 'lineage' })).toHaveText("Couldn't load this run's lineage: the control store is unavailable");
+	// The page retries a failed read quietly for a few seconds before it names the failure.
+	await expect(page.getByRole('alert').filter({ hasText: 'lineage' })).toHaveText("Couldn't load this run's lineage: the control store is unavailable", { timeout: 15_000 });
 	// Without lineage no waiting node is known to have its inputs built, so none is called ready.
 	await page.getByLabel('Find a job, folder or node').fill('customers');
 	await expect(page.getByTestId('run-tree').locator('[role=treeitem].node').first()).toBeVisible();

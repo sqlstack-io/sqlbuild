@@ -7,17 +7,15 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::resources::person_reads::event_types;
-use crate::api::models::{FollowedOutput, RunFollowQuery, RunFollowRecord, ServerFacts};
+use crate::api::models::{RunFollowQuery, RunFollowRecord, ServerFacts};
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::api::main::transport::not_found::not_found;
 use dagnet_server::api::models::DefaultRole;
-use dagnet_server::run_output::main::read_person_output_index::read_person_output_index;
-use dagnet_server::run_output::main::read_person_output_page::read_person_output_page;
-use dagnet_server::run_output::models::OutputPageQuery;
+use dagnet_server::api::models::RequestId;
+use dagnet_server::run_output::main::follow_person_output::follow_person_output;
 use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
-use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow", operation_id = "followPersonRun",
@@ -32,7 +30,10 @@ pub(crate) async fn follow_run(
         Extension<AuditContext>,
         Extension<ServerFacts>,
     ),
-    Extension(default_role): Extension<DefaultRole>,
+    (Extension(default_role), Extension(RequestId(request))): (
+        Extension<DefaultRole>,
+        Extension<RequestId>,
+    ),
     (Path((location_id, target, run_id)), Query(query)): (
         Path<(Uuid, String, Uuid)>,
         Query<RunFollowQuery>,
@@ -72,34 +73,14 @@ pub(crate) async fn follow_run(
     )
     .await?
     .ok_or_else(missing)?;
-    let output = match (query.output, facts.output) {
-        (false, _) => FollowedOutput::NotAsked,
-        (true, None) => FollowedOutput::NotKept,
-        (true, Some(output)) => {
-            let page = OutputPageQuery {
-                from: query.output_from,
-                tail: query.output_from.is_none(),
-                limit: query.output_limit,
-                ..OutputPageQuery::default()
-            };
-            let read = (person, run, default_role);
-            match read_person_output_index::<crate::authorization::models::Action>(
-                &store, read, None,
-            )
-            .await
-            {
-                Err(ControlError::Denied { .. }) => FollowedOutput::Refused,
-                index => FollowedOutput::Read {
-                    index: index?.ok_or_else(missing)?,
-                    page: read_person_output_page::<crate::authorization::models::Action>(
-                        &store, &output, read, &page,
-                    )
-                    .await?
-                    .ok_or_else(missing)?,
-                },
-            }
-        }
-    };
+    let output = follow_person_output::<crate::authorization::models::Action>(
+        &store,
+        (facts.output.as_ref(), request),
+        (person, run, default_role),
+        (query.output, query.output_from, query.output_limit),
+    )
+    .await?
+    .ok_or_else(missing)?;
     Ok(Json(RunFollowRecord {
         events,
         statements: std::sync::Arc::unwrap_or_clone(statements),

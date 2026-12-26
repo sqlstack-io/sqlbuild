@@ -9,6 +9,24 @@ export default defineConfig({
 		// package doesn't carry. SQLBuild's own src/lib/components/graph/no-raw-graph.test.ts runs the
 		// same check over SQLBuild's pages and the installed ui-kit and dagnet-ui sources.
 		exclude: ['**/no-raw-graph.test.ts'],
-		include: ['node_modules/@sqlstack/{ui-kit,dagnet-ui}/**/*.test.ts']
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: 'node',
+					include: ['node_modules/@sqlstack/{ui-kit,dagnet-ui}/**/*.test.ts'],
+					exclude: ['**/no-raw-graph.test.ts', '**/*.svelte.test.ts']
+				}
+			},
+			// Runes and effects run only as the browser compiles them, so a `.svelte.test.ts` gets the browser's build, as in DagNet.
+			{
+				extends: true,
+				test: {
+					name: 'runes',
+					include: ['node_modules/@sqlstack/dagnet-ui/**/*.svelte.test.ts'],
+					environment: './node_modules/@sqlstack/dagnet-ui/client-environment.ts'
+				}
+			}
+		]
 	}
 });

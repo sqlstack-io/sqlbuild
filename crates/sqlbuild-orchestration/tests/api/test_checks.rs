@@ -316,10 +316,17 @@ fn given_checks_sharing_an_audit_name_when_people_read_them_then_binding_keys_an
             );
             let (status, refusal) = get(&client, (&api.url, &administrator), &malformed_path).await;
             assert_eq!(
-                (status, refusal),
+                (
+                    status,
+                    refusal["error"].clone(),
+                    refusal["request_id"].is_string(),
+                    refusal.as_object().map(serde_json::Map::len)
+                ),
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({"error": "control-store operation failed"})
+                    json!("control-store operation failed"),
+                    true,
+                    Some(2)
                 ),
                 "malformed stored evidence is never echoed"
             );

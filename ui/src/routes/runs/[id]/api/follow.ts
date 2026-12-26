@@ -20,6 +20,8 @@ export type RunFollow = {
 	statements: Map<string, RunStatement>;
 	/** Where the last statements page stopped, to read on after. */
 	statementCursor: number | null;
+	/** Why the last read couldn't read the output, which the next read asks for again; null when it could. */
+	failedOutput: string | null;
 	/** Whether a read that started after the run ended reached its end: the record cannot change after that. */
 	done: boolean;
 	/** The read under way: one at most, as it carries on from the cursors it started at. */
@@ -37,7 +39,7 @@ const EVENT_PAGES = 5;
 const EVENT_PAGE = 5000;
 
 export function newFollow(output: boolean): RunFollow {
-	return { output, events: [], cursor: null, lines: [], lastLine: null, logs: [], statements: new Map(), statementCursor: null, done: false };
+	return { output, events: [], cursor: null, lines: [], lastLine: null, logs: [], statements: new Map(), statementCursor: null, failedOutput: null, done: false };
 }
 
 /**
@@ -81,20 +83,23 @@ export async function followRun(client: ApiClient, scope: Scope, follow: RunFoll
 			for (const s of read.statements.statements) follow.statements.set(s.id, s);
 			follow.statementCursor = read.statements.cursor ?? follow.statementCursor;
 			const out = read.output;
+			const failed = !!out && typeof out === 'object' && 'failed' in out;
+			follow.failedOutput = failed ? out.failed : null;
 			if (out === 'not_kept') follow.lines = (await client.listRunOutput(scope, id)).map((line) => ({ ...line, runId: id }));
 			if (out === 'refused') [follow.lines, follow.logs] = [[], []];
-			if (out && typeof out === 'object' && !out.behind) {
+			if (out && typeof out === 'object' && !('failed' in out) && !out.behind) {
 				const lines = out.lines.map((line) => ({ ...line, runId: id }));
 				follow.lines = out.replaced ? lines : [...follow.lines, ...lines];
 				[follow.lastLine, follow.logs] = [out.last, keptLogs(follow.logs, out.logs)];
 			}
 			// Too many new lines to read on from the last: the next request starts again from the newest.
-			const behind = !!out && typeof out === 'object' && out.behind;
+			const behind = !!out && typeof out === 'object' && !('failed' in out) && out.behind;
 			if (behind) outputAfter = null;
 			printed = behind;
 			const eventsLeft = read.events.nextCursor != null;
 			if (!read.statements.more && !behind && (!eventsLeft || page >= EVENT_PAGES)) {
-				follow.done = ended && !eventsLeft;
+				// A run whose output couldn't be read isn't done: the next read asks for it again.
+				follow.done = ended && !eventsLeft && !failed;
 				return;
 			}
 		}
