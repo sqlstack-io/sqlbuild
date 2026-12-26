@@ -903,6 +903,13 @@ class CatalogInspectionTestCase:
 
 
 @dataclass(frozen=True)
+class CatalogOldNameViewTestCase:
+    description: str
+    # The DuckShop edge case: the models before and after their move, and SQL run afterwards.
+    fixture: str
+
+
+@dataclass(frozen=True)
 class CatalogBoundaryTestCase:
     description: str
     expected_page_delivered: bool

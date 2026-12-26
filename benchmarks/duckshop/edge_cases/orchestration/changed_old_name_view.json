@@ -1,0 +1,13 @@
+{
+  "description": "Two models move to new names and leave one-second old-name views; someone then replaces one of those views by hand, so only the other is still SQLBuild's to drop.",
+  "origin_models": {
+    "revenue": "MODEL (description 'Revenue.', materialized table);\nSELECT 1 AS amount\n",
+    "refunds": "MODEL (description 'Refunds.', materialized table);\nSELECT 2 AS amount\n"
+  },
+  "moved_models": {
+    "daily_revenue": "MODEL (description 'Revenue.', materialized table, migrate_from revenue, old_name_view 1s);\nSELECT 1 AS amount\n",
+    "daily_refunds": "MODEL (description 'Refunds.', materialized table, migrate_from refunds, old_name_view 1s);\nSELECT 2 AS amount\n"
+  },
+  "replace_sql": "CREATE OR REPLACE VIEW main.refunds AS SELECT 99 AS amount",
+  "expected_still_ours": {"revenue": true, "refunds": false}
+}
