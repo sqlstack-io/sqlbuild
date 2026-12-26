@@ -29,7 +29,6 @@ pub(crate) async fn record_lost_runs(
             location_id: claim.location_id,
             target: claim.target.clone(),
             run_id: claim.run_id,
-            job_key: claim.job_key.clone().unwrap_or_default(),
             ended_at: claim.ended_at,
         })
         .collect();

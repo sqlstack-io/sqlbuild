@@ -136,7 +136,6 @@ pub(crate) struct ProjectLocation {
     pub(crate) resolved: PathBuf,
 }
 
-/// A long-running location owns no control-store credentials or executable user objects.
 /// A serving location's Recall delivery passes: its options and interpreter script, and the session its reports go out in.
 pub(crate) struct RecallDeliveries<'a> {
     pub(crate) options: &'a LocationServe,
@@ -145,6 +144,7 @@ pub(crate) struct RecallDeliveries<'a> {
     pub(crate) session_id: uuid::Uuid,
 }
 
+/// A long-running location owns no control-store credentials or executable user objects.
 #[derive(Debug)]
 pub(crate) struct LocationServe {
     pub(crate) project_dir: PathBuf,

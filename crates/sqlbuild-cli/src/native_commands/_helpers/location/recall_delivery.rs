@@ -3,11 +3,10 @@
 use std::path::Path;
 use std::time::Duration;
 
+use dagnet_server::recall_delivery::constants::RECALL_DELIVERY_REPLY_SECONDS;
 use dagnet_server::recall_delivery::models::RecallDeliveryReport;
 use dagnet_server::recall_delivery::types::RecallDeliveryLocation;
-use sqlbuild_orchestration::platform::constants::{
-    RECALL_DELIVERY_REPLY_SECONDS, RECALL_DELIVERY_REQUEST,
-};
+use sqlbuild_orchestration::platform::constants::RECALL_DELIVERY_REQUEST;
 use sqlbuild_orchestration::platform::models::LocationHealth;
 use sqlbuild_recall::settings::main::resolve_recall_settings::resolve_recall_settings;
 use sqlbuild_recall::settings::models::{SettingsRequest, StorePurpose};
