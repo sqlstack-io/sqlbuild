@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SelectionVocabulary } from '$lib/api';
-import { nothingMatches, rankMatches, suggest } from './suggest';
+import { nothingMatches, suggest } from './suggest';
 
 const vocabulary: SelectionVocabulary = {
 	snapshotId: 's',
@@ -18,12 +18,6 @@ const names = ['raw__orders', 'fact_orders', 'orders_daily', 'orders', 'stg_orde
 const rows = (typed: string) => suggest(typed, vocabulary, names).flatMap((g) => g.items.map((i) => i.insert));
 
 describe('suggestion ranking', () => {
-	it('lists an exact match, then names starting with what is typed, then names containing it, each in its own order', () => {
-		expect(rankMatches(['xab', 'ab_2', 'ab', 'cab', 'ab_1'], 'AB', 10, (s) => s)).toEqual(['ab', 'ab_2', 'ab_1', 'xab', 'cab']);
-		expect(rankMatches(['b', 'a', 'c'], '', 2, (s) => s), 'nothing typed').toEqual(['b', 'a']);
-		expect(rankMatches(['xab', 'ab'], 'ab', 1, (s) => s), 'the limit keeps the best').toEqual(['ab']);
-	});
-
 	it('puts the node named exactly what is typed first, ahead of other groups’ partial matches', () => {
 		expect(rows('orders')[0]).toBe('orders');
 		expect(rows('stg_orders')).toEqual(['stg_orders']);

@@ -2128,7 +2128,10 @@ class BigQueryAdapter(
 
     def render_rename(self, *, origin: str, destination: str) -> tuple[str, ...]:
         destination_name: str = self._strip_identifier_quotes(destination).split(".")[-1]
-        return (f"ALTER TABLE {self._quote_identifier_path(origin)} RENAME TO {destination_name}",)
+        return (
+            f"ALTER TABLE {self._quote_identifier_path(origin)} "
+            f"RENAME TO {self.render_identifier(destination_name)}",
+        )
 
     def render_rename_view(self, *, origin: str, destination: str) -> tuple[str, ...]:
         del origin, destination

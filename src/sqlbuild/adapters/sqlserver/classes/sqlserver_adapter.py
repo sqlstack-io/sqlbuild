@@ -1984,7 +1984,9 @@ class SqlServerAdapter(
             "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH "
             "FROM INFORMATION_SCHEMA.COLUMNS WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
-            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + _build_names_filter(
+                names=names, column_name="TABLE_NAME", stored_quoted=self._stored_quoted_name
+            )
             + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY TABLE_NAME, ORDINAL_POSITION"
         )
@@ -2014,7 +2016,7 @@ class SqlServerAdapter(
             information_schema_columns_sql(
                 database=database,
                 schema=schema,
-                name=name,
+                name=self._stored_quoted_name(name) or name,
                 uppercase_catalog=True,
                 numeric_detail=True,
                 character_detail=True,
@@ -2087,7 +2089,9 @@ class SqlServerAdapter(
             "SELECT TABLE_NAME, TABLE_SCHEMA, TABLE_TYPE "
             "FROM INFORMATION_SCHEMA.TABLES WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
-            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + _build_names_filter(
+                names=names, column_name="TABLE_NAME", stored_quoted=self._stored_quoted_name
+            )
             + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -2137,6 +2141,7 @@ class SqlServerAdapter(
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
+        name = self._stored_quoted_name(name) or name
         if schema:
             answered, listed = RunRelationListings.listing_answer(
                 adapter=self,
@@ -3016,6 +3021,9 @@ class SqlServerAdapter(
         return f"EXEC {parts[0]}.sys.sp_executesql N'{local}'"
 
     def _unquote_relation_part(self, part: str) -> str:
+        stored: str | None = self._stored_quoted_name(part.strip())
+        if stored is not None:
+            return stored
         return part.strip().strip('"').strip("`").removeprefix("[").removesuffix("]")
 
     def render_table_function_call(self, *, target: str, call_suffix_sql: str) -> str:

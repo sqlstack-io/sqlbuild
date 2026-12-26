@@ -1,8 +1,8 @@
 use crate::config_values::models::ConfigNode;
 use crate::errors::ConfigError;
 use crate::model_config_build::models::ConfigBuildHalt;
-use crate::model_config_build::tests::helpers::{built, named, text};
-use crate::model_config_build::tests::test_types::BuildTestCase;
+use crate::model_config_build::tests::helpers::{built, built_alias, named, text};
+use crate::model_config_build::tests::test_types::{BuildTestCase, StoredAliasBuildTestCase};
 
 #[test]
 fn given_model_headers_when_building_config_then_values_expand_and_layer_as_python_does() {
@@ -83,6 +83,38 @@ fn given_model_headers_when_building_config_then_values_expand_and_layer_as_pyth
     for test_case in test_cases {
         assert_eq!(
             built(&test_case),
+            test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_an_alias_in_the_adapters_quotes_when_building_config_then_the_stored_name_replaces_it() {
+    let test_cases = [
+        StoredAliasBuildTestCase {
+            description: "the name inside the quotes replaces the header's own alias",
+            adapter: Some("bigquery"),
+            alias: "`large orders`",
+            expected_outcome: (Some(text("large orders")), false),
+        },
+        StoredAliasBuildTestCase {
+            description: "a bare alias stays the header's own value",
+            adapter: Some("bigquery"),
+            alias: "orders",
+            expected_outcome: (Some(text("orders")), true),
+        },
+        StoredAliasBuildTestCase {
+            description: "an adapter that reads no quotes keeps the alias as written",
+            adapter: None,
+            alias: "`large orders`",
+            expected_outcome: (Some(text("`large orders`")), true),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            built_alias(test_case.adapter, test_case.alias),
             test_case.expected_outcome,
             "{}",
             test_case.description

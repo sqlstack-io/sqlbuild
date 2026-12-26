@@ -605,3 +605,12 @@ class PostgresPreviousTableViewE2ETestCase:
     description: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PostgresCaseCollisionE2ETestCase:
+    """Models whose table names differ only in case in one schema, and the compile refusal."""
+
+    description: str
+    models: dict[str, str]
+    expected_fragments: tuple[str, ...]

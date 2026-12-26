@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::errors::ConfigError;
+use crate::model_config_build::constants::ALIAS_KEY;
 use crate::model_sinks::constants::{MODEL_SINKS_KEY, REFRESH_ON_BUILD_KEY};
 use crate::model_sinks::main::model_sink_entries::model_sink_entries;
 use crate::model_sinks::main::model_sinks_problem::model_sinks_problem;
@@ -14,6 +15,9 @@ use crate::model_validation::_helpers::config::parse_duration;
 use crate::model_validation::_helpers::config::python_lower;
 use crate::model_validation::_helpers::config::{
     ConfigView, non_blank_string_check, one_of, sorted_values, text_if_string,
+};
+use crate::model_validation::constants::{
+    ALIAS_ADAPTER_CODE, MODEL_WAREHOUSE_KEY, WAREHOUSE_NAME_ERROR_CODE,
 };
 use crate::model_validation::constants::{
     BUILTIN_MATERIALIZATIONS, CONTRACT_POLICIES, CUSTOM_MATERIALIZATION_DISALLOWED_KEYS,
@@ -31,7 +35,6 @@ use crate::model_validation::constants::{
     MATERIALIZED_VIEW_ADAPTER_CODE, MATERIALIZED_VIEW_MATERIALIZATION, SNAPSHOT_DISALLOWED_KEYS,
     SNOWFLAKE_ADAPTER, SNOWFLAKE_MIN_LAG_SECONDS,
 };
-use crate::model_validation::constants::{MODEL_WAREHOUSE_KEY, WAREHOUSE_NAME_ERROR_CODE};
 use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
 };
@@ -567,20 +570,41 @@ fn unknown_form<N: AuthoredNode>(config: &ConfigView<'_, N>, forms: &[String]) -
     ))
 }
 
+/// Check that `alias` names a table the project's warehouse can hold (`A017`).
+pub(crate) fn check_model_alias<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    project: &ProjectValidationFacts,
+) -> Check {
+    check_text_entry(config, (ALIAS_KEY, ALIAS_ADAPTER_CODE), |alias| {
+        (project.alias_problem)(project.adapter.as_deref(), alias)
+            .map(|problem| (problem.message, Some(problem.help)))
+    })
+}
+
 /// Check that `query_tag` is text the project's warehouse keeps whole (`C262`).
 pub(crate) fn check_model_query_tag<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     project: &ProjectValidationFacts,
 ) -> Check {
-    let Some(text) = config.string(QUERY_TAG_KEY)? else {
+    check_text_entry(config, (QUERY_TAG_KEY, QUERY_TAG_ERROR_CODE), |text| {
+        query_tag_problem(text, project.adapter.as_deref()).map(|message| (message, None))
+    })
+}
+
+/// Stop with `code` when `problem` finds the message, and any help, for the text set at `key`.
+fn check_text_entry<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    (key, code): (&str, &'static str),
+    problem: impl FnOnce(&str) -> Option<(String, Option<String>)>,
+) -> Check {
+    let Some((message, help)) = config.string(key)?.and_then(|text| problem(&text)) else {
         return Ok(());
     };
-    match query_tag_problem(&text, project.adapter.as_deref()) {
-        None => Ok(()),
-        Some(problem) => Err(ValidationStop::Error(
-            config.config_error(problem).with_code(QUERY_TAG_ERROR_CODE),
-        )),
-    }
+    let error = config.config_error(message).with_code(code);
+    Err(ValidationStop::Error(match help {
+        Some(help) => error.with_help(help),
+        None => error,
+    }))
 }
 
 /// Check that `warehouse` is a name every target defining warehouse names defines (`C261`).

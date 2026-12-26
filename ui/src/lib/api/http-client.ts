@@ -1966,7 +1966,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 
 /** A lost run's block as the server sends it. */
 function toLostRunBlock(b: Wire['LostRunBlock']): LostRunBlock {
-	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, warehouseUser: b.warehouse_user ?? null };
+	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, writer: b.warehouse_user ?? null };
 }
 
 const isRefusalStatus = (status: number) => status === 401 || status === 403 || status === 404;

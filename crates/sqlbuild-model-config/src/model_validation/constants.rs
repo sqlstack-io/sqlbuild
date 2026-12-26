@@ -44,6 +44,8 @@ pub const DYNAMIC_ADAPTER_CODE: &str = "A013";
 pub const MATERIALIZED_VIEW_ADAPTER_CODE: &str = "A014";
 /// The code of a refresh form or value the adapter does not accept.
 pub const DYNAMIC_REFRESH_UNSUPPORTED_CODE: &str = "A015";
+/// The code of an `alias` the project's warehouse cannot hold as a table name.
+pub const ALIAS_ADAPTER_CODE: &str = "A017";
 
 /// `IncrementalStrategy` values.
 pub const INCREMENTAL_STRATEGIES: [&str; 3] = ["append", "delete_insert", "merge"];
