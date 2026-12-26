@@ -89,8 +89,9 @@ test('picked jobs rerun as a new run of the group, with what depends on them or 
 	await open();
 	await row('chain_b_job').click({ modifiers: [mod] });
 	await these.click();
-	await expect(menu.getByTestId('node-menu-from_selected')).toContainText('From selected2');
-	await expect(menu.getByTestId('node-menu-selected_only')).toContainText('Selected only1');
+	// Each choice names itself, says what it covers, and ends with how many nodes it reruns.
+	await expect(menu.getByTestId('node-menu-from_selected')).toHaveText(/^From selected.*\D2 nodes$/);
+	await expect(menu.getByTestId('node-menu-selected_only')).toHaveText(/^Selected only.*\D1 node$/);
 	expect(await rerun('from_selected')).toEqual(['chain_b_job', 'chain_c_job']);
 
 	// A right-click on B, unselected, selects it alone and reruns it alone.

@@ -31,10 +31,13 @@ export function createRunDetailState(runId: string) {
 		const key = `${app.scope?.locationId}|${id}`;
 		return follows.get(key) ?? follows.set(key, newFollow(printing())).get(key)!;
 	};
+	// The page remembers each read's last answer so Back shows it at once, by its place among the page's reads: dagnet-ui
+	// wraps every read in the same retrying function, so a read's text no longer tells them apart.
+	let reads = 0;
 	const core = runState<Run, RunNode, RunDetail, RunCommand, RunEvent, Followed, ReturnType<typeof createSelection>, BottomTab>(
 		{
 			app,
-			resource: createResource,
+			resource: (load, topics, options) => createResource(load, topics, { ...options, read: `run page read ${reads++}` }),
 			selection: (initial) => createSelection({ initial }),
 			open: (path) => goto(to(path)),
 			// A group's job runs are builds.
