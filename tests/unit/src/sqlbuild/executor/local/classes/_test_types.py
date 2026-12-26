@@ -9,3 +9,12 @@ class SessionQueryTestCase:
     setup: tuple[str, ...]
     query: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RefusedExecutionTestCase:
+    """A conversion SQLBabel refuses while a local test runs, and the text its error must hold."""
+
+    description: str
+    refusal: dict[str, str]
+    expected_text: str
