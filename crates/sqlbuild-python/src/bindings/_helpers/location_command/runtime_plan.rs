@@ -211,7 +211,7 @@ fn parsed_args<'py>(
     Ok(args)
 }
 
-/// What a clone or janitor command would do, planned by the command itself without running it, as a plan document; a clone whose request names a synced copy plans from it, leaving the held state to build plans.
+/// What a clone or janitor command would do, planned by the command itself without running it, as a plan document; one whose request names a synced copy plans from it, leaving the held state to build plans.
 fn previewed(
     py: Python<'_>,
     (argv, select): (&[String], &[String]),
@@ -222,14 +222,14 @@ fn previewed(
         return Err(PyException::new_err("the plan command line is invalid"));
     };
     let request = Invocation::new(&args)?.value(route.arguments[0].source)?;
+    let synced: Option<Arc<WarehouseState>> = match plan.get("copy") {
+        Some(_) => Some(requested_state(&HELD_STATE, plan, false)?),
+        None => None,
+    };
     let document: Value = if previews == RunCommand::Clone {
-        let synced: Option<Arc<WarehouseState>> = match plan.get("copy") {
-            Some(_) => Some(requested_state(&HELD_STATE, plan, false)?),
-            None => None,
-        };
         clone_plan_document(py, &request, synced)?
     } else {
-        janitor_plan_document(py, &request)?
+        janitor_plan_document(py, &request, synced)?
     };
     Ok((0, Some(document.to_string())))
 }

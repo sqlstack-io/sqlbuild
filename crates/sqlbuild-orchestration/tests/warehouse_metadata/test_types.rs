@@ -112,3 +112,14 @@ pub(crate) struct PageCost {
     pub(crate) turns: usize,
     pub(crate) hold: std::time::Duration,
 }
+
+/// A catalog page's namespace, and the old-name view history the server answers for it.
+pub(crate) struct CompatibilityViewsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(crate) namespace: &'static str,
+    /// The move ids answered, sorted.
+    pub(crate) expected_moves: &'static [&'static str],
+    /// The old-name view step ids answered, sorted.
+    pub(crate) expected_steps: &'static [&'static str],
+}

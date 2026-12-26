@@ -796,15 +796,27 @@ pub(crate) struct DeliveryConnection {
     pub(crate) target: String,
 }
 
-/// What a delivery pass has counted so far: listed runs the store lacks, when the oldest of them ended, and the invocations it copied, with how many of those got a stand-in header.
-#[derive(Debug, Default)]
-pub(crate) struct DeliveryTally {
-    pub(crate) missing: u64,
-    pub(crate) run_log_days: Option<u16>,
-    pub(crate) since: Option<chrono::DateTime<chrono::Utc>>,
-    pub(crate) oldest_missing_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub(crate) delivered: u64,
-    pub(crate) incomplete: u64,
+/// The server and the target's store a delivery pass copies between: its connection and the target's Recall settings, or why it has none.
+pub(crate) struct DeliveryHost<'py, 'a> {
+    pub(crate) py: pyo3::Python<'py>,
+    pub(crate) ready: Result<
+        (
+            DeliveryConnection,
+            sqlbuild_recall::settings::models::RecallSettings,
+        ),
+        String,
+    >,
+    pub(crate) project_dir: &'a std::path::Path,
+    pub(crate) sqlbuild_version: &'a str,
+}
+
+impl std::fmt::Debug for DeliveryHost<'_, '_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DeliveryHost")
+            .field("project_dir", &self.project_dir)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The target's store, opened for one delivery pass.

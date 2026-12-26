@@ -27,6 +27,7 @@ use crate::bindings::_helpers::janitor::janitor_keys::{
 };
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_planner::planner_scenario::main::is_scenario_artifact_physical_name::is_scenario_artifact_physical_name;
+use sqlbuild_python_planner::planner_warehouse::types::WarehouseReads;
 use sqlbuild_python_project::relation_naming::main::shared_error::shared_error;
 
 /// Protection rules for one plan.
@@ -166,13 +167,27 @@ fn retention_skip_reason(
     Ok(None)
 }
 
-/// Relations with age metadata filled when the adapter supports it.
+/// Relations with age metadata filled when the adapter supports it. A synced copy's listing carries the ages its sync recorded; a relation it recorded none for is left out and its age noted unknown until run.
 fn read_ages<'py>(
     warehouse: &Warehouse<'py>,
     relations: Vec<Bound<'py, PyAny>>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     if relations.is_empty() || !warehouse.age_metadata_support()? {
         return Ok(relations);
+    }
+    if let Some(synced) = &warehouse.synced {
+        let mut aged: Vec<Bound<'py, PyAny>> = Vec::new();
+        for relation in relations {
+            if native_field(&relation, "created_at")?.is_none()
+                && native_field(&relation, "last_altered_at")?.is_none()
+            {
+                let key: Key = Key::of(&relation)?;
+                synced.note_unknown(format!("the age of {}", key.display_name()));
+            } else {
+                aged.push(relation);
+            }
+        }
+        return Ok(aged);
     }
     let py: Python<'py> = warehouse.py();
     warehouse

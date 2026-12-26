@@ -641,7 +641,7 @@ pub enum LocationWork {
             skip_serializing_if = "crate::runs::models::RunCommand::is_build"
         )]
         previews: crate::runs::models::RunCommand,
-        /// Plan a clone from the live warehouse instead of the synced copy.
+        /// Plan a clone or janitor from the live warehouse instead of the synced copy.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         live: bool,
         /// The job run the plan previews; absent for a command's plan.
@@ -1101,17 +1101,6 @@ pub(crate) struct ExpiredClaim {
 pub(crate) struct LocationSinkRow {
     pub(crate) occurred_at: DateTime<Utc>,
     pub(crate) payload: LocationSinkPayload,
-}
-
-/// One target's Recall delivery reports within the problem window: its newest, its newest that counted the waiting runs, when a pass last succeeded, and its first.
-#[derive(Debug, Deserialize)]
-pub(crate) struct RecallDeliveryTarget {
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
-    pub(crate) latest_id: i64,
-    pub(crate) counted_id: Option<i64>,
-    pub(crate) succeeded_at: Option<DateTime<Utc>>,
-    pub(crate) first_at: DateTime<Utc>,
 }
 
 /// A stored location health event's payload.

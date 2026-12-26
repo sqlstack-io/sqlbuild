@@ -23,7 +23,7 @@ pub async fn ingest_catalog(
     validate_catalog(batch, &records)?;
     let transaction = begin_ingestion(store, scope, (batch.session_id, batch.generation)).await?;
     let mut keys: Vec<Uuid> = Vec::with_capacity(records.len());
-    let mut rows: Vec<Value> = Vec::with_capacity(records.len());
+    let (mut rows, mut unread): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
     for record in &records {
         let relation_id = scoped_event_id(
             scope,
@@ -35,7 +35,12 @@ pub async fn ingest_catalog(
             &record.name,
         )?;
         keys.push(relation_id);
-        rows.push(json_row(
+        let projected: &mut Vec<Value> = if record.columns.is_some() {
+            &mut rows
+        } else {
+            &mut unread
+        };
+        projected.push(json_row(
             &transaction,
             vec![
                 ("event_id", Parameter::Id(relation_id)),
@@ -48,7 +53,8 @@ pub async fn ingest_catalog(
             ],
         ));
     }
-    let (transaction, projected) = project_catalog_records(transaction, scope, rows).await?;
+    let (transaction, projected) =
+        project_catalog_records(transaction, scope, (rows, unread)).await?;
     let applied = !projected.is_empty();
     commit_ingestion(
         transaction,

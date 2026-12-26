@@ -129,6 +129,7 @@ pub(crate) struct ControlApi;
     warehouse_metadata::report,
     warehouse_metadata::preview_copy,
     changed_builds::report,
+    warehouse_metadata::compatibility_views,
     warehouse_metadata::statistics_due,
     warehouse_metadata::sync_due,
     warehouse_metadata::watermark,

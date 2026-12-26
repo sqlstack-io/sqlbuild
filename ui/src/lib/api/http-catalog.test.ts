@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
-import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeState, toNodeStates } from './http-catalog';
+import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeState, toNodeStates, warehouseOf } from './http-catalog';
 import { toCheck } from './http-checks';
 import type { NodeBuildCost } from './types/operate';
 import type { MigrationEvent } from './types/platform';
@@ -207,6 +207,12 @@ describe('catalog node detail', () => {
 		expect(changed.columns).toEqual([{ name: 'order_id', type: 'INTEGER', description: '', audits: [] }]);
 		const matched = nodeDetailOf(nodes, nodes[0], status({ status: 'matched', local_hash: 'a' }, { status: 'unavailable', reason: 'no catalog' }), null, []);
 		expect([matched.stale, matched.columns]).toEqual([[], []]);
+	});
+
+	it('reads a synced relation whose columns the sync did not read as having none', () => {
+		const [listed] = toCatalogNodes([node('model:orders', { materialization: 'table', relation: { database: null, schema: 'main', name: 'orders' } })]);
+		const unread: W['NodeStatus']['physical'] = { status: 'observed', observation: { event_id: 'o', observed_at: '2026-11-07T06:00:00Z', record: { name: 'orders', relation_type: 'table', state_schema: 'main', columns: null } } };
+		expect(warehouseOf(listed, status({ status: 'matched', local_hash: 'a' }, unread), [])?.columns).toEqual([]);
 	});
 
 	it('describes each column as declared, ignoring the case a warehouse folds, and lists the audits on it', () => {

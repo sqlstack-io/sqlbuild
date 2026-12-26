@@ -11,6 +11,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 from testcontainers.postgres import PostgresContainer
 
@@ -19,6 +20,7 @@ from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     CatalogBoundaryTestCase,
     CatalogInspectionTestCase,
+    CatalogOldNameViewTestCase,
     CatalogWorkRelationTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.catalog.helpers import (
@@ -90,7 +92,7 @@ def test_given_real_catalog_when_reading_pages_then_columns_and_physical_types_a
     ],
     ids=lambda case: case.description,
 )
-def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_catalog_then_only_work_relations_leave(
+def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_catalog_then_only_their_columns_are_left_unread(
     test_case: CatalogWorkRelationTestCase, tmp_path: Path
 ) -> None:
     fixture: dict[str, Any] = json.loads(
@@ -112,10 +114,22 @@ def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_cat
     adapter.close(connection)
     page: dict[str, Any] = warehouse_history_page(project, "catalog")
     assert "failed" not in page, page
-    names: set[str] = {record["name"] for record in page["records"]}
-    assert fixture["record"]["name"] in names
-    assert {"orders", *fixture["lookalikes"]} <= names
-    assert not names & {*fixture["work_relations"], fixture["unreadable_view"]}
+    records: dict[str, dict[str, Any]] = {record["name"]: record for record in page["records"]}
+    assert fixture["record"]["name"] in records
+    # Each relation's (columns read, work relation): every unread one is named here.
+    expected: dict[str, tuple[bool, bool]] = {
+        **dict.fromkeys(["orders", *fixture["lookalikes"]], (True, False)),
+        **dict.fromkeys(fixture["work_relations"], (False, True)),
+        fixture["unreadable_view"]: (False, False),
+    }
+    assert {
+        name: (records[name]["columns"] is not None, records[name].get("work_relation", False))
+        for name in expected
+    } == expected
+    assert (
+        sum(record["columns"] is None for record in records.values())
+        == len(fixture["work_relations"]) + 1
+    )
     assert page["work_relations"] == fixture["work_relations"]
     assert page["skipped_relations"] == [fixture["unreadable_view"]]
     assert test_case.expected_skipped_warning.endswith(
@@ -203,6 +217,92 @@ def test_given_served_location_when_a_view_turns_unreadable_then_its_row_stays_a
         wait_for_mirrored_relations(control, {orders["name"]: None, view_name: view}, location, log)
         assert test_case.expected_skipped_warning in log.read_text()
         assert "Warehouse metadata read (catalog) failed" not in log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CatalogOldNameViewTestCase(
+            description="a view replaced by hand at an old name is no longer ours; an untouched one is",
+            fixture="benchmarks/duckshop/edge_cases/orchestration/changed_old_name_view.json",
+            expected_still_ours={"revenue": True, "refunds": False},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_moved_models_when_a_location_syncs_the_catalog_then_each_old_name_view_records_whether_it_is_still_ours(
+    test_case: CatalogOldNameViewTestCase, tmp_path: Path
+) -> None:
+    fixture: dict[str, Any] = json.loads(Path(test_case.fixture).read_text())
+    project: Path = tmp_path / "project"
+    executable: str = str(Path(sys.executable).with_name("sqb"))
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": (
+                'name = "orders"\nadapter = "duckdb"\n'
+                '[connections.local]\ndatabase = "warehouse.db"\n'
+                '[targets.development]\nschema = "main"\n'
+            ),
+            **{f"sql/models/{name}.sql": sql for name, sql in fixture["origin_models"].items()},
+        },
+    )
+    for models in ("origin_models", "moved_models"):
+        for stale in (project / "sql/models").glob("*.sql"):
+            stale.unlink()
+        write_files(
+            project_dir=project,
+            files={f"sql/models/{name}.sql": sql for name, sql in fixture[models].items()},
+        )
+        built: subprocess.CompletedProcess[str] = subprocess.run(
+            [executable, "--project-dir", str(project), "build", "--target", "development"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert built.returncode == 0, built.stdout + built.stderr
+    with duckdb.connect(str(project / "warehouse.db")) as warehouse:
+        _ = warehouse.execute(fixture["replace_sql"])
+    control: Path = tmp_path / "control/.sqlbuild/control.sqlite3"
+    log: Path = tmp_path / "location.log"
+    with (
+        snapshot_api(tmp_path / "control") as api,
+        location_process(
+            [
+                executable,
+                "--project-dir",
+                str(project),
+                "location",
+                "serve",
+                "--server",
+                api.url,
+                "--location-id",
+                api.location_id,
+                "--target",
+                "development",
+            ],
+            log,
+            tmp_path / "location.stdout",
+            env=os.environ | {"SQLBUILD_LOCATION_TOKEN": api.bearer},
+        ) as location,
+    ):
+        _ = wait_for_generation(api, "development", 1, location, log)
+        wait_for_mirrored_relations(
+            control,
+            {
+                name: {
+                    "state_database": None,
+                    "state_schema": "main",
+                    "name": name,
+                    "relation_type": "VIEW",
+                    "columns": [{"name": "amount", "data_type": "INTEGER"}],
+                    "still_ours": still_ours,
+                }
+                for name, still_ours in test_case.expected_still_ours.items()
+            },
+            location,
+            log,
+        )
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,6 @@ use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
     observe_failing_locations, scan_location_page,
 };
-use crate::platform::constants::RECALL_DELIVERY_REPLY_SECONDS;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::LocationFact;
 use crate::platform::types::PlatformEvent;
@@ -20,6 +19,7 @@ use dagnet_server::health::main::{
     overdue_before::overdue_before, running_schedules::running_schedules,
 };
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::recall_delivery::constants::RECALL_DELIVERY_REPLY_SECONDS;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
