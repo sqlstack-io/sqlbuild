@@ -16,7 +16,8 @@ use crate::model_config_build::_helpers::layers::{
 use crate::model_config_build::_helpers::namespace::{Namespaced, namespaced_values};
 use crate::model_config_build::_helpers::storage::{sorted_header_keys, storage_free_values};
 use crate::model_config_build::constants::{
-    DATABASE_KEY, HOOK_KEYS, MODEL_CONFIG_LABEL, RETENTION_KEY, SCHEMA_KEY, TABLE_TYPE_KEY,
+    ALIAS_KEY, DATABASE_KEY, HOOK_KEYS, MODEL_CONFIG_LABEL, RETENTION_KEY, SCHEMA_KEY,
+    TABLE_TYPE_KEY,
 };
 use crate::model_config_build::models::{
     BuiltModelConfig, ConfigBuildHalt, ConfigBuildInputs, ModelHeader,
@@ -204,7 +205,18 @@ pub(crate) fn finished<B: ConfigBuildHost>(
     for (key, value) in hooks {
         resolved = inserted_entry(resolved, key, value);
     }
-    let values: Entries<B::Handle> = storage_free_values(resolved, header.entries);
+    let mut values: Entries<B::Handle> = storage_free_values(resolved, header.entries);
+    let stored: Option<String> = string_entry(&values, ALIAS_KEY).and_then(|alias| {
+        (model.inputs.stored_alias)(model.inputs.adapter.as_deref(), &alias.text()?)
+    });
+    let rewritten_alias: bool = stored.is_some();
+    if let Some(name) = stored {
+        values = inserted_entry(
+            values,
+            ConfigNode::Str(ALIAS_KEY.to_owned()),
+            ConfigNode::Str(name),
+        );
+    }
     let retention_value = config_entry(header.entries, RETENTION_KEY);
     let retention = retention_override(retention_value, model.name).map_err(config)?;
     let table_type_value = config_entry(header.entries, TABLE_TYPE_KEY);
@@ -216,6 +228,9 @@ pub(crate) fn finished<B: ConfigBuildHost>(
         .filter(|name| !own_header_keys.contains(name))
         .collect();
     own_header_keys.extend(restored);
+    if rewritten_alias {
+        own_header_keys.retain(|name| name != ALIAS_KEY);
+    }
     Ok(BuiltModelConfig {
         values,
         header_keys: sorted_header_keys(header.entries)?,

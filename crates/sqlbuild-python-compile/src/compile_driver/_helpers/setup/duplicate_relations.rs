@@ -11,7 +11,9 @@ use sqlbuild_analysis::assembly::target_checks::constants::DUPLICATE_RELATION_CO
 use sqlbuild_analysis::assembly::target_checks::errors::TargetError;
 use sqlbuild_analysis::assembly::target_checks::main::first_duplicate_relation::first_duplicate_relation;
 use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
-use sqlbuild_analysis::assembly::target_checks::models::{DuplicateRelation, WrittenRelation};
+use sqlbuild_analysis::assembly::target_checks::models::{
+    CaseCollision, DuplicateRelation, WrittenRelation,
+};
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -113,17 +115,25 @@ fn duplicate_relation(
     target: Option<String>,
     relations: &[WrittenRelation],
 ) -> PyResult<()> {
-    let Some((first, second)) = first_duplicate_relation(dialect, relations) else {
+    let Some(clash) = first_duplicate_relation(dialect, relations) else {
         return Ok(());
+    };
+    let error: TargetError = match clash.case_only {
+        true => TargetError::CaseCollision(CaseCollision {
+            target,
+            first: clash.first.clone(),
+            second: clash.second.clone(),
+        }),
+        false => TargetError::DuplicateRelation(DuplicateRelation {
+            target,
+            relation: clash.first.relation.clone(),
+            first: clash.first.resource.clone(),
+            second: clash.second.resource.clone(),
+        }),
     };
     Err(planner_error(
         py,
-        target_error_message(&TargetError::DuplicateRelation(DuplicateRelation {
-            target,
-            relation: first.relation.clone(),
-            first: first.resource.clone(),
-            second: second.resource.clone(),
-        })),
+        target_error_message(&error),
         DUPLICATE_RELATION_CODE,
         None,
     ))

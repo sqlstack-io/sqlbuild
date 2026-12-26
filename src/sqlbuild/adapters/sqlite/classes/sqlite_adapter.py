@@ -857,11 +857,17 @@ class SqliteAdapter(
         )
 
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
         """Return nothing: SQLite views bind by name, so a renamed table needs no rebind."""
 
-        del connection, database, schema, name
+        del connection, database, schema, name, excluding
         return ()
 
     def views_bind_to_relation_identity(self) -> bool:
@@ -2334,7 +2340,7 @@ class SqliteAdapter(
             return None
         physical: str = physical_name(schema=schema, name=name)
         self._logical_relations.remember(schema=schema, name=name, physical=physical)
-        return physical
+        return self._render_relation_name_part(physical)
 
     def render_identifier(self, name: str) -> str:
         return '"' + name.replace('"', '""') + '"'

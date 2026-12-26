@@ -169,3 +169,22 @@ class DatabricksWideningGovernanceE2ETestCase:
     expected_fragments: tuple[str, ...]
     expected_type: str
     expected_tags: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DatabricksRefusedAliasE2ETestCase:
+    """A model alias Databricks cannot hold as a table name, and what compile reports for it."""
+
+    description: str
+    alias: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DatabricksQuotedAliasE2ETestCase:
+    """Model aliases in backticks, and the tables and rows two builds and a full refresh leave."""
+
+    description: str
+    aliases: dict[str, str]
+    expected_tables: tuple[tuple[str], ...]
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]

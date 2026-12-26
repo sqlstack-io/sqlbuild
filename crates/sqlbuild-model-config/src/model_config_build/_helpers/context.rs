@@ -53,6 +53,10 @@ pub(crate) fn model_context<H: HostObject>(
     let schema: Option<ConfigNode<H>> = string_entry(values, SCHEMA_KEY);
     let alias: ConfigNode<H> =
         string_entry(values, ALIAS_KEY).unwrap_or_else(|| ConfigNode::Str(model_name.to_owned()));
+    let alias: ConfigNode<H> = alias
+        .text()
+        .and_then(|text| (inputs.quoted_alias)(inputs.adapter.as_deref(), &text))
+        .map_or(alias, ConfigNode::Str);
     let or_null = |value: &Option<ConfigNode<H>>| value.clone().unwrap_or(ConfigNode::Null);
     let mut context: Entries<H> = run_context(inputs);
     context.extend([

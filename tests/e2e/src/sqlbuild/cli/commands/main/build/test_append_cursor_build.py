@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from textwrap import dedent
 
@@ -9,6 +10,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     AppendCursorBuildE2ETestCase,
+    HandFilteredCursorE2ETestCase,
     TimestampCursorBuildOverrideE2ETestCase,
     UntypedCursorOverrideSelectionE2ETestCase,
 )
@@ -19,6 +21,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     run_sqb,
 )
 
+_HAND_FILTERED_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/hand_filtered_cursor"
+_ALL_ORDERS: tuple[tuple[int, int], ...] = ((1, 10), (2, 20), (3, 30))
 _SUB_SECOND_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/sub_second_append_cursor"
 _SUB_SECOND_FIXTURE_FILES: tuple[str, ...] = (
     "sql/sources/raw.yml",
@@ -613,6 +617,76 @@ def test_given_append_cursor_project_when_rerunning_build_then_boundary_behavior
     for query, expected_rows in test_case.expected_query_results:
         actual_rows: list[tuple[object, ...]] = query_duckdb(db_path=db_path, sql=query)
         assert tuple(tuple(row) for row in actual_rows) == expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HandFilteredCursorE2ETestCase(
+            description="a first build under a > filter keeps the update at the smallest cursor",
+            comparison=">",
+            command=("--no-color", "build"),
+            expected_rows=_ALL_ORDERS,
+        ),
+        HandFilteredCursorE2ETestCase(
+            description="a full refresh under a > filter keeps every update",
+            comparison=">",
+            command=("--no-color", "build", "--full-refresh"),
+            expected_rows=_ALL_ORDERS,
+        ),
+        HandFilteredCursorE2ETestCase(
+            description="a first build under a >= filter keeps every update",
+            comparison=">=",
+            command=("--no-color", "build"),
+            expected_rows=_ALL_ORDERS,
+        ),
+        HandFilteredCursorE2ETestCase(
+            description="a keyless delete_insert's first build under a > filter keeps every update",
+            comparison=">",
+            command=("--no-color", "build"),
+            expected_rows=_ALL_ORDERS,
+            config_edit=(
+                "incremental_strategy merge,\n  unique_key [order_id],",
+                "incremental_strategy delete_insert,",
+            ),
+        ),
+        HandFilteredCursorE2ETestCase(
+            description="a first build with cursor_start keeps the updates after it",
+            comparison=">",
+            command=("--no-color", "build"),
+            expected_rows=((2, 20), (3, 30)),
+            config_edit=("cursor_type integer,", "cursor_type integer,\n  cursor_start 15,"),
+        ),
+        HandFilteredCursorE2ETestCase(
+            description="a full refresh with cursor_start keeps the updates after it",
+            comparison=">",
+            command=("--no-color", "build", "--full-refresh"),
+            expected_rows=((2, 20), (3, 30)),
+            config_edit=("cursor_type integer,", "cursor_type integer,\n  cursor_start 15,"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_hand_filtered_cursor_when_building_its_table_then_the_filter_reads_from_the_start(
+    test_case: HandFilteredCursorE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "hand_filtered_cursor"
+    shutil.copytree(_HAND_FILTERED_FIXTURE, project_dir)
+    model: Path = project_dir / "sql/models/latest_orders.sql"
+    sql: str = model.read_text().replace(
+        "updated_at > __cursor_start()", f"updated_at {test_case.comparison} __cursor_start()"
+    )
+    _ = model.write_text(sql.replace(*test_case.config_edit))
+
+    build: object = run_sqb(command=test_case.command, project_dir=project_dir)
+
+    output: str = build.stdout + build.stderr
+    assert build.returncode == 0, output
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "shop.duckdb",
+        sql="SELECT order_id, updated_at FROM main.latest_orders ORDER BY order_id",
+    )
+    assert tuple(rows) == test_case.expected_rows, output
 
 
 @pytest.mark.parametrize(

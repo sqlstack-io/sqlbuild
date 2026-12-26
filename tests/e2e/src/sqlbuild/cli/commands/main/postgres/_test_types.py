@@ -423,6 +423,15 @@ class PostgresMixedCaseSchemaE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresReservedWordModelsE2ETestCase:
+    """Models named after reserved words, built, given a new source row and built again."""
+
+    description: str
+    models: dict[str, str]
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]
+
+
+@dataclass(frozen=True)
 class PostgresRoleOwnerE2ETestCase:
     description: str
     # Keys added to the login's connection, such as its `role`.
@@ -568,3 +577,40 @@ class RepeatedUniqueKeyTestCase:
     expected_second_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresRebuiltTableViewsE2ETestCase:
+    """A model with views over it, rebuilt twice after its source gains a row."""
+
+    description: str
+    model_sql: str
+    rebuild_command: tuple[str, ...]
+    expected_ids: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresOldNameViewColumnChangeE2ETestCase:
+    """A renamed table model rebuilt with changed columns under its compatibility view."""
+
+    description: str
+    columns: str
+    expected_view_columns: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class PostgresPreviousTableViewE2ETestCase:
+    """A view left reading the moved-aside table when a full refresh runs again."""
+
+    description: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PostgresCaseCollisionE2ETestCase:
+    """Models whose table names differ only in case in one schema, and the compile refusal."""
+
+    description: str
+    models: dict[str, str]
+    expected_fragments: tuple[str, ...]

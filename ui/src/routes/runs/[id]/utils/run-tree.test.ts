@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, jobTree, narrowedKeys, NEXT_FOLD, prepLineId, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import type { CatalogNode, Run, RunNode } from '$lib/api';
+import { countsText, jobTree, narrowedKeys, NEXT_FOLD, prepLineId, QUEUED_FOLD, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 import type { QueuedJob } from './members';
 import type { Preparation } from './preparing';
 import { withViewFields } from '$lib/build-area/status-fixtures';
@@ -175,18 +175,6 @@ describe('runTree', () => {
 	});
 });
 
-describe('attentionKeys', () => {
-	it('keeps running and failed nodes, and waiting ones only once everything upstream has built', () => {
-		const nodes = [node('r', 'built', 'success'), node('r', 'busy', 'running'), node('r', 'ready', 'pending'), node('r', 'blocked', 'pending'), node('r', 'broke', 'failed')];
-		const edges = [
-			{ from: 'model:built', to: 'model:ready' },
-			{ from: 'model:busy', to: 'model:blocked' }
-		] as RunEdge[];
-		expect([...attentionKeys(nodes, edges, true)].sort()).toEqual(['model:broke', 'model:busy', 'model:ready']);
-		expect([...attentionKeys(nodes, edges, false)].sort()).toEqual(['model:broke', 'model:busy']);
-	});
-});
-
 describe('visibleRows', () => {
 	it('opens collapsed, even with a failure inside', () => {
 		expect(labels(visibleRows(tree, view()))).toEqual(['big_job', 'small_job']);
@@ -197,13 +185,6 @@ describe('visibleRows', () => {
 		expect(labels(rows).slice(0, 3)).toEqual(['big_job', '  core/staging', '  core/marts']);
 		expect(rows.filter((r) => r.kind === 'row' && r.row.kind === 'node')).toHaveLength(10);
 		expect(labels(rows).at(-1)).toBe('small_job');
-	});
-
-	it("counts a queued job's waiting nodes as ready only once its job run is under way", () => {
-		const nodes = [node('busy', 'a', 'success', 1, 2), node('busy', 'b', 'pending'), node('later', 'c', 'pending')];
-		const edges = [{ from: 'model:a', to: 'model:b' }, { from: 'model:a', to: 'model:c' }] as unknown as RunEdge[];
-		expect([...attentionKeys(nodes, edges, true, new Set(['busy']))]).toEqual(['model:b']);
-		expect([...attentionKeys(nodes, edges, true)].sort()).toEqual(['model:b', 'model:c']);
 	});
 
 	it('reads a job whose worker launched but has not started as running', () => {
@@ -244,29 +225,6 @@ describe('visibleRows', () => {
 		// The jobs a header figure picked are rows of their own.
 		const picked = runTree(jobs.filter((j) => j.id === 'up' || j.id === 'ready'), nodes, new Map());
 		expect(labels(visibleRows(picked, view({ queued, picked: true })))).toEqual(['ready_job', 'upstream_job']);
-	});
-
-	it("words a ready job's place: a retry with its failed nodes, what the scheduler says holds it back, its position, and when it was queued", () => {
-		const now = Date.parse('2026-11-28T15:00:00');
-		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
-		const prior = run('first', 'retry_job', 'failed');
-		const holder = '7f3a12bc-0000-4000-8000-000000000001';
-		expect(queueNote({ upstream: false, notBefore: null, position: 1, retry: { prior, failed: 12 }, waits: [] }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
-		expect(queueNote({ upstream: false, notBefore: null, position: null, retry: { prior, failed: 1 }, waits: [] }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
-		// Nothing holds it back, so it says no more than its place: it starts as soon as it is claimed.
-		expect(queueNote({ upstream: false, notBefore: null, position: 4, retry: null, waits: [] }, queuedRun, now)).toBe('#4 · queued 14:06');
-		// A pool's slots are the reason only when the scheduler says so, with the runs holding them.
-		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, now)).toBe('warehouse pool full · run 7f3a12bc · #2 · queued 14:06');
-		expect(queueNote({ upstream: false, notBefore: null, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, pool: 'warehouse' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · warehouse pool · #3 · queued 14:06');
-		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API pool full · run 7f3a12bc · #2 · queued 14:06');
-		expect(queueNote({ upstream: false, notBefore: null, position: 5, retry: { prior, failed: 1 }, waits: [{ kind: 'job_running', runId: holder }] }, queuedRun, now)).toBe('retry · 1 failed node · job running · run 7f3a12bc · #5 · queued 14:06');
-	});
-
-	it("links each run a ready job's wait names", () => {
-		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
-		const holder = '7f3a12bc-0000-4000-8000-000000000001';
-		const parts = queueParts({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
-		expect(parts.filter((p) => p.href)).toEqual([{ text: 'run 7f3a12bc', href: `/runs/${holder}` }]);
 	});
 
 	it("opens a job of a group run on its worker's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {

@@ -17,6 +17,8 @@ from sqlbuild._native import (
     SqlValue,
     SqlValueKind,
     render_insert_source_freshness_records_sql,
+    reserves_relation_name,
+    stored_column_name,
 )
 from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
@@ -38,7 +40,9 @@ from sqlbuild.adapter.contract.constants import (
     ANSI_DATETIME_FORMS,
     INTEGER_TYPE_TOKEN,
     KEY_MATCH,
+    MIN_QUOTED_IDENTIFIER_LENGTH,
     NULL_SAFE_KEY_MATCH,
+    QUOTED_IDENTIFIER_DELIMITER,
     TYPED_OBJECT_ENTRY_PART_COUNT,
 )
 from sqlbuild.adapter.contract.exceptions import (
@@ -50,6 +54,7 @@ from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one
 from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -130,6 +135,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     sql_analysis_dialect_name: ClassVar[str | None] = None
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax()
     max_identifier_length: ClassVar[int] = 63
+    folds_unquoted_names_to_lower: ClassVar[bool] = False
     relation_grants_supported: ClassVar[bool] = True
     views_read_with_reader_access: ClassVar[bool] = False
     allows_implicit_managed_write_schema: ClassVar[bool] = False
@@ -560,7 +566,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
             + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
+            + _build_names_filter(names=names, stored_quoted=self._stored_quoted_name)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -857,6 +863,17 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         parts[-1] = self.render_identifier(name)
         return ".".join(parts)
 
+    def _with_suffixed_relation_name(self, *, relation: str, suffix: str) -> str:
+        """`relation` with `suffix` added to its unquoted name, quoted again if it was quoted."""
+
+        parts: list[str] = relation.split(".")
+        name: str = self._relation_name(relation)
+        suffixed: str = f"{name}{suffix}"
+        parts[-1] = (
+            self.render_exact_identifier(suffixed) if parts[-1].strip() != name else suffixed
+        )
+        return ".".join(parts)
+
     def render_clone(
         self,
         *,
@@ -889,9 +906,15 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         )
 
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
-        del connection, database, schema, name
+        del connection, database, schema, name, excluding
         return ()
 
     def views_bind_to_relation_identity(self) -> bool:
@@ -2133,10 +2156,33 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         """Render a dot-separated qualified relation name from resolved parts."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self._render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
+
+    def _render_relation_name_part(self, part: str) -> str:
+        """One relation name part as written, or quoted in its folded case when reserved."""
+
+        dialect: str = self.sql_analysis_dialect_name or "generic"
+        if is_quoted_identifier(part) or not reserves_relation_name(dialect, part):
+            return part
+        return self.render_identifier(part.lower() if self.folds_unquoted_names_to_lower else part)
+
+    def _stored_quoted_name(self, part: str) -> str | None:
+        """The name the catalog stores for a part written in double quotes; None when unquoted."""
+
+        quote: str = QUOTED_IDENTIFIER_DELIMITER
+        inner: str = part[1:-1]
+        quoted: bool = len(part) >= MIN_QUOTED_IDENTIFIER_LENGTH and part[0] == part[-1] == quote
+        if not quoted or quote in inner.replace(quote * 2, ""):
+            return None
+        stored: str = inner.replace(quote * 2, quote)
+        return stored_column_name(self.sql_analysis_dialect_name, stored, True)
 
     def render_identifier(self, name: str) -> str:
         """Render one SQL identifier using standard double-quote escaping."""
@@ -2757,14 +2803,20 @@ def _build_names_filter(
     names: tuple[str, ...] | None,
     column_name: str = "table_name",
     fold_unquoted: bool = False,
+    stored_quoted: Callable[[str], str | None] = lambda _name: None,
 ) -> str:
-    """Build an AND clause filtering to the given relation names, or also their lowered forms."""
+    """Filter to the given relation names; a double-quoted name matches only its stored form."""
 
     if not names:
         return ""
-    lowered: tuple[str, ...] = tuple(name.lower() for name in names) if fold_unquoted else ()
-    wanted: tuple[str, ...] = tuple(dict.fromkeys(names + lowered))
-    quoted: str = ", ".join(_quote_sql_string(name) for name in wanted)
+    spellings: list[str] = []
+    for name in names:
+        stored: str | None = stored_quoted(name)
+        if stored is not None:
+            spellings.append(stored)
+        else:
+            spellings.extend((name, name.lower()) if fold_unquoted else (name,))
+    quoted: str = ", ".join(_quote_sql_string(name) for name in dict.fromkeys(spellings))
     return f" AND {column_name} IN ({quoted})"
 
 

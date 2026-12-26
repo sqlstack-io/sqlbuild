@@ -1187,14 +1187,34 @@ REPEATED_UNIQUE_KEY_CASES: tuple[RepeatedUniqueKeyE2ETestCase, ...] = (
         expected_rows=((1, 1, 1), (1, 2, 2), (1, 2, 3)),
     ),
     RepeatedUniqueKeyE2ETestCase(
-        description="a full refresh rebuilds a merge model's repeated rows unchanged",
+        description="newest_by keeps each key's newest row on a full refresh",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 1, 1)",
+        loaded_rows="(1, 0, 2, 2), (1, 0, 4, 3), (2, 0, 1, 4)",
+        second_command=(*_SQB_BUILD, "--full-refresh"),
+        expected_second_exit_code=0,
+        expected_fragments=("1 older row skipped: newest_by updated_at",),
+        expected_rows=((1, 4, 3), (2, 1, 4)),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="newest_by refuses a full refresh whose rows of a key tie, and keeps the table",
+        strategy=_KEYED_NEWEST,
+        initial_rows="(1, 0, 1, 1)",
+        loaded_rows="(1, 0, 4, 2), (1, 0, 4, 3), (2, 0, 1, 4)",
+        second_command=(*_SQB_BUILD, "--full-refresh"),
+        expected_second_exit_code=1,
+        expected_fragments=("R018", "tie on newest_by (updated_at)", "id=1 (2 rows)"),
+        expected_rows=((1, 1, 1),),
+    ),
+    RepeatedUniqueKeyE2ETestCase(
+        description="a full refresh refuses a merge model's repeated rows and keeps the table",
         strategy=_KEYED_MERGE,
         initial_rows="(1, 0, 1, 1)",
         loaded_rows="(1, 0, 2, 2), (1, 0, 2, 3)",
         second_command=(*_SQB_BUILD, "--full-refresh"),
-        expected_second_exit_code=0,
-        expected_fragments=(),
-        expected_rows=((1, 2, 2), (1, 2, 3)),
+        expected_second_exit_code=1,
+        expected_fragments=("R018", "id=1 (2 rows)"),
+        expected_rows=((1, 1, 1),),
     ),
 )
 
@@ -1240,3 +1260,12 @@ def run_repeated_key_builds(
     assert second.returncode == exit_code, output
     assert all(fragment in output for fragment in fragments), output
     return second
+
+
+def aliased_orders_model(*, alias: str, order_id: int = 1, header_extra: str = "") -> str:
+    """A one-row `orders` table model whose header sets `alias`, then any `header_extra` keys."""
+
+    return (
+        f"MODEL (description 'Orders.', materialized table, alias '{alias}'{header_extra});\n\n"
+        f"SELECT {order_id} AS order_id, {order_id + 102} AS amount_cents\n"
+    )

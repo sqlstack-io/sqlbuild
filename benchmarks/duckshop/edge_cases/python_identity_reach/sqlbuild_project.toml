@@ -1,0 +1,5 @@
+name = "python_identity_reach"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"

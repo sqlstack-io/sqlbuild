@@ -804,9 +804,13 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         """Render DuckDB relation names using generic dot qualification."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self._render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
 
     def render_framework_type(self, type_name: FrameworkType) -> str:
@@ -1347,6 +1351,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
+        name = self._stored_quoted_name(name) or name
         if schema is not None:
             answered, listed = RunRelationListings.listing_answer(
                 adapter=self,
@@ -1391,7 +1396,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted: str = ", ".join(_duckdb_string_literal(schema) for schema in schemas)
             query += f" AND table_schema IN ({quoted})"
         if names:
-            query += _names_filter(column="table_name", names=names)
+            query += _names_filter(
+                column="table_name", names=tuple(self._stored_quoted_name(n) or n for n in names)
+            )
         query += _catalog_filter(column="table_catalog", database=database)
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
         return tuple(
@@ -1449,6 +1456,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
+        name = self._stored_quoted_name(name) or name
         query: str = (
             "SELECT column_name, data_type FROM information_schema.columns "
             f"WHERE table_name = {_duckdb_string_literal(name)}"
@@ -1465,6 +1473,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     ) -> tuple[ColumnInfo, ...]:
         """Bind the one relation instead of scanning the catalog; a missing one is an error."""
 
+        name = self._stored_quoted_name(name) or name
         relation: str = ".".join(
             _quote_duckdb_identifier(part) for part in (database, schema, name) if part is not None
         )
@@ -1492,7 +1501,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             quoted: str = ", ".join(_duckdb_string_literal(schema) for schema in schemas)
             query += f" AND table_schema IN ({quoted})"
         if names:
-            query += _names_filter(column="table_name", names=names)
+            query += _names_filter(
+                column="table_name", names=tuple(self._stored_quoted_name(n) or n for n in names)
+            )
         query += _catalog_filter(column="table_catalog", database=database)
         query += " ORDER BY table_name, ordinal_position"
         rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
@@ -1909,9 +1920,15 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         )
 
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
-        del connection, database, schema, name
+        del connection, database, schema, name, excluding
         return ()
 
     def views_bind_to_relation_identity(self) -> bool:

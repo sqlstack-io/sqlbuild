@@ -626,7 +626,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                 node_keys: cleared.clone(),
                 lost_at,
                 clears_at: lost_at + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
-                warehouse_user: Some("ETL".into()),
+                writer: Some("ETL".into()),
             };
             let after = (
                 blocks(lost.request.run_id)

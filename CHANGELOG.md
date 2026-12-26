@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.410.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.1...v0.410.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* quote reserved-word model names in rendered relation names ([#2783](https://github.com/sqlstack-io/sqlbuild/issues/2783)) ([dabc130](https://github.com/sqlstack-io/sqlbuild/commit/dabc1301a25301f93c47fa585d26cd1b102fa335))
+
+## [0.410.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.0...v0.410.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* start a hand-filtered cursor where a full build does when a build creates the table ([#2779](https://github.com/sqlstack-io/sqlbuild/issues/2779)) ([140c5a6](https://github.com/sqlstack-io/sqlbuild/commit/140c5a64a6fd86a5ff1ce88cb0184cfccec4603f))
+
+## [0.410.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.8...v0.410.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* check repeated and NULL keys on first builds and full refreshes ([#2782](https://github.com/sqlstack-io/sqlbuild/issues/2782))
+
+### Bug Fixes
+
+* check repeated and NULL keys on first builds and full refreshes ([#2782](https://github.com/sqlstack-io/sqlbuild/issues/2782)) ([af32a75](https://github.com/sqlstack-io/sqlbuild/commit/af32a75eda88e1054a460cf0bb74d02993c6abb1))
+
+## [0.409.8](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.7...v0.409.8) (2026-12-25)
+
+
+### Bug Fixes
+
+* check an immediate full rebuild in staging before it replaces the live table ([#2777](https://github.com/sqlstack-io/sqlbuild/issues/2777)) ([24873a9](https://github.com/sqlstack-io/sqlbuild/commit/24873a9587623478d85bd2c094e88403eb32b037))
+* keep a Python node's helpers in its identity when the project sits in a folder named env ([#2778](https://github.com/sqlstack-io/sqlbuild/issues/2778)) ([a3e46d3](https://github.com/sqlstack-io/sqlbuild/commit/a3e46d34463ade50e6539c9cd95097cb485d5c04))
+* **postgres:** stop views over a rebuilt table reading its old rows ([#2776](https://github.com/sqlstack-io/sqlbuild/issues/2776)) ([ca03ad4](https://github.com/sqlstack-io/sqlbuild/commit/ca03ad416ce7798140e3d47899526dba48374b57))
+
 ## [0.409.7](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.6...v0.409.7) (2026-12-25)
 
 

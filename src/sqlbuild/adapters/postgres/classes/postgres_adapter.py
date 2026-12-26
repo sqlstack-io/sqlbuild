@@ -208,6 +208,7 @@ class PostgresAdapter(
     adapter_name: ClassVar[str] = BuiltinAdapter.POSTGRES.value
     execution_duration_limit_seconds: ClassVar[int | None] = CANCELLABLE_DURATION_LIMIT_SECONDS
     sql_analysis_dialect_name: ClassVar[str | None] = "postgres"
+    folds_unquoted_names_to_lower: ClassVar[bool] = True
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(
         escape_string_prefix=True, nested_block_comments=True
     )
@@ -485,7 +486,10 @@ class PostgresAdapter(
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
-        reachable: tuple[str, ...] = tuple(dict.fromkeys((name, name.lower())))
+        quoted: str | None = self._stored_quoted_name(name)
+        reachable: tuple[str, ...] = (
+            (quoted,) if quoted is not None else tuple(dict.fromkeys((name, name.lower())))
+        )
         if schema:
             answers: list[tuple[bool, RelationInfo | None]] = [
                 RunRelationListings.listing_answer(
@@ -520,7 +524,9 @@ class PostgresAdapter(
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
             + _build_schemas_filter(schemas=_stored_schemas(schemas))
-            + _build_names_filter(names=names, fold_unquoted=True)
+            + _build_names_filter(
+                names=names, fold_unquoted=True, stored_quoted=self._stored_quoted_name
+            )
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -612,7 +618,9 @@ class PostgresAdapter(
             "SELECT table_name, column_name, data_type "
             "FROM information_schema.columns WHERE 1=1"
             + _build_schemas_filter(schemas=_stored_schemas(schemas))
-            + _build_names_filter(names=names, fold_unquoted=True)
+            + _build_names_filter(
+                names=names, fold_unquoted=True, stored_quoted=self._stored_quoted_name
+            )
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY table_name, ordinal_position"
         )
@@ -762,7 +770,9 @@ class PostgresAdapter(
         unique_key: tuple[str, ...],
         columns: tuple[str, ...] | None = None,
     ) -> tuple[str, ...]:
-        staged: str = f"{destination}{DELETE_INSERT_RELATION_SUFFIX}"
+        staged: str = self._with_suffixed_relation_name(
+            relation=destination, suffix=DELETE_INSERT_RELATION_SUFFIX
+        )
         key_condition: str = " AND ".join(
             f"{destination}.{self.render_identifier(k)} = {staged}.{self.render_identifier(k)}"
             for k in unique_key
@@ -891,7 +901,13 @@ class PostgresAdapter(
         )
 
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
         del database
         query: str = (
@@ -912,6 +928,7 @@ class PostgresAdapter(
             "AND dependent.oid <> referenced.oid "
             f"AND referenced_namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND referenced.relname = {_quote_sql_string(name)} "
+            f"{_excluded_views_condition(excluding)}"
             "ORDER BY 1, 2"
         )
         cursor: Any = connection.execute(query)
@@ -1786,9 +1803,13 @@ class PostgresAdapter(
         """Render a dot-separated qualified relation name from resolved parts."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self._render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
 
     def render_framework_type(self, type_name: FrameworkType) -> str:
@@ -2538,7 +2559,7 @@ class PostgresAdapter(
         return None
 
     def describe_relation(self, *, connection: Any, relation: str) -> tuple[ColumnInfo, ...]:
-        parts: list[str] = relation.split(".")
+        parts: list[str] = [self._stored_quoted_name(part) or part for part in relation.split(".")]
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
@@ -3277,6 +3298,18 @@ def _stored_schema(schema: str) -> str:
     """The schema as PostgreSQL stores it unquoted: ASCII capitals folded, others such as Ü kept."""
 
     return schema.translate(_ASCII_FOLD)
+
+
+def _excluded_views_condition(views: tuple[tuple[str | None, str], ...]) -> str:
+    """A condition leaving out each (schema, name) view, as PostgreSQL stores the names."""
+
+    if not views:
+        return ""
+    pairs: str = ", ".join(
+        f"({_quote_sql_string(_stored_schema(schema or ''))}, {_quote_sql_string(name)})"
+        for schema, name in views
+    )
+    return f"AND (dependent_namespace.nspname, dependent.relname) NOT IN ({pairs}) "
 
 
 def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:

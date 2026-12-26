@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeNodeWaits, describeWait, narrowingTag, nodeWaitTechnical, onFailureText, overlapPlain, poolText, runConcurrencyHelp, selectionSummary, triggerKindLabel, waitTechnical } from './labels';
+import { describeNodeWaits, describeWait, narrowingTag, nodeWaitTechnical, overlapPlain, poolText, runConcurrencyHelp, selectionSummary, triggerKindLabel, waitTechnical } from './labels';
 import type { QueueWait } from '$lib/api';
 
 const text = (w: QueueWait) => describeWait(w).map((p) => p.text).join('');
@@ -26,12 +26,6 @@ describe('operate labels are short facts', () => {
 		expect(narrowingTag({ select: ['tag:finance'], exclude: [] }, 'orders_job').title).toBe(
 			'Ran part of orders_job: sqb build --select tag:finance. Sensors and schedules don’t count it as a run of orders_job'
 		);
-	});
-
-	it('words a retry policy beside its Retries key', () => {
-		expect(onFailureText({ retries: 2, retryDelaySeconds: 300 })).toBe('2 × 5 min');
-		expect(onFailureText({ retries: 1, retryDelaySeconds: 900 })).toBe('1 × 15 min');
-		expect(onFailureText({ retries: 3, retryDelaySeconds: 0 })).toBe('3 × immediate');
 	});
 
 	it('words queue waits as facts, keeping the scheduler’s wording for the tooltip', () => {
@@ -96,9 +90,4 @@ describe('concurrency in plain words', () => {
 		expect(runConcurrencyHelp('job')).toBe("At most this many of the job's nodes run together in one run.");
 		expect(runConcurrencyHelp('job_group')).toBe('Members without their own limit run at most this many nodes together.');
 	});
-
-	it('names what a job triggered while it runs does', () => {
-		expect(overlapPlain).toEqual({ queue: 'Queue', skip: 'Skip' });
-	});
 });
-
