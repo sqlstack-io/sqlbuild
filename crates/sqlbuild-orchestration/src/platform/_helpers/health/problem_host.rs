@@ -10,7 +10,7 @@ use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_repor
 use crate::platform::_helpers::health::failing_syncs::{failing_sync, stalled_sync, target_sync};
 use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
 use crate::platform::_helpers::health::sync_completions::sync_completed_at;
-use crate::platform::constants::{LOCATION_SINK_KIND, RECALL_DELIVERY_KIND};
+use crate::platform::constants::LOCATION_SINK_KIND;
 use crate::platform::models::{
     DeployRules, DiscoveryHealth, LocationFact, LocationHealth, LocationHealthReport,
     LocationState, SqlProblems, SqlTargetHealth, TestedAt, WarehouseSyncState,
@@ -25,6 +25,7 @@ use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_server::problems::types::{
     HostHealth, HostProblems, Observed, ProblemHost, ProblemScope, TargetReading,
 };
+use dagnet_server::recall_delivery::constants::RECALL_DELIVERY_KIND;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

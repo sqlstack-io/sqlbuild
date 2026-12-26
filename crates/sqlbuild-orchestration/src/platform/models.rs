@@ -1103,17 +1103,6 @@ pub(crate) struct LocationSinkRow {
     pub(crate) payload: LocationSinkPayload,
 }
 
-/// One target's Recall delivery reports within the problem window: its newest, its newest that counted the waiting runs, when a pass last succeeded, and its first.
-#[derive(Debug, Deserialize)]
-pub(crate) struct RecallDeliveryTarget {
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
-    pub(crate) latest_id: i64,
-    pub(crate) counted_id: Option<i64>,
-    pub(crate) succeeded_at: Option<DateTime<Utc>>,
-    pub(crate) first_at: DateTime<Utc>,
-}
-
 /// A stored location health event's payload.
 #[derive(Debug, Deserialize)]
 pub(crate) struct LocationSinkPayload {

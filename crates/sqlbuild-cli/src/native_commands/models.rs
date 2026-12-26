@@ -136,6 +136,24 @@ pub(crate) struct ProjectLocation {
     pub(crate) resolved: PathBuf,
 }
 
+/// A serving location's Recall delivery passes: its options and interpreter script, and the session its reports go out in.
+pub(crate) struct RecallDeliveries<'a> {
+    pub(crate) options: &'a LocationServe,
+    pub(crate) script: &'a std::path::Path,
+    pub(crate) bearer: &'a str,
+    pub(crate) session_id: uuid::Uuid,
+}
+
+impl std::fmt::Debug for RecallDeliveries<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RecallDeliveries")
+            .field("script", &self.script)
+            .field("session_id", &self.session_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A long-running location owns no control-store credentials or executable user objects.
 #[derive(Debug)]
 pub(crate) struct LocationServe {

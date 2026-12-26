@@ -100,17 +100,8 @@ pub const SINK_DELIVERIES_REQUEST: &str = "sink_deliveries";
 /// The runtime request for one pass of copying finished server runs' Recall into the target's store; the reply's `health` is null when the target records no Recall.
 pub const RECALL_DELIVERY_REQUEST: &str = "recall_delivery";
 
-/// The longest a location's Recall delivery pass may take to reply: its copy budget, plus listing and the store's own checks. A pass lists the runs it vouches for no earlier than this before its report arrives.
-pub const RECALL_DELIVERY_REPLY_SECONDS: u32 = 5 * 60;
-
 /// The kind a location's sink delivery health report is stored under.
 pub(crate) const LOCATION_SINK_KIND: &str = "sink_deliveries";
-/// The health kind of a location's Recall delivery pass.
-pub(crate) const RECALL_DELIVERY_KIND: &str = "recall_delivery";
-/// Hours of Recall delivery reports a problem scan reads; a location reports about every five minutes.
-pub(crate) const RECALL_REPORT_WINDOW_HOURS: i64 = 24;
-/// How long the oldest waiting run may wait for the Recall store before it is a problem.
-pub(crate) const RECALL_BACKLOG_GRACE_MINUTES: i64 = 60;
 
 /// A running run-history sync with no progress report for this long has stalled.
 pub const SYNC_STALL_SECONDS: i64 = 600;
