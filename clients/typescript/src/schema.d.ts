@@ -5954,6 +5954,11 @@ export interface components {
         /** @description Workers compile locally and compare against this immutable snapshot, not the current deploy. */
         RunExecution: {
             claim: components["schemas"]["RunClaim"];
+            /**
+             * Format: date-time
+             * @description When the active claim was taken, which the server records as the start of the claim's worker invocations; absent from older servers.
+             */
+            claimed_at?: string | null;
             /** @description The discovered sets the run's snapshot saved, which the worker compiles from. */
             discovered: Record<string, never>;
             environment_hash: string;
