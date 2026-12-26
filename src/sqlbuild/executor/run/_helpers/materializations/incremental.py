@@ -558,6 +558,21 @@ def _no_input_rows_result(
             empty_cursor_inputs=input_names,
             waiting_on_empty_inputs=waiting_on_empty_inputs,
         )
+    recorded: tuple[str, ...] | ModelExecutionResult = write_fingerprint_or_failure(
+        context=context,
+        promoted_relation=targets.qualified,
+        warnings=[],
+        audit_results=list(final_audit_run.results),
+        statement_recorder=statement_recorder,
+        hook_results=[],
+        audit_gate_only=True,
+    )
+    if isinstance(recorded, ModelExecutionResult):
+        return replace(
+            recorded,
+            empty_cursor_inputs=input_names,
+            waiting_on_empty_inputs=waiting_on_empty_inputs,
+        )
     return ModelExecutionResult(
         model_name=entry.name,
         status=ExecutionStatus.SUCCESS,
@@ -567,6 +582,7 @@ def _no_input_rows_result(
         empty_cursor_inputs=input_names,
         waiting_on_empty_inputs=waiting_on_empty_inputs,
         audit_results=final_audit_run.results,
+        warning_messages=recorded,
         lifecycle_events=statement_recorder.snapshot(),
     )
 
