@@ -1212,7 +1212,7 @@ pub(super) fn runtimes_after_the_hold(runtimes: usize) -> (Vec<bool>, Vec<bool>)
 
 /// Plan slots of one location holding each of `versions` in turn, each slot's plan still running as the next slot replaces the held copy: the version each slot reports with the version in the file its runtime reads, then how many of those files remain once the plans end.
 pub(super) fn copies_read_by_slots(versions: &[&str]) -> (Vec<(String, String)>, usize) {
-    use crate::native_commands::_helpers::location::held_copy::hold_copy;
+    use crate::native_commands::_helpers::location::held_copy::{hold_copy, release_copy};
     let held = Mutex::new(None);
     let mut options: LocationServe = location_options(Path::new("."));
     options.location_id = Uuid::now_v7();
@@ -1229,13 +1229,15 @@ pub(super) fn copies_read_by_slots(versions: &[&str]) -> (Vec<(String, String)>,
     let paths: Vec<std::path::PathBuf> = plans.iter().map(|plan| plan.path.clone()).collect();
     drop(plans);
     let left: usize = paths.iter().filter(|path| path.exists()).count();
-    forget_held_copy(held);
+    release_copy(&held);
     (read, left)
 }
 
 /// A location holding `copy-1` whose plan slot is told it is unchanged, after other slots held each of `replaced_by`: the version the slot's pinned copy reports with the version in its file, or `None` when the slot must read the copy again.
 pub(super) fn pinned_when_unchanged(replaced_by: &[&str]) -> Option<(String, String)> {
-    use crate::native_commands::_helpers::location::held_copy::{held_copy, hold_copy, pin_held};
+    use crate::native_commands::_helpers::location::held_copy::{
+        held_copy, hold_copy, pin_held, release_copy,
+    };
     let held = Mutex::new(None);
     let mut options: LocationServe = location_options(Path::new("."));
     options.location_id = Uuid::now_v7();
@@ -1250,14 +1252,14 @@ pub(super) fn pinned_when_unchanged(replaced_by: &[&str]) -> Option<(String, Str
     let pinned = pin_held(&held, &known)
         .expect("pin the copy")
         .map(|pinned| (pinned.version.clone(), copy_version(&pinned.path)));
-    forget_held_copy(held);
+    release_copy(&held);
     pinned
 }
 
 /// Two concurrent plan slots and the versions each sent to the server before pinning its copy.
 pub(super) fn concurrent_copy_reads(consumption: [bool; 2]) -> Vec<Option<String>> {
     use crate::native_commands::_helpers::location::group_plan::read_copy;
-    use crate::native_commands::_helpers::location::held_copy::HELD_COPY;
+    use crate::native_commands::_helpers::location::held_copy::{HELD_COPY, release_copy};
     use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -1303,7 +1305,7 @@ pub(super) fn concurrent_copy_reads(consumption: [bool; 2]) -> Vec<Option<String
             let cancelled = read_copy(&options, source, false, std::future::ready(Ok(()))).await;
             assert!(cancelled.expect("shutdown").is_none());
             server.abort();
-            forget_held_copy(Mutex::new(HELD_COPY.lock().expect("held").take()));
+            release_copy(&HELD_COPY);
             std::iter::from_fn(|| received.try_recv().ok()).collect()
         })
 }
@@ -1330,14 +1332,6 @@ fn copy_version(path: &Path) -> String {
     serde_json::from_str::<sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy>(&text)
         .expect("parse the copy file")
         .version
-}
-
-/// Remove the held copy file a test left.
-fn forget_held_copy(held: Mutex<Option<crate::native_commands::models::HeldCopy>>) {
-    held.into_inner()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .into_iter()
-        .for_each(|held| drop(std::fs::remove_file(held.path)));
 }
 
 /// A 67-member group claimed by one of `slots` plan slots while `busy` other slots stay planning and the rest poll for work whose empty answers each take `poll`: the group plans in the claiming slot's runtime, dealt by [`plan_members`] right after its own poll, while the polling slots still hold theirs. Each fake runtime takes a moment per member. The jobs in the order their plans came back, the member count of each call the group made, smallest first, and the runtimes left idle once it planned.
