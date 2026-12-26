@@ -100,6 +100,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     MemberCancelTestCase,
     RestartableControl,
     ScheduledWorker,
+    ServedCopy,
     SnapshotApi,
     WorkerDeployment,
     WorkerExecutionTestCase,
@@ -2736,23 +2737,11 @@ def changed_build_and_plan_from_copy(
     return json.loads(published[1]), outcome["document"]
 
 
-def plans_from_copy(
-    tmp_path: Path,
-    project: Path,
-    requests: list[tuple[list[str], dict[str, object]]],
-    fresh: frozenset[int] = frozenset(),
-    edited: dict[str, str] | None = None,
-) -> list[dict[str, Any]]:
-    """Serve `project` until its first sync completes, then plan each request from the copy.
-
-    The requests at the `fresh` positions are Plan again, which plans anew instead of reusing. With
-    `edited`, the plans follow a publication of those files whose sync can't complete: the
-    warehouse is held from before the files change until the last plan ends.
-    """
-    control: Path = tmp_path / "control/.sqlbuild/control.sqlite3"
+@contextmanager
+def served_copy(tmp_path: Path, project: Path) -> Iterator[ServedCopy]:
+    """Serve `project` from a location, yielding it once its first sync completes."""
     log: Path = tmp_path / "location.log"
     started: datetime = datetime.now(UTC)
-    documents: list[dict[str, Any]] = []
     with (
         snapshot_api(tmp_path / "control") as api,
         location_process(
@@ -2782,21 +2771,39 @@ def plans_from_copy(
             log,
             after=started,
         )
-        if edited is not None:
-            wait_for_idle_sync(location, log)
-        with hold_write_lock(project / "warehouse.db") if edited is not None else nullcontext():
-            if edited is not None:
-                write_files(project_dir=project, files=edited)
-                _ = wait_for_generation(api, "development", 2, location, log)
-            for position, (selection, settings) in enumerate(requests):
-                request_id: str = request_plan(
-                    control, selection, settings, fresh=position in fresh
-                )
-                result: dict[str, Any] = wait_for_location_work(api, request_id, location, log)
-                outcome: dict[str, Any] = result["result_json"]["outcome"]
-                assert outcome["kind"] == "plan", outcome
-                documents.append(outcome["document"])
+        yield ServedCopy(api, location, tmp_path / "control/.sqlbuild/control.sqlite3", log)
+
+
+def plan_each(
+    served: ServedCopy,
+    requests: list[tuple[list[str], dict[str, object]]],
+    fresh: frozenset[int] = frozenset(),
+) -> list[dict[str, Any]]:
+    """Plan each request at the served location, returning the plan documents in order.
+
+    The requests at the `fresh` positions are Plan again, which plans anew instead of reusing.
+    """
+    documents: list[dict[str, Any]] = []
+    for position, (selection, settings) in enumerate(requests):
+        request_id: str = request_plan(served.control, selection, settings, fresh=position in fresh)
+        result: dict[str, Any] = wait_for_location_work(
+            served.api, request_id, served.location, served.log
+        )
+        outcome: dict[str, Any] = result["result_json"]["outcome"]
+        assert outcome["kind"] == "plan", outcome
+        documents.append(outcome["document"])
     return documents
+
+
+def plans_from_copy(
+    tmp_path: Path,
+    project: Path,
+    requests: list[tuple[list[str], dict[str, object]]],
+    fresh: frozenset[int] = frozenset(),
+) -> list[dict[str, Any]]:
+    """Serve `project` until its first sync completes, then plan each request from the copy."""
+    with served_copy(tmp_path, project) as served:
+        return plan_each(served, requests, fresh)
 
 
 def changed_runs(plan: dict[str, Any]) -> tuple[str, ...]:
