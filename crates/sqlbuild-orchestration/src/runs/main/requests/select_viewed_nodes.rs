@@ -7,12 +7,15 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::publications::viewed_publication;
 use crate::runs::_helpers::requests::past_runs::read_selected_past_runs;
-use crate::runs::models::{SelectionProblem, ViewedSelection};
+use crate::runs::models::ViewedSelection;
 use crate::runs::types::CommandPlanner;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::models::SelectionProblem;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Every key `sqb build --select … --exclude …` picks; an empty selection is every node, even unpublished ones.
 pub async fn select_viewed_nodes(
@@ -50,12 +53,14 @@ pub async fn select_viewed_nodes(
             }),
         });
     };
-    let past = read_selected_past_runs(
-        store,
+    let transaction = begin(store, TransactionMode::Read).await?;
+    let (transaction, past) = read_selected_past_runs(
+        transaction,
         (location_id, target),
         (publication.prepared.as_ref(), select, exclude),
     )
     .await?;
+    commit(transaction).await?;
     let evaluated = match past {
         Ok(past) => evaluate_off_worker(&publication.prepared, (select, exclude), past).await?,
         Err(problem) => Err(problem),

@@ -390,11 +390,61 @@ pub struct ServerFacts {
     /// How long an acknowledged attention condition stays hidden while unchanged.
     pub attention_snooze: dagnet_server::acknowledgements::models::AttentionSnooze,
     /// How long a lost run blocks the nodes it may still write when its statements can't be confirmed stopped.
-    pub stale_claim_timeout: crate::run_core::lost_runs::models::StaleClaimTimeout,
+    pub stale_claim_timeout: dagnet_server::lost_runs::models::StaleClaimTimeout,
     /// The address people reach the server at, which sensor events link runs under; `None` without a sign-in origin.
     pub origin: Option<String>,
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.
     pub output: Option<dagnet_server::run_output::models::OutputStore>,
     /// The server's health, kept in memory and shared with its scheduler.
     pub health: dagnet_server::health::models::ServerHealth,
+}
+
+/// Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or a person confirms its statements stopped.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LostRunBlock {
+    /// The lost run.
+    pub run_id: Uuid,
+    pub node_keys: std::collections::BTreeSet<String>,
+    /// When the scheduler ended the run because its worker was lost.
+    pub lost_at: chrono::DateTime<chrono::Utc>,
+    /// When the nodes clear by themselves.
+    pub clears_at: chrono::DateTime<chrono::Utc>,
+    /// The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warehouse_user: Option<String>,
+}
+
+impl From<dagnet_server::lost_runs::models::LostRunBlock> for LostRunBlock {
+    /// DagNet's block, its writer being the warehouse user the worker connected as.
+    fn from(block: dagnet_server::lost_runs::models::LostRunBlock) -> Self {
+        Self {
+            run_id: block.run_id,
+            node_keys: block.node_keys,
+            lost_at: block.lost_at,
+            clears_at: block.clears_at,
+            warehouse_user: block.writer,
+        }
+    }
+}
+
+/// What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LostRunBlocks {
+    /// Each lost run still blocking nodes this run failed with `R015`.
+    pub blocked_by: Vec<LostRunBlock>,
+    /// The nodes this lost run still blocks; null when it blocks none.
+    pub blocking: Option<LostRunBlock>,
+}
+
+impl From<dagnet_server::lost_runs::models::LostRunBlocks> for LostRunBlocks {
+    fn from(blocks: dagnet_server::lost_runs::models::LostRunBlocks) -> Self {
+        Self {
+            blocked_by: blocks
+                .blocked_by
+                .into_iter()
+                .map(LostRunBlock::from)
+                .collect(),
+            blocking: blocks.blocking.map(LostRunBlock::from),
+        }
+    }
 }

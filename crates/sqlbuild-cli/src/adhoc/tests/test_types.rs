@@ -43,7 +43,7 @@ pub(super) type ExpectedProblem = (
     Option<&'static str>,
     &'static str,
     Option<(
-        sqlbuild_orchestration::runs::models::SelectionField,
+        dagnet_server::runs::models::SelectionField,
         &'static str,
         u32,
         u32,

@@ -70,6 +70,22 @@ _SQLSERVER_GRANTS_READ: str = (
 )
 
 
+_POSTGRES_BOUND_VIEWS_READ: str = (
+    "SELECT DISTINCT dependent_namespace.nspname, dependent.relname, "
+    "pg_get_viewdef(dependent.oid), array_to_string(dependent.reloptions, chr(31)) "
+    "FROM pg_depend AS dependency JOIN pg_rewrite AS rewrite ON rewrite.oid = dependency.objid "
+    "JOIN pg_class AS dependent ON dependent.oid = rewrite.ev_class "
+    "JOIN pg_namespace AS dependent_namespace ON dependent_namespace.oid = dependent.relnamespace "
+    "JOIN pg_class AS referenced ON referenced.oid = dependency.refobjid "
+    "JOIN pg_namespace AS referenced_namespace "
+    "ON referenced_namespace.oid = referenced.relnamespace "
+    "WHERE dependency.classid = 'pg_rewrite'::regclass "
+    "AND dependency.refclassid = 'pg_class'::regclass AND dependent.relkind = 'v' "
+    "AND dependent.oid <> referenced.oid AND referenced_namespace.nspname = 'main' "
+    "AND referenced.relname = 'orders' ORDER BY 1, 2"
+)
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -81,7 +97,7 @@ _SQLSERVER_GRANTS_READ: str = (
         ),
         StagedPromotionTestCase(
             description=(
-                "rename adapters read the live target's access, then move it aside before "
+                "rename adapters read the live target's access and bound views, then move it aside before "
                 "renaming the stage"
             ),
             adapter_name="postgres",
@@ -91,6 +107,7 @@ _SQLSERVER_GRANTS_READ: str = (
                 "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
                 "WHERE relation.relkind IN ('r', 'p') AND namespace.nspname = 'main' "
                 "AND relation.relname = 'orders'",
+                _POSTGRES_BOUND_VIEWS_READ,
                 "ALTER TABLE main.orders RENAME TO orders_previous",
                 "ALTER TABLE main.orders_stage RENAME TO orders",
             ),

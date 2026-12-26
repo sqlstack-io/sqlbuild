@@ -54,6 +54,21 @@ _ID_EXISTS: str = (
             ),
         ),
         SqlServerRenderRelationCommentsTestCase(
+            description="a bracketed reserved-word view names its parts without the brackets",
+            destination="[db].dbo.[order]",
+            comments=RelationComments(is_view=True, table="v", columns=(), clears=False),
+            expected_statements=(
+                "IF EXISTS (SELECT 1 FROM [db].sys.extended_properties WHERE class = 1 "
+                "AND major_id = OBJECT_ID(N'[db].dbo.[order]') AND minor_id = 0 "
+                "AND name = N'MS_Description') EXEC [db].sys.sp_updateextendedproperty "
+                "@name = N'MS_Description', @value = N'v', @level0type = N'SCHEMA', "
+                "@level0name = N'dbo', @level1type = N'VIEW', @level1name = N'order' "
+                "ELSE EXEC [db].sys.sp_addextendedproperty @name = N'MS_Description', "
+                "@value = N'v', @level0type = N'SCHEMA', @level0name = N'dbo', "
+                "@level1type = N'VIEW', @level1name = N'order'",
+            ),
+        ),
+        SqlServerRenderRelationCommentsTestCase(
             description="a view without a schema names the session's default schema",
             destination="orders",
             comments=RelationComments(is_view=True, table="v", columns=(), clears=False),

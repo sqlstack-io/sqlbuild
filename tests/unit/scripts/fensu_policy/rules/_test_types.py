@@ -15,6 +15,15 @@ class CustomRuleTestCase:
 
 
 @dataclass(frozen=True)
+class PublicTypesTestCase:
+    description: str
+    files: tuple[RuleFile, ...]
+    expected_fault_count: int
+    packages: tuple[str, ...] = ("src/shop",)
+    allowed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class NativeLinesTestCase:
     description: str
     source: str
@@ -87,3 +96,12 @@ class ReasonedEntriesTestCase:
     entries: tuple[str, ...]
     expected_kept: tuple[object, ...]
     expected_problem_count: int
+
+
+@dataclass(frozen=True)
+class PlannerMarkerTestCase:
+    description: str
+    path: str
+    source: str
+    expected_checked: bool
+    expected_lines: tuple[int, ...]

@@ -403,7 +403,9 @@ class ClickHouseAdapter(
                 "database.",
             )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
 
     def render_identifier(self, name: str) -> str:
@@ -754,7 +756,7 @@ class ClickHouseAdapter(
         return "SELECT " + ", ".join(projections)
 
     def render_source_expression_cast(
-        self, *, expression: str, target_type: str, alias: str
+        self, *, expression: str, target_type: str, alias: str, source_type: str | None = None
     ) -> str:
         return f"CAST({expression} AS {nullable_type(target_type)}) AS {alias}"
 
@@ -2410,9 +2412,15 @@ class ClickHouseAdapter(
         return affected
 
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
-        del connection, database, schema, name
+        del connection, database, schema, name, excluding
         return ()
 
     def clone(

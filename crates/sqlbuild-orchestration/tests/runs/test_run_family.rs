@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::control_store::tests::store_helpers::{open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::runs::models::NodeOutcome;
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::{
     apply_run_family, run_family, start_member_retry_group, view_only,
 };
 use crate::runs::tests::test_types::RunFamilyTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::runs::models::NodeOutcome;
 use dagnet_server::runs::models::RunOutcome;
 
 #[test]

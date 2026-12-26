@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.410.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.1...v0.410.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* quote reserved-word model names in rendered relation names ([#2783](https://github.com/sqlstack-io/sqlbuild/issues/2783)) ([dabc130](https://github.com/sqlstack-io/sqlbuild/commit/dabc1301a25301f93c47fa585d26cd1b102fa335))
+
+## [0.410.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.0...v0.410.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* start a hand-filtered cursor where a full build does when a build creates the table ([#2779](https://github.com/sqlstack-io/sqlbuild/issues/2779)) ([140c5a6](https://github.com/sqlstack-io/sqlbuild/commit/140c5a64a6fd86a5ff1ce88cb0184cfccec4603f))
+
+## [0.410.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.8...v0.410.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* check repeated and NULL keys on first builds and full refreshes ([#2782](https://github.com/sqlstack-io/sqlbuild/issues/2782))
+
+### Bug Fixes
+
+* check repeated and NULL keys on first builds and full refreshes ([#2782](https://github.com/sqlstack-io/sqlbuild/issues/2782)) ([af32a75](https://github.com/sqlstack-io/sqlbuild/commit/af32a75eda88e1054a460cf0bb74d02993c6abb1))
+
+## [0.409.8](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.7...v0.409.8) (2026-12-25)
+
+
+### Bug Fixes
+
+* check an immediate full rebuild in staging before it replaces the live table ([#2777](https://github.com/sqlstack-io/sqlbuild/issues/2777)) ([24873a9](https://github.com/sqlstack-io/sqlbuild/commit/24873a9587623478d85bd2c094e88403eb32b037))
+* keep a Python node's helpers in its identity when the project sits in a folder named env ([#2778](https://github.com/sqlstack-io/sqlbuild/issues/2778)) ([a3e46d3](https://github.com/sqlstack-io/sqlbuild/commit/a3e46d34463ade50e6539c9cd95097cb485d5c04))
+* **postgres:** stop views over a rebuilt table reading its old rows ([#2776](https://github.com/sqlstack-io/sqlbuild/issues/2776)) ([ca03ad4](https://github.com/sqlstack-io/sqlbuild/commit/ca03ad416ce7798140e3d47899526dba48374b57))
+
+## [0.409.7](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.6...v0.409.7) (2026-12-25)
+
+
+### Bug Fixes
+
+* fail on SQL Server text casts, seeds and code pages that would change text, and drop dead Fensu scopes ([c79f12f](https://github.com/sqlstack-io/sqlbuild/commit/c79f12f44fc6df2837467d1545f6ba9ef1e8867f))
+* resolve an aliased join group's members when checking a build against open sources ([#2762](https://github.com/sqlstack-io/sqlbuild/issues/2762)) ([afdfbb0](https://github.com/sqlstack-io/sqlbuild/commit/afdfbb018240264f875dc2ed574dd64c4f2d5514))
+
+## [0.409.6](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.5...v0.409.6) (2026-12-25)
+
+
+### Bug Fixes
+
+* stop Snowflake --changed builds from rerunning models that read through __ref and __source ([#2773](https://github.com/sqlstack-io/sqlbuild/issues/2773)) ([a47822f](https://github.com/sqlstack-io/sqlbuild/commit/a47822f11df14f4f3f84b15abc3e40ff4136822e))
+
+## [0.409.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.4...v0.409.5) (2026-12-25)
+
+
+### Bug Fixes
+
+* export the types public sqlbuild signatures and contexts name, and check every one in Fensu ([#2764](https://github.com/sqlstack-io/sqlbuild/issues/2764)) ([037c209](https://github.com/sqlstack-io/sqlbuild/commit/037c209d1d84e31207a8c94f3e268a4decb5d4ba))
+* support ClickHouse 26.12 alongside 26.1 ([#2768](https://github.com/sqlstack-io/sqlbuild/issues/2768)) ([d58cfac](https://github.com/sqlstack-io/sqlbuild/commit/d58cfac397cf83e23385b899e8a91693c416a8af))
+
 ## [0.409.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.409.3...v0.409.4) (2026-12-25)
 
 

@@ -1,12 +1,13 @@
 //! Advance persisted liveness, not the scheduler clock, to exercise real monitoring transactions.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunChange, RunChangeRequest, RunClaim, RunRequest};
 use chrono::{TimeDelta, Utc};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
@@ -55,7 +56,7 @@ pub(crate) async fn start_run(
     input: &RunRequest,
 ) -> RunClaim {
     queue(store, input).await;
-    let claim = claim_next_run(store, lease, &BTreeMap::new(), None)
+    let claim = claim_next_run::<SqlRunHost>(store, lease, &BTreeMap::new(), None)
         .await
         .expect("claim queued run")
         .expect("run available");
@@ -151,7 +152,9 @@ pub(crate) async fn monitor_turn_cost(
     let ((marked, turns), statements) = dagnet_store::store::testing::STATEMENTS
         .scope(std::cell::Cell::new(0), async {
             let observed = crate::api::tests::helpers::begun(
-                crate::runs::main::execution::monitor_runs::monitor_runs(store, &lease),
+                dagnet_server::runs::main::execution::monitor_runs::monitor_runs::<
+                    crate::runs::models::SqlRunHost,
+                >(store, &lease),
             )
             .await;
             (

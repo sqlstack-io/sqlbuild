@@ -1,5 +1,8 @@
 //! A group member starts on the newest published version that can still serve it unless its group pins one, marks the inputs an earlier member built on an older version that changed since, and its group run records each version it passed over.
 
+use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
@@ -10,9 +13,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::tests::helpers::deliver_all;
 use crate::platform::types::PlatformEvent;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
-use crate::runs::main::{
-    execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
-};
+use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::RunRecord;
 use crate::runs::tests::group_versions::test_types::{
     GroupVersionTestCase, MovedMemberTestCase, SkippedVersionTestCase,
@@ -22,12 +23,12 @@ use crate::runs::tests::helpers::{
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::groups::models::VersionPolicy;
+use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
 
 const MEMBER_REMOVED: &[(i64, &str, &str)] =
     &[(3, "member_removed", "removes marts_job from the group")];
@@ -147,7 +148,7 @@ fn given_a_new_version_published_mid_group_run_when_a_later_member_starts_then_i
                     .await;
             republish_customers(store, &mut input, 2).await;
             let scope = (location, "development");
-            let second = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
+            let second = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
@@ -349,7 +350,7 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 .await
                 .expect("publish version 3");
             let scope = (location, "development");
-            let marts = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
+            let marts = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
@@ -392,7 +393,7 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 "{}: each skip names the job that passed over it",
                 test_case.description
             );
-            let events = read_person_run_events(
+            let events = read_person_run_events::<Action, SqlRunHost>(
                 store,
                 (&context, admin),
                 ((location, "development", group), (0, 1000, &[])),
@@ -523,7 +524,7 @@ fn given_a_newer_version_that_widens_a_member_when_it_starts_then_it_moves_and_b
                 .await
                 .expect("publish version 2");
             let scope = (location, "development");
-            let marts = claim_next_run(store, &lease, &BTreeMap::new(), Some(scope))
+            let marts = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), Some(scope))
                 .await
                 .expect("claim marts")
                 .expect("marts ready");

@@ -35,7 +35,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     ScheduledWorker,
 )
 
-CLICKHOUSE_IMAGE: str = "clickhouse/clickhouse-server:26.1"
 _RECALL_SCHEMA_CONSTANTS: Path = REPO_ROOT / "crates/sqlbuild-recall/src/schema/constants.rs"
 _RECALL_SCHEMA_VERSION_PATTERN: re.Pattern[str] = re.compile(
     r"pub const RECALL_SCHEMA_VERSION: i64 = (\d+);"
@@ -949,9 +948,10 @@ SETTINGS join_use_nulls = 1""",
     }
 
 
+_LOW_CARDINALITY: re.Pattern[str] = re.compile(r"^LowCardinality\((.*)\)$")
 _PLAN_READ: re.Pattern[str] = re.compile(r"ReadFromMergeTree \(([^)]+)\)")
 _PRIMARY_KEY_INDEX: re.Pattern[str] = re.compile(
-    r"^\s*PrimaryKey\n\s*Keys:\n(?:\s*\w+\n)*?\s*invocation_id\n", re.MULTILINE
+    r"^[\s│]*PrimaryKey\n[\s│]*Keys:\n(?:[\s│]*\w+\n)*?[\s│]*invocation_id\n", re.MULTILINE
 )
 RECALL_VIEWS: tuple[str, ...] = (
     "invocations",
@@ -1019,6 +1019,31 @@ def described(*, config: dict[str, object], relation: str) -> tuple[tuple[object
         (row[0], row[1])
         for row in fetch_clickhouse_rows(config=config, sql=f"DESCRIBE TABLE {relation}")
     )
+
+
+def plain_types(described: tuple[tuple[object, ...], ...]) -> tuple[tuple[object, ...], ...]:
+    """`described` with the `LowCardinality(...)` wrapper removed from each type."""
+
+    return tuple(
+        (name, _LOW_CARDINALITY.sub(r"\1", str(column_type))) for name, column_type in described
+    )
+
+
+def dictionary_encoded_columns(
+    *, config: dict[str, object], database: str, names: tuple[str, ...]
+) -> tuple[tuple[str, str], ...]:
+    """Each `view.column` among `names` whose type the server chose as `LowCardinality`."""
+
+    views: str = ", ".join(f"'{view}'" for view in names)
+    rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+        config=config,
+        sql=(
+            f"SELECT table, name FROM system.columns WHERE database = '{database}' "
+            f"AND table IN ({views}) AND startsWith(type, 'LowCardinality(') "
+            "ORDER BY table, position"
+        ),
+    )
+    return tuple((str(view), str(name)) for view, name in rows)
 
 
 def column_names(*, config: dict[str, object], relation: str) -> tuple[str, ...]:
@@ -1432,7 +1457,8 @@ def build_load_settings_project_files(
         "python/nodes/loaders/raw_events/loader.py": _SQLLOAD_EVENTS_LOADER,
         "sql/models/order_count.sql": (
             "MODEL (description 'Orders loaded.', materialized table);\n\n"
-            'SELECT count() AS orders FROM __source("shop__orders")\n'
+            "SELECT count() AS orders, toUInt8(getSetting('async_insert')) AS async_insert\n"
+            'FROM __source("shop__orders")\n'
         ),
     }
 

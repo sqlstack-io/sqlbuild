@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
@@ -229,7 +230,8 @@ def test_given_a_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_wi
     }
     assert listed == test_case.expected_nodes, f"{test_case.description}: {log}"
     started: dict[str, bool] = {
-        node["node_key"]: node["started_at"] is not None and node["started_at"] <= node["ended_at"]
+        node["node_key"]: node["started_at"] is not None
+        and datetime.fromisoformat(node["started_at"]) <= datetime.fromisoformat(node["ended_at"])
         for node in nodes
     }
     assert started == dict.fromkeys(test_case.expected_nodes, True), (

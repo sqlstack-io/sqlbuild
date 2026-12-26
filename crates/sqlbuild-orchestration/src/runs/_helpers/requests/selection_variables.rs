@@ -10,9 +10,8 @@ use crate::declarations::constants::WITHHELD_SETTING;
 use crate::declarations::models::Definitions;
 use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::snapshots::constants::VARIABLES_DOCUMENT;
-use crate::snapshots::models::{
-    JobVariableValue, PublishedVariables, SelectionVariable, SelectionVariables,
-};
+use crate::snapshots::models::PublishedVariables;
+use dagnet_server::runs::models::{JobVariableValue, SelectionVariable, SelectionVariables};
 use dagnet_store::store::errors::ControlError;
 
 /// Each variable in `documents` or set by a job in `definitions`, with values only when `values`.

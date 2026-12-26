@@ -1,12 +1,11 @@
 use chrono::{TimeDelta, Utc};
+use dagnet_server::location_health::models::Observation;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::platform::main::health::missing_provider_secrets::missing_provider_secrets;
 use crate::platform::main::health::unallowed_secret_count::unallowed_secret_count;
-use crate::platform::models::{
-    LocationHealth, LocationHealthObservation, LocationHealthReport, LocationState,
-};
+use crate::platform::models::{LocationHealth, LocationHealthReport, LocationState};
 use crate::platform::tests::test_types::ProviderSecretsHealthTestCase;
 
 #[test]
@@ -108,7 +107,7 @@ fn given_providers_missing_secrets_when_a_location_reports_them_then_only_unallo
             "{}",
             test_case.description
         );
-        let observations = [LocationHealthObservation {
+        let observations = [Observation {
             received_at: now - TimeDelta::seconds(5),
             report: LocationHealthReport {
                 event_id: Uuid::now_v7(),

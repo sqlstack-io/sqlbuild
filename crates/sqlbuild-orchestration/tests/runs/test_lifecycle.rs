@@ -1,27 +1,27 @@
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use crate::platform::models::RunFailureEvent;
 use crate::platform::types::PlatformEvent;
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::main::execution::run_verdict::run_verdict;
-use crate::run_core::runs::models::{NodeOutcome, RunKind};
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{
-    RunChange, RunChangeRequest, RunNodeFailure, RunTrigger, RunTriggerKind,
-};
+use crate::runs::models::{RunChange, RunChangeRequest, RunTrigger, RunTriggerKind};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::execution::run_verdict::run_verdict;
 use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::models::RunNodeFailure;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::{NodeOutcome, RunKind};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 use uuid::Uuid;
@@ -71,7 +71,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             queue(store, &request(scope, 1, 2, &["customers", "orders"])).await;
             queue(store, &request(scope, 2, 1, &["customers", "orders"])).await;
             let limits = BTreeMap::new();
-            let claim = claim_next_run(store, &lease, &limits, None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("available");
@@ -728,7 +728,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 .await
                 .expect("elect successor")
                 .expect("successor");
-            let following = claim_next_run(store, &lease, &limits, None)
+            let following = claim_next_run::<SqlRunHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim following run")
                 .expect("released capacity");
@@ -868,7 +868,7 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
                 .expect("elect")
                 .expect("leader");
             assert!(
-                claim_next_run(store, &lease, &BTreeMap::new(), None)
+                claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                     .await
                     .expect("cancelled work cannot launch")
                     .is_none()
@@ -976,7 +976,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                 ),
             )
             .await;
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("available");

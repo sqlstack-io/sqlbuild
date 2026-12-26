@@ -478,6 +478,17 @@ class AppendCursorBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class HandFilteredCursorE2ETestCase:
+    """A build that creates a merge filtering `updated_at` against `__cursor_start()` by hand."""
+
+    description: str
+    comparison: str
+    command: tuple[str, ...]
+    expected_rows: tuple[tuple[int, int], ...]
+    config_edit: tuple[str, str] = ("", "")
+
+
+@dataclass(frozen=True)
 class TimestampCursorBuildOverrideE2ETestCase:
     """Test case for timestamp cursor override behavior in sqb build."""
 
@@ -2514,6 +2525,7 @@ class NullMergeKeyBuildE2ETestCase:
     expected_second_exit_code: int
     expected_second_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+    second_command: tuple[str, ...] = ("--no-color", "build")
 
 
 @dataclass(frozen=True)
@@ -2541,6 +2553,16 @@ class RepeatedKeyFirstBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RepeatedKeyRebuildE2ETestCase:
+    """A keyed model rebuilt in full over its live table from source rows that repeat a key."""
+
+    description: str
+    promotion_mode: str
+    expected_rows: tuple[tuple[int, int, int], ...] = ((1, 1, 450), (2, 2, 525))
+    expected_totals: tuple[tuple[int, int], ...] = ((2, 975),)
+
+
+@dataclass(frozen=True)
 class RepeatedKeyNewestFirstBuildE2ETestCase:
     """A `newest_by` model's first build over source rows that repeat a key."""
 
@@ -2559,6 +2581,24 @@ class RepeatedKeyEdgeCaseE2ETestCase:
     edge_case: str
     expected_status: tuple[tuple[object, ...], ...]
     expected_sequence: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScenarioE2ETestCase:
+    """A scenario of the repeated-keys DuckShop edge case, run on the warehouse, and its summary."""
+
+    description: str
+    scenario: str
+    expected_summary: str
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScenarioRefusalE2ETestCase:
+    """A keyed model whose scenario fixture repeats a key, and what the failing scenario reports."""
+
+    description: str
+    strategy: str
+    expected_fragments: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -2854,3 +2894,24 @@ class NumericProjectVarE2ETestCase:
     expected_columns: tuple[tuple[str, str, object], ...]
     # Literals the compiled model must contain.
     expected_literals: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReservedWordModelsE2ETestCase:
+    """Models named after reserved words beside an ordinary one, built twice."""
+
+    description: str
+    # Each model's plan reason after the first build: only the incremental step runs again.
+    expected_plan_reasons: list[tuple[str, str]]
+    expected_rows: dict[str, list[tuple[object, ...]]]
+    expected_ordinary_statements: list[tuple[str, str]]
+    expected_ordinary_fingerprint: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class QuotedModelNamesE2ETestCase:
+    """The quoted model names edge case, built, given a new order, rebuilt and fully refreshed."""
+
+    description: str
+    expected_rows: dict[str, list[tuple[object, ...]]]
+    expected_relations: list[tuple[str]]

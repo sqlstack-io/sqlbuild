@@ -1,0 +1,5 @@
+name = "hand_filtered_cursor"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"

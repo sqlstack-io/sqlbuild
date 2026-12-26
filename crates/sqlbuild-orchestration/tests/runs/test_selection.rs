@@ -4,19 +4,22 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+use crate::authorization::models::Action;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::requests::evaluate_selection::evaluate_selection;
-use crate::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;
-use crate::runs::models::{SelectionQuery, VocabularyEntry};
+use crate::runs::models::VocabularyEntry;
+use crate::runs::tests::helpers::exact_key_selection;
 use crate::runs::tests::helpers::{
     adhoc_fixture, launch_outcome, owned_selection, selection_outcome,
 };
-use crate::runs::tests::test_types::{AdhocPerson, ExactKeyPlanner, SelectionRequestTestCase};
+use crate::runs::tests::test_types::{AdhocPerson, SelectionRequestTestCase};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::runs::main::requests::evaluate_selection::evaluate_selection;
+use dagnet_server::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;
+use dagnet_server::runs::models::SelectionQuery;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;
@@ -74,10 +77,13 @@ fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and
             let writer = begin(store, TransactionMode::Write).await.expect("writer");
             let during = tokio::time::timeout(
                 Duration::from_secs(20),
-                evaluate_selection(
+                evaluate_selection::<Action, _>(
                     store,
-                    (&ExactKeyPlanner, (&context, people.of(test_case.person))),
-                    (location_id, "development", &query),
+                    (
+                        exact_key_selection(),
+                        (&context, people.of(test_case.person)),
+                    ),
+                    ((location_id, "development"), &query),
                     DefaultRole::None,
                 ),
             )
@@ -102,10 +108,13 @@ fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and
                     offset: None,
                     limit: test_case.limit,
                 };
-                let evaluated = evaluate_selection(
+                let evaluated = evaluate_selection::<Action, _>(
                     store,
-                    (&ExactKeyPlanner, (&context, people.of(test_case.person))),
-                    (location_id, "development", &query),
+                    (
+                        exact_key_selection(),
+                        (&context, people.of(test_case.person)),
+                    ),
+                    ((location_id, "development"), &query),
                     DefaultRole::None,
                 )
                 .await;
@@ -156,9 +165,9 @@ fn given_a_target_when_people_read_its_selector_values_then_they_describe_its_cu
                     .expect("location");
                 let credentials = (&context, people.of(test_case.person));
                 let read = |location| {
-                    read_selection_vocabulary(
+                    read_selection_vocabulary::<Action, _>(
                         store,
-                        (&ExactKeyPlanner, credentials),
+                        (exact_key_selection(), credentials),
                         (location, "development"),
                         DefaultRole::None,
                     )

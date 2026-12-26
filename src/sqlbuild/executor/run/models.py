@@ -298,6 +298,7 @@ class BoundViewGuard:
     transaction: Callable[[], AbstractContextManager[object]] = nullcontext
     release: Callable[[], int] = int
     rebind: Callable[[], int] = int
+    views: tuple[tuple[str | None, str], ...] = ()
 
 
 @dataclass(frozen=True)

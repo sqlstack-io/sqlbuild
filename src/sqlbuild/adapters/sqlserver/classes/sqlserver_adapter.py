@@ -140,6 +140,7 @@ from sqlbuild.adapters.sqlserver._helpers.table_index import (
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     ALTERED_TEXT_PROBE_SQL,
+    BINARY_SOURCE_BASES,
     BOOLEAN_RETURN_TYPE,
     CERTIFICATE_ERROR,
     CREATE_RACE_CONFLICTS,
@@ -153,6 +154,8 @@ from sqlbuild.adapters.sqlserver.constants import (
     DRIVER_PREFIX,
     ENCRYPTION_MODES,
     ENDED_SESSION_ERROR,
+    FIXED_LENGTH_TEXT_BASES,
+    GUARDED_TEXT_CAST_SQL,
     HIDDEN_SESSIONS_MESSAGE,
     INDEX_FIELD,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
@@ -173,6 +176,9 @@ from sqlbuild.adapters.sqlserver.constants import (
     SQLSERVER_DATETIME_FORMS,
     STORED_LENGTH_TEXT_TYPES,
     TABLE_FUNCTION_RETURN_TYPE,
+    TEXT_CAST_PRESERVING_BASES,
+    TEXT_COLLATIONS_SQL,
+    UNBOUNDED_TEXT_LENGTH,
     USER_TABLE_OBJECT_TYPE,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
@@ -218,6 +224,7 @@ class SqlServerAdapter(
     sql_analysis_dialect_name: ClassVar[str | None] = "tsql"
     stored_bare_text_type: ClassVar[str | None] = "NVARCHAR(MAX)"
     altered_text_probe_sql: ClassVar[str | None] = ALTERED_TEXT_PROBE_SQL
+    text_collations_sql: ClassVar[str | None] = TEXT_COLLATIONS_SQL
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(nested_block_comments=True)
     max_identifier_length: ClassVar[int] = 128
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
@@ -1977,7 +1984,9 @@ class SqlServerAdapter(
             "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH "
             "FROM INFORMATION_SCHEMA.COLUMNS WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
-            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + _build_names_filter(
+                names=names, column_name="TABLE_NAME", stored_quoted=self._stored_quoted_name
+            )
             + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY TABLE_NAME, ORDINAL_POSITION"
         )
@@ -2007,7 +2016,7 @@ class SqlServerAdapter(
             information_schema_columns_sql(
                 database=database,
                 schema=schema,
-                name=name,
+                name=self._stored_quoted_name(name) or name,
                 uppercase_catalog=True,
                 numeric_detail=True,
                 character_detail=True,
@@ -2080,7 +2089,9 @@ class SqlServerAdapter(
             "SELECT TABLE_NAME, TABLE_SCHEMA, TABLE_TYPE "
             "FROM INFORMATION_SCHEMA.TABLES WHERE 1=1"
             + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
-            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + _build_names_filter(
+                names=names, column_name="TABLE_NAME", stored_quoted=self._stored_quoted_name
+            )
             + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
@@ -2130,6 +2141,7 @@ class SqlServerAdapter(
     ) -> bool:
         """Answer from the build's listing of the schema; one relation's catalog read otherwise."""
 
+        name = self._stored_quoted_name(name) or name
         if schema:
             answered, listed = RunRelationListings.listing_answer(
                 adapter=self,
@@ -2318,9 +2330,15 @@ class SqlServerAdapter(
         )
 
     def capture_dependent_view_rebinds(
-        self, *, connection: Any, database: str | None, schema: str, name: str
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str,
+        name: str,
+        excluding: tuple[tuple[str | None, str], ...] = (),
     ) -> tuple[str, ...]:
-        del connection, database, schema, name
+        del connection, database, schema, name, excluding
         return ()
 
     def views_bind_to_relation_identity(self) -> bool:
@@ -2838,9 +2856,13 @@ class SqlServerAdapter(
         """Render a dot-separated qualified relation name from resolved parts."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self._render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
 
     def render_replace_table_from_relation(
@@ -2854,14 +2876,24 @@ class SqlServerAdapter(
         return "EXCEPT"
 
     def render_source_expression_cast(
-        self, *, expression: str, target_type: str, alias: str
+        self, *, expression: str, target_type: str, alias: str, source_type: str | None = None
     ) -> str:
-        """Keep bare text comparable and avoid SQL Server's default CAST length."""
+        """Cast to the stored type, failing on text the cast would cut or change."""
 
         cast_type: str = stored_declared_type(
             declared=target_type, bare_text_type=self.stored_bare_text_type, stored=None
         )
-        return f"CAST({expression} AS {cast_type}) AS {alias}"
+        if not _cast_may_alter_text(cast_type=cast_type, source_type=source_type):
+            return f"CAST({expression} AS {cast_type}) AS {alias}"
+        fixed: bool = _fixed_length_text(cast_type) or _fixed_length_text(source_type or "")
+        guarded: str = GUARDED_TEXT_CAST_SQL.format(
+            column=expression,
+            collate="",
+            source=f"RTRIM({expression})" if fixed else expression,
+            target=cast_type,
+            name=expression.replace("'", "''"),
+        )
+        return f"{guarded} AS {alias}"
 
     def render_source_expression_cast_subquery(
         self, *, source_relation: str, projections: tuple[str, ...]
@@ -2989,6 +3021,9 @@ class SqlServerAdapter(
         return f"EXEC {parts[0]}.sys.sp_executesql N'{local}'"
 
     def _unquote_relation_part(self, part: str) -> str:
+        stored: str | None = self._stored_quoted_name(part.strip())
+        if stored is not None:
+            return stored
         return part.strip().strip('"').strip("`").removeprefix("[").removesuffix("]")
 
     def render_table_function_call(self, *, target: str, call_suffix_sql: str) -> str:
@@ -3621,3 +3656,26 @@ def _sized_text_type(*, data_type: str, length: int | None) -> str:
     if str(data_type).lower() not in STORED_LENGTH_TEXT_TYPES or length is None:
         return data_type
     return f"{data_type}({'max' if length == -1 else length})"
+
+
+def _text_base(type_sql: str) -> str:
+    return type_sql.split("(", 1)[0].strip().lower()
+
+
+def _fixed_length_text(type_sql: str) -> bool:
+    return _text_base(type_sql) in FIXED_LENGTH_TEXT_BASES
+
+
+def _cast_may_alter_text(*, cast_type: str, source_type: str | None) -> bool:
+    """Whether casting to `cast_type` may cut or change text the source holds."""
+
+    compact: str = cast_type.replace(" ", "").lower()
+    if (
+        _text_base(cast_type) not in STORED_LENGTH_TEXT_TYPES
+        or compact == (source_type or "").replace(" ", "").lower()
+        or _text_base(source_type or "") in BINARY_SOURCE_BASES
+    ):
+        return False
+    return _text_base(cast_type) not in TEXT_CAST_PRESERVING_BASES or not compact.endswith(
+        UNBOUNDED_TEXT_LENGTH
+    )

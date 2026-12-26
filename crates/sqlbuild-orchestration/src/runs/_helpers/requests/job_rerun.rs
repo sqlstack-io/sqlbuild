@@ -3,10 +3,10 @@
 use serde_json::from_value;
 use uuid::Uuid;
 
-use crate::run_core::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::models::RunRequest;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::models::{RunKind, RunOrigin};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

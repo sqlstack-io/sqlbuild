@@ -43,3 +43,10 @@ class SkipDecisionTestCase:
     allowed: tuple[str, ...]
     expected_returncode: int
     expected_faults: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PublicTypesTestCase:
+    description: str
+    files: dict[str, str]
+    expected_faults: tuple[str, ...]

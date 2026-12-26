@@ -44,7 +44,7 @@ FROM __ref("stg_orders")
 GROUP BY customer_id
 ```
 
-Set `[settings] table_promotion_mode = "immediate"` to build straight into the destination and audit afterwards. Immediate promotion can't enforce declared types or `contract enforced`. A model with `contract enforced` is a `K011` compile error; a model with declared types fails when it builds.
+Set `[settings] table_promotion_mode = "immediate"` to build straight into the destination and audit afterwards. A build that replaces the existing table of an incremental model that isn't microbatch, such as `--full-refresh` or a full `replay_on_change` rebuild, still builds a staging table and checks and audits it first, so a refused build leaves the live table, its rows and its grants in place. Immediate promotion can't enforce declared types or `contract enforced`. A model with `contract enforced` is a `K011` compile error; a model with declared types fails when it builds.
 
 ## Incremental
 
@@ -147,8 +147,9 @@ Details:
 - A column grant is kept only when the rebuilt table still has that column.
 - When the build's role can't read or give back a grant, the build fails with `R007`. Give the
   build's role the right to manage grants on the table, or run the build as the role that owns it.
-- With staged promotion, that failure leaves the live table in place. With immediate promotion, the
-  table is already rebuilt and may lack some of its grants.
+- With staged promotion, that failure leaves the live table in place. With immediate promotion, a
+  table model is already rebuilt and may lack some of its grants. A rebuild of an incremental model
+  that isn't microbatch leaves its live table in place.
 - On Snowflake, a grant to a share can't be given back to a rebuilt table, so the build fails with
   `R007` before it replaces the table.
 - On BigQuery, `GRANT` can't give back a conditional binding, or a binding to a member it can't
@@ -162,7 +163,7 @@ Details:
 | View | The new view. Audits run after it is replaced. |
 | Table (staged, the default) | The old table, untouched. Checks and audits run before it is replaced. |
 | Table (`immediate`) | The new table. Audits run after it is replaced. |
-| Incremental | The old table if a delta audit fails. Rows already written stay if a final audit or a later microbatch fails. |
+| Incremental | The old table if a delta audit fails, or if a full rebuild is refused or fails an audit. Rows already written stay if a final audit or a later microbatch fails. |
 | Microbatch full rebuild | A partly rebuilt table; the old one was dropped first. |
 | Dynamic | The created or altered dynamic table, resumed. Audits run after it changes. |
 | Custom | Whatever the custom materialization does. |

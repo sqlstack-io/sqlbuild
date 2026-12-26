@@ -7,13 +7,14 @@ use crate::api::_helpers::resources::application::{application_router, developme
 use crate::api::models::ServerFacts;
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
 use crate::health::main::record_server_requests::record_server_requests;
-use crate::node_states::main::start_node_states::start_node_states;
+use crate::runs::models::SqlRunHost;
 use crate::runs::types::RunHandoff;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::ApiAuthentication;
 use dagnet_server::api::models::GroupRole;
 use dagnet_server::changes::types::ChangeMessage;
 use dagnet_server::health::models::ServerHealth;
+use dagnet_server::node_states::main::start_node_states::start_node_states;
 use dagnet_server::process::main::background_roles::background_roles;
 use dagnet_server::process::main::serve::serve;
 use dagnet_store::store::errors::ControlError;
@@ -44,7 +45,7 @@ pub async fn serve_api(
         prepare_store(&store, &group_roles, &health).await?;
     let (sender, listener_changes) = subscribe_changes::<ChangeMessage>(&store).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
-    let (node_states, refresh_node_states) = start_node_states(&store, &sender);
+    let (node_states, refresh_node_states) = start_node_states::<SqlRunHost>(&store, &sender);
     let (application, liveness) = application_router(
         &store,
         (sender.clone(), stopped.clone()),

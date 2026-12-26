@@ -1,12 +1,12 @@
 //! Maintenance history, lost-run blocks and microbatch coverage reads use live person grants over the whole target.
 
+use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::models::ServerFacts;
-use crate::run_core::lost_runs::models::LostRunBlock;
-use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
+use crate::api::models::{LostRunBlock, ServerFacts};
 use crate::warehouse_history::main::maintenance::read_person_maintenance::read_person_maintenance;
 use crate::warehouse_history::main::maintenance::read_person_microbatch_coverage::read_person_microbatch_coverage;
 use crate::warehouse_history::models::{
@@ -15,6 +15,7 @@ use crate::warehouse_history::models::{
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::lost_runs::main::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/maintenance", operation_id = "readPersonMaintenance",
@@ -52,13 +53,16 @@ pub(crate) async fn lost_run_blocks(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<LostRunBlock>>, ApiError> {
     Ok(Json(
-        read_person_target_lost_run_blocks(
+        read_person_target_lost_run_blocks::<Action, SqlRunHost>(
             &store,
             (&context, principal),
             (location_id, &target),
             (default_role, facts.stale_claim_timeout),
         )
-        .await?,
+        .await?
+        .into_iter()
+        .map(LostRunBlock::from)
+        .collect(),
     ))
 }
 

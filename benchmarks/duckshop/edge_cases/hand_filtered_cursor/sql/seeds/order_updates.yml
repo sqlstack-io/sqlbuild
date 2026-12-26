@@ -1,0 +1,8 @@
+seeds:
+  - name: order_updates
+    description: Order updates, each with an increasing update number.
+    columns:
+      - name: order_id
+        type: INTEGER
+      - name: updated_at
+        type: INTEGER

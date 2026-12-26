@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: accept-sqlbabel-snapshot ui-selector-wasm fold-line-caps verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: accept-sqlbabel-snapshot ui-selector-wasm fold-line-caps verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-fensu-scopes check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -208,7 +208,9 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_unbuilt_dependencies.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_validation_failures.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_quoted_mixed_case_columns.py \
-	tests/e2e/src/sqlbuild/cli/commands/main/build/test_numeric_project_vars.py
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_numeric_project_vars.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_reserved_word_models.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_quoted_model_names.py
 
 E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/own_change_replay \
@@ -813,7 +815,7 @@ verify-quick:
 	exit $$status
 
 
-check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint $(CHECK_NATIVE_LINK)
+check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-fensu-scopes check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint $(CHECK_NATIVE_LINK)
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run ty check src tests
@@ -829,7 +831,7 @@ check-control-client:
 
 
 # Build the UI parser and copy the corpus from the same pinned Dagnet checkout.
-SELECTOR_CORPUS = $$(dirname "$$(cargo metadata --locked --format-version 1 --manifest-path ui/wasm/selector-syntax/Cargo.toml | jq -er '.packages[] | select(.name == "dagnet-selector-syntax") | .manifest_path')")/../../ui/src/lib/selection/selector-corpus.json
+SELECTOR_CORPUS = $$(dirname "$$(cargo metadata --locked --format-version 1 --manifest-path ui/wasm/selector-syntax/Cargo.toml | jq -er '.packages[] | select(.name == "dagnet-selector-syntax") | .manifest_path')")/../../ui/packages/dagnet-ui/src/selection/selector-corpus.json
 
 .PHONY: check-selector-corpus
 check-selector-corpus:
@@ -857,6 +859,11 @@ check-diagnostic-codes:
 
 check-parse-guard:
 	uv run python -m scripts.check_parse_guard
+
+
+# Every Fensu path scope, prefix and allow or owner entry must still match a file.
+check-fensu-scopes:
+	uv run python -m scripts.check_fensu_scopes
 
 
 check-build-features:

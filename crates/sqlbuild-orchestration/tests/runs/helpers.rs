@@ -1,10 +1,10 @@
 //! Run fixtures exercise native queues and Recall against isolated real databases.
 
 use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::authorization::tests::location_helpers::create_location;
-use crate::run_core::runs::models::{RunKind, RunOrigin};
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
@@ -23,6 +23,7 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::runs::models::{RunKind, RunOrigin};
 use dagnet_server::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -39,8 +40,6 @@ use sqlbuild_recall::records::models::{
 use uuid::Uuid;
 
 use crate::platform::_helpers::maintenance::retention::prune_run_logs;
-use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunClaim, RunLogRetention};
 use crate::runs::tests::claim_helpers::succeed;
@@ -48,6 +47,8 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_recall::main::append_recall::append_recall;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 
 pub(crate) async fn request_run(
     store: &ControlStore,
@@ -63,7 +64,7 @@ pub(crate) async fn request_run(
 pub(crate) async fn request_runs(store: &ControlStore, requests: &[RunRequest]) {
     for batch in requests.chunks(100) {
         let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-        let transaction = crate::run_core::runs::main::lifecycle::queue_members::queue_members::<
+        let transaction = dagnet_server::runs::main::lifecycle::queue_members::queue_members::<
             crate::runs::models::SqlRunHost,
         >(transaction, batch.iter().collect())
         .await
@@ -459,7 +460,7 @@ async fn claim_logged_run(
 ) -> RunClaim {
     let run_request = request((location, snapshot_id), index, 0, &["orders"]);
     assert!(request_run(store, &run_request).await.expect("request"));
-    let claim = claim_next_run(
+    let claim = claim_next_run::<SqlRunHost>(
         store,
         lease,
         &BTreeMap::new(),
@@ -589,7 +590,7 @@ pub(crate) fn mark(publication: &crate::snapshots::models::CachedPublication) ->
 
 /// A selection evaluation as `(count, page, next offset, refusal message)`.
 pub(crate) fn selection_outcome(
-    evaluation: &crate::runs::models::SelectionEvaluation,
+    evaluation: &dagnet_server::runs::models::SelectionEvaluation,
 ) -> (u64, Vec<String>, Option<u32>, Option<String>) {
     (
         evaluation.count,
@@ -798,15 +799,15 @@ pub(crate) async fn group_after_staging(
         .expect("leader");
     let limits = BTreeMap::new();
     let scope = (location, "development");
-    advance_groups(store, &lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
         .await
         .expect("start group");
-    let staging = claim_next_run(store, &lease, &limits, Some(scope))
+    let staging = claim_next_run::<SqlRunHost>(store, &lease, &limits, Some(scope))
         .await
         .expect("claim staging")
         .expect("staging ready");
     succeed(store, &staging).await;
-    advance_groups(store, &lease, (&limits, scope))
+    advance_groups::<SqlRunHost>(store, &lease, (&limits, scope))
         .await
         .expect("advance after staging");
     (input, group, staging, lease)
@@ -993,7 +994,7 @@ pub(crate) async fn started_daily_group(
         .await
         .expect("elect")
         .expect("leader");
-    advance_groups(
+    advance_groups::<SqlRunHost>(
         store,
         &lease,
         (&BTreeMap::new(), Some((location, "development"))),
@@ -1022,12 +1023,12 @@ pub(crate) async fn core_decision(
     execution: &crate::runs::models::RunExecution,
 ) -> (
     BTreeMap<String, String>,
-    Vec<crate::run_core::group_outcomes::models::HeldBackNode>,
+    Vec<dagnet_server::group_outcomes::models::HeldBackNode>,
 ) {
     use dagnet_engine::execution_graph::main::execution_graph::execution_graph;
     use dagnet_engine::execution_graph::models::Outcomes;
 
-    use crate::run_core::group_outcomes::main::held_back::held_back;
+    use dagnet_server::group_outcomes::main::held_back::held_back;
 
     let request = &execution.claim.request;
     let nodes =
@@ -1192,7 +1193,7 @@ pub(crate) async fn trigger_rows_read(
         );
         retry.kind = RunKind::Job;
         retry.job_key = Some("orders".into());
-        retry.retry = Some(crate::run_core::runs::models::RunRetry {
+        retry.retry = Some(dagnet_server::runs::models::RunRetry {
             attempt: 1,
             not_before: chrono::Utc::now() + chrono::TimeDelta::hours(1),
         });
@@ -1268,6 +1269,17 @@ pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
         .await;
     crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     (steps, pruned)
+}
+
+/// Selections evaluated by the planner that selects exactly the keys it is given.
+pub(crate) fn exact_key_selection() -> &'static crate::runs::models::PlannerSelection {
+    static SELECTION: std::sync::LazyLock<crate::runs::models::PlannerSelection> =
+        std::sync::LazyLock::new(|| {
+            crate::runs::models::PlannerSelection(std::sync::Arc::new(
+                crate::runs::tests::test_types::ExactKeyPlanner,
+            ))
+        });
+    &SELECTION
 }
 
 /// When the listing that read the run that ended at `ended_at` in the slice before its own reported, on the day `days_back` days ago, for a store keeping `retention_days`: a minute into the 300-second listing after the one whose share of that day's run ends, from the retention start at midnight to the next midnight in 288 equal parts, holds the run.

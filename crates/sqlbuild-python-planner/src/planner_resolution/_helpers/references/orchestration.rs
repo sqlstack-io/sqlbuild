@@ -103,6 +103,7 @@ pub(crate) fn resolve_model_sql<'py>(
         .unwrap_or_else(|| py.None().into_bound(py));
     let bounds = compute_model_cursor_bounds(request, context)?;
     let roles = resolve_cursor_input_roles(model)?;
+    let whole_table = builds_whole_table(request)?;
     let filtering = CursorFiltering {
         bounds: bounds.clone(),
         filter_inputs: native_field(&roles, "filter_inputs")?,
@@ -112,7 +113,7 @@ pub(crate) fn resolve_model_sql<'py>(
             .transpose()?,
         lower_bound_inclusive: append_cursor_inclusive(model)?
             || !starts_at_target_watermark(request)?,
-        keep_null_cursor: creates_table(request)?,
+        keep_null_cursor: whole_table && !keyless_delete_insert(model)?,
     };
     let mut sql = resolution.resolve(&query_sql(model)?.extract::<String>()?, &filtering)?;
     let (_, uses_intrinsics) = resolve_cursor_intrinsics(py, &sql, None, None)?;
@@ -132,13 +133,19 @@ pub(crate) fn resolve_model_sql<'py>(
                 unbounded(py)?
             }
             _ if cause.is_some() => {
-                sql = full_build_bounds(&sql, model, &filtering, &resolution.dialect)?;
+                let (start, end) = full_build_range(model, &filtering, &resolution.dialect)?;
+                sql = resolve_cursor_intrinsics(py, &sql, Some(&start), Some(&end))?.0;
                 resolution.assert_resolved(&sql, &format!("Model '{name}'"))?;
                 return Ok(sql);
             }
             _ => return Err(unresolved_bounds_error(py, &name)?),
         };
-        sql = intrinsic_bounds(&sql, &bounds, &filtering, &resolution.dialect)?;
+        sql = intrinsic_bounds(
+            &sql,
+            (whole_table.then_some(model), &bounds),
+            &filtering,
+            &resolution.dialect,
+        )?;
     }
     resolution.assert_resolved(&sql, &format!("Model '{name}'"))?;
     Ok(sql)
@@ -165,8 +172,8 @@ fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
 }
 
-/// Whether the build creates the model's table, which then keeps rows whose cursor is NULL; microbatch builds split rows into batches, a keyless delete_insert replaces rows by window and refuses rows without a cursor, and an explicit cursor window or bounded backfill loads only its window.
-fn creates_table(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
+/// Whether the build creates the model's table from all its input; microbatch builds split rows into batches, and an explicit cursor window or bounded backfill loads only its window.
+fn builds_whole_table(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     let model = &request.model;
     let (start_override, end_override) = &request.cursor_overrides;
     if !request.replaces_relation
@@ -176,13 +183,23 @@ fn creates_table(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     {
         return Ok(false);
     }
+    config_text_is(
+        model.py(),
+        &model_values(model)?,
+        "incremental_mode",
+        "microbatch",
+    )
+    .map(|microbatch| !microbatch)
+}
+
+/// Whether the model is a keyless delete_insert, which replaces rows by window and so refuses rows without a cursor.
+fn keyless_delete_insert(model: &Bound<'_, PyAny>) -> PyResult<bool> {
     let values = model_values(model)?;
-    let py = model.py();
-    let keyless_delete_insert =
-        config_text_is(py, &values, "incremental_strategy", "delete_insert")?
+    Ok(
+        config_text_is(model.py(), &values, "incremental_strategy", "delete_insert")?
             && !has_key(&*config_node_of(&values, "unique_key")?)
-            && !has_key(&*config_node_of(&values, "replace_key")?);
-    Ok(!keyless_delete_insert && !config_text_is(py, &values, "incremental_mode", "microbatch")?)
+            && !has_key(&*config_node_of(&values, "replace_key")?),
+    )
 }
 
 /// Whether a key setting names at least one column.
@@ -194,10 +211,10 @@ fn has_key<H>(node: &ConfigNode<H>) -> bool {
     }
 }
 
-/// `__cursor_start()` / `__cursor_end()` replaced with the adapter's typed bound literals.
+/// `__cursor_start()` / `__cursor_end()` as typed literals; given the model of a whole-table build, the start is a full build's.
 fn intrinsic_bounds<'py>(
     sql: &str,
-    bounds: &Bound<'py, PyAny>,
+    (whole_table_model, bounds): (Option<&Bound<'py, PyAny>>, &Bound<'py, PyAny>),
     filtering: &CursorFiltering<'py>,
     dialect: &Bound<'py, Dialect>,
 ) -> PyResult<String> {
@@ -216,7 +233,10 @@ fn intrinsic_bounds<'py>(
         )?
         .extract()
     };
-    let start_sql = literal("start")?;
+    let start_sql = match whole_table_model {
+        Some(model) => full_build_range(model, filtering, dialect)?.0,
+        None => literal("start")?,
+    };
     let end_sql = literal("end")?;
     Ok(resolve_cursor_intrinsics(py, sql, Some(&start_sql), Some(&end_sql))?.0)
 }
@@ -228,13 +248,12 @@ fn unresolved_bounds_error(py: Python<'_>, name: &str) -> PyResult<PyErr> {
     Ok(PyErr::from_value(error.call1((message,))?))
 }
 
-/// A non-microbatch full build's intrinsics: the model's `cursor_start` floor or the cursor type's lowest value, to its highest.
-fn full_build_bounds<'py>(
-    sql: &str,
+/// A non-microbatch full build's intrinsic bounds: the model's `cursor_start` floor or the cursor type's lowest value, to its highest.
+fn full_build_range<'py>(
     model: &Bound<'py, PyAny>,
     filtering: &CursorFiltering<'py>,
     dialect: &Bound<'py, Dialect>,
-) -> PyResult<String> {
+) -> PyResult<(String, String)> {
     let py = model.py();
     let cursor_type = &filtering.cursor_type;
     let (lowest, highest): (String, String) = call_with(
@@ -269,8 +288,7 @@ fn full_build_bounds<'py>(
     } else {
         literal(&highest)?
     };
-    let end = format!("{ceiling} {UNBOUNDED_CURSOR_MARK}");
-    Ok(resolve_cursor_intrinsics(py, sql, Some(&start), Some(&end))?.0)
+    Ok((start, format!("{ceiling} {UNBOUNDED_CURSOR_MARK}")))
 }
 
 #[pyfunction]

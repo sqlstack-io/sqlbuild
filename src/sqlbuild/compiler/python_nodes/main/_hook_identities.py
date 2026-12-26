@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dagnet.python_nodes.main.identity_pass import identity_pass
+
 from sqlbuild._native import DiscoveredHookFunction, PythonNodeIdentity
 from sqlbuild.compiler.fingerprints.constants import NODE_TYPE_HOOK
-from sqlbuild.compiler.python_nodes._helpers.identity import identity_pass
 from sqlbuild.compiler.python_nodes.main.identity import build_python_node_identity
 
 

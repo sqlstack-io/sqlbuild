@@ -14,6 +14,9 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     RepeatedKeyEdgeCaseE2ETestCase,
     RepeatedKeyFirstBuildE2ETestCase,
     RepeatedKeyNewestFirstBuildE2ETestCase,
+    RepeatedKeyRebuildE2ETestCase,
+    RepeatedKeyScenarioE2ETestCase,
+    RepeatedKeyScenarioRefusalE2ETestCase,
     RepeatedUniqueKeyBuildE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -63,10 +66,16 @@ def test_given_a_keyed_model_when_a_later_batch_repeats_a_key_then_the_build_fol
     "test_case",
     [
         RepeatedKeyFirstBuildE2ETestCase(
-            description="a merge whose first build repeats a NULL key fails and leaves no table",
-            strategy="incremental_strategy merge,\n  unique_key [id],",
+            description="a delete_insert whose first build repeats a NULL key fails and leaves no table",
+            strategy="incremental_strategy delete_insert,\n  unique_key [id],",
             rows="(NULL, 0, 1, 1), (1, 0, 2, 2), (NULL, 0, 2, 3)",
             expected_fragments=("R018", "id=NULL (2 rows)"),
+        ),
+        RepeatedKeyFirstBuildE2ETestCase(
+            description="a merge whose first build holds a NULL key fails and leaves no table",
+            strategy="incremental_strategy merge,\n  unique_key [id],",
+            rows="(NULL, 0, 1, 1), (1, 0, 2, 2)",
+            expected_fragments=("R014", "produced 1 rows with a NULL unique_key (id in 1 rows)"),
         ),
     ],
     ids=lambda case: case.description,
@@ -88,6 +97,61 @@ def test_given_a_keyed_model_when_its_first_build_repeats_a_key_then_no_table_is
         db_path=db_path,
         sql="SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'merged'",
     ) == [(0,)], output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedKeyRebuildE2ETestCase(
+            description="a staged replayed rebuild that repeats a key keeps the live table",
+            promotion_mode="staged",
+        ),
+        RepeatedKeyRebuildE2ETestCase(
+            description="an immediate replayed rebuild that repeats a key keeps the live table",
+            promotion_mode="immediate",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_keyed_model_when_its_replayed_rebuild_repeats_a_key_then_the_live_table_stays(
+    test_case: RepeatedKeyRebuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "immediate_full_rebuild"
+    shutil.copytree(_EDGE_CASES / "immediate_full_rebuild", project_dir)
+    project_toml: Path = project_dir / "sqlbuild_project.toml"
+    _ = project_toml.write_text(
+        project_toml.read_text().replace('"immediate"', f'"{test_case.promotion_mode}"')
+    )
+    first: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+    assert first.returncode == 0, first.stdout + first.stderr
+    seed: Path = project_dir / "sql/seeds/order_amounts.csv"
+    _ = seed.write_text(seed.read_text() + "2,3,600\n")
+    model: Path = project_dir / "sql/models/latest_order_amounts.sql"
+    _ = model.write_text(
+        model.read_text().replace("amount_cents FROM", "amount_cents + 0 AS amount_cents FROM")
+    )
+
+    rebuild: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
+
+    output: str = rebuild.stdout + rebuild.stderr
+    assert rebuild.returncode == 1, output
+    assert all(
+        fragment in output
+        for fragment in ("R018", "order_id=2 (2 rows)", "No rows from this build were written")
+    ), output
+    db_path: Path = project_dir / "shop.duckdb"
+    assert (
+        tuple(
+            query_duckdb(
+                db_path=db_path, sql="SELECT * FROM main.latest_order_amounts ORDER BY order_id"
+            )
+        )
+        == test_case.expected_rows
+    ), output
+    assert (
+        tuple(query_duckdb(db_path=db_path, sql="SELECT * FROM main.order_amount_totals"))
+        == test_case.expected_totals
+    ), output
 
 
 @pytest.mark.parametrize(
@@ -138,9 +202,12 @@ def test_given_a_newest_by_model_when_its_first_build_repeats_a_key_then_the_new
     "test_case",
     [
         RepeatedKeyEdgeCaseE2ETestCase(
-            description="each order keeps its newest event, a later column breaking a tie",
+            description=(
+                "each order keeps its newest event, a later column breaking a tie, on a first "
+                "build and a full refresh"
+            ),
             edge_case="repeated_keys",
-            expected_status=((1, "shipped"), (2, "cancelled"), (None, "paid")),
+            expected_status=((1, "shipped"), (2, "cancelled")),
             expected_sequence=((1, "shipped"), (2, "cancelled"), (3, "paid"), (None, "paid")),
         ),
     ],
@@ -152,26 +219,95 @@ def test_given_the_repeated_keys_edge_case_when_building_then_each_key_keeps_its
     project_dir: Path = tmp_path / test_case.edge_case
     shutil.copytree(_EDGE_CASES / test_case.edge_case, project_dir)
 
-    build: subprocess.CompletedProcess[str] = run_sqb(command=_BUILD, project_dir=project_dir)
-
-    output: str = build.stdout + build.stderr
-    assert build.returncode == 0, output
     db_path: Path = project_dir / "shop.duckdb"
-    assert (
-        tuple(
-            query_duckdb(
-                db_path=db_path,
-                sql="SELECT order_id, status FROM main.latest_order_status ORDER BY order_id",
+    command: tuple[str, ...]
+    for command in (_BUILD, (*_BUILD, "--full-refresh")):
+        build: subprocess.CompletedProcess[str] = run_sqb(command=command, project_dir=project_dir)
+
+        output: str = build.stdout + build.stderr
+        assert build.returncode == 0, output
+        assert (
+            tuple(
+                query_duckdb(
+                    db_path=db_path,
+                    sql="SELECT order_id, status FROM main.latest_order_status ORDER BY order_id",
+                )
             )
-        )
-        == test_case.expected_status
-    ), output
-    assert (
-        tuple(
-            query_duckdb(
-                db_path=db_path,
-                sql="SELECT order_id, status FROM main.latest_order_sequence ORDER BY order_id",
+            == test_case.expected_status
+        ), output
+        assert (
+            tuple(
+                query_duckdb(
+                    db_path=db_path,
+                    sql="SELECT order_id, status FROM main.latest_order_sequence ORDER BY order_id",
+                )
             )
-        )
-        == test_case.expected_sequence
-    ), output
+            == test_case.expected_sequence
+        ), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedKeyScenarioE2ETestCase(
+            description="newest_by models fully built from repeated keys keep each key's newest row",
+            scenario="newest_order_events",
+            expected_summary="PASS=1  FAIL=0  TOTAL=1",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_the_repeated_keys_edge_case_when_running_its_scenario_then_each_key_keeps_its_newest_row(
+    tmp_path: Path, test_case: RepeatedKeyScenarioE2ETestCase
+) -> None:
+    project_dir: Path = tmp_path / "repeated_keys"
+    shutil.copytree(_EDGE_CASES / "repeated_keys", project_dir)
+
+    scenario: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse", test_case.scenario),
+        project_dir=project_dir,
+    )
+
+    output: str = scenario.stdout + scenario.stderr
+    assert scenario.returncode == 0, output
+    assert test_case.expected_summary in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepeatedKeyScenarioRefusalE2ETestCase(
+            description="a scenario builds a keyed merge in full, so its repeated key fails",
+            strategy="incremental_strategy merge,\n  unique_key [id],",
+            expected_fragments=("R018", "id=1 (2 rows)"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_keyed_merge_scenario_when_its_fixture_repeats_a_key_then_the_scenario_fails(
+    tmp_path: Path, test_case: RepeatedKeyScenarioRefusalE2ETestCase
+) -> None:
+    project_dir, _ = prepare_repeated_keys_project(strategy=test_case.strategy, tmp_path=tmp_path)
+    scenario_file: Path = project_dir / "tests/scenarios/repeated_orders.sql"
+    scenario_file.parent.mkdir(parents=True)
+    _ = scenario_file.write_text(
+        'SCENARIO (description "A scenario builds the merge in full, so a repeated key fails.");\n'
+        "WITH\n"
+        "__source__orders AS (\n"
+        "  SELECT 1 AS id, 0 AS loaded_at, 1 AS updated_at, 10 AS amount\n"
+        "  UNION ALL SELECT 1, 0, 2, 20\n"
+        "),\n"
+        "__expected__merged AS (\n"
+        "  SELECT 1 AS id, 1 AS updated_at, 10 AS amount\n"
+        "  UNION ALL SELECT 1, 2, 20\n"
+        ")\n"
+    )
+
+    scenario: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "scenario", "test", "--run-on", "warehouse", "repeated_orders"),
+        project_dir=project_dir,
+    )
+
+    output: str = scenario.stdout + scenario.stderr
+    assert scenario.returncode == 1, output
+    assert all(fragment in output for fragment in test_case.expected_fragments), output

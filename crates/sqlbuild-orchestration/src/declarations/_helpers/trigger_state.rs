@@ -2,13 +2,10 @@
 
 use chrono::{DateTime, Utc};
 
-use crate::declarations::constants::UPCOMING_TIMES;
 use crate::declarations::models::{
     PreviousTriggerState, StoredCalendarTimes, StoredSchedule, StoredTriggerState,
-    TriggerDeclaration,
 };
 use dagnet_control::scheduler::constants::MAX_TICKS_PER_BATCH;
-use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_server::declarations::models::TriggerDefinition;
 use dagnet_server::platform::models::SnapshotRecord;
@@ -96,22 +93,4 @@ fn pending(time: DateTime<Utc>, state: &PreviousTriggerState, snapshot: &Snapsho
     time >= state.started_at
         && time <= snapshot.published_at
         && state.last_tick_for.is_none_or(|last| time > last)
-}
-
-/// The next due times of a running schedule from `next_due_at` on, as the scheduler works them out.
-pub(crate) fn upcoming_times(
-    declaration: &TriggerDeclaration,
-    next_due_at: Option<DateTime<Utc>>,
-) -> Result<Vec<DateTime<Utc>>, ControlError> {
-    let (TriggerDeclaration::Schedule(definition), Some(first)) = (declaration, next_due_at) else {
-        return Ok(Vec::new());
-    };
-    let mut times: Vec<DateTime<Utc>> = vec![first];
-    while times.len() < UPCOMING_TIMES {
-        let Some(next) = next_schedule_time(&definition.schedule, times[times.len() - 1])? else {
-            break;
-        };
-        times.push(next);
-    }
-    Ok(times)
 }

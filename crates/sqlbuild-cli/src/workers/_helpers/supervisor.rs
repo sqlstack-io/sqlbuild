@@ -2,6 +2,7 @@
 
 use sqlbuild_core::process_environment::constants::PROJECT_STATE_DIR_VARIABLE;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
+use sqlbuild_orchestration::runs::models::SqlRunHost;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -10,16 +11,16 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::models::RunAuthority;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::runs::models::RunReasonCode;
 use dagnet_server::worker::constants::STOP_WAIT;
 use dagnet_server::worker::models::RunObservation;
 use dagnet_server::worker::models::WorkerSignal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::run_core::runs::models::RunReasonCode;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
-use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_batch;
 use sqlbuild_orchestration::runs::models::{RunChange, RunChangeRequest, RunClaim};
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use uuid::Uuid;
@@ -353,7 +354,8 @@ pub(in crate::workers) async fn publish_end(
         ));
     }
     requests.push(request(event, finished));
-    change_run_batch(store, (RunAuthority::Scheduler(lease), &requests), None).await?;
+    change_run_batch::<SqlRunHost>(store, (RunAuthority::Scheduler(lease), &requests), None)
+        .await?;
     requests.iter().for_each(log_end);
     Ok(())
 }

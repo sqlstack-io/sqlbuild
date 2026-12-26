@@ -15,17 +15,18 @@ from sqlbuild.execution_history import (
     StoredEvent,
 )
 from sqlbuild.postgres_history import PostgresExecutionHistory
+from tests.integration.src.sqlbuild.adapters.helpers import warehouse_unavailable
 
 
 @pytest.fixture(scope="module")
 def postgres_container_dsn() -> Iterator[str]:
     from testcontainers.postgres import PostgresContainer
 
-    container: PostgresContainer = PostgresContainer("postgres:17")
     try:
+        container: PostgresContainer = PostgresContainer("postgres:17")
         container.start()
     except Exception as error:
-        pytest.skip(f"Docker not available for PostgreSQL execution history: {error}")
+        warehouse_unavailable(f"Docker not available for PostgreSQL execution history: {error}")
     try:
         yield container.get_connection_url().replace("postgresql+psycopg2://", "postgresql://")
     finally:

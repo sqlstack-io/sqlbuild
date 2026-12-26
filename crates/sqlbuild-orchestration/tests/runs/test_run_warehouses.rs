@@ -1,11 +1,11 @@
 //! The warehouses a run lists: a request's own warehouse holds it, and otherwise each request's build warehouse is the one its own version published.
 
-use crate::run_core::runs::models::RunKind;
 use crate::runs::_helpers::lifecycle::warehouses::run_warehouses;
 use crate::runs::models::RunRequest;
 use crate::runs::tests::helpers::{published_connection, warehouse_request};
 use crate::runs::tests::test_types::RunWarehousesTestCase;
 use crate::snapshots::models::{ConnectionDetails, EffectiveWarehouse, WarehouseOrigin};
+use dagnet_server::runs::models::RunKind;
 
 #[test]
 fn given_runs_and_the_versions_they_run_on_when_their_warehouses_are_listed_then_each_comes_from_its_own_request_and_version()

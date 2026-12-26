@@ -3604,6 +3604,7 @@ class PreparedCompileArtifacts:
 
 def format_sql_json(request_json: str) -> str: ...
 def query_fingerprint(sql: str, dialect: str) -> str: ...
+def reserves_relation_name(dialect: str, word: str) -> bool: ...
 def lint_sql_json(request_json: str) -> str: ...
 def prepare_lint_sql(
     request: LintPreparationRequest,
@@ -4464,6 +4465,7 @@ class NativeModelConfigBuilder:
         layers: tuple[DefaultsConfig, dict[str, dict[str, object]], tuple[type, ...]],
         sources: tuple[dict[str, object], object],
         target: tuple[tuple[str | None, str], tuple[str | None, str | None] | None],
+        adapter: str | None = None,
     ) -> None: ...
     def model_config(
         self,
@@ -6406,9 +6408,6 @@ def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | Non
 def baselined_model_definition_hash(
     *, model_name: str, query_sql: str, dialect: str | None, recorded: Fingerprint
 ) -> str: ...
-def python_imported_files(
-    *, path: Path, source: str, search_roots: tuple[Path, ...]
-) -> list[Path]: ...
 def build_version_identity_metadata_json(
     *,
     model_name: str,

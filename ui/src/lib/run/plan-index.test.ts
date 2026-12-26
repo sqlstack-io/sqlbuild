@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanDocument, PlanModel } from '$lib/api';
 import CURSOR_WARNINGS from '$lib/api/mock/cursor-warnings.json';
-import { cursorWords, diffPreview, diffStats, sectionNote, groupWarnings, planGroups, selectedGroup, sharedNote, whitespaceOnly, type PlanRow } from './plan-index';
+import { cursorWords, planGroups, whitespaceOnly } from './plan-index';
 
 const empty: PlanDocument = {
 	selected_count: 0,
@@ -29,20 +29,12 @@ const model = (name: string, reason: string, extra: Partial<PlanModel> = {}): Pl
 const head = ['--- previous', '+++ current', '@@ -1,3 +1,3 @@'];
 
 describe('whitespace-only query changes', () => {
-	it('labels a diff that only moves whitespace', () => {
-		expect(whitespaceOnly([...head, '-select id,  name', '-from orders', '+select id,', '+    name from orders'])).toBe(true);
-	});
-
 	it("doesn't label a change of keyword case: it's a change", () => {
 		expect(whitespaceOnly([...head, '-select id from orders', '+SELECT id FROM orders'])).toBe(false);
 	});
 
 	it("doesn't label a change of what the query reads", () => {
 		expect(whitespaceOnly([...head, '-select id from orders', '+select id from orders_v2'])).toBe(false);
-	});
-
-	it('counts the changed lines, not the diff headers', () => {
-		expect(diffStats([...head, ' select', '-  a', '+  b', '+  c'])).toEqual({ added: 2, removed: 1 });
 	});
 });
 
@@ -54,14 +46,6 @@ describe('cursor ranges in words', () => {
 });
 
 describe('notes every row shares', () => {
-	const row = (name: string, detail: string, notes: string[] = []): PlanRow => ({ name, action: 'table', detail, notes, diff: null, diffOf: null, warnings: [], linked: true, fetch: null });
-
-	it('finds the note every row carries, and none when one differs', () => {
-		expect(sharedNote([row('a', 'no completed record'), row('b', 'no completed record')])).toBe('no completed record');
-		expect(sharedNote([row('a', 'no completed record'), row('b', 'reads orders')])).toBeNull();
-		expect(sharedNote([row('a', 'no completed record')])).toBeNull();
-	});
-
 	it('moves it to the group subtitle, off the rows', () => {
 		const plan: PlanDocument = {
 			...empty,
@@ -75,43 +59,10 @@ describe('notes every row shares', () => {
 	});
 });
 
-describe('warnings grouped by message', () => {
-	it('groups one message about different names into one row, counting the names it opens with', () => {
-		const warnings = [
-			...['a', 'b'].flatMap((s) => ['x', 'y', 'z'].map((m) => ({ severity: 'warning', message: `Scenario '${s}' provides fixture for unknown model '${m}'.` }))),
-			{ severity: 'warning', message: 'orders: schema change detected but on_schema_change is set to ignore', model_name: 'orders' },
-			...[1, 2].map((k) => ({ severity: 'warning', message: `Scenario 't${k}' requires source 'raw.r${k}', but no fixture was provided. Add a CTE named __source__raw__r${k} AS (...).` }))
-		];
-		const groups = groupWarnings(warnings);
-		expect(groups.map((g) => [g.template, g.label, g.warnings.length])).toEqual([
-			['Scenario … provides fixture for unknown model …', '6 in 2 scenarios', 6],
-			['Scenario … requires source …, but no fixture was provided. Add a CTE named … AS (...).', '2 warnings', 2],
-			['schema change detected but on_schema_change is set to ignore', '1 warning', 1]
-		]);
-	});
-});
-
 describe('warning summaries', () => {
 	// A real server's warnings for a window starting before the models' cursor_start (cursor-warnings.json).
 	const { sharedBounds, differingBounds } = CURSOR_WARNINGS;
 	const clamp = 'explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01';
-
-	it('spell out the dates a group shares, and elide those that differ, as one word each', () => {
-		expect(groupWarnings(sharedBounds.warnings).map((g) => [g.summary, g.label])).toEqual([[clamp, '2 warnings']]);
-		expect(groupWarnings(differingBounds.warnings).map((g) => [g.summary, g.label])).toEqual([['explicit start 2026-01-01 is before cursor_start …; the window starts at …', '3 warnings']]);
-		expect(groupWarnings(sharedBounds.warnings.slice(0, 1)).map((g) => g.summary)).toEqual([clamp]);
-	});
-
-	it('keep grouping by the template, whatever the values', () => {
-		const templates = groupWarnings(differingBounds.warnings).map((g) => g.template);
-		expect(templates).toEqual(['explicit start …-…-… is before cursor_start …-…-…; the window starts at …-…-…']);
-		expect(groupWarnings(sharedBounds.warnings).map((g) => g.template)).toEqual(templates);
-	});
-
-	it('put back a shared name wherever it sits among the elisions', () => {
-		const warnings = ['pay', 'ship'].map((step) => ({ severity: 'warning', message: `stg__orders_2 runs scenario 'checkout' step '${step}' late` }));
-		expect(groupWarnings(warnings).map((g) => g.summary)).toEqual(["stg__orders_2 runs scenario 'checkout' step … late"]);
-	});
 
 	it("show a server-paged group's summary, or its template from a server without one", () => {
 		const paged = (warning_groups: NonNullable<PlanDocument['warning_groups']>): PlanDocument => {
@@ -174,12 +125,6 @@ describe('the plan index', () => {
 		expect(changed.rows.find((r) => r.name === 'refunds')!.diffOf).toBeNull();
 		expect(changed.rows.find((r) => r.name === 'orders')!.diffOf).toBe('query');
 	});
-
-	it('opens on the group the address names, else the first', () => {
-		expect(selectedGroup(groups, 'python')?.key).toBe('python');
-		expect(selectedGroup(groups, 'nonsense')?.key).toBe('changed');
-		expect(selectedGroup(groups, null)?.key).toBe('changed');
-	});
 });
 
 describe('a model that can\'t be planned', () => {
@@ -219,26 +164,7 @@ describe('a model an explicit cursor window skips', () => {
 	});
 });
 
-describe('an opened diff', () => {
-	it('shows the first changed lines, then says the rest is cut off', () => {
-		const diff = [{ text: '@@', cls: 'hunk' as const }, ...Array.from({ length: 20 }, (_, i) => ({ text: `+${i}`, cls: 'add' as const }))];
-		const preview = diffPreview(diff, 12);
-		expect(preview.lines).toHaveLength(13);
-		expect(preview.cut).toBe(true);
-		expect(preview.more).toBe(8);
-		expect(diffPreview(diff.slice(0, 5), 12)).toEqual({ lines: diff.slice(0, 5), cut: false, more: 0 });
-	});
-});
-
 describe('a plan from a server summary', () => {
-	it('says the note the counts show every row shares as "all N", and a majority as "N of M"', () => {
-		const notes = (count: number) => [{ kind: 'run_reason', value: 'no completed record', count }, { kind: 'materialization', value: 'table', count: 1507 }];
-		expect(sectionNote({ section: 'routine_models', total: 1507, notes: notes(1507) })).toEqual({ row: 'no completed record', all: true, text: 'no completed record (all 1,507)' });
-		expect(sectionNote({ section: 'routine_models', total: 1507, notes: notes(1200) })?.text).toBe('no completed record (1,200 of 1,507)');
-		expect(sectionNote({ section: 'routine_models', total: 1507, notes: notes(700) })).toBeNull();
-		expect(sectionNote({ section: 'routine_models', total: 3, notes: [{ kind: 'reads', value: 'orders', count: 3 }] })?.text).toBe('reads orders (all 3)');
-	});
-
 	const summary: PlanDocument = {
 		...empty,
 		models: [

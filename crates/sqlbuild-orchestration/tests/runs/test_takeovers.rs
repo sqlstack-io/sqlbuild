@@ -1,20 +1,15 @@
 //! A run holding a node that an ended run started learns of that run when the scheduler ended it, so it can stop its statements first.
 
+use crate::authorization::models::Action;
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeSet;
 
 use chrono::{Duration, Utc};
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::lost_runs::models::{
-    ConfirmStoppedRequest, ConfirmedFrom, LostRunBlock, LostRunBlocks,
-};
-use crate::run_core::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::run_execution::run_execution;
-use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_run_blocks;
-use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use crate::runs::tests::claim_helpers::keys;
 use crate::runs::tests::helpers::{request, rows};
@@ -29,6 +24,13 @@ use crate::runs::tests::test_types::{
     TakeoverTestCase,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::lost_runs::main::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::lost_runs::models::{
+    ConfirmStoppedRequest, ConfirmedFrom, LostRunBlock, LostRunBlocks,
+};
+use dagnet_server::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
+use dagnet_server::runs::main::lifecycle::read_person_lost_run_blocks::read_person_lost_run_blocks;
 use dagnet_store::store::models::Parameter;
 
 #[test]
@@ -161,7 +163,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             );
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
             let claims_tab: Vec<(uuid::Uuid, BTreeSet<String>)> =
-                read_person_target_lost_run_blocks(
+                read_person_target_lost_run_blocks::<Action, SqlRunHost>(
                     store,
                     (&roles.context, administrator(&roles)),
                     (scope.0, "development"),
@@ -364,17 +366,18 @@ fn given_a_lost_run_when_a_later_run_claims_its_node_then_the_block_clears_at_th
             warehouse_deadline(store, &lost, deadline).await;
             end(store, (&lease, &lost), lost_worker).await;
             let limit = StaleClaimTimeout::parse(test_case.stale_claim_timeout).expect("limit");
-            let claims_tab: Vec<uuid::Uuid> = read_person_target_lost_run_blocks(
-                store,
-                (&roles.context, administrator(&roles)),
-                (scope.0, "development"),
-                (DefaultRole::None, limit),
-            )
-            .await
-            .expect("target read")
-            .into_iter()
-            .map(|block| block.run_id)
-            .collect();
+            let claims_tab: Vec<uuid::Uuid> =
+                read_person_target_lost_run_blocks::<Action, SqlRunHost>(
+                    store,
+                    (&roles.context, administrator(&roles)),
+                    (scope.0, "development"),
+                    (DefaultRole::None, limit),
+                )
+                .await
+                .expect("target read")
+                .into_iter()
+                .map(|block| block.run_id)
+                .collect();
             let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
             let execution = run_execution(store, (later.request.run_id, later.claim_id), limit)
                 .await
@@ -559,7 +562,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             end(store, (&lease, &lost), lost_worker).await;
             let blocked = failed_for_lost_run(store, (&lease, scope)).await;
             let blocks = |run: uuid::Uuid| {
-                read_person_lost_run_blocks(
+                read_person_lost_run_blocks::<Action, SqlRunHost>(
                     store,
                     (&roles.context, administrator(&roles)),
                     (scope.0, "development", run),
@@ -567,7 +570,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                 )
             };
             let target_blocks = || {
-                read_person_target_lost_run_blocks(
+                read_person_target_lost_run_blocks::<Action, SqlRunHost>(
                     store,
                     (&roles.context, administrator(&roles)),
                     (scope.0, "development"),
@@ -623,7 +626,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                 node_keys: cleared.clone(),
                 lost_at,
                 clears_at: lost_at + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
-                warehouse_user: Some("ETL".into()),
+                writer: Some("ETL".into()),
             };
             let after = (
                 blocks(lost.request.run_id)

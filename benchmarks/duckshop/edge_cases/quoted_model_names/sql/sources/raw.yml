@@ -1,0 +1,5 @@
+sources:
+  - name: raw_orders
+    description: Store orders, one row per order.
+    schema: main
+    table: raw_orders

@@ -1,6 +1,7 @@
 //! Worker resource reports bind to the authenticated run and claim, never a caller-supplied actor.
 
 use crate::api::models::ServerFacts;
+use crate::runs::models::SqlRunHost;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -8,11 +9,8 @@ use sqlbuild_recall::records::models::OutputChunk;
 use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
-use crate::run_core::runs::models::HeartbeatResponse;
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
-use crate::runs::main::execution::change_run_batch::change_run_batch;
-use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
@@ -22,6 +20,9 @@ use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::JsonBody;
 use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
+use dagnet_server::runs::main::execution::change_run_linked::change_run_linked;
+use dagnet_server::runs::models::HeartbeatResponse;
 use dagnet_server::runs::models::RunAuthority;
 
 use dagnet_server::api::main::machine::require_reports::require_reports;
@@ -74,7 +75,7 @@ pub(crate) async fn report(
             .started((run_id, claim_id), request.event_id)
             .await?
     } else {
-        change_run_linked(
+        change_run_linked::<SqlRunHost>(
             &store,
             (RunAuthority::Worker { run_id, claim_id }, &request),
             facts.origin.as_deref(),
@@ -103,7 +104,7 @@ pub(crate) async fn report_batch(
             .iter()
             .map(|request| (request.run_id, request.claim_id)),
     )?;
-    let applied = change_run_batch(
+    let applied = change_run_batch::<SqlRunHost>(
         &store,
         (RunAuthority::Worker { run_id, claim_id }, &batch.changes),
         facts.origin.as_deref(),

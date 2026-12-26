@@ -15,13 +15,34 @@ TABLE_FUNCTION_RETURN_TYPE: str = "TABLE"
 DIFF_CHARACTER_LENGTH_TYPES: frozenset[str] = frozenset(
     {"binary", "char", "nchar", "nvarchar", "varbinary", "varchar"}
 )
-ALTERED_TEXT_PROBE_SQL: str = (
-    "SELECT TOP 1 CAST({column} AS NVARCHAR(MAX)) FROM {relation} WHERE "
-    "CAST(CAST({column} AS {target}) AS NVARCHAR(MAX)) COLLATE Latin1_General_BIN2 "
+ALTERED_TEXT_CONDITION_SQL: str = (
+    "CAST(CAST({column}{collate} AS {target}) AS NVARCHAR(MAX)) COLLATE Latin1_General_BIN2 "
     "<> CAST({column} AS NVARCHAR(MAX)) COLLATE Latin1_General_BIN2 "
-    "OR LEN(CAST(CAST({column} AS {target}) AS NVARCHAR(MAX)) + N'x') "
+    "OR LEN(CAST(CAST({column}{collate} AS {target}) AS NVARCHAR(MAX)) + N'x') "
     "< LEN(CAST({source} AS NVARCHAR(MAX)) + N'x')"
 )
+ALTERED_TEXT_PROBE_SQL: str = (
+    "SELECT TOP 1 CAST({column} AS NVARCHAR(MAX)) FROM {relation} WHERE "
+    + ALTERED_TEXT_CONDITION_SQL
+)
+GUARDED_TEXT_CAST_SQL: str = (
+    "CASE WHEN " + ALTERED_TEXT_CONDITION_SQL + " THEN CAST(CAST(N'sqlbuild: source column "
+    "{name} holds text that {target} would cut or change, such as ' "
+    "+ LEFT(CAST({column} AS NVARCHAR(MAX)), 60) AS INT) AS {target}) "
+    "ELSE CAST({column} AS {target}) END"
+)
+TEXT_COLLATIONS_SQL: str = (
+    "SELECT c.name, c.collation_name, COLLATIONPROPERTY(c.collation_name, 'CodePage') "
+    "FROM sys.columns AS c WHERE c.object_id = OBJECT_ID(N'{relation}') "
+    "AND TYPE_NAME(c.system_type_id) IN ('char', 'varchar') "
+    "AND COALESCE(PARSENAME(N'{relation}', 3), DB_NAME()) = DB_NAME()"
+)
+BINARY_SOURCE_BASES: frozenset[str] = frozenset(
+    {"binary", "image", "rowversion", "timestamp", "varbinary"}
+)
+TEXT_CAST_PRESERVING_BASES: frozenset[str] = frozenset({"nchar", "nvarchar"})
+FIXED_LENGTH_TEXT_BASES: frozenset[str] = frozenset({"char", "nchar"})
+UNBOUNDED_TEXT_LENGTH: str = "(max)"
 STORED_LENGTH_TEXT_TYPES: frozenset[str] = frozenset({"char", "nchar", "nvarchar", "varchar"})
 DIFF_DATETIME_PRECISION_TYPES: frozenset[str] = frozenset({"datetime2", "datetimeoffset", "time"})
 DIFF_NUMERIC_PRECISION_TYPES: frozenset[str] = frozenset({"decimal", "numeric"})

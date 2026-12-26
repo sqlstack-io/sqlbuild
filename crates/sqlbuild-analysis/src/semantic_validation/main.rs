@@ -17,6 +17,7 @@ pub mod text_findings;
 pub mod truth_test_spans;
 use crate::parse_guard::main::polyglot_complexity_guard::polyglot_complexity_guard;
 use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
+use crate::semantic_validation::_helpers::join_groups::without_group_member_qualifiers;
 use crate::semantic_validation::models::ProjectCatalog;
 
 use polyglot_sql::{
@@ -102,11 +103,15 @@ pub(super) fn validation_result(request: ValidationRequest) -> Result<Validation
         return ProjectCatalog::with_options(dialect, request.options, true)
             .validate(&request.sql, &request.schema);
     }
-    let mut result = validate_with_schema(
-        request.sql.as_str(),
+    let mut result = without_group_member_qualifiers(
+        &request.sql,
         dialect,
-        &request.schema,
-        &request.options,
+        validate_with_schema(
+            request.sql.as_str(),
+            dialect,
+            &request.schema,
+            &request.options,
+        ),
     );
     if result.valid && may_have_extra_clause_checks(&request.sql) {
         let statements = Dialect::get(dialect)
@@ -155,9 +160,10 @@ pub(crate) fn complete_parsed_validation(
         sql,
         dialect,
         schema,
-        mut result,
+        result,
         expression,
     } = request;
+    let mut result = without_group_member_qualifiers(sql, dialect, result);
     if !result.valid || !may_have_extra_clause_checks(sql) {
         return Ok(result);
     }

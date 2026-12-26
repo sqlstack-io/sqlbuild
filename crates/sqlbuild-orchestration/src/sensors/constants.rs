@@ -16,14 +16,6 @@ pub(crate) const BACKLOG_COUNT_LIMIT: usize = 1000;
 pub(crate) const MAX_TRIAL_EVENTS: usize = 100;
 /// The runtime request key of `sqb sensor try`: `{"try_sensor": SensorTrial}`.
 pub const TRY_SENSOR_REQUEST: &str = "try_sensor";
-/// A tick the location hasn't answered yet, as people see it.
-pub(crate) const TICK_RUNNING: &str = "running";
-/// A tick whose function returned `None`.
-pub(crate) const TICK_HANDLED: &str = "handled";
-/// A tick whose function returned a `SkipReason`.
-pub(crate) const TICK_SKIPPED: &str = "skipped";
-/// A tick whose function asked for runs.
-pub(crate) const TICK_STARTED: &str = "started";
 /// The rows `node_event` reads: started nodes and checks of job runs, not of group runs.
 pub(crate) const NODE_EVENT_ROWS: &str = " AND n.started_at IS NOT NULL AND r.kind<>'group'";
 /// The rows `check_event` reads: checks, audits and SQL tests of job, job-group and manual build runs, including those a run selected, which it records as nodes; a build's request stores no `command`, and other ad-hoc commands, such as a worker's `sqb test` or `sqb audit`, are development commands.
@@ -32,15 +24,5 @@ pub(crate) const CHECK_EVENT_ROWS: &str = " AND (r.kind<>'adhoc' OR r.request_js
 pub(crate) const CHECK_KEY_PREFIXES: [&str; 3] = ["audit:", "sql_test:", "check:"];
 /// The `sqb_run_nodes.kind` of a check a run didn't select.
 pub(crate) const CHECK_ROW_KIND: &str = "check";
-/// Why a tick an earlier release recorded shows without its details.
-pub(crate) const UNREADABLE_TICK: &str =
-    "this tick was recorded by an earlier SQLBuild release and can't be read";
-/// The tick phases a failing streak counts: failed, timed out, or abandoned because the location didn't answer.
-pub(crate) const FAILING_TICK_PHASES: &str = "(phase IN ('failed','timed_out') OR (phase='abandoned' AND fact_json -> 'outcome' ->> 'reason'='unanswered'))";
 /// The longest one call of a sensor's function may take: a running sensor holds its location's other sensors, plans and sync until it returns.
 pub const MAX_SENSOR_TIMEOUT_SECONDS: u32 = 600;
-
-/// The newest requested tick of each current sensor, found through the evaluation-history index.
-pub(crate) const NEWEST_SENSOR_TICKS: &str = "SELECT t.trigger_id, (SELECT x.evaluation_id FROM sqb_sensor_evaluation_events x \
-     WHERE x.trigger_id=t.trigger_id AND x.phase='requested' ORDER BY x.occurred_at DESC LIMIT 1) AS evaluation_id \
-     FROM sqb_triggers t WHERE t.location_id=$1 AND t.target=$2 AND t.kind='sensor' AND t.removed_in_snapshot_id IS NULL";

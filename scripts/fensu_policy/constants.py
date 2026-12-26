@@ -30,21 +30,12 @@ ALLOWED_SOURCE_FRESHNESS_INSERT_PREFIXES: tuple[str, ...] = (
     "src/sqlbuild/adapter/",
     "src/sqlbuild/adapters/",
 )
-ALLOWED_DBT_REF_SCAN_PATHS: frozenset[str] = frozenset(
-    {
-        "src/sqlbuild/integrations/dbt/_helpers/manifest/sqlbuild_refs.py",
-        "src/sqlbuild/integrations/dbt/_helpers/manifest/compile_refs.py",
-    }
-)
+ALLOWED_DBT_REF_SCAN_PATHS: frozenset[str] = frozenset()
 ALLOWED_METADATA_LOOP_PATHS: frozenset[str] = frozenset(
     {
         "src/sqlbuild/adapter/relations/main/relation_lookup.py",
-        "src/sqlbuild/compiler/planner/_helpers/warehouse/semantic_sources.py",
-        "src/sqlbuild/executor/janitor/_helpers/plan.py",
         "src/sqlbuild/executor/pipeline/_helpers/testing.py",
         "src/sqlbuild/executor/run/_helpers/materializations/microbatch.py",
-        "src/sqlbuild/integrations/dbt/_helpers/lineage/columns.py",
-        "src/sqlbuild/integrations/dbt/_helpers/planning/model_planning.py",
     }
 )
 CLIENT_STYLE_PREFIXES: frozenset[tuple[str, ...]] = frozenset(
@@ -93,9 +84,6 @@ REUSE_PATH_MARKERS: tuple[str, ...] = (
 )
 REUSE_TERM_ALLOWED_PATHS: dict[str, frozenset[str]] = {
     "source_connection": frozenset({"src/sqlbuild/executor/load/classes/loader_context.py"}),
-    "source_target_name": frozenset(
-        {"src/sqlbuild/compiler/planner/_helpers/warehouse/source_deferral.py"}
-    ),
 }
 SELECTOR_STRING_METHOD_NAMES: frozenset[str] = frozenset(
     {"startswith", "endswith", "lstrip", "rstrip"}
@@ -174,7 +162,18 @@ NAME_REFERENCE_KIND: str = "name"
 MAIN_MODULE_NAME: str = "main.py"
 MAIN_PACKAGE_NAME: str = "main"
 NESTED_HELPER_MODULE_MIN_PARTS: int = 5
-PLANNER_PATH_PREFIX: str = "src/sqlbuild/compiler/planner/"
+PLANNER_PATH_PREFIX: str = "crates/sqlbuild-analysis/src/planner_"
+PLANNER_SELECTOR_MARKER_OWNERS: frozenset[str] = frozenset(
+    {"crates/sqlbuild-analysis/src/planner_selection/main/split_selector_expansion.rs"}
+)
+RUST_SELECTOR_MARKER_CALL: str = (
+    r"\.(?:split|rsplit|splitn|split_once|rsplit_once|strip_prefix|strip_suffix|"
+    r"trim_start_matches|trim_end_matches|trim_matches|starts_with|ends_with|find|rfind|"
+    r"contains|replace)\(\s*(?:'\+'|\"\+\"|EXPANSION_MARKER)\s*[,)]"
+)
+RUST_TEST_DIRECTORY: str = "tests"
+RUST_TEST_FILE_NAME: str = "tests.rs"
+RUST_TEST_MODULE_MARKER: str = "#[cfg(test)]"
 POLICY_EVALUATION_SCOPES: frozenset[str] = frozenset({"root", "tooling"})
 POLICY_IMPLEMENTATION_PATH_PREFIX: str = "scripts/fensu_policy/"
 PROVIDER_MODULE_PARTS: tuple[str, ...] = ("src", "sqlbuild", "providers.py")
@@ -215,32 +214,19 @@ RAW_DRIVER_FACTORY_NAMES: frozenset[str] = frozenset({"Client", "connect", "conn
 RAW_CURSOR_FACTORY_NAME: str = "cursor"
 RAW_STATEMENT_METHOD_NAMES: frozenset[str] = frozenset({"execute", "executemany", "query"})
 
-LIFECYCLE_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset(
-    {
-        "src/sqlbuild/runtime/observability/_helpers/factory.py",
-        "src/sqlbuild/runtime/observability/_helpers/observability.py",
-    }
-)
+LIFECYCLE_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset()
 LIFECYCLE_FACTORY_OWNER_PATHS: frozenset[str] = frozenset(
     {
-        "src/sqlbuild/cli/commands/main/entrypoint/_dispatch_with_observability.py",
         "src/sqlbuild/executor/pipeline/main/run.py",
         "src/sqlbuild/observability.py",
-        "src/sqlbuild/runtime/observability/classes/microbatch_lifecycle.py",
         "src/sqlbuild/runtime/observability/classes/operation_lifecycle.py",
         "src/sqlbuild/runtime/observability/classes/resource_attempt_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/run_lifecycle.py",
         "src/sqlbuild/runtime/observability/classes/statement_lifecycle.py",
         "src/sqlbuild/runtime/observability/main/create_lifecycle_event.py",
     }
 )
 LIFECYCLE_CATALOG_OWNER_PATH: str = "src/sqlbuild/runtime/observability/constants.py"
-DIAGNOSTIC_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset(
-    {
-        "src/sqlbuild/runtime/compute_logs/classes/diagnostic_log_handler.py",
-        "src/sqlbuild/runtime/observability/_helpers/observability.py",
-    }
-)
+DIAGNOSTIC_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset()
 
 EVENT_EXPORTER_RUNTIME_PREFIX: str = "src/sqlbuild/runtime/event_exporting/"
 EVENT_EXPORTER_PUBLIC_PATH: str = "src/sqlbuild/event_sinks.py"
@@ -256,13 +242,9 @@ CORE_EVENT_EXPORTER_CLASS_NAMES: frozenset[str] = frozenset(
 )
 EVENT_EXPORTER_INTEGRATION_PATHS: frozenset[str] = frozenset(
     {
-        "src/sqlbuild/cli/commands/_helpers/entry/observability.py",
         "src/sqlbuild/compiler/discovery/_helpers/filesystem/project_modules.py",
         "src/sqlbuild/compiler/discovery/_helpers/filesystem/command_output_sinks.py",
-        "src/sqlbuild/compiler/discovery/_helpers/yml/project.py",
         "src/sqlbuild/compiler/discovery/main/runtime_extensions.py",
-        "src/sqlbuild/compiler/discovery/models.py",
-        "src/sqlbuild/provider/_helpers/session.py",
     }
 )
 LIFECYCLE_DEFINITION_CLASS_NAME: str = "LifecycleEventDefinition"
@@ -488,6 +470,26 @@ CONTROL_STORE_ALLOWED: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     description="`table.column=reason` entries for state read outside production code.",
 )
 POLICY_CONFIG_FILE: str = "fensu.toml"
+PUBLIC_TYPE_PACKAGES: RuleOption[tuple[str, ...]] = RuleOption.string_list(
+    name="packages",
+    default=(),
+    description=(
+        "Repository-relative package directories whose public top-level modules must export every "
+        "type of the package or of dagnet that their signatures name."
+    ),
+)
+PUBLIC_TYPE_ALLOWED: RuleOption[tuple[str, ...]] = RuleOption.string_list(
+    name="allowed",
+    default=(),
+    description=(
+        "`module.name=reason` entries for public signatures users never call, or for private "
+        "types, such as adapter internals, that public signatures may name without exporting."
+    ),
+)
+UPSTREAM_TYPE_PACKAGES: frozenset[str] = frozenset({"dagnet"})
+PUBLIC_EXPORTS_NAME: str = "__all__"
+CONSTRUCTOR_NAME: str = "__init__"
+TYPE_VARIABLE_FACTORIES: frozenset[str] = frozenset({"ParamSpec", "TypeVar", "TypeVarTuple"})
 OBSERVATION_ALLOWED_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     name="allowed_paths",
     default=(),

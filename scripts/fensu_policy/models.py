@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 from dataclasses import dataclass
+from pathlib import Path
 
 from scripts.fensu_policy.constants import NATIVE_LAYER_WILDCARD
 
@@ -75,3 +77,24 @@ class EnumVariant:
     enum: str
     variant: str
     body: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class PublicSurface:
+    """What a type checker reads for one public module: its stub, or its source without one."""
+
+    path: Path
+    tree: ast.Module
+    exports: frozenset[str]
+    source_exports: frozenset[str]
+
+
+@dataclass(frozen=True)
+class UnexportedType:
+    """A type a public signature names that no public module exports."""
+
+    path: Path
+    line: int
+    name: str
+    signature: str
+    origin: str

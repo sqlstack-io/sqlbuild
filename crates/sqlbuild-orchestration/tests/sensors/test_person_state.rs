@@ -6,6 +6,7 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::models::Action;
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, assign, credentials, orders_grant, role_fixture,
 };
@@ -14,8 +15,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
-use crate::sensors::main::read_person_sensor::read_person_sensor;
-use crate::sensors::models::PersonSensorCursor;
+use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::complete_starting_job;
 use crate::sensors::tests::helpers::{append_events, snapshot};
 use crate::sensors::tests::test_types::SensorTestCase;
@@ -25,6 +25,8 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
+use dagnet_server::sensors::models::PersonSensorCursor;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -90,7 +92,7 @@ fn given_a_checked_sensor_when_people_read_its_state_then_listing_view_gates_it_
                 .expect("second page");
             let administrator = (&roles.context, credentials(&roles.administrator));
             let read = |who, trigger_id, limit| {
-                read_person_sensor(
+                read_person_sensor::<Action, SensorDefinition>(
                     store,
                     who,
                     ((roles.location_id, "development"), (trigger_id, limit)),

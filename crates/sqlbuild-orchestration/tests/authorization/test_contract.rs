@@ -1,6 +1,6 @@
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -13,6 +13,7 @@ use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::main::tokens::rotate_token::rotate_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use uuid::Uuid;
 
 use crate::authorization::tests::helpers::{location_state, security_event_count, stored_hashes};
@@ -324,7 +325,7 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
                 .await
                 .expect("elect")
                 .expect("leader");
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+            let claim = claim_next_run::<SqlRunHost>(store, &lease, &BTreeMap::new(), None)
                 .await
                 .expect("claim")
                 .expect("work");

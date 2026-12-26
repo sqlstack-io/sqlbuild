@@ -1,18 +1,12 @@
 //! A person's cancel of one member job inside its group run, while the member is still queued or running.
 
+use crate::runs::models::SqlRunHost;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::run_core::group_outcomes::models::JobGroupRootFailure;
-use crate::run_core::lost_runs::models::StaleClaimTimeout;
-use crate::run_core::runs::main::groups::root_failures::root_failures;
-use crate::run_core::runs::models::NodeOutcome;
-use crate::run_core::runs::models::RetryMemberScope;
-use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
@@ -28,7 +22,14 @@ use crate::runs::tests::test_types::{
     RecoveredMemberCancelTestCase,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::StaleClaimTimeout;
+use dagnet_server::runs::main::execution::advance_groups::advance_groups;
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::groups::root_failures::root_failures;
+use dagnet_server::runs::models::NodeOutcome;
+use dagnet_server::runs::models::RetryMemberScope;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -155,7 +156,7 @@ fn given_a_running_group_when_a_person_cancels_a_queued_member_then_it_ends_canc
             )
             .await;
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }
@@ -229,7 +230,7 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
                 (NodeOutcome::Failed, RunOutcome::Failed),
             )
             .await;
-            advance_groups(store, lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                 .await
                 .expect("queue the automatic retry");
             let cancel = member_cancel(&started, ("staging_job", "The orders feed is wrong"));
@@ -266,7 +267,7 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
                 test_case.description
             );
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("advance");
             }
@@ -274,7 +275,7 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
                 finish(store, claim, (NodeOutcome::Success, RunOutcome::Success)).await;
             }
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }
@@ -335,7 +336,7 @@ fn given_a_member_whose_retry_recovered_when_a_person_cancels_its_next_attempt_t
                 (NodeOutcome::Failed, RunOutcome::Failed),
             )
             .await;
-            advance_groups(store, lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                 .await
                 .expect("queue the automatic retry");
             let automatic = Uuid::new_v5(&started.staging.request.run_id, b"retry");
@@ -346,7 +347,7 @@ fn given_a_member_whose_retry_recovered_when_a_person_cancels_its_next_attempt_t
                 test_case.description,
             )
             .await;
-            let retry = claim_next_run(store, lease, &limits, Some(scope))
+            let retry = claim_next_run::<SqlRunHost>(store, lease, &limits, Some(scope))
                 .await
                 .expect("claim the retry")
                 .expect("retry ready");
@@ -368,7 +369,7 @@ fn given_a_member_whose_retry_recovered_when_a_person_cancels_its_next_attempt_t
                 test_case.description
             );
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("advance");
             }
@@ -376,7 +377,7 @@ fn given_a_member_whose_retry_recovered_when_a_person_cancels_its_next_attempt_t
                 finish(store, claim, (NodeOutcome::Success, RunOutcome::Success)).await;
             }
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }
@@ -459,7 +460,7 @@ fn given_a_running_member_a_person_cancels_when_its_dependents_react_then_each_p
                 (NodeOutcome::Cancelled, RunOutcome::Cancelled),
             )
             .await;
-            advance_groups(store, lease, (&limits, scope))
+            advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                 .await
                 .expect("react to the cancel");
 
@@ -508,7 +509,7 @@ fn given_a_running_member_a_person_cancels_when_its_dependents_react_then_each_p
                 test_case.description
             );
             for _ in 0..2 {
-                advance_groups(store, lease, (&limits, scope))
+                advance_groups::<SqlRunHost>(store, lease, (&limits, scope))
                     .await
                     .expect("finish group");
             }

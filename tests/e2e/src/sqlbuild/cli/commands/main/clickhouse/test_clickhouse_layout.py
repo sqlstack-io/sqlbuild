@@ -40,10 +40,10 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
             expected_create_fragments=(
                 "ENGINE = ReplacingMergeTree(version)",
                 "PARTITION BY toYYYYMM(event_time)",
-                "PRIMARY KEY event_id",
                 "ORDER BY (event_id, event_time)",
                 "index_granularity = 4096",
             ),
+            expected_primary_key_columns=("event_id",),
             expected_partition_rewrites={"202601": False, "202602": False, "202603": True},
             expected_totals=(("7", "280"),),
         )
@@ -83,6 +83,12 @@ def test_given_partitioned_layout_when_building_incrementally_then_only_touched_
                 f"WHERE database = '{schema_name}' AND name = 'events'",
             )[0][0]
         )
+        primary_key: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+            config=config,
+            sql="SELECT name FROM system.columns WHERE is_in_primary_key "
+            f"AND database = '{schema_name}' AND table = 'events' ORDER BY position",
+        )
+        assert primary_key == tuple((name,) for name in test_case.expected_primary_key_columns)
         assert [fragment in create_sql for fragment in test_case.expected_create_fragments] == [
             True
         ] * len(test_case.expected_create_fragments), create_sql

@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
+from tests.integration.src.sqlbuild.adapters.helpers import warehouse_unavailable
 from tests.integration.src.sqlbuild.adapters.sqlserver.helpers import build_unique_schema_name
 
 
@@ -51,9 +52,7 @@ def connection(
     try:
         conn: Any = adapter.connect(sqlserver_container_config)
     except Exception as exc:
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            raise
-        pytest.skip(f"SQL Server unavailable for integration tests: {exc}")
+        warehouse_unavailable(f"SQL Server unavailable for integration tests: {exc}")
     adapter.execute(
         connection=conn, sql=f"CREATE SCHEMA {adapter.render_identifier(sqlserver_schema)}"
     )

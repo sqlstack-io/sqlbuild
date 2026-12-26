@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from sqlbuild.adapter.contract.constants import (
+    MIN_QUOTED_IDENTIFIER_LENGTH,
+    QUOTED_IDENTIFIER_DELIMITER,
+)
 from sqlbuild.adapter.contract.models import RelationComments
 
 _PROPERTY: str = "N'MS_Description'"
@@ -12,13 +16,14 @@ def render_relation_comments(*, destination: str, comments: RelationComments) ->
     """One batch per described part that adds, updates or (on clears) drops its description."""
 
     parts: list[str] = destination.split(".")
+    names: list[str] = [_unbracketed(part) for part in parts]
     catalog: str = f"{parts[-3]}.sys" if len(parts) >= _DATABASE_QUALIFIED_PARTS else "sys"
     declare: str = "" if len(parts) > 1 else "DECLARE @schema sysname = SCHEMA_NAME(); "
     relation: str = (
         f"@level0type = N'SCHEMA', @level0name = "
-        f"{_literal(parts[-2]) if len(parts) > 1 else '@schema'}, "
+        f"{_literal(names[-2]) if len(parts) > 1 else '@schema'}, "
         f"@level1type = N'{'VIEW' if comments.is_view else 'TABLE'}', "
-        f"@level1name = {_literal(parts[-1])}"
+        f"@level1name = {_literal(names[-1])}"
     )
     described: list[tuple[str | None, str | None]] = []
     if comments.table is not None or comments.clears:
@@ -62,3 +67,19 @@ def _property_batch(
 
 def _literal(text: str) -> str:
     return "N'" + text.replace("'", "''") + "'"
+
+
+def _unbracketed(part: str) -> str:
+    """A name part as the extended-property procedures take it: without its `[...]` or `"..."`."""
+
+    if part.startswith("[") and part.endswith("]"):
+        return part[1:-1].replace("]]", "]")
+    quote: str = QUOTED_IDENTIFIER_DELIMITER
+    inner: str = part[1:-1]
+    if (
+        len(part) >= MIN_QUOTED_IDENTIFIER_LENGTH
+        and part[0] == part[-1] == quote
+        and quote not in inner.replace(quote * 2, "")
+    ):
+        return inner.replace(quote * 2, quote)
+    return part

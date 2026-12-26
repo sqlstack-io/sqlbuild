@@ -52,7 +52,9 @@
 	const shownJanitor = $derived(
 		janitor.filter((j) => !q || `${j.originalQualifiedName ?? ''} ${j.archiveQualifiedName}`.toLowerCase().includes(q))
 	);
-	const shownClaims = $derived(blocks.filter((b) => !q || `${b.runId} ${b.nodeKeys.join(' ')} ${b.warehouseUser ?? ''}`.toLowerCase().includes(q)));
+	/** DagNet's writer column, in SQLBuild's words: a worker writes as the warehouse user it connected as. */
+	const WAREHOUSE_USER = { label: 'Warehouse user', title: 'Whose query history shows whether its statements stopped' };
+	const shownClaims = $derived(blocks.filter((b) => !q || `${b.runId} ${b.nodeKeys.join(' ')} ${b.writer ?? ''}`.toLowerCase().includes(q)));
 	const liveViews = $derived(views.filter((v) => oldNameStatus(v, app.now) === 'live').length);
 	const expiredViews = $derived(views.filter((v) => oldNameStatus(v, app.now) === 'expired').length);
 
@@ -186,7 +188,7 @@
 		{/snippet}
 	</DataTable>
 	{:else if tab === 'claims'}
-	<LostRunClaims {claims} {shownClaims} now={app.now} {to} onconfirm={mayConfirm ? (block) => (confirming = block) : undefined} />
+	<LostRunClaims {claims} {shownClaims} now={app.now} {to} onconfirm={mayConfirm ? (block) => (confirming = block) : undefined} writer={WAREHOUSE_USER} />
 	{:else}
 	<DataTable class="static" columns={janitorColumns} rows={shownJanitor} key={(j) => j.eventId} resource={history} empty={janitor.length ? 'Nothing matches the search.' : 'No clean-ups yet.'}>
 		{#snippet row(j)}

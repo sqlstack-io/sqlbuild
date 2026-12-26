@@ -1,5 +1,6 @@
 //! The server refuses a location or worker running another SQLBuild release, or one too old to name it, before it can claim work, and the location's health says why until it checks in again.
 
+use crate::runs::models::SqlRunHost;
 use chrono::{Duration, Utc};
 use serde_json::Value;
 use uuid::Uuid;
@@ -9,13 +10,12 @@ use crate::api::tests::test_types::ReleaseHandshakeTestCase;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkRequest,
 };
-use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::platform::tests::helpers::read_person_location_health;
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -27,6 +27,7 @@ use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::models::ServerPoolCaps;
 use dagnet_server::platform::models::{LocationWorkPoll, LocationWorkScope};
+use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_store::store::models::Parameter;
 
 /// The release unit tests run as, on both sides.
@@ -102,10 +103,15 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
                 .await
                 .expect("acquire")
                 .expect("leader");
-            let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
-                .await
-                .expect("claim")
-                .expect("queued run");
+            let claim = claim_next_run::<SqlRunHost>(
+                store,
+                &lease,
+                &std::collections::BTreeMap::new(),
+                None,
+            )
+            .await
+            .expect("claim")
+            .expect("queued run");
             let session_id = Uuid::now_v7();
             report_location_health(
                 store,

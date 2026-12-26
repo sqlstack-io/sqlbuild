@@ -242,3 +242,58 @@ class SqlServerIgnoredMicrobatchTextE2ETestCase:
     later_rows: str
     expected_fragment: str
     expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerSourceTextE2ETestCase:
+    """A source column declared as a text type its stored text may not fit."""
+
+    description: str
+    stored_type: str
+    declared_type: str
+    tier: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerRecodedTextE2ETestCase:
+    """A model whose existing target column stores text in another code page than its delta."""
+
+    description: str
+    model: str
+    later_tier: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerDeclaredSeedE2ETestCase:
+    """A seed column declared with a text type its CSV text may not fit."""
+
+    description: str
+    csv: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerReservedWordModelsE2ETestCase:
+    """The reserved-word edge-case project, built twice on SQL Server."""
+
+    description: str
+    # Bracketed relation name and its rows after the second build.
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]
+    # Each view's MS_Description after the second build.
+    expected_view_descriptions: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerQuotedModelNamesE2ETestCase:
+    """The quoted model names edge case, built, given a new order, rebuilt and fully refreshed."""
+
+    description: str
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]

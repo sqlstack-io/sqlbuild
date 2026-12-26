@@ -2,13 +2,14 @@
 
 use serde_json::json;
 
+use crate::authorization::models::Action;
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, credentials, orders_grant, role_fixture,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
-use crate::sensors::main::read_person_sensor::read_person_sensor;
+use crate::sensors::models::SensorDefinition;
 use crate::sensors::tests::helpers::{change, member_sensor_change, snapshot};
 use crate::sensors::tests::test_types::SensorPermissionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -16,6 +17,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::scheduler::models::SensorResume;
 use dagnet_server::scheduler::models::TriggerChange;
+use dagnet_server::sensors::main::read_person_sensor::read_person_sensor;
 
 const ALL_NODES: &[&str] = &["customers", "inventory", "orders", "products"];
 
@@ -136,7 +138,7 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 );
             }
             change(store, trigger.trigger_id, TriggerChange::Pause).await;
-            let can_skip = read_person_sensor(
+            let can_skip = read_person_sensor::<Action, SensorDefinition>(
                 store,
                 (&roles.context, credentials(&roles.member)),
                 ((roles.location_id, "development"), (trigger.trigger_id, 10)),

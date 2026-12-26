@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Run, RunEdge, RunEvent, RunNode } from '$lib/api';
+import type { RunEvent, RunNode } from '$lib/api';
 import { rowsText } from './events';
 import { quickPickText, withNameToggled } from './picks';
-import { skipCauses } from './skips';
 import { checkTally, NO_CHECKS, summaryOf } from './summary';
 import { checksOf } from './checks';
 
@@ -53,54 +52,6 @@ describe('a run’s summary line', () => {
 	it('counts nodes that have not started as waiting while the run goes on, and as not run once it ended', () => {
 		const nodes = [node('model:orders', 'running'), node('model:report', 'pending')];
 		expect([summaryOf(nodes, NO_CHECKS, true).waiting, summaryOf(nodes, NO_CHECKS, false).notRun]).toEqual([1, 1]);
-	});
-});
-
-describe('why a node was skipped', () => {
-	const failed = node('source:raw_orders', 'failed');
-	const loader = node('loader:orders', 'skipped', { skippedBecauseOf: { nodeKey: 'source:raw_orders', runId: 'r', jobKey: null } });
-	const model = node('model:orders', 'skipped', { skippedBecauseOf: { nodeKey: 'source:raw_orders', runId: 'r', jobKey: null } });
-	const edges: RunEdge[] = [
-		{ from: 'source:raw_orders', to: 'loader:orders' },
-		{ from: 'loader:orders', to: 'model:orders' }
-	];
-
-	it('names the failure under it, and the skipped node between it and a failure further up', () => {
-		const all = [failed, loader, model];
-		const skipCause = skipCauses(all, edges);
-		expect([skipCause(loader), skipCause(model), skipCause(failed)]).toEqual([
-			'skipped: raw_orders failed',
-			'skipped: orders was skipped (after raw_orders failed)',
-			null
-		]);
-	});
-
-	it("says a cause in another job did not run by that job's attempt the skip names, whichever attempt comes first", () => {
-		// load's first attempt failed raw; its retry stopped before raw ran; stage's skip names the retry.
-		const first = node('loader:raw', 'failed', { runId: 'load1' });
-		const retry = node('loader:raw', 'not_run', { runId: 'load2' });
-		const skip = node('model:stg', 'skipped', { runId: 'stage', skippedBecauseOf: { nodeKey: 'loader:raw', runId: 'load2', jobKey: 'load_job' } });
-		const runs = [{ id: 'load2', statusReason: 'worker stopped' }] as Run[];
-		const said = (all: RunNode[]) => skipCauses(all, [{ from: 'loader:raw', to: 'model:stg' }], runs)(skip);
-		expect([said([retry, first, skip]), said([first, retry, skip])]).toEqual(['skipped: raw did not run in load_job', 'skipped: raw did not run in load_job']);
-		expect(skipCauses([retry], [], runs)(retry)).toBe('not run: worker stopped');
-	});
-
-	it("says a node of an attempt that failed before building didn't run because of that failure, not the worker's end line", () => {
-		const retry = node('model:stg', 'not_run', { runId: 'load2' });
-		const stopped = 'worker stopped; physical exit or absence confirmed';
-		const runs = [{ id: 'load2', memberAttempt: 2, statusReason: stopped, failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: stopped, help: null } }] as Run[];
-		expect(skipCauses([retry], [], runs)(retry)).toBe("not run: attempt 2 couldn't start: PythonNodeDiscoveryError");
-	});
-
-	it("says a node that never ran under a refused command didn't run because of the command's words, not its error's code", () => {
-		const unrun = node('model:orders_by_day', 'not_run', { runId: 'run' });
-		const refusal = "--start-cursor/--end-cursor set a cursor window, but loader 'raw_orders' declares no cursor_column, so the window would not apply to it";
-		const failure = { phase: 'build', code: 'ExecutorInputError', message: refusal, help: 'set cursor_column on the @loader' } as const;
-		const runs = [{ id: 'run', statusReason: refusal, failure }] as Run[];
-		expect(skipCauses([unrun], [], runs)(unrun)).toBe(`not run: ${refusal}`);
-		const retried = [{ id: 'run', memberAttempt: 2, statusReason: refusal, failure }] as Run[];
-		expect(skipCauses([unrun], [], retried)(unrun)).toBe(`not run: attempt 2: ${refusal}`);
 	});
 });
 

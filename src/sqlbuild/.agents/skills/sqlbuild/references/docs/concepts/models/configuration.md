@@ -48,7 +48,7 @@ which accepts any keys.
 | `constants` | Model-local scalar, list, set, or object constants; names must begin with `_`. Use `constant(...)` for an explicit decimal type or collection rendering override. |
 | `schema` | Destination warehouse schema override |
 | `database` | Destination database override |
-| `alias` | Destination relation-name override |
+| `alias` | Destination relation-name override; see [Quoting an alias](../resource-identities.md#quoting-an-alias) |
 | `pre_hooks` | Ordered `inline_sql(...)`, `sql("name", ...)`, or `python("name", ...)` hooks before materialization |
 | `post_hooks` | Ordered `inline_sql(...)`, `sql("name", ...)`, or `python("name", ...)` hooks after materialization |
 | `enabled` | Set to `false` to disable the model |
@@ -342,8 +342,8 @@ Details:
 - On BigQuery, a rebuild or full refresh that changes partitioning or clustering drops the table,
   because BigQuery can't change them in place. Staged promotion drops it once the rebuilt table is
   complete, also for a changed partition expiration, and copies the rebuilt table in its place, so
-  queries in that moment find no table. Immediate promotion drops it before the rebuild, so queries
-  find no table until the rebuild completes, and a rebuild that fails leaves no table. Access
+  queries in that moment find no table. Immediate promotion of a table model drops it first, so
+  queries find no table until the rebuild completes, and a failed rebuild leaves none. Access
   granted on the table itself, labels and the table description set outside SQLBuild are not kept;
   grant access on the dataset instead, or grant it again after the rebuild.
 

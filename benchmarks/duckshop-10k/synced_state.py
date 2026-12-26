@@ -2,6 +2,7 @@
 
 usage: synced_state.py <control.sqlite3> <plan_output capture> <out.json>
        [--built-share 1.0] [--changed-share 0.01] [--seed 20261116]
+       [--dialect snowflake --database DUCKSHOP_10K --schema DEV] [--edited model:<name> ...]
 
 The plan preview guard plans the generated project from a synced copy of a warehouse that built it.
 No warehouse runs the project, so this writes what one would have recorded: a relation, a
@@ -11,7 +12,9 @@ observations of incremental models, the source tables and a few stray relations.
 The fingerprints and executions carry the hashes the planner computes for the project as published,
 read from a `SQLBUILD_PLANNER_CAPTURE_DIR` capture of one plan of it, so an unedited model plans as
 unchanged and `--changed` finds only the edits: `--changed-share` of the built models record a
-definition one line older, and the models outside `--built-share` were never built.
+definition one line older, and the models outside `--built-share` were never built. `--edited` names
+those models instead, and `--dialect`, `--database` and `--schema` place the state of another
+project and warehouse.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ import hashlib
 import json
 import random
 import sqlite3
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -29,6 +33,8 @@ from typing import Any
 STATE_DATABASE: str = "DUCKSHOP_10K"
 DIALECT: str = "snowflake"
 STATE_SCHEMA: str = "DEV"
+#: The dialect whose catalog spells unquoted names in upper case.
+UPPER_CASE_DIALECT: str = "snowflake"
 SYNCED_AT: datetime = datetime(2026, 11, 16, 6, 0, tzinfo=UTC)
 NODE_KINDS: tuple[str, ...] = ("model", "source", "seed", "udf", "table_fn")
 FUNCTION_KINDS: frozenset[str] = frozenset({"udf", "table_fn"})
@@ -48,6 +54,21 @@ STATE_TABLES: tuple[str, ...] = (
     "_sqlbuild_source_freshness",
 )
 STRAY_RELATIONS: int = 150
+
+
+@dataclass(frozen=True)
+class Warehouse:
+    """Where the built warehouse keeps the project's relations and state, and its dialect."""
+
+    dialect: str = DIALECT
+    database: str | None = STATE_DATABASE
+    schema: str = STATE_SCHEMA
+
+    def spelled(self, name: str) -> str:
+        """`name` as the warehouse's catalog lists an unquoted name."""
+        return name.upper() if self.dialect == UPPER_CASE_DIALECT else name
+
+
 EXECUTIONS: int = 2
 RUN_IDS: tuple[str, ...] = tuple(
     f"01a1d{index:03x}-0000-7000-8000-{index:012x}" for index in range(40)
@@ -80,7 +101,7 @@ def published_nodes(control: Path) -> dict[str, dict[str, Any]]:
     return {key: json.loads(gzip.decompress(body))["definition"] for key, body in rows}
 
 
-def planned_identities(capture: Path) -> dict[str, dict[str, str]]:
+def planned_identities(capture: Path, dialect: str) -> dict[str, dict[str, str]]:
     """Each planned model's and seed's fingerprint fields and `--changed` version hash, by node key.
 
     A model's `--changed` version hash is its local identity hash: the query fingerprint and the
@@ -121,7 +142,7 @@ def planned_identities(capture: Path) -> dict[str, dict[str, str]]:
             )
             definition_hash: str = str(resolved(value.get("fingerprint_definition_hash")) or "")
             if kind == "model" and not definition_hash:
-                definition_hash = compute_query_hash(query_sql=definition, dialect=DIALECT)
+                definition_hash = compute_query_hash(query_sql=definition, dialect=dialect)
             metadata: dict[str, Any] = json.loads(metadata_json)
             identity: dict[str, Any] = {
                 key: metadata[key] for key in VERSION_IDENTITY_KEYS if key in metadata
@@ -188,7 +209,11 @@ def upstream_first(keys: list[str], nodes: dict[str, dict[str, Any]]) -> list[st
 
 
 def relation(
-    name: str, relation_type: str, columns: list[dict[str, Any]], location: tuple[str, str]
+    warehouse: Warehouse,
+    name: str,
+    relation_type: str,
+    columns: list[dict[str, Any]],
+    location: tuple[str | None, str],
 ) -> dict[str, Any]:
     database, schema = location
     return {
@@ -197,7 +222,7 @@ def relation(
         "name": name,
         "relation_type": relation_type,
         "columns": [
-            {"name": column["name"].upper(), "data_type": column["type"] or "VARCHAR"}
+            {"name": warehouse.spelled(column["name"]), "data_type": column["type"] or "VARCHAR"}
             for column in columns
         ],
     }
@@ -209,11 +234,13 @@ def mirror_batches(
     *,
     built_share: float,
     changed_share: float,
+    edited_keys: frozenset[str] | None,
     seed: int,
+    warehouse: Warehouse,
 ) -> dict[str, list[dict[str, Any]]]:
     """The catalog, fingerprint, consumption and observation records of the built warehouse."""
     rng: random.Random = random.Random(seed)
-    state: tuple[str, str] = (STATE_DATABASE, STATE_SCHEMA)
+    state: tuple[str | None, str] = (warehouse.database, warehouse.schema)
     models: list[str] = sorted(key for key in nodes if key.startswith("model:"))
     built: list[str] = [key for key in models if rng.random() < built_share]
     seeds: list[str] = sorted(key for key in nodes if key.startswith("seed:"))
@@ -225,12 +252,20 @@ def mirror_batches(
         kind, name = key.split(":", 1)
         node: dict[str, Any] = nodes[key]
         if kind == "source":
-            location = (node["database"] or STATE_DATABASE, node["schema"] or STATE_SCHEMA)
+            location = (node["database"] or warehouse.database, node["schema"] or warehouse.schema)
             catalog.append(
-                relation((node["table"] or name).upper(), "TABLE", node["columns"], location)
+                relation(
+                    warehouse,
+                    warehouse.spelled(node["table"] or name),
+                    "TABLE",
+                    node["columns"],
+                    location,
+                )
             )
         elif kind == "seed":
-            catalog.append(relation(name.upper(), "TABLE", node["columns"], state))
+            catalog.append(
+                relation(warehouse, warehouse.spelled(name), "TABLE", node["columns"], state)
+            )
     latest_execution: dict[str, str] = {}
     for position, key in enumerate([*seeds, *upstream_first(built, nodes)]):
         kind, name = key.split(":", 1)
@@ -238,17 +273,19 @@ def mirror_batches(
         identity: dict[str, str] = identities[key]
         run_id: str = RUN_IDS[position % len(RUN_IDS)]
         built_at: datetime = SYNCED_AT - timedelta(hours=2) + timedelta(milliseconds=position * 50)
-        edited: bool = kind == "model" and rng.random() < changed_share
+        edited: bool = kind == "model" and (
+            key in edited_keys if edited_keys is not None else rng.random() < changed_share
+        )
         local_hash: str = digest("edited", name) if edited else identity["local_hash"]
         fingerprints.append(
             {
                 "event_id": digest("event", key)[:32],
-                "state_database": STATE_DATABASE,
-                "state_schema": STATE_SCHEMA,
+                "state_database": warehouse.database,
+                "state_schema": warehouse.schema,
                 "node_type": kind,
                 "node_name": name,
-                "target_database": STATE_DATABASE,
-                "target_schema": STATE_SCHEMA,
+                "target_database": warehouse.database,
+                "target_schema": warehouse.schema,
                 "target_name": name,
                 "run_id": run_id,
                 "definition_hash": digest("edited definition", name)
@@ -271,7 +308,8 @@ def mirror_batches(
             materialization: str = node["materialization"]
             catalog.append(
                 relation(
-                    name.upper(),
+                    warehouse,
+                    warehouse.spelled(name),
                     "VIEW" if materialization == "view" else "TABLE",
                     node["columns"],
                     state,
@@ -280,8 +318,8 @@ def mirror_batches(
             if materialization == "incremental":
                 observations.append(
                     {
-                        "state_database": STATE_DATABASE,
-                        "state_schema": STATE_SCHEMA,
+                        "state_database": warehouse.database,
+                        "state_schema": warehouse.schema,
                         "observation_id": digest("cursor", name)[:32],
                         "kind": "cursor_max",
                         "node": name,
@@ -295,14 +333,14 @@ def mirror_batches(
         for execution in reversed(range(EXECUTIONS)):
             recorded_at: datetime = built_at - timedelta(days=execution)
             row: dict[str, Any] = {
-                "state_database": STATE_DATABASE,
-                "state_schema": STATE_SCHEMA,
+                "state_database": warehouse.database,
+                "state_schema": warehouse.schema,
                 "execution_id": digest("execution", key, str(execution))[:32],
                 "run_id": run_id,
                 "node_type": kind,
                 "node_name": name,
-                "target_database": STATE_DATABASE,
-                "target_schema": STATE_SCHEMA,
+                "target_database": warehouse.database,
+                "target_schema": warehouse.schema,
                 "target_name": name,
                 "version_hash": local_hash,
                 "input_count": len(read),
@@ -341,11 +379,14 @@ def mirror_batches(
                 )
         latest_execution[key] = digest("execution", key, "0")[:32]
     for table in STATE_TABLES:
-        catalog.append(relation(table, "TABLE", [{"name": "run_id", "type": "VARCHAR"}], state))
+        catalog.append(
+            relation(warehouse, table, "TABLE", [{"name": "run_id", "type": "VARCHAR"}], state)
+        )
     for index in range(STRAY_RELATIONS):
         catalog.append(
             relation(
-                f"LEGACY_REPORT_{index:04d}",
+                warehouse,
+                warehouse.spelled(f"legacy_report_{index:04d}"),
                 "VIEW",
                 [{"name": "id", "type": "NUMBER(38,0)"}, {"name": "value", "type": "VARCHAR"}],
                 state,
@@ -369,13 +410,20 @@ def main() -> None:
     parser.add_argument("--built-share", type=float, default=1.0)
     parser.add_argument("--changed-share", type=float, default=0.01)
     parser.add_argument("--seed", type=int, default=20261116)
+    parser.add_argument("--dialect", default=DIALECT)
+    parser.add_argument("--database", default=STATE_DATABASE)
+    parser.add_argument("--schema", default=STATE_SCHEMA)
+    parser.add_argument("--edited", action="append", metavar="NODE_KEY")
     options = parser.parse_args()
+    warehouse: Warehouse = Warehouse(options.dialect, options.database or None, options.schema)
     batches = mirror_batches(
         published_nodes(options.control),
-        planned_identities(options.capture),
+        planned_identities(options.capture, warehouse.dialect),
         built_share=options.built_share,
         changed_share=options.changed_share,
+        edited_keys=None if options.edited is None else frozenset(options.edited),
         seed=options.seed,
+        warehouse=warehouse,
     )
     options.out.write_text(json.dumps(batches))
     print(json.dumps({kind: len(records) for kind, records in batches.items()}))

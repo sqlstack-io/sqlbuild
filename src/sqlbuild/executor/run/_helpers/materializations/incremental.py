@@ -84,7 +84,10 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
 )
-from sqlbuild.executor.run._helpers.validation.altered_text import refuse_altered_text
+from sqlbuild.executor.run._helpers.validation.altered_text import (
+    refuse_altered_text,
+    target_text_collations,
+)
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -327,6 +330,7 @@ def execute_incremental_entry(
                 on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
                 target_columns=target_columns,
                 delta_columns=delta_columns,
+                target_qualified=target_qualified,
                 delta_qualified=delta_qualified,
             )
             warnings.extend(
@@ -881,12 +885,6 @@ def _insert_holds(
     )
 
 
-def inserts_rows_on_schema_change(*, on_schema_change: OnSchemaChange) -> bool:
-    """Whether `on_schema_change` keeps inserting rows into the existing target columns."""
-
-    return on_schema_change in _INSERTING_POLICIES
-
-
 def refuse_inserted_text_changes(
     *,
     adapter: BaseAdapter,
@@ -894,13 +892,20 @@ def refuse_inserted_text_changes(
     on_schema_change: OnSchemaChange,
     target_columns: tuple[ColumnInfo, ...],
     delta_columns: tuple[ColumnInfo, ...],
+    target_qualified: str,
     delta_qualified: str,
 ) -> None:
     """Refuse delta text the insert into the target would cut or change without an error."""
 
-    if on_schema_change not in _INSERTING_POLICIES:
-        return
     target_map: dict[str, str] = {column_name_key(col.name): col.type for col in target_columns}
+    collations: dict[str, str]
+    recoded: frozenset[str]
+    collations, recoded = target_text_collations(
+        adapter=adapter,
+        connection=connection,
+        target_qualified=target_qualified,
+        delta_qualified=delta_qualified,
+    )
     refuse_altered_text(
         adapter=adapter,
         connection=connection,
@@ -909,26 +914,45 @@ def refuse_inserted_text_changes(
             (column, target_map[column_name_key(column.name)])
             for column in delta_columns
             if column_name_key(column.name) in target_map
-            and text_retyped(
+            and _inserted_text_changes(
+                adapter=adapter,
+                on_schema_change=on_schema_change,
                 target_type=target_map[column_name_key(column.name)],
                 delta_type=column.type,
-                dialect=adapter.sql_analysis_dialect_name,
-            )
-            and not type_holds(
-                target_type=target_map[column_name_key(column.name)],
-                delta_type=column.type,
-                dialect=adapter.sql_analysis_dialect_name,
-            )
-            and (
-                on_schema_change == OnSchemaChange.IGNORE
-                or _insert_holds(
-                    adapter=adapter,
-                    on_schema_change=on_schema_change,
-                    target_type=target_map[column_name_key(column.name)],
-                    delta_type=column.type,
-                )
+                recoded=column_name_key(column.name) in recoded,
             )
         ),
+        collations=collations,
+    )
+
+
+def _inserted_text_changes(
+    *,
+    adapter: BaseAdapter,
+    on_schema_change: OnSchemaChange,
+    target_type: str,
+    delta_type: str,
+    recoded: bool,
+) -> bool:
+    """Whether inserting the delta column may change its text: recoded, or retyped and kept."""
+
+    dialect: str | None = adapter.sql_analysis_dialect_name
+    holds: bool = type_holds(target_type=target_type, delta_type=delta_type, dialect=dialect)
+    if recoded and holds:
+        return True
+    return (
+        on_schema_change in _INSERTING_POLICIES
+        and text_retyped(target_type=target_type, delta_type=delta_type, dialect=dialect)
+        and not holds
+        and (
+            on_schema_change == OnSchemaChange.IGNORE
+            or _insert_holds(
+                adapter=adapter,
+                on_schema_change=on_schema_change,
+                target_type=target_type,
+                delta_type=delta_type,
+            )
+        )
     )
 
 
@@ -1556,13 +1580,17 @@ def first_build_window_refusal(
     promoted: bool,
     state: TableLifecycleState,
 ) -> ModelExecutionResult | tuple[str, ...]:
-    """Refuse a first build of rows outside its window or repeating a key; else return its notes."""
+    """Refuse a first build of rows outside its window or with NULL or repeated keys; else notes."""
 
     built_qualified, built_name = built
     skipped: str | None = None
     try:
         with diagnostics_context(sqlbuild_phase="dml", sqlbuild_action_name="check_window"):
             _check_first_build_rows_in_window(context=context, staged_qualified=built_qualified)
+            if keyed_write(context.entry):
+                refuse_null_merge_keys(
+                    context=context, delta_qualified=built_qualified, unit="build"
+                )
             skipped = first_build_repeated_keys(
                 context=context,
                 built=(built_qualified, built_name),
