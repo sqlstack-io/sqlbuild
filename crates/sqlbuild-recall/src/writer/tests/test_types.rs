@@ -496,6 +496,9 @@ pub(crate) struct FanOutTestCase {
     pub(crate) expected_fan_out: FannedOut,
 }
 
+/// A scripted store's insert attempts and the tables of the rows it wrote.
+pub(crate) type Received = (usize, Vec<Table>);
+
 /// A hosted store that fails to open when `unreachable`, refuses its first `refused` inserts, for good when `lasting` and otherwise to be retried, takes `delay` over each insert, reports `refused_table` failed in any insert holding its rows, and records the tables of every row it writes.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ScriptedStore {
@@ -505,7 +508,7 @@ pub(crate) struct ScriptedStore {
     pub(crate) delay: Duration,
     pub(crate) refused_table: Option<Table>,
     /// Insert attempts and the tables of accepted rows, woken by each attempt.
-    pub(crate) received: Arc<(Mutex<(usize, Vec<Table>)>, Condvar)>,
+    pub(crate) received: Arc<(Mutex<Received>, Condvar)>,
 }
 
 impl ScriptedStore {

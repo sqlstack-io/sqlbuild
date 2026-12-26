@@ -13,9 +13,9 @@ use sqlbuild_recall::writer::constants::{BATCH_ROWS, BATCH_WINDOW_MS};
 use sqlbuild_recall::writer::models::{FanOutOpener, SessionStore};
 
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::runs::_helpers::lifecycle::output::{claim_row_envelope, worker_invocation_envelope};
-use crate::runs::_helpers::lifecycle::recall::claim_record;
 use crate::runs::constants::RECALL_BATCH_ROWS;
+use crate::runs::main::execution::worker_sink_envelope::worker_sink_envelope;
+use crate::runs::main::execution::worker_sink_row::worker_sink_row;
 use crate::runs::models::RunExecution;
 use crate::worker::models::WorkerClient;
 use dagnet_api::api::constants::BODY_BYTES;
@@ -159,11 +159,9 @@ impl RecallStoreOpener for ClaimedSinkOpener {
         let claimed_at = execution
             .claimed_at
             .ok_or_else(|| failure("the server does not report when the run was claimed", false))?;
-        let claimed: RowEnvelope = worker_invocation_envelope(
-            claim_row_envelope(
-                execution.claim.claim_id,
-                (claimed_at, execution.sqb_version),
-            ),
+        let claimed: RowEnvelope = worker_sink_envelope(
+            execution.claim.claim_id,
+            (claimed_at, execution.sqb_version),
             &envelope.invocation_id,
         );
         Ok(Box::new(ClaimedSinkStore {
@@ -189,7 +187,7 @@ impl RecallStore for ClaimedSinkStore {
     fn insert(&self, rows: &[RecallRow], give_up: Instant) -> Result<InsertOutcome, StoreError> {
         let claimed: Vec<RecallRow> = rows
             .iter()
-            .map(|row| claim_record(&self.envelope, &transport_record(row)))
+            .map(|row| worker_sink_row(&self.envelope, &transport_record(row)))
             .collect::<Result<_, _>>()
             .map_err(|error| failure(error.to_string(), false))?;
         self.store.insert(&claimed, give_up)

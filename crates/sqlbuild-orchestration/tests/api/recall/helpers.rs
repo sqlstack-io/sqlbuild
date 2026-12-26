@@ -1,7 +1,7 @@
 //! Exercise native writer delivery and authenticated retries against both physical stores.
 
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::store_recall::main::read_recall_view::read_recall_view;
@@ -17,51 +17,13 @@ use sqlbuild_recall::records::models::{
 };
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::Table;
-use sqlbuild_recall::store::errors::StoreError;
-use sqlbuild_recall::store::models::InsertOutcome;
-use sqlbuild_recall::store::types::{RecallStore, RecallStoreOpener};
 use sqlbuild_recall::writer::main::start_recall_session::start_recall_session;
 use sqlbuild_recall::writer::models::DeliveryStream;
 use sqlbuild_recall::writer::models::SessionConfig;
 use uuid::Uuid;
 
 use crate::api::tests::output_helpers::stored_bytes;
-
-/// A live sink that keeps every row it is given.
-#[derive(Clone, Debug, Default)]
-struct RecordingSink(Arc<Mutex<Vec<RecallRow>>>);
-
-impl RecordingSink {
-    /// The rows the sink was given, in order.
-    fn rows(&self) -> Vec<RecallRow> {
-        self.0.lock().expect("sink rows").clone()
-    }
-}
-
-impl RecallStoreOpener for RecordingSink {
-    fn open(
-        &self,
-        _envelope: &RowEnvelope,
-        _give_up: Instant,
-    ) -> Result<Box<dyn RecallStore>, StoreError> {
-        Ok(Box::new(self.clone()))
-    }
-
-    fn batch_rows(&self) -> usize {
-        1_000
-    }
-
-    fn batch_window(&self) -> Duration {
-        Duration::from_millis(10)
-    }
-}
-
-impl RecallStore for RecordingSink {
-    fn insert(&self, rows: &[RecallRow], _give_up: Instant) -> Result<InsertOutcome, StoreError> {
-        self.0.lock().expect("sink rows").extend_from_slice(rows);
-        Ok(InsertOutcome::default())
-    }
-}
+use crate::api::tests::test_types::RecordingSink;
 
 fn record(row: RecallRow) -> RecallRecord {
     RecallRecord {

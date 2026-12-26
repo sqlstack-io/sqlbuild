@@ -234,7 +234,6 @@ impl RecallStoreOpener for FanOutOpener {
             envelope: envelope.clone(),
         };
         let thread_shared: Arc<SinkShared> = Arc::clone(&shared);
-        // Counted like the delivery thread, so a process never shuts its interpreter down under a sink still writing.
         LIVE_DELIVERIES.fetch_add(1, Ordering::SeqCst);
         let feed: Option<SyncSender<SinkBatch>> = match std::thread::Builder::new()
             .name("recall-live-sink".to_owned())
