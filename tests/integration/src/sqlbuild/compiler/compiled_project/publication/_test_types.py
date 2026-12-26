@@ -32,6 +32,15 @@ class ClaimedWorker(NamedTuple):
     bearer: str
 
 
+class ServedCopy(NamedTuple):
+    """A location serving a project whose first warehouse sync completed."""
+
+    api: SnapshotApi
+    location: Popen[bytes]
+    control: Path
+    log: Path
+
+
 class ScheduledWorker(NamedTuple):
     api: SnapshotApi
     project: Path
@@ -1121,6 +1130,14 @@ class SinkPlanPreviewTestCase:
 
 
 @dataclass(frozen=True)
+class UnsyncedHistoryPlanTestCase:
+    description: str
+    # The plans' settings in order; the last asks for the changed-build count.
+    settings: tuple[dict[str, object], ...]
+    expected_changed_runs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class HeldPlanTestCase:
     description: str
     settings: tuple[dict[str, object], ...]
@@ -1477,6 +1494,8 @@ class CancelledWriteTestCase:
     files: dict[str, str]
     expected_statuses: dict[str, str]
     expected_rerun: list[str]
+    # How long after the cancel lands a finished step's result write still runs; 0 adds no wait.
+    result_write_seconds: float = 0
 
 
 @dataclass(frozen=True)

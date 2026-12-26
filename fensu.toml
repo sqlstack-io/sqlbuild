@@ -1922,6 +1922,18 @@ reason = "The header projections implement Debug manually because their cached p
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
+path = "crates/sqlbuild-cli/src/native_commands/models.rs"
+symbols = ["RecallDeliveries"]
+reason = "RecallDeliveries implements Debug manually to keep the location's session bearer out of debug output; other models derive it."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/sqlbuild-python-output/src/recall/models.rs"
+symbols = ["DeliveryHost"]
+reason = "DeliveryHost implements Debug manually because it holds the interpreter token, which does not implement Debug; other models derive it."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
 path = "crates/sqlbuild-python-front/src/cursor/models.rs"
 symbols = ["CursorSession"]
 reason = "CursorSession implements Debug manually because it holds the interpreter token, which does not implement Debug; other models derive it."
