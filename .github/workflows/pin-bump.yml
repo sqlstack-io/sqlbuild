@@ -19,8 +19,9 @@ permissions:
   contents: read
 
 # One group per cron, so a waiting hourly run never replaces, and cancels, a waiting weekly one.
+# A manual run, which bumps SQLBabel too, queues with the hourly runs.
 concurrency:
-  group: pin-bump-${{ github.event.schedule || github.event_name }}
+  group: pin-bump-${{ github.event.schedule || '17 * * * *' }}
   cancel-in-progress: false
 
 jobs:

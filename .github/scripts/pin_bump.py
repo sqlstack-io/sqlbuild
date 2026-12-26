@@ -130,7 +130,7 @@ def sibling_commit_on(name: str, rev: str, current: str) -> str | None:
 def _pins_only(directory: str, commit: str, rev: str) -> bool:
     """Whether `commit`'s Cargo.toml pins SQLBabel to `rev` and nothing else.
 
-    False for a commit main's history does not hold, such as one from a deleted branch.
+    False for a commit Git cannot fetch, such as one from a deleted branch.
     """
     try:
         manifest: str = git(directory, "show", f"{commit}:Cargo.toml")
