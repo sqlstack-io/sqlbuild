@@ -1971,6 +1971,20 @@
        {
         "kind": "store_false",
         "options": [
+         "--no-audits"
+        ],
+        "dest": "run_audits",
+        "nargs": 0,
+        "const": false,
+        "default": true,
+        "help": {
+         "suppress": true
+        },
+        "group": 1
+       },
+       {
+        "kind": "store_false",
+        "options": [
          "--no-python"
         ],
         "dest": "include_python",

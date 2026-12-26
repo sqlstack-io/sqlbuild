@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    ChangedAuditEditE2ETestCase,
     ChangedBuildE2ETestCase,
     ChangedCrashE2ETestCase,
     ChangedFailedBuildE2ETestCase,
@@ -24,6 +25,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     CHANGED_ANY,
+    CHANGED_BUILDS_AUDITS_FIXTURE,
     CHANGED_BUILDS_FAILED_BUILD_FIXTURE,
     CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE,
     CHANGED_BUILDS_REACH_FIXTURE,
@@ -39,6 +41,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     changed_build_steps,
     changed_failed_build_outcome,
     changed_in_flight_outcome,
+    changed_plan_runs,
     kill_changed_build_mid_write,
     prepare_changed_project,
     run_changed_build,
@@ -69,6 +72,10 @@ EXPECTED_CHANGED_RUNS: tuple[tuple[str, frozenset[str]], ...] = (
     ("after the plain build", frozenset()),
     ("full refresh", EVERY_MODEL),
 )
+
+
+_CUSTOMER_QUALITY: str = "python/nodes/audits/customer_quality.py"
+_UNAUDITED_JOB: str = "staging_unaudited_job"
 
 
 @pytest.mark.parametrize(
@@ -138,6 +145,125 @@ def test_given_models_calling_functions_when_building_with_changed_then_only_cha
 
     assert tuple(observed) == test_case.expected_ran
     assert function_reads == [(2, 2)]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedAuditEditE2ETestCase(
+            description="a SQL generic audit's body",
+            path="sql/audits/generic/order_below_limit.sql",
+            old_text="> 1000",
+            new_text="> 999",
+            expected_ran=frozenset({"stg_orders"}),
+        ),
+        ChangedAuditEditE2ETestCase(
+            description="a Python audit factory's case",
+            path=_CUSTOMER_QUALITY,
+            old_text="customer_id <=",
+            new_text="customer_id <",
+            expected_ran=frozenset({"stg_customers"}),
+        ),
+        ChangedAuditEditE2ETestCase(
+            description="a helper the factory imports",
+            path="python/nodes/shared/limits.py",
+            old_text="= 1000",
+            new_text="= 999",
+            expected_ran=frozenset({"stg_customers"}),
+        ),
+        ChangedAuditEditE2ETestCase(
+            description="the factory's docstring alone",
+            path=_CUSTOMER_QUALITY,
+            old_text="stay in the range",
+            new_text="stay within the range",
+            expected_ran=frozenset(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_audit_edit_when_building_with_changed_then_its_model_reruns_for_its_checks(
+    test_case: ChangedAuditEditE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=DUCKDB_CHANGED)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_AUDITS_FIXTURE)
+    first: frozenset[str] = run_changed_build(project_dir, ("--changed",))
+    edited: Path = project_dir / test_case.path
+    edited.write_text(
+        edited.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+    planned: dict[str, str] = changed_plan_runs(project_dir, ("--changed",))
+
+    assert first == EVERY_MODEL
+    assert planned == {name: "audits changed" for name in test_case.expected_ran}
+    assert run_changed_build(project_dir, ("--changed",)) == test_case.expected_ran
+    assert run_changed_build(project_dir, ("--changed",)) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedBuildE2ETestCase(
+            description="duckdb",
+            warehouse=DUCKDB_CHANGED,
+            expected_ran=(
+                ("a build without audits", EVERY_MODEL),
+                ("a changed build without audits", frozenset()),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_builds_without_audits_when_building_with_changed_then_audited_models_stay_skipped(
+    test_case: ChangedBuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=test_case.warehouse)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_AUDITS_FIXTURE)
+    observed: tuple[tuple[str, frozenset[str]], ...] = (
+        ("a build without audits", run_changed_build(project_dir, ("--no-audits",))),
+        (
+            "a changed build without audits",
+            run_changed_build(project_dir, ("--changed", "--no-audits")),
+        ),
+    )
+
+    assert observed == test_case.expected_ran
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedBuildE2ETestCase(
+            description="duckdb",
+            warehouse=DUCKDB_CHANGED,
+            expected_ran=(
+                ("plan --changed", frozenset({"stg_customers", "stg_orders"})),
+                ("plan of the job without audits", frozenset()),
+                ("build of the job without audits", frozenset()),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_job_without_audits_when_planning_and_building_it_with_changed_then_both_agree(
+    test_case: ChangedBuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=test_case.warehouse)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_AUDITS_FIXTURE)
+    run_changed_build(project_dir, ("--no-audits",))
+    observed: tuple[tuple[str, frozenset[str]], ...] = (
+        ("plan --changed", frozenset(changed_plan_runs(project_dir, ("--changed",)))),
+        (
+            "plan of the job without audits",
+            frozenset(changed_plan_runs(project_dir, ("--select", _UNAUDITED_JOB))),
+        ),
+        (
+            "build of the job without audits",
+            run_changed_build(project_dir, ("--select", _UNAUDITED_JOB)),
+        ),
+    )
+
+    assert observed == test_case.expected_ran
 
 
 @pytest.mark.parametrize(

@@ -416,7 +416,6 @@ fn changed_decision(
 ) -> PyResult<Option<ChangedDecision>> {
     let plan: (&Bound<'_, PyAny>, &Bound<'_, PyAny>) =
         (&native_field(pipeline, "plan_output")?, project);
-    let full_refresh: bool = native_field(request, "full_refresh")?.is_truthy()?;
     let py = request.py();
     let reads: Bound<'_, PlannerReads> = match &invocation.preview {
         Some(preview) => preview.reads.clone(),
@@ -427,7 +426,7 @@ fn changed_decision(
         )
         .handle(py)?,
     };
-    let changed = preview_changed(plan, reads.get().reads(), (policy, full_refresh));
+    let changed = preview_changed(plan, reads.get().reads(), (policy, request));
     reads.get().reads().close_consumption(py)?;
     let (decision, warnings) = changed?;
     for warning in warnings {

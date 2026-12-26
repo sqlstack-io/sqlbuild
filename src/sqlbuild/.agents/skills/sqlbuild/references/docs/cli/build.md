@@ -94,7 +94,7 @@ reach = "job"             # or "all"
 
 | Kind | Triggers when |
 | --- | --- |
-| `definition` | SQL, config, hooks, contract, or a called function changed (default for CLI) |
+| `definition` | SQL, config, hooks, contract, a called function, or an attached audit changed (default for CLI) |
 | `source_data` | A source's [freshness](../concepts/sources.md#source-freshness) changed (included by default for scheduled jobs with `settings = { changed = true }`) |
 
 Write kinds with `=` (`--changed=definition`, not `--changed definition`). Preview decisions with
@@ -103,6 +103,10 @@ Write kinds with `=` (`--changed=definition`, not `--changed definition`). Previ
 - **Always runs:** New models, models whose last build failed mid-write or whose relation is
   missing, `--full-refresh` / cursor overrides, renamed models, models with unresolvable inputs or
   upstream Python assets, and models whose unselected upstream still needs to build.
+- **Audits:** A model runs again for its checks when an attached audit changed: a SQL audit's
+  body, an audit factory's cases, or a helper the factory imports. Docstring edits don't count,
+  and builds with `--no-audits` don't compare audits. Models reading it run only if something else
+  changed.
 - **Reach (`--reach job` default):** Stops propagating downstream at a model owned by another
   scheduled job (schedule, calendar, or sensor) unless the current job also owns it. `--reach all`
   builds every downstream model.

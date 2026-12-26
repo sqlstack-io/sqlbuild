@@ -1,0 +1,7 @@
+name = "staging_unaudited_job"
+description = "Rebuild changed staging models without running their audits."
+select = "stg_orders stg_customers"
+
+[settings]
+changed = true
+run_audits = false

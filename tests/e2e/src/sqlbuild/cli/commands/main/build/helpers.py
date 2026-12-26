@@ -1551,6 +1551,9 @@ CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE: Path = (
 CHANGED_BUILDS_TWO_UP_FIXTURE: Path = (
     REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_two_up"
 )
+CHANGED_BUILDS_AUDITS_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_audits"
+)
 # Counts new source data too, so a build follows consumed inputs alone, whatever the defaults.
 CHANGED_ANY: str = "--changed=definition,source_data"
 CHANGED_BUILDS_FAILED_BUILD_FIXTURE: Path = (
@@ -1664,6 +1667,19 @@ def run_changed_build(project_dir: Path, arguments: tuple[str, ...]) -> frozense
     """Wait out the order skew, build successfully, and return the models and seeds written."""
 
     return changed_build_output(project_dir, arguments)[0]
+
+
+def changed_plan_runs(project_dir: Path, arguments: tuple[str, ...]) -> dict[str, str]:
+    """Plan with `arguments` and return each model `--changed` would run with its reason."""
+
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("plan", "--json", *arguments), project_dir=project_dir
+    )
+    assert plan.returncode == 0, plan.stdout + plan.stderr
+    return {
+        run["node"].removeprefix("model:"): run["reason"]
+        for run in json.loads(plan.stdout)["changed"]["runs"]
+    }
 
 
 def changed_build_output(
