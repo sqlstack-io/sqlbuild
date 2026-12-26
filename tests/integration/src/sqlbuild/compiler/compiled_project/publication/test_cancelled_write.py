@@ -65,6 +65,8 @@ def busy_bookkeeping(self, connection, sql):
             time.sleep(0.02)
         CANCELLED_AT.append(time.monotonic())
         while time.monotonic() < CANCELLED_AT[0] + RESULT_WRITE_SECONDS:
+            if (DIRECTORY / "cancelled").exists():
+                raise RuntimeError("The stalled result write was left behind.")
             time.sleep(0.05)
     return EXECUTE(self, connection=connection, sql=sql)
 
@@ -110,6 +112,7 @@ _STATUSES: dict[str, str] = {
     "asset:fulfil[ship]": "success",
     "asset:fulfil[stuck]": "cancelled",
 }
+_STALLED_STATUSES: dict[str, str] = dict.fromkeys(_STATUSES, "cancelled")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a cancel stops the worker with SIGTERM")
@@ -134,6 +137,15 @@ _STATUSES: dict[str, str] = {
             result_write_seconds=8,
         ),
         CancelledWriteTestCase(
+            description="with result writes stalling past the extra time a cancel gives them",
+            job_select="fulfil",
+            job_settings="\n[settings]\nconcurrency = 5\n",
+            files={},
+            expected_statuses=_STALLED_STATUSES,
+            expected_rerun=["bill", "label", "pack", "pick", "ship", "stuck"],
+            result_write_seconds=30,
+        ),
+        CancelledWriteTestCase(
             description="in ingress",
             job_select="+raw_steps",
             job_settings=INGRESS_JOB_SETTINGS,
@@ -149,6 +161,15 @@ _STATUSES: dict[str, str] = {
             expected_statuses=_STATUSES,
             expected_rerun=["bill", "stuck"],
             result_write_seconds=8,
+        ),
+        CancelledWriteTestCase(
+            description="in ingress, with result writes stalling past their extra time",
+            job_select="+raw_steps",
+            job_settings=INGRESS_JOB_SETTINGS,
+            files=INGRESS_LOADER_FILES,
+            expected_statuses=_STALLED_STATUSES,
+            expected_rerun=["bill", "label", "pack", "pick", "ship", "stuck"],
+            result_write_seconds=30,
         ),
     ],
     ids=lambda case: case.description,

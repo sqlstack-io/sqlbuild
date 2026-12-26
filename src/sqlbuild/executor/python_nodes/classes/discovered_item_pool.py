@@ -21,6 +21,7 @@ from sqlbuild.executor.node_results.main._direct_store import build_direct_node_
 from sqlbuild.executor.python_nodes.constants import (
     ABANDONED_STEPS_NOTICE,
     CANCEL_REPEAT_SECONDS,
+    RESULT_WRITE_GRACE_SECONDS,
 )
 from sqlbuild.executor.python_nodes.exceptions import StepCancelled
 from sqlbuild.executor.python_nodes.main._callbacks_deadline import callbacks_deadline
@@ -222,22 +223,22 @@ class DiscoveredItemPool:
         return callbacks_deadline(item.node.name for item in self._running.values())
 
     def _report_until(self, deadline: float) -> None:
-        """Report items as they end, waiting past `deadline` while any writes its result."""
+        """Report items as they end, waiting a capped while past `deadline` for result writes."""
 
         for item in self._unstarted():
             self._report_cancelled(item=item)
+        until: float = deadline
         while self._running:
             cancel_running_statements()
             deadline = max(deadline, self._callbacks_deadline())
+            until = deadline + (RESULT_WRITE_GRACE_SECONDS if self._writing() else 0.0)
             done: set[Future[PythonNodeExecutionResult]]
             done, _ = wait(
                 self._running,
-                timeout=CANCEL_REPEAT_SECONDS
-                if self._writing()
-                else max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - monotonic())),
+                timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, until - monotonic())),
                 return_when=FIRST_COMPLETED,
             )
-            if not done and monotonic() >= deadline and not self._writing():
+            if not done and monotonic() >= until:
                 break
             for future in [future for future in self._running if future in done]:
                 self._report_ended(future)
@@ -245,9 +246,7 @@ class DiscoveredItemPool:
             return
         steps: str = ", ".join(sorted(item.node.name for item in self._running.values()))
         _ = sys.stderr.write(
-            ABANDONED_STEPS_NOTICE.format(
-                steps=steps, seconds=round(deadline - self._cancel_started)
-            )
+            ABANDONED_STEPS_NOTICE.format(steps=steps, seconds=round(until - self._cancel_started))
         )
         for item in self._running.values():
             self._report_cancelled(item=item)
