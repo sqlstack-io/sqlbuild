@@ -50,7 +50,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     moved_model_plans,
     plan_before_sync,
     plan_from_copy,
-    plans_before_publication_syncs,
     plans_from_copy,
     run_sqb,
     snapshot_api,
@@ -761,16 +760,20 @@ def test_given_a_plan_without_history_when_a_changed_plan_follows_in_its_runtime
 
     # The new publication's sync can't complete, so no changed-build count reads the history
     # first: the plain plan is the first to read the copy of the new publication.
-    plans: list[dict[str, Any]] = plans_before_publication_syncs(
+    requests: list[tuple[list[str], dict[str, object]]] = [
+        (["model:order_count"], settings) for settings in (*planned_first, {"changed": True})
+    ]
+    plans: list[dict[str, Any]] = plans_from_copy(
         tmp_path,
         project,
-        {
+        requests,
+        frozenset(range(len(requests))),
+        edited={
             "sql/models/order_dates.sql": (
                 'MODEL (description "Order dates.", materialized view);\n'
                 'SELECT ordered_at FROM __ref("orders")\n'
             )
         },
-        [(["model:order_count"], settings) for settings in (*planned_first, {"changed": True})],
     )
 
     log: str = (tmp_path / "location.log").read_text()
