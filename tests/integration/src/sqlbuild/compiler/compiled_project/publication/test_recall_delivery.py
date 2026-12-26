@@ -295,6 +295,73 @@ def test_given_an_invocation_without_its_header_when_its_heartbeats_go_stale_the
     "test_case",
     [
         RecallDeliveryTestCase(
+            "a worker killed after its header, before its delivery rows",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(17,)],
+            files={"sqlbuild_project.toml": RECALL_PROJECT},
+            heartbeat_seconds="0.5",
+            removed=("recall_delivery",),
+        ),
+        RecallDeliveryTestCase(
+            "a worker killed before its header and its delivery rows",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(17,)],
+            files={"sqlbuild_project.toml": RECALL_PROJECT},
+            heartbeat_seconds="0.5",
+            expected_incomplete=1,
+            removed=("recall_invocations", "recall_delivery"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_worker_killed_before_its_delivery_rows_when_its_run_settles_then_the_store_holds_it_once_marked_incomplete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: RecallDeliveryTestCase
+) -> None:
+    monkeypatch.setenv("SQLBUILD_RECALL_DELIVERY_SECONDS", "2")
+    monkeypatch.setenv("SQLBUILD_RECALL_HEARTBEAT_SECONDS", test_case.heartbeat_seconds)
+    with scheduled_worker(tmp_path, monkeypatch, test_case, serve_location=True) as worker:
+        store, listed, orphan, _, blocked = orphaned_delivery(
+            worker, test_case.blocked_mode, test_case.removed
+        )
+        drained: list[dict[str, Any]] = wait_for_recall_delivery(
+            worker, len(blocked), lambda report: report["missing"] == 0 and report["delivered"] > 0
+        )
+        assert sum(report["delivered"] for report in drained[len(blocked) :]) == len(listed)
+        assert sum(report.get("incomplete", 0) for report in drained) == (
+            test_case.expected_incomplete
+        ), drained
+        # Each stream gets a delivery row with nothing counted and its flush incomplete.
+        stand_ins: list[tuple[Any, ...]] = recall_view_rows(
+            store,
+            "SELECT stream, accepted, flush_complete FROM recall_delivery WHERE invocation_id IN (?)",
+            {orphan},
+        )
+        assert stand_ins == sorted(
+            (stream, 0, 0)
+            for stream in ("artifacts", "diagnostics", "events", "invocation", "output")
+        )
+        shown: list[tuple[Any, ...]] = recall_view_rows(
+            store,
+            "SELECT flush_complete, complete FROM output_invocations WHERE invocation_id IN (?)",
+            {orphan},
+        )
+        assert shown == [(0, 0)]
+        # The delivery rows mark it delivered, so later passes copy nothing again.
+        settled: list[dict[str, Any]] = wait_for_recall_delivery(
+            worker, len(drained), lambda report: report["missing"] == 0
+        )
+        assert settled[-1]["delivered"] == 0, settled
+        assert target_recall_copies(worker.project, listed) == dict.fromkeys(listed, 1)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecallDeliveryTestCase(
             "a worker invocation whose header reaches the server late",
             "SELECT 17 AS amount",
             "SELECT amount FROM orders",

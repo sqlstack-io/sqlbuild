@@ -1,6 +1,9 @@
+use sqlbuild_recall::records::models::RecallValue;
+use sqlbuild_recall::writer::models::DeliveryStream;
+
 use crate::recall::_helpers::stand_in::Header;
-use crate::recall::tests::helpers::{PID, decided, stand_in_header};
-use crate::recall::tests::test_types::StandInTestCase;
+use crate::recall::tests::helpers::{PID, decided, stand_in_deliveries, stand_in_header};
+use crate::recall::tests::test_types::{DeliveryStandInTestCase, StandInTestCase};
 
 #[test]
 fn given_an_invocation_without_its_header_when_no_more_rows_can_come_then_a_stand_in_names_its_first_heartbeat()
@@ -51,6 +54,42 @@ fn given_an_invocation_without_its_header_when_no_more_rows_can_come_then_a_stan
         assert_eq!(
             decided(&test_case),
             test_case.expected_header,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_copied_invocation_without_its_delivery_rows_when_copied_then_each_stream_gets_an_incomplete_stand_in()
+ {
+    let test_cases = [
+        DeliveryStandInTestCase {
+            description: "a worker that died before writing its delivery rows gets one incomplete row per stream",
+            own_delivery: false,
+            expected_rows: Some(
+                DeliveryStream::ALL
+                    .iter()
+                    .map(|stream| {
+                        (
+                            RecallValue::Text(stream.as_str().to_owned()),
+                            RecallValue::Integer(0),
+                        )
+                    })
+                    .collect(),
+            ),
+        },
+        DeliveryStandInTestCase {
+            description: "an invocation whose own delivery rows were copied keeps them",
+            own_delivery: true,
+            expected_rows: None,
+        },
+    ];
+
+    for test_case in test_cases {
+        assert_eq!(
+            stand_in_deliveries(test_case.own_delivery),
+            test_case.expected_rows,
             "{}",
             test_case.description
         );

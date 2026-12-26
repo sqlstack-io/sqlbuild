@@ -129,8 +129,9 @@ fn node_status<'a>(
         };
         match state.get(upstream) {
             Some(Status::Runs {
-                groups: carried, ..
-            }) => {
+                reason,
+                groups: carried,
+            }) if !checks_only(reason) => {
                 running.get_or_insert(upstream);
                 groups.extend(carried.iter().cloned());
             }
@@ -140,17 +141,23 @@ fn node_status<'a>(
                 held.get_or_insert(upstream);
                 groups.extend(carried.iter().cloned());
             }
-            Some(Status::Unaffected) | None => {}
+            Some(Status::Runs { .. } | Status::Unaffected) | None => {}
         }
     }
     for change in &own {
         groups.insert(holding_jobs(node, change, context));
     }
-    let reason: Option<RunReason> = match (own.into_iter().next(), running) {
-        (Some(change), _) => Some(change.reason),
-        (None, Some(upstream)) => Some(RunReason::UpstreamRuns(upstream.clone())),
-        (None, None) if held.is_some() => None,
-        (None, None) => return Status::Unaffected,
+    let checks: Option<RunReason> = own
+        .iter()
+        .find(|change| checks_only(&change.reason))
+        .map(|change| change.reason.clone());
+    let data_change: Option<Change> = own.into_iter().find(|change| !checks_only(&change.reason));
+    let reason: Option<RunReason> = match (data_change, running, checks) {
+        (Some(change), _, _) => Some(change.reason),
+        (None, Some(upstream), _) => Some(RunReason::UpstreamRuns(upstream.clone())),
+        (None, None, Some(checks)) => Some(checks),
+        (None, None, None) if held.is_some() => None,
+        (None, None, None) => return Status::Unaffected,
     };
     if let Some(jobs) = context.triggered.get(&node.key)
         && groups.iter().all(|holding| outside(holding, jobs))
@@ -201,14 +208,20 @@ fn own_changes(node: &NodeFacts, context: &Context<'_>) -> Vec<Change> {
     changes
 }
 
-/// A planner change of the definition itself counts as Definition; every other forced run always counts.
+/// A planner change of the definition itself, or of its audits, counts as Definition; every other forced run always counts.
 fn forced_kind(forced: &ForcedRun) -> Option<ChangeKind> {
     match forced {
         ForcedRun::PlannerChange(kind) if DEFINITION_PLANNER_CHANGES.contains(&kind.as_str()) => {
             Some(ChangeKind::Definition)
         }
+        ForcedRun::AuditsChanged => Some(ChangeKind::Definition),
         _ => None,
     }
+}
+
+/// A run for the node's own checks, which rebuilds the same data, so its readers need not run.
+fn checks_only(reason: &RunReason) -> bool {
+    matches!(reason, RunReason::Forced(ForcedRun::AuditsChanged))
 }
 
 /// True when none of the jobs holding a change refresh the node.

@@ -1774,6 +1774,17 @@ class ChangedBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ChangedAuditEditE2ETestCase:
+    """One edit to an audit, the factory or helper behind one, and the models `--changed` reruns."""
+
+    description: str
+    path: str
+    old_text: str
+    new_text: str
+    expected_ran: frozenset[str]
+
+
+@dataclass(frozen=True)
 class ChangedCrashE2ETestCase:
     description: str
     warehouse: ChangedWarehouse

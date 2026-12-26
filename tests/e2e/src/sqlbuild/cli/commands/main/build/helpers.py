@@ -1551,6 +1551,12 @@ CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE: Path = (
 CHANGED_BUILDS_TWO_UP_FIXTURE: Path = (
     REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_two_up"
 )
+CHANGED_BUILDS_AUDITS_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_audits"
+)
+CHANGED_BUILDS_AUDITS_NO_ROWS_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_audits_no_rows"
+)
 # Counts new source data too, so a build follows consumed inputs alone, whatever the defaults.
 CHANGED_ANY: str = "--changed=definition,source_data"
 CHANGED_BUILDS_FAILED_BUILD_FIXTURE: Path = (
@@ -1654,7 +1660,12 @@ def prepare_changed_project(*, tmp_path: Path, warehouse: ChangedWarehouse) -> P
 def add_changed_overlay(project_dir: Path, fixture: Path) -> None:
     """Overlay one of the DuckShop changed-builds cases on the base case."""
 
-    for path in (*fixture.rglob("*.sql"), *fixture.rglob("*.py"), *fixture.rglob("*.toml")):
+    for path in (
+        *fixture.rglob("*.sql"),
+        *fixture.rglob("*.py"),
+        *fixture.rglob("*.toml"),
+        *fixture.rglob("*.yml"),
+    ):
         destination: Path = project_dir / path.relative_to(fixture)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -1664,6 +1675,19 @@ def run_changed_build(project_dir: Path, arguments: tuple[str, ...]) -> frozense
     """Wait out the order skew, build successfully, and return the models and seeds written."""
 
     return changed_build_output(project_dir, arguments)[0]
+
+
+def changed_plan_runs(project_dir: Path, arguments: tuple[str, ...]) -> dict[str, str]:
+    """Plan with `arguments` and return each model `--changed` would run with its reason."""
+
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("plan", "--json", *arguments), project_dir=project_dir
+    )
+    assert plan.returncode == 0, plan.stdout + plan.stderr
+    return {
+        run["node"].removeprefix("model:"): run["reason"]
+        for run in json.loads(plan.stdout)["changed"]["runs"]
+    }
 
 
 def changed_build_output(

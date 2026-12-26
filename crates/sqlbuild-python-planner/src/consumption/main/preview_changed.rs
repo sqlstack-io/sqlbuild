@@ -8,14 +8,14 @@ use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use sqlbuild_python_front::native_host::types::ConsumptionReads;
 use sqlbuild_state::consumption::models::{ChangedPolicy, ConsumptionHistory};
 
-/// What `plan --changed` previews: what a build would run now, read without recording anything.
+/// What a build with `request`'s flags would run now, read without recording anything.
 pub fn preview_changed<R: ConsumptionReads + ?Sized>(
     (plan, project): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     reads: &R,
-    (policy, full_refresh): (&ChangedPolicy, bool),
+    (policy, request): (&ChangedPolicy, &Bound<'_, PyAny>),
 ) -> PyResult<(ChangedDecision, Vec<String>)> {
     let py: Python<'_> = plan.py();
-    let facts: BuildFacts = build_facts((plan, project), (true, full_refresh))?;
+    let facts: BuildFacts = build_facts((plan, project), (true, request))?;
     let (history, warnings): (ConsumptionHistory, Vec<String>) =
         read_history(py, reads, (&facts, Some(policy)))?;
     Ok((changed_decision(&facts, &history, policy), warnings))

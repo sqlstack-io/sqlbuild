@@ -10,15 +10,31 @@ use sqlbuild_recall::store::errors::{StoreError, StoreErrorKind};
 use sqlbuild_recall::store::models::InsertOutcome;
 use sqlbuild_recall::store::types::{RecallStore, RecallStoreOpener};
 use sqlbuild_recall::writer::constants::{BATCH_ROWS, BATCH_WINDOW_MS};
-use sqlbuild_recall::writer::models::SessionStore;
+use sqlbuild_recall::writer::models::{FanOutOpener, SessionStore};
 
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::constants::RECALL_BATCH_ROWS;
+use crate::runs::main::execution::worker_sink_envelope::worker_sink_envelope;
+use crate::runs::main::execution::worker_sink_row::worker_sink_row;
+use crate::runs::models::RunExecution;
 use crate::worker::models::WorkerClient;
 use dagnet_api::api::constants::BODY_BYTES;
 
 #[derive(Debug)]
 struct WorkerRecallOpener(WorkerClient);
+
+/// Opens `sink` under the server's envelope for the claim, read once from the run's execution, so its rows carry the identities the server stores.
+#[derive(Debug)]
+struct ClaimedSinkOpener {
+    client: WorkerClient,
+    sink: Arc<dyn RecallStoreOpener>,
+}
+
+/// A sink whose rows are rewritten as the server rewrites the worker's rows.
+struct ClaimedSinkStore {
+    store: Box<dyn RecallStore>,
+    envelope: RowEnvelope,
+}
 
 struct WorkerRecallStore {
     runtime: tokio::runtime::Runtime,
@@ -58,6 +74,18 @@ impl WorkerClient {
         SessionStore::Hosted(Arc::new(WorkerRecallOpener(self.clone())))
     }
 
+    /// `recall_store`, also writing every batch to `sink` under the identities the server stores, until the sink misses one; the server's copy decides each outcome.
+    #[must_use]
+    pub fn recall_store_with_sink(&self, sink: Arc<dyn RecallStoreOpener>) -> SessionStore {
+        SessionStore::Hosted(Arc::new(FanOutOpener {
+            primary: Arc::new(WorkerRecallOpener(self.clone())),
+            sink: Arc::new(ClaimedSinkOpener {
+                client: self.clone(),
+                sink,
+            }),
+        }))
+    }
+
     /// The server owns common envelope columns and recomputes each row's content hash.
     pub async fn publish_recall(
         &self,
@@ -73,22 +101,7 @@ impl RecallStoreOpener for WorkerRecallOpener {
         envelope: &RowEnvelope,
         give_up: Instant,
     ) -> Result<Box<dyn RecallStore>, StoreError> {
-        if Instant::now() >= give_up {
-            return Err(failure("Recall delivery deadline expired", true));
-        }
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|_| failure("Recall delivery runtime could not start", false))?;
-        let client = {
-            let _entered = runtime.enter();
-            WorkerClient(
-                self.0
-                    .0
-                    .independent()
-                    .map_err(|_| failure("Recall HTTP client could not start", false))?,
-            )
-        };
+        let (runtime, client) = independent(&self.0, give_up)?;
         Ok(Box::new(WorkerRecallStore {
             runtime,
             client,
@@ -102,6 +115,90 @@ impl RecallStoreOpener for WorkerRecallOpener {
 
     fn batch_window(&self) -> Duration {
         Duration::from_millis(BATCH_WINDOW_MS)
+    }
+}
+
+/// A runtime and HTTP client of the delivery thread's own, once `give_up` has not passed.
+fn independent(
+    client: &WorkerClient,
+    give_up: Instant,
+) -> Result<(tokio::runtime::Runtime, WorkerClient), StoreError> {
+    if Instant::now() >= give_up {
+        return Err(failure("Recall delivery deadline expired", true));
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| failure("Recall delivery runtime could not start", false))?;
+    let client = {
+        let _entered = runtime.enter();
+        WorkerClient(
+            client
+                .0
+                .independent()
+                .map_err(|_| failure("Recall HTTP client could not start", false))?,
+        )
+    };
+    Ok((runtime, client))
+}
+
+impl RecallStoreOpener for ClaimedSinkOpener {
+    fn open(
+        &self,
+        envelope: &RowEnvelope,
+        give_up: Instant,
+    ) -> Result<Box<dyn RecallStore>, StoreError> {
+        let (runtime, client) = independent(&self.client, give_up)?;
+        let execution: RunExecution = runtime
+            .block_on(async {
+                tokio::time::timeout_at(tokio::time::Instant::from_std(give_up), client.execution())
+                    .await
+            })
+            .map_err(|_| failure("Recall delivery deadline expired", true))?
+            .map_err(|error| failure(error.to_string(), error.retryable()))?;
+        let claimed_at = execution
+            .claimed_at
+            .ok_or_else(|| failure("the server does not report when the run was claimed", false))?;
+        let claimed: RowEnvelope = worker_sink_envelope(
+            execution.claim.claim_id,
+            (claimed_at, execution.sqb_version),
+            &envelope.invocation_id,
+        );
+        Ok(Box::new(ClaimedSinkStore {
+            store: self.sink.open(&claimed, give_up)?,
+            envelope: claimed,
+        }))
+    }
+
+    fn take_information(&self) -> Vec<String> {
+        self.sink.take_information()
+    }
+
+    fn batch_rows(&self) -> usize {
+        self.sink.batch_rows()
+    }
+
+    fn batch_window(&self) -> Duration {
+        self.sink.batch_window()
+    }
+}
+
+impl RecallStore for ClaimedSinkStore {
+    fn insert(&self, rows: &[RecallRow], give_up: Instant) -> Result<InsertOutcome, StoreError> {
+        let claimed: Vec<RecallRow> = rows
+            .iter()
+            .map(|row| worker_sink_row(&self.envelope, &transport_record(row)))
+            .collect::<Result<_, _>>()
+            .map_err(|error| failure(error.to_string(), false))?;
+        self.store.insert(&claimed, give_up)
+    }
+
+    fn take_notices(&mut self) -> Vec<String> {
+        self.store.take_notices()
+    }
+
+    fn close(&mut self) {
+        self.store.close();
     }
 }
 
