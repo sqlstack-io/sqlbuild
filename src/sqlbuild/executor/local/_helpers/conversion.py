@@ -351,7 +351,7 @@ def _check(*, job: _CheckJob, empty: EmptyDuckDb, path: str) -> LocalSqlCheck:
 
 
 def _is_panic(error: BaseException) -> bool:
-    """Whether `error` is a Rust panic inside SQLBabel, which no Python handler expects."""
+    """Whether `error` is a SQLBabel panic, raised as PyO3's unexported `PanicException`."""
 
     kind: type[BaseException] = type(error)
     return kind.__module__ == PANIC_EXCEPTION_MODULE and kind.__name__ == PANIC_EXCEPTION_NAME

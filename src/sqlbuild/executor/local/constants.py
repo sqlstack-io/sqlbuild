@@ -20,7 +20,6 @@ SQLBABEL_PANIC_REASON: str = (
     "in the project's SQL: report it at https://github.com/sqlstack-io/sqlbabel/issues with this "
     "message and the test's SQL"
 )
-# PyO3 raises a Rust panic as `pyo3_runtime.PanicException`, a `BaseException` no module exports.
 PANIC_EXCEPTION_MODULE: str = "pyo3_runtime"
 PANIC_EXCEPTION_NAME: str = "PanicException"
 UNMOCKED_RELATION_HELP: str = (

@@ -12,6 +12,7 @@ from sqlbuild.executor.local.constants import (
     CONVERTED_DIALECT,
     SEED_FILE_REASON_CATEGORY,
     SEED_TYPE_REASON_CATEGORY,
+    SQLBABEL_PANIC_CATEGORY,
 )
 from sqlbuild.executor.local.models import ConvertedSql, LocalRefusal, LocalSeed, LocalSeedCast
 
@@ -41,6 +42,15 @@ def local_seed_cast(
     )
     if conversion.converted:
         return LocalSeedCast(sql=conversion.sql, macros=conversion.macros)
+    panics: tuple[LocalRefusal, ...] = tuple(
+        LocalRefusal(
+            category=refusal["category"], construct=refusal["construct"], reason=refusal["reason"]
+        )
+        for refusal in conversion.refusals
+        if refusal["category"] == SQLBABEL_PANIC_CATEGORY
+    )
+    if panics:
+        return panics
     refused: list[tuple[str, str]] = [
         column
         for column in seed.columns

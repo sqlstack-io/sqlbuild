@@ -103,27 +103,40 @@ def git(directory: str, *arguments: str) -> str:
     ).stdout.strip()
 
 
-def newest_commit_on(name: str, rev: str) -> str | None:
-    """The newest commit on `name`'s main whose Cargo.toml pins SQLBabel to `rev` alone, if any.
+def sibling_commit_on(name: str, rev: str, current: str) -> str | None:
+    """The commit `name` should be pinned to so it builds on SQLBabel `rev` alone, if any.
 
-    Walks main's Cargo.toml changes from the newest: main's head when the newest change pins
-    `rev`, else the commit before the newer change that moved away from it.
+    `current` when it already pins `rev`, so later runs on the same SQLBabel leave a moved sibling
+    alone. Otherwise the newest commit on main: main's head when main's newest Cargo.toml change
+    pins `rev`, else the commit before the newer change that moved away from it.
     """
     with tempfile.TemporaryDirectory() as directory:
         git(directory, "init", "-q")
         repository: str = SIBLING_REPOSITORY.format(name=name)
         git(directory, "fetch", "-q", "--filter=blob:none", repository, "main")
+        if _pins_only(directory, current, rev):
+            return current
         changes: list[str] = git(
             directory, "log", "--first-parent", "--format=%H", "FETCH_HEAD", "--", "Cargo.toml"
         ).split()
         newer: str | None = None
         for commit in changes:
-            manifest: str = git(directory, "show", f"{commit}:Cargo.toml")
-            revs: set[str] = {match.group(2) for match in SQLBABEL_PIN.finditer(manifest)}
-            if revs == {rev}:
+            if _pins_only(directory, commit, rev):
                 return git(directory, "rev-parse", "FETCH_HEAD" if newer is None else f"{newer}^")
             newer = commit
     return None
+
+
+def _pins_only(directory: str, commit: str, rev: str) -> bool:
+    """Whether `commit`'s Cargo.toml pins SQLBabel to `rev` and nothing else.
+
+    False for a commit main's history does not hold, such as one from a deleted branch.
+    """
+    try:
+        manifest: str = git(directory, "show", f"{commit}:Cargo.toml")
+    except subprocess.CalledProcessError:
+        return False
+    return {match.group(2) for match in SQLBABEL_PIN.finditer(manifest)} == {rev}
 
 
 def bump_sqlbabel(cargo: str, pyproject: str) -> tuple[str, str, str, tuple[str, ...]]:
@@ -131,7 +144,9 @@ def bump_sqlbabel(cargo: str, pyproject: str) -> tuple[str, str, str, tuple[str,
         raise SystemExit("Cargo.toml pins a SQLBabel crate in a form this script cannot move.")
     version: str = json.loads(fetch(SQLBABEL_PYPI))["info"]["version"]
     pin: re.Pattern[str] = re.compile(r'("sqlbabel==)([0-9.]+)(")')
-    if version_key(version) <= version_key(pinned_version(pin, pyproject, "pyproject.toml")):
+    # An equal version still runs: a sibling that was waiting may have moved to it since.
+    if version_key(version) < version_key(pinned_version(pin, pyproject, "pyproject.toml")):
+        print(f"pyproject.toml pins a newer sqlbabel; {version} would move it backwards.")
         return cargo, pyproject, version, ()
     tags: dict[str, str] = {
         dotted(tagged): commit for tagged, commit in release_tags(SQLBABEL_REPOSITORY).items()
@@ -142,7 +157,8 @@ def bump_sqlbabel(cargo: str, pyproject: str) -> tuple[str, str, str, tuple[str,
         raise SystemExit(f"SQLBabel {version} is on PyPI but has no v{version} tag yet.")
     waiting: list[str] = []
     for name in SIBLINGS:
-        commit: str | None = newest_commit_on(name, rev)
+        current: str = pinned_version(sibling_pin(name), cargo, "Cargo.toml")
+        commit: str | None = sibling_commit_on(name, rev, current)
         if commit is None:
             waiting.append(name)
         else:
@@ -152,7 +168,7 @@ def bump_sqlbabel(cargo: str, pyproject: str) -> tuple[str, str, str, tuple[str,
     return cargo, pyproject, version, tuple(waiting)
 
 
-def bump_sqlload(cargo: str, pyproject: str) -> tuple[str, str, str]:
+def bump_sqlload(cargo: str, pyproject: str) -> tuple[str, str, str, tuple[str, ...]]:
     version: str = json.loads(fetch(SQLLOAD_PYPI))["info"]["version"]
     pin: re.Pattern[str] = re.compile(r'("sqlload-api==)([0-9.]+)(")')
     if version_key(version) < version_key(pinned_version(pin, pyproject, "pyproject.toml")):

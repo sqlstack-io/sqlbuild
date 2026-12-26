@@ -18,8 +18,9 @@ on:
 permissions:
   contents: read
 
+# One group per cron, so a waiting hourly run never replaces, and cancels, a waiting weekly one.
 concurrency:
-  group: pin-bump
+  group: pin-bump-${{ github.event.schedule || github.event_name }}
   cancel-in-progress: false
 
 jobs:

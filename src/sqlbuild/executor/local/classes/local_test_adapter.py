@@ -123,7 +123,8 @@ class LocalTestAdapter(DuckDbAdapter):
             raise ExecutorInputError(
                 "SQLBabel refused SQL the local test run needed: "
                 + "; ".join(
-                    f"{refusal.get('code')}: {refusal.get('label')}"
+                    f"{refusal.get('code') or refusal.get('category')}: "
+                    f"{refusal.get('label') or refusal.get('construct')}"
                     for refusal in conversion.refusals
                 ),
                 code=CANNOT_RUN_LOCALLY_CODE,
