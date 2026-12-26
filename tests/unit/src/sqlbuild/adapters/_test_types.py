@@ -57,6 +57,7 @@ class AdapterRelationAgeMetadataCapabilityTestCase:
     description: str
     adapter: StrictAdapter
     expected_supported: bool
+    expected_synced: bool
 
 
 @dataclass(frozen=True)

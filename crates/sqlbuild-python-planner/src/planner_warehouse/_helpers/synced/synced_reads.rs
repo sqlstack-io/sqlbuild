@@ -2,10 +2,10 @@
 
 use crate::planner_strategy::main::model_entries::column_info::column_info;
 use crate::planner_warehouse::_helpers::synced::exception_types::WarehouseAccessRefusedError;
-use chrono::SecondsFormat;
+use chrono::{DateTime, Datelike, SecondsFormat, Timelike, Utc};
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
+use pyo3::types::{PyDateTime, PyDict, PyDictMethods, PyString, PyTuple, PyTzInfo};
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -20,25 +20,48 @@ pub(crate) fn refused(access: &str) -> pyo3::PyErr {
     ))
 }
 
+/// The relation as the adapter lists it, with the ages the sync recorded.
 pub(crate) fn relation_info<'py>(
     py: Python<'py>,
     relation: &StateRelation,
 ) -> PyResult<Bound<'py, PyAny>> {
-    call_with(
-        &host_entry(py, AdapterHost::RelationInfo)?,
-        &[
-            (
-                "database",
-                relation.database.as_deref().into_pyobject(py)?.into_any(),
-            ),
-            ("schema", PyString::new(py, &relation.schema).into_any()),
-            ("name", PyString::new(py, &relation.name).into_any()),
-            (
-                "relation_type",
-                PyString::new(py, &relation.relation_type).into_any(),
-            ),
-        ],
-    )
+    let mut fields: Vec<(&str, Bound<'py, PyAny>)> = vec![
+        (
+            "database",
+            relation.database.as_deref().into_pyobject(py)?.into_any(),
+        ),
+        ("schema", PyString::new(py, &relation.schema).into_any()),
+        ("name", PyString::new(py, &relation.name).into_any()),
+        (
+            "relation_type",
+            PyString::new(py, &relation.relation_type).into_any(),
+        ),
+    ];
+    for (name, age) in [
+        ("created_at", relation.created_at),
+        ("last_altered_at", relation.last_altered_at),
+    ] {
+        if let Some(age) = age {
+            fields.push((name, python_datetime(py, age)?));
+        }
+    }
+    call_with(&host_entry(py, AdapterHost::RelationInfo)?, &fields)
+}
+
+/// `at` as an aware Python datetime in UTC.
+fn python_datetime(py: Python<'_>, at: DateTime<Utc>) -> PyResult<Bound<'_, PyAny>> {
+    Ok(PyDateTime::new(
+        py,
+        at.year(),
+        u8::try_from(at.month()).unwrap_or(1),
+        u8::try_from(at.day()).unwrap_or(1),
+        u8::try_from(at.hour()).unwrap_or(0),
+        u8::try_from(at.minute()).unwrap_or(0),
+        u8::try_from(at.second()).unwrap_or(0),
+        at.nanosecond() / 1_000 % 1_000_000,
+        Some(&PyTzInfo::utc(py)?.to_owned()),
+    )?
+    .into_any())
 }
 
 pub(crate) fn relation_columns<'py>(
@@ -49,6 +72,7 @@ pub(crate) fn relation_columns<'py>(
     let columns: Vec<Bound<'py, PyAny>> = relation
         .columns
         .iter()
+        .flatten()
         .map(|column| {
             column_info(
                 &class,

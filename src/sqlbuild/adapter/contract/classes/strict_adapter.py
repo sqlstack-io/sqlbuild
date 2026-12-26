@@ -583,6 +583,11 @@ class StrictAdapter(
             help="materialized dynamic needs an adapter whose warehouse refreshes it",
         )
 
+    def syncs_relation_ages(self) -> bool:
+        """Optional: whether the catalog sync records relation ages, read once per schema."""
+
+        return False
+
     def dynamic_listing(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> DynamicListing | None:
