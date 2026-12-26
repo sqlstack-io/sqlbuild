@@ -16,7 +16,7 @@ pub(crate) async fn recall_backlogs(
     let (transaction, backlogs) =
         dagnet_server::recall_delivery::main::recall_backlogs::recall_backlogs(transaction, kept)
             .await?;
-    let backlogs = backlogs
+    let backlogs: Vec<RecallBacklog> = backlogs
         .into_iter()
         .map(|backlog| {
             let fact = if backlog.prune_soon {
@@ -48,7 +48,7 @@ pub(crate) async fn recall_losses(
 ) -> Result<(ControlTransaction, Vec<RecallLoss>), ControlError> {
     let (transaction, losses) =
         dagnet_server::recall_delivery::main::recall_losses::recall_losses(transaction).await?;
-    let losses = losses
+    let losses: Vec<RecallLoss> = losses
         .into_iter()
         .map(|loss| RecallLoss {
             location_id: loss.location_id,

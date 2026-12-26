@@ -810,6 +810,15 @@ pub(crate) struct DeliveryHost<'py, 'a> {
     pub(crate) sqlbuild_version: &'a str,
 }
 
+impl std::fmt::Debug for DeliveryHost<'_, '_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DeliveryHost")
+            .field("project_dir", &self.project_dir)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The target's store, opened for one delivery pass.
 pub(crate) enum DeliveryStore {
     Sqlite(sqlbuild_recall::store::models::SqliteStore),

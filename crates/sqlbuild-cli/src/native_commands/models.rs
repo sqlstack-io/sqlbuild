@@ -144,6 +144,16 @@ pub(crate) struct RecallDeliveries<'a> {
     pub(crate) session_id: uuid::Uuid,
 }
 
+impl std::fmt::Debug for RecallDeliveries<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RecallDeliveries")
+            .field("script", &self.script)
+            .field("session_id", &self.session_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A long-running location owns no control-store credentials or executable user objects.
 #[derive(Debug)]
 pub(crate) struct LocationServe {
