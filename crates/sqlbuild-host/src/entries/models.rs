@@ -378,6 +378,8 @@ pub enum ExecutorHost {
     SqlValueRenderingError,
     CreateReviewSchema,
     DropReviewSchema,
+    ForgetReviewMarker,
+    MarkedLeftoverReviewSchemas,
     LeftoverReviewSchemas,
     ResumeExpiredDynamicHolds,
     PlanLoads,

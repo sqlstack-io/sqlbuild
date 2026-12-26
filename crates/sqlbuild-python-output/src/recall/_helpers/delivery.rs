@@ -1,4 +1,4 @@
-//! The phases of one Recall delivery pass: reach the server, open the target's store, copy what it lacks, and report.
+//! The server and the target's store as the host of a Recall delivery pass, which DagNet runs: the listing comes from the server, and the store alone records what has arrived.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -6,12 +6,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use chrono::{DateTime, Utc};
-use dagnet_core::redaction::main::redact_error_text::redact_error_text;
+use dagnet_server::recall_delivery::constants::RECALL_DELIVERY_PASS_SECONDS;
+use dagnet_server::recall_delivery::types::RecallDeliveryHost;
 use dagnet_server::runs::models::RecallDeliveryInvocation;
 use dagnet_server::runs::models::{RecallDeliveryRunCursor, RecallDeliveryRunsPage};
 use pyo3::Python;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
-use sqlbuild_orchestration::platform::models::LocationHealth;
 use sqlbuild_orchestration::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use sqlbuild_recall::records::main::format_timestamp::format_timestamp;
 use sqlbuild_recall::records::models::{RecallRow, RowEnvelope};
@@ -29,11 +29,9 @@ use crate::recall::_helpers::session::notice_due;
 use crate::recall::_helpers::stand_in::{
     Header, HeaderWatch, delivery_stand_in, settled, stand_in, watched,
 };
-use crate::recall::constants::{
-    RECALL_DELIVERY_ERROR_CHARACTERS, RECALL_DELIVERY_INVOCATION, RECALL_DELIVERY_PASS_SECONDS,
-};
+use crate::recall::constants::RECALL_DELIVERY_INVOCATION;
 use crate::recall::models::{
-    ClickHouseLocation, DeliveryConnection, DeliveryServer, DeliveryStore, DeliveryTally,
+    ClickHouseLocation, DeliveryConnection, DeliveryHost, DeliveryServer, DeliveryStore,
 };
 
 /// The pass's own runtime and client.
@@ -52,78 +50,6 @@ pub(crate) fn connect_delivery(
         client,
         target: target.to_owned(),
     })
-}
-
-/// List the finished runs since `since` in the server's rolling windows page by page, copying what the store lacks of each page before fetching the next and counting what it still lacks; the store opens at the first page that lists anything, and closes when the pass ends. The first step that fails ends the pass with its error.
-pub(crate) fn deliver_listed(
-    py: Python<'_>,
-    connection: &DeliveryConnection,
-    target_store: (&Path, &RecallSettings, &str),
-    since: DateTime<Utc>,
-) -> (DeliveryTally, Option<String>) {
-    let deadline: Instant = Instant::now() + Duration::from_secs(RECALL_DELIVERY_PASS_SECONDS);
-    let mut tally: DeliveryTally = DeliveryTally::default();
-    let mut store: Option<DeliveryStore> = None;
-    let mut after: Option<RecallDeliveryRunCursor> = None;
-    let error: Option<String> = loop {
-        let page: RecallDeliveryRunsPage = match py.detach(|| {
-            connection
-                .runtime
-                .block_on(
-                    connection
-                        .client
-                        .recall_delivery_runs(&connection.target, since, after),
-                )
-        }) {
-            Ok(page) => page,
-            Err(error) => break Some(error.to_string()),
-        };
-        tally.run_log_days = page.run_log_days;
-        tally.since = Some(since);
-        let listed: Vec<RecallDeliveryInvocation> = page
-            .invocations
-            .into_iter()
-            .filter(|invocation| started_since(invocation, since))
-            .collect();
-        if !listed.is_empty() {
-            let opened = match store
-                .take()
-                .map_or_else(|| open_delivery_store(target_store), Ok)
-            {
-                Ok(opened) => opened,
-                Err(error) => {
-                    tally = count_backlog(tally, (&listed, &BTreeSet::new()));
-                    break Some(error);
-                }
-            };
-            let failure: Option<String>;
-            (tally, failure) =
-                copy_missing(py, (connection, &opened), (&listed, since, deadline), tally);
-            store = Some(opened);
-            if let Some(error) = failure {
-                break Some(error);
-            }
-        }
-        match page.next {
-            Some(next) => after = Some(next),
-            None => break None,
-        }
-    };
-    if let Some(store) = store {
-        close_delivery_store(store);
-    }
-    (tally, error)
-}
-
-/// Whether the invocation started inside the store's retention, which is what a ClickHouse store keeps and what is asked of it; a start that does not parse counts as inside.
-fn started_since(invocation: &RecallDeliveryInvocation, since: DateTime<Utc>) -> bool {
-    invocation_start(invocation).is_none_or(|started| started >= since)
-}
-
-/// When the invocation started, when its start parses.
-fn invocation_start(invocation: &RecallDeliveryInvocation) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(&invocation.invocation_started_at)
-        .map_or(None, |started| Some(started.with_timezone(&Utc)))
 }
 
 /// The target's store, ready to write.
@@ -165,80 +91,6 @@ fn open_delivery_store(
             "connection `{connection}` uses adapter `{adapter}`, which cannot store Recall history"
         )),
     }
-}
-
-/// A ClickHouse store's sessions close at the end of the pass; a SQLite store closes when dropped.
-fn close_delivery_store(store: DeliveryStore) {
-    if let DeliveryStore::ClickHouse(mut store) = store {
-        store.close();
-    }
-}
-
-/// `tally` with one page added: copy what the store lacks of it until the pass's deadline, then count what it still lacks, with the copy's failure. The store is asked only about invocations that started no earlier than the page's earliest start. A store that cannot be read counts the whole page as missing.
-fn copy_missing(
-    py: Python<'_>,
-    (connection, store): (&DeliveryConnection, &DeliveryStore),
-    (listed, since, deadline): (&[RecallDeliveryInvocation], DateTime<Utc>, Instant),
-    tally: DeliveryTally,
-) -> (DeliveryTally, Option<String>) {
-    let ids: Vec<String> = listed
-        .iter()
-        .map(|invocation| invocation.invocation_id.clone())
-        .collect();
-    let earliest: DateTime<Utc> = listed
-        .iter()
-        .map(invocation_start)
-        .collect::<Option<Vec<DateTime<Utc>>>>()
-        .and_then(|starts| starts.into_iter().min())
-        .unwrap_or(since);
-    let started_since: String = format_timestamp(SystemTime::from(earliest));
-    let copied = delivered(py, store, (&ids, &started_since))
-        .map(|held| copy_unheld(py, (connection, store), (listed, &held), deadline));
-    let held = delivered(py, store, (&ids, &started_since));
-    match (copied, held) {
-        (Ok(((copied, incomplete), failure)), Ok(held)) => (
-            count_backlog(
-                DeliveryTally {
-                    delivered: tally.delivered + copied,
-                    incomplete: tally.incomplete + incomplete,
-                    ..tally
-                },
-                (listed, &held),
-            ),
-            failure,
-        ),
-        (Err(error), _) | (_, Err(error)) => (
-            count_backlog(tally, (listed, &BTreeSet::new())),
-            Some(error),
-        ),
-    }
-}
-
-/// Copy each listed invocation not among `held`, oldest run first, until the deadline passes or one fails; how many it copied, how many of those with a header written for them, and the failure. One still waiting for its header is not counted.
-fn copy_unheld(
-    py: Python<'_>,
-    (connection, store): (&DeliveryConnection, &DeliveryStore),
-    (listed, held): (&[RecallDeliveryInvocation], &BTreeSet<String>),
-    deadline: Instant,
-) -> ((u64, u64), Option<String>) {
-    let (mut copied, mut incomplete): (u64, u64) = (0, 0);
-    for invocation in listed {
-        if held.contains(&invocation.invocation_id) {
-            continue;
-        }
-        if Instant::now() >= deadline {
-            break;
-        }
-        match copy_invocation(py, connection, store, invocation) {
-            Ok(Some(own)) => {
-                copied += 1;
-                incomplete += u64::from(!own);
-            }
-            Ok(None) => {}
-            Err(error) => return ((copied, incomplete), Some(error)),
-        }
-    }
-    ((copied, incomplete), None)
 }
 
 /// Every page of one invocation, each written as one batch, then, once its header is settled, the header if its worker never recorded one and its delivery rows, stand-ins for any its worker never wrote: whether it ended with its own header, or `None` while it waits. The delivery rows come last, since with the header the invocation-stream one marks the invocation delivered. An invocation the server pruned meanwhile is done.
@@ -339,54 +191,59 @@ fn insert_batch(store: &DeliveryStore, rows: &[RecallRow]) -> Result<(), String>
     outcome.failure.map_or(Ok(()), Err)
 }
 
-/// The listed invocations the store holds whole: their header and a delivery row.
-fn delivered(
-    py: Python<'_>,
-    store: &DeliveryStore,
-    (ids, started_since): (&[String], &str),
-) -> Result<BTreeSet<String>, String> {
-    match store {
-        DeliveryStore::Sqlite(store) => delivered_invocations(store, ids),
-        DeliveryStore::ClickHouse(store) => store.delivered(py, (ids, started_since)),
+impl RecallDeliveryHost for DeliveryHost<'_, '_> {
+    type Sink = DeliveryStore;
+
+    fn list(
+        &self,
+        since: DateTime<Utc>,
+        after: Option<RecallDeliveryRunCursor>,
+    ) -> Result<RecallDeliveryRunsPage, String> {
+        let (connection, _) = self.ready.as_ref().map_err(Clone::clone)?;
+        self.py
+            .detach(|| {
+                connection
+                    .runtime
+                    .block_on(connection.client.recall_delivery_runs(
+                        &connection.target,
+                        since,
+                        after,
+                    ))
+            })
+            .map_err(|error| error.to_string())
     }
-    .map_err(|error| error.message)
-}
 
-/// `tally` with the listed invocations not among `held` added to the pass's backlog, keeping the earliest end of their runs.
-fn count_backlog(
-    tally: DeliveryTally,
-    (listed, held): (&[RecallDeliveryInvocation], &BTreeSet<String>),
-) -> DeliveryTally {
-    listed
-        .iter()
-        .filter(|invocation| !held.contains(&invocation.invocation_id))
-        .fold(tally, |tally, invocation| DeliveryTally {
-            missing: tally.missing + 1,
-            oldest_missing_at: Some(
-                tally
-                    .oldest_missing_at
-                    .map_or(invocation.run_ended_at, |oldest| {
-                        oldest.min(invocation.run_ended_at)
-                    }),
-            ),
-            ..tally
-        })
-}
+    fn open_sink(&self) -> Result<DeliveryStore, String> {
+        let (_, settings) = self.ready.as_ref().map_err(Clone::clone)?;
+        open_delivery_store((self.project_dir, settings, self.sqlbuild_version))
+    }
 
-/// The pass's report from what it counted, with its error, if any, redacted and bounded.
-pub(crate) fn delivery_report(tally: DeliveryTally, error: Option<&str>) -> LocationHealth {
-    LocationHealth::RecallDelivery {
-        missing: tally.missing,
-        run_log_days: tally.run_log_days,
-        since: tally.since,
-        oldest_missing_at: tally.oldest_missing_at,
-        delivered: tally.delivered,
-        incomplete: tally.incomplete,
-        error: error.map(|error| {
-            redact_error_text(error)
-                .chars()
-                .take(RECALL_DELIVERY_ERROR_CHARACTERS)
-                .collect()
-        }),
+    fn delivered(
+        &self,
+        sink: &DeliveryStore,
+        (ids, started_since): (&[String], DateTime<Utc>),
+    ) -> Result<BTreeSet<String>, String> {
+        let started_since: String = format_timestamp(SystemTime::from(started_since));
+        match sink {
+            DeliveryStore::Sqlite(store) => delivered_invocations(store, ids),
+            DeliveryStore::ClickHouse(store) => store.delivered(self.py, (ids, &started_since)),
+        }
+        .map_err(|error| error.message)
+    }
+
+    fn copy_invocation(
+        &self,
+        sink: &DeliveryStore,
+        invocation: &RecallDeliveryInvocation,
+    ) -> Result<Option<bool>, String> {
+        let (connection, _) = self.ready.as_ref().map_err(Clone::clone)?;
+        copy_invocation(self.py, connection, sink, invocation)
+    }
+
+    /// A ClickHouse store's sessions close at the end of the pass; a SQLite store closes when dropped.
+    fn close_sink(&self, sink: DeliveryStore) {
+        if let DeliveryStore::ClickHouse(mut store) = sink {
+            store.close();
+        }
     }
 }

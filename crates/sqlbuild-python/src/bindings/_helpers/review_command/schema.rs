@@ -165,19 +165,9 @@ pub(crate) fn create_review_schema(
     schema: &ReviewSchema,
 ) -> PyResult<()> {
     let py: Python<'_> = adapter.py();
-    call_with(
-        &host_entry(py, ExecutorHost::CreateReviewSchema)?,
-        &[
-            ("adapter", adapter.clone()),
-            ("connection", connection.clone()),
-            ("database", optional(py, schema.database.as_deref())),
-            ("schema", text(py, &schema.name)),
-            ("marker_database", optional(py, schema.database.as_deref())),
-            ("marker_schema", text(py, &schema.marker_schema)),
-            ("run_id", text(py, &schema.run_id)),
-            ("created_at", utc_datetime(py, schema.created_at)?),
-        ],
-    )?;
+    let mut fields = marker_fields((adapter, connection), schema);
+    fields.push(("created_at", utc_datetime(py, schema.created_at)?));
+    call_with(&host_entry(py, ExecutorHost::CreateReviewSchema)?, &fields)?;
     Ok(())
 }
 
@@ -197,6 +187,35 @@ pub(crate) fn drop_review_schema(
         ],
     )?
     .is_truthy()
+}
+
+/// Delete the ownership marker of the review schema this run dropped, so the janitor stops listing it.
+pub(crate) fn forget_review_marker(
+    (adapter, connection): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    schema: &ReviewSchema,
+) -> PyResult<()> {
+    call_with(
+        &host_entry(adapter.py(), ExecutorHost::ForgetReviewMarker)?,
+        &marker_fields((adapter, connection), schema),
+    )?;
+    Ok(())
+}
+
+/// The arguments naming the review schema and the ownership marker the target's state table holds for it.
+fn marker_fields<'py>(
+    (adapter, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    schema: &ReviewSchema,
+) -> Vec<(&'static str, Bound<'py, PyAny>)> {
+    let py: Python<'py> = adapter.py();
+    vec![
+        ("adapter", adapter.clone()),
+        ("connection", connection.clone()),
+        ("database", optional(py, schema.database.as_deref())),
+        ("schema", text(py, &schema.name)),
+        ("marker_database", optional(py, schema.database.as_deref())),
+        ("marker_schema", text(py, &schema.marker_schema)),
+        ("run_id", text(py, &schema.run_id)),
+    ]
 }
 
 fn optional<'py>(py: Python<'py>, value: Option<&str>) -> Bound<'py, PyAny> {

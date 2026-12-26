@@ -203,7 +203,7 @@ pub(crate) async fn preview_copy_scope(
             copy.relations
                 .iter()
                 .filter(|r| r.name == NODE)
-                .map(|r| r.columns.len())
+                .map(|r| r.columns.as_ref().map(Vec::len))
                 .collect::<Vec<_>>(),
         )
     };
@@ -390,7 +390,7 @@ pub(crate) async fn preview_copy_scope(
                 ("cursor_max".into(), "2".into(), "copy-run-2".into()),
                 ("source_columns".into(), "{}".into(), "copy-run-1".into()),
             ],
-            vec![1],
+            vec![Some(1)],
         ),
         "newest fingerprint with its definition, newest succeeded run, newest observation per kind"
     );

@@ -37,7 +37,6 @@ use crate::native_commands::_helpers::command::terminal::{live_screen, screen_co
 use crate::native_commands::_helpers::location::api_start::start_platform_roles;
 use crate::native_commands::_helpers::location::dev_cancel::DevRuns;
 use crate::native_commands::_helpers::location::dev_cancel::cancel_active_runs;
-use crate::native_commands::_helpers::location::recall_delivery::recall_delivery_seconds;
 use dagnet_commands::dev_exposure::main::allowed_hosts::allowed_hosts;
 use dagnet_commands::dev_exposure::main::connect_address::connect_address;
 use dagnet_commands::dev_exposure::main::exposure::exposure;
@@ -109,6 +108,7 @@ use dagnet_core::compute_logs::main::start_capture::start_capture;
 use dagnet_core::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 use dagnet_server::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
 use dagnet_server::dev_events::main::dev_event_line::dev_event_line;
+use dagnet_server::recall_delivery::main::recall_delivery_seconds::recall_delivery_seconds;
 
 use dagnet_commands::location::main::location_generation::location_generation;
 use dagnet_commands::location::main::report_changed_inputs::report_changed_inputs;
@@ -158,8 +158,9 @@ use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECO
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::main::reconcile::record_hash::page_record_hash;
 use sqlbuild_orchestration::warehouse_metadata::models::{
-    MetadataBatch, MetadataScan, StatisticsDueRead, StatisticsRead, WarehouseHistoryKind,
-    WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
+    CompatibilityViews, CompatibilityViewsRead, MetadataBatch, MetadataScan, StatisticsDueRead,
+    StatisticsRead, WarehouseHistoryKind, WarehouseHistoryPage, WarehouseStateLocation,
+    WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
@@ -630,6 +631,7 @@ pub(crate) fn metadata_sync(
         observed_since: None,
         watermark_loaded: false,
         statistics: None,
+        compatibility_views: None,
         reconcile: true,
         reconcile_at: Instant::now(),
         reconcile_seconds,
@@ -665,6 +667,7 @@ pub(crate) fn metadata_sync(
     }
 }
 
+/// The body of a history page request; a catalog page sends its namespace's old-name views only when it holds some, so other pages stay readable by older workers.
 pub(crate) fn history_request(state: &LocationMetadataSync) -> Result<Vec<u8>, ControlError> {
     if state.index == 0 && state.source_after.is_none() && state.limit == MAX_HISTORY_PAGE_RECORDS {
         drop(write_output(&[(
@@ -676,9 +679,16 @@ pub(crate) fn history_request(state: &LocationMetadataSync) -> Result<Vec<u8>, C
     let request = if state.kind() == WarehouseHistoryKind::Statistics {
         json!({(kind): state.statistics.as_ref().ok_or_else(|| ControlError::Invalid("statistics eligibility page missing".into()))?})
     } else if state.kind() == WarehouseHistoryKind::Catalog {
-        json!({(kind): {
+        let mut read = json!({
             "location":state.location(),"after":state.source_after,"observed_since":state.observed_since,"limit":state.limit
-        }})
+        });
+        if let Some((location, views)) = &state.compatibility_views
+            && location == state.location()
+            && !views.old_name_views.is_empty()
+        {
+            read["compatibility_views"] = json!(views);
+        }
+        json!({(kind): read})
     } else {
         let mut read = json!({
             "location":state.location(),"after":state.source_after,"observed_since":state.observed_since,"limit":state.limit,
@@ -713,6 +723,49 @@ pub(crate) async fn statistics_page(
                 location: state.location().clone(),
                 after,
                 limit: state.statistics_limit,
+            },
+        )
+        .await
+}
+
+/// Read what a page's request names before the page is read: a statistics page's eligibility, and a catalog page's old-name views when its namespace changed; the state comes back with the error that stopped a read.
+pub(crate) async fn page_inputs(
+    mut state: LocationMetadataSync,
+    (client, target): (&LocationWorkClient, &str),
+    poll: &LocationWorkPoll,
+) -> (LocationMetadataSync, Option<ClientError>) {
+    if state.kind() == WarehouseHistoryKind::Statistics && state.statistics.is_none() {
+        match statistics_page((client, target), (&state, poll)).await {
+            Ok(page) => state.statistics = Some(page),
+            Err(error) => return (state, Some(error)),
+        }
+    }
+    if state.kind() == WarehouseHistoryKind::Catalog
+        && state
+            .compatibility_views
+            .as_ref()
+            .is_none_or(|(location, _)| location != state.location())
+    {
+        match compatibility_views_page((client, target), (&state, poll)).await {
+            Ok(views) => state.compatibility_views = Some((state.location().clone(), views)),
+            Err(error) => return (state, Some(error)),
+        }
+    }
+    (state, None)
+}
+
+/// The recorded old-name views of the namespace the next catalog page reads.
+pub(crate) async fn compatibility_views_page(
+    (client, target): (&LocationWorkClient, &str),
+    (state, poll): (&LocationMetadataSync, &LocationWorkPoll),
+) -> Result<CompatibilityViews, ClientError> {
+    client
+        .compatibility_views(
+            target,
+            &CompatibilityViewsRead {
+                session_id: poll.session_id,
+                generation: state.generation,
+                location: state.location().clone(),
             },
         )
         .await
@@ -997,8 +1050,10 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
                 "SQLBUILD_METADATA_RECONCILE_SECONDS must be a positive integer".into(),
             )
         })?;
-    let recall_delivery_seconds =
-        recall_delivery_seconds(std::env::var("SQLBUILD_RECALL_DELIVERY_SECONDS"))?;
+    let recall_delivery_seconds = recall_delivery_seconds(
+        "SQLBUILD_RECALL_DELIVERY_SECONDS",
+        std::env::var("SQLBUILD_RECALL_DELIVERY_SECONDS"),
+    )?;
     let project = || {
         load_control_config(&project_config_paths(&project_dir)).map_err(|failure| {
             failure.into_config_failure().map_or_else(

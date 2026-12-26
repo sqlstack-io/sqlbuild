@@ -11,8 +11,8 @@ use sqlbuild_orchestration::platform::models::WarehouseReadFailure;
 
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
-    MetadataBatch, StatisticsRead, WarehouseHistoryFailure, WarehouseHistoryKind,
-    WarehouseHistoryPage, WarehouseStateLocation,
+    CompatibilityViews, MetadataBatch, StatisticsRead, WarehouseHistoryFailure,
+    WarehouseHistoryKind, WarehouseHistoryPage, WarehouseStateLocation,
 };
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -134,6 +134,24 @@ pub(crate) struct ProjectLocation {
     pub(crate) given: PathBuf,
     /// `Path(--project-dir).resolve()`, or `Path.cwd()`.
     pub(crate) resolved: PathBuf,
+}
+
+/// A serving location's Recall delivery passes: its options and interpreter script, and the session its reports go out in.
+pub(crate) struct RecallDeliveries<'a> {
+    pub(crate) options: &'a LocationServe,
+    pub(crate) script: &'a std::path::Path,
+    pub(crate) bearer: &'a str,
+    pub(crate) session_id: uuid::Uuid,
+}
+
+impl std::fmt::Debug for RecallDeliveries<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RecallDeliveries")
+            .field("script", &self.script)
+            .field("session_id", &self.session_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A long-running location owns no control-store credentials or executable user objects.
@@ -362,6 +380,8 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) observed_since: Option<DateTime<Utc>>,
     pub(crate) watermark_loaded: bool,
     pub(crate) statistics: Option<StatisticsRead>,
+    /// The recorded old-name views of the namespace whose catalog pages are being read, fetched once per namespace each sync.
+    pub(crate) compatibility_views: Option<(WarehouseStateLocation, CompatibilityViews)>,
     pub(crate) reconcile: bool,
     pub(crate) reconcile_at: tokio::time::Instant,
     pub(crate) reconcile_seconds: u32,
@@ -582,6 +602,7 @@ impl LocationMetadataSync {
     /// Start the sync `sync_due` asked for at server time `now`; a stopped sync restarts its pass with a fresh failure count.
     pub(crate) fn begin_sync(&mut self, now: DateTime<Utc>) {
         self.server_offset = now - Utc::now();
+        self.compatibility_views = None;
         self.scan_id = self.server_scan_id();
         if std::mem::take(&mut self.halted) {
             self.failed_reads = 0;

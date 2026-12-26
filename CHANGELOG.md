@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.412.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.2...v0.412.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* build on SQLBabel 0.160.0 ([#2802](https://github.com/sqlstack-io/sqlbuild/issues/2802)) ([ea8791e](https://github.com/sqlstack-io/sqlbuild/commit/ea8791e2fe7e7d5545e722fb969ea2a03b9ede2b))
+
+## [0.412.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.1...v0.412.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* keep finished Python steps succeeded when a cancel outlasts their result write ([#2799](https://github.com/sqlstack-io/sqlbuild/issues/2799)) ([5a99e44](https://github.com/sqlstack-io/sqlbuild/commit/5a99e440fe2c35ca81030fc973ef83f185d26d42))
+* plan --changed previews from the history the plan copy holds ([#2796](https://github.com/sqlstack-io/sqlbuild/issues/2796)) ([4d1e552](https://github.com/sqlstack-io/sqlbuild/commit/4d1e5527186de8f5b82a3e14d552f07a62c15fda))
+
 ## [0.412.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.0...v0.412.1) (2026-12-26)
 
 

@@ -1,6 +1,7 @@
 //! Coalesce source edits and retain the last good publication across isolated compiler failures.
 
 use dagnet_server::platform::models::LocationWorkScope;
+use dagnet_server::recall_delivery::main::run_recall_deliveries::run_recall_deliveries;
 
 use std::future::Future;
 use std::path::Path;
@@ -30,7 +31,6 @@ use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, h
 use crate::native_commands::_helpers::location::plan_slots::{
     follow_plan_wakes, poll_counted, run_plan_slot, share_plan_inputs,
 };
-use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
 use crate::native_commands::_helpers::location::sync_report::report_recovery;
 use crate::native_commands::_helpers::location::work::next_work_check;
@@ -39,6 +39,7 @@ use crate::native_commands::main::_location_changed_build::report_changed_build;
 use crate::native_commands::main::_location_compiler::run_location_compiler;
 use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::main::_location_work::run_location_work;
+use crate::native_commands::models::RecallDeliveries;
 use crate::native_commands::models::{
     LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch, LocationWorkTurn,
     PlanSlotClaims,
@@ -88,7 +89,11 @@ pub(super) async fn run_location(
             ))) => result.map(drop),
             result = follow_plan_wakes(&client, &options.target, &claims) => result,
             result = location_heartbeats(|| report_location_health(&options, bearer, session_id, sqlbuild_orchestration::platform::models::LocationHealth::Heartbeat {})) => result,
-            result = location_recall_deliveries(&options, script, (bearer, session_id)) => result,
+            result = async {
+                let mut deliveries = RecallDeliveries { options: &options, script, bearer, session_id };
+                run_recall_deliveries(&mut deliveries, options.recall_delivery_seconds).await;
+                Ok(())
+            } => result,
         }
     };
     let (serving, compiler, planners) =

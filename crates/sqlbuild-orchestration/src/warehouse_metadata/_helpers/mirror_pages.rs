@@ -121,7 +121,12 @@ pub(crate) fn relation(record: WarehouseCatalogRecord) -> StateRelation {
         schema: record.state_schema,
         name: record.name,
         relation_type: record.relation_type,
-        columns: record.columns.into_iter().map(column).collect(),
+        columns: record
+            .columns
+            .map(|columns| columns.into_iter().map(column).collect()),
+        created_at: record.created_at,
+        last_altered_at: record.last_altered_at,
+        still_ours: record.still_ours,
     }
 }
 

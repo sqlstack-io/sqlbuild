@@ -32,6 +32,15 @@ class ClaimedWorker(NamedTuple):
     bearer: str
 
 
+class ServedCopy(NamedTuple):
+    """A location serving a project whose first warehouse sync completed."""
+
+    api: SnapshotApi
+    location: Popen[bytes]
+    control: Path
+    log: Path
+
+
 class ScheduledWorker(NamedTuple):
     api: SnapshotApi
     project: Path
@@ -906,6 +915,15 @@ class CatalogInspectionTestCase:
 
 
 @dataclass(frozen=True)
+class CatalogOldNameViewTestCase:
+    description: str
+    # The DuckShop edge case: the models before and after their move, and SQL run afterwards.
+    fixture: str
+    # Each old-name view's mirrored still_ours once the location syncs.
+    expected_still_ours: dict[str, bool]
+
+
+@dataclass(frozen=True)
 class CatalogBoundaryTestCase:
     description: str
     expected_page_delivered: bool
@@ -1118,6 +1136,14 @@ class SinkPlanPreviewTestCase:
     selection: list[str]
     # Each planned sink as (name, action).
     expected_sinks: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class UnsyncedHistoryPlanTestCase:
+    description: str
+    # The plans' settings in order; the last asks for the changed-build count.
+    settings: tuple[dict[str, object], ...]
+    expected_changed_runs: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -1477,6 +1503,8 @@ class CancelledWriteTestCase:
     files: dict[str, str]
     expected_statuses: dict[str, str]
     expected_rerun: list[str]
+    # How long after the cancel lands a finished step's result write still runs; 0 adds no wait.
+    result_write_seconds: float = 0
 
 
 @dataclass(frozen=True)
@@ -1658,8 +1686,13 @@ class CloneJanitorPlanTestCase:
 
 
 @dataclass(frozen=True)
-class ClonePreviewTestCase:
+class CopyPreviewTestCase:
     description: str
+    # The project whose job builds before the plan, and the clone or janitor command planned.
+    worker: WorkerExecutionTestCase
+    command: list[str]
+    # Each node the plan names, with what it would do.
+    expected_plan: dict[str, str]
     # Whether the person asks to check the plan against the live warehouse.
     live: bool
     # What the test holds on the warehouse file while the plan runs: its write lock, so any

@@ -97,7 +97,7 @@
 
 <div class="work-plan" data-testid="work-plan" data-command={command}>
 	{#if missing}
-		<p class="faint note" data-testid="work-plan-permission">Previewing a {command} reads the live warehouse, which needs {missing} here.</p>
+		<p class="faint note" data-testid="work-plan-permission">Previewing a {command} needs {missing} here, as running it does.</p>
 	{:else if !work}
 		<div class="note">
 			{#if planning}<Loading />{:else if failed}<Button variant="ghost" size="sm" onclick={onreplan} data-testid="work-plan-retry"><RotateCwIcon />Plan again</Button>{/if}

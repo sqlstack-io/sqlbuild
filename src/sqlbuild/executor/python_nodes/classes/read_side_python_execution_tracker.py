@@ -86,6 +86,7 @@ class ReadSidePythonExecutionTracker:
         self._write_lock: Lock = Lock()
         self._stores: list[tuple[Any, Any]] = []
         self._completed_python_names: set[str] = set()
+        self._returned_python_names: set[str] = set()
         self._results_by_name: dict[str, PythonNodeExecutionResult] = {}
         self._run_state: PythonNodeRunState = PythonNodeRunState()
 
@@ -115,6 +116,7 @@ class ReadSidePythonExecutionTracker:
             connection=connection,
             result_store=self._store_for(connection),
             on_start=self._on_asset_start,
+            on_returned=self._returned_python_names.add,
             session_warehouses=session_warehouses,
         )
         return run_ready_python_node(
@@ -126,6 +128,11 @@ class ReadSidePythonExecutionTracker:
             run_state=self._run_state,
             on_result=partial(self._write_identity, connection=connection),
         )
+
+    def writing_scheduled(self, names: tuple[str, ...]) -> bool:
+        """Whether one of `names` has returned from its call and is only writing its result."""
+
+        return any(name in self._returned_python_names for name in names)
 
     def complete_scheduled(self, result: PythonNodeExecutionResult) -> None:
         """Report and record the result of a node the build scheduler ran."""
