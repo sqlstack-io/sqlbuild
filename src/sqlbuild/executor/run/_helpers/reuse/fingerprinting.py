@@ -27,7 +27,9 @@ from sqlbuild.executor.run.classes.fingerprint_writes import (
 )
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
 
-# Re-recording a fingerprint orders it right after the row it replaces, ahead of any later build.
+# Re-recording a fingerprint orders it right after the row it replaces, so any later build, which
+# writes the current time, still outranks its older definition. The server's incremental sync reads
+# only recent timestamps, so the row reaches its synced copy at the next full sync.
 _RERECORDED_AFTER: timedelta = timedelta(microseconds=1)
 
 

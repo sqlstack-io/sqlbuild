@@ -93,7 +93,9 @@ Write kinds with `=` (`--changed=definition`, not `--changed definition`). Previ
 - **Audits:** A model runs again for its checks when an attached audit changed: a SQL audit's
   body, an audit factory's cases, or a helper the factory imports. Docstring edits don't count,
   and builds with `--no-audits` don't compare audits. Models reading it run only if something else
-  changed.
+  changed. An incremental model with no new input rows still records the audits it ran. A server
+  plan from the synced copy sees that record only after the location's next full sync, within 5
+  minutes, so a run started before then may run that model's audits once more.
 - **Reach (`--reach job` default):** Stops propagating downstream at a model owned by another
   scheduled job (schedule, calendar, or sensor) unless the current job also owns it. `--reach all`
   builds every downstream model.
