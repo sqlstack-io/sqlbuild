@@ -831,7 +831,7 @@ check-control-client:
 
 
 # Build the UI parser and copy the corpus from the same pinned Dagnet checkout.
-SELECTOR_CORPUS = $$(dirname "$$(cargo metadata --locked --format-version 1 --manifest-path ui/wasm/selector-syntax/Cargo.toml | jq -er '.packages[] | select(.name == "dagnet-selector-syntax") | .manifest_path')")/../../ui/src/lib/selection/selector-corpus.json
+SELECTOR_CORPUS = $$(dirname "$$(cargo metadata --locked --format-version 1 --manifest-path ui/wasm/selector-syntax/Cargo.toml | jq -er '.packages[] | select(.name == "dagnet-selector-syntax") | .manifest_path')")/../../ui/packages/dagnet-ui/src/selection/selector-corpus.json
 
 .PHONY: check-selector-corpus
 check-selector-corpus:

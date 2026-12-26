@@ -1,5 +1,22 @@
 // Generated from sqb server --openapi. Run npm run generate; do not edit.
 export interface paths {
+    "/api/admin/artifact-stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Each target's artifact store; only administrators read where the server keeps its files, as with the server's settings. */
+        get: operations["readArtifactStores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/locations/{location_id}/targets/{target}/roles": {
         parameters: {
             query?: never;
@@ -2518,6 +2535,32 @@ export interface components {
          * @enum {string}
          */
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
+        /** @description Where a target's artifact store keeps published snapshots, as configured, and whether the server reached it just now; never its credentials. */
+        ArtifactStoreSource: {
+            /** @description Null for a local folder. */
+            bucket?: string | null;
+            /**
+             * Format: int64
+             * @description How long the probe took, in milliseconds.
+             */
+            check_ms: number;
+            /** Format: date-time */
+            checked_at: string;
+            /** @description `aws`, or the endpoint host of an S3-compatible service; null for a local folder. */
+            cloud?: string | null;
+            /** @description `file` for a local folder, `s3` for an S3 bucket. */
+            kind: string;
+            /** @description The key prefix inside the bucket, or the local folder's path. */
+            prefix: string;
+            /** @description Why the probe failed, as the store said it; null when it answered. */
+            problem?: string | null;
+            /** @description Whether listing the store's prefix answered within the probe's time limit. */
+            reachable: boolean;
+            /** @description The S3 region the server signs requests for; null for a local folder. */
+            region?: string | null;
+            /** @description The location target whose publications the store keeps. */
+            target: string;
+        };
         /** @description A condition whose latest acknowledgement event marks it handled. */
         AttentionAcknowledgement: {
             /** Format: date-time */
@@ -7917,6 +7960,41 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readArtifactStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each target's artifact store, as configured and probed just now; never its credentials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactStoreSource"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listRoleDefinitions: {
         parameters: {
             query?: never;

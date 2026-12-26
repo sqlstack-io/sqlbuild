@@ -12,7 +12,7 @@ use dagnet_server::scheduler::models::SensorEventsQuery;
 use uuid::Uuid;
 
 use crate::api::models::{
-    CostQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery, RunNodePath,
+    CostQuery, LostRunBlocks, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery, RunNodePath,
     RunStatementsQuery, ServerFacts, StatementSqlQuery,
 };
 use crate::declarations::models::{JobDetailRecord, JobRecord, PersonTriggerRecord};
@@ -46,7 +46,6 @@ use dagnet_server::declarations::main::read_person_job::read_person_job;
 use dagnet_server::declarations::main::read_person_providers::read_person_providers;
 use dagnet_server::declarations::models::ProvidersRead;
 use dagnet_server::group_outcomes::models::JobGroupRootFailure;
-use dagnet_server::lost_runs::models::LostRunBlocks;
 use dagnet_server::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use dagnet_server::node_states::main::read_person_node_states::read_person_node_states;
 use dagnet_server::problems::main::read_person_location_health::read_person_location_health;
@@ -332,7 +331,7 @@ pub(crate) async fn lost_run_blocks(
         (default_role, facts.stale_claim_timeout),
     )
     .await?
-    .map(Json)
+    .map(|blocks| Json(LostRunBlocks::from(blocks)))
     .ok_or_else(|| not_found("run not found"))
 }
 
