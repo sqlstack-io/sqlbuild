@@ -65,7 +65,7 @@ fn unchecked_declarations<'py>(discovered: &Bound<'py, PyAny>) -> PyResult<Bound
     replaced(discovered, &[("project_config", project)])
 }
 
-/// Compile an exported base tree without SQL analysis and write its definition snapshot.
+/// Compile a base tree without SQL analysis, inferring only `ctx.columns` reads, and write its snapshot.
 #[pyfunction]
 #[pyo3(signature = (**options))]
 fn write_base_definition_snapshot(
@@ -118,6 +118,7 @@ fn write_base_definition_snapshot(
         &[
             ("selected_target", target),
             ("no_sql_validation", flag(py, true)),
+            ("infer_unvalidated_columns", flag(py, true)),
             ("source_deferral_enabled", flag(py, false)),
             (
                 "connection_config",

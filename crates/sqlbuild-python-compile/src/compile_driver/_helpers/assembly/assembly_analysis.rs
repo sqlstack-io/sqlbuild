@@ -453,7 +453,8 @@ fn model_analyses<'py>(
             let mut model_inputs: Vec<Bound<'py, PyAny>> = Vec::new();
             for model_input in native_field(inputs, "model_inputs")?.try_iter()? {
                 let model_input: Bound<'py, PyAny> = model_input?;
-                if native_field(&model_input, "sql_validation_enabled")?.is_truthy()?
+                if (request.infer_unvalidated
+                    || native_field(&model_input, "sql_validation_enabled")?.is_truthy()?)
                     && selected_for_analysis(&model_input, names)?
                 {
                     model_inputs.push(model_input);

@@ -10420,6 +10420,7 @@ class CompilePipelineOptions(NativeRecord):
 
     selected_target: str | None
     no_sql_validation: bool
+    infer_unvalidated_columns: bool
     defer_to: str | None
     defer_only: frozenset[str] | None
     defer_sources_to: str | None
@@ -10456,6 +10457,7 @@ class CompilePipelineOptions(NativeRecord):
         self,
         selected_target: str | None = ...,
         no_sql_validation: bool = ...,
+        infer_unvalidated_columns: bool = ...,
         defer_to: str | None = ...,
         defer_only: frozenset[str] | None = ...,
         defer_sources_to: str | None = ...,

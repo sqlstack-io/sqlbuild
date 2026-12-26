@@ -77,6 +77,7 @@ pub(crate) fn resolve_analysis_model_names<'py>(
             column_lineage_mode: enum_member(py, RecordId::ColumnLineageMode, "FAST")?.unbind(),
             analysis_cache_dir: py.None(),
             analysis_model_names: PyFrozenSet::empty(py)?.into_any().unbind(),
+            infer_unvalidated: false,
             stop: None,
         },
     )?;
