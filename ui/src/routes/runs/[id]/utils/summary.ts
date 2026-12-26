@@ -1,7 +1,7 @@
 // What a run did, for the line under its header: what it built, what failed or was skipped, and its checks. Pure.
 
 import type { NodeAction, RunEvent, RunNode } from '$lib/api';
-import { cursor, readOn, type Cursor } from './time-list';
+import { cursor, readOn, type Cursor } from '@sqlstack/dagnet-ui/run-pane/time-list';
 
 export type RunSummary = {
 	built: number;

@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { opensCheck, type Check, type CheckAttachment } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
@@ -18,9 +18,9 @@
 	import { ignoredFailure, kindLabel, outcomeOf, parseOutcomeFilter, type OutcomeFilter } from '@sqlstack/dagnet-ui/checks';
 	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { matchesAny, readValues } from '@sqlstack/ui-kit/list/choice';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import { createSelection } from '$lib/state/selection.svelte';
-	import { readSelectionParams } from '$lib/selection/command';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
+	import { readSelectionParams } from '@sqlstack/dagnet-ui/selection/command';
 
 	const checks = useChecks();
 	const all = $derived(checks.data ?? []);

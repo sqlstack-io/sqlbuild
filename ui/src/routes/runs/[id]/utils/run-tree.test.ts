@@ -3,12 +3,13 @@ import type { CatalogNode, Run, RunNode } from '$lib/api';
 import { countsText, jobTree, narrowedKeys, NEXT_FOLD, prepLineId, QUEUED_FOLD, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 import type { QueuedJob } from './members';
 import type { Preparation } from './preparing';
+import { withViewFields } from '$lib/build-area/status-fixtures';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
 const node = (runId: string, name: string, status: RunNode['status'], start: number | null = null, end: number | null = null) =>
 	({ runId, jobKey: `${runId}_job`, nodeKey: `model:${name}`, status, startedAt: start === null ? null : at(start), endedAt: end === null ? null : at(end) }) as unknown as RunNode;
-const entry = (name: string, path: string) => [`model:${name}`, { key: `model:${name}`, kind: 'table', path, group: null } as unknown as CatalogNode] as const;
+const entry = (name: string, path: string) => [`model:${name}`, withViewFields({ key: `model:${name}`, kind: 'table', path, group: null } as unknown as CatalogNode)] as const;
 
 // A big job: 60 nodes, 50 under sql/models/core/staging (one folder chain) and 10 under
 // sql/models/core/marts, one of which failed; and a small queued job of three nodes.
@@ -147,9 +148,9 @@ describe('runTree', () => {
 		const plain = Array.from({ length: 20 }, (_, i) => node('mix', `shop_${i}`, 'success', 1, 2));
 		const seeds = Array.from({ length: 10 }, (_, i) => ({ ...node('mix', `seed_${i}`, 'success', 1, 2), nodeKey: `seed:seed_${i}` }) as RunNode);
 		const mixCatalog = new Map<string, CatalogNode>([
-			...grouped.map((n) => [n.nodeKey, { key: n.nodeKey, kind: 'table', path: 'sql/models/shop/x.sql', group: 'orders' } as unknown as CatalogNode] as const),
-			...plain.map((n) => [n.nodeKey, { key: n.nodeKey, kind: 'table', path: 'sql/models/shop/x.sql', group: null } as unknown as CatalogNode] as const),
-			...seeds.map((n) => [n.nodeKey, { key: n.nodeKey, kind: 'seed', path: 'sql/seeds/x.csv', group: null } as unknown as CatalogNode] as const)
+			...grouped.map((n) => [n.nodeKey, withViewFields({ key: n.nodeKey, kind: 'table', path: 'sql/models/shop/x.sql', group: 'orders' } as unknown as CatalogNode)] as const),
+			...plain.map((n) => [n.nodeKey, withViewFields({ key: n.nodeKey, kind: 'table', path: 'sql/models/shop/x.sql', group: null } as unknown as CatalogNode)] as const),
+			...seeds.map((n) => [n.nodeKey, withViewFields({ key: n.nodeKey, kind: 'seed', path: 'sql/seeds/x.csv', group: null } as unknown as CatalogNode)] as const)
 		]);
 		const [mix] = runTree([run('mix', 'mix_job', 'success')], [...grouped, ...plain, ...seeds], mixCatalog);
 		const rows = new Map(mix.children.map((r) => [r.label, r]));

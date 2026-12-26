@@ -1,8 +1,8 @@
 <script lang="ts">
 	import AuditLog from '@sqlstack/dagnet-ui/audit-log.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import NoAccess from '$lib/components/platform/no-access.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
+	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
 	import { page } from '$app/state';
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import type { AuditOutcome } from '$lib/api';
@@ -36,7 +36,7 @@
 </AppTopbar>
 
 {#if !app.can('audit.view')}
-	<NoAccess what="the audit log" requires="audit.view" />
+	<NoAccess what="the audit log" requires="audit.view" label={auditActionLabel} />
 {:else}
 	<AuditLog {entries} {everyone} bind:actor bind:action bind:outcome bind:evidenceOnly now={app.now} {auditActionLabel} scopeLabel={(scope) => formatAssignmentScope(scope, locations)}>
 		{#snippet copyDecision(id)}<CopyButton value={id} label="Copy decision ID" />{/snippet}

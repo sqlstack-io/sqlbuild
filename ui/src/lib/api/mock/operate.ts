@@ -24,7 +24,7 @@ import type {
 } from '../types';
 import { CI_ACCOUNT, DEMO_USER, OPS_USER, SCHEDULER, SENSOR_DAEMON } from './principals';
 import { DISCOVERED_PLANS } from './discovered';
-import { BIG_GROUP, bigGroupFile, bigGroupSelect, bigGroupShape } from './big-group';
+import { BIG_GROUP, bigGroupFile, bigGroupSelect, bigGroupShape } from '@sqlstack/dagnet-ui/lineage/fixtures/big-group';
 import { resolveSelection, setJobResolver, writeSetOf } from './operate-graph';
 import { NEVER_STARTED_REASON, WORKER_LOST_REASON, type RunEnd, type RunRecord, type RunScript } from './run-detail';
 import { NOT_RUN_AUDIT_RUN_ID, SEED_AUDIT_JOB, SEED_AUDIT_RUN_ID } from './seed-audit-run';

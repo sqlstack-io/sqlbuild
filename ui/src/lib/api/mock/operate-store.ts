@@ -11,7 +11,7 @@ import { ApiError } from '../client';
 import { ROLE_CAPABILITIES } from './fixtures';
 import { WITHHELD } from '../types';
 import type { LocalChangeBus } from '../signals';
-import { memberLinks, pairKey } from '$lib/lineage/member-graph';
+import { memberLinks, pairKey } from '@sqlstack/dagnet-ui/lineage/member-graph';
 import type {
 	RunVariable,
 	GroupRootFailure,

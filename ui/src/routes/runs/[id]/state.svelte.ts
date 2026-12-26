@@ -3,7 +3,7 @@ import { to } from '$lib/paths';
 import { followRun, followedStatements, newFollow, type RunFollow } from './api/follow';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
-import { afterPaint } from '$lib/browser/paint';
+import { afterPaint } from '@sqlstack/dagnet-ui/paint';
 import { rerunBuildCommand, selectionRerun } from './utils/selection-rerun';
 import { commandJob, selectionHref } from '$lib/run/command';
 import { runCostOf, runFailures, summaryOf, type RunFailure } from './utils';
@@ -12,7 +12,7 @@ import type { BottomTab } from './types';
 import { runState } from '@sqlstack/dagnet-ui/run-page/state.svelte';
 import { DEMO, type Run, type RunCommand, type RunDetail, type RunEvent, type RunNode } from '$lib/api';
 import { errorMessage } from '$lib/platform/labels';
-import { createSelection } from '$lib/state/selection.svelte';
+import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 import { ASKED } from './utils/banners';
 
 /** What the page follows of a run: the shared page's part, and the run's statements. */

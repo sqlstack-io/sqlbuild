@@ -5,7 +5,8 @@ import { selectorSuggestions } from '@sqlstack/dagnet-ui/selector-suggest';
 
 export { firstMatches, marked, matchTier, popularTags, rankMatches, typedFragment, VALUE_LIMIT, type NameEntry, type SuggestionGroup, type SuggestionItem } from '@sqlstack/dagnet-ui/selector-suggest';
 
-export const { SELECTOR_HINTS, VALUES_OF, nothingMatches, suggest } = selectorSuggestions<keyof Omit<SelectionVocabulary, 'snapshotId'>>([
+/** SQLBuild's selector types, as the selection field suggests them. */
+export const SELECTORS = selectorSuggestions<keyof Omit<SelectionVocabulary, 'snapshotId'>>([
 	{ type: 'tag', hint: 'nodes with a tag', values: { list: 'tags', group: 'Tags' } },
 	{ type: 'path', hint: 'nodes under a folder (a name with / works too)', values: { list: 'paths', group: 'Folders' } },
 	{ type: 'job', hint: 'everything a job selects; globs allowed', values: { list: 'jobs', group: 'Jobs' } },
@@ -17,6 +18,8 @@ export const { SELECTOR_HINTS, VALUES_OF, nothingMatches, suggest } = selectorSu
 	{ type: 'test', hint: 'a test' },
 	{ type: 'audit', hint: 'an audit, by name', values: { list: 'audits', group: 'Audits' } }
 ]);
+
+export const { SELECTOR_HINTS, VALUES_OF, nothingMatches, suggest } = SELECTORS;
 
 /** A node a page's suggestions are limited to: its key (`kind:name`), its job, and the catalog's tags and file when known. */
 export type ScopedNode = { key: string; jobKey: string | null; tags: readonly string[]; path: string | null };

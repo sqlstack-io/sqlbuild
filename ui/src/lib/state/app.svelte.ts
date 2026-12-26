@@ -2,7 +2,7 @@ import { throttled } from './throttle';
 import { browser } from '$app/environment';
 import { logout } from '$lib/api/http-client';
 import { MockApiClient } from '$lib/api/mock/mock-client';
-import { bootFailure, type BootFailure } from '$lib/boot-failure';
+import { bootFailure, type BootFailure } from '@sqlstack/dagnet-ui/shell/boot-failure';
 import { appPath, to } from '$lib/paths';
 import { withPrefetch } from './prefetch';
 import { health } from './health.svelte';
@@ -176,7 +176,7 @@ class AppState {
 				}, health.retrySeconds * 1000);
 				return;
 			}
-			this.bootError = bootFailure(error);
+			this.bootError = bootFailure(error, 'SQLBuild', 'sqb server');
 			return;
 		}
 		this.#booting = false;

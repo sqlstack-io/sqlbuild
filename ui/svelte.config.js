@@ -27,7 +27,7 @@ const config = {
 			mode: 'hash',
 			directives: {
 				'default-src': ['self'],
-				// WebAssembly for sqb's selector parser ($lib/selection/selector-syntax.ts); still no eval of JavaScript.
+				// WebAssembly for the selector parser dagnet-ui runs; still no eval of JavaScript.
 				'script-src': ['self', 'wasm-unsafe-eval'],
 				'style-src': ['self', 'unsafe-inline'],
 				'img-src': ['self', 'data:'],

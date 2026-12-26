@@ -11,13 +11,13 @@
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { checkOutcomeLabel, checkOutcomeTone, nodeOutcomeTone, staleReasonDetail, staleReasonLabel } from '$lib/status';
-	import { statusLabel } from '$lib/build-area/node-status';
+	import { statusLabel } from '@sqlstack/dagnet-ui/catalog/build-status';
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName } from '$lib/build-area/labels';
 	import { driftLabel, driftOf, type Tab } from './utils';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
-	import PanelDivider from '$lib/components/panel-divider.svelte';
-	import { createPanelWidth } from '$lib/state/panel-width.svelte';
+	import PanelDivider from '@sqlstack/dagnet-ui/lineage/panel-divider.svelte';
+	import { createPanelWidth } from '@sqlstack/dagnet-ui/lineage/panel-width.svelte';
 
 	let { node, onTab, onSql }: { node: CatalogNodeDetail; onTab: (tab: Tab) => void; onSql: (mode: 'raw' | 'compiled' | 'drift') => void } = $props();
 

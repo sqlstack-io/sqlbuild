@@ -2,7 +2,7 @@
 	import type { ConnectionDetails } from '$lib/api';
 	import ConnectionList from '@sqlstack/dagnet-ui/connection-list.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
 	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';

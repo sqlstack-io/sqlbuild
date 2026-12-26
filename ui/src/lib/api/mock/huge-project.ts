@@ -6,7 +6,8 @@
 
 import type { ApiClient } from '../client';
 import { groupStatusOf } from '../http-overview';
-import { withConditions } from '$lib/build-area/attention-conditions';
+import { withConditions } from '$lib/build-area/conditions';
+import { viewFields } from '$lib/build-area/labels';
 import type { AttentionAcknowledgement, AttentionItem, CatalogNode, Overview, StaleReason } from '../types';
 
 const FOLDERS = [
@@ -35,12 +36,15 @@ export function hugeProjectNodes(template: CatalogNode, perFolder = PER_FOLDER):
 				const stale: StaleReason[] = [];
 				if (!healthy && (i + s + f) % 9 === 0) stale.push(behind);
 				if (!healthy && (i * 7 + f) % 23 === 1) stale.push(changed);
+				const path = `sql/models/${folder}/${sub}/${key}.sql`;
 				nodes.push({
 					...template,
+					// The kind line, icon and folder of the node's own path, not the template's.
+					...viewFields({ kind: 'table', materialization: template.materialization ?? null, path }),
 					key,
 					kind: 'table',
 					group: null,
-					path: `sql/models/${folder}/${sub}/${key}.sql`,
+					path,
 					upstream: [],
 					description: `${folder} ${sub.replace('/', ' ')} ${NOUNS[i % NOUNS.length]}`,
 					stale,

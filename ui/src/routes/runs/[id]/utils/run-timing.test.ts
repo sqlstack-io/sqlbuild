@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunNode } from '$lib/api';
-import { groupTiming, nodesTimes, timingLines } from './run-timing';
+import { groupTiming, nodesTimes, timingLines } from '@sqlstack/dagnet-ui/run-tree/run-timing';
 import { runTree, timesOf, type TreeRow } from './run-tree';
+import { withViewFields } from '$lib/build-area/status-fixtures';
 
 const T0 = Date.UTC(2026, 11, 6, 1, 0);
 const sec = (s: number) => new Date(T0 + s * 1000).toISOString();
@@ -26,7 +27,7 @@ describe('groupTiming', () => {
 describe('timesOf', () => {
 	it("sums a nested folder's work over every node under it, and a job's equally whether its rows were read or not", () => {
 		const nodes = Array.from({ length: 60 }, (_, i) => node(`m${i}`, 'success', i * 30, i * 30 + 1 + (i % 3)));
-		const catalog = new Map(nodes.map((n, i) => [n.nodeKey, { key: n.nodeKey, kind: 'table', path: `sql/models/${i % 2 ? 'a/deep' : 'b'}/m${i}.sql`, group: null } as unknown as CatalogNode]));
+		const catalog = new Map(nodes.map((n, i) => [n.nodeKey, withViewFields({ key: n.nodeKey, kind: 'table', path: `sql/models/${i % 2 ? 'a/deep' : 'b'}/m${i}.sql`, group: null } as unknown as CatalogNode)]));
 		const members = [{ id: 'r', jobKey: 'job', status: 'success' } as unknown as Run];
 		const expected = nodes.reduce((sum, n) => sum + Date.parse(n.endedAt!) - Date.parse(n.startedAt!), 0);
 		// Never read: the job's rows are not built.

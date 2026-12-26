@@ -8,7 +8,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { rerunChoices } from './utils';
 	import { isUnfinishedNode } from '$lib/status';
-	import { groupRetryRows, retriableJobs, retryVersion } from './utils/group-retry-rows';
+	import { groupRetryRows, retriableJobs, retryVersion } from '@sqlstack/dagnet-ui/run-menus/group-retry';
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
 	import { downstreamInRun, repeatedFlags, rerunPlanHref } from './utils/selection-rerun';

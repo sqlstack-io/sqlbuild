@@ -16,22 +16,17 @@ import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 import WrenchIcon from '@lucide/svelte/icons/wrench';
-import type { NavigationItem } from '@sqlstack/dagnet-ui/sidebar.svelte';
-import { ADMIN_CAPABILITIES, DEMO, hasAnyCapability, type ApiClient, type Capability, type NavCounts } from '$lib/api';
+import { navigation, type NavGroup as SharedNavGroup, type NavItem as SharedNavItem } from '@sqlstack/dagnet-ui/shell/nav';
+import { ADMIN_CAPABILITIES, DEMO, type ApiClient, type Capability, type NavCounts } from '$lib/api';
 
 /** The Plan page's icon, which its empty page repeats; taken from here, it stays in the shell's own file. */
 export const PLAN_ICON = SquareTerminalIcon;
 
 /** The sidebar's counts with the open problems the shell already holds, so they aren't read twice. */
 export type BadgeCounts = NavCounts & { openProblems: number };
-/**
- * `loads` is the client method the page cannot work without; the entry hides when the server lacks it.
- * `wholeTarget` pages list the selected target, which needs view on every node in it.
- */
 /** `reportsCost`: shown only for locations whose adapter reports query cost. `notInDemo`: left out of the demo. */
-export type NavItem = NavigationItem<BadgeCounts> & { loads: keyof ApiClient; requires?: readonly Capability[]; wholeTarget?: true; reportsCost?: true; notInDemo?: true };
-/** `settings` groups are drawn only on Settings' pages, where the sidebar swaps to Settings' own nav. */
-export type NavGroup = { section: string | null; items: NavItem[]; requires?: readonly Capability[]; settings?: true };
+export type NavItem = SharedNavItem<BadgeCounts, keyof ApiClient, Capability> & { reportsCost?: true; notInDemo?: true };
+export type NavGroup = SharedNavGroup<NavItem>;
 
 export const NAV: readonly NavGroup[] = [
 	{ section: null, items: [{ label: 'Overview', href: '/', icon: LayoutDashboardIcon, loads: 'overview', wholeTarget: true }] },
@@ -76,31 +71,6 @@ export const NAV: readonly NavGroup[] = [
 	}
 ];
 
-/** Entries the person may use and the server can load; groups left empty disappear. */
-export function visibleNav(client: Pick<ApiClient, 'supports'>, capabilities: readonly Capability[], adapter?: string | null): NavGroup[] {
-	return NAV.filter((g) => !g.requires || hasAnyCapability(capabilities, g.requires))
-		.map((g) => ({
-			...g,
-			items: g.items.filter((i) => client.supports(i.loads) && !(DEMO && i.notInDemo) && (!i.requires || hasAnyCapability(capabilities, i.requires)) && (!i.reportsCost || reportsCost(adapter)))
-		}))
-		.filter((g) => g.items.length > 0);
-}
-
-/** Pages that don't list the selected target, so a person with view on only part of it can still use them. */
-export function pagesBeyondTarget(client: Pick<ApiClient, 'supports'>, capabilities: readonly Capability[]): NavItem[] {
-	return visibleNav(client, capabilities)
-		.flatMap((g) => g.items)
-		.filter((i) => !i.wholeTarget);
-}
-
-/** Whether the server can load the page at `path`; pages outside the navigation are not gated here. */
-export function pageAvailable(client: Pick<ApiClient, 'supports'>, path: string): boolean {
-	const item = NAV.flatMap((g) => g.items)
-		.filter((i) => (i.href === '/' ? path === '/' : path === i.href || path.startsWith(`${i.href}/`)))
-		.sort((a, b) => b.href.length - a.href.length)[0];
-	return !item || client.supports(item.loads);
-}
-
 /** Pages outside the navigation, by path, for what an outage calls them. */
 const OTHER_PAGES: readonly [RegExp, string][] = [
 	[/^\/plan(\/|$)/, 'Plan'],
@@ -108,10 +78,9 @@ const OTHER_PAGES: readonly [RegExp, string][] = [
 	[/^\/status$/, 'Status']
 ];
 
-/** What the person asked for, as a page name: "Runs" for a run, "This page" outside the navigation. */
-export function pageLabel(path: string): string {
-	const item = NAV.flatMap((g) => g.items)
-		.filter((i) => (i.href === '/' ? path === '/' : path === i.href || path.startsWith(`${i.href}/`)))
-		.sort((a, b) => b.href.length - a.href.length)[0];
-	return item?.label ?? OTHER_PAGES.find(([pattern]) => pattern.test(path))?.[1] ?? 'This page';
-}
+/** The navigation's entries, groups and page names; an entry also hides in the demo or where `adapter` reports no cost. */
+export const { visibleNav, pagesBeyondTarget, pageAvailable, pageLabel } = navigation<BadgeCounts, keyof ApiClient, Capability, NavItem, string | null>(
+	NAV,
+	OTHER_PAGES,
+	(item, adapter) => !(DEMO && item.notInDemo) && (!item.reportsCost || reportsCost(adapter))
+);

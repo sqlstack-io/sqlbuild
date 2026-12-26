@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunEvent, RunNode } from '$lib/api';
 import { rowsText } from './events';
-import { quickPickText, withNameToggled } from './picks';
+import { quickPickText, withNameToggled } from '@sqlstack/dagnet-ui/run-page/picks';
 import { checkTally, NO_CHECKS, summaryOf } from './summary';
 import { checksOf } from './checks';
 

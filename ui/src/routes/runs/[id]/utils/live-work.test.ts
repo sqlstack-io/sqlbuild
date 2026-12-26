@@ -9,7 +9,7 @@ import { callsIn } from '$lib/testing/calls';
 import { logParts, type LogPart, type RunLog } from './events';
 import { runTree } from './run-tree';
 import { checkTally, summaryOf } from './summary';
-import { TimeMerge } from './time-list';
+import { TimeMerge } from '@sqlstack/dagnet-ui/run-pane/time-list';
 
 /** The lineage the page holds: one array while it is not read again. */
 const NO_EDGES: RunEdge[] = [];

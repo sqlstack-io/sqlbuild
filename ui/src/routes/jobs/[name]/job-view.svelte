@@ -1,18 +1,19 @@
 <script lang="ts">
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
-	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
+	import SelectionChips from '@sqlstack/dagnet-ui/selection/selection-chips.svelte';
 	import JobDetail from '@sqlstack/dagnet-ui/job-detail.svelte';
 	import type { JobHost, PickedNode, SelectedMember } from '@sqlstack/dagnet-ui/job-detail';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import { createSelection } from '$lib/state/selection.svelte';
-	import { pickNode } from '$lib/selection/graph-pick';
-	import { folderOf } from '$lib/lineage/catalog-graph';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
+	import { pickNode } from '@sqlstack/dagnet-ui/lineage/graph-pick';
+	import { selectorOf } from '$lib/run/command';
+	import { folderOf } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import { groupedCount } from '$lib/format/plural';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import GroupGrid from './group-grid.svelte';
 	import { page } from '$app/state';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
+	import { createDetailsPanel } from '@sqlstack/dagnet-ui/lineage/details-panel.svelte';
 	import { openRow, to } from '$lib/paths';
 	import { goto } from '$app/navigation';
 	import type { CatalogNode, JobDetail as Job, RunNode } from '$lib/api';
@@ -27,9 +28,10 @@
 	import { kindLine, shortName } from '$lib/build-area/labels';
 	import { planHref, selectionHref } from '$lib/run/command';
 	import { CONCURRENCY_DOCS, narrowingTag, poolText, runConcurrencyHelp } from '$lib/operate/labels';
-	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
-	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
+	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
+	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
+	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
+	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { discoveredBoxes, setsInJob } from '@sqlstack/dagnet-ui/discovered';
 
 	let { name }: { name: string } = $props();
@@ -206,10 +208,10 @@
 	{#snippet graph()}
 		{#if def?.kind === 'job_group'}
 			<!-- A group draws its member jobs; each member's page draws that job's nodes. -->
-			<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
+			<GraphBoundary><MemberGraph folders={JOB_GRAPH_FOLDERS} members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, selectorOf, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
 		{:else if catalog.data}
 			{#key boxes.length}
-				<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} onpick={(key, event) => pickNode(selection, { node: key }, event)} /></GraphBoundary>
+				<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} onpick={(key, event) => pickNode(selection, selectorOf, { node: key }, event)} /></GraphBoundary>
 			{/key}
 		{/if}
 	{/snippet}

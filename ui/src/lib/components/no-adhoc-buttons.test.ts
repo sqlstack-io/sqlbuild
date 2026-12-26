@@ -13,8 +13,7 @@ const SRC = new URL('../../', import.meta.url).pathname;
 /** Shared controls that own a raw <button> and its look; pages use these instead. Everything in the UI kit is shared. */
 const SHARED = new Set([
 	'../node_modules/@sqlstack/dagnet-ui/src/copy-button.svelte',
-	'lib/components/selection/selection-chip.svelte',
-	'lib/components/shell/scope-switcher.svelte'
+	'lib/components/selection/selection-chip.svelte'
 ]);
 /** Shared classes from layout.css that style a raw <button> as a shared control. */
 const SHARED_CLASSES = ['sb-toggle'];

@@ -15,7 +15,7 @@ import { toSnapshotChanges } from './http-changes';
 import { manualConnectionTest, missingSecretsEventOf, snapshotOf, toEffectiveWarehouse, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
 import { toAccount, toRoleAssignments } from '@sqlstack/dagnet-ui/people';
 import { toServerSettings } from './http-people';
-import { toIssuedKey, toServiceAccount } from './http-service-accounts';
+import { toIssuedKey, toServiceAccount } from '@sqlstack/dagnet-ui/people-page/http-service-accounts';
 import { toMaintenanceHistory } from './http-maintenance';
 import { toProviders } from './http-providers';
 import { overviewOf } from './http-overview';

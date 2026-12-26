@@ -1882,16 +1882,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-          targets: wasm32-unknown-unknown
       - name: Render the shared UI against the fixture host
         if: needs.changes.outputs.standalone_ui == 'true'
         run: |
           bash ../scripts/dagnet_cargo.sh build -p dagnet-smoke --bin fixture-host
           bash ../scripts/test_dagnet_ui.sh
-      - name: The selector parser's WebAssembly shim builds (unit tests check the committed build against sqb's corpus)
-        run: cargo build --release --locked --target wasm32-unknown-unknown --manifest-path wasm/selector-syntax/Cargo.toml --target-dir ../target/selector-wasm
-      - name: Check the UI fixture against the pinned selector parser
-        run: make -C .. check-selector-corpus
       - name: Command table matches the CLI and the ad-hoc allowlist
         run: npm run check:command-table
       - name: Type-check
