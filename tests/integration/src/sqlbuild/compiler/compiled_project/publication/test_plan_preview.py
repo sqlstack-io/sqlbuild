@@ -30,6 +30,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     SinkPlanPreviewTestCase,
     SyncedFreshnessTestCase,
     UnknownSourceAccessTestCase,
+    UnsyncedHistoryPlanTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.catalog.helpers import (
     request_plan,
@@ -45,15 +46,19 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     every_reason_files,
     fan_out_files,
     fan_out_rates,
+    hold_write_lock,
     live_plan,
     location_process,
     moved_model_plans,
     plan_before_sync,
+    plan_each,
     plan_from_copy,
     plans_from_copy,
     run_sqb,
+    served_copy,
     snapshot_api,
     wait_for_generation,
+    wait_for_idle_sync,
     wait_for_location_work,
     wait_for_log_count,
     will_run_count,
@@ -738,6 +743,63 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
     assert log.count(_HELD_TESTS) == test_case.expected_held_test_plannings, log
     assert log.count(_SYNCED_READING) == test_case.expected_held_plans + 1, log
     assert "Warehouse connected" not in log, "a synced copy opens no warehouse connection"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UnsyncedHistoryPlanTestCase(
+            description="the changed plan alone",
+            settings=({"changed": True},),
+            expected_changed_runs=(),
+        ),
+        UnsyncedHistoryPlanTestCase(
+            description="after a plan that reads no history",
+            settings=({}, {"changed": True}),
+            expected_changed_runs=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_plan_without_history_when_a_changed_plan_follows_in_its_runtime_then_it_reads_the_history(
+    test_case: UnsyncedHistoryPlanTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    files: dict[str, str] = _PROJECT_FILES | {
+        # One slot: both previews plan in the slot's runtime, the changed-build count in another.
+        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"]
+        + "\n[control]\nplan_slots = 1\n",
+    }
+    write_files(project_dir=project, files=files)
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+    requests: list[tuple[list[str], dict[str, object]]] = [
+        (["model:order_count"], settings) for settings in test_case.settings
+    ]
+
+    with served_copy(tmp_path, project) as served:
+        wait_for_idle_sync(served.location, served.log)
+        # Holding the warehouse keeps the new publication's sync from completing, so no
+        # changed-build count reads the history first: the plans are the first to read the copy.
+        with hold_write_lock(project / "warehouse.db"):
+            write_files(
+                project_dir=project,
+                files={
+                    "sql/models/order_dates.sql": (
+                        'MODEL (description "Order dates.", materialized view);\n'
+                        'SELECT ordered_at FROM __ref("orders")\n'
+                    )
+                },
+            )
+            _ = wait_for_generation(served.api, "development", 2, served.location, served.log)
+            plans: list[dict[str, Any]] = plan_each(
+                served, requests, frozenset(range(len(requests)))
+            )
+
+    log: str = (tmp_path / "location.log").read_text()
+    assert changed_runs(plans[-1]) == test_case.expected_changed_runs, (
+        f"nothing changed since the build, so the changed plan runs nothing\n{log}"
+    )
 
 
 @pytest.mark.parametrize(

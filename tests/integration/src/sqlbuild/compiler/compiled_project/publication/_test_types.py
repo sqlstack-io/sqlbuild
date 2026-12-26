@@ -32,6 +32,15 @@ class ClaimedWorker(NamedTuple):
     bearer: str
 
 
+class ServedCopy(NamedTuple):
+    """A location serving a project whose first warehouse sync completed."""
+
+    api: SnapshotApi
+    location: Popen[bytes]
+    control: Path
+    log: Path
+
+
 class ScheduledWorker(NamedTuple):
     api: SnapshotApi
     project: Path
@@ -1115,6 +1124,14 @@ class SinkPlanPreviewTestCase:
     selection: list[str]
     # Each planned sink as (name, action).
     expected_sinks: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class UnsyncedHistoryPlanTestCase:
+    description: str
+    # The plans' settings in order; the last asks for the changed-build count.
+    settings: tuple[dict[str, object], ...]
+    expected_changed_runs: tuple[str, ...]
 
 
 @dataclass(frozen=True)
