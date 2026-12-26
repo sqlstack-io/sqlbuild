@@ -22,7 +22,7 @@ use crate::native_commands::models::{
     LocationRuntimeRequest, LocationServe, MemberInput, PinnedCopy, PlanKey, PlanToKeep,
 };
 use crate::native_commands::types::LocationPlan;
-use crate::native_commands::types::{PlanSelection, PlanSettings};
+use crate::native_commands::types::{PlanMode, PlanPreview, PlanSelection, PlanSettings};
 
 /// The plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a group's plan holds each member planned on its own in the group's order, its diffs stored under its name, bounded as one plan is, and is never kept.
 pub(super) async fn plan_location(
@@ -30,7 +30,7 @@ pub(super) async fn plan_location(
     ((selection, members), settings, (fresh, previews, live)): (
         (PlanSelection<'_>, &[PlanMember]),
         PlanSettings<'_>,
-        (bool, RunCommand, bool),
+        PlanMode,
     ),
     copy: ((&LocationWorkClient, Uuid, i64), Option<&WorkProgressPings>),
     stopped: impl Future<Output = Result<(), ControlError>>,
@@ -63,7 +63,7 @@ async fn plan_one(
     ((selection, jobs), (settings, given), (fresh, upstream, (previews, live))): (
         PlanSelection<'_>,
         PlanSettings<'_>,
-        (bool, &BTreeSet<String>, (RunCommand, bool)),
+        (bool, &BTreeSet<String>, PlanPreview),
     ),
     ((client, session_id, generation), pings): (
         (&LocationWorkClient, Uuid, i64),
