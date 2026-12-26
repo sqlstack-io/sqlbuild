@@ -30,21 +30,8 @@ use dagnet_store::store::models::ControlStore;
         (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn list(
-    (Extension(cache), Extension(context)): (Extension<NodeStateCache>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target)), headers): (Path<(Uuid, String)>, HeaderMap),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Response, ApiError> {
-    let listing = list_person_checks::<Action, SqlRunHost>(
-        &cache,
-        (&context, principal),
-        (location_id, &target),
-        default_role,
-    )
-    .await?;
-    cached_json(listing, &headers)
-}
+#[expect(dead_code, reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document.")]
+pub(crate) async fn list() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}", operation_id = "readPersonCheckHistory",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path),
@@ -52,25 +39,8 @@ pub(crate) async fn list(
     responses((status = 200, body = Vec<CheckResult>, description = "Empty for an unknown check"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn history(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, binding_key)), Query(options)): (
-        Path<(Uuid, String, String)>,
-        Query<ReadQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<CheckResult>>, ApiError> {
-    Ok(Json(
-        read_person_check::<Action, SqlRunHost>(
-            &store,
-            (&context, principal),
-            (location_id, &target, &binding_key),
-            (options.limit.unwrap_or(50), default_role),
-        )
-        .await?,
-    ))
-}
+#[expect(dead_code, reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document.")]
+pub(crate) async fn history() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}/sql", operation_id = "readPersonCheckSql",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path)),
@@ -95,18 +65,5 @@ pub(crate) async fn sql(
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path), ("event_id" = Uuid, Path)),
     responses((status = 200, body = Option<CheckEvidence>), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn evidence(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Path(path): Path<CheckResultPath>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Option<CheckEvidence>>, ApiError> {
-    Ok(Json(
-        read_person_check_evidence(
-            &store,
-            (&context, principal),
-            (path.location_id, &path.target, &path.binding_key),
-            path.event_id,
-        )
-        .await?,
-    ))
-}
+#[expect(dead_code, reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document.")]
+pub(crate) async fn evidence() {}
