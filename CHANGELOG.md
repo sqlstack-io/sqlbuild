@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.410.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.1...v0.410.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* quote reserved-word model names in rendered relation names ([#2783](https://github.com/sqlstack-io/sqlbuild/issues/2783)) ([dabc130](https://github.com/sqlstack-io/sqlbuild/commit/dabc1301a25301f93c47fa585d26cd1b102fa335))
+
 ## [0.410.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.0...v0.410.1) (2026-12-26)
 
 
