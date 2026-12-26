@@ -19,7 +19,7 @@ use sqlbuild_state::warehouse_state::models::WarehouseState;
 
 use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{Invocation, command_facts, with_routed_request};
-use crate::bindings::_helpers::clone::clone_command::clone_plan_document;
+use crate::bindings::_helpers::clone::clone_preview::clone_plan_document;
 use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,

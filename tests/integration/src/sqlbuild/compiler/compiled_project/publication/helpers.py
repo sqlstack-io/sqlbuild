@@ -797,6 +797,33 @@ def wait_for_warehouse_sync_health(
     return reports
 
 
+def wait_for_table_sync(
+    api: SnapshotApi,
+    table: str,
+    process: subprocess.Popen[bytes],
+    log: Path,
+    *,
+    after: datetime,
+) -> None:
+    """Wait until the location reports `table` synced without a failure after `after`."""
+    deadline: float = time.monotonic() + 45
+    while not any(
+        _synced_without_failure(report, table, after) for report in location_health_reports(api)
+    ):
+        assert process.poll() is None, log.read_text()
+        assert time.monotonic() < deadline, log.read_text()
+        time.sleep(0.1)
+
+
+def _synced_without_failure(report: dict[str, Any], table: str, after: datetime) -> bool:
+    health: dict[str, Any] = report["report"]["health"]
+    return (health["kind"], health.get("table"), health.get("failure")) == (
+        "warehouse_sync",
+        table,
+        None,
+    ) and datetime.fromisoformat(report["received_at"]) > after
+
+
 def wait_for_location_health(
     api: SnapshotApi,
     target: str,
@@ -889,8 +916,7 @@ def plan_document(
     _ = person_request(
         worker.api,
         f"/api/control/locations/{worker.api.location_id}/targets/development/plans",
-        body={"request_id": request_id, "command": command, "fresh": True}
-        | ({"live": True} if live else {}),
+        body={"request_id": request_id, "command": command, "fresh": True, "live": live},
         session=session,
     )
     work: dict[str, Any] = wait_for_location_work(

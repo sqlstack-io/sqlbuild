@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import time
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -26,12 +25,12 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     bearer_headers,
     hold_write_lock,
-    location_health_reports,
     plan_document,
     plan_nodes,
     scheduled_worker,
     signed_in_admin,
     wait_for_run,
+    wait_for_table_sync,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
     person_attempt,
@@ -561,7 +560,7 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_n
         ClonePreviewTestCase(
             description="a clone's plan reads the synced copy, so it plans while the warehouse is locked",
             live=False,
-            locked=True,
+            holding=hold_write_lock,
             expected_unknowns=[
                 "origin relation existence",
                 "origin relation kinds",
@@ -573,7 +572,7 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_n
         ClonePreviewTestCase(
             description="a clone's plan checked live reads the warehouse instead of the copy",
             live=True,
-            locked=False,
+            holding=lambda _: nullcontext(),
             expected_unknowns=None,
             expected_connected=True,
         ),
@@ -595,22 +594,9 @@ def test_given_a_clone_command_when_a_person_plans_it_then_it_plans_from_the_syn
     ) as worker:
         session: tuple[str, str] = signed_in_admin(worker)
         location_log: Path = worker.log.parent / "location.log"
-        deadline: float = time.monotonic() + 45
-        while not any(
-            (health["kind"], health.get("table"), health.get("failure"))
-            == ("warehouse_sync", "catalog", None)
-            and datetime.fromisoformat(report["received_at"]) > started
-            for report in location_health_reports(worker.api)
-            for health in [report["report"]["health"]]
-        ):
-            assert time.monotonic() < deadline, location_log.read_text()
-            time.sleep(0.1)
+        wait_for_table_sync(worker.api, "catalog", worker.process, location_log, after=started)
         logged: int = len(location_log.read_text())
-        with (
-            hold_write_lock(worker.project / "warehouse.duckdb")
-            if test_case.locked
-            else nullcontext()
-        ):
+        with test_case.holding(worker.project / "warehouse.duckdb"):
             document: dict[str, Any] = plan_document(
                 worker, session, _CLONE_COMMAND, live=test_case.live
             )

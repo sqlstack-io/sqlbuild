@@ -1659,8 +1659,9 @@ class ClonePreviewTestCase:
     description: str
     # Whether the person asks to check the plan against the live warehouse.
     live: bool
-    # Whether the warehouse's write lock is held while the plan runs, so any connection fails.
-    locked: bool
+    # What the test holds on the warehouse file while the plan runs: its write lock, so any
+    # connection fails, or nothing.
+    holding: Callable[[Path], AbstractContextManager[object]]
     # The plan's account of the synced copy it planned from; `None` for a plan that read live.
     expected_unknowns: list[str] | None
     # Whether planning opened a warehouse connection.

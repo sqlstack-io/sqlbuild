@@ -57,7 +57,7 @@ pub(super) async fn plan_location(
     .await
 }
 
-/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone plans from the synced copy unless asked to plan `live`, and a janitor from the live warehouse, neither ever from a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
+/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone plans from the synced copy, pinned until the runtime answers, unless asked to plan `live`, and a janitor from the live warehouse, neither ever from a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
 async fn plan_one(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     ((selection, jobs), (settings, given), (fresh, upstream, (previews, live))): (
@@ -120,7 +120,6 @@ async fn plan_one(
         if let Some(pings) = pings {
             pings.set_step(PLANNING_STEP);
         }
-        // The pinned copy stays until the plan answers, as the runtime reads its file.
         let plan = run_plan(runtime, request, on_step, stopped).await?;
         drop(planned);
         return Ok(plan.map(|plan| (plan, None)));
