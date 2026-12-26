@@ -3914,6 +3914,8 @@ export interface components {
             };
             /** @enum {string} */
             kind: "plan";
+            /** @description Plan a clone from the live warehouse instead of the synced copy. */
+            live?: boolean;
             /** @description A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build. */
             members?: components["schemas"]["PlanMember"][];
             /** @description What the plan previews: a build's `sqb plan`, or what a clone or janitor would do, planned without running it. */
@@ -4867,6 +4869,8 @@ export interface components {
             /** @description Plan again instead of returning the plan the location kept for the same request. */
             fresh: boolean;
             job?: null | components["schemas"]["PlanJob"];
+            /** @description Plan a clone from the live warehouse instead of the server's synced copy; refused for any other command. */
+            live?: boolean;
             /** Format: uuid */
             request_id: string;
         };

@@ -199,6 +199,7 @@ async fn perform_work(
             given,
             members,
             previews,
+            live,
             ..
         } => {
             let planned = plan_location(
@@ -206,7 +207,7 @@ async fn perform_work(
                 (
                     ((&selection, &jobs), &members),
                     (&settings, &given),
-                    (fresh, previews),
+                    (fresh, previews, live),
                 ),
                 copy,
                 expires,

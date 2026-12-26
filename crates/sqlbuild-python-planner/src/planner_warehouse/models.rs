@@ -522,18 +522,20 @@ impl SyncedReads {
             .map(|at| at.to_rfc3339_opts(SecondsFormat::AutoSi, true))
     }
 
-    /// What the preview could not know, in a stable order.
+    /// What a build's preview could not know, in a stable order.
     pub fn unknowns(&self) -> Vec<String> {
-        let mut unknowns: Vec<String> = PREVIEW_UNKNOWNS
-            .iter()
-            .map(|item| (*item).to_owned())
-            .collect();
+        self.unknowns_after(&PREVIEW_UNKNOWNS)
+    }
+
+    /// What the preview could not know: the `always` unknown items, then each other it noted, in a stable order.
+    pub fn unknowns_after(&self, always: &[&str]) -> Vec<String> {
+        let mut unknowns: Vec<String> = always.iter().map(|item| (*item).to_owned()).collect();
         unknowns.extend(
             self.unknowns
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .iter()
-                .filter(|item| !PREVIEW_UNKNOWNS.contains(&item.as_str()))
+                .filter(|item| !always.contains(&item.as_str()))
                 .cloned(),
         );
         unknowns
