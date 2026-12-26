@@ -2788,6 +2788,60 @@ def plans_from_copy(
     return documents
 
 
+def plans_before_publication_syncs(
+    tmp_path: Path,
+    project: Path,
+    edited: dict[str, str],
+    requests: list[tuple[list[str], dict[str, object]]],
+) -> list[dict[str, Any]]:
+    """Serve `project` until its first sync completes, then hold its warehouse so no later sync
+    completes, publish `edited`, and plan each request anew from the copy."""
+    control: Path = tmp_path / "control/.sqlbuild/control.sqlite3"
+    log: Path = tmp_path / "location.log"
+    started: datetime = datetime.now(UTC)
+    documents: list[dict[str, Any]] = []
+    with (
+        snapshot_api(tmp_path / "control") as api,
+        location_process(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "--project-dir",
+                str(project),
+                "location",
+                "serve",
+                "--server",
+                api.url,
+                "--location-id",
+                api.location_id,
+                "--target",
+                "development",
+            ],
+            log,
+            tmp_path / "location.stdout",
+            env=os.environ | {"SQLBUILD_LOCATION_TOKEN": api.bearer},
+        ) as location,
+    ):
+        _ = wait_for_generation(api, "development", 1, location, log)
+        _ = wait_for_warehouse_sync_health(
+            api,
+            {"failure": None, "tables": ["catalog", "consumption", "fingerprints"]},
+            location,
+            log,
+            after=started,
+        )
+        wait_for_idle_sync(location, log)
+        with hold_write_lock(project / "warehouse.db"):
+            write_files(project_dir=project, files=edited)
+            _ = wait_for_generation(api, "development", 2, location, log)
+            for selection, settings in requests:
+                request_id: str = request_plan(control, selection, settings, fresh=True)
+                result: dict[str, Any] = wait_for_location_work(api, request_id, location, log)
+                outcome: dict[str, Any] = result["result_json"]["outcome"]
+                assert outcome["kind"] == "plan", outcome
+                documents.append(outcome["document"])
+    return documents
+
+
 def changed_runs(plan: dict[str, Any]) -> tuple[str, ...]:
     """The nodes a changed plan runs."""
     return tuple(run["node"] for run in plan["changed"]["runs"])

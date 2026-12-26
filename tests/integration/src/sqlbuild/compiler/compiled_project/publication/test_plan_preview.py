@@ -50,6 +50,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     moved_model_plans,
     plan_before_sync,
     plan_from_copy,
+    plans_before_publication_syncs,
     plans_from_copy,
     run_sqb,
     snapshot_api,
@@ -738,6 +739,44 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
     assert log.count(_HELD_TESTS) == test_case.expected_held_test_plannings, log
     assert log.count(_SYNCED_READING) == test_case.expected_held_plans + 1, log
     assert "Warehouse connected" not in log, "a synced copy opens no warehouse connection"
+
+
+@pytest.mark.parametrize(
+    "planned_first",
+    [(), ({},)],
+    ids=["the changed plan alone", "after a plan that reads no history"],
+)
+def test_given_a_plan_without_history_when_a_changed_plan_follows_in_its_runtime_then_it_reads_the_history(
+    planned_first: tuple[dict[str, object], ...], tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    files: dict[str, str] = _PROJECT_FILES | {
+        # One slot: both previews plan in the slot's runtime, the changed-build count in another.
+        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"]
+        + "\n[control]\nplan_slots = 1\n",
+    }
+    write_files(project_dir=project, files=files)
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+
+    # The new publication's sync can't complete, so no changed-build count reads the history
+    # first: the plain plan is the first to read the copy of the new publication.
+    plans: list[dict[str, Any]] = plans_before_publication_syncs(
+        tmp_path,
+        project,
+        {
+            "sql/models/order_dates.sql": (
+                'MODEL (description "Order dates.", materialized view);\n'
+                'SELECT ordered_at FROM __ref("orders")\n'
+            )
+        },
+        [(["model:order_count"], settings) for settings in (*planned_first, {"changed": True})],
+    )
+
+    log: str = (tmp_path / "location.log").read_text()
+    assert changed_runs(plans[-1]) == (), (
+        f"nothing changed since the build, so the changed plan runs nothing\n{log}"
+    )
 
 
 @pytest.mark.parametrize(
