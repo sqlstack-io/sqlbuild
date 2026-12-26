@@ -7,6 +7,7 @@ import functools
 import json
 import re
 import subprocess
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -30,8 +31,8 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
     wait_for,
     write_project,
 )
-from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
-    RECALL_INVOCATION_TABLES,
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    ScheduledWorker,
 )
 
 _RECALL_SCHEMA_CONSTANTS: Path = REPO_ROOT / "crates/sqlbuild-recall/src/schema/constants.rs"
@@ -1257,21 +1258,45 @@ def plans_model_sql(*, plan: str, updated_at: str) -> str:
     )
 
 
-def duplicated_rows(
+def live_worker_headers(
+    *, config: dict[str, object], database: str, worker: ScheduledWorker
+) -> int:
+    """How many orchestrated invocations' headers the ClickHouse store holds, once it holds any,
+    while the worker keeps running."""
+    sql: str = (
+        f"SELECT count() FROM {database}.recall_invocations FINAL WHERE origin = 'orchestrated'"
+    )
+    deadline: float = time.monotonic() + 30
+    held: int = int(str(fetch_clickhouse_rows(config=config, sql=sql)[0][0]))
+    while held == 0:
+        assert worker.process.poll() is None, worker.log.read_text()
+        assert time.monotonic() < deadline, worker.log.read_text()[-4000:]
+        time.sleep(0.2)
+        held = int(str(fetch_clickhouse_rows(config=config, sql=sql)[0][0]))
+    return held
+
+
+def orchestrated_headers(config: dict[str, object], database: str) -> set[str]:
+    """The orchestrated invocations whose headers the ClickHouse store holds."""
+    rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+        config=config,
+        sql=f"SELECT DISTINCT invocation_id FROM {database}.recall_invocations FINAL "
+        "WHERE origin = 'orchestrated'",
+    )
+    return {str(row[0]) for row in rows}
+
+
+def delivery_flushes(
     config: dict[str, object], database: str, invocations: set[str]
-) -> dict[str, int]:
-    """Rows of each delivered table beyond one per key: what `FINAL` collapses."""
+) -> dict[int, int]:
+    """The ClickHouse store's delivery rows of the invocations, counted by `flush_complete`."""
     listed: str = ", ".join(repr(invocation) for invocation in sorted(invocations))
-    duplicated: dict[str, int] = {}
-    for table in (*RECALL_INVOCATION_TABLES, "recall_artifacts"):
-        rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
-            config=config,
-            sql=f"SELECT (SELECT count() FROM {database}.{table} "
-            f"WHERE invocation_id IN ({listed})) "
-            f"- (SELECT count() FROM {database}.{table} FINAL WHERE invocation_id IN ({listed}))",
-        )
-        duplicated[table] = int(str(rows[0][0]))
-    return duplicated
+    rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+        config=config,
+        sql=f"SELECT flush_complete, count() FROM {database}.recall_delivery FINAL "
+        f"WHERE invocation_id IN ({listed}) GROUP BY flush_complete",
+    )
+    return {int(str(row[0])): int(str(row[1])) for row in rows}
 
 
 def clickhouse_relation_comments(

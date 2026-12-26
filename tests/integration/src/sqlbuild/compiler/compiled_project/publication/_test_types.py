@@ -250,6 +250,9 @@ class RecallDeliveryTestCase(WorkerExecutionTestCase):
     heartbeat_seconds: str = "30"
     # Invocations the store holds with a header written from their first heartbeat.
     expected_incomplete: int = 0
+    # Recall tables whose rows of one worker invocation are deleted on the server, as a worker
+    # killed before writing them leaves it.
+    removed: tuple[str, ...] = ("recall_invocations",)
 
 
 @dataclass(frozen=True)

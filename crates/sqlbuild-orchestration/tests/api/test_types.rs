@@ -1,3 +1,11 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
+use sqlbuild_recall::store::errors::StoreError;
+use sqlbuild_recall::store::models::InsertOutcome;
+use sqlbuild_recall::store::types::{RecallStore, RecallStoreOpener};
+
 use crate::control_store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseHistoryKind, WarehouseSyncResponse,
@@ -8,7 +16,6 @@ use dagnet_server::runs::types::EndedRange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use futures_util::future::BoxFuture;
-use sqlbuild_recall::records::models::RecallValue;
 use uuid::Uuid;
 
 pub(crate) struct ApiContractTestCase {
@@ -1287,4 +1294,40 @@ pub(crate) struct PushedStatesTestCase {
     pub(crate) description: &'static str,
     pub(crate) built: usize,
     pub(crate) expected_pushed: Option<usize>,
+}
+
+/// A live sink that keeps every row it is given.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RecordingSink(Arc<Mutex<Vec<RecallRow>>>);
+
+impl RecordingSink {
+    /// The rows the sink was given, in order.
+    pub(crate) fn rows(&self) -> Vec<RecallRow> {
+        self.0.lock().expect("sink rows").clone()
+    }
+}
+
+impl RecallStoreOpener for RecordingSink {
+    fn open(
+        &self,
+        _envelope: &RowEnvelope,
+        _give_up: Instant,
+    ) -> Result<Box<dyn RecallStore>, StoreError> {
+        Ok(Box::new(self.clone()))
+    }
+
+    fn batch_rows(&self) -> usize {
+        1_000
+    }
+
+    fn batch_window(&self) -> Duration {
+        Duration::from_millis(10)
+    }
+}
+
+impl RecallStore for RecordingSink {
+    fn insert(&self, rows: &[RecallRow], _give_up: Instant) -> Result<InsertOutcome, StoreError> {
+        self.0.lock().expect("sink rows").extend_from_slice(rows);
+        Ok(InsertOutcome::default())
+    }
 }

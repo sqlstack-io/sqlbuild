@@ -4,7 +4,7 @@ pub(crate) mod output;
 pub(crate) mod pinned_jobs;
 pub(crate) mod publications;
 pub(in crate::runs) mod reads;
-pub(in crate::runs) mod recall;
+pub(crate) mod recall;
 pub(in crate::runs) mod retry_reads;
 pub(in crate::runs) mod run_failure;
 pub(crate) mod warehouses;

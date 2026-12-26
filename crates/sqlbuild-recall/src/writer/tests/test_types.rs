@@ -461,6 +461,14 @@ impl RecallStoreOpener for SlowFinalRowsStore {
     }
 }
 
+/// A store holding some invocations' headers and some invocations' delivery rows, and the IDs it counts as delivered.
+pub(crate) struct DeliveredPartsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) headers: &'static [usize],
+    pub(crate) deliveries: &'static [usize],
+    pub(crate) expected_delivered: &'static [&'static str],
+}
+
 pub(crate) struct DeliveredLookupTestCase {
     pub(crate) description: &'static str,
     pub(crate) stored: usize,
@@ -468,4 +476,113 @@ pub(crate) struct DeliveredLookupTestCase {
     pub(crate) expected_held: usize,
     /// SQLite VM instructions the lookup may take; a scan of the stored rows takes many times more.
     pub(crate) expected_instructions_at_most: u64,
+}
+
+/// What a fanned-out session left: delivery rows in the primary and the sink, the sink's invocation headers, flush completeness, and stopped-sink notices.
+#[derive(Debug, PartialEq)]
+pub(crate) struct FannedOut {
+    pub(crate) primary_delivery_rows: usize,
+    pub(crate) sink_delivery_rows: usize,
+    pub(crate) sink_headers: usize,
+    pub(crate) flush_complete: bool,
+    pub(crate) stopped_notices: usize,
+    pub(crate) closed_within_budget: bool,
+}
+
+pub(crate) struct FanOutTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) primary: ScriptedStore,
+    pub(crate) sink: ScriptedStore,
+    pub(crate) expected_fan_out: FannedOut,
+}
+
+/// A scripted store's insert attempts and the tables of the rows it wrote.
+pub(crate) type Received = (usize, Vec<Table>);
+
+/// A hosted store that fails to open when `unreachable`, refuses its first `refused` inserts, for good when `lasting` and otherwise to be retried, takes `delay` over each insert, reports `refused_table` failed in any insert holding its rows, and records the tables of every row it writes.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ScriptedStore {
+    pub(crate) unreachable: bool,
+    pub(crate) refused: usize,
+    pub(crate) lasting: bool,
+    pub(crate) delay: Duration,
+    pub(crate) refused_table: Option<Table>,
+    /// Insert attempts and the tables of accepted rows, woken by each attempt.
+    pub(crate) received: Arc<(Mutex<Received>, Condvar)>,
+}
+
+impl ScriptedStore {
+    /// The store's attempts and accepted tables once it has seen an insert, or after `bound` without one.
+    pub(crate) fn after_first_insert(&self, bound: Duration) -> (usize, Vec<Table>) {
+        let (received, inserted) = &*self.received;
+        let received = received
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        inserted
+            .wait_timeout_while(received, bound, |(attempts, _)| *attempts == 0)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0
+            .clone()
+    }
+}
+
+impl RecallStore for ScriptedStore {
+    fn insert(&self, rows: &[RecallRow], _give_up: Instant) -> Result<InsertOutcome, StoreError> {
+        std::thread::sleep(self.delay);
+        let (received, inserted) = &*self.received;
+        let mut received = received
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        received.0 += 1;
+        inserted.notify_all();
+        if received.0 <= self.refused {
+            let kind: StoreErrorKind = if self.lasting {
+                StoreErrorKind::Other
+            } else {
+                StoreErrorKind::Busy
+            };
+            return Err(StoreError::new(kind, "the insert timed out"));
+        }
+        received.1.extend(
+            rows.iter()
+                .map(|row| row.table)
+                .filter(|table| Some(*table) != self.refused_table),
+        );
+        let failed: Vec<Table> = self
+            .refused_table
+            .filter(|refused| rows.iter().any(|row| row.table == *refused))
+            .into_iter()
+            .collect();
+        Ok(InsertOutcome {
+            failure: failed
+                .first()
+                .map(|table| format!("{table:?} refused its rows")),
+            failed,
+            ..InsertOutcome::default()
+        })
+    }
+}
+
+impl RecallStoreOpener for ScriptedStore {
+    fn open(
+        &self,
+        _envelope: &RowEnvelope,
+        _give_up: Instant,
+    ) -> Result<Box<dyn RecallStore>, StoreError> {
+        if self.unreachable {
+            return Err(StoreError::new(
+                StoreErrorKind::Busy,
+                "the store is unreachable",
+            ));
+        }
+        Ok(Box::new(self.clone()))
+    }
+
+    fn batch_rows(&self) -> usize {
+        1_000
+    }
+
+    fn batch_window(&self) -> Duration {
+        Duration::from_millis(10)
+    }
 }

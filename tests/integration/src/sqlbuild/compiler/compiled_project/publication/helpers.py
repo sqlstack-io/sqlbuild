@@ -4847,15 +4847,18 @@ def recall_table_rows(database: Path, invocations: set[str]) -> dict[str, int]:
     return counts
 
 
-def remove_recall_header(control_store: Path, invocation: str) -> dict[str, Any]:
-    """Delete the invocation's header from the server's control store, as a worker killed before
-    writing it leaves it, and return the row."""
+def remove_recall_rows(
+    control_store: Path, invocation: str, tables: tuple[str, ...]
+) -> dict[str, Any]:
+    """Delete the invocation's rows of `tables` from the server's control store, as a worker
+    killed before writing them leaves it, and return its header as it was."""
     with closing(sqlite3.connect(control_store, timeout=30)) as store, store:
         store.row_factory = sqlite3.Row
         header: sqlite3.Row = store.execute(
             "SELECT * FROM recall_invocations WHERE invocation_id = ?", (invocation,)
         ).fetchone()
-        _ = store.execute("DELETE FROM recall_invocations WHERE invocation_id = ?", (invocation,))
+        for table in tables:
+            _ = store.execute(f"DELETE FROM {table} WHERE invocation_id = ?", (invocation,))
     return dict(header)
 
 
@@ -4883,20 +4886,20 @@ def recall_headers(database: Path, invocations: set[str]) -> dict[str, tuple[Any
 
 
 def orphaned_delivery(
-    worker: ScheduledWorker, blocked_mode: int
+    worker: ScheduledWorker, blocked_mode: int, removed: tuple[str, ...] = ("recall_invocations",)
 ) -> tuple[Path, set[str], str, dict[str, Any], list[dict[str, Any]]]:
     """With the target's store refusing writes until the run ends, delete one worker
-    invocation's header on the server, as a worker killed before writing it leaves it, then let
-    the store take writes again. Returns the store, the listed invocations, the orphan, its
-    deleted header and the delivery reports so far, the last of them a refused pass that still
-    counts every listed invocation as missing."""
+    invocation's rows of the `removed` tables on the server, as a worker killed before writing
+    them leaves it, then let the store take writes again. Returns the store, the listed
+    invocations, the orphan, its header as it was and the delivery reports so far, the last of
+    them a refused pass that still counts every listed invocation as missing."""
     store: Path = worker.project.parent / "recall.sqlite3"
     store.chmod(blocked_mode)
     run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
     assert run["status"] == "success", worker.log.read_text()
     listed: set[str] = recall_delivery_invocations(worker)
     orphan: str = sorted(listed)[-1]
-    header: dict[str, Any] = remove_recall_header(worker.control_store, orphan)
+    header: dict[str, Any] = remove_recall_rows(worker.control_store, orphan, removed)
     blocked: list[dict[str, Any]] = wait_for_recall_delivery(
         worker, 0, lambda report: report["missing"] == len(listed) and bool(report.get("error"))
     )
