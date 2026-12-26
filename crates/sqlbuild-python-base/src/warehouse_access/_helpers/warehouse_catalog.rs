@@ -1,6 +1,8 @@
 //! Bounded catalog pages use adapter inspection; build work relations are listed without their columns, as are relations whose columns can't be read.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use chrono::{DateTime, Utc};
 
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
@@ -56,7 +58,7 @@ pub(crate) fn read_catalog(
         &py.import("sqlbuild.adapter.relations.types")?
             .getattr("SchemaScopedMetadataReader")?,
     )?;
-    let mut selected: Vec<(String, String, Bound<'_, PyAny>)> = Vec::new();
+    let mut selected: Vec<(String, String, Bound<'_, PyAny>, Bound<'_, PyAny>)> = Vec::new();
     let listed = if schema_scoped {
         field(
             &call_with(
@@ -105,37 +107,39 @@ pub(crate) fn read_catalog(
             .is_none_or(|after| name.as_str() > after)
         {
             let relation_type: String = field(&relation, "relation_type")?.extract()?;
-            selected.push((name, relation_type, key));
+            selected.push((name, relation_type, key, relation));
         }
     }
     selected.sort_by(|left, right| left.0.cmp(&right.0));
     let more = selected.len() > limit;
     selected.truncate(limit);
     let next_after = if more {
-        selected.last().map(|(name, _, _)| vec![Some(name.clone())])
+        selected.last().map(|(name, ..)| vec![Some(name.clone())])
     } else {
         None
     };
     let (work_relations, selected): (Vec<_>, Vec<_>) = selected
         .into_iter()
-        .partition(|(name, _, _)| is_work_relation_name(name, &listed_names));
-    let unread = |name: String, relation_type: String, work_relation: bool| {
+        .partition(|(name, ..)| is_work_relation_name(name, &listed_names));
+    let ages: HashMap<String, RelationAges> = relation_ages((adapter, connection), &selected)?;
+    let record = |name: String, relation_type: String, (columns, work_relation)| {
+        let (created_at, last_altered_at) = ages.get(&name).copied().unwrap_or_default();
         WarehouseHistoryRecord::Catalog(WarehouseCatalogRecord {
             state_database: request.location.database.clone(),
             state_schema: request.location.schema.clone(),
             name,
             relation_type,
-            columns: None,
+            columns,
             work_relation,
-            created_at: None,
-            last_altered_at: None,
+            created_at,
+            last_altered_at,
         })
     };
     let mut records: Vec<WarehouseHistoryRecord> = Vec::new();
     let mut work_names: Vec<String> = Vec::new();
-    for (name, relation_type, _) in work_relations {
+    for (name, relation_type, ..) in work_relations {
         work_names.push(name.clone());
-        records.push(unread(name, relation_type, true));
+        records.push(record(name, relation_type, (None, true)));
     }
     if selected.is_empty() {
         return Ok(WarehouseHistoryPage {
@@ -147,7 +151,7 @@ pub(crate) fn read_catalog(
             work_relations: work_names,
         });
     }
-    let keys = selected.iter().map(|(_, _, key)| key);
+    let keys = selected.iter().map(|(_, _, key, _)| key);
     let columns = if schema_scoped {
         field(
             &call_with(
@@ -177,10 +181,10 @@ pub(crate) fn read_catalog(
     };
     let columns = columns.cast::<PyDict>()?;
     let mut skipped_relations: Vec<String> = Vec::new();
-    for (name, relation_type, key) in selected {
+    for (name, relation_type, key, _) in selected {
         let Some(relation_columns) = columns.get_item(key)? else {
             skipped_relations.push(name.clone());
-            records.push(unread(name, relation_type, false));
+            records.push(record(name, relation_type, (None, false)));
             continue;
         };
         let mut decoded: Vec<WarehouseCatalogColumn> = Vec::new();
@@ -191,16 +195,7 @@ pub(crate) fn read_catalog(
                 data_type: field(&column, "type")?.extract()?,
             });
         }
-        records.push(WarehouseHistoryRecord::Catalog(WarehouseCatalogRecord {
-            state_database: request.location.database.clone(),
-            state_schema: request.location.schema.clone(),
-            name,
-            relation_type,
-            columns: Some(decoded),
-            work_relation: false,
-            created_at: None,
-            last_altered_at: None,
-        }));
+        records.push(record(name, relation_type, (Some(decoded), false)));
     }
     Ok(WarehouseHistoryPage {
         records,
@@ -210,4 +205,56 @@ pub(crate) fn read_catalog(
         skipped_relations,
         work_relations: work_names,
     })
+}
+
+/// A relation's creation and last alteration times, each `None` when the warehouse doesn't say.
+type RelationAges = (Option<DateTime<Utc>>, Option<DateTime<Utc>>);
+
+/// The page's relation ages by name, when the adapter syncs them; empty otherwise.
+fn relation_ages(
+    (adapter, connection): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    selected: &[(String, String, Bound<'_, PyAny>, Bound<'_, PyAny>)],
+) -> PyResult<HashMap<String, RelationAges>> {
+    let py: Python<'_> = adapter.py();
+    if selected.is_empty() || !adapter.call_method0("syncs_relation_ages")?.is_truthy()? {
+        return Ok(HashMap::new());
+    }
+    let relations = PyTuple::new(py, selected.iter().map(|(.., relation)| relation))?;
+    let aged = call_with(
+        &adapter.getattr("with_relation_age_metadata")?,
+        &[
+            ("connection", connection.clone()),
+            ("relations", relations.into_any()),
+        ],
+    )?;
+    let mut ages: HashMap<String, RelationAges> = HashMap::new();
+    for relation in aged.try_iter()? {
+        let relation = relation?;
+        ages.insert(
+            field(&relation, "name")?.extract()?,
+            (
+                utc(&field(&relation, "created_at")?)?,
+                utc(&field(&relation, "last_altered_at")?)?,
+            ),
+        );
+    }
+    Ok(ages)
+}
+
+/// A Python datetime as UTC, reading a naive one as UTC; `None` for `None`.
+fn utc(value: &Bound<'_, PyAny>) -> PyResult<Option<DateTime<Utc>>> {
+    if value.is_none() {
+        return Ok(None);
+    }
+    let aware = if value.getattr("tzinfo")?.is_none() {
+        let utc_zone = PyDict::new(value.py());
+        utc_zone.set_item("tzinfo", value.py().import("datetime")?.getattr("UTC")?)?;
+        value.call_method("replace", (), Some(&utc_zone))?
+    } else {
+        value.clone()
+    };
+    let text: String = aware.call_method0("isoformat")?.extract()?;
+    DateTime::parse_from_rfc3339(&text)
+        .map(|at| Some(at.with_timezone(&Utc)))
+        .map_err(|error| PyValueError::new_err(format!("invalid relation age {text}: {error}")))
 }

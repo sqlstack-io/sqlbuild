@@ -522,6 +522,11 @@ class BigQueryAdapter(
     def supports_relation_age_metadata(self) -> bool:
         return True
 
+    def syncs_relation_ages(self) -> bool:
+        """Return True because one __TABLES__ read per dataset answers every table's ages."""
+
+        return True
+
     def supports_table_freshness_metadata(self) -> bool:
         return True
 

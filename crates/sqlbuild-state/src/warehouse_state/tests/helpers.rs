@@ -83,6 +83,8 @@ pub(crate) fn relation(database: Option<&str>, schema: &str, name: &str) -> Stat
             name: "ID".to_owned(),
             data_type: "NUMBER".to_owned(),
         }]),
+        created_at: None,
+        last_altered_at: None,
     }
 }
 

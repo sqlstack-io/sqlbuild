@@ -28,6 +28,12 @@ pub struct StateRelation {
     pub relation_type: String,
     /// `None` when the sync could not read them, so they stay unknown until a run.
     pub columns: Option<Vec<StateColumn>>,
+    /// When the relation was created, where the sync records ages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Utc>>,
+    /// When the relation last changed, where the sync records ages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_altered_at: Option<DateTime<Utc>>,
 }
 
 /// The newest recorded fingerprint of one node identity in one state location.
