@@ -4,7 +4,7 @@ use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
 use crate::run_output::models::RecallBatch;
-use crate::runs::_helpers::lifecycle::output::claim_envelope;
+use crate::runs::_helpers::lifecycle::output::{claim_envelope, worker_invocation_envelope};
 use crate::runs::_helpers::lifecycle::recall::{append_records, claim_record};
 use crate::runs::constants::{RECALL_BATCH_ROWS, RECALL_INVOCATION_ID_BYTES};
 use dagnet_server::changes::models::Change;
@@ -27,9 +27,9 @@ pub async fn publish_run_recall(
         ));
     }
     let transaction = begin(store, TransactionMode::Write).await?;
-    let (transaction, mut envelope) =
+    let (transaction, claim) =
         claim_envelope(transaction, identity, !batch.records.is_empty()).await?;
-    envelope.invocation_id = format!("{}/{}", envelope.invocation_id, batch.invocation_id);
+    let envelope = worker_invocation_envelope(claim, &batch.invocation_id);
     let rows = batch
         .records
         .iter()

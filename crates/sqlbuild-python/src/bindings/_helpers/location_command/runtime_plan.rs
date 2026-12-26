@@ -19,7 +19,7 @@ use sqlbuild_state::warehouse_state::models::WarehouseState;
 
 use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{Invocation, command_facts, with_routed_request};
-use crate::bindings::_helpers::clone::clone_command::clone_plan_document;
+use crate::bindings::_helpers::clone::clone_preview::clone_plan_document;
 use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
@@ -60,10 +60,11 @@ struct HeldState {
 /// One state for the runtime's life; a newer mirror version, or a copy with the consumption history it lacks, replaces it.
 static HELD_STATE: Mutex<Option<HeldState>> = Mutex::new(None);
 
-/// The state a request plans from: the held state at its mirror version when it holds the consumption history the request's copy has, else built from its copy file.
+/// The state a request plans from: the held state at its mirror version when it holds the consumption history the request's copy has, else built from its copy file, which replaces the held state when `keep`.
 fn requested_state(
     held_state: &Mutex<Option<HeldState>>,
     request: &Value,
+    keep: bool,
 ) -> PyResult<Arc<WarehouseState>> {
     let mut held = held_state.lock().unwrap_or_else(PoisonError::into_inner);
     let version: Option<&str> = request["version"].as_str();
@@ -81,11 +82,13 @@ fn requested_state(
         .map_err(|error| PyValueError::new_err(format!("invalid synced copy: {error}")))?;
     let version: String = copy.version.clone();
     let state = Arc::new(warehouse_state(preview_state_parts(copy, consumption)));
-    *held = Some(HeldState {
-        version,
-        consumption,
-        state: Arc::clone(&state),
-    });
+    if keep {
+        *held = Some(HeldState {
+            version,
+            consumption,
+            state: Arc::clone(&state),
+        });
+    }
     Ok(state)
 }
 
@@ -167,7 +170,9 @@ fn runtime_plan<'py>(
         None => RunCommand::Build,
     };
     let planned = match previews {
-        RunCommand::Clone | RunCommand::Janitor => previewed(py, (&argv, &select), previews),
+        RunCommand::Clone | RunCommand::Janitor => {
+            previewed(py, (&argv, &select), (previews, request))
+        }
         _ => build_plan(py, (held, upstream), request, (argv, &select)),
     };
     Ok(match planned {
@@ -206,11 +211,11 @@ fn parsed_args<'py>(
     Ok(args)
 }
 
-/// What a clone or janitor command would do, planned by the command itself without running it, as a plan document.
+/// What a clone or janitor command would do, planned by the command itself without running it, as a plan document; a clone whose request names a synced copy plans from it, leaving the held state to build plans.
 fn previewed(
     py: Python<'_>,
     (argv, select): (&[String], &[String]),
-    previews: RunCommand,
+    (previews, plan): (RunCommand, &Value),
 ) -> PyResult<(i32, Option<String>)> {
     let args = parsed_args(py, (argv, select))?;
     let Dispatch::Run(route, None) = command_dispatch(&command_facts(&args)?) else {
@@ -218,7 +223,11 @@ fn previewed(
     };
     let request = Invocation::new(&args)?.value(route.arguments[0].source)?;
     let document: Value = if previews == RunCommand::Clone {
-        clone_plan_document(py, &request)?
+        let synced: Option<Arc<WarehouseState>> = match plan.get("copy") {
+            Some(_) => Some(requested_state(&HELD_STATE, plan, false)?),
+            None => None,
+        };
+        clone_plan_document(py, &request, synced)?
     } else {
         janitor_plan_document(py, &request)?
     };
@@ -256,7 +265,7 @@ fn build_plan<'py>(
     request: &Value,
     (mut argv, select): (Vec<String>, &[String]),
 ) -> PyResult<(i32, Option<String>)> {
-    let state: Arc<WarehouseState> = requested_state(&HELD_STATE, request)?;
+    let state: Arc<WarehouseState> = requested_state(&HELD_STATE, request, true)?;
     let pinned = pinned_plan(py, request)?;
     let upstream: BTreeSet<String> = match request.get("upstream") {
         Some(upstream) => serde_json::from_value(upstream.clone())

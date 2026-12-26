@@ -135,7 +135,7 @@ impl ClickHouseStore {
         .map(|(result, _)| result)
     }
 
-    /// Which of `invocation_ids`, each started at or after `started_since`, the store holds the invocations row of, through the writer connection, which may read; asked a bounded number of IDs at a time, so no statement outgrows the server's query size.
+    /// Which of `invocation_ids`, each started at or after `started_since`, the store holds whole, its header and a delivery row, through the writer connection, which may read; asked a bounded number of IDs at a time, so no statement outgrows the server's query size.
     pub(crate) fn delivered(
         &self,
         py: Python<'_>,

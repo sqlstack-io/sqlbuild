@@ -1,5 +1,6 @@
 //! Exercise native writer delivery and authenticated retries against both physical stores.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::run_output::models::{RecallBatch, RecallRecord};
@@ -17,10 +18,12 @@ use sqlbuild_recall::records::models::{
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::Table;
 use sqlbuild_recall::writer::main::start_recall_session::start_recall_session;
+use sqlbuild_recall::writer::models::DeliveryStream;
 use sqlbuild_recall::writer::models::SessionConfig;
 use uuid::Uuid;
 
 use crate::api::tests::output_helpers::stored_bytes;
+use crate::api::tests::test_types::RecordingSink;
 
 fn record(row: RecallRow) -> RecallRecord {
     RecallRecord {
@@ -270,7 +273,8 @@ pub(crate) async fn recall_contract(
 }
 
 async fn native_session(store: &ControlStore, worker: &WorkerClient, claim_id: Uuid) {
-    let hosted = worker.recall_store();
+    let sink = RecordingSink::default();
+    let hosted = worker.recall_store_with_sink(Arc::new(sink.clone()));
     let summary = tokio::task::spawn_blocking(move || {
         let session = start_recall_session(SessionConfig {
             store: hosted,
@@ -327,6 +331,52 @@ async fn native_session(store: &ControlStore, worker: &WorkerClient, claim_id: U
     assert_eq!(delivered.len(), 1);
     assert!(
         delivered[0]["flush_complete"] == json!(1) || delivered[0]["flush_complete"] == json!(true)
+    );
+    live_copy(store, worker, (&invocation, &sink.rows())).await;
+}
+
+/// The live sink's copy carries the identities the server stored: the claim's invocation ID and start, and the server's namespaced event IDs, ending with every stream's delivery row.
+async fn live_copy(
+    store: &ControlStore,
+    worker: &WorkerClient,
+    (invocation, rows): (&str, &[RecallRow]),
+) {
+    let claimed_at = worker
+        .execution()
+        .await
+        .expect("read execution")
+        .claimed_at
+        .expect("the server reports when the run was claimed")
+        .to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    let text = |row: &RecallRow, column: &str| row.value(column).map(RecallValue::key_text);
+    assert!(
+        rows.iter().all(
+            |row| text(row, "invocation_id").as_deref() == Some(invocation)
+                && text(row, "invocation_started_at").as_deref() == Some(claimed_at.as_str())
+        ),
+        "every sunk row carries the claim's envelope: {rows:?}"
+    );
+    let stored_events: Vec<serde_json::Value> = read_recall_view(store, ("events", invocation), 10)
+        .await
+        .expect("read native events")
+        .into_iter()
+        .map(|event| event["event_id"].clone())
+        .collect();
+    let sunk_events: Vec<serde_json::Value> = rows
+        .iter()
+        .filter(|row| row.table == Table::Events)
+        .map(|row| json!(text(row, "event_id")))
+        .collect();
+    assert_eq!(
+        sunk_events, stored_events,
+        "the sink holds the server's event IDs"
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.table == Table::Delivery)
+            .count(),
+        DeliveryStream::ALL.len(),
+        "the sink ends with every stream's delivery row"
     );
 }
 

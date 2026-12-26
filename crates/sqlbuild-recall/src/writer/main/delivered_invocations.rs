@@ -1,4 +1,4 @@
-//! `delivered_invocations`: which of some invocations a store holds the invocations row of, the row a copy writes last.
+//! `delivered_invocations`: which of some invocations a store holds whole: its header and a delivery row.
 
 use std::collections::BTreeSet;
 
@@ -7,8 +7,9 @@ use crate::schema::models::Table;
 use crate::store::constants::DELIVERED_IDS_PER_STATEMENT;
 use crate::store::errors::{StoreError, StoreErrorKind};
 use crate::store::models::SqliteStore;
+use crate::writer::models::DeliveryStream;
 
-/// Each ID is one probe of the table's unique key; the table, not the `invocations` view, so heartbeats or events alone never count as delivered.
+/// A store holds an invocation whole once it has the invocation's header and its invocation-stream delivery row, whatever its `flush_complete`. Every writer, a session, a live copy and the location's copy, writes the header before any delivery row; releases before this one wrote the delivery rows first, so a delivery row without a header is a copy they left unfinished. Each ID is one probe of each table's unique key, a `CROSS JOIN` so SQLite walks the listed delivery rows first; a correlated `EXISTS` or a join it orders itself costs it 30 to 60% more per ID.
 pub fn delivered_invocations(
     store: &SqliteStore,
     invocation_ids: &[String],
@@ -20,8 +21,12 @@ pub fn delivered_invocations(
         let found: rusqlite::Result<Vec<String>> = store
             .connection
             .prepare(&format!(
-                "SELECT invocation_id FROM {} WHERE invocation_id IN ({})",
+                "SELECT delivery.invocation_id FROM {} AS delivery CROSS JOIN {} AS header \
+                 ON header.invocation_id = delivery.invocation_id WHERE delivery.stream = '{}' \
+                 AND delivery.invocation_id IN ({})",
+                table_spec(Table::Delivery).name,
                 table_spec(Table::Invocations).name,
+                DeliveryStream::Invocation.as_str(),
                 placeholders.join(", ")
             ))
             .and_then(|mut statement| {

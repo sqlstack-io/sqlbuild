@@ -19,7 +19,10 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
+from sqlbuild.executor.run._helpers.reuse.fingerprinting import (
+    write_audit_gate_fingerprint,
+    write_model_fingerprint,
+)
 from sqlbuild.executor.run.constants import (
     RUN_AUDIT_FAILED_CODE,
     RUN_CONTRACT_FAILED_CODE,
@@ -269,11 +272,15 @@ def write_fingerprint_or_failure(
     statement_recorder: StatementRecorder,
     hook_results: list[HookExecutionResult],
     cleanup: Callable[[], object] | None = None,
+    audit_gate_only: bool = False,
 ) -> tuple[str, ...] | ModelExecutionResult:
-    """Write a model's fingerprint, then run `cleanup`; return warnings or the R010 failure."""
+    """Write the fingerprint or only its audit gate, run `cleanup`, and return warnings or R010."""
 
+    write: Callable[..., tuple[str, ...]] = (
+        write_audit_gate_fingerprint if audit_gate_only else write_model_fingerprint
+    )
     try:
-        fingerprint_warnings: tuple[str, ...] = write_model_fingerprint(
+        fingerprint_warnings: tuple[str, ...] = write(
             entry=context.entry,
             adapter=context.adapter,
             connection=context.connection,

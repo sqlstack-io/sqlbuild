@@ -28,7 +28,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// Needs view on every current node, run.vars for variables, and for a clone or janitor, which reads the live warehouse, its launch permission; a refused command, a silent location or a full queue queues nothing; the requester's unfinished plan of the same command answers instead, and a new plan replaces their unfinished plan of another command.
+/// Needs view on every current node, run.vars for variables, and for a clone or janitor its launch permission; a refused command, a silent location or a full queue queues nothing; the requester's unfinished plan of the same command answers instead, and a new plan replaces their unfinished plan of another command.
 pub(in crate::runs) async fn request_plan_in(
     transaction: ControlTransaction,
     (context, principal_id, planner): (&AuditContext, Uuid, &dyn CommandPlanner),
@@ -47,8 +47,9 @@ pub(in crate::runs) async fn request_plan_in(
             && previous.record.request_json.location_id == location_id
             && previous.record.request_json.target == target
             && matches!(&previous.record.request_json.work,
-                    LocationWork::Plan { command, fresh, job, .. }
-                        if *command == request.command && *fresh == request.fresh && *job == request.job);
+                    LocationWork::Plan { command, fresh, live, job, .. }
+                        if *command == request.command && *fresh == request.fresh
+                            && *live == request.live && *job == request.job);
         if !same {
             return Err(ControlError::Invalid(
                 "location work ID already has different content or actor".into(),
@@ -81,6 +82,11 @@ pub(in crate::runs) async fn request_plan_in(
         return Err(ControlError::Invalid(format!(
             "a plan previews a build, a clone or a janitor; sqb {verb} cannot be planned"
         )));
+    }
+    if request.live && frozen.command != RunCommand::Clone {
+        return Err(ControlError::Invalid(
+            "only a clone's plan can be checked live: a build's plan always reads the synced copy, and a janitor's always reads the warehouse".into(),
+        ));
     }
     let command_action = match frozen.command {
         RunCommand::Clone => Some(Action::RunClone),
@@ -176,6 +182,7 @@ pub(in crate::runs) async fn request_plan_in(
             jobs: frozen.jobs,
             members,
             previews: frozen.command,
+            live: request.live,
             job: request.job.clone(),
         },
     };
@@ -236,11 +243,12 @@ async fn unfinished_plans(
     Ok((transaction, plans))
 }
 
-/// Whether the unfinished plan already answers `request`: the same command or job run, and planned again if the request asks for that.
+/// Whether the unfinished plan already answers `request`: the same command or job run, read live if the request asks for that, and planned again if it asks for that.
 fn follows(stored: &StoredLocationWork, request: &PlanRequest) -> bool {
     matches!(&stored.record.request_json.work,
-        LocationWork::Plan { command, fresh, job, .. }
-            if *command == request.command && *job == request.job && (*fresh || !request.fresh))
+        LocationWork::Plan { command, fresh, live, job, .. }
+            if *command == request.command && *job == request.job && *live == request.live
+                && (*fresh || !request.fresh))
 }
 
 /// The unfinished plan `request_id` on the target, by request and session, when the person `credentials` names asked for it and may still list the target; anyone else's plan reads as none.

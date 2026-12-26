@@ -1,0 +1,5 @@
+sources:
+  - name: raw_refunds
+    description: Synthetic refunds, numbered by load batch; empty until the first refund lands.
+    schema: raw
+    table: refunds
