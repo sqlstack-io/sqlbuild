@@ -68,6 +68,7 @@ from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.python_nodes.constants import (
     ABANDONED_STEPS_NOTICE,
     CANCEL_REPEAT_SECONDS,
+    RESULT_WRITE_GRACE_SECONDS,
 )
 from sqlbuild.executor.python_nodes.exceptions import StepCancelled
 from sqlbuild.executor.python_nodes.main._callbacks_deadline import callbacks_deadline
@@ -439,23 +440,27 @@ def settle_python_steps(
     in_flight: Set[CompiledObjectKey],
     finish: Callable[[CompiledObjectKey], None],
 ) -> bool:
-    """After a cancel, report Python steps ending within their grace; whether any still runs."""
+    """After a cancel, report steps ending in grace or a capped result write; whether any run."""
 
     started: float = time.monotonic()
     deadline: float = started + CANCEL_GRACE_SECONDS
-    while _running_python_steps(in_flight):
+    until: float = deadline
+    while running := _running_python_steps(in_flight):
         cancel_running_statements()
-        deadline = max(deadline, callbacks_deadline(_running_python_steps(in_flight)))
-        if time.monotonic() >= deadline:
+        deadline = max(deadline, callbacks_deadline(running))
+        until = deadline + (
+            RESULT_WRITE_GRACE_SECONDS if python_nodes.writing_scheduled(running) else 0.0
+        )
+        if time.monotonic() >= until:
             break
         try:
             completion: NodeCompletion[CompiledObjectKey, ScheduledResult] = completions.get(
-                timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - time.monotonic()))
+                timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, until - time.monotonic()))
             )
         except (queue.Empty, CommandTerminated):
             continue
         except KeyboardInterrupt:
-            deadline = time.monotonic()
+            until = time.monotonic()
             break
         finish(completion.key)
         if completion.key.resource_type != CompiledResourceType.PYTHON:
@@ -476,7 +481,7 @@ def settle_python_steps(
     if not running:
         return False
     _ = sys.stderr.write(
-        ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=round(deadline - started))
+        ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=round(until - started))
     )
     python_nodes.abandon_scheduled(tuple((step, _stopping_note(step)) for step in running))
     return True
