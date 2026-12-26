@@ -130,6 +130,19 @@ pub fn target_error_message(error: &TargetError) -> String {
             duplicate.second,
             duplicate.relation,
         ),
+        TargetError::CaseCollision(collision) => format!(
+            "{} writes {} to {} and {} to {}, names that differ only in case or quotes. \
+             SQLBuild treats them as one table, so the two models would overwrite or rebuild \
+             each other. Give one of them a different alias, or move it to another schema.",
+            collision.target.as_ref().map_or_else(
+                || "The project".to_owned(),
+                |target| format!("Target '{target}'")
+            ),
+            collision.first.resource,
+            collision.first.relation,
+            collision.second.resource,
+            collision.second.relation,
+        ),
         TargetError::CatalogSchemaClash(clash) => catalog_schema_clash_message(clash),
     }
 }

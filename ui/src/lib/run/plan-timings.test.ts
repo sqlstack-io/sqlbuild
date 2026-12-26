@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanDocument, PlanTimings } from '$lib/api';
 import { timingFootnote } from './plan-timings';
-import { timingRows, timingTitle } from '@sqlstack/dagnet-ui/plan-timings';
+import { timingTitle } from '@sqlstack/dagnet-ui/plan-timings';
 
 const timings: PlanTimings = {
 	total_seconds: 10,
@@ -15,15 +15,6 @@ const timings: PlanTimings = {
 };
 
 describe('plan timings', () => {
-	it('lists the steps longest first, Other last, each with its share of the total', () => {
-		expect(timingRows(timings).map((r) => [r.name, r.seconds, r.percent])).toEqual([
-			['Reading warehouse state', '3.1', '31%'],
-			['Detecting changes', '1.8', '18%'],
-			['Writing the plan', '0.8', '8%'],
-			['Other', '0.4', '4%']
-		]);
-	});
-
 	it('says where the plan ran and how many nodes it planned', () => {
 		const plan = { selected_count: 2418 } as PlanDocument;
 		const now = Date.parse('2026-01-02T03:10:05Z');

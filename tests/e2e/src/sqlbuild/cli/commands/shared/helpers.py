@@ -1260,3 +1260,12 @@ def run_repeated_key_builds(
     assert second.returncode == exit_code, output
     assert all(fragment in output for fragment in fragments), output
     return second
+
+
+def aliased_orders_model(*, alias: str, order_id: int = 1, header_extra: str = "") -> str:
+    """A one-row `orders` table model whose header sets `alias`, then any `header_extra` keys."""
+
+    return (
+        f"MODEL (description 'Orders.', materialized table, alias '{alias}'{header_extra});\n\n"
+        f"SELECT {order_id} AS order_id, {order_id + 102} AS amount_cents\n"
+    )

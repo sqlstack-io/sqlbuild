@@ -48,7 +48,7 @@ which accepts any keys.
 | `constants` | Model-local scalar, list, set, or object constants; names must begin with `_`. Use `constant(...)` for an explicit decimal type or collection rendering override. |
 | `schema` | Destination warehouse schema override |
 | `database` | Destination database override |
-| `alias` | Destination relation-name override |
+| `alias` | Destination relation-name override; see [Quoting an alias](../resource-identities.md#quoting-an-alias) |
 | `pre_hooks` | Ordered `inline_sql(...)`, `sql("name", ...)`, or `python("name", ...)` hooks before materialization |
 | `post_hooks` | Ordered `inline_sql(...)`, `sql("name", ...)`, or `python("name", ...)` hooks after materialization |
 | `enabled` | Set to `false` to disable the model |

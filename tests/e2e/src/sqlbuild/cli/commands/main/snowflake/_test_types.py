@@ -250,3 +250,12 @@ class TextWideningE2ETestCase:
     expected_fragment: str
     expected_type_kept: bool
     expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeQuotedModelNamesE2ETestCase:
+    """Models with quoted names, built, given a new source row, built again and fully refreshed."""
+
+    description: str
+    models: dict[str, str]
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]

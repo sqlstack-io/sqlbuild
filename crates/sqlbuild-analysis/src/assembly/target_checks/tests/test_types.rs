@@ -23,7 +23,8 @@ pub(crate) struct DuplicateRelationTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: Option<&'static str>,
     pub(crate) relations: &'static [(&'static str, &'static str)],
-    pub(crate) expected_pair: Option<(&'static str, &'static str)>,
+    /// The two resources, and whether only case or quotes tell their relations apart.
+    pub(crate) expected_clash: Option<(&'static str, &'static str, bool)>,
 }
 
 pub(crate) struct CatalogNamesTestCase {

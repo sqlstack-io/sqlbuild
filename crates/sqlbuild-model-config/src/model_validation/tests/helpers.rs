@@ -87,6 +87,7 @@ pub(super) fn project() -> ProjectValidationFacts {
         table_functions: names(&["order_lines"]),
         adapter: Some("snowflake".to_owned()),
         same_column_name: |_, left, right| left.eq_ignore_ascii_case(right),
+        alias_problem: |_, _| None,
         warehouse_names: [(
             "prod".to_owned(),
             ["large", "small"].into_iter().map(str::to_owned).collect(),

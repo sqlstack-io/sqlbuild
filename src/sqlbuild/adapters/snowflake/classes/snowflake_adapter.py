@@ -181,6 +181,7 @@ from sqlbuild.adapters.snowflake._helpers.show_metadata import (
     listed_relation_from_show_view,
     show_like_exact_pattern,
     show_like_pattern,
+    written_name_part,
 )
 from sqlbuild.adapters.snowflake._helpers.state_table_retention import (
     is_invalid_retention_error,
@@ -577,9 +578,11 @@ class SnowflakeAdapter(
                 )
         return summary
 
-    @staticmethod
-    def _information_schema_identifier(value: str) -> str:
-        return value.upper()
+    def _information_schema_identifier(self, value: str) -> str:
+        """`value` as the catalog stores it: as written inside double quotes, else upper case."""
+
+        quoted: str | None = self._stored_quoted_name(value)
+        return value.upper() if quoted is None else quoted
 
     def _information_schema_relation(self, *, database: str | None, name: str) -> str:
         if database is None:
@@ -1627,7 +1630,9 @@ class SnowflakeAdapter(
             RelationInfo(
                 database=database,
                 schema=str(row.get("schema_name") or schema).lower(),
-                name=str(row["name"]).lower(),
+                name=written_name_part(
+                    dialect=self.sql_analysis_dialect_name, stored=str(row["name"])
+                ),
                 relation_type=_SHOW_OBJECT_RELATION_TYPES.get(
                     str(row.get("kind") or "").upper(), str(row.get("kind") or "").lower()
                 ),
@@ -2562,12 +2567,13 @@ class SnowflakeAdapter(
             cursor.close()
         return tuple(self._relation_info_from_row(row=row, database=database) for row in rows)
 
-    @staticmethod
-    def _relation_info_from_row(*, row: tuple[Any, ...], database: str | None) -> RelationInfo:
+    def _relation_info_from_row(
+        self, *, row: tuple[Any, ...], database: str | None
+    ) -> RelationInfo:
         return RelationInfo(
             database=None if row[1] is None else database,
             schema=None if row[1] is None else str(row[1]).lower(),
-            name=str(row[0]).lower(),
+            name=written_name_part(dialect=self.sql_analysis_dialect_name, stored=str(row[0])),
             relation_type=str(row[2]).lower(),
             is_transient=(None if row[3] is None else str(row[3]).upper() == TRUE_METADATA_VALUE),
             created_at=relation_age_timestamp_utc(row[4]),
@@ -3272,7 +3278,9 @@ class SnowflakeAdapter(
                     identity: tuple[str | None, str | None, str] = (
                         None if database is None else str(row[0]).lower(),
                         None if row[1] is None else str(row[1]).lower(),
-                        str(row[2]).lower(),
+                        written_name_part(
+                            dialect=self.sql_analysis_dialect_name, stored=str(row[2])
+                        ).lower(),
                     )
                     result.setdefault(identity, []).append(
                         ColumnInfo(

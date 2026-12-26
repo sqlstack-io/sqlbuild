@@ -271,3 +271,11 @@ class ExactColumnThresholdTestCase:
     description: str
     relation_count: int
     expected_query_kinds: dict[str, int]
+
+
+@dataclass(frozen=True)
+class WrittenNamePartTestCase:
+    description: str
+    dialect: str
+    stored: str
+    expected_written: str
