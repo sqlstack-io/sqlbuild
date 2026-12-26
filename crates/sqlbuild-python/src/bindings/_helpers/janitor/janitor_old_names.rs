@@ -132,12 +132,15 @@ fn old_key(history: &Bound<'_, PyAny>) -> PyResult<Key> {
     Key::of(&native_field(history, "old")?)
 }
 
+/// Listed relations at their folded old names, and a preview's old names in unlisted schemas.
+type OldNames<'py> = (HashMap<Folded, Bound<'py, PyAny>>, HashSet<Folded>);
+
 /// Each history's listed relation at its old name, and a preview's old names in unlisted schemas.
 fn physical_old_names<'py>(
     warehouse: &Warehouse<'py>,
     histories: &[Bound<'py, PyAny>],
     relations: &SchemaRelations<'py>,
-) -> PyResult<(HashMap<Folded, Bound<'py, PyAny>>, HashSet<Folded>)> {
+) -> PyResult<OldNames<'py>> {
     let mut known: Vec<(String, &Vec<Bound<'py, PyAny>>)> = Vec::new();
     for ((_, schema), listed) in relations {
         let folded: String = schema.as_deref().unwrap_or("").to_lowercase();
@@ -346,8 +349,7 @@ pub(crate) fn plan_old_name_views<'py>(
             keys: HashSet::new(),
         });
     }
-    let (physical, unread): (HashMap<Folded, Bound<'py, PyAny>>, HashSet<Folded>) =
-        physical_old_names(warehouse, &histories, relations)?;
+    let (physical, unread): OldNames<'py> = physical_old_names(warehouse, &histories, relations)?;
     let mut requested: Vec<(String, bool)> = Vec::new();
     for name in early_drops {
         if !requested.iter().any(|(listed, _)| listed == name) {
