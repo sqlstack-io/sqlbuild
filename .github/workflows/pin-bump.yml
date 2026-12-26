@@ -1,15 +1,17 @@
 name: Pin Bump
 
-# Each Wednesday, after sqlclean's Monday SQLBabel bump has had time to release, moves two pins to
-# their newest releases, each in its own pull request:
-# - SQLBabel and sqlclean together, from sqlclean's newest release and the SQLBabel it builds on;
-# - SQLLoad's crates and Python package.
+# Moves two pins to their newest releases, each in its own pull request:
+# - every hour, SQLBabel, from the newest release on PyPI, with sqlclean and SQLMetric moved to the
+#   newest commit on their main that builds on it, so SQLBuild never lags a SQLBabel fix for long;
+# - each Wednesday, SQLLoad's crates and Python package.
 # A pin already current does nothing, and an open bump pull request gets a new commit instead of a
-# duplicate. Bump pull requests open as drafts, so nothing arms them to merge: the owner explains
-# each changed snapshot line and test expectation, then marks the pull request ready.
+# duplicate. A sibling with no commit on that SQLBabel yet keeps its pin, and the pull request names
+# it. Bump pull requests open as drafts, so nothing arms them to merge: the owner explains each
+# changed snapshot line and test expectation, then marks the pull request ready.
 
 on:
   schedule:
+    - cron: "17 * * * *"
     - cron: "0 6 * * 3"
   workflow_dispatch:
 
@@ -33,14 +35,33 @@ jobs:
             branch: feat/sqlbabel-bump
             packages: --upgrade-package sqlbabel --upgrade-package sqlbabel-cli
             title: "feat: build on SQLBabel"
+            cron: "17 * * * *"
+            siblings: ", with the sqlclean and SQLMetric commits that build on it,"
           - pin: sqlload
             name: SQLLoad
             branch: feat/sqlload-bump
             packages: --upgrade-package sqlload-api
             title: "feat: run loads on SQLLoad"
+            cron: "0 6 * * 3"
+            siblings: ""
     steps:
+      # A scheduled run fires for one cron and runs every pin, so a pin whose cron it isn't skips.
+      - name: Decide whether this pin is due
+        id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          CRON: ${{ matrix.cron }}
+        run: |
+          if [[ "${EVENT}" == schedule && "${SCHEDULE}" != "${CRON}" ]]; then
+            echo "due=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "due=true" >> "${GITHUB_OUTPUT}"
+          fi
+
       # A pull request opened with the app's token runs CI; one opened with GITHUB_TOKEN would not.
       - name: Create delivery token
+        if: steps.due.outputs.due == 'true'
         id: delivery-token
         uses: actions/create-github-app-token@v2
         with:
@@ -52,11 +73,13 @@ jobs:
           permission-pull-requests: write
 
       - uses: actions/checkout@v4
+        if: steps.due.outputs.due == 'true'
         with:
           token: ${{ steps.delivery-token.outputs.token }}
           fetch-depth: 0
 
       - name: Start from the open bump pull request, if any
+        if: steps.due.outputs.due == 'true'
         id: open
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
@@ -73,6 +96,7 @@ jobs:
           fi
 
       - name: Move the pin
+        if: steps.due.outputs.due == 'true'
         id: pin
         run: python3 -I .github/scripts/pin_bump.py "${{ matrix.pin }}"
 
@@ -104,8 +128,14 @@ jobs:
           NAME: ${{ matrix.name }}
           TITLE: ${{ matrix.title }}
           VERSION: ${{ steps.pin.outputs.version }}
+          WAITING: ${{ steps.pin.outputs.waiting }}
+          SIBLINGS: ${{ matrix.siblings }}
         run: |
           title="${TITLE} ${VERSION%% *}"
+          waiting=""
+          if [[ -n "${WAITING}" ]]; then
+            waiting="Waits for ${WAITING// /, } to build on ${NAME} ${VERSION}: until then their pins stay, so Cargo.lock holds two ${NAME} copies and the pin check fails."
+          fi
           git add Cargo.toml Cargo.lock pyproject.toml uv.lock
           git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
@@ -116,7 +146,7 @@ jobs:
             gh pr ready --undo "${NUMBER}"
             git push origin "HEAD:${BRANCH}"
             gh pr edit "${NUMBER}" --title "${title}"
-            gh pr comment "${NUMBER}" --body "Moved to ${NAME} ${VERSION}."
+            gh pr comment "${NUMBER}" --body "Moved to ${NAME} ${VERSION}. ${waiting}"
             exit 0
           fi
           if git rev-parse -q --verify "origin/${BRANCH}" > /dev/null \
@@ -128,24 +158,24 @@ jobs:
           cat > "${RUNNER_TEMP}/body.md" <<EOF
           ## Why
 
-          ${NAME} ${VERSION} is the newest release. This weekly bump keeps SQLBuild close to it, so each move is small enough to review.
+          ${NAME} ${VERSION} is the newest release. This bump keeps SQLBuild close to it, so each move is small enough to review and a fix in it reaches SQLBuild's next release.
 
           ## Changes
 
-          - The ${NAME} pins in Cargo.toml and pyproject.toml move to ${VERSION}, and Cargo.lock and uv.lock follow.
+          - The ${NAME} pins in Cargo.toml and pyproject.toml move to ${VERSION}${SIBLINGS} and Cargo.lock and uv.lock follow. ${waiting}
           - Changed snapshot lines and test expectations, one line each with the reason: none yet. If the SQLBabel snapshot test fails, run \`make accept-sqlbabel-snapshot\`, commit the diff, and list each changed line here.
 
           ## Verification
 
           - CI on this pull request.
 
-          Opened as a draft by the weekly pin bump. Mark it ready once every change above has its reason.
+          Opened as a draft by the pin bump. Mark it ready once every change above has its reason.
           EOF
           gh pr create --draft --base main --head "${BRANCH}" --title "${title}" \
             --body-file "${RUNNER_TEMP}/body.md"
 
       - name: Report a current pin
-        if: steps.pin.outputs.changed != 'true'
+        if: steps.due.outputs.due == 'true' && steps.pin.outputs.changed != 'true'
         env:
           NAME: ${{ matrix.name }}
           VERSION: ${{ steps.pin.outputs.version }}
