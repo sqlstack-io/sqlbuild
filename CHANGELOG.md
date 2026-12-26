@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.412.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.411.1...v0.412.0) (2026-12-26)
+
+
+### Features
+
+* write worker Recall to a ClickHouse store while runs run ([#2792](https://github.com/sqlstack-io/sqlbuild/issues/2792)) ([e93c2b6](https://github.com/sqlstack-io/sqlbuild/commit/e93c2b6834e6877d090b674ba8cbb506748dd8ef))
+
+
+### Bug Fixes
+
+* record the audit gate when an incremental model has no input rows ([#2794](https://github.com/sqlstack-io/sqlbuild/issues/2794)) ([f5c130b](https://github.com/sqlstack-io/sqlbuild/commit/f5c130b2a3b63a115715b4eeb1ddbeca3795c2c9))
+
 ## [0.411.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.411.0...v0.411.1) (2026-12-26)
 
 
