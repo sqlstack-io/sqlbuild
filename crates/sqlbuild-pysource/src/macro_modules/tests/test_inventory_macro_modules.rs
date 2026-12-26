@@ -107,16 +107,16 @@ fn given_macro_modules_when_inventoried_then_python_analysis_agrees() {
             expected_modules: None,
         },
         InventoryMacroModulesTestCase {
-            description: "a public class in a block nested in a loop faults",
+            description: "a decorated public class in a block nested in a loop faults at class",
             sources: &[(
                 "sql/macros/a.py",
-                "for _x in []:\n    if _x:\n        class Shape:\n            pass\n",
+                "for _x in []:\n    if _x:\n        @_x\n        class Shape:\n            pass\n",
             )],
             expected_exports: &[],
             expected_faults: &[(
                 0,
                 "Macro module 'sql/macros/a.py' declares 'Shape' inside a top-level block at line \
-                 3; define macros at the module's top level, and give names declared inside \
+                 4; define macros at the module's top level, and give names declared inside \
                  blocks a leading underscore",
             )],
             expected_modules: None,

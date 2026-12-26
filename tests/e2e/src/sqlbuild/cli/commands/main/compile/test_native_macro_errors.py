@@ -151,6 +151,30 @@ _STAGING_SUFFIX: str = ' AS amount, status\nFROM __source("raw_orders")\n'
             expected_macro_runs=[],
         ),
         NativeMacroErrorTestCase(
+            description="macro_bound_by_a_module_level_walrus",
+            project_files={
+                "sql/macros/python/blocks.py": "(under_walrus := lambda expression: expression)\n"
+            },
+            expected_report_text=(
+                "error[P001]: Macro module 'sql/macros/python/blocks.py' defines public function "
+                "'under_walrus' at line 1 outside a top-level def"
+            ),
+            expected_macro_runs=[],
+        ),
+        NativeMacroErrorTestCase(
+            description="macro_defined_by_exec",
+            project_files={
+                "sql/macros/python/blocks.py": (
+                    'exec("def under_exec(expression):\\n    return expression\\n")\n'
+                )
+            },
+            expected_report_text=(
+                "error[P001]: Macro module 'sql/macros/python/blocks.py' defines public function "
+                "'under_exec' outside a top-level def"
+            ),
+            expected_macro_runs=[],
+        ),
+        NativeMacroErrorTestCase(
             description="first_of_two_failing_models",
             project_files={
                 _STAGING_PATH: _STAGING_PREFIX + "@py.explode('amount')" + _STAGING_SUFFIX,

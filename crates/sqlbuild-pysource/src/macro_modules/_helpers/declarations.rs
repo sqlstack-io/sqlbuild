@@ -77,6 +77,11 @@ fn public_declaration(source: &str, statement: &Stmt) -> Option<(String, usize)>
         let name: &str = function.name.as_str();
         return is_public(name).then(|| (name.to_owned(), definition_line(source, function)));
     }
+    if let Stmt::ClassDef(class) = statement {
+        let name: &str = class.name.as_str();
+        let start: usize = keyword_start(source, class.name.start().to_usize(), "class");
+        return is_public(name).then(|| (name.to_owned(), line_number(&source[..start])));
+    }
     let name: String = public_non_function_declaration(statement)?;
     Some((name, line_number(&source[..statement.start().to_usize()])))
 }
