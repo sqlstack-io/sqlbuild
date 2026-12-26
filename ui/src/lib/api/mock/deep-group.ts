@@ -7,7 +7,7 @@
 import type { ApiClient } from '../client';
 import type { GroupPlanMember, Job, JobDetail, JobGroupMember, PlanResult, WaitReason } from '../types';
 import { newRequestId } from '$lib/browser/request-id';
-import { BIG_GROUP } from './big-group';
+import { BIG_GROUP } from '@sqlstack/dagnet-ui/lineage/fixtures/big-group';
 
 export const DEEP_GROUP = 'deep_nightly_job_group';
 

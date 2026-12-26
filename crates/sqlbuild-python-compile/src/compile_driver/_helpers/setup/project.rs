@@ -116,6 +116,7 @@ impl CompiledProjectRequest {
             source_lexical_syntax: optional_record_syntax(
                 &arguments.value("source_lexical_syntax")?,
             )?,
+            infer_unvalidated_columns: false,
         })
     }
 }
@@ -193,6 +194,7 @@ fn python_compiled_project<'py>(
             .unbind(),
             analysis_cache_dir: native_field(&compile_inputs, "compile_cache_dir")?.unbind(),
             analysis_model_names: analysis_model_names.unbind(),
+            infer_unvalidated: false,
             stop: None,
         },
     )?;
@@ -316,6 +318,7 @@ fn frontier_compile_inputs<'py>(
         resolved_connection: request.resolved_connection.clone_ref(py),
         no_cache,
         rich_column_lineage: request.rich_column_lineage,
+        infer_unvalidated_columns: request.infer_unvalidated_columns,
     };
     let stage: Bound<'py, PyCFunction> = PyCFunction::new_closure(
         py,

@@ -3,7 +3,7 @@ import type { RunEvent, RunNode } from '$lib/api';
 import { toRunEvent } from '$lib/api/http-runs';
 import { inTimeOrder, logEntries, logParts, type LogBudget, type LogEntry, type LogPart, type RunLog } from './events';
 import { isError } from './log-query';
-import { skipCauses } from './skips';
+import { skipCauses } from '@sqlstack/dagnet-ui/run-drawers/skips';
 
 /** A log's rows as plain values, a node line's words among them: they are getters, which a JSON copy leaves out. */
 const words = (parts: LogEntry[][]) => JSON.parse(JSON.stringify(parts.map((p) => p.map((e) => ({ ...e, text: e.text, title: e.title, details: e.details, long: e.long })))));

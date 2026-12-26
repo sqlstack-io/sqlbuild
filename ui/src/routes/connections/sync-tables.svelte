@@ -8,7 +8,7 @@
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { bySeverity, isProblem, oldestClean, type Table } from './utils/connections';
-	import ViewError from '$lib/components/platform/view-error.svelte';
+	import ViewError from '@sqlstack/dagnet-ui/lineage/view-error.svelte';
 
 	// A target's per-table sync list. Problem tables always show, each with its failure under it; the
 	// tables that synced cleanly fold into one line, e.g. "13 more tables synced 4m ago".

@@ -12,7 +12,7 @@
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
-	import { folderOf } from '$lib/lineage/catalog-graph';
+	import { folderOf } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 	import { cloneRows, cloneTree, groupKeys, matchesQuery, nameOf, type CloneGroup, type CloneRow } from './clone-groups';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import DatabaseIcon from '@lucide/svelte/icons/database';

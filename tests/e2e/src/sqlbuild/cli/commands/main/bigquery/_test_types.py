@@ -251,3 +251,22 @@ class BigQueryKeptTableGrantsE2ETestCase:
     removed_models: tuple[str, ...]
     table: str
     expected_min_order_id: int
+
+
+@dataclass(frozen=True)
+class BigQueryRefusedAliasE2ETestCase:
+    """A model alias BigQuery reads as a string, and what compile reports for it."""
+
+    description: str
+    alias: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryQuotedAliasE2ETestCase:
+    """Model aliases in backticks, and the tables and rows two builds and a full refresh leave."""
+
+    description: str
+    aliases: dict[str, str]
+    expected_tables: tuple[tuple[str], ...]
+    expected_rows: dict[str, tuple[tuple[object, ...], ...]]

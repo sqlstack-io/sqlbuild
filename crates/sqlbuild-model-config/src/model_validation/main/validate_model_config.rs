@@ -5,9 +5,9 @@ use crate::model_validation::_helpers::incremental::check_incremental;
 use crate::model_validation::_helpers::layout_blocks::check_layout_blocks;
 use crate::model_validation::_helpers::materialization::{
     check_contract, check_custom_materialization, check_dynamic, check_execution_limit,
-    check_migration, check_model_query_tag, check_model_sinks, check_model_warehouse,
-    check_non_incremental, check_placeholders, check_project_capability, check_review_marker,
-    check_storage_policies,
+    check_migration, check_model_alias, check_model_query_tag, check_model_sinks,
+    check_model_warehouse, check_non_incremental, check_placeholders, check_project_capability,
+    check_review_marker, check_storage_policies,
 };
 use crate::model_validation::_helpers::references::check_references;
 use crate::model_validation::_helpers::snapshot::check_snapshot;
@@ -29,6 +29,7 @@ pub fn validate_model_config<N: AuthoredNode>(
     check_contract(&config)?;
     check_execution_limit(&config)?;
     check_model_warehouse(&config, project, facts)?;
+    check_model_alias(&config, project)?;
     check_model_query_tag(&config, project)?;
     check_review_marker(&config)?;
     check_non_incremental(&config)?;

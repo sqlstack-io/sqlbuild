@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { DEMO } from '$lib/api';
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { launches } from '$lib/run/launches.svelte';
+	import { launches } from '@sqlstack/dagnet-ui/launches.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';
@@ -15,7 +15,7 @@
 	import { JOB_DRAWER } from './utils/job-drawer';
 	import { to } from '$lib/paths';
 	import RunLineage from './run-lineage.svelte';
-	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import { DETAILS_DRAWER } from './utils/details-drawer';
 	import RunWarehouses from './run-warehouses.svelte';
@@ -27,10 +27,12 @@
 	import { jobTree, runTree, TREE_VIEW } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { vocabularyOver } from '$lib/selection/suggest';
+	import type { SelectionVocabulary as SharedVocabulary } from '@sqlstack/dagnet-ui/selection/types';
+	import type { SelectionVocabulary } from '$lib/api';
 	import { runTerms } from './utils/run-terms';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
-	import SelectionActions from './selection-actions.svelte';
+	import SelectionActions from '@sqlstack/dagnet-ui/run-menus/selection-actions.svelte';
 	import { NODE_MENU } from './utils/node-menu';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
@@ -103,7 +105,8 @@
 	const terms = $derived(runTerms(view.currentNodes, view.countedNodes, tree, (key) => catalogByKey.get(key), runId, view.active));
 	const runSelectors = $derived(terms.filter((t) => t.kind === 'run').map((t) => ({ insert: t.value, type: null, label: t.value, hint: t.hint, count: t.count, complete: true })));
 	// The selection suggests this run's values only, counted over its nodes: a folder or tag the run never touched has nothing to select here.
-	const runVocabulary = $derived(view.selection.vocabulary && vocabularyOver(view.selection.vocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))));
+	// The selection holds the shared vocabulary type, whose lists are SQLBuild's by name.
+	const runVocabulary = $derived(view.selection.vocabulary && (vocabularyOver(view.selection.vocabulary as unknown as SelectionVocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))) as unknown as SharedVocabulary));
 	/** The graph beside the tree, which Reset view resets too. */
 	let lineage = $state<RunLineage>();
 </script>
@@ -125,7 +128,7 @@
 	{#snippet toolbar(leading, onrerun)}
 		<SelectionBar selection={view.selection} {names} vocabulary={runVocabulary} runs={DEMO ? [] : runSelectors} total={view.currentNodes.length} build={false} copy={false} {leading}>
 			{#snippet trailing()}
-				<SelectionActions {view} {onrerun} />
+				<SelectionActions count={view.selected.length} {onrerun} planHref={view.planLink ? to(view.planLink) : null} rerun={!DEMO} />
 			{/snippet}
 		</SelectionBar>
 	{/snippet}

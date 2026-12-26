@@ -3,7 +3,7 @@
 	import { toggleTrigger } from './toggle-trigger';
 	import { openRow, to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { TriggerChanges, readsReplaceChoices } from '@sqlstack/dagnet-ui/trigger-changes.svelte';

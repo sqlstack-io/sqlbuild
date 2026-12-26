@@ -2,9 +2,10 @@
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
-	import NoAccess from '$lib/components/platform/no-access.svelte';
+	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
+	import { auditActionLabel } from '$lib/platform/permission-catalog';
 	import PermissionName from '$lib/components/admin/permission-name.svelte';
 	import RoleDetail from '@sqlstack/dagnet-ui/role-detail.svelte';
 	import { PERMISSIONS } from '$lib/platform/permission-catalog';
@@ -20,7 +21,7 @@
 </AppTopbar>
 
 {#if !app.can('role.assign')}
-	<NoAccess what="roles" requires="role.assign" />
+	<NoAccess what="roles" requires="role.assign" label={auditActionLabel} />
 {:else}
 	<RoleDetail
 		{name} {role} {to}

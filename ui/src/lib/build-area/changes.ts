@@ -1,24 +1,10 @@
-// Summaries of change-feed entries. Pure; no side effects.
+// SQLBuild's summaries of change-feed entries: its nouns for each kind, over dagnet-ui's grouping. Pure.
 
-import type { ChangeOp, NodeChange, NodeChangeGroup } from '@sqlstack/dagnet-ui/changes';
+import { nodeChangeGroups as sharedNodeChangeGroups, type NodeChange, type NodeChangeGroup } from '@sqlstack/dagnet-ui/changes';
 import { groupedCount, nodeNoun } from '$lib/format/plural';
 
-/** A deploy's node changes counted by change and kind, largest first, e.g. 252 added models. */
-export function nodeChangeGroups(nodes: readonly NodeChange[]): NodeChangeGroup[] {
-	const groups = new Map<string, { op: ChangeOp; prefix: string; count: number }>();
-	for (const n of nodes) {
-		const prefix = n.key.includes(':') ? n.key.slice(0, n.key.indexOf(':')) : 'model';
-		const id = `${n.op}\u0000${prefix}`;
-		const group = groups.get(id) ?? { op: n.op, prefix, count: 0 };
-		group.count += 1;
-		groups.set(id, group);
-	}
-	return [...groups.values()]
-		.sort((a, b) => b.count - a.count || a.prefix.localeCompare(b.prefix))
-		.map(({ op, prefix, count }) => {
-			return { op, prefix, count, noun: nodeNoun(prefix, count) };
-		});
-}
+/** A deploy's node changes counted by change and kind, largest first, e.g. 252 added models; a key without a kind is a model's. */
+export const nodeChangeGroups = (nodes: readonly NodeChange[]): NodeChangeGroup[] => sharedNodeChangeGroups(nodes, nodeNoun, 'model');
 
 /** One line on a deploy's node changes: the first few keys, or the largest groups when there are many. */
 export function nodeChangeLine(nodes: readonly NodeChange[]): string {

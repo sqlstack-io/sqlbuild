@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from '$lib/api';
 import { folderCatalogHref, folderSelections } from './folders';
+import { withViewFields } from '$lib/build-area/status-fixtures';
 
-const node = (key: string, path: string, kind = 'table', group: string | null = null) => ({ key, path, kind, group }) as unknown as CatalogNode;
+const node = (key: string, path: string, kind = 'table', group: string | null = null) => withViewFields(({ key, path, kind, group }) as unknown as CatalogNode);
 
 describe('folder selections', () => {
 	it('selects a folder by path when it holds exactly the group', () => {

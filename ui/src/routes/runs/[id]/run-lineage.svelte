@@ -2,17 +2,18 @@
 	import '@xyflow/svelte/dist/style.css';
 	import type { Edge, Node } from '@xyflow/svelte';
 	import { tick, untrack } from 'svelte';
-	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
-	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
+	import GraphCanvas from '@sqlstack/dagnet-ui/lineage/graph-canvas.svelte';
+	import { GraphFlow } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import AssetNode from '$lib/components/lineage/asset-node.svelte';
-	import FolderNode from '$lib/components/lineage/folder-node.svelte';
-	import StubNode from '$lib/components/lineage/stub-node.svelte';
-	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
-	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import type { MemberInfo, MemberSelection } from '$lib/lineage/member-graph';
-	import { folderTree, settleOpens, withFolderClosed } from '$lib/lineage/folder-graph';
-	import { lineageGraph } from '$lib/lineage/folder-selection';
+	import AssetNode from '@sqlstack/dagnet-ui/lineage/asset-node.svelte';
+	import FolderNode from '@sqlstack/dagnet-ui/lineage/folder-node.svelte';
+	import StubNode from '@sqlstack/dagnet-ui/lineage/stub-node.svelte';
+	import JobBoxNode from '@sqlstack/dagnet-ui/lineage/job-box-node.svelte';
+	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
+	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
+	import type { MemberInfo, MemberSelection } from '@sqlstack/dagnet-ui/lineage/member-graph';
+	import { folderTree, settleOpens, withFolderClosed } from '@sqlstack/dagnet-ui/lineage/folder-graph';
+	import { lineageGraph } from '@sqlstack/dagnet-ui/lineage/folder-selection';
 	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '@sqlstack/ui-kit/graph/fit';
 	import type { CatalogNode, CheckCounts, RunNode } from '$lib/api';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -21,7 +22,7 @@
 	import { latestAttempts } from './utils';
 	import type { NodelessJobs } from './utils/run-tree';
 	import { checksOf } from './utils/checks';
-	import { picks } from '$lib/selection/graph-pick';
+	import { picks } from '@sqlstack/dagnet-ui/lineage/graph-pick';
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
@@ -225,7 +226,7 @@
 		{#if groupJob.data?.groupMembers && memberJobs.data && catalog.data}
 			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->
 			{#key drawn}
-				<MemberGraph bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar="folders" fitWhole />
+				<MemberGraph folders={JOB_GRAPH_FOLDERS} bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar="folders" fitWhole />
 			{/key}
 		{:else if groupJob.error || memberJobs.error || catalog.error}
 			<!-- A read that failed says so, with a way to read it again, instead of waiting forever. -->

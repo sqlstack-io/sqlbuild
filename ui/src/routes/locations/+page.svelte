@@ -3,14 +3,14 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { openRow, to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { hasCapability, type ConnectionTest, type LocationSummary } from '$lib/api';
 	import { actionTone, errorMessage, locationVerdict, targetWords, testOrigin, testWords, verdictTone } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import ServerStatus from './server-status.svelte';
-	import ViewError from '$lib/components/platform/view-error.svelte';
+	import ViewError from '@sqlstack/dagnet-ui/lineage/view-error.svelte';
 
 	const locations = createResource((client) => client.listLocations(), ['snapshot', 'platform_events', 'warehouse_sync', 'location_health']);
 	let status = $state<ServerStatus>();

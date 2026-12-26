@@ -1,7 +1,7 @@
 // SQLBuild's run terms (@sqlstack/dagnet-ui/run-tree/run-terms.ts): folders by the Catalog's grouping.
 
 import type { CatalogNode, RunNode } from '$lib/api';
-import { folderOf } from '$lib/lineage/catalog-graph';
+import { folderOf } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 import { runTerms as termsOf, type RunTerm } from '@sqlstack/dagnet-ui/run-tree/run-terms';
 import type { TreeRow } from './run-tree';
 

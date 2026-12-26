@@ -2,7 +2,7 @@
 	import ProviderList from '@sqlstack/dagnet-ui/provider-list.svelte';
 	import { openRow, to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import RefreshButton from '$lib/components/refresh-button.svelte';
+	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { usedBySummary } from './utils';
 

@@ -84,7 +84,7 @@ type HeldWaves<'a, 'py> = dyn Fn(
 fn render_held_models<'py>(
     models: ModelBuild<'py>,
     macro_context: &Bound<'py, PyAny>,
-    (adapter, rich_lineage): (&Bound<'py, PyAny>, bool),
+    (adapter, inference): (&Bound<'py, PyAny>, (bool, bool)),
     provisional: &dyn Fn(&ModelBuild<'py>) -> PyResult<Bound<'py, PyAny>>,
 ) -> PyResult<ModelBuild<'py>> {
     let mut models: ModelBuild<'py> = models;
@@ -99,7 +99,7 @@ fn render_held_models<'py>(
             }
             let targets: Vec<String> = held.iter().map(|(_, target)| target.clone()).collect();
             let found: HashMap<String, InferredColumns> =
-                infer_targets(&provisional(&models)?, (&profile, rich_lineage), &targets)?;
+                infer_targets(&provisional(&models)?, (&profile, inference), &targets)?;
             let known: usize = inferred.len();
             inferred.extend(found);
             let progressed: bool = inferred.len() > known;
@@ -324,7 +324,10 @@ pub(crate) fn compile_inputs<'py>(
             &target.macro_context,
             (
                 &native_field(&adapter_context, "value_renderer")?,
-                request.rich_column_lineage,
+                (
+                    request.rich_column_lineage,
+                    request.infer_unvalidated_columns,
+                ),
             ),
             &|models: &ModelBuild<'py>| {
                 compile_inputs_view(

@@ -3,7 +3,7 @@
 import type { RunCommand, RunEvent, RunEventLevel, RunEventPhase, RunFailure, RunNode, RunOutputLine } from '$lib/api';
 import { failureMessage } from '@sqlstack/dagnet-ui/run-failure';
 import { describeNodeWaits, eventTone, nodeActionLabel, shortRunId } from '$lib/operate/labels';
-import { fullStamp } from './stamps';
+import { fullStamp } from '@sqlstack/dagnet-ui/stamps';
 import { CHECK_FAILED_CODE } from './failures';
 import { checksOf, checksText, worstCheck, type CheckResult } from './checks';
 import type { EventCategory } from '../types';

@@ -5,7 +5,7 @@
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { selectorOf } from '$lib/run/command';
-	import { SELECT_PARAM } from '$lib/selection/command';
+	import { SELECT_PARAM } from '@sqlstack/dagnet-ui/selection/command';
 	import { to } from '$lib/paths';
 	import { consumerKindLabel, nodeHref, nodeName, usedByGraph, usedBySentence } from '../utils';
 

@@ -15,7 +15,7 @@ import { toSnapshotChanges } from './http-changes';
 import { manualConnectionTest, missingSecretsEventOf, snapshotOf, toEffectiveWarehouse, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
 import { toAccount, toRoleAssignments } from '@sqlstack/dagnet-ui/people';
 import { toServerSettings } from './http-people';
-import { toIssuedKey, toServiceAccount } from './http-service-accounts';
+import { toIssuedKey, toServiceAccount } from '@sqlstack/dagnet-ui/people-page/http-service-accounts';
 import { toMaintenanceHistory } from './http-maintenance';
 import { toProviders } from './http-providers';
 import { overviewOf } from './http-overview';
@@ -1966,7 +1966,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 
 /** A lost run's block as the server sends it. */
 function toLostRunBlock(b: Wire['LostRunBlock']): LostRunBlock {
-	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, warehouseUser: b.warehouse_user ?? null };
+	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, writer: b.warehouse_user ?? null };
 }
 
 const isRefusalStatus = (status: number) => status === 401 || status === 403 || status === 404;

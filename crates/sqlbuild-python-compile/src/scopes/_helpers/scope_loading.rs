@@ -88,6 +88,7 @@ pub(crate) fn compiled_index<'py>(
         resolved_connection: PyDict::new(py).into_any().unbind(),
         no_cache: true,
         rich_column_lineage: false,
+        infer_unvalidated_columns: false,
     };
     let stage: Bound<'py, PyCFunction> = PyCFunction::new_closure(
         py,

@@ -26,11 +26,8 @@ export { ApiError, isRefusal, isUnsupported, SensorChoiceNeeded } from "./client
 export * from "./types";
 export * from "./signals";
 export { mergePlanPage } from "./http-runs";
-export {
-  hasCapability,
-  hasAnyCapability,
-  ADMIN_CAPABILITIES,
-} from "./capabilities";
+export { hasCapability, hasAnyCapability } from "@sqlstack/dagnet-ui/shell/capabilities";
+export { ADMIN_CAPABILITIES } from "./capabilities";
 
 const ROLES: readonly BuiltInRole[] = [
   "viewer",

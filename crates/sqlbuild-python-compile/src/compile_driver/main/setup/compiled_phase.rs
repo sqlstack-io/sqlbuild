@@ -58,6 +58,8 @@ pub fn compiled_phase<'py>(
         let request: CompiledProjectRequest = CompiledProjectRequest {
             selected_target: native_field(&options, "selected_target")?.extract()?,
             no_sql_validation: native_field(&options, "no_sql_validation")?.is_truthy()?,
+            infer_unvalidated_columns: native_field(&options, "infer_unvalidated_columns")?
+                .is_truthy()?,
             cli_vars: native_field(&options, "cli_vars")?.unbind(),
             external_sql_reference_resolver: native_field(
                 &options,

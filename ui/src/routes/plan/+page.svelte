@@ -1,10 +1,16 @@
 <script lang="ts">
-	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
+	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import { plural } from '$lib/format/plural';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { appPath, to } from '$lib/paths';
-	import PlanEmpty from '$lib/run/plan-empty.svelte';
+	import PlanEmpty from '@sqlstack/dagnet-ui/plan-page/plan-empty.svelte';
+	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
+	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
+	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
+	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
+	import WorkflowIcon from '@lucide/svelte/icons/workflow';
+	import { PLAN_ICON } from '$lib/nav';
 	import { VALUES_OF } from '$lib/selection/suggest';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
@@ -15,13 +21,13 @@
 	// a run of it; any other is an ad-hoc command. Both are read from the command alone, which is exactly what runs.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type Capability, type JobDetail, type LaunchVerb, type PlanDocument, type PlanPage, type PlanPageSection, type PlatformEvent } from '$lib/api';
+	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type Capability, type JobDetail, type LaunchVerb, type PlanDocument, type PlanPage, type PlanPageSection, type PlatformEvent, type SelectionVocabulary } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { kindLine } from '$lib/build-area/labels';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
-	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
+	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
 	import { commandJob, commandTokens, commandUnits, isJobClone, jobCommandTokens, parseCommand, shellQuote, withVerb } from '$lib/run/command';
 	import { assist, refusedRange } from '$lib/run/assist';
@@ -37,19 +43,22 @@
 	import { timingFootnote } from '$lib/run/plan-timings';
 	import PlanTimings from '@sqlstack/dagnet-ui/plan-timings.svelte';
 	import { memberWillRun } from '$lib/run/group-plan';
-	import MemberGraph from '$lib/lineage/member-graph.svelte';
+	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
+	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
-	import { waitLinks, type MemberInfo } from '$lib/lineage/member-graph';
+	import { waitLinks, type MemberInfo } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { planSectionCounts } from '$lib/run/plan-totals';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { adhocErrorText, changedModelKeys, cloneCommands, jobRefreshText } from '$lib/run/plan-text';
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
-	import { trackLaunch } from '$lib/run/launches.svelte';
+	import { trackLaunch } from '@sqlstack/dagnet-ui/launches.svelte';
+	import { RunStartedError } from '@sqlstack/dagnet-ui/api-errors';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { vocabularyFor } from '$lib/state/selection.svelte';
+	import { vocabularyFor } from '@sqlstack/dagnet-ui/selection/state.svelte';
+	import { selectionHost } from '@sqlstack/dagnet-ui/selection/host';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 
@@ -61,7 +70,7 @@
 	const schedulerStopped = $derived(app.platformEvents.some((e) => e.active && e.kind === 'scheduler_no_leader'));
 	const refresh = (job: string) => jobRefreshText(job, triggerList.data ?? [], app.now, schedulerStopped);
 	/** The location's selection vocabulary, as the selection bar suggests from it: selector types, values and counts. */
-	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
+	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? (vocabularyFor(selectionHost(), scope, null) as Promise<unknown> as Promise<SelectionVocabulary>) : Promise.resolve(null)), ['snapshot']);
 	/** The target's warehouses as its newest publication names them, for `--warehouse`. */
 	const location = createResource((client, scope) => client.getLocation(scope.locationId), ['snapshot']);
 	/** The project's variables on the target, for `--vars`; the demo's command is read-only, so it never suggests them. */
@@ -72,6 +81,17 @@
 	const datesJob = $derived.by(() => {
 		const timestamps = new Set((snapshotNodes.data ?? []).filter((n) => n.cursor === 'timestamp').map((n) => n.key));
 		return (jobList.data ?? []).find((j) => j.kind === 'job' && j.work.command === 'build' && j.nodes.some((key) => timestamps.has(key)))?.key ?? null;
+	});
+	/** The empty page's starting points; the date range comes last, so it joins the others without moving them. */
+	const starters = $derived.by(() => {
+		const jobCount = jobList.data?.length ?? 0;
+		return [
+			{ label: 'Build what changed', about: 'Changed nodes and what is downstream of them.', command: 'sqb build --changed', open: false, icon: FileDiffIcon },
+			{ label: 'Run a job', about: jobCount ? `One of ${plural(jobCount, 'job')}, whole or narrowed.` : 'A job, whole or narrowed.', command: 'sqb build --select job:', open: true, icon: WorkflowIcon },
+			{ label: 'Build a selection', about: 'Nodes by name, tag or folder.', command: 'sqb build --select ', open: true, icon: ListFilterIcon },
+			{ label: 'Test a selection', about: 'The tests of the nodes you pick.', command: 'sqb test --select ', open: true, icon: FlaskConicalIcon },
+			...(datesJob ? [{ label: 'Reprocess a date range', about: 'Whole days of a job, rebuilt.', command: `sqb build --select job:${datesJob} --start-cursor-ts `, open: true, icon: CalendarRangeIcon }] : [])
+		];
 	});
 
 	const core = planState<LaunchVerb, Capability, PlanDocument, PlanPageSection, JobDetail, PlanPage, ReturnType<typeof jobWorkPlan>, 'clone' | 'janitor'>({
@@ -115,7 +135,7 @@
 		noBuildPlan: 'The location answered this build with a clone or janitor plan.',
 		demo: DEMO ? demoPlanCommands : null,
 		newRunId: newRequestId,
-		trackLaunch
+		trackLaunch: (runId, launch, start) => trackLaunch(runId, launch, start, (e) => e instanceof RunStartedError)
 	});
 
 	/** Each member's nodes and folder, for a group plan's graph; null for any other command. */
@@ -283,7 +303,7 @@
 		</div>
 	{/snippet}
 	{#snippet empty()}
-		<PlanEmpty jobCount={jobList.data?.length ?? 0} whole={core.wholeAsk} {datesJob} onstart={core.startFrom} onwhole={() => (core.wholeOk = true)} />
+		<PlanEmpty binary="sqb" icon={PLAN_ICON} {starters} whole={core.wholeAsk} onstart={core.startFrom} onwhole={() => (core.wholeOk = true)} />
 	{/snippet}
 	{#snippet refusedMore(full)}
 		{#each cloneCommands(full) as clone (clone.command)}<CopyButton value={clone.command} label="Copy clone command" text="copy clone from {clone.origin}" />{/each}
@@ -302,7 +322,7 @@
 	{#snippet tabBody()}
 		{#if tab === 'graph' && core.shown?.verb === 'build' && core.members && (core.groupWaits || core.jobDetail.loading || core.jobDetail.error)}
 			{#if core.groupWaits && memberJobs.data}
-				<div class="graph" data-testid="group-plan-graph"><GraphBoundary><MemberGraph members={core.groupWaits} info={memberJobs.data} catalog={catalog.data ?? []} links={waitLinks(core.groupWaits, memberJobs.data, catalog.data ?? [])} /></GraphBoundary></div>
+				<div class="graph" data-testid="group-plan-graph"><GraphBoundary><MemberGraph folders={JOB_GRAPH_FOLDERS} members={core.groupWaits} info={memberJobs.data} catalog={catalog.data ?? []} links={waitLinks(core.groupWaits, memberJobs.data, catalog.data ?? [])} /></GraphBoundary></div>
 			{:else if core.jobDetail.error || memberJobs.error}
 				<p class="faint graph-note">{core.jobDetail.error ?? memberJobs.error}</p>
 			{:else}

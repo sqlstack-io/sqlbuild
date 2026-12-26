@@ -2,7 +2,7 @@
 // its project layout, and what a clone or janitor run did to a node.
 
 import type { CatalogNode, Run, RunNode } from '$lib/api';
-import { folderOf } from '$lib/lineage/catalog-graph';
+import { folderOf } from '@sqlstack/dagnet-ui/lineage/catalog-graph';
 import { nodeActionLabel } from '$lib/operate/labels';
 import { to } from '$lib/paths';
 import { canSelectByPath } from '$lib/project-layout';

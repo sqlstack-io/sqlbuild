@@ -12,9 +12,9 @@ from types import ModuleType
 from typing import Any, cast
 
 import pytest
+from dagnet.python_nodes.classes.identity_pass import IdentityPass
 
 from sqlbuild.compiler.python_nodes._helpers.user_inventory import python_identity_pass
-from sqlbuild.compiler.python_nodes.classes.identity_pass import IdentityPass
 from tests.unit.src.sqlbuild.compiler.python_nodes._helpers._test_types import (
     PythonClassSourceTestCase,
     PythonIdentitySharingTestCase,

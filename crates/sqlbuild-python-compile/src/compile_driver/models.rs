@@ -62,6 +62,8 @@ pub struct InputsRequest {
     pub no_cache: bool,
     /// Whether the compile's column lineage is rich, which held column reads infer with.
     pub rich_column_lineage: bool,
+    /// Whether held column reads infer their models' columns even with SQL validation off.
+    pub infer_unvalidated_columns: bool,
 }
 
 impl InputsRequest {
@@ -83,6 +85,7 @@ impl InputsRequest {
             resolved_connection: arguments.value("resolved_connection")?.unbind(),
             no_cache: arguments.value_or_false("no_cache")?.is_truthy()?,
             rich_column_lineage: false,
+            infer_unvalidated_columns: false,
         })
     }
 }
@@ -377,6 +380,8 @@ pub struct CompiledProjectRequest {
     pub analysis_selection: Py<PyAny>,
     /// Rules the project's SQL is authored in where they differ from the adapter's, as in replay.
     pub source_lexical_syntax: Option<LexicalSyntax>,
+    /// Whether held `ctx.columns` reads infer their models' columns even with SQL validation off.
+    pub infer_unvalidated_columns: bool,
 }
 
 impl CompiledProjectRequest {
@@ -395,6 +400,7 @@ impl CompiledProjectRequest {
             resolved_connection: py.None(),
             analysis_selection: py.None(),
             source_lexical_syntax: None,
+            infer_unvalidated_columns: false,
         })
     }
 }
