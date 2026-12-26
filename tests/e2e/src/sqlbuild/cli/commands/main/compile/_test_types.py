@@ -1304,10 +1304,13 @@ class BenchmarkDeltaCompileTestCase:
 
 @dataclass(frozen=True)
 class BenchmarkProjectTestPlanTestCase:
-    """A benchmark project whose unit tests must plan without a warehouse connection."""
+    """A benchmark project whose unit tests must plan, or run locally, without a warehouse."""
 
     description: str
     project_dir: Path
+    command: tuple[str, ...]
+    # 2 when some tests can't run locally, which `--run-on local` reports as an error.
+    expected_exit_code: int
     # The summary line; with --inspect, SQLBabel's full refusal diagnostics may follow it.
     expected_summary_pattern: str
 
