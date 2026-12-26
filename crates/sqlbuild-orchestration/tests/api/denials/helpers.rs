@@ -32,12 +32,11 @@ pub(crate) async fn masked(response: reqwest::Response) -> (Value, Uuid) {
     let body: Value = serde_json::from_str(&text).expect("JSON denial");
     let decision: Uuid = serde_json::from_value(body["decision_id"].clone()).expect("decision ID");
     // A run denial echoes the run its path addressed, so forbidden and unknown runs differ only in that ID.
-    let mut text = text
-        .replace(&decision.to_string(), "<decision>")
-        .replace(&request_id, "<request>");
-    if let Some(run_id) = body["run_id"].as_str() {
-        text = text.replace(run_id, "<run>");
-    }
+    let text = body["run_id"].as_str().into_iter().fold(
+        text.replace(&decision.to_string(), "<decision>")
+            .replace(&request_id, "<request>"),
+        |text, run_id| text.replace(run_id, "<run>"),
+    );
     (
         json!({"status": status, "headers": headers, "body": text}),
         decision,
