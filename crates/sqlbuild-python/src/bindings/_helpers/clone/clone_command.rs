@@ -62,8 +62,8 @@ use sqlbuild_python_planner::planner_phases::constants::{CONNECTING, DISCOVERING
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
 use sqlbuild_python_planner::planner_warehouse::constants::CLONE_PREVIEW_UNKNOWNS;
 use sqlbuild_python_planner::planner_warehouse::models::{PlannerReads, SyncedReads};
-use sqlbuild_state::warehouse_state::models::WarehouseState;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
+use sqlbuild_state::warehouse_state::models::WarehouseState;
 
 const CLONE_LOGGER: &str = "sqlbuild.clone";
 /// The clone phase that copies relations into the destination.
@@ -459,8 +459,7 @@ pub(crate) fn clone_plan_document(
     let (pipeline, synced_copy) = match synced {
         Some(state) => {
             let synced: Arc<SyncedReads> = Arc::new(SyncedReads::new(state, false));
-            let reads: Bound<'_, PlannerReads> =
-                Bound::new(py, PlannerReads::new(synced.clone()))?;
+            let reads: Bound<'_, PlannerReads> = Bound::new(py, PlannerReads::new(synced.clone()))?;
             let config: Bound<'_, PyAny> = destination_config(request, &invocation)?;
             let (pipeline, _) = prepare(
                 request,

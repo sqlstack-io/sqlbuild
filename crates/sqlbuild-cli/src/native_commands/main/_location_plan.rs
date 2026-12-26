@@ -38,7 +38,11 @@ pub(super) async fn plan_location(
     if members.is_empty() {
         return plan_one(
             (options, runtime),
-            (selection, settings, (fresh, &BTreeSet::new(), (previews, live))),
+            (
+                selection,
+                settings,
+                (fresh, &BTreeSet::new(), (previews, live)),
+            ),
             copy,
             stopped,
         )

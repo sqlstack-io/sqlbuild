@@ -4869,7 +4869,7 @@ export interface components {
             /** @description Plan again instead of returning the plan the location kept for the same request. */
             fresh: boolean;
             job?: null | components["schemas"]["PlanJob"];
-            /** @description Plan a clone from the live warehouse instead of the server's synced copy; refused for a build, whose plan always reads the copy, and a janitor's plan always reads live. */
+            /** @description Plan a clone from the live warehouse instead of the server's synced copy; refused for any other command. */
             live?: boolean;
             /** Format: uuid */
             request_id: string;
