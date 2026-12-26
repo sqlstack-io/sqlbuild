@@ -1507,6 +1507,9 @@ pub struct PlanRequest {
     pub command: Vec<String>,
     /// Plan again instead of returning the plan the location kept for the same request.
     pub fresh: bool,
+    /// Plan a clone from the live warehouse instead of the server's synced copy; refused for any other command.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub live: bool,
     /// A job's run to plan, frozen as launching the job freezes it, so the plan previews what the launch starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<PlanJob>,

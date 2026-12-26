@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 66
+reason = "A clone's plan from the synced copy, its own preview module, and the reads its pipeline plans through."

@@ -427,6 +427,7 @@ fn clone_boundaries<'py>(
                 ],
             )?,
             resolver: external_resolver(&prephase.project_dir, &prephase.discovered)?,
+            reads: None,
         },
         (&prephase.origin, &prephase.destination),
     )?;
