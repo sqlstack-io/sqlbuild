@@ -92,6 +92,23 @@ _FLOAT_MACRO: str = _CONFIG_MACRO.replace("int(_CONFIG", "float(_CONFIG").replac
     "_DIVISOR: int", "_DIVISOR: float"
 )
 _INCLUDE_CONFIG: str = '\n[git]\nsince_include = ["config"]\n'
+_COPY_MACRO: str = "sql/models/_macros/python/copies.py"
+_INFERRED_COPY: dict[str, str] = {
+    _COPY_MACRO: (
+        "def inferred_copy(ctx, model: str) -> str:\n"
+        '    return ", ".join(name for name, _ in ctx.columns(ref=model))\n'
+    ),
+    "sql/models/order_copy.sql": (
+        "MODEL (description 'The cleaned orders, column by column.');\n\n"
+        'SELECT @py.inferred_copy("stg_orders") FROM __ref("stg_orders")\n'
+    ),
+    "tests/unit/test_order_copy.sql": (
+        "TEST ();\n\nWITH\n"
+        "__ref__stg_orders AS (SELECT 1 AS order_id, 'open' AS status, 250 AS amount_cents),\n"
+        "__expected__order_copy AS (SELECT 1 AS order_id, 'open' AS status, 250 AS amount_cents)\n"
+        "SELECT 1\n"
+    ),
+}
 _PROJECT_DIR: str = "since_orders"
 
 
@@ -125,6 +142,24 @@ _PROJECT_DIR: str = "since_orders"
             ),
             unexpected_fragments=("test_stg_orders", "test_open_orders"),
             git_after_edits=("commit", "--quiet", "--all", "-m", "edit"),
+        ),
+        SinceSelectionE2ETestCase(
+            description="a base whose macro reads a model's inferred columns compiles",
+            base_files=_INFERRED_COPY,
+            edits={
+                _COPY_MACRO: _INFERRED_COPY[_COPY_MACRO].replace(
+                    "name for name, _", 'f"{name} AS {name}" for name, _'
+                )
+            },
+            command=(*_TEST_COMMAND, "--explain"),
+            expected_exit_code=0,
+            expected_fragments=(
+                "Compiled base revision ",
+                "Changed since main: 1 macro changed",
+                "test_order_copy\n    executes macro inferred_copy (changed)",
+                "PASS=1  FAIL=0  TOTAL=1",
+            ),
+            unexpected_fragments=("test_stg_orders", "test_order_totals", "test_open_orders"),
         ),
         SinceSelectionE2ETestCase(
             description="formatting, comments and descriptions change nothing",

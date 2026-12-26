@@ -43,6 +43,8 @@ pub(crate) struct AssemblyRequest {
     pub(crate) column_lineage_mode: Py<PyAny>,
     pub(crate) analysis_cache_dir: Py<PyAny>,
     pub(crate) analysis_model_names: Py<PyAny>,
+    /// Analyse the named models even where SQL validation is off, for held `ctx.columns` reads.
+    pub(crate) infer_unvalidated: bool,
     /// The stage to stop before, keeping its inputs, when assembly runs for stage tests.
     pub(crate) stop: Option<StageStop>,
 }
@@ -88,6 +90,7 @@ fn assembly_request(
         column_lineage_mode: lineage_mode(arguments)?.unbind(),
         analysis_cache_dir: arguments.value("analysis_cache_dir")?.unbind(),
         analysis_model_names: arguments.value("analysis_model_names")?.unbind(),
+        infer_unvalidated: false,
         stop,
     })
 }

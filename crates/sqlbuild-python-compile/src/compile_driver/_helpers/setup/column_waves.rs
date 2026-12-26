@@ -19,10 +19,10 @@ use crate::compile_driver::_helpers::stages::assembly::AssemblyRequest;
 /// The reference kind of a model reference.
 const MODEL_REFERENCE_KIND: &str = "ref";
 
-/// The inferred columns, or why there are none, of each of `targets` rendered with its upstream.
+/// Each target's inferred columns or why it has none; `unvalidated` also analyses unvalidated models.
 pub(crate) fn infer_targets<'py>(
     inputs: &Bound<'py, PyAny>,
-    (inference_profile, rich_lineage): (&Bound<'py, PyAny>, bool),
+    (inference_profile, (rich_lineage, unvalidated)): (&Bound<'py, PyAny>, (bool, bool)),
     targets: &[String],
 ) -> PyResult<HashMap<String, InferredColumns>> {
     let py: Python<'py> = inputs.py();
@@ -53,6 +53,7 @@ pub(crate) fn infer_targets<'py>(
         .unbind(),
         analysis_cache_dir: native_field(inputs, "compile_cache_dir")?.unbind(),
         analysis_model_names: PyFrozenSet::new(py, &names)?.into_any().unbind(),
+        infer_unvalidated: unvalidated,
         stop: None,
     };
     capture(|capture| capture.inferred_inputs.extend(names.iter().cloned()));

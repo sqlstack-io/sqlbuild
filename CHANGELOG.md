@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.411.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.2...v0.411.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* quote derived names of quoted model aliases, and refuse aliases BigQuery and Databricks cannot hold ([#2787](https://github.com/sqlstack-io/sqlbuild/issues/2787))
+
+### Bug Fixes
+
+* quote derived names of quoted model aliases, and refuse aliases BigQuery and Databricks cannot hold ([#2787](https://github.com/sqlstack-io/sqlbuild/issues/2787)) ([907506a](https://github.com/sqlstack-io/sqlbuild/commit/907506a985224caec99058df1fd41aff38ad2c16))
+
 ## [0.410.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.410.1...v0.410.2) (2026-12-26)
 
 
