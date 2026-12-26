@@ -575,18 +575,10 @@ pub(crate) fn check_model_alias<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     project: &ProjectValidationFacts,
 ) -> Check {
-    let Some(alias) = config.string(ALIAS_KEY)? else {
-        return Ok(());
-    };
-    match (project.alias_problem)(project.adapter.as_deref(), &alias) {
-        None => Ok(()),
-        Some(problem) => Err(ValidationStop::Error(
-            config
-                .config_error(problem.message)
-                .with_help(problem.help)
-                .with_code(ALIAS_ADAPTER_CODE),
-        )),
-    }
+    check_text_entry(config, (ALIAS_KEY, ALIAS_ADAPTER_CODE), |alias| {
+        (project.alias_problem)(project.adapter.as_deref(), alias)
+            .map(|problem| (problem.message, Some(problem.help)))
+    })
 }
 
 /// Check that `query_tag` is text the project's warehouse keeps whole (`C262`).
@@ -594,15 +586,25 @@ pub(crate) fn check_model_query_tag<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     project: &ProjectValidationFacts,
 ) -> Check {
-    let Some(text) = config.string(QUERY_TAG_KEY)? else {
+    check_text_entry(config, (QUERY_TAG_KEY, QUERY_TAG_ERROR_CODE), |text| {
+        query_tag_problem(text, project.adapter.as_deref()).map(|message| (message, None))
+    })
+}
+
+/// Stop with `code` when `problem` finds the message, and any help, for the text set at `key`.
+fn check_text_entry<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    (key, code): (&str, &'static str),
+    problem: impl FnOnce(&str) -> Option<(String, Option<String>)>,
+) -> Check {
+    let Some((message, help)) = config.string(key)?.and_then(|text| problem(&text)) else {
         return Ok(());
     };
-    match query_tag_problem(&text, project.adapter.as_deref()) {
-        None => Ok(()),
-        Some(problem) => Err(ValidationStop::Error(
-            config.config_error(problem).with_code(QUERY_TAG_ERROR_CODE),
-        )),
-    }
+    let error = config.config_error(message).with_code(code);
+    Err(ValidationStop::Error(match help {
+        Some(help) => error.with_help(help),
+        None => error,
+    }))
 }
 
 /// Check that `warehouse` is a name every target defining warehouse names defines (`C261`).
