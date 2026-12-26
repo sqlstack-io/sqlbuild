@@ -1,4 +1,4 @@
-"""Write and read the immutable ownership markers of review schemas."""
+"""Write, read and, once their schema is dropped, delete the ownership markers of review schemas."""
 
 from __future__ import annotations
 
@@ -56,6 +56,23 @@ def write_review_marker(
         render_add_columns=adapter.render_add_columns,
         render_create_table_sql=adapter.render_create_fingerprint_table_sql,
         render_create_index_sqls=adapter.render_create_fingerprint_index_sqls,
+    )
+
+
+def delete_review_marker(
+    *, adapter: BaseAdapter, connection: Any, marker: ReviewSchemaMarker
+) -> None:
+    """Delete the marker of `marker.schema`, whose schema is gone, so the janitor stops listing it."""
+
+    if parse_review_schema_name(marker.schema) is None:
+        raise ValueError(f"not a review schema name: {marker.schema!r}")
+    table: str | None = adapter.render_qualified_name(
+        database=marker.marker_database, schema=marker.marker_schema, name=FINGERPRINT_TABLE_NAME
+    )
+    _ = adapter.execute(
+        connection=connection,
+        sql=f"DELETE FROM {table} WHERE node_type = '{REVIEW_SCHEMA_NODE_TYPE}' "
+        f"AND node_name = '{marker.schema}'",
     )
 
 

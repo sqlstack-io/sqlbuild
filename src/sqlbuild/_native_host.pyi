@@ -442,6 +442,9 @@ from sqlbuild.executor.review.main.create_review_schema import (
 from sqlbuild.executor.review.main.drop_review_schema import (
     drop_review_schema as drop_review_schema,
 )
+from sqlbuild.executor.review.main.forget_review_marker import (
+    forget_review_marker as forget_review_marker,
+)
 from sqlbuild.executor.review.main.leftover_review_schemas import (
     leftover_review_schemas as leftover_review_schemas,
 )

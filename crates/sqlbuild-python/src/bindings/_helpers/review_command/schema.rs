@@ -199,6 +199,27 @@ pub(crate) fn drop_review_schema(
     .is_truthy()
 }
 
+/// Delete the ownership marker of the review schema this run dropped, so the janitor stops listing it.
+pub(crate) fn forget_review_marker(
+    (adapter, connection): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    schema: &ReviewSchema,
+) -> PyResult<()> {
+    let py: Python<'_> = adapter.py();
+    call_with(
+        &host_entry(py, ExecutorHost::ForgetReviewMarker)?,
+        &[
+            ("adapter", adapter.clone()),
+            ("connection", connection.clone()),
+            ("database", optional(py, schema.database.as_deref())),
+            ("schema", text(py, &schema.name)),
+            ("marker_database", optional(py, schema.database.as_deref())),
+            ("marker_schema", text(py, &schema.marker_schema)),
+            ("run_id", text(py, &schema.run_id)),
+        ],
+    )?;
+    Ok(())
+}
+
 fn optional<'py>(py: Python<'py>, value: Option<&str>) -> Bound<'py, PyAny> {
     value.map_or_else(|| none(py), |value| text(py, value))
 }

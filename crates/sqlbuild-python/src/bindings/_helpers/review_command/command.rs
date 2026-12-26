@@ -37,8 +37,8 @@ use crate::bindings::_helpers::review_command::planning::{
     selected_tokens,
 };
 use crate::bindings::_helpers::review_command::schema::{
-    ReviewSchema, connection_config, create_review_schema, drop_review_schema, review_schema,
-    with_review_target,
+    ReviewSchema, connection_config, create_review_schema, drop_review_schema,
+    forget_review_marker, review_schema, with_review_target,
 };
 use crate::bindings::_helpers::review_command::support::{
     error_parts, failed_error, invocation_id, phase, plan_error, progress_stream, utc_now_compact,
@@ -426,6 +426,31 @@ fn validate(
 }
 
 /// What dropping the review schema left: dropped, or the reason it was not.
+/// Remove the dropped review schema's ownership marker; a failure leaves the marker, which only makes the janitor list a schema that is gone, so it is reported and the review goes on.
+fn forget_marker(
+    stream: &Bound<'_, PyAny>,
+    (adapter, connection): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    schema: &ReviewSchema,
+) -> PyResult<()> {
+    let forgotten: PyResult<()> = phase(
+        stream,
+        (
+            "Removing the review schema's ownership marker",
+            "Removed its ownership marker",
+            "Could not remove its ownership marker",
+        ),
+        || forget_review_marker((adapter, connection), schema),
+    );
+    if let Err(error) = forgotten {
+        let message: String = error_parts(stream.py(), &error)?.message;
+        write_line(
+            stream,
+            &format!("{message}; the janitor lists the schema until its marker is removed"),
+        )?;
+    }
+    Ok(())
+}
+
 fn dropped_state(py: Python<'_>, dropped: PyResult<bool>) -> PyResult<(bool, Option<String>)> {
     match dropped {
         Ok(true) => Ok((true, None)),
@@ -578,6 +603,9 @@ fn run_in_schema(
         match dropped_state(py, dropped) {
             Ok((dropped, error)) => (state.dropped, state.error) = (dropped, error),
             Err(error) => cleanup = Err(error),
+        }
+        if state.dropped {
+            cleanup = cleanup.and(forget_marker(stream, (adapter, &connection), &schema));
         }
     }
     let _ = adapter.call_method1("close", (&connection,));

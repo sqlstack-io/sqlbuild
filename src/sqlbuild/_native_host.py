@@ -392,6 +392,10 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "sqlbuild.executor.review.main.drop_review_schema",
         "drop_review_schema",
     ),
+    "forget_review_marker": (
+        "sqlbuild.executor.review.main.forget_review_marker",
+        "forget_review_marker",
+    ),
     "leftover_review_schemas": (
         "sqlbuild.executor.review.main.leftover_review_schemas",
         "leftover_review_schemas",

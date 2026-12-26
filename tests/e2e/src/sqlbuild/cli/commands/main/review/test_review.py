@@ -37,6 +37,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.review.helpers import (
     own_database_model,
     prepare_review_repository,
     review_document,
+    review_markers,
     review_schemas,
     run_review,
     write_drop_failure_plugin,
@@ -191,6 +192,7 @@ def test_given_branch_edit_when_reviewing_then_report_shows_outcome(
     assert document["review_schema"]["dropped"] is True
     assert document["recall"]["command"].startswith("sqb recall output ")
     assert review_schemas(project_dir=project_dir) == ()
+    assert review_markers(project_dir=project_dir) == (), "a dropped schema's marker is removed"
 
 
 @pytest.mark.parametrize(
@@ -619,6 +621,7 @@ def test_given_failing_schema_drop_when_reviewing_then_it_exits_3_and_janitor_cl
     assert schema["error"]
     leftover: str = schema["name"]
     assert review_schemas(project_dir=project_dir) == (leftover,)
+    assert review_markers(project_dir=project_dir) == (leftover,), "a failed drop keeps its marker"
 
     expired: str = test_case.expired_schema
     execute_review_database(

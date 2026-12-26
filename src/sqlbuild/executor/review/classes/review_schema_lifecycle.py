@@ -8,7 +8,7 @@ from typing import Any
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
-from sqlbuild.executor.review._helpers.marker import write_review_marker
+from sqlbuild.executor.review._helpers.marker import delete_review_marker, write_review_marker
 from sqlbuild.executor.review.models import ReviewSchemaMarker
 
 
@@ -46,10 +46,16 @@ class ReviewSchemaLifecycle:
 
     @staticmethod
     def drop(*, adapter: BaseAdapter, connection: Any, database: str | None, schema: str) -> None:
-        """Drop the schema and everything in it; the marker stays as ownership evidence."""
+        """Drop the schema and everything in it; the marker stays as ownership evidence until `forget`."""
 
         for statement in adapter.render_drop_schema(database=database, schema=schema):
             adapter.execute(connection=connection, sql=statement)
+
+    @staticmethod
+    def forget(*, adapter: BaseAdapter, connection: Any, marker: ReviewSchemaMarker) -> None:
+        """Delete the marker of a schema this review dropped; call it only once the drop succeeded."""
+
+        delete_review_marker(adapter=adapter, connection=connection, marker=marker)
 
     @staticmethod
     def exists(*, adapter: BaseAdapter, connection: Any, database: str | None, schema: str) -> bool:
