@@ -10,7 +10,6 @@ use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::record
 use uuid::Uuid;
 
 use crate::snapshots::constants::{COLUMNS_DOCUMENT, DESCRIPTIONS_KEY, MODEL_NODE_KIND};
-use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::models::SnapshotNode;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::definition_texts;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
@@ -18,6 +17,7 @@ use crate::warehouse_metadata::constants::CATALOG_EVENT_TABLE;
 use crate::warehouse_metadata::models::{
     DeclaredColumn, DefinitionEvidence, FingerprintObservation, FingerprintQuery, PhysicalEvidence,
 };
+use dagnet_server::snapshots::main::read_snapshot_documents::read_snapshot_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

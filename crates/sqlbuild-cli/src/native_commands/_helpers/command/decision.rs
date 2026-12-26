@@ -17,9 +17,9 @@ use dagnet_auth::credentials::models::AuditRetention;
 use dagnet_server::acknowledgements::models::AttentionSnooze;
 use dagnet_server::api::models::{AnonymousRepublish, AnonymousRunReads};
 use dagnet_store::store::errors::ControlError;
-use serde_json::json;
 
-use dagnet_server::api::models::{ApiAuthentication, HumanLogin};
+use dagnet_commands::server_config::main::control_authentication::control_authentication;
+use dagnet_server::api::models::ApiAuthentication;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use sqlbuild_orchestration::api::models::ServerFacts;
 use sqlbuild_orchestration::runs::models::RunLogRetention;
@@ -224,40 +224,6 @@ fn retention_setting(
             setting => Ok(setting),
         },
     }
-}
-
-fn control_authentication(
-    namespace: &Namespace,
-    config: &ServerConfig,
-) -> Result<ApiAuthentication, ControlError> {
-    let password = text(namespace, "control_password_origin")
-        .or_else(|| config.server.password_origin.clone());
-    let login = match (password, config.trusted_proxy.clone(), config.oidc.clone()) {
-        (None, None, None) => HumanLogin::None,
-        (Some(origin), None, None) => HumanLogin::Password(origin),
-        (None, Some(settings), None) => HumanLogin::TrustedProxy(settings),
-        (None, None, Some(settings)) => HumanLogin::Oidc(settings),
-        (_, Some(_), _) => {
-            return Err(ControlError::Invalid(
-                "trusted-proxy authentication cannot be combined with other human authentication modes".into(),
-            ));
-        }
-        _ => {
-            return Err(ControlError::Invalid(
-                "OIDC authentication cannot be combined with other human authentication modes"
-                    .into(),
-            ));
-        }
-    };
-    Ok(ApiAuthentication {
-        login,
-        default_role: serde_json::from_value(json!(
-            text(namespace, "control_default_role")
-                .or_else(|| config.server.default_role.clone())
-                .unwrap_or_else(|| "none".into())
-        ))
-        .map_err(|_| ControlError::Invalid("default role must be none or viewer".into()))?,
-    })
 }
 
 pub(crate) fn control_database_variable(namespace: &Namespace, server: &ServerSection) -> String {

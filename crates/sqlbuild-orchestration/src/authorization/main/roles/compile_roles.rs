@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::authorization::_helpers::custom_roles::decode_roles;
-use crate::authorization::models::RolesFile;
+use crate::authorization::models::{Action, RolesFile};
+use dagnet_server::access::main::decode_roles::decode_roles;
 
 /// The `roles` document and one warning per grant whose selectors match no node in this snapshot.
 pub fn compile_roles(
@@ -35,6 +35,6 @@ pub fn compile_roles(
         }
     }
     let document = serde_json::to_value(&roles).map_err(|error| error.to_string())?;
-    decode_roles(Some(&document)).map_err(|error| format!("roles.toml: {error}"))?;
+    decode_roles::<Action>(Some(&document)).map_err(|error| format!("roles.toml: {error}"))?;
     Ok((document, warnings))
 }

@@ -143,9 +143,6 @@ pub(crate) const JOB_WAREHOUSE_SETTING: &str = "warehouse";
 /// The command group a job's own warehouse belongs to.
 pub(crate) const BUILD_WAREHOUSE_GROUP: &str = "build";
 
-/// Snapshots whose documents one statement reads.
-pub(crate) const SNAPSHOTS_PER_STATEMENT: usize = 100;
-
 /// Why a run whose pinned snapshot no longer decodes fails on its own.
 pub(crate) const UNREADABLE_SNAPSHOT: &str = "this run's snapshot was published by an earlier SQLBuild release and can't be read; rerun it after its location publishes again";
 /// The reason a queued run whose own stored record no longer decodes ends failed, followed by the decode error.

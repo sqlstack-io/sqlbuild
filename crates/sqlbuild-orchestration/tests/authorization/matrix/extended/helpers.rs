@@ -10,7 +10,6 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::authorization::main::people::read_person_access::read_person_access;
-use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
 use crate::authorization::tests::matrix_helpers::{ACTIONS, action_name, named};
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, assign, denial, orders_grant, role_fixture,
@@ -26,6 +25,7 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_server::api::main::identity::publish_group_roles::publish_group_roles;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::api::models::GroupRole;
 use dagnet_store::store::main::begin::begin;

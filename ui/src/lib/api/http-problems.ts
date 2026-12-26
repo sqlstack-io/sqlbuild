@@ -3,8 +3,12 @@ import { formatClock, formatStamp } from '@sqlstack/ui-kit/time';
 import { locationKey as keyOf } from './http-client';
 import type { PlatformEvent } from './types';
 import type { PlatformEventRecord, PlatformHealth } from './types/platform';
+import { toPlatformHealth as toPlatformHealthWith } from '@sqlstack/dagnet-ui/scheduler';
 
 type Wire = components['schemas'];
+
+/** The scheduler's lease and the server's overdue and failing work, as the status pages show them. */
+export const toPlatformHealth = (problems: Wire['PlatformProblems']): PlatformHealth => toPlatformHealthWith(problems);
 
 const placeOf = (name: string, target: string) => `${name} · ${target}`;
 /** Dropped calendar times a message names before `and N more`. */
@@ -314,17 +318,6 @@ export function toPlatformEvents(problems: Wire['PlatformProblems'], now: number
 function droppedTimes(times: string[]): string {
 	const named = times.slice(0, DROPPED_TIMES_NAMED).join(', ');
 	return times.length > DROPPED_TIMES_NAMED ? `${named} and ${times.length - DROPPED_TIMES_NAMED} more` : named;
-}
-
-/** The scheduler from the problems read: the live lease and the servers that checked in recently. Heartbeat and forwarding aren't reported. */
-export function toPlatformHealth(problems: Wire['PlatformProblems']): PlatformHealth {
-	const { scheduler_lease_expires_at: expiresAt, scheduler_lease_holder: holder, scheduler_lease_epoch: epoch } = problems;
-	return {
-		scheduler: {
-			lease: problems.scheduler_leader && expiresAt && holder && epoch != null ? { holder, epoch, expiresAt } : null,
-			instances: (problems.servers ?? []).map((s) => ({ instanceId: s.server_id, version: s.version ?? null, schedulerEnabled: s.scheduler ?? null, lastSeenAt: s.last_seen_at }))
-		}
-	};
 }
 
 /** Stored events newest first; an open problem marks the newest stored event of its kind and place as ongoing, or comes first when none was stored. An event that can't be read is a row of its own, so it never hides the others. */

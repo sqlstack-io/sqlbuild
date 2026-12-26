@@ -3,8 +3,6 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::authorization::types::RoleGrant;
-
 /// One location target the person can view, with the actions allowed on at least one of its nodes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct LocationAccess {
@@ -77,18 +75,10 @@ pub enum Action {
     AuditView,
 }
 
-/// One project role of a `roles.toml` file or a published `roles` document.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RoleDefinition {
-    pub description: String,
-    pub grants: Vec<RoleGrant>,
-}
-
 /// The reviewed project-root `roles.toml` file.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RolesFile {
     #[serde(default)]
-    pub(crate) roles: std::collections::BTreeMap<String, RoleDefinition>,
+    pub(crate) roles: std::collections::BTreeMap<String, crate::authorization::types::RoleDefinition>,
 }

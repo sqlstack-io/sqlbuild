@@ -1,0 +1,42 @@
+# Copies SQLBuild keeps of DagNet functions, each with why. The check fails when an entry stops matching,
+# so remove an entry once SQLBuild calls DagNet's function instead.
+
+[[allowed]]
+path = "ui/src/lib/selection/folders.ts"
+function = "inexactDirs"
+reason = "DagNet keeps inexactDirs private to its folder tree; call it once dagnet-ui exports it."
+
+[[allowed]]
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_checks.rs"
+function = "history"
+reason = "DagNet's check history handler reads DagNet's asset tables; the person handlers become generic over the host next."
+
+[[allowed]]
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_reads.rs"
+function = "node_runs"
+reason = "DagNet's handler reads DagNet's asset tables; the person handlers become generic over the host next."
+
+[[allowed]]
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_reads.rs"
+function = "run_node_error"
+reason = "DagNet's handler reads DagNet's asset tables; the person handlers become generic over the host next."
+
+[[allowed]]
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/person_reads.rs"
+function = "sensor_state"
+reason = "DagNet's handler reads DagNet's asset sensors; the person handlers become generic over the host next."
+
+[[allowed]]
+path = "crates/sqlbuild-orchestration/src/sensors/_helpers/events/publication.rs"
+function = "previous_sensors"
+reason = "DagNet's sensor publication is private and typed to asset sensors; it becomes generic over the sensor next."
+
+[[allowed]]
+path = "crates/sqlbuild-orchestration/src/sensors/_helpers/events/publication.rs"
+function = "write_sensors"
+reason = "DagNet's sensor publication is private and typed to asset sensors; it becomes generic over the sensor next."
+
+[[allowed]]
+path = "crates/sqlbuild-orchestration/src/sensors/_helpers/events/publication.rs"
+function = "abandon_skipped"
+reason = "DagNet's sensor publication is private and typed to asset sensors; it becomes generic over the sensor next."

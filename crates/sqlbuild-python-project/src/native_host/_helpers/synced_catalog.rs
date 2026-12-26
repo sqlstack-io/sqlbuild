@@ -4,11 +4,11 @@ use sqlbuild_core::process_environment::main::state_project_dir::state_project_d
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use dagnet_auth::credentials::main::locations::find_development_location::find_development_location;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
-use sqlbuild_orchestration::warehouse_metadata::main::location_reads::read_development_location::read_development_location;
 use sqlbuild_orchestration::warehouse_metadata::main::location_reads::read_synced_catalog::read_synced_catalog;
 use sqlbuild_orchestration::warehouse_metadata::models::SyncedCatalogRelation;
 
@@ -75,7 +75,7 @@ pub(crate) fn synced_relations(
         .map_err(|error| error.to_string())?;
     let read = runtime.block_on(async {
         let store = open_store(&url).await.map_err(|error| error.to_string())?;
-        let location = read_development_location(&store, target, |path| {
+        let location = find_development_location(&store, target, |path| {
             std::fs::canonicalize(path).is_ok_and(|path| path == project)
         })
         .await

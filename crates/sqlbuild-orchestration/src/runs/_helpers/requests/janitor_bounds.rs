@@ -6,7 +6,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::snapshots::constants::JANITOR_DOCUMENT;
-use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
+use dagnet_server::snapshots::main::read_snapshot_documents::read_snapshot_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

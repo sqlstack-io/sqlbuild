@@ -1,14 +1,16 @@
 import type { components } from '$control/schema.d.ts';
-import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
+import { isActiveRun, isUnfinishedNode } from '$lib/status';
 import { shellQuote } from '$lib/run/command';
+import { queueEntriesOf as queueEntriesWith, requesterOf, runMatches, runRowPageOver as rowPageWith, toRuns as toRunsWith } from '@sqlstack/dagnet-ui/run-wire';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
+
+export { RUN_WINDOW, fullWindow, parseRunCursor, toUnreadableRuns, windowEnd } from '@sqlstack/dagnet-ui/run-wire';
 
 type Wire = components['schemas'];
 
 /** The server lists at most this many runs per request; tabs, filters and pages apply to them. */
-export const RUN_WINDOW = 1000;
 
 const PERSON = 'principal:';
 
@@ -232,18 +234,6 @@ function cancelOf(run: Run, wire: Wire['RunRecord']): CancelProgress | null {
 	};
 }
 
-/** Who requested a run: a person by display name and principal ID, otherwise the trigger or system actor. */
-export function requesterOf(wire: Wire['RunRecord']): Principal {
-	if (wire.requested_by.startsWith(PERSON)) {
-		const id = wire.requested_by.slice(PERSON.length);
-		return { kind: 'user', name: id, displayName: wire.requester_name ?? id };
-	}
-	const actor = wire.requested_by;
-	const kind = actor === 'system:scheduler' ? 'scheduler' : actor === 'system:sensor' ? 'sensor' : 'system';
-	const name = wire.trigger_name ?? actor;
-	return { kind, name, displayName: name };
-}
-
 function countsOf(wire: Wire['RunRecord']): NodeCounts {
 	const c = wire.node_counts_json;
 	const n = (key: string) => c[key] ?? 0;
@@ -310,40 +300,11 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 	};
 }
 
-/** Runs keyed by id, each with its number of child runs in the listing. */
 /** The queue in claim order; a run the read sent without queue state (it started meanwhile) is left out. */
-export function queueEntriesOf(wires: Wire['RunRecord'][], locationId: string): QueueEntry[] {
-	const runs = toRuns(wires, locationId);
-	return wires.flatMap((wire, i) => (wire.queue ? [{ run: runs[i], position: wire.queue.position, waits: wire.queue.waits.map(toQueueWait) }] : []));
-}
+export const queueEntriesOf = (wires: Wire['RunRecord'][], locationId: string): QueueEntry[] => queueEntriesWith(wires, locationId, toRun);
 
-function toQueueWait(wait: Wire['QueueWait']): QueueWait {
-	switch (wait.kind) {
-		case 'pool_full':
-			return { kind: wait.kind, pool: wait.pool, holders: wait.holders };
-		case 'earlier_run':
-			return { kind: wait.kind, runId: wait.run_id ?? null, pool: wait.pool };
-		case 'database_file':
-			return { kind: wait.kind, file: wait.file, holders: wait.holders };
-		case 'earlier_file_run':
-			return { kind: wait.kind, runId: wait.run_id ?? null, file: wait.file };
-		case 'upstream_job':
-			return { kind: wait.kind, runId: wait.run_id, jobKey: wait.job_key, attempt: wait.attempt ?? null };
-		case 'job_running':
-		case 'group_parent':
-			return { kind: wait.kind, runId: wait.run_id };
-		case 'retry_delay':
-			return { kind: wait.kind, attempt: wait.attempt, dueAt: wait.due_at };
-		case 'not_before':
-			return { kind: wait.kind, time: wait.time, timezone: wait.timezone, dueAt: wait.due_at };
-	}
-}
-
-export function toRuns(wires: Wire['RunRecord'][], locationId: string): Run[] {
-	const children = new Map<string, number>();
-	for (const w of wires) if (w.parent_run_id) children.set(w.parent_run_id, (children.get(w.parent_run_id) ?? 0) + 1);
-	return wires.map((w) => toRun(w, locationId, children.get(w.run_id) ?? 0));
-}
+/** Runs in listing order, each with its number of child runs in the listing. */
+export const toRuns = (wires: Wire['RunRecord'][], locationId: string): Run[] => toRunsWith(wires, locationId, toRun);
 
 /** Listed runs under a run-list query, newest first. */
 export function runsMatching(runs: Run[], query: RunListQuery): Run[] {
@@ -362,105 +323,11 @@ export function runsMatching(runs: Run[], query: RunListQuery): Run[] {
 	return query.limit === undefined ? matching : matching.slice(0, query.limit);
 }
 
-function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
-	const c = run.nodeCounts;
-	const total = c.success + c.warn + c.failed + c.skipped + c.notRun + c.running + c.pending;
-	return {
-		run,
-		progress: { done: total - c.running - c.pending, total },
-		waits: [],
-		cancelRequestedAt: run.cancelRequestedAt,
-		rerunFromFailureCount: UNFINISHED_NODE_STATUSES.reduce((sum, status) => sum + (wire.node_counts_json[status] ?? 0), 0)
-	};
-}
-
-function inTab(run: Run, tab: RunRowQuery['tab']): boolean {
-	if (tab === 'active') return isActiveRun(run.status);
-	if (tab === 'queued') return run.status === 'queued';
-	if (tab === 'failed') return run.status === 'failed';
-	if (tab === 'cancelled') return run.status === 'cancelled';
-	return true;
-}
-
-/** Whether a run passes a runs-list query, apart from its tab. A node filter is the server's: only matching runs were listed. */
-function matches(run: Run, query: RunRowQuery): boolean {
-	const f = query.filter ?? {};
-	const lower = (xs?: string[]) => (xs?.length ? xs.map((x) => x.toLowerCase()) : null);
-	if (query.parentRunId) {
-		if (run.parentRunId !== query.parentRunId) return false;
-	} else if (!query.includeChildren && run.parentRunId) return false;
-	if (query.since && run.queuedAt < query.since) return false;
-	if (query.until && run.queuedAt >= query.until) return false;
-	if (f.kinds?.length && !f.kinds.includes(run.kind)) return false;
-	if (f.origins?.length && !f.origins.includes(run.origin)) return false;
-	if (f.statuses?.length && !f.statuses.includes(run.status)) return false;
-	const ids = lower(f.ids)?.map((id) => id.replace(/^run-/, ''));
-	if (ids && !ids.some((id) => run.id.toLowerCase().startsWith(id))) return false;
-	const jobs = lower(f.jobKeys);
-	if (jobs && !jobs.includes((run.jobKey ?? '').toLowerCase())) return false;
-	const trigger = (run.triggerName ?? '').toLowerCase();
-	const schedules = lower(f.schedules);
-	if (schedules && !(run.origin === 'schedule' && schedules.includes(trigger))) return false;
-	const sensors = lower(f.sensors);
-	if (sensors && !(run.origin === 'sensor' && sensors.includes(trigger))) return false;
-	const by = lower(f.requestedBy);
-	if (by && !by.includes(run.requestedBy.name.toLowerCase()) && !by.includes(run.requestedBy.displayName.toLowerCase())) return false;
-	const text = f.text?.trim().toLowerCase() ?? '';
-	if (text && !`${run.id} ${run.jobKey ?? ''} ${run.triggerName ?? ''} ${run.requestedBy.name} ${run.requestedBy.displayName}`.toLowerCase().includes(text)) return false;
-	return true;
-}
-
-/** One page of the listing under a runs-list query; the cursor is an offset into the newest runs. */
-export function runRowPage(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunRowPage {
-	const runs = toRuns(wires, locationId);
-	const matching = runs.flatMap((run, i) => (matches(run, query) && inTab(run, query.tab) ? [rowOf(run, wires[i])] : []));
-	const offset = Number(query.cursor ?? 0) || 0;
-	const limit = query.limit ?? 50;
-	return {
-		rows: matching.slice(offset, offset + limit),
-		unreadable: [],
-		nextCursor: offset + limit < matching.length ? String(offset + limit) : null
-	};
-}
-
-/** A rows cursor: the offset into the matching rows, then `+N` when N windows older than the newest are loaded. */
-export function parseRunCursor(cursor: string | null | undefined): { offset: number; older: number } {
-	const [offset, older] = (cursor ?? '0').split('+');
-	return { offset: Number(offset) || 0, older: Number(older) || 0 };
-}
-
-/** Whether a window of runs was full: its runs and the rows it couldn't read together reached the server's page size, so older runs may follow. */
-export const fullWindow = (window: Wire['RunListing']) => window.runs.length + window.unreadable.length === RUN_WINDOW;
-
-/** Where a window ends, for the next to continue after: the older of its last run and its last unreadable row, as the server orders them, by queue time and then id. */
-export function windowEnd({ runs, unreadable }: Wire['RunListing']): { queued_at: string; run_id: string } | undefined {
-	const tail = [runs.at(-1), unreadable.at(-1)].filter((row) => row !== undefined);
-	return tail.sort((a, b) => queuedOrder(a, b))[0];
-}
-
-/** Older first: by queue time to the nanosecond, as the server compares it, then by id. */
-function queuedOrder(a: { queued_at: string; run_id: string }, b: { queued_at: string; run_id: string }) {
-	return preciseTime(a.queued_at).localeCompare(preciseTime(b.queued_at)) || a.run_id.localeCompare(b.run_id);
-}
-
-/** A UTC time with its fraction padded to nine digits, so times compare as strings whatever precision each was written with. */
-const preciseTime = (at: string) => at.replace(/(?:\.(\d*))?Z$/, (_, fraction: string | undefined) => `.${(fraction ?? '').padEnd(9, '0')}Z`);
-
-/** The rows a listing couldn't read, as the page names them. */
-export const toUnreadableRuns = (windows: Wire['RunListing'][]): UnreadableRun[] => windows.flatMap((w) => w.unreadable.map((u) => ({ id: u.run_id, queuedAt: u.queued_at, error: u.error })));
-
 /** A page over the loaded windows, newest first; once they run out and the oldest was full, the next page loads one more window. */
-export function runRowPageOver(windows: Wire['RunListing'][], locationId: string, query: RunRowQuery): RunRowPage {
-	const { offset, older } = parseRunCursor(query.cursor);
-	const page = runRowPage(windows.flatMap((w) => w.runs), locationId, { ...query, cursor: String(offset) });
-	const more = windows.length > 0 && fullWindow(windows[windows.length - 1]);
-	const next = page.nextCursor ?? (more ? String(offset + page.rows.length) : null);
-	const loaded = page.nextCursor ? older : older + 1;
-	return { rows: page.rows, unreadable: toUnreadableRuns(windows), nextCursor: next !== null && loaded ? `${next}+${loaded}` : next };
-}
+export const runRowPageOver = (windows: Wire['RunListing'][], locationId: string, query: RunRowQuery): RunRowPage => rowPageWith(windows, locationId, query, toRun);
 
 export function runTabCountsOf(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunTabCounts {
-	const runs = toRuns(wires, locationId).filter((run, i) => matches(run, query));
+	const runs = toRuns(wires, locationId).filter((run) => runMatches(run, query));
 	return {
 		active: runs.filter((r) => isActiveRun(r.status)).length,
 		queued: runs.filter((r) => r.status === 'queued').length

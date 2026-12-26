@@ -1,7 +1,10 @@
 import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
 import { plural } from '@sqlstack/ui-kit/counts';
-import { shortName } from '$lib/build-area/labels';
-import type { NodeOutcome, StaleReason, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
+import type { NodeOutcome, RunStatus, TickOutcome, TriggerState } from '$lib/api/types';
+export { staleReasonLabel } from '@sqlstack/dagnet-ui/catalog/build-status';
+import { staleReasonLabel } from '@sqlstack/dagnet-ui/catalog/build-status';
+export { staleReasonDetail } from '@sqlstack/dagnet-ui/catalog/build-status';
+import { staleReasonDetail } from '@sqlstack/dagnet-ui/catalog/build-status';
 
 export { UNFINISHED_NODE_STATUSES, isUnfinishedNode } from '@sqlstack/dagnet-ui/runs';
 
@@ -43,19 +46,5 @@ export const nodeOutcomeLabel: Record<NodeOutcome, string> = {
 	failed: 'Failed',
 	skipped: 'Skipped'
 };
-
-/** Short label for a stale reason, e.g. `changed`, `changed (upstream)`, `behind`. */
-export function staleReasonLabel(reason: StaleReason): string {
-	if (reason.reason === 'changed') return reason.change === 'compiled' ? 'changed (compiled)' : 'changed';
-	if (reason.reason === 'changed_upstream') return 'changed (upstream)';
-	return 'behind';
-}
-
-/** One-line explanation of a stale reason. */
-export function staleReasonDetail(reason: StaleReason): string {
-	if (reason.reason === 'changed') return reason.detail;
-	if (reason.reason === 'changed_upstream') return `Upstream definition changed: ${reason.upstream.map(shortName).join(', ')}`;
-	return `Newer data in ${reason.upstream.map(shortName).join(', ')}`;
-}
 
 export { formatNodeCounts, runKindLabel, runOriginLabel, runKindOriginLabel } from '@sqlstack/dagnet-ui/run-labels';

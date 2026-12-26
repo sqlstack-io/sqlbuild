@@ -23,9 +23,9 @@ use crate::sensors::main::sensor_events::sensor_events;
 use crate::sensors::models::{SensorDefinition, SensorTrialEvents};
 use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
 use crate::snapshots::main::reads::newest_connections::newest_connections;
-use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::ConnectionDetails;
+use dagnet_server::snapshots::main::read_snapshot_documents::read_snapshot_documents;
 
 impl PublishedReadHost for SqlRunHost {
     type Trigger = TriggerDeclaration;

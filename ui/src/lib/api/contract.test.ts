@@ -15,7 +15,7 @@ const methodsOf = (client: object) => {
 /** UI fields the server doesn't send yet, which a mapper fills with one fixed value until it does, and flags whose fixed value is the point. */
 const FIXED = [
 	// Request flags and result shapes.
-	'cancelled', 'full', 'ignore_audit_failures', 'keepalive', 'tail',
+	'cancelled', 'done', 'full', 'ignore_audit_failures', 'keepalive', 'tail',
 	// Kept until the server reports them.
 	'builds', 'errorDetail', 'formerKey', 'rootFailures'
 ];

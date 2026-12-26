@@ -9,8 +9,8 @@ use crate::snapshots::constants::{
     BUILD_WAREHOUSE_GROUP, CONNECTION_DOCUMENT, JOB_WAREHOUSE_SETTING,
 };
 use crate::snapshots::main::reads::named_warehouse::named_warehouse;
-use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
 use crate::snapshots::models::{ConnectionDetails, EffectiveWarehouse, WarehouseOrigin};
+use dagnet_server::snapshots::main::read_snapshots_documents::read_snapshots_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

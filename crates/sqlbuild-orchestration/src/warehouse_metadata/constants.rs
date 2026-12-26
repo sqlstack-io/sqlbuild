@@ -56,9 +56,6 @@ pub(crate) const IGNORED_KEY: &str = "ignored";
 /// The mirrored catalog of one location's target, with when each relation was observed.
 pub(crate) const SYNCED_CATALOG_SQL: &str = "SELECT record_json, observed_at, scan_id, received_at FROM sqb_warehouse_catalog \
     WHERE location_id=$1 AND target=$2 ORDER BY state_database, state_schema, event_id";
-/// The development locations of one target, by project path.
-pub(crate) const DEVELOPMENT_LOCATIONS_SQL: &str =
-    "SELECT project_path, location_id FROM sqb_development_locations WHERE target=$1";
 /// The runtime request key a completed sync sends with the state locations it read and their quiet tokens: `{"dynamic_resume": [...]}`.
 pub const DYNAMIC_RESUME_REQUEST: &str = "dynamic_resume";
 /// Prefix of the `recorded_by` a location sync writes on the holds it resumes, before the location ID.

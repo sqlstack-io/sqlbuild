@@ -3,9 +3,10 @@ import type { components } from '$control/schema.d.ts';
 import { ApiError } from './client';
 import type { Iso } from './types';
 import { variablesOf } from './types/operate';
-import type { CursorWindow, Job, JobDetail, JobGroupMember, Run, RunRef, SensorEvaluation, SensorEvaluationOutcome, SensorFailing, Tick, Trigger, TriggerDetail, TriggerKind, TriggerStateEvent, TriggerStateEventKind } from './types/operate';
+import type { CursorWindow, Job, JobDetail, Run, RunRef, SensorEvaluation, SensorEvaluationOutcome, SensorFailing, Tick, Trigger, TriggerDetail, TriggerKind, TriggerStateEvent, TriggerStateEventKind } from './types/operate';
 import { plural } from '$lib/format/plural';
 import { shortName } from '$lib/build-area/labels';
+import { groupMembersOf } from '@sqlstack/dagnet-ui/group-waits';
 
 type Wire = components['schemas'];
 
@@ -250,18 +251,6 @@ export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[])
 
 /** A setting as shown: text and flags as stored, anything else as JSON. */
 const shownSetting = (value: unknown): string | boolean => (typeof value === 'string' || typeof value === 'boolean' ? value : JSON.stringify(value));
-
-/** Members in the server's run order; a member's step follows the latest step it waits for. */
-function groupMembersOf(members: Wire['JobMember'][]): JobGroupMember[] {
-	const stageOf = new Map<string, number>();
-	return members.map((m) => {
-		const stage = Math.max(-1, ...m.waits_for.map((w) => stageOf.get(w) ?? -1)) + 1;
-		stageOf.set(m.job_key, stage);
-		// The server reports the waits, not whether lineage or `after` caused each one.
-		const reasons = (m.reasons ?? []).map((r) => ({ upstreamJob: r.upstream_job, fromNode: r.from_node, toNode: r.to_node }));
-		return { jobKey: m.job_key, upstream: m.waits_for.map((jobKey) => ({ jobKey, source: null })), stage, reasons, startBy: m.start_by ?? null, notBefore: m.not_before ?? null, notWaitedFor: m.not_waited_for ?? [] };
-	});
-}
 
 export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail {
 	return {
