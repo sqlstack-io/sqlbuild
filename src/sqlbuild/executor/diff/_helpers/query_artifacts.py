@@ -196,12 +196,7 @@ def inspect_query_diff_artifacts(
         if catalog is None
         else catalog.list_relations(database=database, schemas=(schema,))
     )
-    candidates: tuple[RelationInfo, ...] = tuple(
-        relation
-        for relation in relations
-        if parse_query_diff_artifact_name(relation.name) is not None
-    )
-    if not candidates:
+    if not _artifact_relations(relations=relations):
         return QueryDiffArtifactInspection()
     lookup: RelationLookup = build_relation_lookup(
         adapter=adapter,
@@ -221,6 +216,36 @@ def inspect_query_diff_artifacts(
         render_qualified_name=adapter.render_qualified_name,
         render_read_latest_sql=adapter.render_read_latest_fingerprints_sql,
     )
+    return classify_query_diff_artifacts(
+        adapter=adapter,
+        relations=relations,
+        fingerprints=fingerprints,
+        database=database,
+        schema=schema,
+        now=now,
+    )
+
+
+def _artifact_relations(*, relations: tuple[RelationInfo, ...]) -> tuple[RelationInfo, ...]:
+    return tuple(
+        relation
+        for relation in relations
+        if parse_query_diff_artifact_name(relation.name) is not None
+    )
+
+
+def classify_query_diff_artifacts(
+    *,
+    adapter: BaseAdapter,
+    relations: tuple[RelationInfo, ...],
+    fingerprints: FingerprintSet,
+    database: str | None,
+    schema: str,
+    now: datetime,
+) -> QueryDiffArtifactInspection:
+    """Split the schema's listed query artifacts into expired owned ones and untracked names."""
+
+    candidates: tuple[RelationInfo, ...] = _artifact_relations(relations=relations)
     owned: dict[str, Fingerprint] = {
         fingerprint.target_name.lower(): fingerprint
         for (node_type, _), fingerprint in (fingerprints.fingerprints_by_identity or {}).items()

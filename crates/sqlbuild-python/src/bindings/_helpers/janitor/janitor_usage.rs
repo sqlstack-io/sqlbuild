@@ -21,6 +21,9 @@ use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
+use sqlbuild_python_planner::planner_warehouse::types::WarehouseReads;
 use sqlbuild_python_base::records::types::ErrorId;
 
 const START_MESSAGE: &str = "Checking relation usage...";
@@ -230,6 +233,43 @@ pub(crate) fn check_janitor_usage<'py>(
             ("archive_deletion_candidates", tuple(py, deletions)?),
             ("kept_in_use", tuple(py, kept)?),
             ("usage_check", check),
+        ],
+    )
+}
+
+/// The plan a synced copy previews, which holds no query history: with `keep_in_use`, whether each archive candidate stays depends on reads only a run sees, so none is listed and each is noted unknown.
+pub(crate) fn synced_usage<'py>(
+    plan: &Bound<'py, PyAny>,
+    settings: &UsageSettings,
+    synced: &SyncedReads,
+) -> PyResult<Bound<'py, PyAny>> {
+    if !settings.keep_in_use {
+        return Ok(plan.clone());
+    }
+    let py: Python<'py> = plan.py();
+    let mut unknown: HashSet<Folded> = HashSet::new();
+    for candidate in native_field(plan, "archive_candidates")?.try_iter()? {
+        let key: Key = Key::of(&native_field(&candidate?, "key")?)?;
+        synced.note_unknown(format!(
+            "whether {} was read in the last {}",
+            key.display_name(),
+            settings.window
+        ));
+        unknown.insert(key.folded());
+    }
+    let mut deletions: Vec<Bound<'py, PyAny>> = Vec::new();
+    for deletion in native_field(plan, "archive_deletion_candidates")?.try_iter()? {
+        let deletion: Bound<'py, PyAny> = deletion?;
+        let original: Bound<'py, PyAny> = native_field(&deletion, "original_key")?;
+        if original.is_none() || !unknown.contains(&Key::of(&original)?.folded()) {
+            deletions.push(deletion);
+        }
+    }
+    replaced(
+        plan,
+        &[
+            ("archive_candidates", tuple(py, Vec::new())?),
+            ("archive_deletion_candidates", tuple(py, deletions)?),
         ],
     )
 }

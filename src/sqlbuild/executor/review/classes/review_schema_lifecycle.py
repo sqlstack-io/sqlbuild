@@ -46,14 +46,14 @@ class ReviewSchemaLifecycle:
 
     @staticmethod
     def drop(*, adapter: BaseAdapter, connection: Any, database: str | None, schema: str) -> None:
-        """Drop the schema and everything in it; the marker stays as ownership evidence until `forget`."""
+        """Drop the schema and everything in it; its marker stays until `forget`."""
 
         for statement in adapter.render_drop_schema(database=database, schema=schema):
             adapter.execute(connection=connection, sql=statement)
 
     @staticmethod
     def forget(*, adapter: BaseAdapter, connection: Any, marker: ReviewSchemaMarker) -> None:
-        """Delete the marker of a schema this review dropped; call it only once the drop succeeded."""
+        """Delete the marker of a schema this review dropped, once the drop succeeded."""
 
         delete_review_marker(adapter=adapter, connection=connection, marker=marker)
 

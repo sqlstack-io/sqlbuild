@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.executor.review._helpers.marker import marked_review_schemas
+from sqlbuild.executor.review._helpers.marker import marked_review_schemas, outlived
 from sqlbuild.executor.review.models import LeftoverReviewSchema
 
 
@@ -23,11 +23,14 @@ def leftover_review_schemas(
 
     return tuple(
         leftover
-        for leftover in marked_review_schemas(
-            adapter=adapter, connection=connection, database=database, schema=schema
+        for leftover in outlived(
+            marked_review_schemas(
+                adapter=adapter, connection=connection, database=database, schema=schema
+            ),
+            now=now,
+            max_age=max_age,
         )
-        if now - leftover.created_at >= max_age
-        and adapter.schema_exists(
+        if adapter.schema_exists(
             connection=connection, database=leftover.database, schema=leftover.schema
         )
     )

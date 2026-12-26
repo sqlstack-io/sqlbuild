@@ -20,6 +20,13 @@ use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_front::state_rows::main::migrations::read_histories::read_histories as read_view_histories;
 use sqlbuild_python_front::state_rows::main::migrations::stored_columns_binding::stored_columns_binding;
 use sqlbuild_python_front::state_rows::models::StateAccess;
+use sqlbuild_python_front::state_rows::constants::{MODEL_KIND, OLD_NAME_KIND};
+use sqlbuild_python_front::state_rows::main::migrations::layout::layout;
+use sqlbuild_python_front::state_rows::main::migrations::old_name_views::old_name_views;
+use sqlbuild_python_front::state_rows::main::migrations::synced_events::synced_events;
+use sqlbuild_python_planner::planner_warehouse::types::WarehouseReads;
+use sqlbuild_state::warehouse_state::models::StateLocation;
+use pyo3::exceptions::PyValueError;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 
 const IS_COMPATIBILITY_VIEW: ExecutorHost = ExecutorHost::IsCompatibilityView;
@@ -74,6 +81,25 @@ fn read_histories<'py>(
             continue;
         };
         if !names.contains(OLD_NAME_VIEW_TABLE_NAME) || !names.contains(MIGRATION_TABLE_NAME) {
+            continue;
+        }
+        if let Some(synced) = &warehouse.synced {
+            let location = StateLocation { database, schema };
+            let state = synced.state();
+            let (Some(moves), Some(views)) =
+                (state.migrations(&location), state.old_name_views(&location))
+            else {
+                return Err(PyValueError::new_err(
+                    "the synced copy holds no recorded moves; plan the janitor live",
+                ));
+            };
+            let read = old_name_views(
+                synced_events(py, &layout(MODEL_KIND)?, &moves)?.as_any(),
+                synced_events(py, &layout(OLD_NAME_KIND)?, &views)?.as_any(),
+            )?;
+            for history in read.try_iter()? {
+                histories.push(history?);
+            }
             continue;
         }
         let stored_columns: Bound<'py, PyAny> = stored_columns_binding(
@@ -309,6 +335,18 @@ pub(crate) fn plan_old_name_views<'py>(
             missing.push(view((&key, history), Some("MISSING"), None)?);
             continue;
         };
+        if let Some(synced) = &warehouse.synced {
+            // A view's definition shows whether it is still ours, and the copy holds none.
+            if matched || status_is(py, &status(history, now)?, "EXPIRED")? {
+                synced.note_unknown(format!(
+                    "whether old-name view {} is still ours to drop",
+                    key.display_name()
+                ));
+            } else {
+                live.push(plain);
+            }
+            continue;
+        }
         let compatible: bool = call_with(
             &is_compatibility_view,
             &[

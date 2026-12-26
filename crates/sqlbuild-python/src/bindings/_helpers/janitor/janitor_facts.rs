@@ -18,6 +18,9 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_project::fingerprints::main::read_latest_fingerprints::read_latest_fingerprints;
 use sqlbuild_python_project::fingerprints::models::LatestFingerprintRead;
+use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
+use sqlbuild_state::warehouse_state::models::RelationFilter;
+use std::sync::Arc;
 
 const QUERY_ARTIFACT_LIFECYCLE: ExecutorHost = ExecutorHost::QueryDiffArtifactLifecycle;
 const INSPECTION_LIST: AdapterHost = AdapterHost::ListRelationsForInspection;
@@ -32,10 +35,13 @@ use sqlbuild_core::constants::{
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-/// The adapter and its open connection.
+/// The adapter and its open connection, or for a preview the synced copy it reads instead.
 pub(crate) struct Warehouse<'py> {
     pub(crate) adapter: Bound<'py, PyAny>,
+    /// `None` when `synced` answers the reads.
     pub(crate) connection: Bound<'py, PyAny>,
+    /// The synced copy a preview plans from, noting what only a run can know.
+    pub(crate) synced: Option<Arc<SyncedReads>>,
 }
 
 impl<'py> Warehouse<'py> {
@@ -62,6 +68,14 @@ impl<'py> Warehouse<'py> {
         (schemas, names): (Option<&[String]>, Option<&[String]>),
     ) -> PyResult<Bound<'py, PyAny>> {
         let py: Python<'py> = self.py();
+        if let Some(synced) = &self.synced {
+            let filter = RelationFilter {
+                database,
+                schemas,
+                names,
+            };
+            return Ok(synced.janitor_relations(py, &filter)?.into_any());
+        }
         let texts = |values: Option<&[String]>| -> PyResult<Bound<'py, PyAny>> {
             match values {
                 Some(values) => tuple(py, values.iter().map(|value| text(py, value))),
@@ -82,6 +96,9 @@ impl<'py> Warehouse<'py> {
 
     /// The inspection catalog open on this connection, or none.
     fn catalog(&self) -> PyResult<Option<Bound<'py, PyAny>>> {
+        if self.synced.is_some() {
+            return Ok(None);
+        }
         let catalog: Bound<'py, PyAny> = call_with(
             &host_entry(self.py(), ACTIVE_CATALOG)?,
             &[
@@ -378,7 +395,9 @@ fn tracked_relation_keys(
             &lookup,
             (database.as_deref(), schema, FINGERPRINT_TABLE_NAME),
         );
-        let read: PyResult<Bound<'_, PyAny>> = read_latest_fingerprints(
+        let read: PyResult<Bound<'_, PyAny>> = match &warehouse.synced {
+            Some(synced) => synced.every_fingerprint(py, (database.clone(), schema.as_str())),
+            None => read_latest_fingerprints(
             &LatestFingerprintRead {
                 database: database.clone(),
                 schema: schema.clone(),
@@ -396,7 +415,8 @@ fn tracked_relation_keys(
                 Some(warehouse.connection.clone()),
                 Some(native_field(&warehouse.adapter, "execute")?),
             ),
-        );
+            ),
+        };
         let fingerprint_set: Bound<'_, PyAny> = match read {
             Ok(set) => set,
             Err(error) if error.is_instance_of::<PyException>(py) => {
@@ -584,16 +604,38 @@ pub(crate) fn query_diff_artifact_candidates<'py>(
     let mut candidates: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut skipped: Vec<Bound<'py, PyAny>> = Vec::new();
     for (database, schema) in sorted {
-        let inspection: Bound<'py, PyAny> = call_with(
-            &native_field(&lifecycle, "inspect")?,
-            &[
-                ("adapter", warehouse.adapter.clone()),
-                ("connection", warehouse.connection.clone()),
-                ("database", optional(py, database.as_deref())?),
-                ("schema", text(py, &schema)),
-                ("now", now.clone()),
-            ],
-        )?;
+        let inspection: Bound<'py, PyAny> = match &warehouse.synced {
+            Some(synced) => call_with(
+                &native_field(&lifecycle, "classify")?,
+                &[
+                    ("adapter", warehouse.adapter.clone()),
+                    (
+                        "relations",
+                        warehouse.list_relations(
+                            database.as_deref(),
+                            (Some(std::slice::from_ref(&schema)), None),
+                        )?,
+                    ),
+                    (
+                        "fingerprints",
+                        synced.every_fingerprint(py, (database.clone(), schema.as_str()))?,
+                    ),
+                    ("database", optional(py, database.as_deref())?),
+                    ("schema", text(py, &schema)),
+                    ("now", now.clone()),
+                ],
+            )?,
+            None => call_with(
+                &native_field(&lifecycle, "inspect")?,
+                &[
+                    ("adapter", warehouse.adapter.clone()),
+                    ("connection", warehouse.connection.clone()),
+                    ("database", optional(py, database.as_deref())?),
+                    ("schema", text(py, &schema)),
+                    ("now", now.clone()),
+                ],
+            )?,
+        };
         for artifact in native_field(&inspection, "expired")?.try_iter()? {
             let key: Key = Key::of(&artifact?)?;
             candidates.push(record(

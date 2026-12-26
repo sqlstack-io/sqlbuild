@@ -379,6 +379,7 @@ pub enum ExecutorHost {
     CreateReviewSchema,
     DropReviewSchema,
     ForgetReviewMarker,
+    MarkedLeftoverReviewSchemas,
     LeftoverReviewSchemas,
     ResumeExpiredDynamicHolds,
     PlanLoads,

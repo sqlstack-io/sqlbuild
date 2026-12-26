@@ -25,7 +25,11 @@ use crate::bindings::_helpers::janitor::janitor_facts::Warehouse;
 use crate::bindings::_helpers::janitor::janitor_planning::{
     JanitorSettings, OwnTablesLocation, RelationScope, build_plan,
 };
-use crate::bindings::_helpers::janitor::janitor_usage::{UsageSettings, check_janitor_usage};
+use crate::bindings::_helpers::janitor::janitor_usage::{
+    UsageSettings, check_janitor_usage, synced_usage,
+};
+use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
+use std::sync::Arc;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
@@ -229,11 +233,11 @@ fn unknown_view_error(py: Python<'_>, requests: &Bound<'_, PyAny>) -> PyResult<P
     Ok(PyErr::from_value(error))
 }
 
-/// Build the janitor execution plan from warehouse facts.
+/// Build the janitor execution plan from warehouse facts, or from the synced copy when `synced` is given, which leaves `connection` unused.
 pub(crate) fn build_janitor_execution_plan<'py>(
     (invocation, settings): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     compiled: &JanitorCompiled<'py>,
-    connection: &Bound<'py, PyAny>,
+    (connection, synced): (&Bound<'py, PyAny>, Option<&Arc<SyncedReads>>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = invocation.py();
     let started: Instant = checked_step(READING_WAREHOUSE)?;
@@ -259,23 +263,24 @@ pub(crate) fn build_janitor_execution_plan<'py>(
     let plan: Bound<'py, PyAny> = within(
         &lifecycle(py, ("janitor", "janitor_candidate_planning"))?,
         |lifecycle| {
-            let catalog: Bound<'py, PyAny> = call_with(
-                &host_entry(py, AdapterHost::OpenInspectionCatalog)?,
-                &[
-                    ("adapter", compiled.adapter.clone()),
-                    ("connection", connection.clone()),
-                ],
-            )?;
-            let (plan, inspected): (Bound<'py, PyAny>, Instant) = within(&catalog, |_| {
+            let warehouse = Warehouse {
+                adapter: compiled.adapter.clone(),
+                connection: connection.clone(),
+                synced: synced.cloned(),
+            };
+            let catalog: Bound<'py, PyAny> = match synced {
+                Some(_) => py.None().into_bound(py),
+                None => call_with(
+                    &host_entry(py, AdapterHost::OpenInspectionCatalog)?,
+                    &[
+                        ("adapter", compiled.adapter.clone()),
+                        ("connection", connection.clone()),
+                    ],
+                )?,
+            };
+            let plan_from = || {
                 build_plan(
-                    (
-                        &compiled.project,
-                        &Warehouse {
-                            adapter: compiled.adapter.clone(),
-                            connection: connection.clone(),
-                        },
-                        own_tables.clone(),
-                    ),
+                    (&compiled.project, &warehouse, own_tables.clone()),
                     &JanitorSettings {
                         retention_days: native_field(settings, "retention_days")?.extract()?,
                         delete_tracked_only: native_field(&janitor, "delete_tracked_only")?
@@ -304,7 +309,11 @@ pub(crate) fn build_janitor_execution_plan<'py>(
                         reasons: Vec::new(),
                     },
                 )
-            })?;
+            };
+            let (plan, inspected): (Bound<'py, PyAny>, Instant) = match synced {
+                Some(_) => plan_from()?,
+                None => within(&catalog, |_| plan_from())?,
+            };
             let metadata: Bound<'py, PyDict> = PyDict::new(py);
             let candidates: usize = candidate_count(&plan)?;
             publish_invocation_phase(
@@ -341,6 +350,13 @@ pub(crate) fn build_janitor_execution_plan<'py>(
     if !has_candidates {
         return Ok(plan);
     }
+    let usage = UsageSettings {
+        window: native_field(settings, "in_use_window")?.extract()?,
+        keep_in_use: native_field(settings, "keep_in_use")?.is_truthy()?,
+    };
+    if let Some(synced) = synced {
+        return synced_usage(&plan, &usage, synced);
+    }
     check_janitor_usage(
         (&compiled.adapter, connection),
         (
@@ -355,10 +371,7 @@ pub(crate) fn build_janitor_execution_plan<'py>(
                 )?,
             )?,
         ),
-        &UsageSettings {
-            window: native_field(settings, "in_use_window")?.extract()?,
-            keep_in_use: native_field(settings, "keep_in_use")?.is_truthy()?,
-        },
+        &usage,
     )
 }
 

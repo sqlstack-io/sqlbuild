@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlbuild._native import parse_query_diff_artifact_name
+from sqlbuild._native import FingerprintSet, parse_query_diff_artifact_name
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.executor.diff._helpers.query_artifacts import (
     build_query_diff_artifact,
+    classify_query_diff_artifacts,
     cleanup_expired_query_diff_artifacts,
     cleanup_query_diff_artifact,
     inspect_query_diff_artifacts,
@@ -95,6 +97,27 @@ class QueryDiffArtifactLifecycle:
         return inspect_query_diff_artifacts(
             adapter=adapter,
             connection=connection,
+            database=database,
+            schema=schema,
+            now=now,
+        )
+
+    @staticmethod
+    def classify(
+        *,
+        adapter: BaseAdapter,
+        relations: tuple[RelationInfo, ...],
+        fingerprints: FingerprintSet,
+        database: str | None,
+        schema: str,
+        now: datetime,
+    ) -> QueryDiffArtifactInspection:
+        """Inspect the artifacts of already listed relations against already read fingerprints."""
+
+        return classify_query_diff_artifacts(
+            adapter=adapter,
+            relations=relations,
+            fingerprints=fingerprints,
             database=database,
             schema=schema,
             now=now,

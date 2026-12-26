@@ -164,6 +164,23 @@ impl WarehouseState {
             .collect()
     }
 
+    /// Every relation `filter` names, state tables and work relations included, as the janitor lists them.
+    pub fn janitor_relations(&self, filter: &RelationFilter<'_>) -> Vec<&StateRelation> {
+        self.parts
+            .relations
+            .iter()
+            .chain(&self.parts.work_relations)
+            .filter(|relation| {
+                filter.database.is_none_or(|database| {
+                    database_matches(relation.database.as_deref(), Some(database))
+                }) && any_same(filter.schemas, &relation.schema)
+                    && filter
+                        .names
+                        .is_none_or(|names| names.iter().any(|name| same(name, &relation.name)))
+            })
+            .collect()
+    }
+
     /// The newest fingerprint of each node in a state location: newest `ts`, then the greatest run ID.
     pub fn latest_fingerprints(&self, location: &StateLocation) -> Vec<&StateFingerprint> {
         let mut newest: BTreeMap<(&str, &str), &StateFingerprint> = BTreeMap::new();

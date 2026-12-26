@@ -57,6 +57,8 @@ use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_planner::planner_phases::constants::DISCOVERING;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
+use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
+use sqlbuild_state::warehouse_state::models::WarehouseState;
 use sqlbuild_python_project::planner_phases::main::object::object;
 
 const COMMAND_NAME: &str = "janitor";
@@ -337,7 +339,7 @@ fn clean(
     };
     let stream: Bound<'_, PyAny> = output_stream(invocation)?;
     let planning: Bound<'_, PyAny> =
-        build_janitor_execution_plan((invocation, settings), compiled, connection)?;
+        build_janitor_execution_plan((invocation, settings), compiled, (connection, None))?;
     let plan: JanitorPlanText = janitor_plan_text(&planning)?;
     let verbose: bool = native_field(request, "verbose")?.extract()?;
     write(&stream, &render_janitor_plan(&plan, verbose, style))?;
@@ -449,10 +451,11 @@ pub(crate) fn run_janitor(
     Ok(code)
 }
 
-/// What one janitor request would do, planned without running it: the `--json` preview of its plan, and the run node and action of everything it would clean up, none when the plan is blocked. It reads the warehouse to plan and changes nothing; its progress goes to stderr.
+/// What one janitor request would do, planned without running it: the `--json` preview of its plan, and the run node and action of everything it would clean up, none when the plan is blocked. It reads the warehouse to plan, or the `synced` copy when given, and changes nothing; its progress goes to stderr. A synced plan lists what only a run can know under `synced_copy`, and leaves out every action that depends on it.
 pub(crate) fn janitor_plan_document(
     py: Python<'_>,
     request: &Bound<'_, PyAny>,
+    synced: Option<Arc<WarehouseState>>,
 ) -> PyResult<serde_json::Value> {
     let invocation: Bound<'_, PyAny> = invocation(py, request)?;
     let janitor: Bound<'_, PyAny> = janitor_config(&invocation)?;
@@ -469,13 +472,35 @@ pub(crate) fn janitor_plan_document(
     }
     let settings: Bound<'_, PyAny> = settings(py, request, &janitor)?;
     let compiled: JanitorCompiled<'_> = compile_janitor_project(&invocation)?;
-    let connection: Bound<'_, PyAny> = connect_janitor_warehouse(&invocation, &compiled)?;
-    let planned: PyResult<JanitorPlanText> =
-        build_janitor_execution_plan((&invocation, &settings), &compiled, &connection)
+    let (plan, synced_copy): (JanitorPlanText, Option<serde_json::Value>) = match synced {
+        Some(state) => {
+            let reads: Arc<SyncedReads> = Arc::new(SyncedReads::new(state, false));
+            let plan: JanitorPlanText = build_janitor_execution_plan(
+                (&invocation, &settings),
+                &compiled,
+                (&py.None().into_bound(py), Some(&reads)),
+            )
+            .and_then(|planning| janitor_plan_text(&planning))?;
+            let copy = serde_json::json!({
+                "synced_at": reads.synced_at(),
+                "unknown_until_run": reads.unknowns(),
+            });
+            (plan, Some(copy))
+        }
+        None => {
+            let connection: Bound<'_, PyAny> = connect_janitor_warehouse(&invocation, &compiled)?;
+            let planned: PyResult<JanitorPlanText> = build_janitor_execution_plan(
+                (&invocation, &settings),
+                &compiled,
+                (&connection, None),
+            )
             .and_then(|planning| janitor_plan_text(&planning));
-    let closed: PyResult<()> = close_janitor_warehouse(&compiled, &connection);
-    let plan: JanitorPlanText = planned?;
-    closed?;
+            let closed: PyResult<()> = close_janitor_warehouse(&compiled, &connection);
+            let plan: JanitorPlanText = planned?;
+            closed?;
+            (plan, None)
+        }
+    };
     let mut document: serde_json::Value = serde_json::from_str(&format_janitor_json(
         Some(&plan),
         JanitorOutcome::Previewed,
@@ -493,6 +518,9 @@ pub(crate) fn janitor_plan_document(
     };
     document["command"] = "janitor".into();
     document["nodes"] = nodes.into();
+    if let Some(copy) = synced_copy {
+        document["synced_copy"] = copy;
+    }
     Ok(document)
 }
 

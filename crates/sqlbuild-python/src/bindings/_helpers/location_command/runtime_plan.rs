@@ -220,7 +220,7 @@ fn previewed(
     let document: Value = if previews == RunCommand::Clone {
         clone_plan_document(py, &request)?
     } else {
-        janitor_plan_document(py, &request)?
+        janitor_plan_document(py, &request, None)?
     };
     Ok((0, Some(document.to_string())))
 }

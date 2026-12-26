@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlbuild._native import (
@@ -62,7 +62,7 @@ def write_review_marker(
 def delete_review_marker(
     *, adapter: BaseAdapter, connection: Any, marker: ReviewSchemaMarker
 ) -> None:
-    """Delete the marker of `marker.schema`, whose schema is gone, so the janitor stops listing it."""
+    """Delete the marker of `marker.schema`, now dropped, so the janitor stops listing it."""
 
     if parse_review_schema_name(marker.schema) is None:
         raise ValueError(f"not a review schema name: {marker.schema!r}")
@@ -95,6 +95,12 @@ def marked_review_schemas(
         render_qualified_name=adapter.render_qualified_name,
         render_read_latest_sql=adapter.render_read_latest_fingerprints_sql,
     )
+    return review_schemas_marked_in(fingerprints=fingerprints)
+
+
+def review_schemas_marked_in(*, fingerprints: FingerprintSet) -> tuple[LeftoverReviewSchema, ...]:
+    """The review schemas these fingerprints mark, oldest first, with the time each name encodes."""
+
     marked: list[LeftoverReviewSchema] = []
     for (node_type, _), fingerprint in (fingerprints.fingerprints_by_identity or {}).items():
         if node_type != REVIEW_SCHEMA_NODE_TYPE or fingerprint.target_schema is None:
@@ -110,3 +116,11 @@ def marked_review_schemas(
             )
         )
     return tuple(sorted(marked, key=lambda item: (item.created_at, item.schema)))
+
+
+def outlived(
+    leftovers: tuple[LeftoverReviewSchema, ...], *, now: datetime, max_age: timedelta
+) -> tuple[LeftoverReviewSchema, ...]:
+    """The marked review schemas at least `max_age` old, so no review run still uses them."""
+
+    return tuple(leftover for leftover in leftovers if now - leftover.created_at >= max_age)
