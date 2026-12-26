@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -11,7 +12,7 @@ use crate::settings::models::AuditEvidence;
 use crate::store::main::open_sqlite_store::open_sqlite_store;
 use crate::store::main::query_store::query_store;
 use crate::store::main::read_output_transcript::read_output_transcript;
-use crate::store::models::OpenMode;
+use crate::store::models::{OpenMode, SqliteStore};
 use crate::writer::_helpers::delivery::locked;
 use crate::writer::_helpers::queue::WriterState;
 use crate::writer::constants::EARLY_BATCH_BYTES;
@@ -861,40 +862,68 @@ pub(crate) fn close_with_slow_final_rows(shutdown: Duration, delay: Duration) ->
     )
 }
 
-/// A SQLite store holding the invocations rows of `stored` invocations, and how long asking which of `asked` IDs it holds took, with the answer's size.
-pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (u64, usize) {
+/// An empty SQLite store with Recall's schema, in a directory that lasts as long as the returned guard.
+fn empty_store() -> (tempfile::TempDir, SqliteStore) {
     let directory = tempfile::tempdir().expect("a temporary directory can be created");
     let store = open_sqlite_store(&directory.path().join("recall.db"), OpenMode::ReadWrite)
         .expect("the store opens");
-    let setup = RowEnvelope {
-        invocation_id: "setup".into(),
-        invocation_started_at: "2026-01-02T03:04:05Z".into(),
-        producer_version: "test".into(),
-    };
     crate::store::main::ensure_sqlite_schema::ensure_sqlite_schema(
         &store,
-        &setup,
+        &lookup_envelope(0),
         "2026-01-02T03:04:05Z",
     )
     .expect("the schema is created");
+    (directory, store)
+}
+
+/// The envelope of the `index`th invocation a delivered lookup stores.
+fn lookup_envelope(index: usize) -> RowEnvelope {
+    RowEnvelope {
+        invocation_id: format!("worker/claim-{index:06}/session"),
+        invocation_started_at: "2026-01-02T03:04:05Z".into(),
+        producer_version: "test".into(),
+    }
+}
+
+/// The delivery rows of every stream of the `index`th invocation.
+fn lookup_delivery_rows(index: usize) -> [RecallRow; DeliveryStream::ALL.len()] {
+    DeliveryStream::ALL.map(|stream| {
+        crate::records::main::delivery_row::delivery_row(
+            &lookup_envelope(index),
+            stream.as_str(),
+            (&crate::records::models::DeliveryCounts::default(), true),
+            "2026-01-02T03:04:05Z",
+        )
+    })
+}
+
+/// Which of the first `asked` invocations a store holding the headers of `headers` and the delivery rows of `deliveries` counts as delivered.
+pub(crate) fn delivered_among(headers: &[usize], deliveries: &[usize], asked: usize) -> BTreeSet<String> {
+    let (_directory, store) = empty_store();
+    let rows: Vec<RecallRow> = headers
+        .iter()
+        .map(|index| invocation_row(&lookup_envelope(*index), &InvocationContext::default()))
+        .chain(deliveries.iter().flat_map(|index| lookup_delivery_rows(*index)))
+        .collect();
+    crate::store::main::insert_rows::insert_rows(&store, &rows, "2026-01-02T03:04:05Z")
+        .expect("the headers and delivery rows are stored");
+    let ids: Vec<String> = (0..asked).map(|index| lookup_envelope(index).invocation_id).collect();
+    crate::writer::main::delivered_invocations::delivered_invocations(&store, &ids)
+        .expect("the lookup runs")
+}
+
+/// A SQLite store holding the headers and delivery rows of `stored` invocations, and how long asking which of `asked` IDs it holds took, with the answer's size.
+pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (u64, usize) {
+    let (_directory, store) = empty_store();
     let rows: Vec<RecallRow> = (0..stored)
         .flat_map(|index| {
-            let envelope = RowEnvelope {
-                invocation_id: format!("worker/claim-{index:06}/session"),
-                ..setup.clone()
-            };
-            DeliveryStream::ALL.map(|stream| {
-                crate::records::main::delivery_row::delivery_row(
-                    &envelope,
-                    stream.as_str(),
-                    (&crate::records::models::DeliveryCounts::default(), true),
-                    "2026-01-02T03:04:05Z",
-                )
-            })
+            lookup_delivery_rows(index)
+                .into_iter()
+                .chain([invocation_row(&lookup_envelope(index), &InvocationContext::default())])
         })
         .collect();
     crate::store::main::insert_rows::insert_rows(&store, &rows, "2026-01-02T03:04:05Z")
-        .expect("the delivery rows are stored");
+        .expect("the headers and delivery rows are stored");
     let ids: Vec<String> = (0..asked)
         .map(|index| format!("worker/claim-{:06}/session", index * 2))
         .collect();
@@ -919,9 +948,8 @@ pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (u64, usize) {
 /// SQLite VM instructions between progress callbacks while counting a lookup's instructions.
 const DELIVERED_LOOKUP_STEP: i32 = 100;
 
-/// Run a session fanned out to a recording primary and `sink`, closing once the first batch has reached the primary.
-pub(crate) fn fanned_out(sink: ScriptedStore) -> FannedOut {
-    let primary = ScriptedStore::default();
+/// Run a session fanned out to `primary` and `sink`, closing once the first batch has reached the primary.
+pub(crate) fn fanned_out(primary: ScriptedStore, sink: ScriptedStore) -> FannedOut {
     let session = start_recall_session(SessionConfig {
         store: SessionStore::Hosted(Arc::new(FanOutOpener {
             primary: Arc::new(primary.clone()),
@@ -933,15 +961,12 @@ pub(crate) fn fanned_out(sink: ScriptedStore) -> FannedOut {
     session.append_output(OutputStream::Stdout, b"printed\n");
     primary.after_first_insert(Duration::from_secs(10));
     let summary = session.close();
-    let delivery_rows = |tables: Vec<Table>| {
-        tables
-            .into_iter()
-            .filter(|table| *table == Table::Delivery)
-            .count()
-    };
+    let rows_of = |tables: &[Table], wanted: Table| tables.iter().filter(|table| **table == wanted).count();
+    let sink_tables: Vec<Table> = sink.after_first_insert(Duration::ZERO).1;
     FannedOut {
-        primary_delivery_rows: delivery_rows(primary.after_first_insert(Duration::ZERO).1),
-        sink_delivery_rows: delivery_rows(sink.after_first_insert(Duration::ZERO).1),
+        primary_delivery_rows: rows_of(&primary.after_first_insert(Duration::ZERO).1, Table::Delivery),
+        sink_delivery_rows: rows_of(&sink_tables, Table::Delivery),
+        sink_headers: rows_of(&sink_tables, Table::Invocations),
         flush_complete: summary.flush_complete,
         stopped_notices: session
             .notices()

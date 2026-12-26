@@ -1251,6 +1251,16 @@ def live_worker_headers(
     return held
 
 
+def orchestrated_headers(config: dict[str, object], database: str) -> set[str]:
+    """The orchestrated invocations whose headers the ClickHouse store holds."""
+    rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+        config=config,
+        sql=f"SELECT DISTINCT invocation_id FROM {database}.recall_invocations FINAL "
+        "WHERE origin = 'orchestrated'",
+    )
+    return {str(row[0]) for row in rows}
+
+
 def delivery_flushes(
     config: dict[str, object], database: str, invocations: set[str]
 ) -> dict[int, int]:

@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     delivery_flushes,
     execute_clickhouse_sql,
     live_worker_headers,
+    orchestrated_headers,
     recall_store_toml,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
@@ -114,13 +115,18 @@ def test_given_a_worker_whose_target_stores_recall_in_clickhouse_when_it_runs_th
         )
         assert run["status"] == test_case.expected_status, worker.log.read_text()
         listed: set[str] = recall_delivery_invocations(worker)
-        _ = wait_for_recall_delivery(worker, 0, lambda report: report["missing"] == 0)
+        reports: list[dict[str, Any]] = wait_for_recall_delivery(
+            worker, 0, lambda report: report["missing"] == 0
+        )
         expected: dict[str, int] = dict.fromkeys(listed, test_case.expected_copies)
         assert target_recall_copies(worker.project, listed) == expected
         assert target_recall_events(worker.project, listed) > 0
         assert delivery_flushes(clickhouse_e2e_config, recall_database, listed) == {
             1: 5 * len(listed)
         }
+        # The live copies carry the server's invocation IDs and are whole, so the location copies none again.
+        assert orchestrated_headers(clickhouse_e2e_config, recall_database) == listed
+        assert sum(report["delivered"] for report in reports) == 0, reports
 
 
 @pytest.mark.parametrize(

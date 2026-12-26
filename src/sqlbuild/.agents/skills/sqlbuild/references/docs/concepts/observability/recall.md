@@ -236,10 +236,12 @@ before it writes the rest. Copies are idempotent and only cover runs within `ret
 
 When the `write_connection` is a ClickHouse connection that the worker's own environment resolves,
 the worker also writes its history there while the run is running, so a running run shows in
-`sqb recall query` before it ends. The store holds an invocation once it has the invocation's
-`recall_delivery` rows. A worker that writes its history in full writes them when it exits, and
-the copy skips that invocation. If the store refuses one of the worker's writes, the worker stops
-writing there and the copy writes the whole invocation again. The Recall views show each row once;
+`sqb recall query` before it ends. The store holds an invocation once it has both the
+invocation's `recall_invocations` row and its `recall_delivery` rows. A worker that writes its
+history in full writes them when it exits, and the copy skips that invocation. If the store
+refuses one of the worker's writes, a write to the server has to be retried, or the worker is too
+close to its shutdown deadline, the worker stops writing there and the copy writes the whole
+invocation again. The Recall views show each row once;
 the raw `recall_*` tables can hold a second copy until ClickHouse merges them.
 
 A worker stopped before it recorded its invocation leaves events but no `recall_invocations` row.

@@ -1,4 +1,4 @@
-//! `delivered_invocations`: which of some invocations a store holds a delivery row of, the rows a session writes at close and a copy writes last.
+//! `delivered_invocations`: which of some invocations a store holds whole: its header and a delivery row.
 
 use std::collections::BTreeSet;
 
@@ -9,7 +9,7 @@ use crate::store::errors::{StoreError, StoreErrorKind};
 use crate::store::models::SqliteStore;
 use crate::writer::models::DeliveryStream;
 
-/// Each ID is one probe of the table's unique key, at the invocation stream's row, which every session and copy writes with the other streams'. A header, heartbeats or events alone never count as delivered: a live writer records the header first.
+/// A store holds an invocation whole once it has the invocation's header and its invocation-stream delivery row, whatever its `flush_complete`. Every writer, a session, a live copy and the location's copy, writes the header before any delivery row; releases before this one wrote the delivery rows first, so a delivery row without a header is a copy they left unfinished. Each ID is one probe of each table's unique key.
 pub fn delivered_invocations(
     store: &SqliteStore,
     invocation_ids: &[String],
@@ -21,10 +21,13 @@ pub fn delivered_invocations(
         let found: rusqlite::Result<Vec<String>> = store
             .connection
             .prepare(&format!(
-                "SELECT invocation_id FROM {} WHERE stream = '{}' AND invocation_id IN ({})",
+                "SELECT delivery.invocation_id FROM {} AS delivery WHERE delivery.stream = '{}' \
+                 AND delivery.invocation_id IN ({}) AND EXISTS (SELECT 1 FROM {} AS header \
+                 WHERE header.invocation_id = delivery.invocation_id)",
                 table_spec(Table::Delivery).name,
                 DeliveryStream::Invocation.as_str(),
-                placeholders.join(", ")
+                placeholders.join(", "),
+                table_spec(Table::Invocations).name
             ))
             .and_then(|mut statement| {
                 statement

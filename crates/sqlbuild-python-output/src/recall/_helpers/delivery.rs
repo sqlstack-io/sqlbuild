@@ -340,7 +340,7 @@ fn insert_batch(store: &DeliveryStore, rows: &[RecallRow]) -> Result<(), String>
     outcome.failure.map_or(Ok(()), Err)
 }
 
-/// The listed invocations the store has a delivery row of.
+/// The listed invocations the store holds whole: their header and a delivery row.
 fn delivered(
     py: Python<'_>,
     store: &DeliveryStore,

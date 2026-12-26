@@ -715,6 +715,9 @@ pub struct RunExecution {
     pub claim: RunClaim,
     pub environment_hash: String,
     pub sqb_version: String,
+    /// When the active claim was taken, which the server records as the start of the claim's worker invocations; absent from older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_at: Option<DateTime<Utc>>,
     pub node_hashes: BTreeMap<String, String>,
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
@@ -741,6 +744,7 @@ pub(crate) struct ExecutionMetadata {
     pub(crate) request_json: RunRequest,
     pub(crate) environment_hash: String,
     pub(crate) sqb_version: String,
+    pub(crate) claimed_at: DateTime<Utc>,
 }
 
 use dagnet_server::runs::models::RunOutcome;

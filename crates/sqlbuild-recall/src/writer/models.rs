@@ -98,7 +98,7 @@ pub enum SessionStore {
     Hosted(Arc<dyn RecallStoreOpener>),
 }
 
-/// Writes every batch to `primary`, whose outcome is the session's, and also to `sink` while the sink has missed none. The sink stops at its first failed batch, so it never gets the session's delivery rows after a gap; an unreachable sink leaves only `primary`.
+/// Writes every batch to `primary`, whose outcome is the session's, and also to `sink`, opened on the first batch and written in its own batches, while it has missed none. The sink stops at its first failed batch or when too little of a batch's budget is left, so it never gets the session's delivery rows after a gap; an unreachable sink leaves only `primary`.
 #[derive(Clone, Debug)]
 pub struct FanOutOpener {
     pub primary: Arc<dyn RecallStoreOpener>,
