@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from threading import Event
 from typing import Any
 
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
@@ -173,6 +174,7 @@ class PythonNodeRuntime:
     session_warehouses: SessionWarehouses | None = None
     chain_run_id: str | None = None
     on_start: Callable[[str], None] | None = None
+    on_returned: Callable[[str], None] | None = None
     loader_projects: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     max_concurrency: int = 1
     on_log: Callable[[str, LogLevel, str], None] | None = None
@@ -438,11 +440,12 @@ class ItemSlot:
 
 @dataclass(frozen=True)
 class RunningItem:
-    """A discovered item on a thread, with its set and the slot it holds."""
+    """A discovered item on a thread: its set, its slot, and whether its call has returned."""
 
     node: ExecutablePythonNode
     set_name: str
     slot: ItemSlot
+    returned: Event = field(default_factory=Event)
 
 
 @dataclass(frozen=True)

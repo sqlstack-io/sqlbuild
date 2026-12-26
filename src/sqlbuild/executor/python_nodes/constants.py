@@ -11,6 +11,7 @@ TRACEBACK_HEADER: str = "Traceback (most recent call last):\n"
 TRACEBACK_ELIDED: str = "  ... {count} earlier lines\n"
 
 CANCEL_REPEAT_SECONDS: float = 1.0
+RESULT_WRITE_GRACE_SECONDS: float = 10.0
 STOP_CHECK_SECONDS: float = 0.25
 STEP_SETTLE_SECONDS: float = 1.0
 ABANDONED_STEPS_NOTICE: str = (

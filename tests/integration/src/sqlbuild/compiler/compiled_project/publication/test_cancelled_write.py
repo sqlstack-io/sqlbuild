@@ -34,6 +34,8 @@ from sqlbuild.discovery import Discovered, Item, discover
 DIRECTORY = Path({directory!r})
 EXECUTE = DuckDbAdapter._execute
 BUSY = "SELECT max(sqrt(step.range)) FROM range(20000000) step"
+RESULT_WRITE_SECONDS = {result_write_seconds!r}
+CANCELLED_AT = []
 
 
 def busy_bookkeeping(self, connection, sql):
@@ -53,6 +55,19 @@ def busy_bookkeeping(self, connection, sql):
             EXECUTE(self, connection=connection, sql=BUSY)
             if until is None and not (DIRECTORY / "go").exists():
                 break
+    if (
+        inserting
+        and "_sqlbuild_node_results" in sql
+        and RESULT_WRITE_SECONDS
+        and not (DIRECTORY / "cancelled").exists()
+    ):
+        while not termination_requested():
+            time.sleep(0.02)
+        CANCELLED_AT.append(time.monotonic())
+        while time.monotonic() < CANCELLED_AT[0] + RESULT_WRITE_SECONDS:
+            if (DIRECTORY / "cancelled").exists():
+                raise RuntimeError("The stalled result write was left behind.")
+            time.sleep(0.05)
     return EXECUTE(self, connection=connection, sql=sql)
 
 
@@ -97,6 +112,7 @@ _STATUSES: dict[str, str] = {
     "asset:fulfil[ship]": "success",
     "asset:fulfil[stuck]": "cancelled",
 }
+_STALLED_STATUSES: dict[str, str] = dict.fromkeys(_STATUSES, "cancelled")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a cancel stops the worker with SIGTERM")
@@ -112,12 +128,48 @@ _STATUSES: dict[str, str] = {
             expected_rerun=["bill", "stuck"],
         ),
         CancelledWriteTestCase(
+            description="with result writes outlasting the five seconds a cancel waits for steps",
+            job_select="fulfil",
+            job_settings="\n[settings]\nconcurrency = 5\n",
+            files={},
+            expected_statuses=_STATUSES,
+            expected_rerun=["bill", "stuck"],
+            result_write_seconds=8,
+        ),
+        CancelledWriteTestCase(
+            description="with result writes stalling past the extra time a cancel gives them",
+            job_select="fulfil",
+            job_settings="\n[settings]\nconcurrency = 5\n",
+            files={},
+            expected_statuses=_STALLED_STATUSES,
+            expected_rerun=["bill", "label", "pack", "pick", "ship", "stuck"],
+            result_write_seconds=30,
+        ),
+        CancelledWriteTestCase(
             description="in ingress",
             job_select="+raw_steps",
             job_settings=INGRESS_JOB_SETTINGS,
             files=INGRESS_LOADER_FILES,
             expected_statuses=_STATUSES,
             expected_rerun=["bill", "stuck"],
+        ),
+        CancelledWriteTestCase(
+            description="in ingress, with result writes outlasting the five seconds a cancel waits",
+            job_select="+raw_steps",
+            job_settings=INGRESS_JOB_SETTINGS,
+            files=INGRESS_LOADER_FILES,
+            expected_statuses=_STATUSES,
+            expected_rerun=["bill", "stuck"],
+            result_write_seconds=8,
+        ),
+        CancelledWriteTestCase(
+            description="in ingress, with result writes stalling past their extra time",
+            job_select="+raw_steps",
+            job_settings=INGRESS_JOB_SETTINGS,
+            files=INGRESS_LOADER_FILES,
+            expected_statuses=_STALLED_STATUSES,
+            expected_rerun=["bill", "label", "pack", "pick", "ship", "stuck"],
+            result_write_seconds=30,
         ),
     ],
     ids=lambda case: case.description,
@@ -131,7 +183,14 @@ def test_given_steps_finishing_as_a_cancel_lands_when_a_write_is_cancelled_then_
         warehouse_query="",
         expected_status="cancelled",
         expected_rows=[],
-        files={**node_module_files("python/nodes/steps.py", _STEPS.format(directory=str(tmp_path)))}
+        files={
+            **node_module_files(
+                "python/nodes/steps.py",
+                _STEPS.format(
+                    directory=str(tmp_path), result_write_seconds=test_case.result_write_seconds
+                ),
+            )
+        }
         | test_case.files,
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
