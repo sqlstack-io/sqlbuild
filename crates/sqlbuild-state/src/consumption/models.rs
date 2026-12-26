@@ -67,6 +67,8 @@ pub enum ForcedRun {
     CursorInterval,
     /// The compiler cannot enumerate what the node reads.
     InputsNotEnumerable,
+    /// An attached audit differs from the audits its last build ran, so it runs for its checks.
+    AuditsChanged,
 }
 
 /// One node of the selection or its ancestry, as `--changed` decides from it.

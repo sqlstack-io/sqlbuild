@@ -1551,6 +1551,9 @@ CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE: Path = (
 CHANGED_BUILDS_TWO_UP_FIXTURE: Path = (
     REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_two_up"
 )
+CHANGED_BUILDS_AUDITS_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_audits"
+)
 # Counts new source data too, so a build follows consumed inputs alone, whatever the defaults.
 CHANGED_ANY: str = "--changed=definition,source_data"
 CHANGED_BUILDS_FAILED_BUILD_FIXTURE: Path = (

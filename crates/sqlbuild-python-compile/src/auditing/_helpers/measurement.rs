@@ -7,9 +7,9 @@ use sqlbuild_analysis::auditing::models::{MeasurementOutcome, Thresholds};
 use sqlbuild_host::entries::models::FacadeHost;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 
-use crate::auditing::_helpers::identity::thresholds as read_thresholds;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::types::ErrorId;
+use sqlbuild_python_project::auditing::main::audit_thresholds::audit_thresholds as read_thresholds;
 
 fn measurement_error(py: Python<'_>, message: &str) -> PyErr {
     new_plain_error(py, ErrorId::MeasurementAudit, message)

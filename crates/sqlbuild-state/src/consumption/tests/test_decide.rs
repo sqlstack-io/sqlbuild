@@ -69,7 +69,50 @@ fn given_recorded_builds_when_deciding_changed_then_counts_and_reach_pick_what_r
         deep.new_data("src_events", &format!("d{batch}"));
         deep.build(&["raw_copy", "stg_events"]);
     }
+    let mut audited = streaming();
+    audited.force("stg_events", ForcedRun::AuditsChanged);
+    let mut audited_below_redefined = streaming();
+    audited_below_redefined.redefine("stg_events", "v2");
+    audited_below_redefined.force("fct_events", ForcedRun::AuditsChanged);
+    let mut audited_and_redefined = streaming();
+    audited_and_redefined.redefine("stg_events", "v2");
+    audited_and_redefined.force("stg_events", ForcedRun::AuditsChanged);
     let test_cases = [
+        DecideTestCase {
+            description: "an audit edit runs its model for its checks but not the models reading it",
+            outcomes: audited.decide(&[Definition], None),
+            expected_outcomes: vec![
+                (
+                    "stg_events",
+                    runs(RunReason::Forced(ForcedRun::AuditsChanged)),
+                ),
+                ("fct_events", ChangedOutcome::Unchanged),
+            ],
+        },
+        DecideTestCase {
+            description: "an audit edit is a definition change, so counting only source data skips it",
+            outcomes: audited.decide(&[SourceData], None),
+            expected_outcomes: vec![
+                ("stg_events", ChangedOutcome::Unchanged),
+                ("fct_events", ChangedOutcome::Unchanged),
+            ],
+        },
+        DecideTestCase {
+            description: "an audit edit below a redefined upstream runs because the upstream does",
+            outcomes: audited_below_redefined.decide(&[Definition], None),
+            expected_outcomes: vec![
+                ("stg_events", runs(RunReason::DefinitionChanged)),
+                ("fct_events", after("stg_events")),
+            ],
+        },
+        DecideTestCase {
+            description: "an audit edit on a redefined model still pulls in its readers",
+            outcomes: audited_and_redefined.decide(&[Definition], None),
+            expected_outcomes: vec![
+                ("stg_events", runs(RunReason::DefinitionChanged)),
+                ("fct_events", after("stg_events")),
+            ],
+        },
         DecideTestCase {
             description: "an upstream rebuilt with only new data stays out of --changed",
             outcomes: new_data_rebuilt.decide(&[Definition], None),

@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    ChangedAuditEditE2ETestCase,
     ChangedBuildE2ETestCase,
     ChangedCrashE2ETestCase,
     ChangedFailedBuildE2ETestCase,
@@ -24,6 +25,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     CHANGED_ANY,
+    CHANGED_BUILDS_AUDITS_FIXTURE,
     CHANGED_BUILDS_FAILED_BUILD_FIXTURE,
     CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE,
     CHANGED_BUILDS_REACH_FIXTURE,
@@ -69,6 +71,9 @@ EXPECTED_CHANGED_RUNS: tuple[tuple[str, frozenset[str]], ...] = (
     ("after the plain build", frozenset()),
     ("full refresh", EVERY_MODEL),
 )
+
+
+_CUSTOMER_QUALITY: str = "python/nodes/audits/customer_quality.py"
 
 
 @pytest.mark.parametrize(
@@ -138,6 +143,62 @@ def test_given_models_calling_functions_when_building_with_changed_then_only_cha
 
     assert tuple(observed) == test_case.expected_ran
     assert function_reads == [(2, 2)]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedAuditEditE2ETestCase(
+            description="a SQL generic audit's body",
+            path="sql/audits/generic/order_below_limit.sql",
+            old_text="> 1000",
+            new_text="> 999",
+            expected_ran=frozenset({"stg_orders"}),
+        ),
+        ChangedAuditEditE2ETestCase(
+            description="a Python audit factory's case",
+            path=_CUSTOMER_QUALITY,
+            old_text="customer_id <=",
+            new_text="customer_id <",
+            expected_ran=frozenset({"stg_customers"}),
+        ),
+        ChangedAuditEditE2ETestCase(
+            description="a helper the factory imports",
+            path="python/nodes/shared/limits.py",
+            old_text="= 1000",
+            new_text="= 999",
+            expected_ran=frozenset({"stg_customers"}),
+        ),
+        ChangedAuditEditE2ETestCase(
+            description="the factory's docstring alone",
+            path=_CUSTOMER_QUALITY,
+            old_text="stay in the range",
+            new_text="stay within the range",
+            expected_ran=frozenset(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_audit_edit_when_building_with_changed_then_its_model_reruns_for_its_checks(
+    test_case: ChangedAuditEditE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=DUCKDB_CHANGED)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_AUDITS_FIXTURE)
+    first: frozenset[str] = run_changed_build(project_dir, ("--changed",))
+    edited: Path = project_dir / test_case.path
+    edited.write_text(
+        edited.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
+        encoding="utf-8",
+    )
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("plan", "--changed", "--json"), project_dir=project_dir
+    )
+
+    assert first == EVERY_MODEL
+    assert {run["node"]: run["reason"] for run in json.loads(plan.stdout)["changed"]["runs"]} == {
+        f"model:{name}": "audits changed" for name in test_case.expected_ran
+    }
+    assert run_changed_build(project_dir, ("--changed",)) == test_case.expected_ran
 
 
 @pytest.mark.parametrize(
