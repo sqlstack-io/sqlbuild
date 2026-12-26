@@ -109,7 +109,8 @@ class DiscoveredItemPool:
             )
             slot: ItemSlot = self._take_slot()
             future: Future[PythonNodeExecutionResult] = Future()
-            self._running[future] = RunningItem(node=node, set_name=limited[0], slot=slot)
+            item: RunningItem = RunningItem(node=node, set_name=limited[0], slot=slot)
+            self._running[future] = item
             started.add(node.name)
             running_by_set[limited[0]] += 1
             self._report_start(node=node)
@@ -122,7 +123,10 @@ class DiscoveredItemPool:
                 upstream_results=upstream,
                 verdicts=self._verdicts,
                 runtime=replace(
-                    self._runtime, connection=slot.connection, result_store=slot.result_store
+                    self._runtime,
+                    connection=slot.connection,
+                    result_store=slot.result_store,
+                    on_returned=lambda _node, returned=item.returned: returned.set(),
                 ),
                 statement_recorder=StatementRecorder(),
                 run_state=self._run_state,
@@ -218,7 +222,7 @@ class DiscoveredItemPool:
         return callbacks_deadline(item.node.name for item in self._running.values())
 
     def _report_until(self, deadline: float) -> None:
-        """Report each item as it ends, those already done at `deadline` too, then the rest."""
+        """Report items as they end, waiting past `deadline` while any writes its result."""
 
         for item in self._unstarted():
             self._report_cancelled(item=item)
@@ -228,10 +232,12 @@ class DiscoveredItemPool:
             done: set[Future[PythonNodeExecutionResult]]
             done, _ = wait(
                 self._running,
-                timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - monotonic())),
+                timeout=CANCEL_REPEAT_SECONDS
+                if self._writing()
+                else max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - monotonic())),
                 return_when=FIRST_COMPLETED,
             )
-            if not done and monotonic() >= deadline:
+            if not done and monotonic() >= deadline and not self._writing():
                 break
             for future in [future for future in self._running if future in done]:
                 self._report_ended(future)
@@ -245,6 +251,11 @@ class DiscoveredItemPool:
         )
         for item in self._running.values():
             self._report_cancelled(item=item)
+
+    def _writing(self) -> bool:
+        """Whether a running item's call has returned, leaving only its own result write."""
+
+        return any(item.returned.is_set() for item in self._running.values())
 
     def _report_ended(self, future: Future[PythonNodeExecutionResult]) -> None:
         """Report an ended item, its identity write neither blocking steps nor able to stop this."""

@@ -253,6 +253,12 @@ class RecordingPythonSteps:
     def abandon_scheduled(self, steps: tuple[tuple[str, str | None], ...]) -> None:
         self.cancelled.extend(steps)
 
+    def writing_scheduled(self, names: tuple[str, ...]) -> bool:
+        """No recorded step has returned from its call."""
+
+        del names
+        return False
+
 
 def key_error_from(module: str) -> KeyError:
     """A `KeyError` whose innermost frame runs in `module`, at its line 2."""

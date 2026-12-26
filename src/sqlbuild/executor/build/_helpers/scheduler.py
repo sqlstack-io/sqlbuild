@@ -439,18 +439,21 @@ def settle_python_steps(
     in_flight: Set[CompiledObjectKey],
     finish: Callable[[CompiledObjectKey], None],
 ) -> bool:
-    """After a cancel, report Python steps ending within their grace; whether any still runs."""
+    """After a cancel, report steps ending in grace or writing results; whether any still run."""
 
     started: float = time.monotonic()
     deadline: float = started + CANCEL_GRACE_SECONDS
-    while _running_python_steps(in_flight):
+    while running := _running_python_steps(in_flight):
         cancel_running_statements()
-        deadline = max(deadline, callbacks_deadline(_running_python_steps(in_flight)))
-        if time.monotonic() >= deadline:
+        deadline = max(deadline, callbacks_deadline(running))
+        writing: bool = python_nodes.writing_scheduled(running)
+        if time.monotonic() >= deadline and not writing:
             break
         try:
             completion: NodeCompletion[CompiledObjectKey, ScheduledResult] = completions.get(
-                timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - time.monotonic()))
+                timeout=CANCEL_REPEAT_SECONDS
+                if writing
+                else max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - time.monotonic()))
             )
         except (queue.Empty, CommandTerminated):
             continue

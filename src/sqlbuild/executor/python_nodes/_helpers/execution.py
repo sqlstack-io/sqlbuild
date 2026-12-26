@@ -312,6 +312,8 @@ def _execute_ready_node_in_cost_scope(
             result_store=result_store, result=result, run_id=run_id
         )
         return result, None
+    if runtime.on_returned is not None:
+        runtime.on_returned(node.name)
     result = replace(result, warning_messages=tuple(warnings))
     result = _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
     return result, "explicit" if result.status == PythonNodeStatus.SKIPPED else None
