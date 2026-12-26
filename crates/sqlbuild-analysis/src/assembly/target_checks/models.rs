@@ -28,12 +28,12 @@ pub struct WrittenRelation {
     pub relation: String,
 }
 
-/// Two written relations whose names match ignoring case and quotes, and whether the dialect reads them as two.
+/// Two written relations whose names match ignoring case and quotes, and whether only that matching joins them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RelationClash<'a> {
     pub first: &'a WrittenRelation,
     pub second: &'a WrittenRelation,
-    /// The dialect reads the names as two relations, which SQLBuild's matching can't tell apart.
+    /// The dialect's name comparison does not join the names; SQLBuild's case- and quote-free matching does.
     pub case_only: bool,
 }
 

@@ -163,7 +163,7 @@ fn given_target_error_when_formatting_then_matches_python_message() {
                     relation: "analytics.\"Orders\"".to_owned(),
                 },
             }),
-            expected_message: "Target 'prod' writes model 'orders' to analytics.orders and model 'mixed_orders' to analytics.\"Orders\", names that differ only in case or quotes. SQLBuild matches a table to its model ignoring case and quotes, so one of them would rebuild on every run. Give one of them a different alias, or move it to another schema.",
+            expected_message: "Target 'prod' writes model 'orders' to analytics.orders and model 'mixed_orders' to analytics.\"Orders\", names that differ only in case or quotes. SQLBuild treats them as one table, so the two models would overwrite or rebuild each other. Give one of them a different alias, or move it to another schema.",
         },
         MessageTestCase {
             description: "a Snowflake preserve target without a loader schema for its cost history",

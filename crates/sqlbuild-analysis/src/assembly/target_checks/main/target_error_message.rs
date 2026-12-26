@@ -132,9 +132,8 @@ pub fn target_error_message(error: &TargetError) -> String {
         ),
         TargetError::CaseCollision(collision) => format!(
             "{} writes {} to {} and {} to {}, names that differ only in case or quotes. \
-             SQLBuild matches a table to its model ignoring case and quotes, so one of them \
-             would rebuild on every run. Give one of them a different alias, or move it to \
-             another schema.",
+             SQLBuild treats them as one table, so the two models would overwrite or rebuild \
+             each other. Give one of them a different alias, or move it to another schema.",
             collision.target.as_ref().map_or_else(
                 || "The project".to_owned(),
                 |target| format!("Target '{target}'")
