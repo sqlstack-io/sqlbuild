@@ -2,7 +2,7 @@
 
 use crate::identifier_fitting::_helpers::bytes::{short_hash, truncate_bytes};
 use sqlbuild_core::identifier_text::main::quote_identifier::quote_identifier;
-use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
+use sqlbuild_sqltext::resolution::main::stored_quoted_name::stored_quoted_name;
 
 /// `base_name + suffix` (inside a quoted base's quotes), hash-shortened to fit; `Err` says why not.
 pub fn fit_auxiliary_relation_name(
@@ -10,13 +10,14 @@ pub fn fit_auxiliary_relation_name(
     suffix: &str,
     identifier_limit: i64,
 ) -> Result<String, String> {
-    let name: &str = unquoted_column_name(base_name);
-    let fitted: String = fit_name(name, suffix, identifier_limit)?;
-    Ok(if name.len() == base_name.len() {
-        fitted
-    } else {
-        quote_identifier(&fitted)
-    })
+    match stored_quoted_name(base_name) {
+        Some(name) => Ok(quote_identifier(&fit_name(
+            &name,
+            suffix,
+            identifier_limit,
+        )?)),
+        None => fit_name(base_name, suffix, identifier_limit),
+    }
 }
 
 fn fit_name(base_name: &str, suffix: &str, identifier_limit: i64) -> Result<String, String> {

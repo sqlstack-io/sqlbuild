@@ -25,6 +25,7 @@ _QUOTED_MODEL_NAME_FILES: tuple[str, ...] = (
     "sql/sources/raw.yml",
     "sql/models/large_orders.sql",
     "sql/models/order_totals.sql",
+    "sql/models/quoted_quote_orders.sql",
     "sql/models/replaced_orders.sql",
 )
 
@@ -33,7 +34,7 @@ _QUOTED_MODEL_NAME_FILES: tuple[str, ...] = (
     "test_case",
     [
         QuotedModelNamesE2ETestCase(
-            description="a spaced table and a mixed-case delete_insert rebuild without leftovers",
+            description="spaced, mixed-case and quote-holding names rebuild without leftovers",
             expected_rows={
                 '"large orders"': [(3, Decimal("7.50")), (4, Decimal("9.00"))],
                 '"Replaced"': [
@@ -43,12 +44,19 @@ _QUOTED_MODEL_NAME_FILES: tuple[str, ...] = (
                     (4, Decimal("9.00")),
                 ],
                 "order_totals": [(3, Decimal("7.50")), (4, Decimal("9.00"))],
+                '"the ""best"" orders"': [
+                    (1, Decimal("5.00")),
+                    (2, Decimal("0.00")),
+                    (3, Decimal("7.50")),
+                    (4, Decimal("9.00")),
+                ],
             },
             expected_relations=[
                 ("Replaced",),
                 ("large orders",),
                 ("order_totals",),
                 ("raw_orders",),
+                ('the "best" orders',),
             ],
         ),
     ],

@@ -48,7 +48,7 @@ use sqlbuild_python_project::planner_phases::main::text::text;
 use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use sqlbuild_python_project::planner_scope::main::build_upstream_intermediate_source_map::build_upstream_intermediate_source_map;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
-use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
+use sqlbuild_sqltext::resolution::main::stored_quoted_name::stored_quoted_name;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Default)]
@@ -399,7 +399,8 @@ fn relation_identity<'py>(
         [
             lowered(database.clone())?,
             lowered(native_field(location, "schema")?)?,
-            unquoted_column_name(&name)
+            stored_quoted_name(&name)
+                .unwrap_or(name)
                 .to_lowercase()
                 .into_bound_py_any(py)?,
         ],

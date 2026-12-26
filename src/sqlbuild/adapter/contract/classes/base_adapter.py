@@ -40,7 +40,9 @@ from sqlbuild.adapter.contract.constants import (
     ANSI_DATETIME_FORMS,
     INTEGER_TYPE_TOKEN,
     KEY_MATCH,
+    MIN_QUOTED_IDENTIFIER_LENGTH,
     NULL_SAFE_KEY_MATCH,
+    QUOTED_IDENTIFIER_DELIMITER,
     TYPED_OBJECT_ENTRY_PART_COUNT,
 )
 from sqlbuild.adapter.contract.exceptions import (
@@ -2174,9 +2176,13 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     def _stored_quoted_name(self, part: str) -> str | None:
         """The name the catalog stores for a part written in double quotes; None when unquoted."""
 
-        if not is_quoted_identifier(part):
+        quote: str = QUOTED_IDENTIFIER_DELIMITER
+        inner: str = part[1:-1]
+        quoted: bool = len(part) >= MIN_QUOTED_IDENTIFIER_LENGTH and part[0] == part[-1] == quote
+        if not quoted or quote in inner.replace(quote * 2, ""):
             return None
-        return stored_column_name(self.sql_analysis_dialect_name, part[1:-1], True)
+        stored: str = inner.replace(quote * 2, quote)
+        return stored_column_name(self.sql_analysis_dialect_name, stored, True)
 
     def render_identifier(self, name: str) -> str:
         """Render one SQL identifier using standard double-quote escaping."""

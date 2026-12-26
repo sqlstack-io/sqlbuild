@@ -95,6 +95,13 @@ _SIBLING_HASH: str = hashlib.sha256(f"{_LONG_BASE[:62]}x".encode()).hexdigest()[
             expected_name='"large orders__staging"',
         ),
         FitAuxiliaryRelationNameTestCase(
+            description="quoted name holding a doubled quote keeps it inside its quotes",
+            base_name='"big ""orders"""',
+            suffix="__staging",
+            identifier_limit=63,
+            expected_name='"big ""orders""__staging"',
+        ),
+        FitAuxiliaryRelationNameTestCase(
             description="long quoted name is fitted inside its quotes",
             base_name=f'"{_LONG_BASE[:63]}"',
             suffix="__staging",
