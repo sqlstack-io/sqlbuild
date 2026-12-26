@@ -45,7 +45,7 @@ pub async fn read_statistics_due(
     parameters.push(Parameter::Integer(request.limit as i64));
     let (transaction, rows) = query(transaction,
         &format!("SELECT event_id,record_json FROM sqb_warehouse_catalog WHERE location_id=$1 AND target=$2 \
-        AND state_schema=$3 AND event_id>$4 AND {database} ORDER BY event_id LIMIT ${}", parameters.len()), parameters).await?;
+        AND state_schema=$3 AND event_id>$4 AND {database} AND record_json ->> 'work_relation' IS NULL AND record_json ->> 'columns' IS NOT NULL ORDER BY event_id LIMIT ${}", parameters.len()), parameters).await?;
     let next_after = if rows.len() == request.limit {
         rows.last()
             .map(|row| serde_json::from_value(row["event_id"].clone()))

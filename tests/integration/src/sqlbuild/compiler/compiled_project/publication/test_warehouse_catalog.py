@@ -90,7 +90,7 @@ def test_given_real_catalog_when_reading_pages_then_columns_and_physical_types_a
     ],
     ids=lambda case: case.description,
 )
-def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_catalog_then_only_work_relations_leave(
+def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_catalog_then_only_their_columns_are_left_unread(
     test_case: CatalogWorkRelationTestCase, tmp_path: Path
 ) -> None:
     fixture: dict[str, Any] = json.loads(
@@ -112,10 +112,18 @@ def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_cat
     adapter.close(connection)
     page: dict[str, Any] = warehouse_history_page(project, "catalog")
     assert "failed" not in page, page
-    names: set[str] = {record["name"] for record in page["records"]}
-    assert fixture["record"]["name"] in names
-    assert {"orders", *fixture["lookalikes"]} <= names
-    assert not names & {*fixture["work_relations"], fixture["unreadable_view"]}
+    records: dict[str, dict[str, Any]] = {record["name"]: record for record in page["records"]}
+    assert fixture["record"]["name"] in records
+    read: set[str] = {name for name, record in records.items() if record["columns"] is not None}
+    assert {"orders", *fixture["lookalikes"]} <= read
+    assert {
+        name: (record["columns"], record.get("work_relation", False))
+        for name, record in records.items()
+        if name not in read
+    } == {
+        **dict.fromkeys(fixture["work_relations"], (None, True)),
+        fixture["unreadable_view"]: (None, False),
+    }
     assert page["work_relations"] == fixture["work_relations"]
     assert page["skipped_relations"] == [fixture["unreadable_view"]]
     assert test_case.expected_skipped_warning.endswith(

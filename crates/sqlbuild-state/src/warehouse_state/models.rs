@@ -26,7 +26,8 @@ pub struct StateRelation {
     pub schema: String,
     pub name: String,
     pub relation_type: String,
-    pub columns: Vec<StateColumn>,
+    /// `None` when the sync could not read them, so they stay unknown until a run.
+    pub columns: Option<Vec<StateColumn>>,
 }
 
 /// The newest recorded fingerprint of one node identity in one state location.
@@ -162,6 +163,9 @@ pub struct WarehouseStateParts {
     /// Every old-name view step; `None` when the copy leaves old-name view history out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub old_name_views: Option<Vec<StateOldNameView>>,
+    /// Builds' work relations, archives and query-diff artifacts the copy lists for the janitor; plans never read them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_relations: Vec<StateRelation>,
 }
 
 /// The facts indexed by name; every lookup is a hash lookup over the folded identifier.

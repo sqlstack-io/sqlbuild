@@ -41,6 +41,7 @@ pub(crate) fn validate_catalog(
         if record
             .columns
             .iter()
+            .flatten()
             .any(|column| column.name.trim().is_empty() || column.data_type.trim().is_empty())
         {
             return Err(ControlError::Invalid(
@@ -51,41 +52,57 @@ pub(crate) fn validate_catalog(
     Ok(())
 }
 
-/// Project a page's catalog `rows`, from `json_row`, observed and received now; a relation whose stored record is the same keeps its row and times. The relations written.
+/// Project a page's catalog `rows`, from `json_row`, observed and received now; a relation whose stored record is the same keeps its row and times. A relation in `unread`, whose columns the sync could not read, is stored only when no row holds it, so it never replaces columns read before. The relations written.
 pub(crate) async fn project_catalog_records(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    rows: Vec<Value>,
+    (rows, unread): (Vec<Value>, Vec<Value>),
 ) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
-    let source = transaction.json_rows(
-        "$1",
-        &[
-            ("event_id", "UUID"),
-            ("state_database", "TEXT"),
-            ("state_schema", "TEXT"),
-            ("record_json", "JSONB"),
-        ],
-    );
-    let now = transaction.now;
-    write_rows(
-        transaction,
-        &format!(
-            "INSERT INTO sqb_warehouse_catalog (event_id,location_id,target,state_database,state_schema,observed_at,record_json,received_at) \
-             SELECT j.event_id,$2,$3,j.state_database,j.state_schema,$4,j.record_json,$4 FROM {source} WHERE true \
-             ON CONFLICT (event_id) DO UPDATE SET \
-             observed_at=excluded.observed_at,record_json=excluded.record_json,received_at=excluded.received_at \
-             WHERE sqb_warehouse_catalog.record_json<>excluded.record_json RETURNING event_id"
-        ),
+    let mut written: Vec<Row> = Vec::new();
+    let mut transaction = transaction;
+    for (rows, conflict) in [
         (
             rows,
-            &[
-                Parameter::Id(location_id),
-                Parameter::Text(target.into()),
-                Parameter::Time(now),
-            ],
+            "DO UPDATE SET \
+             observed_at=excluded.observed_at,record_json=excluded.record_json,received_at=excluded.received_at \
+             WHERE sqb_warehouse_catalog.record_json<>excluded.record_json",
         ),
-    )
-    .await
+        (unread, "DO NOTHING"),
+    ] {
+        if rows.is_empty() {
+            continue;
+        }
+        let source = transaction.json_rows(
+            "$1",
+            &[
+                ("event_id", "UUID"),
+                ("state_database", "TEXT"),
+                ("state_schema", "TEXT"),
+                ("record_json", "JSONB"),
+            ],
+        );
+        let now = transaction.now;
+        let (next, rows) = write_rows(
+            transaction,
+            &format!(
+                "INSERT INTO sqb_warehouse_catalog (event_id,location_id,target,state_database,state_schema,observed_at,record_json,received_at) \
+                 SELECT j.event_id,$2,$3,j.state_database,j.state_schema,$4,j.record_json,$4 FROM {source} WHERE true \
+                 ON CONFLICT (event_id) {conflict} RETURNING event_id"
+            ),
+            (
+                rows,
+                &[
+                    Parameter::Id(location_id),
+                    Parameter::Text(target.into()),
+                    Parameter::Time(now),
+                ],
+            ),
+        )
+        .await?;
+        transaction = next;
+        written.extend(rows);
+    }
+    Ok((transaction, written))
 }
 
 pub(crate) async fn read_catalog_page(
@@ -119,7 +136,7 @@ pub(crate) async fn read_catalog_page(
         transaction,
         &format!(
             "SELECT event_id,observed_at,record_json AS record FROM sqb_warehouse_catalog \
-            WHERE location_id=$1 AND target=$2 AND state_schema=$3{tail}"
+            WHERE location_id=$1 AND target=$2 AND state_schema=$3 AND record_json ->> 'work_relation' IS NULL{tail}"
         ),
         parameters,
     )

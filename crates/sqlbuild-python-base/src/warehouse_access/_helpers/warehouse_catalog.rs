@@ -1,4 +1,4 @@
-//! Bounded catalog pages use adapter inspection and leave out, by name, build work relations and relations they can't read.
+//! Bounded catalog pages use adapter inspection; build work relations are listed without their columns, as are relations whose columns can't be read.
 
 use std::collections::HashSet;
 
@@ -119,18 +119,32 @@ pub(crate) fn read_catalog(
     let (work_relations, selected): (Vec<_>, Vec<_>) = selected
         .into_iter()
         .partition(|(name, _, _)| is_work_relation_name(name, &listed_names));
-    let work_relations: Vec<String> = work_relations
-        .into_iter()
-        .map(|(name, _, _)| name)
-        .collect();
+    let unread = |name: String, relation_type: String, work_relation: bool| {
+        WarehouseHistoryRecord::Catalog(WarehouseCatalogRecord {
+            state_database: request.location.database.clone(),
+            state_schema: request.location.schema.clone(),
+            name,
+            relation_type,
+            columns: None,
+            work_relation,
+            created_at: None,
+            last_altered_at: None,
+        })
+    };
+    let mut records: Vec<WarehouseHistoryRecord> = Vec::new();
+    let mut work_names: Vec<String> = Vec::new();
+    for (name, relation_type, _) in work_relations {
+        work_names.push(name.clone());
+        records.push(unread(name, relation_type, true));
+    }
     if selected.is_empty() {
         return Ok(WarehouseHistoryPage {
-            records: Vec::new(),
+            records,
             next_after,
             change_token: None,
             unchanged: false,
             skipped_relations: Vec::new(),
-            work_relations,
+            work_relations: work_names,
         });
     }
     let keys = selected.iter().map(|(_, _, key)| key);
@@ -162,11 +176,11 @@ pub(crate) fn read_catalog(
         )?
     };
     let columns = columns.cast::<PyDict>()?;
-    let mut records: Vec<WarehouseHistoryRecord> = Vec::new();
     let mut skipped_relations: Vec<String> = Vec::new();
     for (name, relation_type, key) in selected {
         let Some(relation_columns) = columns.get_item(key)? else {
-            skipped_relations.push(name);
+            skipped_relations.push(name.clone());
+            records.push(unread(name, relation_type, false));
             continue;
         };
         let mut decoded: Vec<WarehouseCatalogColumn> = Vec::new();
@@ -182,7 +196,10 @@ pub(crate) fn read_catalog(
             state_schema: request.location.schema.clone(),
             name,
             relation_type,
-            columns: decoded,
+            columns: Some(decoded),
+            work_relation: false,
+            created_at: None,
+            last_altered_at: None,
         }));
     }
     Ok(WarehouseHistoryPage {
@@ -191,6 +208,6 @@ pub(crate) fn read_catalog(
         change_token: None,
         unchanged: false,
         skipped_relations,
-        work_relations,
+        work_relations: work_names,
     })
 }

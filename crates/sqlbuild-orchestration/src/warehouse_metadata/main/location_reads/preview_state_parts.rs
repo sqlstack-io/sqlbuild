@@ -59,14 +59,18 @@ fn state_old_name_view(record: WarehouseOldNameRecord) -> StateOldNameView {
     }
 }
 
-/// The state facts of `copy`, in the copy's order; `has_consumption` when it was read with history.
+/// The state facts of `copy`, in the copy's order, its work relations apart from the relations plans read; `has_consumption` when it was read with history.
 pub fn preview_state_parts(copy: PreviewCopy, has_consumption: bool) -> WarehouseStateParts {
+    let (work_relations, relations): (Vec<_>, Vec<_>) = copy
+        .relations
+        .into_iter()
+        .partition(|record| record.work_relation);
     WarehouseStateParts {
         provenance: SyncedProvenance {
             synced_at: copy.synced_at,
             version: Some(copy.version),
         },
-        relations: copy.relations.into_iter().map(relation).collect(),
+        relations: relations.into_iter().map(relation).collect(),
         fingerprints: copy
             .fingerprints
             .into_iter()
@@ -137,5 +141,6 @@ pub fn preview_state_parts(copy: PreviewCopy, has_consumption: bool) -> Warehous
         old_name_views: copy
             .old_name_views
             .map(|records| records.into_iter().map(state_old_name_view).collect()),
+        work_relations: work_relations.into_iter().map(relation).collect(),
     }
 }

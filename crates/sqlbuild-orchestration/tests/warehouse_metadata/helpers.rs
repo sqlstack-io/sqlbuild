@@ -32,12 +32,16 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 use dagnet_store::store::testing::{LONGEST_HOLD, STATEMENTS, TRANSACTIONS};
 
-/// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
+/// A copy as the server serves it: a relation, one whose columns the sync could not read, a build's work relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
     json!({
         "synced_at": "2026-03-01T12:00:00Z",
         "relations": [{"state_database": "WAREHOUSE", "state_schema": "SHOP", "name": "ORDERS",
-            "relation_type": "TABLE", "columns": [{"name": "ID", "data_type": "NUMBER"}]}],
+            "relation_type": "TABLE", "columns": [{"name": "ID", "data_type": "NUMBER"}]},
+            {"state_database": "WAREHOUSE", "state_schema": "SHOP", "name": "ORDERS__STAGING",
+            "relation_type": "TABLE", "columns": null, "work_relation": true},
+            {"state_database": "WAREHOUSE", "state_schema": "SHOP", "name": "RETURNS",
+            "relation_type": "VIEW", "columns": null}],
         "fingerprints": [{"event_id": "fingerprint-1", "state_database": "WAREHOUSE", "state_schema": "SHOP",
             "node_type": "model", "node_name": "orders", "target_database": "WAREHOUSE",
             "target_schema": "SHOP", "target_name": "ORDERS", "run_id": "run-1",
@@ -58,13 +62,17 @@ pub(crate) fn served_copy() -> Value {
     })
 }
 
-/// The same facts as a stored state fixture holds them.
+/// The same facts as a stored state fixture holds them, the work relation apart from the relations plans read.
 pub(crate) fn stored_parts() -> Value {
     let location = json!({"database": "WAREHOUSE", "schema": "SHOP"});
     json!({
         "provenance": {"synced_at": "2026-03-01T12:00:00Z", "version": "mirror-7"},
         "relations": [{"database": "WAREHOUSE", "schema": "SHOP", "name": "ORDERS", "relation_type": "TABLE",
-            "columns": [{"name": "ID", "data_type": "NUMBER"}]}],
+            "columns": [{"name": "ID", "data_type": "NUMBER"}]},
+            {"database": "WAREHOUSE", "schema": "SHOP", "name": "RETURNS", "relation_type": "VIEW",
+            "columns": null}],
+        "work_relations": [{"database": "WAREHOUSE", "schema": "SHOP", "name": "ORDERS__STAGING",
+            "relation_type": "TABLE", "columns": null}],
         "fingerprints": [{"location": location, "node_type": "model", "node_name": "orders",
             "target_database": "WAREHOUSE", "target_schema": "SHOP", "target_name": "ORDERS",
             "run_id": "run-1", "definition_hash": "definition", "version_hash": "version",

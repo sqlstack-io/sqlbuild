@@ -904,7 +904,17 @@ pub struct WarehouseCatalogRecord {
     pub state_schema: String,
     pub name: String,
     pub relation_type: String,
-    pub columns: Vec<WarehouseCatalogColumn>,
+    /// The relation's columns in order; `None` when the sync did not read them: a work relation, or a relation whose columns the adapter can't read.
+    pub columns: Option<Vec<WarehouseCatalogColumn>>,
+    /// A build's work relation, an archive or a query-diff artifact: listed for the janitor's plan, never planned from.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub work_relation: bool,
+    /// When the warehouse created the relation, where its listing says so without another read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Utc>>,
+    /// When the warehouse last altered the relation, where its listing says so without another read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_altered_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -666,8 +666,14 @@ impl WarehouseReads for SyncedReads {
                 schemas: schemas.as_deref(),
                 names: Some(&names),
             });
-            if let Some(listed) = listed.first() {
-                found.set_item((database, schema, name), relation_columns(py, listed)?)?;
+            match listed.first() {
+                Some(listed) if listed.columns.is_none() => {
+                    self.note_unknown(format!("columns of {}.{}", listed.schema, listed.name));
+                }
+                Some(listed) => {
+                    found.set_item((database, schema, name), relation_columns(py, listed)?)?;
+                }
+                None => {}
             }
         }
         Ok(found.into_any())

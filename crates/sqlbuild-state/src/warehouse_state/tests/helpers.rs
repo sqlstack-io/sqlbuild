@@ -79,10 +79,10 @@ pub(crate) fn relation(database: Option<&str>, schema: &str, name: &str) -> Stat
         schema: schema.to_owned(),
         name: name.to_owned(),
         relation_type: "TABLE".to_owned(),
-        columns: vec![StateColumn {
+        columns: Some(vec![StateColumn {
             name: "ID".to_owned(),
             data_type: "NUMBER".to_owned(),
-        }],
+        }]),
     }
 }
 
@@ -192,5 +192,6 @@ pub(crate) fn shop_parts() -> WarehouseStateParts {
         has_consumption: true,
         migrations: None,
         old_name_views: None,
+        work_relations: Vec::new(),
     }
 }

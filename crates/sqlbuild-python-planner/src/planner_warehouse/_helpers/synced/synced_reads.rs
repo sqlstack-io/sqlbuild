@@ -49,6 +49,7 @@ pub(crate) fn relation_columns<'py>(
     let columns: Vec<Bound<'py, PyAny>> = relation
         .columns
         .iter()
+        .flatten()
         .map(|column| {
             column_info(
                 &class,
