@@ -130,12 +130,12 @@ GROUP BY customer_id
 #### NULL keys
 
 A merge matches rows by key equality, and a NULL key never matches. A row whose `unique_key` holds
-a NULL in any column would be inserted again on every run, so a run or microbatch batch that would
-merge such rows fails with `R014` before writing them. The message names each key column and how
-many rows hold a NULL there. A first build or a full refresh creates the table without merging and
-keeps those rows; on a microbatch model it does so for the first batch only and merges the rest.
-Fix it by filtering out or `COALESCE`-ing the NULL keys in the model's output, or switch to
-`delete_insert`, which replaces rows whose key holds a NULL.
+a NULL in any column would be inserted again on every run, so a build that would write such rows
+fails with `R014` before writing them. This covers a first build, a `--full-refresh` and each later
+run. The message names each key column and how many rows hold a NULL there. On a microbatch model,
+the first batch creates the table and keeps those rows, and later batches are checked. Fix it by
+filtering out or `COALESCE`-ing the NULL keys in the model's output, or switch to `delete_insert`,
+which replaces rows whose key holds a NULL.
 
 ## Full-refresh overrides
 
@@ -210,19 +210,17 @@ Rebuild with `--full-refresh` to load rows a later run left out, unless the mode
 
 Passing `--start-cursor-ts` / `--end-cursor-ts` (or `-int`, or `--start-cursor` / `--end-cursor`)
 applies one window across selected cursor models, clamped per model to `cursor_start`. The window
-includes its start. An end written as a date includes that whole day at every `cursor_grain`; an
-end written with a time stops just before it, even when that splits a grain. An integer end is
-included, as it is in a [loader's](python-nodes/loaders.md#loading-a-chosen-window)
-window:
+includes its start. An end written as a date includes that whole day at every `cursor_grain`; an end
+written with a time stops just before it, even when that splits a grain. An integer end is included,
+as it is in a [loader's](python-nodes/loaders.md#loading-a-chosen-window) window:
 
 - A window that would build nothing fails planning with `P001` before anything runs: an end before
   the start, or a time end equal to it. A date end on the start date covers that day, and an
   integer end equal to the start covers that value.
 - A window starting before `cursor_start` clamps to `cursor_start` with a warning.
 - A window that ends before `cursor_start`, or with a time exactly at it, skips that model
-  (`window_before_cursor_start`). If
-  every selected cursor model is skipped—or the window crosses `cursor_end`—planning fails with
-  `P001`.
+  (`window_before_cursor_start`). If every selected cursor model is skipped—or the window crosses
+  `cursor_end`—planning fails with `P001`.
 - A window that no selected node uses fails planning with `P001` before anything runs. A node uses
   it when it is a cursor model or a loader with `cursor_column`. This holds for local runs, ad-hoc
   runs on a server and backfills. A run that takes its window from another run runs in it whatever
@@ -253,7 +251,9 @@ WHERE ordered_at >= __cursor_start()
 
 `__cursor_start()` (inclusive) and `__cursor_end()` (exclusive) reflect floors, lookback, replay
 policy, and CLI overrides. On a non-microbatch full build without CLI bounds, they span the type's
-full range (`(unbounded)` in `sqb plan`). In microbatch mode they resolve to each batch's bounds.
+full range (`(unbounded)` in `sqb plan`) from `cursor_start` if set; a first build that creates the
+table starts there too, so set `cursor_start` before doing arithmetic on `__cursor_start()`. In
+microbatch mode they resolve to each batch's bounds.
 
 ### Lookback
 

@@ -478,6 +478,17 @@ class AppendCursorBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class HandFilteredCursorE2ETestCase:
+    """A build that creates a merge filtering `updated_at` against `__cursor_start()` by hand."""
+
+    description: str
+    comparison: str
+    command: tuple[str, ...]
+    expected_rows: tuple[tuple[int, int], ...]
+    config_edit: tuple[str, str] = ("", "")
+
+
+@dataclass(frozen=True)
 class TimestampCursorBuildOverrideE2ETestCase:
     """Test case for timestamp cursor override behavior in sqb build."""
 
@@ -2514,6 +2525,7 @@ class NullMergeKeyBuildE2ETestCase:
     expected_second_exit_code: int
     expected_second_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+    second_command: tuple[str, ...] = ("--no-color", "build")
 
 
 @dataclass(frozen=True)
@@ -2569,6 +2581,24 @@ class RepeatedKeyEdgeCaseE2ETestCase:
     edge_case: str
     expected_status: tuple[tuple[object, ...], ...]
     expected_sequence: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScenarioE2ETestCase:
+    """A scenario of the repeated-keys DuckShop edge case, run on the warehouse, and its summary."""
+
+    description: str
+    scenario: str
+    expected_summary: str
+
+
+@dataclass(frozen=True)
+class RepeatedKeyScenarioRefusalE2ETestCase:
+    """A keyed model whose scenario fixture repeats a key, and what the failing scenario reports."""
+
+    description: str
+    strategy: str
+    expected_fragments: tuple[str, ...]
 
 
 @dataclass(frozen=True)
