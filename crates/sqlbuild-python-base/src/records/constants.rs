@@ -596,6 +596,7 @@ const PLAN_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("selection_diagnostics", FieldDefault::False),
         FieldSpec::new("timings", FieldDefault::False),
         FieldSpec::new("ignore_audit_failures", FieldDefault::None),
+        FieldSpec::new("run_audits", FieldDefault::True),
     ],
 };
 const PLAYGROUND_COMMAND_REQUEST: RecordSpec = RecordSpec {

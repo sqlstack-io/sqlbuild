@@ -105,14 +105,11 @@ fn read_locations(facts: &BuildFacts, changed: bool) -> BTreeSet<Location> {
 pub(crate) fn prepare<'py>(
     (plan, project): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (adapter, connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (policy, full_refresh, run_audits): (Option<&ChangedPolicy>, bool, bool),
+    (policy, request): (Option<&ChangedPolicy>, &Bound<'py, PyAny>),
     (run_id, base_on_node_complete): (String, Bound<'py, PyAny>),
 ) -> PyResult<Prepared<'py>> {
     let py: Python<'py> = plan.py();
-    let facts: BuildFacts = build_facts(
-        (plan, project),
-        (policy.is_some(), full_refresh, run_audits),
-    )?;
+    let facts: BuildFacts = build_facts((plan, project), (policy.is_some(), request))?;
     let connection = ConsumptionConnection::new(adapter, connection_config);
     let (history, warnings): (ConsumptionHistory, Vec<String>) =
         read_history(py, &connection, (&facts, policy))?;

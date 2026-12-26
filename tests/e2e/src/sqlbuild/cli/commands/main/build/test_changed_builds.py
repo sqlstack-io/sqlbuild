@@ -41,6 +41,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     changed_build_steps,
     changed_failed_build_outcome,
     changed_in_flight_outcome,
+    changed_plan_runs,
     kill_changed_build_mid_write,
     prepare_changed_project,
     run_changed_build,
@@ -74,6 +75,7 @@ EXPECTED_CHANGED_RUNS: tuple[tuple[str, frozenset[str]], ...] = (
 
 
 _CUSTOMER_QUALITY: str = "python/nodes/audits/customer_quality.py"
+_UNAUDITED_JOB: str = "staging_unaudited_job"
 
 
 @pytest.mark.parametrize(
@@ -190,14 +192,10 @@ def test_given_an_audit_edit_when_building_with_changed_then_its_model_reruns_fo
         edited.read_text(encoding="utf-8").replace(test_case.old_text, test_case.new_text),
         encoding="utf-8",
     )
-    plan: subprocess.CompletedProcess[str] = run_sqb(
-        command=("plan", "--changed", "--json"), project_dir=project_dir
-    )
+    planned: dict[str, str] = changed_plan_runs(project_dir, ("--changed",))
 
     assert first == EVERY_MODEL
-    assert {run["node"]: run["reason"] for run in json.loads(plan.stdout)["changed"]["runs"]} == {
-        f"model:{name}": "audits changed" for name in test_case.expected_ran
-    }
+    assert planned == {name: "audits changed" for name in test_case.expected_ran}
     assert run_changed_build(project_dir, ("--changed",)) == test_case.expected_ran
     assert run_changed_build(project_dir, ("--changed",)) == frozenset()
 
@@ -226,6 +224,42 @@ def test_given_builds_without_audits_when_building_with_changed_then_audited_mod
         (
             "a changed build without audits",
             run_changed_build(project_dir, ("--changed", "--no-audits")),
+        ),
+    )
+
+    assert observed == test_case.expected_ran
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedBuildE2ETestCase(
+            description="duckdb",
+            warehouse=DUCKDB_CHANGED,
+            expected_ran=(
+                ("plan --changed", frozenset({"stg_customers", "stg_orders"})),
+                ("plan of the job without audits", frozenset()),
+                ("build of the job without audits", frozenset()),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_job_without_audits_when_planning_and_building_it_with_changed_then_both_agree(
+    test_case: ChangedBuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=test_case.warehouse)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_AUDITS_FIXTURE)
+    run_changed_build(project_dir, ("--no-audits",))
+    observed: tuple[tuple[str, frozenset[str]], ...] = (
+        ("plan --changed", frozenset(changed_plan_runs(project_dir, ("--changed",)))),
+        (
+            "plan of the job without audits",
+            frozenset(changed_plan_runs(project_dir, ("--select", _UNAUDITED_JOB))),
+        ),
+        (
+            "build of the job without audits",
+            run_changed_build(project_dir, ("--select", _UNAUDITED_JOB)),
         ),
     )
 

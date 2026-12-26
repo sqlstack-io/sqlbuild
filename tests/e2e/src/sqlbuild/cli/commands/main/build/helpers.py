@@ -1669,6 +1669,19 @@ def run_changed_build(project_dir: Path, arguments: tuple[str, ...]) -> frozense
     return changed_build_output(project_dir, arguments)[0]
 
 
+def changed_plan_runs(project_dir: Path, arguments: tuple[str, ...]) -> dict[str, str]:
+    """Plan with `arguments` and return each model `--changed` would run with its reason."""
+
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("plan", "--json", *arguments), project_dir=project_dir
+    )
+    assert plan.returncode == 0, plan.stdout + plan.stderr
+    return {
+        run["node"].removeprefix("model:"): run["reason"]
+        for run in json.loads(plan.stdout)["changed"]["runs"]
+    }
+
+
 def changed_build_output(
     project_dir: Path, arguments: tuple[str, ...]
 ) -> tuple[frozenset[str], str]:
