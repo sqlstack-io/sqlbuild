@@ -1,8 +1,9 @@
 //! Top-level declarations of a macro module: private-name rules, exports and their signatures.
 
-use ruff_python_ast::{Expr, ModModule, Stmt, StmtFunctionDef};
+use ruff_python_ast::{ExceptHandler, Expr, ModModule, Stmt, StmtFunctionDef};
 use ruff_text_size::Ranged;
 use std::collections::HashSet;
+use std::iter::once;
 
 use crate::macro_modules::constants::PRIVATE_PREFIX;
 use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
@@ -32,6 +33,52 @@ pub(crate) fn public_non_function_declaration(statement: &Stmt) -> Option<String
     names
         .into_iter()
         .find(|name| !name.starts_with(PRIVATE_PREFIX))
+}
+
+/// Every branch body of an `if`, `try`, `with`, loop or `match` statement; none for any other statement.
+pub(crate) fn block_bodies(statement: &Stmt) -> Vec<&[Stmt]> {
+    match statement {
+        Stmt::For(node) => vec![&node.body, &node.orelse],
+        Stmt::While(node) => vec![&node.body, &node.orelse],
+        Stmt::If(node) => once(node.body.as_slice())
+            .chain(
+                node.elif_else_clauses
+                    .iter()
+                    .map(|clause| clause.body.as_slice()),
+            )
+            .collect(),
+        Stmt::With(node) => vec![&node.body],
+        Stmt::Match(node) => node.cases.iter().map(|case| case.body.as_slice()).collect(),
+        Stmt::Try(node) => once(node.body.as_slice())
+            .chain(
+                node.handlers
+                    .iter()
+                    .map(|ExceptHandler::ExceptHandler(handler)| handler.body.as_slice()),
+            )
+            .chain([node.orelse.as_slice(), node.finalbody.as_slice()])
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The first public name `statement`'s blocks declare at any depth outside function and class bodies, with the line that declares it. The static inventory exports only top-level functions, so such a name would load as a macro it never analysed.
+pub(crate) fn public_block_declaration(source: &str, statement: &Stmt) -> Option<(String, usize)> {
+    block_bodies(statement)
+        .into_iter()
+        .flatten()
+        .find_map(|inner| {
+            public_declaration(source, inner).or_else(|| public_block_declaration(source, inner))
+        })
+}
+
+/// The public name `statement` itself declares, with the line that declares it.
+fn public_declaration(source: &str, statement: &Stmt) -> Option<(String, usize)> {
+    if let Stmt::FunctionDef(function) = statement {
+        let name: &str = function.name.as_str();
+        return is_public(name).then(|| (name.to_owned(), definition_line(source, function)));
+    }
+    let name: String = public_non_function_declaration(statement)?;
+    Some((name, line_number(&source[..statement.start().to_usize()])))
 }
 
 /// The top-level function definitions, public or not, in source order.

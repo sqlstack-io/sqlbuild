@@ -76,6 +76,63 @@ fn given_macro_modules_when_inventoried_then_python_analysis_agrees() {
             expected_modules: None,
         },
         InventoryMacroModulesTestCase {
+            description: "a public function under a top-level if faults with its line",
+            sources: &[(
+                "sql/macros/a.py",
+                "if True:\n    def under_if(e):\n        return e\n",
+            )],
+            expected_exports: &[],
+            expected_faults: &[(
+                0,
+                "Macro module 'sql/macros/a.py' declares 'under_if' inside a top-level block at \
+                 line 2; define macros at the module's top level, and give names declared inside \
+                 blocks a leading underscore",
+            )],
+            expected_modules: None,
+        },
+        InventoryMacroModulesTestCase {
+            description: "a public name in an except branch faults after a private helper in try",
+            sources: &[(
+                "sql/macros/a.py",
+                "try:\n    def _helper():\n        return 1\nexcept ImportError:\n    alias = 1\n\n\n\
+                 def a():\n    return 1\n",
+            )],
+            expected_exports: &[],
+            expected_faults: &[(
+                0,
+                "Macro module 'sql/macros/a.py' declares 'alias' inside a top-level block at line \
+                 5; define macros at the module's top level, and give names declared inside \
+                 blocks a leading underscore",
+            )],
+            expected_modules: None,
+        },
+        InventoryMacroModulesTestCase {
+            description: "a public class in a block nested in a loop faults",
+            sources: &[(
+                "sql/macros/a.py",
+                "for _x in []:\n    if _x:\n        class Shape:\n            pass\n",
+            )],
+            expected_exports: &[],
+            expected_faults: &[(
+                0,
+                "Macro module 'sql/macros/a.py' declares 'Shape' inside a top-level block at line \
+                 3; define macros at the module's top level, and give names declared inside \
+                 blocks a leading underscore",
+            )],
+            expected_modules: None,
+        },
+        InventoryMacroModulesTestCase {
+            description: "private names in blocks and public names inside functions are allowed",
+            sources: &[(
+                "sql/macros/a.py",
+                "try:\n    import json as _json\nexcept ImportError:\n    _json = None\n\n\n\
+                 def a():\n    if True:\n        value = 1\n    return value\n",
+            )],
+            expected_exports: &[("a", 0, &[], 7, &[])],
+            expected_faults: &[],
+            expected_modules: Some(&[(0, "sql.macros.a", &[])]),
+        },
+        InventoryMacroModulesTestCase {
             description: "function bodies report the first dynamic use in depth-first order",
             sources: &[
                 SHARED,

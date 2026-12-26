@@ -117,6 +117,40 @@ _STAGING_SUFFIX: str = ' AS amount, status\nFROM __source("raw_orders")\n'
             expected_macro_runs=[],
         ),
         NativeMacroErrorTestCase(
+            description="macro_under_a_top_level_if",
+            project_files={
+                "sql/macros/python/blocks.py": (
+                    "if True:\n"
+                    "    def under_if(expression: str) -> str:\n"
+                    "        return expression\n"
+                )
+            },
+            expected_report_text=(
+                "error[P001]: Macro module 'sql/macros/python/blocks.py' declares 'under_if' "
+                "inside a top-level block at line 2"
+            ),
+            expected_macro_runs=[],
+        ),
+        NativeMacroErrorTestCase(
+            description="macro_in_the_else_of_a_top_level_try",
+            project_files={
+                "sql/macros/python/blocks.py": (
+                    "try:\n"
+                    "    import json as _json\n"
+                    "except ImportError:\n"
+                    "    _json = None\n"
+                    "else:\n"
+                    "    def under_try(expression: str) -> str:\n"
+                    "        return expression\n"
+                )
+            },
+            expected_report_text=(
+                "error[P001]: Macro module 'sql/macros/python/blocks.py' declares 'under_try' "
+                "inside a top-level block at line 6"
+            ),
+            expected_macro_runs=[],
+        ),
+        NativeMacroErrorTestCase(
             description="first_of_two_failing_models",
             project_files={
                 _STAGING_PATH: _STAGING_PREFIX + "@py.explode('amount')" + _STAGING_SUFFIX,

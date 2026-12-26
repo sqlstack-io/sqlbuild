@@ -143,8 +143,9 @@ macro-generated references project-wide.
 
 ## Keep implementation details private
 
-Only public functions owned by the file are exported as macros. Prefix helpers, constants, classes,
-and type aliases with `_`:
+Only public functions defined at the file's top level are exported as macros. Prefix helpers,
+constants, classes, and type aliases with `_`, and every name declared inside a top-level `if`,
+`try`, `with`, loop, or `match` block; a public name there is an error that names its line:
 
 ```python
 # sql/macros/python/orders.py
