@@ -5,7 +5,9 @@ export default defineConfig({
 	plugins: [svelte({ configFile: false })],
 	ssr: { noExternal: true },
 	test: {
-		// no-raw-graph scans DagNet's own UI workspace, which an installed package doesn't carry.
+		// DagNet's no-raw-graph scans DagNet's UI workspace (packages/ and app/src), which an installed
+		// package doesn't carry. SQLBuild's own src/lib/components/graph/no-raw-graph.test.ts runs the
+		// same check over SQLBuild's pages and the installed ui-kit and dagnet-ui sources.
 		exclude: ['**/no-raw-graph.test.ts'],
 		include: ['node_modules/@sqlstack/{ui-kit,dagnet-ui}/**/*.test.ts']
 	}
