@@ -4,19 +4,20 @@ import { followRun, followedStatements, newFollow, type RunFollow } from './api/
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { afterPaint } from '@sqlstack/dagnet-ui/paint';
+import { noteLaunched } from '@sqlstack/dagnet-ui/launches.svelte';
 import { rerunBuildCommand, selectionRerun } from './utils/selection-rerun';
 import { commandJob, selectionHref } from '$lib/run/command';
 import { runCostOf, runFailures, summaryOf, type RunFailure } from './utils';
 import { checkTally } from './utils/summary';
 import type { BottomTab } from './types';
-import { runState } from '@sqlstack/dagnet-ui/run-page/state.svelte';
+import { runState, type FollowedPart } from '@sqlstack/dagnet-ui/run-page/state.svelte';
 import { DEMO, type Run, type RunCommand, type RunDetail, type RunEvent, type RunNode } from '$lib/api';
 import { errorMessage } from '$lib/platform/labels';
 import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 import { ASKED } from './utils/banners';
 
 /** What the page follows of a run: the shared page's part, and the run's statements. */
-type Followed = Pick<RunFollow, 'events' | 'lines' | 'logs'> & { id: string; statements: ReturnType<typeof followedStatements> };
+type Followed = Pick<RunFollow, 'events' | 'lines' | 'logs'> & { id: string; statements: ReturnType<typeof followedStatements>; failed?: FollowedPart[] };
 
 /** Run detail state: the run page's own, with SQLBuild's statements, cost, checks, failures and rerun commands. */
 export function createRunDetailState(runId: string) {
@@ -46,7 +47,8 @@ export function createRunDetailState(runId: string) {
 		async (id, ended) => {
 			const follow = followOf(id);
 			await followRun(app.client, app.scope!, follow, { id, ended });
-			return { id, events: follow.events, lines: follow.lines, logs: follow.logs, statements: followedStatements(follow) };
+			const failed = follow.failedOutput === null ? undefined : [{ part: 'output', message: follow.failedOutput }];
+			return { id, events: follow.events, lines: follow.lines, logs: follow.logs, statements: followedStatements(follow), failed };
 		}
 	);
 
@@ -120,6 +122,7 @@ export function createRunDetailState(runId: string) {
 		const scope = app.scope;
 		if (!scope || !core.run) return;
 		const started = job ? await app.client.launchJob(scope, job, { ...words, runId }) : await app.client.launchAdhocRun(scope, { command: rerunBuildCommand(words, command), priority: 0 }, runId);
+		noteLaunched(started.id);
 		await goto(to(`/runs/${started.id}`));
 	}
 
