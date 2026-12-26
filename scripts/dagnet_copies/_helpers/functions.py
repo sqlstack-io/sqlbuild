@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from typing import Protocol
 
 from scripts.dagnet_copies.constants import (
     ARROW_LOOKAHEAD,
@@ -86,18 +86,24 @@ def _named(*, tokens: list[tuple[str, str]], index: int) -> bool:
     return index + 1 < len(tokens) and tokens[index + 1][0] == Normalised.IDENTIFIER
 
 
+class _BodyOf(Protocol):
+    """Finds a function's body brace from its keyword's kind and index."""
+
+    def __call__(self, *, kind: str, index: int) -> int | None: ...
+
+
 def _functions(
     *,
     path: str,
     tokens: list[tuple[str, str]],
-    body_of: Callable[[str, int], int | None],
+    body_of: _BodyOf,
 ) -> list[Function]:
     """Named functions whose body `body_of` finds from the keyword's kind and index, or skips."""
     found: list[Function] = []
     for index, (kind, _) in enumerate(tokens):
         if not _named(tokens=tokens, index=index):
             continue
-        body: int | None = body_of(kind, index)
+        body: int | None = body_of(kind=kind, index=index)
         function: Function | None = (
             None
             if body is None
@@ -115,7 +121,7 @@ def _rust_functions(*, path: str, tokens: list[tuple[str, str]]) -> list[Functio
     return _functions(
         path=path,
         tokens=tokens,
-        body_of=lambda kind, index: (
+        body_of=lambda *, kind, index: (
             _block_after_signature(tokens=tokens, start=index + 2)
             if kind == Keyword.RUST_FUNCTION
             else None
@@ -142,7 +148,7 @@ def _block_after_signature(*, tokens: list[tuple[str, str]], start: int) -> int 
 def _ts_functions(*, path: str, tokens: list[tuple[str, str]]) -> list[Function]:
     """`function` declarations and `const` arrow functions with block bodies."""
 
-    def body_of(kind: str, index: int) -> int | None:
+    def body_of(*, kind: str, index: int) -> int | None:
         if kind == Keyword.TS_FUNCTION:
             return _ts_block_after_parameters(tokens=tokens, start=index + 2)
         if kind == Keyword.TS_CONSTANT:

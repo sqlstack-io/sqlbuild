@@ -12,8 +12,7 @@ use dagnet_server::platform::models::SnapshotRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
-/// Publishes jobs, then schedules, whose publish retires the target's triggers, sensors included,
-/// before sensors publish again.
+/// Publishes jobs, then schedules (retiring the target's triggers), then sensors.
 pub(crate) async fn publish_projections(
     transaction: ControlTransaction,
     snapshot: &SnapshotRecord,
