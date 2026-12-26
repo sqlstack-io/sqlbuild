@@ -51,6 +51,28 @@ fn given_a_model_alias_when_checking_it_in_its_dialect_then_only_names_the_engin
             )),
         },
         AliasProblemTestCase {
+            description: "a double-quoted Databricks name with a backtick made no table",
+            dialect: Some("databricks"),
+            alias: "\"a`b\"",
+            expected_problem: Some((
+                "alias \"a`b\" is a string in Databricks SQL, not a quoted name",
+                "write the name bare, a`b, or in backticks, `a`b`, the way Databricks quotes \
+                 names",
+            )),
+        },
+        AliasProblemTestCase {
+            description: "a double-quoted Databricks name with a backslash escape names the table it made",
+            dialect: Some("databricks"),
+            alias: "\"Tab\\tSep\"",
+            expected_problem: Some((
+                "alias \"Tab\\tSep\" is a string in Databricks SQL, not a quoted name",
+                "write the name bare, Tab\tSep, or in backticks, `Tab\tSep`, the way Databricks \
+                 quotes names; a build with this alias created a table named \"tab\\tsep\", \
+                 quote characters included, which SQLBuild no longer manages: rename or drop it \
+                 yourself",
+            )),
+        },
+        AliasProblemTestCase {
             description: "a backticked Databricks name Unity Catalog holds",
             dialect: Some("databricks"),
             alias: "`Orders`",
@@ -67,11 +89,21 @@ fn given_a_model_alias_when_checking_it_in_its_dialect_then_only_names_the_engin
             )),
         },
         AliasProblemTestCase {
+            description: "a backticked Databricks name compile has already read as its inner text",
+            dialect: Some("databricks"),
+            alias: "large orders",
+            expected_problem: Some((
+                "alias `large orders` names a table Unity Catalog cannot hold: names cannot \
+                 contain spaces, periods, forward slashes, or control characters",
+                "choose a name without them, such as large_orders",
+            )),
+        },
+        AliasProblemTestCase {
             description: "a bare Databricks name with a slash and a period",
             dialect: Some("databricks"),
             alias: "orders/v1.2",
             expected_problem: Some((
-                "alias orders/v1.2 names a table Unity Catalog cannot hold: names cannot contain \
+                "alias `orders/v1.2` names a table Unity Catalog cannot hold: names cannot contain \
                  spaces, periods, forward slashes, or control characters",
                 "choose a name without them, such as orders_v1_2",
             )),

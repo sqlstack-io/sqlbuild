@@ -7,6 +7,7 @@ use crate::analysis_route::constants::{BIGQUERY_DIALECT, DATABRICKS_DIALECT};
 use crate::analysis_route::main::analysis_route::analysis_route;
 use crate::analysis_route::models::AnalysisRoute;
 use crate::sql_tokens::constants::{UNITY_CATALOG_REFUSED_CHARACTERS, UNITY_CATALOG_RULE};
+use crate::sql_tokens::main::quoted_alias::quoted_alias;
 use sqlbuild_model_config::model_validation::models::AliasProblem;
 
 /// What is wrong with `alias` as a table name in `dialect_name`, read with SQLBabel's rules for it.
@@ -44,7 +45,8 @@ pub fn alias_problem(dialect_name: Option<&str>, alias: &str) -> Option<AliasPro
     };
     (dialect_name == Some(DATABRICKS_DIALECT) && name.chars().any(refused)).then(|| AliasProblem {
         message: format!(
-            "alias {alias} names a table Unity Catalog cannot hold: {UNITY_CATALOG_RULE}"
+            "alias {} names a table Unity Catalog cannot hold: {UNITY_CATALOG_RULE}",
+            quoted_alias(dialect_name, alias).unwrap_or_else(|| alias.to_owned())
         ),
         help: format!(
             "choose a name without them, such as {}",
@@ -55,7 +57,7 @@ pub fn alias_problem(dialect_name: Option<&str>, alias: &str) -> Option<AliasPro
     })
 }
 
-/// The refusal of `alias`, written in double quotes around `inner`, which `engine` reads as a string.
+/// The refusal of a double-quoted `alias` that `engine` reads as a string, naming any table earlier builds made of it.
 fn double_quoted(
     dialect_name: Option<&str>,
     engine: &str,
@@ -65,14 +67,16 @@ fn double_quoted(
     let mut help: String = format!(
         "write the name bare, {inner}, or in backticks, `{inner}`, the way {engine} quotes names"
     );
-    let holdable = |character: char| {
-        !character.is_control() && !UNITY_CATALOG_REFUSED_CHARACTERS.contains(character)
+    let held = |character: char| {
+        character != '`'
+            && !character.is_control()
+            && !UNITY_CATALOG_REFUSED_CHARACTERS.contains(character)
     };
-    if dialect_name == Some(DATABRICKS_DIALECT) && inner.chars().all(holdable) {
+    if dialect_name == Some(DATABRICKS_DIALECT) && alias.chars().all(held) {
         help.push_str(&format!(
-            "; a build with this alias created a table named \"{}\", quote characters included, \
+            "; a build with this alias created a table named {}, quote characters included, \
              which SQLBuild no longer manages: rename or drop it yourself",
-            inner.to_lowercase()
+            alias.to_lowercase()
         ));
     }
     AliasProblem {
