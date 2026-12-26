@@ -167,7 +167,7 @@ fn retention_skip_reason(
     Ok(None)
 }
 
-/// Relations with age metadata filled when the adapter supports it. A synced copy's listing carries the ages its sync records; where it records none, each relation is left out and its age noted unknown until run.
+/// Relations with age metadata filled when the adapter supports it. A synced copy's listing carries the ages its sync recorded; a relation it recorded none for is left out and its age noted unknown until run.
 fn read_ages<'py>(
     warehouse: &Warehouse<'py>,
     relations: Vec<Bound<'py, PyAny>>,
@@ -176,18 +176,18 @@ fn read_ages<'py>(
         return Ok(relations);
     }
     if let Some(synced) = &warehouse.synced {
-        if warehouse
-            .adapter
-            .call_method0("syncs_relation_ages")?
-            .is_truthy()?
-        {
-            return Ok(relations);
+        let mut aged: Vec<Bound<'py, PyAny>> = Vec::new();
+        for relation in relations {
+            if native_field(&relation, "created_at")?.is_none()
+                && native_field(&relation, "last_altered_at")?.is_none()
+            {
+                let key: Key = Key::of(&relation)?;
+                synced.note_unknown(format!("the age of {}", key.display_name()));
+            } else {
+                aged.push(relation);
+            }
         }
-        for relation in &relations {
-            let key: Key = Key::of(relation)?;
-            synced.note_unknown(format!("the age of {}", key.display_name()));
-        }
-        return Ok(Vec::new());
+        return Ok(aged);
     }
     let py: Python<'py> = warehouse.py();
     warehouse

@@ -24,7 +24,7 @@ def leftover_review_schemas(
     return tuple(
         leftover
         for leftover in outlived(
-            marked_review_schemas(
+            leftovers=marked_review_schemas(
                 adapter=adapter, connection=connection, database=database, schema=schema
             ),
             now=now,

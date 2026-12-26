@@ -315,7 +315,7 @@ pub(crate) fn mark_still_ours<'py>(
     Ok(())
 }
 
-/// Recorded views split into live, droppable and gone; another relation at the name is gone.
+/// Recorded views split into live, droppable and gone; another relation at the name is gone. A preview trusts the sync's check of a view's definition against its history, which it makes only when the server sent that history.
 pub(crate) fn plan_old_name_views<'py>(
     (project, warehouse): (&Bound<'py, PyAny>, &Warehouse<'py>),
     (managed, relations): (&[SchemaKey], &SchemaRelations<'py>),
@@ -390,7 +390,6 @@ pub(crate) fn plan_old_name_views<'py>(
             continue;
         };
         let compatible: bool = if let Some(synced) = &warehouse.synced {
-            // The sync checks a view's definition against its history only when the server sent that history.
             let schemas: Vec<String> = key.schema.iter().cloned().collect();
             let names: Vec<String> = vec![key.name.clone()];
             let still_ours: Option<bool> = synced

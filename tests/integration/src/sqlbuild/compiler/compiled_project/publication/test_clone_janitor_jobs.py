@@ -19,11 +19,12 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     AdhocJanitorBoundTestCase,
     CloneJanitorJobTestCase,
     CloneJanitorPlanTestCase,
-    ClonePreviewTestCase,
+    CopyPreviewTestCase,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     bearer_headers,
+    build_moved_views,
     hold_write_lock,
     plan_document,
     plan_nodes,
@@ -182,6 +183,10 @@ _PLANNED_JANITOR: dict[str, str] = {
 # The stale table under a project that keeps nothing, so a janitor as strict as it may run.
 _STALE_ORDERS_KEPT_NO_DAYS: WorkerExecutionTestCase = replace(
     _STALE_ORDERS, files={"sqlbuild_project.toml": _JANITOR_PROJECT + "retention_days = 0\n"}
+)
+# Two moved models' due old-name views, one of them replaced by hand, instead of the stale table.
+_MOVED_VIEWS_KEPT_NO_DAYS: WorkerExecutionTestCase = replace(
+    _STALE_ORDERS_KEPT_NO_DAYS, warehouse_setup=build_moved_views
 )
 
 
@@ -557,8 +562,11 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_n
 @pytest.mark.parametrize(
     "test_case",
     [
-        ClonePreviewTestCase(
+        CopyPreviewTestCase(
             description="a clone's plan reads the synced copy, so it plans while the warehouse is locked",
+            worker=_CLONE_ORIGIN,
+            command=_CLONE_COMMAND,
+            expected_plan=_PLANNED_CLONE,
             live=False,
             holding=hold_write_lock,
             expected_unknowns=[
@@ -569,8 +577,60 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_n
             ],
             expected_connected=False,
         ),
-        ClonePreviewTestCase(
+        CopyPreviewTestCase(
             description="a clone's plan checked live reads the warehouse instead of the copy",
+            worker=_CLONE_ORIGIN,
+            command=_CLONE_COMMAND,
+            expected_plan=_PLANNED_CLONE,
+            live=True,
+            holding=lambda _: nullcontext(),
+            expected_unknowns=None,
+            expected_connected=True,
+        ),
+        CopyPreviewTestCase(
+            description="a janitor's plan reads the synced copy, so it plans while the warehouse is locked",
+            worker=_STALE_ORDERS_KEPT_NO_DAYS,
+            command=_JANITOR_COMMAND,
+            expected_plan=_PLANNED_JANITOR,
+            live=False,
+            holding=hold_write_lock,
+            expected_unknowns=[],
+            expected_connected=False,
+        ),
+        CopyPreviewTestCase(
+            description="a janitor keeping what is in use leaves each archive candidate unknown, since the copy holds no reads",
+            worker=_STALE_ORDERS_KEPT_NO_DAYS,
+            command=[*_JANITOR_COMMAND, "--keep-in-use"],
+            expected_plan={
+                node: action
+                for node, action in _PLANNED_JANITOR.items()
+                if node != "relation:main.old_orders"
+            },
+            live=False,
+            holding=hold_write_lock,
+            expected_unknowns=["whether main.old_orders was read in the last 7d"],
+            expected_connected=False,
+        ),
+        CopyPreviewTestCase(
+            description="a janitor's plan from the copy drops a due old-name view and keeps one replaced by hand",
+            worker=_MOVED_VIEWS_KEPT_NO_DAYS,
+            command=_JANITOR_COMMAND,
+            expected_plan={
+                "relation:main.revenue": "dropped",
+                "relation:main.refunds": "recorded",
+                "state:main._sqlbuild_consumption": "pruned",
+                "state:main._sqlbuild_fingerprints": "pruned",
+            },
+            live=False,
+            holding=hold_write_lock,
+            expected_unknowns=[],
+            expected_connected=False,
+        ),
+        CopyPreviewTestCase(
+            description="a janitor's plan checked live reads the warehouse instead of the copy",
+            worker=_STALE_ORDERS_KEPT_NO_DAYS,
+            command=_JANITOR_COMMAND,
+            expected_plan=_PLANNED_JANITOR,
             live=True,
             holding=lambda _: nullcontext(),
             expected_unknowns=None,
@@ -579,8 +639,8 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_n
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_clone_command_when_a_person_plans_it_then_it_plans_from_the_synced_copy_unless_checked_live(
-    test_case: ClonePreviewTestCase,
+def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_it_plans_from_the_synced_copy_unless_checked_live(
+    test_case: CopyPreviewTestCase,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -588,7 +648,7 @@ def test_given_a_clone_command_when_a_person_plans_it_then_it_plans_from_the_syn
     with scheduled_worker(
         tmp_path,
         monkeypatch,
-        _CLONE_ORIGIN,
+        test_case.worker,
         server_arguments=("--password-origin", "https://control.example.com"),
         serve_location=True,
     ) as worker:
@@ -598,15 +658,15 @@ def test_given_a_clone_command_when_a_person_plans_it_then_it_plans_from_the_syn
         logged: int = len(location_log.read_text())
         with test_case.holding(worker.project / "warehouse.duckdb"):
             document: dict[str, Any] = plan_document(
-                worker, session, _CLONE_COMMAND, live=test_case.live
+                worker, session, test_case.command, live=test_case.live
             )
         planning_log: str = location_log.read_text()[logged:]
 
     nodes: dict[str, str] = {node["node"]: node["action"] for node in document.get("nodes", [])}
-    assert nodes == _PLANNED_CLONE, f"{test_case.description}: {document} {planning_log}"
+    assert nodes == test_case.expected_plan, f"{test_case.description}: {document} {planning_log}"
     copy: dict[str, Any] | None = document.get("synced_copy")
     assert (copy or {}).get("unknown_until_run") == test_case.expected_unknowns, (
-        test_case.description
+        f"{test_case.description}: {copy}"
     )
     assert copy is None or copy["synced_at"] is not None, test_case.description
     assert ("Warehouse connected" in planning_log) == test_case.expected_connected, (

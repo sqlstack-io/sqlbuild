@@ -174,9 +174,7 @@ impl WarehouseState {
                 filter.database.is_none_or(|database| {
                     database_matches(relation.database.as_deref(), Some(database))
                 }) && any_same(filter.schemas, &relation.schema)
-                    && filter
-                        .names
-                        .is_none_or(|names| names.iter().any(|name| same(name, &relation.name)))
+                    && any_same(filter.names, &relation.name)
             })
             .collect()
     }

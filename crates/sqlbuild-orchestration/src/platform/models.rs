@@ -641,7 +641,7 @@ pub enum LocationWork {
             skip_serializing_if = "crate::runs::models::RunCommand::is_build"
         )]
         previews: crate::runs::models::RunCommand,
-        /// Plan a clone from the live warehouse instead of the synced copy.
+        /// Plan a clone or janitor from the live warehouse instead of the synced copy.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         live: bool,
         /// The job run the plan previews; absent for a command's plan.

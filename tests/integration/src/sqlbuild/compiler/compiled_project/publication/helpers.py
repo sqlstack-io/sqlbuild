@@ -928,7 +928,17 @@ def plan_document(
 def plan_nodes(
     worker: ScheduledWorker, session: tuple[str, str], command: list[str]
 ) -> dict[str, str]:
-    """Each node a person's plan of `command` names, with what it would do to it."""
+    """Each node a person's plan of `command` names, with what it would do to it.
+
+    Plans once the copy it reads holds the catalog.
+    """
+    wait_for_table_sync(
+        worker.api,
+        "catalog",
+        worker.process,
+        worker.log.parent / "location.log",
+        after=datetime.fromtimestamp(0, UTC),
+    )
     document: dict[str, Any] = plan_document(worker, session, command)
     return {node["node"]: node["action"] for node in document["nodes"]}
 
@@ -5105,3 +5115,29 @@ def dag_edges_within(
         for edge in json.loads(result.stdout)["edges"]
     }
     return edges & set(itertools.product(nodes, nodes))
+
+
+def build_moved_views(warehouse: Path) -> None:
+    """Build the DuckShop case whose two models move and leave one-second old-name views, then
+    replace one of those views by hand, leaving the moved models as the project's own."""
+    fixture: dict[str, Any] = json.loads(
+        Path("benchmarks/duckshop/edge_cases/orchestration/changed_old_name_view.json").read_text()
+    )
+    project: Path = warehouse.parent
+    executable: str = str(Path(sys.executable).with_name("sqb"))
+    for models in ("origin_models", "moved_models"):
+        for stale in fixture["origin_models"]:
+            (project / f"sql/models/{stale}.sql").unlink(missing_ok=True)
+        write_files(
+            project_dir=project,
+            files={f"sql/models/{name}.sql": sql for name, sql in fixture[models].items()},
+        )
+        built: subprocess.CompletedProcess[str] = subprocess.run(
+            [executable, "--project-dir", str(project), "build", "--target", "development"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert built.returncode == 0, built.stdout + built.stderr
+    with duckdb.connect(str(warehouse)) as connection:
+        _ = connection.execute(fixture["replace_sql"])

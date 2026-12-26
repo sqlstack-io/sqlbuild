@@ -483,7 +483,7 @@ pub(crate) fn janitor_plan_document(
             .and_then(|planning| janitor_plan_text(&planning))?;
             let copy = serde_json::json!({
                 "synced_at": reads.synced_at(),
-                "unknown_until_run": reads.unknowns(),
+                "unknown_until_run": reads.unknowns_after(&[]),
             });
             (plan, Some(copy))
         }

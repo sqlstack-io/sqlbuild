@@ -116,16 +116,20 @@ def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_cat
     assert "failed" not in page, page
     records: dict[str, dict[str, Any]] = {record["name"]: record for record in page["records"]}
     assert fixture["record"]["name"] in records
-    read: set[str] = {name for name, record in records.items() if record["columns"] is not None}
-    assert {"orders", *fixture["lookalikes"]} <= read
-    assert {
-        name: (record["columns"], record.get("work_relation", False))
-        for name, record in records.items()
-        if name not in read
-    } == {
-        **dict.fromkeys(fixture["work_relations"], (None, True)),
-        fixture["unreadable_view"]: (None, False),
+    # Each relation's (columns read, work relation): every unread one is named here.
+    expected: dict[str, tuple[bool, bool]] = {
+        **dict.fromkeys(["orders", *fixture["lookalikes"]], (True, False)),
+        **dict.fromkeys(fixture["work_relations"], (False, True)),
+        fixture["unreadable_view"]: (False, False),
     }
+    assert {
+        name: (records[name]["columns"] is not None, records[name].get("work_relation", False))
+        for name in expected
+    } == expected
+    assert (
+        sum(record["columns"] is None for record in records.values())
+        == len(fixture["work_relations"]) + 1
+    )
     assert page["work_relations"] == fixture["work_relations"]
     assert page["skipped_relations"] == [fixture["unreadable_view"]]
     assert test_case.expected_skipped_warning.endswith(
@@ -221,6 +225,7 @@ def test_given_served_location_when_a_view_turns_unreadable_then_its_row_stays_a
         CatalogOldNameViewTestCase(
             description="a view replaced by hand at an old name is no longer ours; an untouched one is",
             fixture="benchmarks/duckshop/edge_cases/orchestration/changed_old_name_view.json",
+            expected_still_ours={"revenue": True, "refunds": False},
         )
     ],
     ids=lambda case: case.description,
@@ -293,7 +298,7 @@ def test_given_moved_models_when_a_location_syncs_the_catalog_then_each_old_name
                     "columns": [{"name": "amount", "data_type": "INTEGER"}],
                     "still_ours": still_ours,
                 }
-                for name, still_ours in fixture["expected_still_ours"].items()
+                for name, still_ours in test_case.expected_still_ours.items()
             },
             location,
             log,

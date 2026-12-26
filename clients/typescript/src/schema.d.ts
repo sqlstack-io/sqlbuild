@@ -1930,6 +1930,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{location_id}/targets/{target}/metadata/compatibility-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["compatibility_views"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/locations/{location_id}/targets/{target}/metadata/preview-copy": {
         parameters: {
             query?: never;
@@ -2924,6 +2940,19 @@ export interface components {
             /** Format: int32 */
             word: number;
         };
+        /** @description The mirrored history of every old-name view at a name in one namespace: its steps and the moves they belong to. */
+        CompatibilityViews: {
+            migrations: components["schemas"]["WarehouseMigrationRecord"][];
+            old_name_views: components["schemas"]["WarehouseOldNameRecord"][];
+        };
+        /** @description The old-name views a namespace holds, asked for before its catalog page is read. */
+        CompatibilityViewsRead: {
+            /** Format: int64 */
+            generation: number;
+            location: components["schemas"]["WarehouseStateLocation"];
+            /** Format: uuid */
+            session_id: string;
+        };
         /** @description One component's details for administrators: where it is, each cause's message, and the failed requests. */
         ComponentDetails: {
             component: components["schemas"]["HealthComponent"];
@@ -3914,7 +3943,7 @@ export interface components {
             };
             /** @enum {string} */
             kind: "plan";
-            /** @description Plan a clone from the live warehouse instead of the synced copy. */
+            /** @description Plan a clone or janitor from the live warehouse instead of the synced copy. */
             live?: boolean;
             /** @description A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build. */
             members?: components["schemas"]["PlanMember"][];
@@ -4869,7 +4898,7 @@ export interface components {
             /** @description Plan again instead of returning the plan the location kept for the same request. */
             fresh: boolean;
             job?: null | components["schemas"]["PlanJob"];
-            /** @description Plan a clone from the live warehouse instead of the server's synced copy; refused for any other command. */
+            /** @description Plan a clone or janitor from the live warehouse instead of the server's synced copy; refused for a build. */
             live?: boolean;
             /** Format: uuid */
             request_id: string;
@@ -7502,11 +7531,26 @@ export interface components {
         };
         /** @description Physical identity and ordered columns come from the adapter catalog, not fingerprints. */
         WarehouseCatalogRecord: {
-            columns: components["schemas"]["WarehouseCatalogColumn"][];
+            /** @description The relation's columns in order; `None` when the sync did not read them: a work relation, or a relation whose columns the adapter can't read. */
+            columns?: components["schemas"]["WarehouseCatalogColumn"][] | null;
+            /**
+             * Format: date-time
+             * @description When the warehouse created the relation, where its listing says so without another read.
+             */
+            created_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the warehouse last altered the relation, where its listing says so without another read.
+             */
+            last_altered_at?: string | null;
             name: string;
             relation_type: string;
             state_database?: string | null;
             state_schema: string;
+            /** @description For an old-name view not yet dropped, whether it is still the view SQLBuild defined there. */
+            still_ours?: boolean | null;
+            /** @description A build's work relation, an archive or a query-diff artifact: listed for the janitor's plan, never planned from. */
+            work_relation?: boolean;
         };
         /** @description One input version an execution consumed, or the row marking that the execution started. */
         WarehouseConsumptionRecord: {
@@ -13482,6 +13526,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WarehouseSyncResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reader generation fenced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    compatibility_views: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompatibilityViewsRead"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompatibilityViews"];
                 };
             };
             400: {

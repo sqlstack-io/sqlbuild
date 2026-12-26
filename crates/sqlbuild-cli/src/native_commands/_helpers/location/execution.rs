@@ -667,6 +667,7 @@ pub(crate) fn metadata_sync(
     }
 }
 
+/// The body of a history page request; a catalog page sends its namespace's old-name views only when it holds some, so other pages stay readable by older workers.
 pub(crate) fn history_request(state: &LocationMetadataSync) -> Result<Vec<u8>, ControlError> {
     if state.index == 0 && state.source_after.is_none() && state.limit == MAX_HISTORY_PAGE_RECORDS {
         drop(write_output(&[(
@@ -681,7 +682,6 @@ pub(crate) fn history_request(state: &LocationMetadataSync) -> Result<Vec<u8>, C
         let mut read = json!({
             "location":state.location(),"after":state.source_after,"observed_since":state.observed_since,"limit":state.limit
         });
-        // Only a namespace holding old-name views sends them, so other pages stay readable by older workers.
         if let Some((location, views)) = &state.compatibility_views
             && location == state.location()
             && !views.old_name_views.is_empty()
@@ -726,6 +726,32 @@ pub(crate) async fn statistics_page(
             },
         )
         .await
+}
+
+/// Read what a page's request names before the page is read: a statistics page's eligibility, and a catalog page's old-name views when its namespace changed; the state comes back with the error that stopped a read.
+pub(crate) async fn page_inputs(
+    mut state: LocationMetadataSync,
+    (client, target): (&LocationWorkClient, &str),
+    poll: &LocationWorkPoll,
+) -> (LocationMetadataSync, Option<ClientError>) {
+    if state.kind() == WarehouseHistoryKind::Statistics && state.statistics.is_none() {
+        match statistics_page((client, target), (&state, poll)).await {
+            Ok(page) => state.statistics = Some(page),
+            Err(error) => return (state, Some(error)),
+        }
+    }
+    if state.kind() == WarehouseHistoryKind::Catalog
+        && state
+            .compatibility_views
+            .as_ref()
+            .is_none_or(|(location, _)| location != state.location())
+    {
+        match compatibility_views_page((client, target), (&state, poll)).await {
+            Ok(views) => state.compatibility_views = Some((state.location().clone(), views)),
+            Err(error) => return (state, Some(error)),
+        }
+    }
+    (state, None)
 }
 
 /// The recorded old-name views of the namespace the next catalog page reads.

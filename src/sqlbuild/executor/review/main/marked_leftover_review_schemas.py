@@ -14,4 +14,6 @@ def marked_leftover_review_schemas(
 ) -> tuple[LeftoverReviewSchema, ...]:
     """Marked review schemas older than `max_age`; only a run sees whether each still exists."""
 
-    return outlived(review_schemas_marked_in(fingerprints=fingerprints), now=now, max_age=max_age)
+    return outlived(
+        leftovers=review_schemas_marked_in(fingerprints=fingerprints), now=now, max_age=max_age
+    )

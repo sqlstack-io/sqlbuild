@@ -2,13 +2,12 @@
 
 use crate::planner_strategy::main::model_entries::column_info::column_info;
 use crate::planner_warehouse::_helpers::synced::exception_types::WarehouseAccessRefusedError;
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Datelike, SecondsFormat, Timelike, Utc};
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
+use pyo3::types::{PyDateTime, PyDict, PyDictMethods, PyString, PyTuple, PyTzInfo};
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::types::RecordId;
@@ -49,11 +48,20 @@ pub(crate) fn relation_info<'py>(
     call_with(&host_entry(py, AdapterHost::RelationInfo)?, &fields)
 }
 
+/// `at` as an aware Python datetime in UTC.
 fn python_datetime(py: Python<'_>, at: DateTime<Utc>) -> PyResult<Bound<'_, PyAny>> {
-    imported(py, "datetime", "datetime")?.call_method1(
-        "fromisoformat",
-        (at.to_rfc3339_opts(SecondsFormat::AutoSi, true),),
-    )
+    Ok(PyDateTime::new(
+        py,
+        at.year(),
+        u8::try_from(at.month()).unwrap_or(1),
+        u8::try_from(at.day()).unwrap_or(1),
+        u8::try_from(at.hour()).unwrap_or(0),
+        u8::try_from(at.minute()).unwrap_or(0),
+        u8::try_from(at.second()).unwrap_or(0),
+        at.nanosecond() / 1_000 % 1_000_000,
+        Some(&PyTzInfo::utc(py)?.to_owned()),
+    )?
+    .into_any())
 }
 
 pub(crate) fn relation_columns<'py>(

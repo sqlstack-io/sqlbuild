@@ -425,7 +425,6 @@ fn validate(
     Attempt { report, outcome }
 }
 
-/// What dropping the review schema left: dropped, or the reason it was not.
 /// Remove the dropped review schema's ownership marker; a failure leaves the marker, which only makes the janitor list a schema that is gone, so it is reported and the review goes on.
 fn forget_marker(
     stream: &Bound<'_, PyAny>,
@@ -451,6 +450,7 @@ fn forget_marker(
     Ok(())
 }
 
+/// What dropping the review schema left: dropped, or the reason it was not.
 fn dropped_state(py: Python<'_>, dropped: PyResult<bool>) -> PyResult<(bool, Option<String>)> {
     match dropped {
         Ok(true) => Ok((true, None)),

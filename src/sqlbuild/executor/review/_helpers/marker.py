@@ -17,6 +17,7 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import RelationLookup
 from sqlbuild.adapter.relations.main.relation_lookup import build_relation_lookup
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.review.constants import REVIEW_MARKER_VERSION, REVIEW_SCHEMA_NODE_TYPE
 from sqlbuild.executor.review.models import LeftoverReviewSchema, ReviewSchemaMarker
 
@@ -65,7 +66,7 @@ def delete_review_marker(
     """Delete the marker of `marker.schema`, now dropped, so the janitor stops listing it."""
 
     if parse_review_schema_name(marker.schema) is None:
-        raise ValueError(f"not a review schema name: {marker.schema!r}")
+        raise ExecutorInputError(f"not a review schema name: {marker.schema!r}")
     table: str | None = adapter.render_qualified_name(
         database=marker.marker_database, schema=marker.marker_schema, name=FINGERPRINT_TABLE_NAME
     )
@@ -119,7 +120,7 @@ def review_schemas_marked_in(*, fingerprints: FingerprintSet) -> tuple[LeftoverR
 
 
 def outlived(
-    leftovers: tuple[LeftoverReviewSchema, ...], *, now: datetime, max_age: timedelta
+    *, leftovers: tuple[LeftoverReviewSchema, ...], now: datetime, max_age: timedelta
 ) -> tuple[LeftoverReviewSchema, ...]:
     """The marked review schemas at least `max_age` old, so no review run still uses them."""
 

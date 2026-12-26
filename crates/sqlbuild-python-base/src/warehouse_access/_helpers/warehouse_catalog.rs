@@ -58,7 +58,7 @@ pub(crate) fn read_catalog(
         &py.import("sqlbuild.adapter.relations.types")?
             .getattr("SchemaScopedMetadataReader")?,
     )?;
-    let mut selected: Vec<(String, String, Bound<'_, PyAny>, Bound<'_, PyAny>)> = Vec::new();
+    let mut selected: Vec<Selected<'_>> = Vec::new();
     let listed = if schema_scoped {
         field(
             &call_with(
@@ -107,20 +107,22 @@ pub(crate) fn read_catalog(
             .is_none_or(|after| name.as_str() > after)
         {
             let relation_type: String = field(&relation, "relation_type")?.extract()?;
-            selected.push((name, relation_type, key, relation));
+            selected.push(((name, relation_type), key, relation));
         }
     }
-    selected.sort_by(|left, right| left.0.cmp(&right.0));
+    selected.sort_by(|left, right| left.0.0.cmp(&right.0.0));
     let more = selected.len() > limit;
     selected.truncate(limit);
     let next_after = if more {
-        selected.last().map(|(name, ..)| vec![Some(name.clone())])
+        selected
+            .last()
+            .map(|((name, _), ..)| vec![Some(name.clone())])
     } else {
         None
     };
     let (work_relations, selected): (Vec<_>, Vec<_>) = selected
         .into_iter()
-        .partition(|(name, ..)| is_work_relation_name(name, &listed_names));
+        .partition(|((name, _), ..)| is_work_relation_name(name, &listed_names));
     let ages: HashMap<String, RelationAges> = relation_ages((adapter, connection), &selected)?;
     let record = |name: String, relation_type: String, (columns, work_relation)| {
         let (created_at, last_altered_at) = ages.get(&name).copied().unwrap_or_default();
@@ -138,7 +140,7 @@ pub(crate) fn read_catalog(
     };
     let mut records: Vec<WarehouseHistoryRecord> = Vec::new();
     let mut work_names: Vec<String> = Vec::new();
-    for (name, relation_type, ..) in work_relations {
+    for ((name, relation_type), ..) in work_relations {
         work_names.push(name.clone());
         records.push(record(name, relation_type, (None, true)));
     }
@@ -152,7 +154,7 @@ pub(crate) fn read_catalog(
             work_relations: work_names,
         });
     }
-    let keys = selected.iter().map(|(_, _, key, _)| key);
+    let keys = selected.iter().map(|(_, key, _)| key);
     let columns = if schema_scoped {
         field(
             &call_with(
@@ -182,7 +184,7 @@ pub(crate) fn read_catalog(
     };
     let columns = columns.cast::<PyDict>()?;
     let mut skipped_relations: Vec<String> = Vec::new();
-    for (name, relation_type, key, _) in selected {
+    for ((name, relation_type), key, _) in selected {
         let Some(relation_columns) = columns.get_item(key)? else {
             skipped_relations.push(name.clone());
             records.push(record(name, relation_type, (None, false)));
@@ -208,13 +210,16 @@ pub(crate) fn read_catalog(
     })
 }
 
+/// A listed relation's name and type, its catalog key, and the relation itself.
+type Selected<'py> = ((String, String), Bound<'py, PyAny>, Bound<'py, PyAny>);
+
 /// A relation's creation and last alteration times, each `None` when the warehouse doesn't say.
 type RelationAges = (Option<DateTime<Utc>>, Option<DateTime<Utc>>);
 
 /// The page's relation ages by name, when the adapter syncs them; empty otherwise.
 fn relation_ages(
     (adapter, connection): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
-    selected: &[(String, String, Bound<'_, PyAny>, Bound<'_, PyAny>)],
+    selected: &[Selected<'_>],
 ) -> PyResult<HashMap<String, RelationAges>> {
     let py: Python<'_> = adapter.py();
     if selected.is_empty() || !adapter.call_method0("syncs_relation_ages")?.is_truthy()? {
