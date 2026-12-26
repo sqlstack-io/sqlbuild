@@ -1,0 +1,108 @@
+"""PostgreSQL e2e: models named after reserved words build, merge and read like any other."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    PostgresReservedWordModelsE2ETestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
+    build_ok,
+    build_unique_schema_name,
+    cleanup_postgres_schema,
+    execute_postgres_sql,
+    fetch_postgres_rows,
+    load_raw_orders,
+    write_migration_project,
+)
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresReservedWordModelsE2ETestCase(
+            description="a table, a view over a merge incremental and a table over both rebuild",
+            models={
+                "inner": (
+                    "MODEL (description 'Orders over 102 cents.', materialized table);\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders") '
+                    "WHERE amount_cents > 102\n"
+                ),
+                "order": (
+                    "MODEL (description 'Ids of orders over 102 cents.', materialized view);\n\n"
+                    'SELECT s.order_id FROM __ref("select") AS s WHERE s.amount_cents > 102\n'
+                ),
+                "select": (
+                    "MODEL (description 'Orders merged by id.', materialized incremental,\n"
+                    "  incremental_strategy merge, unique_key [order_id]);\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders")\n'
+                ),
+                "table": (
+                    "MODEL (description 'Orders over 102 cents replaced by id.',\n"
+                    "  materialized incremental, incremental_strategy delete_insert,\n"
+                    "  unique_key [order_id]);\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders") '
+                    "WHERE amount_cents > 102\n"
+                ),
+                "order_totals": (
+                    "MODEL (description 'Each order with its amount.', materialized table);\n\n"
+                    'SELECT d.order_id, i.amount_cents FROM __ref("order") AS d\n'
+                    'JOIN __ref("inner") AS i ON i.order_id = d.order_id\n'
+                ),
+            },
+            expected_rows={
+                '"inner"': ((3, 103), (4, 104), (5, 105), (6, 206)),
+                '"order"': ((3,), (4,), (5,), (6,)),
+                '"select"': ((1, 101), (2, 102), (3, 103), (4, 104), (5, 105), (6, 206)),
+                '"table"': ((3, 103), (4, 104), (5, 105), (6, 206)),
+                "order_totals": ((3, 103), (4, 104), (5, 105), (6, 206)),
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_models_named_after_reserved_words_when_rebuilding_on_postgres_then_rows_merge(
+    tmp_path: Path,
+    test_case: PostgresReservedWordModelsE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_reserved_words")
+    raw_schema_name: str = f"{schema_name}_raw"
+    load_raw_orders(raw_schema_name=raw_schema_name, config=postgres_e2e_config)
+    try:
+        project_dir: Path = write_migration_project(
+            tmp_path=tmp_path,
+            schema_name=schema_name,
+            raw_schema_name=raw_schema_name,
+            config=postgres_e2e_config,
+            models=test_case.models,
+        )
+        _ = build_ok(project_dir)
+        execute_postgres_sql(
+            sql=(
+                f"INSERT INTO {raw_schema_name}.raw_orders VALUES (6, TIMESTAMP '2026-01-06', 206)"
+            ),
+            config=postgres_e2e_config,
+        )
+
+        rebuild: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        assert rebuild.returncode == 0, rebuild.stdout + rebuild.stderr
+        for relation, rows in test_case.expected_rows.items():
+            assert (
+                fetch_postgres_rows(
+                    sql=f"SELECT * FROM {schema_name}.{relation} ORDER BY 1",
+                    config=postgres_e2e_config,
+                )
+                == rows
+            ), relation
+    finally:
+        cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
+        cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)

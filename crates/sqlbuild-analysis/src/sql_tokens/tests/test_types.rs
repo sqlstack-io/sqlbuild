@@ -17,3 +17,12 @@ pub(super) struct DialectFingerprintTestCase {
     pub(super) dialect: &'static str,
     pub(super) expected_built_in: bool,
 }
+
+/// A word a model may be named, and whether a dialect reserves it.
+pub(super) struct ReservedWordTestCase {
+    pub(super) description: &'static str,
+    /// An adapter's SQL dialect name, as `sql_analysis_dialect_name` gives it.
+    pub(super) dialect: &'static str,
+    pub(super) word: &'static str,
+    pub(super) expected_reserved: bool,
+}

@@ -17,6 +17,7 @@ from sqlbuild._native import (
     SqlValue,
     SqlValueKind,
     render_insert_source_freshness_records_sql,
+    reserves_relation_name,
 )
 from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
@@ -50,6 +51,7 @@ from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one
 from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -130,6 +132,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     sql_analysis_dialect_name: ClassVar[str | None] = None
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax()
     max_identifier_length: ClassVar[int] = 63
+    folds_unquoted_names_to_lower: ClassVar[bool] = False
     relation_grants_supported: ClassVar[bool] = True
     views_read_with_reader_access: ClassVar[bool] = False
     allows_implicit_managed_write_schema: ClassVar[bool] = False
@@ -855,6 +858,13 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     def _with_replaced_relation_name(self, *, relation: str, name: str) -> str:
         parts: list[str] = relation.split(".")
         parts[-1] = self.render_identifier(name)
+        return ".".join(parts)
+
+    def _with_suffixed_relation_name(self, *, relation: str, suffix: str) -> str:
+        """`relation` with `suffix` added to its unquoted name, which then needs no quotes."""
+
+        parts: list[str] = relation.split(".")
+        parts[-1] = f"{self._relation_name(relation)}{suffix}"
         return ".".join(parts)
 
     def render_clone(
@@ -2139,10 +2149,22 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         """Render a dot-separated qualified relation name from resolved parts."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self._render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
+
+    def _render_relation_name_part(self, part: str) -> str:
+        """One relation name part as written, or quoted in its folded case when reserved."""
+
+        dialect: str = self.sql_analysis_dialect_name or "generic"
+        if is_quoted_identifier(part) or not reserves_relation_name(dialect, part):
+            return part
+        return self.render_identifier(part.lower() if self.folds_unquoted_names_to_lower else part)
 
     def render_identifier(self, name: str) -> str:
         """Render one SQL identifier using standard double-quote escaping."""

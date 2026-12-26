@@ -804,9 +804,13 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         """Render DuckDB relation names using generic dot qualification."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self._render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
 
     def render_framework_type(self, type_name: FrameworkType) -> str:

@@ -403,7 +403,9 @@ class ClickHouseAdapter(
                 "database.",
             )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
 
     def render_identifier(self, name: str) -> str:
