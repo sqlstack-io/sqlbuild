@@ -2851,9 +2851,13 @@ class SqlServerAdapter(
         """Render a dot-separated qualified relation name from resolved parts."""
 
         if database is not None and schema is not None:
-            return f"{database}.{schema}.{name}"
+            return ".".join(
+                self._render_relation_name_part(part) for part in (database, schema, name)
+            )
         if schema is not None:
-            return f"{schema}.{name}"
+            return (
+                f"{self._render_relation_name_part(schema)}.{self._render_relation_name_part(name)}"
+            )
         return None
 
     def render_replace_table_from_relation(

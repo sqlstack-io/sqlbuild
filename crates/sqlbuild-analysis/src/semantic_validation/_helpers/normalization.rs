@@ -2,6 +2,7 @@
 
 use crate::relation_markers::main::lateral_start::lateral_start;
 use crate::semantic_checks::constants::UDF_NAME_PREFIX;
+use crate::sql_tokens::main::reserves_relation_name::reserves_relation_name;
 use regex::Regex;
 use sqlbuild_sqltext::compiler::main::placeholder_default_edits::placeholder_default_edits;
 use sqlbuild_sqltext::resolution::main::over_clause_open::over_clause_open;
@@ -118,6 +119,30 @@ impl CharCursor {
     }
 }
 
+/// A reserved relation name in `dialect`'s identifier quotes and the case its unquoted names fold to, so the parser reads the relation the reference names.
+fn quoted_relation_name(name: MappedSql, dialect: &str) -> MappedSql {
+    let dialect: String = dialect.to_ascii_lowercase();
+    let quote: &str = if matches!(dialect.as_str(), "bigquery" | "databricks") {
+        "`"
+    } else {
+        "\""
+    };
+    let folded: String = match dialect.as_str() {
+        "snowflake" => name.sql.to_ascii_uppercase(),
+        "postgres" | "postgresql" => name.sql.to_ascii_lowercase(),
+        _ => name.sql.clone(),
+    };
+    let start: usize = name.offsets.first().copied().unwrap_or_default();
+    let end: usize = name.offsets.last().copied().unwrap_or(start);
+    let mut quoted: MappedSql = MappedSql::generated(quote.to_owned(), start);
+    quoted.append(MappedSql {
+        sql: folded,
+        offsets: name.offsets,
+    });
+    quoted.append(MappedSql::generated(quote.to_owned(), end));
+    quoted
+}
+
 pub(super) fn normalize(
     sql: &str,
     dialect: &str,
@@ -139,6 +164,8 @@ pub(super) fn normalize(
                 stubs[name.as_str()].clone(),
                 result.anchor(&mut cursor, name.start()),
             )
+        } else if reserves_relation_name(dialect, name.as_str()) {
+            quoted_relation_name(result.slice(&mut cursor, name.start(), name.end()), dialect)
         } else {
             result.slice(&mut cursor, name.start(), name.end())
         };

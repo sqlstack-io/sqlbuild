@@ -2894,3 +2894,15 @@ class NumericProjectVarE2ETestCase:
     expected_columns: tuple[tuple[str, str, object], ...]
     # Literals the compiled model must contain.
     expected_literals: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReservedWordModelsE2ETestCase:
+    """Models named after reserved words beside an ordinary one, built twice."""
+
+    description: str
+    # Each model's plan reason after the first build: only the incremental step runs again.
+    expected_plan_reasons: list[tuple[str, str]]
+    expected_rows: dict[str, list[tuple[object, ...]]]
+    expected_ordinary_statements: list[tuple[str, str]]
+    expected_ordinary_fingerprint: tuple[str, str]

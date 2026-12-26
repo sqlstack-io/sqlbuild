@@ -1,0 +1,5 @@
+name = "reserved_word_models"
+adapter = "duckdb"
+
+[connection]
+database = "shop.duckdb"
