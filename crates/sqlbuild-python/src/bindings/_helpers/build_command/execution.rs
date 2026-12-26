@@ -509,7 +509,7 @@ pub(crate) fn execute_build_plan<'py>(
     let prepared: Prepared<'py> = prepare_consumption(
         (&plan, &project),
         (&adapter, &connection_config),
-        (policy.as_ref(), context.request_flag("full_refresh")?),
+        (policy.as_ref(), &context.request),
         (
             native_field(&project, "run_id")?.str()?.extract()?,
             native_field(&preparation.lifecycle, "on_node_complete")?,

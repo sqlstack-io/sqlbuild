@@ -104,12 +104,12 @@ _FRESHNESS_FILES: dict[str, str] = {
             ],
         ),
         RuntimePlanStepsTestCase(
-            description="a clone, which compiles the project once for each target",
+            description="a clone planned from the synced copy, compiled once for each target",
             command=["clone", "--to", "development", "--from", "production", "--no-color"],
             previews="clone",
             expected_steps=[
+                "Loading the synced warehouse state",
                 "Discovering the project",
-                "Connecting to the warehouse",
                 "Compiling the project for production",
                 "Compiling the project for development",
                 "Reading warehouse state",

@@ -111,7 +111,7 @@ pub(crate) struct WriterState {
     capacity: (usize, usize),
 }
 
-fn row_bytes(rows: &[RecallRow]) -> usize {
+pub(crate) fn row_bytes(rows: &[RecallRow]) -> usize {
     rows.iter()
         .flat_map(|row| row.values.iter())
         .map(|(name, value)| {

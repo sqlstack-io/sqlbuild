@@ -7225,6 +7225,7 @@ class PlanCommandRequest(NativeRecord):
     selection_diagnostics: bool
     timings: bool
     ignore_audit_failures: bool | None
+    run_audits: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -7255,6 +7256,7 @@ class PlanCommandRequest(NativeRecord):
         selection_diagnostics: bool = False,
         timings: bool = False,
         ignore_audit_failures: bool | None = None,
+        run_audits: bool = True,
     ) -> None: ...
 
 class PlaygroundCommandRequest(NativeRecord):

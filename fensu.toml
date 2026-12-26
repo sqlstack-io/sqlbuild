@@ -1832,6 +1832,7 @@ allowed_paths = [
 [targets.rust.rule_options.XSB079]
 allowed_paths = [
     "crates/sqlbuild-python/src/bindings/_helpers/plan_command/plan.rs=Only a location's plan preview plans through the synced reads and reports what they left unknown.",
+    "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_preview.rs=A clone's plan preview plans through the synced reads and reports what they left unknown; the clone run reads live.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/_helpers/synced/exception_types.rs=Defines the preview's refusal error.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/_helpers/synced/synced_reads.rs=Answers the planner's warehouse reads from the synced state.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/main/reads/is_refused_access.rs=Tells a preview's refused read apart, so freshness planning leaves the source unknown.",
@@ -2876,9 +2877,10 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/cli/observability.rs=19",
     "crates/sqlbuild-python/src/bindings/_helpers/cli/surrogates.rs=2",
     "crates/sqlbuild-python/src/bindings/_helpers/cli/termination.rs=8",
-    "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_command.rs=8",
+    "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_command.rs=7",
     "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_execution.rs=4",
     "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_pipeline.rs=1",
+    "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_preview.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_progress.rs=5",
     "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs=6",
     "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/invocation.rs=4",
@@ -4072,10 +4074,6 @@ paths = ["crates/sqlbuild-analysis/src/lineage/_helpers/rich_lineage.rs", "crate
 reason = "outcomes_in_order turns a parser panic in any model into the request's error, in request order; each_file runs a fallible format step. Only the ordered parallel collect is alike, and the analysis crate cannot depend on the Python bindings."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/_helpers/trigger_state.rs"]
-reason = "retain_calendar_ticks, previous_state and stored_calendar_times mirror DagNet's trigger_state helpers but read SQLBuild's own PreviousTriggerState and stored-definition records; they go once trigger publication moves onto DagNet's declaration types."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/authorization/_helpers/custom_roles.rs"]
 reason = "decode_roles mirrors DagNet's custom-role decoder but returns SQLBuild's own Action and RoleDefinition and records changes in sqb_ tables; it goes once custom roles move onto DagNet's access types."
 
@@ -4110,3 +4108,15 @@ reason = "person_holds_target and recall_deliveries each run one different DagNe
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/declarations/main/triggers/list_triggers.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs"]
 reason = "triggers_in reads a target's triggers and latest_results its checks' newest results; only the one-statement query call is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_microbatch_coverage.rs"]
+reason = "Each person maintenance read hands its own query (the maintenance history, one model's microbatch coverage) with its own default limit to DagNet's shared listing_read; only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs"]
+reason = "Each person metadata read hands its own page query (the catalog, statistics under their retention) to DagNet's shared listing_read; only the delegating call shape is alike."
+
+[[dupes.allowlist]]
+paths = ["scripts/dagnet_copies/_helpers/functions.py"]
+reason = "_body_end matches braces from a body's opening brace, while _block_after_signature walks a Rust signature through every bracket kind and stops at a statement end for a bodiless item; only the depth-counting loop is alike."

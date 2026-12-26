@@ -12,6 +12,7 @@ use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_core::fingerprint_identity::main::model_local_identity_hash::model_local_identity_hash;
 use sqlbuild_state::consumption::models::{ForcedRun, InputFact, NodeFacts, NodeKey, RelationKey};
 
+use crate::consumption::_helpers::audit_changes::audits_changed_models;
 use crate::consumption::_helpers::relation_reads::Locations;
 use crate::consumption::_helpers::relation_reads::prefetch_reads;
 use crate::consumption::_helpers::relation_reads::sql_reads_undeclared;
@@ -241,10 +242,45 @@ fn entry_forced(entry: &Bound<'_, PyAny>, full_refresh: bool) -> PyResult<Vec<Fo
     Ok(forced)
 }
 
+/// The plan's selected models and seeds with what forces each to run, and those it does not skip.
+struct PlanSelection {
+    selected: BTreeMap<NodeKey, Vec<ForcedRun>>,
+    runnable: BTreeSet<NodeKey>,
+}
+
+/// Read the plan's entries, forcing models whose audits changed when a `--changed` build runs them.
+fn plan_selection(
+    plan: &Bound<'_, PyAny>,
+    recorded_models: &Bound<'_, PyAny>,
+    (changed, request): (bool, &Bound<'_, PyAny>),
+) -> PyResult<PlanSelection> {
+    let full_refresh: bool = native_field(request, "full_refresh")?.is_truthy()?;
+    let mut selected: BTreeMap<NodeKey, Vec<ForcedRun>> = BTreeMap::new();
+    let mut runnable: BTreeSet<NodeKey> = BTreeSet::new();
+    for (entries, kind) in [("model_entries", MODEL), ("seed_entries", SEED)] {
+        for entry in native_field(plan, entries)?.try_iter()? {
+            let entry: Bound<'_, PyAny> = entry?;
+            let key: NodeKey = node_key(kind, &native_field(&entry, "name")?.extract::<String>()?);
+            if enum_text(&native_field(&entry, "action")?)? != SKIP_ACTION {
+                runnable.insert(key.clone());
+            }
+            selected.insert(key, entry_forced(&entry, full_refresh)?);
+        }
+    }
+    if changed && native_field(request, "run_audits")?.is_truthy()? {
+        for model in audits_changed_models(plan, recorded_models)? {
+            if let Some(forced) = selected.get_mut(&node_key(MODEL, &model)) {
+                forced.push(ForcedRun::AuditsChanged);
+            }
+        }
+    }
+    Ok(PlanSelection { selected, runnable })
+}
+
 /// Facts of the selected models and seeds and of every ancestor, which decides on its records alone.
 pub(crate) fn build_facts(
     (plan, project): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
-    (changed, full_refresh): (bool, bool),
+    (changed, request): (bool, &Bound<'_, PyAny>),
 ) -> PyResult<BuildFacts> {
     let py: Python<'_> = plan.py();
     let mut compiled: HashMap<NodeKey, Compiled<'_>> = HashMap::new();
@@ -291,18 +327,6 @@ pub(crate) fn build_facts(
         };
         function_bodies.insert((key.kind, key.name), body);
     }
-    let mut selected: BTreeMap<NodeKey, Vec<ForcedRun>> = BTreeMap::new();
-    let mut runnable: BTreeSet<NodeKey> = BTreeSet::new();
-    for (entries, kind) in [("model_entries", MODEL), ("seed_entries", SEED)] {
-        for entry in native_field(plan, entries)?.try_iter()? {
-            let entry: Bound<'_, PyAny> = entry?;
-            let key: NodeKey = node_key(kind, &native_field(&entry, "name")?.extract::<String>()?);
-            if enum_text(&native_field(&entry, "action")?)? != SKIP_ACTION {
-                runnable.insert(key.clone());
-            }
-            selected.insert(key, entry_forced(&entry, full_refresh)?);
-        }
-    }
     let sources: HashMap<String, Option<String>> = source_versions(plan)?;
     let dialect: Option<String> = native_field(project, "sql_analysis_dialect")?.extract()?;
     let recorded: Bound<'_, PyAny> = native_field(plan, "recorded_fingerprints")?;
@@ -311,6 +335,10 @@ pub(crate) fn build_facts(
     } else {
         native_field(&recorded, "models")?
     };
+    let PlanSelection {
+        selected,
+        mut runnable,
+    } = plan_selection(plan, &recorded_models, (changed, request))?;
     let function_hashes: Bound<'_, PyDict> =
         function_local_hashes(&functions, dialect.as_deref(), &recorded)?;
     let hooks: Bound<'_, PyAny> = native_field(project, "hook_functions")?;

@@ -96,7 +96,7 @@ pub(crate) const DAG_ROUTE: Route = routed(
     },
 );
 
-const PLAN_FIELDS: [Field; 27] = [
+const PLAN_FIELDS: [Field; 28] = [
     PROJECT_DIR,
     NO_SQL_VALIDATION,
     same("no_cache"),
@@ -123,6 +123,7 @@ const PLAN_FIELDS: [Field; 27] = [
     same("selection_diagnostics"),
     same("timings"),
     same("ignore_audit_failures"),
+    same("run_audits"),
     same("plan_from"),
 ];
 const PLAN_ARGUMENTS: [Field; 1] = [request(class("PlanCommandRequest"), &PLAN_FIELDS)];

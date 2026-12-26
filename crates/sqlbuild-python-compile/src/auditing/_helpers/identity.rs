@@ -4,75 +4,11 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_analysis::auditing::main::audit_gate_identity::audit_gate_identity;
-use sqlbuild_analysis::auditing::models::{
-    GateIdentity, MeasurementFacts, PlannedAudit, ThresholdBound, Thresholds,
-};
+use sqlbuild_analysis::auditing::models::{GateIdentity, PlannedAudit};
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
-
-const MEASUREMENT_MODE: &str = "measurement";
-
-fn enum_value(value: &Bound<'_, PyAny>) -> PyResult<String> {
-    native_field(value, "value")?.extract()
-}
-
-/// One `MeasurementThresholdBound`, or `None`.
-pub(crate) fn threshold_bound(bound: &Bound<'_, PyAny>) -> PyResult<Option<ThresholdBound>> {
-    if bound.is_none() {
-        return Ok(None);
-    }
-    let operator: String = enum_value(&native_field(bound, "operator")?)?;
-    Ok(Some(match operator.as_str() {
-        "below" => ThresholdBound::Below(native_field(bound, "limit")?.extract()?),
-        "above" => ThresholdBound::Above(native_field(bound, "limit")?.extract()?),
-        _ => ThresholdBound::Outside(
-            native_field(bound, "lower")?.extract()?,
-            native_field(bound, "upper")?.extract()?,
-        ),
-    }))
-}
-
-/// One `MeasurementThresholds`, or `None`.
-pub(crate) fn thresholds(value: &Bound<'_, PyAny>) -> PyResult<Option<Thresholds>> {
-    if value.is_none() {
-        return Ok(None);
-    }
-    Ok(Some(Thresholds {
-        warn: threshold_bound(&native_field(value, "warn")?)?,
-        error: threshold_bound(&native_field(value, "error")?)?,
-    }))
-}
-
-fn planned_audit(audit: &Bound<'_, PyAny>) -> PyResult<PlannedAudit> {
-    let measurement: Option<MeasurementFacts> =
-        if enum_value(&native_field(audit, "evaluation_mode")?)? == MEASUREMENT_MODE {
-            Some(MeasurementFacts {
-                value_column: native_field(audit, "value_column")?.extract()?,
-                sample_count_column: native_field(audit, "sample_count_column")?.extract()?,
-                sample_unit: native_field(audit, "sample_unit")?.extract()?,
-                thresholds: thresholds(&native_field(audit, "thresholds")?)?,
-                minimum_samples: native_field(audit, "minimum_samples")?.extract()?,
-                evidence_unresolved_sql: native_field(audit, "evidence_unresolved_sql")?
-                    .extract()?,
-                evidence_resolved_sql: native_field(audit, "evidence_resolved_sql")?.extract()?,
-            })
-        } else {
-            None
-        };
-    Ok(PlannedAudit {
-        name: native_field(audit, "name")?.extract()?,
-        attachment_kind: enum_value(&native_field(audit, "attachment_kind")?)?,
-        attached_target_name: native_field(audit, "attached_target_name")?.extract()?,
-        attached_column_name: native_field(audit, "attached_column_name")?.extract()?,
-        severity: enum_value(&native_field(audit, "severity")?)?,
-        run_scope: enum_value(&native_field(audit, "effective_run_scope")?)?,
-        always_run: native_field(audit, "always_run")?.is_truthy()?,
-        unresolved_sql: native_field(audit, "unresolved_sql")?.extract()?,
-        resolved_sql: native_field(audit, "resolved_sql")?.extract()?,
-        measurement,
-    })
-}
+use sqlbuild_python_project::auditing::main::planned_audit::planned_audit;
 
 fn keyword_call<'py>(
     callable: &Bound<'py, PyAny>,

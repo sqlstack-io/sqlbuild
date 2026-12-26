@@ -80,5 +80,6 @@ pub enum Action {
 #[serde(deny_unknown_fields)]
 pub(crate) struct RolesFile {
     #[serde(default)]
-    pub(crate) roles: std::collections::BTreeMap<String, crate::authorization::types::RoleDefinition>,
+    pub(crate) roles:
+        std::collections::BTreeMap<String, crate::authorization::types::RoleDefinition>,
 }

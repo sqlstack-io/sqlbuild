@@ -12,6 +12,7 @@ pub fn run_reason_text(reason: &RunReason) -> String {
         RunReason::Forced(ForcedRun::InputsNotEnumerable) => {
             "inputs cannot be enumerated".to_owned()
         }
+        RunReason::Forced(ForcedRun::AuditsChanged) => "audits changed".to_owned(),
         RunReason::NoRecord => "no completed record".to_owned(),
         RunReason::Unfinished => "last execution did not finish".to_owned(),
         RunReason::AmbiguousOrder => "record order is ambiguous".to_owned(),

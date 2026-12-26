@@ -24,8 +24,8 @@ sqb build --changed=definition,source_data # also run when source freshness chan
 sqb build --changed --reach all            # propagate past other scheduled jobs
 ```
 
-- **What counts as changed:** `definition` (SQL, config, hooks, contract, or a called function) is
-  the CLI default; add `source_data` to react to
+- **What counts as changed:** `definition` (SQL, config, hooks, contract, a called function, or an
+  attached audit) is the CLI default; add `source_data` to react to
   [source freshness](source-freshness.md) changes (scheduled jobs with
   `settings = { changed = true }` include `source_data` by default). Configure project defaults in
   `[changes]` in [`sqlbuild_project.toml`](../project-configuration.md#changes).
