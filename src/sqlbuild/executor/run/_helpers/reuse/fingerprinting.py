@@ -27,9 +27,6 @@ from sqlbuild.executor.run.classes.fingerprint_writes import (
 )
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
 
-# Re-recording a fingerprint orders it right after the row it replaces, so any later build, which
-# writes the current time, still outranks its older definition. The server's incremental sync reads
-# only recent timestamps, so the row reaches its synced copy at the next full sync.
 _RERECORDED_AFTER: timedelta = timedelta(microseconds=1)
 
 
@@ -110,7 +107,7 @@ def write_audit_gate_fingerprint(
     audit_results: tuple[AuditExecutionResult, ...] = (),
     fingerprint_writes: FingerprintWrites | None = None,
 ) -> tuple[str, ...]:
-    """Re-record the last fingerprint with this run's audits, leaving what it built unchanged."""
+    """Re-record the last fingerprint with this run's audits, ordered before any later build."""
 
     previous: Fingerprint | None = entry.previous_fingerprint
     schema: str | None = entry.destination.schema
@@ -143,7 +140,7 @@ def write_audit_gate_fingerprint(
             ),
             ts=previous.ts + _RERECORDED_AFTER,
         )
-        if FingerprintWrites.same_row(previous, fingerprint):
+        if FingerprintWrites.same_row(previous=previous, current=fingerprint):
             return ()
         _write_row(
             adapter=adapter,

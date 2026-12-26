@@ -31,14 +31,14 @@ class FingerprintWrites:
     ) -> bool:
         """Hold ``current`` for the end of the build when only its time and run differ."""
 
-        if previous is None or not self.same_row(previous, current):
+        if previous is None or not self.same_row(previous=previous, current=current):
             return False
         with self._lock:
             self._held.setdefault(location, []).append(current)
         return True
 
     @staticmethod
-    def same_row(previous: Fingerprint, current: Fingerprint) -> bool:
+    def same_row(*, previous: Fingerprint, current: Fingerprint) -> bool:
         """Whether ``current`` records what ``previous`` did, apart from its time and run."""
 
         return _identity(previous) == _identity(current)
