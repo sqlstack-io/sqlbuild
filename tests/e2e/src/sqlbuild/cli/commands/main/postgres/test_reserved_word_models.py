@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    PostgresCaseCollisionE2ETestCase,
     PostgresReservedWordModelsE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
@@ -155,3 +156,54 @@ def test_given_reserved_or_quoted_model_names_when_rebuilding_on_postgres_then_r
     finally:
         cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresCaseCollisionE2ETestCase(
+            description="a bare orders table and a quoted Orders table in one schema",
+            models={
+                "orders": (
+                    "MODEL (description 'Orders.', materialized table);\n\n"
+                    'SELECT order_id, amount_cents FROM __source("raw_orders")\n'
+                ),
+                "mixed_orders": (
+                    "MODEL (description 'Orders over 102 cents.', materialized table,\n"
+                    "  alias '\"Orders\"');\n\n"
+                    'SELECT order_id FROM __source("raw_orders") WHERE amount_cents > 102\n'
+                ),
+            },
+            expected_fragments=(
+                "error[S106]:",
+                "writes model 'mixed_orders' to",
+                "and model 'orders' to",
+                "names that differ only in case or quotes",
+                "Give one of them a different alias, or move it to another schema.",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_table_names_differing_only_in_case_when_compiling_on_postgres_then_compile_refuses(
+    tmp_path: Path,
+    test_case: PostgresCaseCollisionE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_case_names")
+    project_dir: Path = write_migration_project(
+        tmp_path=tmp_path,
+        schema_name=schema_name,
+        raw_schema_name=f"{schema_name}_raw",
+        config=postgres_e2e_config,
+        models=test_case.models,
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"), project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    for fragment in test_case.expected_fragments:
+        assert fragment in output, output

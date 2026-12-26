@@ -63,6 +63,9 @@ MODEL (
   follow the warehouse's own rules.
 - Databricks stores every table name in lower case, so `` alias '`Orders`' `` and `alias 'Orders'`
   both build the table `orders`.
+- Two aliases in one schema that differ only in case or quotes, such as `orders` and
+  `alias '"Orders"'`, fail to compile with `S106`, even where the warehouse keeps them apart. Give
+  one a different alias or move it to another schema.
 - A Databricks table built from a double-quoted alias such as `alias '"Orders"'` is named
   `"orders"`, quotes included. The `A017` error names that table; pick a new alias, then rename or
   drop the old table yourself.
