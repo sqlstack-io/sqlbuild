@@ -199,6 +199,37 @@ def test_given_an_audit_edit_when_building_with_changed_then_its_model_reruns_fo
         f"model:{name}": "audits changed" for name in test_case.expected_ran
     }
     assert run_changed_build(project_dir, ("--changed",)) == test_case.expected_ran
+    assert run_changed_build(project_dir, ("--changed",)) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedBuildE2ETestCase(
+            description="duckdb",
+            warehouse=DUCKDB_CHANGED,
+            expected_ran=(
+                ("a build without audits", EVERY_MODEL),
+                ("a changed build without audits", frozenset()),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_builds_without_audits_when_building_with_changed_then_audited_models_stay_skipped(
+    test_case: ChangedBuildE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=test_case.warehouse)
+    add_changed_overlay(project_dir, CHANGED_BUILDS_AUDITS_FIXTURE)
+    observed: tuple[tuple[str, frozenset[str]], ...] = (
+        ("a build without audits", run_changed_build(project_dir, ("--no-audits",))),
+        (
+            "a changed build without audits",
+            run_changed_build(project_dir, ("--changed", "--no-audits")),
+        ),
+    )
+
+    assert observed == test_case.expected_ran
 
 
 @pytest.mark.parametrize(

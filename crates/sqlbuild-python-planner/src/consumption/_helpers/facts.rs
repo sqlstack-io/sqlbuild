@@ -248,11 +248,11 @@ struct PlanSelection {
     runnable: BTreeSet<NodeKey>,
 }
 
-/// Read the plan's model and seed entries, forcing models whose attached audits changed under `--changed`.
+/// Read the plan's entries, forcing models whose audits changed when a `--changed` build runs them.
 fn plan_selection(
     plan: &Bound<'_, PyAny>,
     recorded_models: &Bound<'_, PyAny>,
-    (changed, full_refresh): (bool, bool),
+    (changed, full_refresh, run_audits): (bool, bool, bool),
 ) -> PyResult<PlanSelection> {
     let mut selected: BTreeMap<NodeKey, Vec<ForcedRun>> = BTreeMap::new();
     let mut runnable: BTreeSet<NodeKey> = BTreeSet::new();
@@ -266,7 +266,7 @@ fn plan_selection(
             selected.insert(key, entry_forced(&entry, full_refresh)?);
         }
     }
-    if changed {
+    if changed && run_audits {
         for model in audits_changed_models(plan, recorded_models)? {
             if let Some(forced) = selected.get_mut(&node_key(MODEL, &model)) {
                 forced.push(ForcedRun::AuditsChanged);
@@ -279,7 +279,7 @@ fn plan_selection(
 /// Facts of the selected models and seeds and of every ancestor, which decides on its records alone.
 pub(crate) fn build_facts(
     (plan, project): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
-    (changed, full_refresh): (bool, bool),
+    (changed, full_refresh, run_audits): (bool, bool, bool),
 ) -> PyResult<BuildFacts> {
     let py: Python<'_> = plan.py();
     let mut compiled: HashMap<NodeKey, Compiled<'_>> = HashMap::new();
@@ -337,7 +337,7 @@ pub(crate) fn build_facts(
     let PlanSelection {
         selected,
         mut runnable,
-    } = plan_selection(plan, &recorded_models, (changed, full_refresh))?;
+    } = plan_selection(plan, &recorded_models, (changed, full_refresh, run_audits))?;
     let function_hashes: Bound<'_, PyDict> =
         function_local_hashes(&functions, dialect.as_deref(), &recorded)?;
     let hooks: Bound<'_, PyAny> = native_field(project, "hook_functions")?;

@@ -104,8 +104,9 @@ Write kinds with `=` (`--changed=definition`, not `--changed definition`). Previ
   missing, `--full-refresh` / cursor overrides, renamed models, models with unresolvable inputs or
   upstream Python assets, and models whose unselected upstream still needs to build.
 - **Audits:** A model runs again for its checks when an attached audit changed: a SQL audit's
-  body, an audit factory's cases, or a helper the factory imports. Docstring edits don't count.
-  Models reading it run only if something else changed.
+  body, an audit factory's cases, or a helper the factory imports. Docstring edits don't count,
+  and builds with `--no-audits` don't compare audits. Models reading it run only if something else
+  changed.
 - **Reach (`--reach job` default):** Stops propagating downstream at a model owned by another
   scheduled job (schedule, calendar, or sensor) unless the current job also owns it. `--reach all`
   builds every downstream model.

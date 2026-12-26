@@ -506,10 +506,12 @@ pub(crate) fn execute_build_plan<'py>(
         .concat(),
     )?;
     let policy: Option<ChangedPolicy> = changed_policy(&project_dir, &context.request, &project)?;
+    let full_refresh: bool = context.request_flag("full_refresh")?;
+    let run_audits: bool = context.request_flag("run_audits")?;
     let prepared: Prepared<'py> = prepare_consumption(
         (&plan, &project),
         (&adapter, &connection_config),
-        (policy.as_ref(), context.request_flag("full_refresh")?),
+        (policy.as_ref(), full_refresh, run_audits),
         (
             native_field(&project, "run_id")?.str()?.extract()?,
             native_field(&preparation.lifecycle, "on_node_complete")?,

@@ -15,7 +15,7 @@ pub fn preview_changed<R: ConsumptionReads + ?Sized>(
     (policy, full_refresh): (&ChangedPolicy, bool),
 ) -> PyResult<(ChangedDecision, Vec<String>)> {
     let py: Python<'_> = plan.py();
-    let facts: BuildFacts = build_facts((plan, project), (true, full_refresh))?;
+    let facts: BuildFacts = build_facts((plan, project), (true, full_refresh, true))?;
     let (history, warnings): (ConsumptionHistory, Vec<String>) =
         read_history(py, reads, (&facts, Some(policy)))?;
     Ok((changed_decision(&facts, &history, policy), warnings))
