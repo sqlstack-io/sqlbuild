@@ -16,9 +16,9 @@ use crate::bindings::_helpers::janitor::janitor_keys::{
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
 use sqlbuild_python_project::fingerprints::main::read_latest_fingerprints::read_latest_fingerprints;
 use sqlbuild_python_project::fingerprints::models::LatestFingerprintRead;
-use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
 use sqlbuild_state::warehouse_state::models::RelationFilter;
 use std::sync::Arc;
 
@@ -398,23 +398,23 @@ fn tracked_relation_keys(
         let read: PyResult<Bound<'_, PyAny>> = match &warehouse.synced {
             Some(synced) => synced.every_fingerprint(py, (database.clone(), schema.as_str())),
             None => read_latest_fingerprints(
-            &LatestFingerprintRead {
-                database: database.clone(),
-                schema: schema.clone(),
-                table_exists: exists,
-                require_table: false,
-                node_names: None,
-                filtered_node_types: Vec::new(),
-            },
-            &native_field(&warehouse.adapter, "render_qualified_name")?,
-            (
-                Some(native_field(
-                    &warehouse.adapter,
-                    "render_read_latest_fingerprints_sql",
-                )?),
-                Some(warehouse.connection.clone()),
-                Some(native_field(&warehouse.adapter, "execute")?),
-            ),
+                &LatestFingerprintRead {
+                    database: database.clone(),
+                    schema: schema.clone(),
+                    table_exists: exists,
+                    require_table: false,
+                    node_names: None,
+                    filtered_node_types: Vec::new(),
+                },
+                &native_field(&warehouse.adapter, "render_qualified_name")?,
+                (
+                    Some(native_field(
+                        &warehouse.adapter,
+                        "render_read_latest_fingerprints_sql",
+                    )?),
+                    Some(warehouse.connection.clone()),
+                    Some(native_field(&warehouse.adapter, "execute")?),
+                ),
             ),
         };
         let fingerprint_set: Bound<'_, PyAny> = match read {

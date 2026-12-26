@@ -28,8 +28,6 @@ use crate::bindings::_helpers::janitor::janitor_planning::{
 use crate::bindings::_helpers::janitor::janitor_usage::{
     UsageSettings, check_janitor_usage, synced_usage,
 };
-use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
-use std::sync::Arc;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
@@ -45,6 +43,8 @@ use sqlbuild_python_planner::planner_phases::constants::{
     COMPILING, CONNECTING, READING_WAREHOUSE,
 };
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
+use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
+use std::sync::Arc;
 
 const UNKNOWN_VIEW_CODE: &str = "C503";
 const UNKNOWN_VIEW_HELP: &str =

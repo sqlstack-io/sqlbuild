@@ -9,10 +9,10 @@ use crate::platform::models::{
 };
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::warehouse_metadata::models::{
-    MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,
-    WarehouseRecordHashRead, WarehouseRecordHashes, WarehouseRecordRemoval, WarehouseScanTokenRead,
-    WarehouseScanTokenSave, WarehouseScanTokens, WarehouseSyncDue, WarehouseSyncDueRead,
-    WarehouseSyncResponse, WarehouseWatermarkRead,
+    CompatibilityViews, CompatibilityViewsRead, MetadataBatch, PreviewCopy, PreviewCopyRead,
+    StatisticsDueRead, StatisticsRead, WarehouseRecordHashRead, WarehouseRecordHashes,
+    WarehouseRecordRemoval, WarehouseScanTokenRead, WarehouseScanTokenSave, WarehouseScanTokens,
+    WarehouseSyncDue, WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,
 };
 use dagnet_api::api::errors::ClientError;
 use dagnet_api::api::main::client_response::client_response;
@@ -32,6 +32,16 @@ impl LocationWorkClient {
             crate::node_states::models::NodeState,
         >(&self.connection, self.location_id, target, wake)
         .await
+    }
+
+    /// The mirrored history of the old-name views in one namespace, which its catalog page checks.
+    pub async fn compatibility_views(
+        &self,
+        target: &str,
+        request: &CompatibilityViewsRead,
+    ) -> Result<CompatibilityViews, ClientError> {
+        self.post_metadata((target, Some("compatibility-views")), request)
+            .await
     }
 
     pub async fn statistics_due(

@@ -133,6 +133,7 @@ pub(crate) fn read_catalog(
             work_relation,
             created_at,
             last_altered_at,
+            still_ours: None,
         })
     };
     let mut records: Vec<WarehouseHistoryRecord> = Vec::new();

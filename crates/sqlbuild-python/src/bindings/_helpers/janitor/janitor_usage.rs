@@ -22,9 +22,9 @@ use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
 use sqlbuild_python_planner::planner_warehouse::types::WarehouseReads;
-use sqlbuild_python_base::records::types::ErrorId;
 
 const START_MESSAGE: &str = "Checking relation usage...";
 const INCOMPLETE_USAGE_CODE: &str = "C503";

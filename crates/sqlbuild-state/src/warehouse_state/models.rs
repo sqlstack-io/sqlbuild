@@ -34,6 +34,9 @@ pub struct StateRelation {
     /// When the relation last changed, where the sync records ages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_altered_at: Option<DateTime<Utc>>,
+    /// At a recorded old-name view's name, whether the sync found SQLBuild's view still there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_ours: Option<bool>,
 }
 
 /// The newest recorded fingerprint of one node identity in one state location.

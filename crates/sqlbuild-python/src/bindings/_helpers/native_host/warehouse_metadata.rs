@@ -40,6 +40,7 @@ use sqlbuild_state::state_tables::main::read_history_sql::read_history_sql;
 use sqlbuild_state::state_tables::models::{HistoryRead, NewestVersions};
 
 use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
+use crate::bindings::_helpers::janitor::janitor_old_names::mark_still_ours;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use crate::bindings::_helpers::query_command::project::ProjectInputs;
 use crate::bindings::_helpers::query_command::project::project_adapter;
@@ -242,7 +243,11 @@ fn read_page<'py>(
             return Ok((read_statistics(py, (adapter, connection), read)?, None));
         }
         WarehouseHistoryRead::Catalog(read) => {
-            return Ok((read_catalog(py, (adapter, connection), read)?, None));
+            let mut page: WarehouseHistoryPage = read_catalog(py, (adapter, connection), read)?;
+            if let Some(views) = &read.compatibility_views {
+                mark_still_ours((adapter, connection), views, &mut page)?;
+            }
+            return Ok((page, None));
         }
         WarehouseHistoryRead::SourceFreshness(read) => (
             &read.location,

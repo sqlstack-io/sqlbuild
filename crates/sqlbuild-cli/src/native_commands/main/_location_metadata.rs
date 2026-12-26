@@ -11,7 +11,8 @@ use tokio::time::Instant;
 
 use crate::native_commands::_helpers::command::paths::location_files;
 use crate::native_commands::_helpers::location::execution::{
-    begin_after_run, finish_metadata_page, load_watermark, next_scan, statistics_page,
+    begin_after_run, compatibility_views_page, finish_metadata_page, load_watermark, next_scan,
+    statistics_page,
 };
 use crate::native_commands::_helpers::location::history_read::read_metadata_page;
 use crate::native_commands::_helpers::location::sync_outcomes::{
@@ -64,6 +65,21 @@ pub(crate) async fn sync_location_metadata(
                     Err(error) => return retry_metadata(state, (error, None)),
                 },
             });
+        }
+        if state.kind() == WarehouseHistoryKind::Catalog
+            && state
+                .compatibility_views
+                .as_ref()
+                .is_none_or(|(location, _)| location != state.location())
+        {
+            let views = tokio::select! {
+                result = &mut stopped => { result?; return Ok(None); },
+                result = compatibility_views_page((client, &options.target), (&state, poll)) => match result {
+                    Ok(views) => views,
+                    Err(error) => return retry_metadata(state, (error, None)),
+                },
+            };
+            state.compatibility_views = Some((state.location().clone(), views));
         }
         if !state.watermark_loaded {
             let Some((loaded, failure)) =

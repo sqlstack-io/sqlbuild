@@ -43,6 +43,10 @@ pub(crate) fn router(
             post(warehouse_metadata::preview_copy),
         )
         .route(
+            "/api/locations/{location_id}/targets/{target}/metadata/compatibility-views",
+            post(warehouse_metadata::compatibility_views),
+        )
+        .route(
             "/api/locations/{location_id}/targets/{target}/metadata/statistics-due",
             post(warehouse_metadata::statistics_due),
         )

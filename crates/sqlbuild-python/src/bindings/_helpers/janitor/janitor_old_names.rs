@@ -13,21 +13,24 @@ use crate::bindings::_helpers::janitor::janitor_facts::{
     SchemaRelations, Warehouse, model_destinations,
 };
 use crate::bindings::_helpers::janitor::janitor_keys::{
-    Folded, Key, SchemaKey, optional, record, sorted_schemas, text, tuple,
+    Folded, Key, SchemaKey, now_utc, optional, record, sorted_schemas, text, tuple,
+};
+use pyo3::exceptions::PyValueError;
+use sqlbuild_orchestration::warehouse_metadata::models::{
+    CompatibilityViews, WarehouseHistoryPage, WarehouseHistoryRecord,
 };
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
-use sqlbuild_python_front::state_rows::main::migrations::read_histories::read_histories as read_view_histories;
-use sqlbuild_python_front::state_rows::main::migrations::stored_columns_binding::stored_columns_binding;
-use sqlbuild_python_front::state_rows::models::StateAccess;
 use sqlbuild_python_front::state_rows::constants::{MODEL_KIND, OLD_NAME_KIND};
 use sqlbuild_python_front::state_rows::main::migrations::layout::layout;
 use sqlbuild_python_front::state_rows::main::migrations::old_name_views::old_name_views;
+use sqlbuild_python_front::state_rows::main::migrations::read_histories::read_histories as read_view_histories;
+use sqlbuild_python_front::state_rows::main::migrations::stored_columns_binding::stored_columns_binding;
 use sqlbuild_python_front::state_rows::main::migrations::synced_events::synced_events;
+use sqlbuild_python_front::state_rows::models::StateAccess;
 use sqlbuild_python_planner::planner_warehouse::types::WarehouseReads;
-use sqlbuild_state::warehouse_state::models::StateLocation;
-use pyo3::exceptions::PyValueError;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
+use sqlbuild_state::warehouse_state::models::{RelationFilter, StateLocation};
 
 const IS_COMPATIBILITY_VIEW: ExecutorHost = ExecutorHost::IsCompatibilityView;
 use sqlbuild_core::constants::MIGRATION_TABLE_NAME;
@@ -261,6 +264,57 @@ fn claiming_model(destinations: &Bound<'_, PyDict>, key: &Key) -> PyResult<Optio
     Ok(None)
 }
 
+/// Marks each catalog record at the old name of a view not yet dropped with whether that view is still the one SQLBuild defined.
+pub(crate) fn mark_still_ours<'py>(
+    (adapter, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    views: &CompatibilityViews,
+    page: &mut WarehouseHistoryPage,
+) -> PyResult<()> {
+    let py: Python<'py> = adapter.py();
+    let moves: Vec<_> = views.migrations.iter().collect();
+    let steps: Vec<_> = views.old_name_views.iter().collect();
+    let histories: Bound<'py, PyAny> = old_name_views(
+        synced_events(py, &layout(MODEL_KIND)?, &moves)?.as_any(),
+        synced_events(py, &layout(OLD_NAME_KIND)?, &steps)?.as_any(),
+    )?
+    .into_any();
+    let now: Bound<'py, PyAny> = now_utc(py)?;
+    let is_compatibility_view: Bound<'py, PyAny> = host_entry(py, IS_COMPATIBILITY_VIEW)?;
+    for history in histories.try_iter()? {
+        let history: Bound<'py, PyAny> = history?;
+        let current: Bound<'py, PyAny> = status(&history, &now)?;
+        if !status_is(py, &current, "LIVE")? && !status_is(py, &current, "EXPIRED")? {
+            continue;
+        }
+        let key: Key = old_key(&history)?;
+        for record in &mut page.records {
+            let WarehouseHistoryRecord::Catalog(record) = record else {
+                continue;
+            };
+            let at_old_name: bool = !record.work_relation
+                && record.name.eq_ignore_ascii_case(&key.name)
+                && key
+                    .schema
+                    .as_deref()
+                    .is_some_and(|schema| schema.eq_ignore_ascii_case(&record.state_schema));
+            if !at_old_name {
+                continue;
+            }
+            let ours: bool = call_with(
+                &is_compatibility_view,
+                &[
+                    ("adapter", adapter.clone()),
+                    ("connection", connection.clone()),
+                    ("view", view((&key, &history), None, None)?),
+                ],
+            )?
+            .is_truthy()?;
+            record.still_ours = Some(ours);
+        }
+    }
+    Ok(())
+}
+
 /// Recorded views split into live, droppable and gone; another relation at the name is gone.
 pub(crate) fn plan_old_name_views<'py>(
     (project, warehouse): (&Bound<'py, PyAny>, &Warehouse<'py>),
@@ -335,28 +389,45 @@ pub(crate) fn plan_old_name_views<'py>(
             missing.push(view((&key, history), Some("MISSING"), None)?);
             continue;
         };
-        if let Some(synced) = &warehouse.synced {
-            // A view's definition shows whether it is still ours, and the copy holds none.
-            if matched || status_is(py, &status(history, now)?, "EXPIRED")? {
-                synced.note_unknown(format!(
-                    "whether old-name view {} is still ours to drop",
-                    key.display_name()
-                ));
-            } else {
-                live.push(plain);
+        let compatible: bool = if let Some(synced) = &warehouse.synced {
+            // The sync checks a view's definition against its history only when the server sent that history.
+            let schemas: Vec<String> = key.schema.iter().cloned().collect();
+            let names: Vec<String> = vec![key.name.clone()];
+            let still_ours: Option<bool> = synced
+                .state()
+                .janitor_relations(&RelationFilter {
+                    database: key.database.as_deref(),
+                    schemas: Some(&schemas),
+                    names: Some(&names),
+                })
+                .first()
+                .and_then(|relation| relation.still_ours);
+            match still_ours {
+                Some(ours) => ours,
+                None if matched || status_is(py, &status(history, now)?, "EXPIRED")? => {
+                    synced.note_unknown(format!(
+                        "whether old-name view {} is still ours to drop",
+                        key.display_name()
+                    ));
+                    continue;
+                }
+                None => {
+                    live.push(plain);
+                    continue;
+                }
             }
-            continue;
-        }
-        let compatible: bool = call_with(
-            &is_compatibility_view,
-            &[
-                ("adapter", warehouse.adapter.clone()),
-                ("connection", warehouse.connection.clone()),
-                ("view", plain.clone()),
-                ("relation", relation.clone()),
-            ],
-        )?
-        .is_truthy()?;
+        } else {
+            call_with(
+                &is_compatibility_view,
+                &[
+                    ("adapter", warehouse.adapter.clone()),
+                    ("connection", warehouse.connection.clone()),
+                    ("view", plain.clone()),
+                    ("relation", relation.clone()),
+                ],
+            )?
+            .is_truthy()?
+        };
         if !compatible {
             let claimed_by: Option<String> = claiming_model(&destinations, &key)?;
             missing.push(view((&key, history), Some("MISSING"), Some(claimed_by))?);

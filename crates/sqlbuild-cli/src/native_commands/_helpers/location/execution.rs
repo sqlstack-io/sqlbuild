@@ -158,8 +158,9 @@ use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECO
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::main::reconcile::record_hash::page_record_hash;
 use sqlbuild_orchestration::warehouse_metadata::models::{
-    MetadataBatch, MetadataScan, StatisticsDueRead, StatisticsRead, WarehouseHistoryKind,
-    WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
+    CompatibilityViews, CompatibilityViewsRead, MetadataBatch, MetadataScan, StatisticsDueRead,
+    StatisticsRead, WarehouseHistoryKind, WarehouseHistoryPage, WarehouseStateLocation,
+    WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
@@ -630,6 +631,7 @@ pub(crate) fn metadata_sync(
         observed_since: None,
         watermark_loaded: false,
         statistics: None,
+        compatibility_views: None,
         reconcile: true,
         reconcile_at: Instant::now(),
         reconcile_seconds,
@@ -676,9 +678,17 @@ pub(crate) fn history_request(state: &LocationMetadataSync) -> Result<Vec<u8>, C
     let request = if state.kind() == WarehouseHistoryKind::Statistics {
         json!({(kind): state.statistics.as_ref().ok_or_else(|| ControlError::Invalid("statistics eligibility page missing".into()))?})
     } else if state.kind() == WarehouseHistoryKind::Catalog {
-        json!({(kind): {
+        let mut read = json!({
             "location":state.location(),"after":state.source_after,"observed_since":state.observed_since,"limit":state.limit
-        }})
+        });
+        // Only a namespace holding old-name views sends them, so other pages stay readable by older workers.
+        if let Some((location, views)) = &state.compatibility_views
+            && location == state.location()
+            && !views.old_name_views.is_empty()
+        {
+            read["compatibility_views"] = json!(views);
+        }
+        json!({(kind): read})
     } else {
         let mut read = json!({
             "location":state.location(),"after":state.source_after,"observed_since":state.observed_since,"limit":state.limit,
@@ -713,6 +723,23 @@ pub(crate) async fn statistics_page(
                 location: state.location().clone(),
                 after,
                 limit: state.statistics_limit,
+            },
+        )
+        .await
+}
+
+/// The recorded old-name views of the namespace the next catalog page reads.
+pub(crate) async fn compatibility_views_page(
+    (client, target): (&LocationWorkClient, &str),
+    (state, poll): (&LocationMetadataSync, &LocationWorkPoll),
+) -> Result<CompatibilityViews, ClientError> {
+    client
+        .compatibility_views(
+            target,
+            &CompatibilityViewsRead {
+                session_id: poll.session_id,
+                generation: state.generation,
+                location: state.location().clone(),
             },
         )
         .await

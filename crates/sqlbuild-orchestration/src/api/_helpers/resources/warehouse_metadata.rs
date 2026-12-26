@@ -21,6 +21,7 @@ use crate::warehouse_metadata::main::ingest::ingest_old_name_views::ingest_old_n
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 use crate::warehouse_metadata::main::ingest::ingest_source_freshness::ingest_source_freshness;
 use crate::warehouse_metadata::main::ingest::ingest_statistics::ingest_statistics;
+use crate::warehouse_metadata::main::location_reads::read_compatibility_views::read_compatibility_views;
 use crate::warehouse_metadata::main::location_reads::read_preview_copy::read_preview_copy;
 use crate::warehouse_metadata::main::location_reads::read_statistics_due::read_statistics_due;
 use crate::warehouse_metadata::main::location_reads::read_sync_due::read_sync_due;
@@ -30,10 +31,11 @@ use crate::warehouse_metadata::main::reconcile::read_scan_tokens::read_scan_toke
 use crate::warehouse_metadata::main::reconcile::remove_records::remove_records;
 use crate::warehouse_metadata::main::reconcile::save_scan_token::save_scan_token;
 use crate::warehouse_metadata::models::{
-    MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,
-    WarehouseHistoryKind, WarehouseRecordHashRead, WarehouseRecordHashes, WarehouseRecordRemoval,
-    WarehouseScanTokenRead, WarehouseScanTokenSave, WarehouseScanTokens, WarehouseSyncDue,
-    WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,
+    CompatibilityViews, CompatibilityViewsRead, MetadataBatch, PreviewCopy, PreviewCopyRead,
+    StatisticsDueRead, StatisticsRead, WarehouseHistoryKind, WarehouseRecordHashRead,
+    WarehouseRecordHashes, WarehouseRecordRemoval, WarehouseScanTokenRead, WarehouseScanTokenSave,
+    WarehouseScanTokens, WarehouseSyncDue, WarehouseSyncDueRead, WarehouseSyncResponse,
+    WarehouseWatermarkRead,
 };
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::TokenIdentity;
@@ -89,6 +91,23 @@ pub(crate) async fn statistics_due(
     require_location(&identity, location_id)?;
     Ok(Json(
         read_statistics_due(&store, (location_id, &target), &request).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/compatibility-views",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = CompatibilityViewsRead,
+    responses((status = 200, body = CompatibilityViews), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
+        (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
+pub(crate) async fn compatibility_views(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Json(request): Json<CompatibilityViewsRead>,
+) -> Result<Json<CompatibilityViews>, ApiError> {
+    require_location(&identity, location_id)?;
+    Ok(Json(
+        read_compatibility_views(&store, (location_id, &target), &request).await?,
     ))
 }
 

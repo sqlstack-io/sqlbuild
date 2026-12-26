@@ -36,12 +36,13 @@ use crate::sensors::models::SensorDefinition;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::location_reads::{
-    read_preview_copy::read_preview_copy, read_statistics_due::read_statistics_due,
-    read_sync_due::read_sync_due, read_watermark::read_watermark,
+    read_compatibility_views::read_compatibility_views, read_preview_copy::read_preview_copy,
+    read_statistics_due::read_statistics_due, read_sync_due::read_sync_due,
+    read_watermark::read_watermark,
 };
 use crate::warehouse_metadata::models::{
-    PreviewCopyRead, StatisticsDueRead, WarehouseHistoryKind, WarehouseStateLocation,
-    WarehouseSyncDueRead, WarehouseWatermarkRead,
+    CompatibilityViewsRead, PreviewCopyRead, StatisticsDueRead, WarehouseHistoryKind,
+    WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
 use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
@@ -714,11 +715,19 @@ fn given_location_reads_when_recording_their_transactions_then_none_takes_a_writ
                     migrations: true,
                 };
                 let (copy, copy_modes) = begun(read_preview_copy(store, scope, &preview)).await;
+                let compatibility = CompatibilityViewsRead {
+                    session_id,
+                    generation,
+                    location: namespace.clone(),
+                };
+                let (views, views_modes) =
+                    begun(read_compatibility_views(store, scope, &compatibility)).await;
                 for (name, modes) in [
                     ("watermark", modes),
                     ("sync due", due_modes),
                     ("statistics due", statistics_modes),
                     ("preview copy", copy_modes),
+                    ("compatibility views", views_modes),
                 ] {
                     assert_eq!(
                         (
@@ -735,6 +744,7 @@ fn given_location_reads_when_recording_their_transactions_then_none_takes_a_writ
                     due.map(|_| ()),
                     statistics.map(|_| ()),
                     copy.map(|_| ()),
+                    views.map(|_| ()),
                 ];
                 for result in answered {
                     assert_eq!(

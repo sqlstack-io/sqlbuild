@@ -1,5 +1,7 @@
 //! Warehouse metadata contracts compiled within the warehouse metadata owner.
 
+#[path = "test_compatibility_views.rs"]
+mod compatibility_views;
 #[path = "helpers.rs"]
 mod helpers;
 #[path = "test_ingest_page_costs.rs"]

@@ -58,8 +58,8 @@ use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_
 use sqlbuild_python_planner::planner_phases::constants::DISCOVERING;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
 use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
-use sqlbuild_state::warehouse_state::models::WarehouseState;
 use sqlbuild_python_project::planner_phases::main::object::object;
+use sqlbuild_state::warehouse_state::models::WarehouseState;
 
 const COMMAND_NAME: &str = "janitor";
 /// The code of a cleanup that needs a confirmation stdin cannot give.

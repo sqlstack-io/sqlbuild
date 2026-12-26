@@ -85,6 +85,7 @@ pub(crate) fn relation(database: Option<&str>, schema: &str, name: &str) -> Stat
         }]),
         created_at: None,
         last_altered_at: None,
+        still_ours: None,
     }
 }
 
