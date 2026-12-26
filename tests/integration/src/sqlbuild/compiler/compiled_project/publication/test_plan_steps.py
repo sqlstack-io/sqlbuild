@@ -117,13 +117,13 @@ _FRESHNESS_FILES: dict[str, str] = {
             ],
         ),
         RuntimePlanStepsTestCase(
-            description="a janitor",
+            description="a janitor planned from the synced copy",
             command=["janitor", "--target", "development", "--json", "--no-color"],
             previews="janitor",
             expected_steps=[
+                "Loading the synced warehouse state",
                 "Discovering the project",
                 "Compiling the project",
-                "Connecting to the warehouse",
                 "Reading warehouse state",
             ],
         ),

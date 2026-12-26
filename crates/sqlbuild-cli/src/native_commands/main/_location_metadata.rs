@@ -3,15 +3,15 @@
 use std::future::Future;
 use std::path::Path;
 
+use dagnet_api::api::errors::ClientError;
 use dagnet_server::platform::models::LocationWorkPoll;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::platform::models::LocationWorkClient;
-use sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind;
 use tokio::time::Instant;
 
 use crate::native_commands::_helpers::command::paths::location_files;
 use crate::native_commands::_helpers::location::execution::{
-    begin_after_run, finish_metadata_page, load_watermark, next_scan, statistics_page,
+    begin_after_run, finish_metadata_page, load_watermark, next_scan, page_inputs,
 };
 use crate::native_commands::_helpers::location::history_read::read_metadata_page;
 use crate::native_commands::_helpers::location::sync_outcomes::{
@@ -56,14 +56,13 @@ pub(crate) async fn sync_location_metadata(
         }
     }
     if state.pending.is_none() {
-        if state.kind() == WarehouseHistoryKind::Statistics && state.statistics.is_none() {
-            state.statistics = Some(tokio::select! {
-                result = &mut stopped => { result?; return Ok(None); },
-                result = statistics_page((client, &options.target), (&state, poll)) => match result {
-                    Ok(page) => page,
-                    Err(error) => return retry_metadata(state, (error, None)),
-                },
-            });
+        let failure: Option<ClientError>;
+        (state, failure) = tokio::select! {
+            result = &mut stopped => { result?; return Ok(None); },
+            inputs = page_inputs(state, (client, &options.target), poll) => inputs,
+        };
+        if let Some(error) = failure {
+            return retry_metadata(state, (error, None));
         }
         if !state.watermark_loaded {
             let Some((loaded, failure)) =

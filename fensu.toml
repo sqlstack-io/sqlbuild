@@ -419,6 +419,16 @@ symbols = ["leftover_review_schemas"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
+modules = ["sqlbuild.executor.review.main.forget_review_marker"]
+symbols = ["forget_review_marker"]
+reason = "Native code resolves these through the sqlbuild._native_host name table."
+
+[[targets.python.dead_code.roots]]
+modules = ["sqlbuild.executor.review.main.marked_leftover_review_schemas"]
+symbols = ["marked_leftover_review_schemas"]
+reason = "Native code resolves these through the sqlbuild._native_host name table."
+
+[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.executor.diff.exceptions"]
 symbols = ["FullDiffSizeGuardError"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
@@ -1833,6 +1843,10 @@ allowed_paths = [
 allowed_paths = [
     "crates/sqlbuild-python/src/bindings/_helpers/plan_command/plan.rs=Only a location's plan preview plans through the synced reads and reports what they left unknown.",
     "crates/sqlbuild-python/src/bindings/_helpers/clone/clone_preview.rs=A clone's plan preview plans through the synced reads and reports what they left unknown; the clone run reads live.",
+    "crates/sqlbuild-python/src/bindings/_helpers/janitor/janitor_command.rs=A janitor's plan preview plans through the synced reads and reports what they left unknown; the janitor run reads live.",
+    "crates/sqlbuild-python/src/bindings/_helpers/janitor/janitor_facts.rs=Answers a janitor preview's listing, fingerprint and inspection reads from the synced reads instead of a connection.",
+    "crates/sqlbuild-python/src/bindings/_helpers/janitor/janitor_phases.rs=Hands a janitor preview's synced reads to the phases that read the warehouse.",
+    "crates/sqlbuild-python/src/bindings/_helpers/janitor/janitor_usage.rs=Notes each archive candidate's usage unknown in a janitor preview, whose synced copy holds no query history.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/_helpers/synced/exception_types.rs=Defines the preview's refusal error.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/_helpers/synced/synced_reads.rs=Answers the planner's warehouse reads from the synced state.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/main/reads/is_refused_access.rs=Tells a preview's refused read apart, so freshness planning leaves the source unknown.",

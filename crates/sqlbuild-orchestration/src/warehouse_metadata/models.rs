@@ -904,7 +904,20 @@ pub struct WarehouseCatalogRecord {
     pub state_schema: String,
     pub name: String,
     pub relation_type: String,
-    pub columns: Vec<WarehouseCatalogColumn>,
+    /// The relation's columns in order; `None` when the sync did not read them: a work relation, or a relation whose columns the adapter can't read.
+    pub columns: Option<Vec<WarehouseCatalogColumn>>,
+    /// A build's work relation, an archive or a query-diff artifact: listed for the janitor's plan, never planned from.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub work_relation: bool,
+    /// When the warehouse created the relation, where its listing says so without another read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Utc>>,
+    /// When the warehouse last altered the relation, where its listing says so without another read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_altered_at: Option<DateTime<Utc>>,
+    /// For an old-name view not yet dropped, whether it is still the view SQLBuild defined there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_ours: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -915,6 +928,26 @@ pub struct CatalogRead {
     /// Catalog reads reject watermarks; the shared reader envelope supplies null.
     pub observed_since: Option<DateTime<Utc>>,
     pub limit: Option<usize>,
+    /// The recorded history of the old-name views in this namespace, whose views the read checks are still ours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compatibility_views: Option<CompatibilityViews>,
+}
+
+/// The old-name views a namespace holds, asked for before its catalog page is read.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompatibilityViewsRead {
+    pub session_id: Uuid,
+    pub generation: i64,
+    pub location: WarehouseStateLocation,
+}
+
+/// The mirrored history of every old-name view at a name in one namespace: its steps and the moves they belong to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompatibilityViews {
+    pub migrations: Vec<WarehouseMigrationRecord>,
+    pub old_name_views: Vec<WarehouseOldNameRecord>,
 }
 
 /// Read one exact physical namespace; an omitted database means SQL NULL, never a wildcard.

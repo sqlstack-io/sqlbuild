@@ -17,6 +17,7 @@ use sqlbuild_python_base::invocation_phases::constants::{INSPECTED_PHASE, PLANNE
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
 use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
+use sqlbuild_python_planner::planner_warehouse::types::WarehouseReads;
 
 use crate::bindings::_helpers::janitor::janitor_classification::Candidate;
 use crate::bindings::_helpers::janitor::janitor_classification::Policy;
@@ -173,6 +174,27 @@ fn review_schema_candidates<'py>(
         return Ok(Vec::new());
     };
     let max_age: Bound<'py, PyAny> = days(py, LEFTOVER_REVIEW_SCHEMA_AGE_DAYS)?;
+    if let Some(synced) = &warehouse.synced {
+        let database: Option<String> = target_location(project, "effective_target_database")?;
+        let leftovers: Vec<Bound<'py, PyAny>> = call_with(
+            &host_entry(py, ExecutorHost::MarkedLeftoverReviewSchemas)?,
+            &[
+                (
+                    "fingerprints",
+                    synced.every_fingerprint(py, (database, schema.as_str()))?,
+                ),
+                ("now", now.clone()),
+                ("max_age", max_age),
+            ],
+        )?
+        .try_iter()?
+        .collect::<PyResult<_>>()?;
+        for leftover in &leftovers {
+            let review: String = native_field(leftover, "schema")?.extract()?;
+            synced.note_unknown(format!("whether review schema {review} still exists"));
+        }
+        return Ok(leftovers);
+    }
     let leftovers: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::LeftoverReviewSchemas)?,
         &[
@@ -508,6 +530,7 @@ pub(crate) fn build_janitor_plan_binding<'py>(
     let warehouse = Warehouse {
         adapter: arguments.value("adapter")?,
         connection: arguments.value("connection")?,
+        synced: None,
     };
     let project: Bound<'py, PyAny> = arguments.value("project")?;
     let own_tables: OwnTablesLocation = target_location(&project, "effective_target_schema")?

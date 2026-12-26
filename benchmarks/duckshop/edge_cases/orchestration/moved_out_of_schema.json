@@ -1,0 +1,10 @@
+{
+  "description": "The only model in the legacy schema moves to the target's own schema and leaves a one-second old-name view behind, so no model's destination is the legacy schema any more and a sync of the target's catalog never reads it.",
+  "origin_models": {
+    "legacy_orders": "MODEL (description 'Orders.', materialized table, schema legacy);\nSELECT 1 AS amount\n"
+  },
+  "moved_models": {
+    "orders_archive": "MODEL (description 'Orders.', materialized table, migrate_from legacy.legacy_orders, old_name_view 1s);\nSELECT 1 AS amount\n"
+  },
+  "replace_sql": "SELECT 1"
+}

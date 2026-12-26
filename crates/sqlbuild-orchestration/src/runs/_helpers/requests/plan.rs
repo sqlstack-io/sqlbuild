@@ -83,9 +83,9 @@ pub(in crate::runs) async fn request_plan_in(
             "a plan previews a build, a clone or a janitor; sqb {verb} cannot be planned"
         )));
     }
-    if request.live && frozen.command != RunCommand::Clone {
+    if request.live && frozen.command == RunCommand::Build {
         return Err(ControlError::Invalid(
-            "only a clone's plan can be checked live: a build's plan always reads the synced copy, and a janitor's always reads the warehouse".into(),
+            "a build's plan always reads the synced copy; only a clone's or a janitor's plan can be checked live".into(),
         ));
     }
     let command_action = match frozen.command {

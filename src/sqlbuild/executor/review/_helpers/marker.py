@@ -1,9 +1,9 @@
-"""Write and read the immutable ownership markers of review schemas."""
+"""Write, read and, once their schema is dropped, delete the ownership markers of review schemas."""
 
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlbuild._native import (
@@ -17,6 +17,7 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import RelationLookup
 from sqlbuild.adapter.relations.main.relation_lookup import build_relation_lookup
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.review.constants import REVIEW_MARKER_VERSION, REVIEW_SCHEMA_NODE_TYPE
 from sqlbuild.executor.review.models import LeftoverReviewSchema, ReviewSchemaMarker
 
@@ -59,6 +60,23 @@ def write_review_marker(
     )
 
 
+def delete_review_marker(
+    *, adapter: BaseAdapter, connection: Any, marker: ReviewSchemaMarker
+) -> None:
+    """Delete the marker of `marker.schema`, now dropped, so the janitor stops listing it."""
+
+    if parse_review_schema_name(marker.schema) is None:
+        raise ExecutorInputError(f"not a review schema name: {marker.schema!r}")
+    table: str | None = adapter.render_qualified_name(
+        database=marker.marker_database, schema=marker.marker_schema, name=FINGERPRINT_TABLE_NAME
+    )
+    _ = adapter.execute(
+        connection=connection,
+        sql=f"DELETE FROM {table} WHERE node_type = '{REVIEW_SCHEMA_NODE_TYPE}' "
+        f"AND node_name = '{marker.schema}'",
+    )
+
+
 def marked_review_schemas(
     *, adapter: BaseAdapter, connection: Any, database: str | None, schema: str
 ) -> tuple[LeftoverReviewSchema, ...]:
@@ -78,6 +96,12 @@ def marked_review_schemas(
         render_qualified_name=adapter.render_qualified_name,
         render_read_latest_sql=adapter.render_read_latest_fingerprints_sql,
     )
+    return review_schemas_marked_in(fingerprints=fingerprints)
+
+
+def review_schemas_marked_in(*, fingerprints: FingerprintSet) -> tuple[LeftoverReviewSchema, ...]:
+    """The review schemas these fingerprints mark, oldest first, with the time each name encodes."""
+
     marked: list[LeftoverReviewSchema] = []
     for (node_type, _), fingerprint in (fingerprints.fingerprints_by_identity or {}).items():
         if node_type != REVIEW_SCHEMA_NODE_TYPE or fingerprint.target_schema is None:
@@ -93,3 +117,11 @@ def marked_review_schemas(
             )
         )
     return tuple(sorted(marked, key=lambda item: (item.created_at, item.schema)))
+
+
+def outlived(
+    *, leftovers: tuple[LeftoverReviewSchema, ...], now: datetime, max_age: timedelta
+) -> tuple[LeftoverReviewSchema, ...]:
+    """The marked review schemas at least `max_age` old, so no review run still uses them."""
+
+    return tuple(leftover for leftover in leftovers if now - leftover.created_at >= max_age)

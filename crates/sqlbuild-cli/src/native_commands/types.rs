@@ -55,7 +55,7 @@ pub(crate) type PlanSettings<'a> = (
     &'a std::collections::BTreeSet<String>,
 );
 
-/// What a plan previews, a build or what a clone or janitor would do, and whether a clone plans from the live warehouse.
+/// What a plan previews, a build or what a clone or janitor would do, and whether a clone or janitor plans from the live warehouse.
 pub(crate) type PlanPreview = (sqlbuild_orchestration::runs::models::RunCommand, bool);
 
 /// Whether a plan request plans anew instead of returning a kept plan, and what it previews.

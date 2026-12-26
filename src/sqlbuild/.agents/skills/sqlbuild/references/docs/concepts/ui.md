@@ -35,9 +35,8 @@ history, and participating jobs.
 ## Plan previews and ad-hoc runs
 
 **Plan** previews what a `build`, `test`, `seed`, `audit`, `freshness`, `load`, `clone`, or
-`janitor` command will do before launching it. Builds and clones plan against synced warehouse
-metadata, so previewing them never wakes a suspended warehouse; a janitor's plan reads the live
-warehouse. See [Plans and ad-hoc runs](orchestration/ui.md#plan-builds)
+`janitor` command will do before launching it. Builds, clones, and janitors plan against synced
+warehouse metadata, so previewing them never wakes a suspended warehouse. See [Plans and ad-hoc runs](orchestration/ui.md#plan-builds)
 for permission rules, rerun shortcuts, and API endpoints.
 
 ## Run timelines and logs

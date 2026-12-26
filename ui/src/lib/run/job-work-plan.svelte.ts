@@ -1,5 +1,5 @@
 // A clone or janitor job's own plan, which the Plan page shows in place of a build's: frozen as its launch is, from
-// the publication the job is from, and read from the live warehouse, so previewing it needs the job's own permission.
+// the publication the job is from, so previewing it needs the job's own permission.
 
 import type { JobDetail, LaunchVerb, PlanProgress, WorkPlan } from '$lib/api';
 import type { OwnPlanPage } from '@sqlstack/dagnet-ui/plan-page/host';
@@ -7,7 +7,7 @@ import { app } from '$lib/state/app.svelte';
 
 export function jobWorkPlan(page: OwnPlanPage<LaunchVerb, JobDetail, 'clone' | 'janitor'>) {
 	const jobWork = $derived(page.kind);
-	/** The permission previewing the job needs: its plan reads the live warehouse. */
+	/** The permission previewing the job needs, the same its run needs. */
 	const workCapability = $derived(jobWork === 'clone' ? ('run.clone' as const) : jobWork === 'janitor' ? ('run.janitor' as const) : null);
 	const workMissing = $derived(workCapability && !app.can(workCapability) ? workCapability : null);
 	/** Options only a build job takes, typed on a clone or janitor job. */

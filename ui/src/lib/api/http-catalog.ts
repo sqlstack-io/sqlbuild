@@ -382,7 +382,7 @@ export function warehouseOf(
       .replace(/^base table$/, "table"),
     rows: newest?.row_count ?? null,
     bytes: newest?.byte_count ?? null,
-    columns: record.columns.map((c) => ({
+    columns: (record.columns ?? []).map((c) => ({
       name: c.name,
       actualType: c.data_type,
     })),

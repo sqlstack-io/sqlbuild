@@ -1007,6 +1007,11 @@ class SnowflakeAdapter(
     def supports_relation_age_metadata(self) -> bool:
         return True
 
+    def syncs_relation_ages(self) -> bool:
+        """Return True because the relation listing already carries created and last_altered."""
+
+        return True
+
     def supports_table_freshness_metadata(self) -> bool:
         return True
 

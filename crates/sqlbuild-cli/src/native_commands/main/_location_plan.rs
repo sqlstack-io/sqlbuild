@@ -57,7 +57,7 @@ pub(super) async fn plan_location(
     .await
 }
 
-/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone plans from the synced copy, pinned until the runtime answers, unless asked to plan `live`, and a janitor from the live warehouse, neither ever from a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
+/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone or janitor plans from the synced copy, pinned until the runtime answers, unless asked to plan `live`, never from a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
 async fn plan_one(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     ((selection, jobs), (settings, given), (fresh, upstream, (previews, live))): (
@@ -86,7 +86,7 @@ async fn plan_one(
         Err(message) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
     };
     tokio::pin!(stopped);
-    let from_copy: bool = previews == RunCommand::Build || (previews == RunCommand::Clone && !live);
+    let from_copy: bool = previews == RunCommand::Build || !live;
     let planned: Option<PinnedCopy> = if from_copy {
         match read_copy(
             options,
