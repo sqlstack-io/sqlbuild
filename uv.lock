@@ -647,7 +647,7 @@ wheels = [
 
 [[package]]
 name = "dagnet"
-version = "0.19.0"
+version = "0.20.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
@@ -657,12 +657,12 @@ dependencies = [
     { name = "uuid6" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/ce/a88cbe80387101be27b7f4756813bdf151c5c4826e720968fde7af624c58/dagnet-0.19.0.tar.gz", hash = "sha256:7a70eeb5e731c80fc34fa2a0f3500427ab4b1c643faf427f472c60b0e0449518", size = 1551141, upload-time = "2026-12-26T11:14:38.096Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/10/146219cc8a049c3187d9f4a57d55db2622cbee4b36f96cef298c4f6b9f25/dagnet-0.20.0.tar.gz", hash = "sha256:3a35577bd2297e58be401adff3d4868cdaa2838b3771ad8e3afbafb840489f3b", size = 1571258, upload-time = "2026-12-26T22:01:27.929Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d5/f4/11500f23eb765c481268fb1e21e4917b5a9e11941b535ed4c24940f3022a/dagnet-0.19.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:5322d51c117c3d3a2100a601344be866aac97bb23a117d486b6073c669826b31", size = 18989290, upload-time = "2026-12-26T11:14:28.812Z" },
-    { url = "https://files.pythonhosted.org/packages/67/4a/509e86d22c78170ba5a719083f493b6403a8e9c8267600969df82635381d/dagnet-0.19.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:0af1454f994b9f5295d94dc112bea49c965f63124a6f5c166267cb073affb863", size = 20604434, upload-time = "2026-12-26T11:14:31.193Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/a2/15bc199d63de6c0460356089da9f288d9ec9efc160d5c63a96dbaadbabf3/dagnet-0.19.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:e3fd6036f372395cd967104b8a22324acdf105d9dadae26951717abbb9027038", size = 21295195, upload-time = "2026-12-26T11:14:33.72Z" },
-    { url = "https://files.pythonhosted.org/packages/41/7d/e2c489534749f361cedad102ecb2335a855a824e54f239b8e09c120d6cea/dagnet-0.19.0-cp312-abi3-win_amd64.whl", hash = "sha256:d8803fc55706271e39184341e08a267a15f2d7b9e27e382fa87b936f5bca0920", size = 21498821, upload-time = "2026-12-26T11:14:36.09Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/06/5388eaf65b6fa60c80a25fc367e20d1e777d225c0e01d5db78bb8d75fe0d/dagnet-0.20.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:0d82a9bf5bc59710f93c9fe3000bc899a5a63e3d09b5845d5e20cb4db2132b29", size = 18960874, upload-time = "2026-12-26T22:01:15.554Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/c9/bbe10d7b12cce4d513b710667889b137edc3e3fb62cdebed6ac725c01354/dagnet-0.20.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:a00afddf38b5dde0906cc78147048dc53178163ceb4b0c4f8c08da56c98dfe45", size = 20601072, upload-time = "2026-12-26T22:01:18.843Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/26/f4d08c0c49ee64b42b1e93ded38e2e86fc3f9f96dab0210438f6832e1039/dagnet-0.20.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:10306203363474f49337dde829935616fbf842fdf6cfbb06fb1b40aad1ed9892", size = 21303959, upload-time = "2026-12-26T22:01:22.469Z" },
+    { url = "https://files.pythonhosted.org/packages/57/56/b40aee9e9d3548fb2990cb4b772902f8de7ee5554a97ece2165f82f23147/dagnet-0.20.0-cp312-abi3-win_amd64.whl", hash = "sha256:daefb21792808dbd3064e2b082c39a0abafe59b2b1370687dd44bf5de0f519b1", size = 21507765, upload-time = "2026-12-26T22:01:25.815Z" },
 ]
 
 [[package]]
@@ -3853,36 +3853,36 @@ wheels = [
 
 [[package]]
 name = "sqlbabel"
-version = "0.154.0"
+version = "0.160.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "sqlbabel-cli" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/fb/ad725444c1f9da2b373bd4c605c06b50c90684a0b322cd0f3d487db96678/sqlbabel-0.154.0.tar.gz", hash = "sha256:4e171b15c598ac54693494d976e7a32f55efdc196612046755f49f724a696a6f", size = 6353605, upload-time = "2026-12-25T18:57:29.326Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/aa/7c/02d847417d4b8fa3c8cd05b3573206ca62064e848be5b1b36c10f7de719a/sqlbabel-0.160.0.tar.gz", hash = "sha256:369aa6f2cbb69ebe0e2458c84576ffbc3671d1275be4ec3c80d294e70ca518a9", size = 6434308, upload-time = "2026-12-26T17:33:58.764Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/aa/b5/f532f634aa481f8b6277eb5e30a3cfbac82d67edf6d7b7634ac0243ba50a/sqlbabel-0.154.0-cp312-abi3-macosx_10_15_x86_64.whl", hash = "sha256:ed8fd91e189e3e3fc9b56ac8b8d4ccd031e2bc351f5ca7331a41f4a93d03283f", size = 51845815, upload-time = "2026-12-25T18:57:13.304Z" },
-    { url = "https://files.pythonhosted.org/packages/04/8e/a1dac45b4d9e2159beab116403b649579aee00d9475cf077b3167526abfc/sqlbabel-0.154.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:695dbb8c954a981f939d0170c35ef8c5f5d918f4316ec96f2078c693fc9d2ce7", size = 47609178, upload-time = "2026-12-25T18:57:16.384Z" },
-    { url = "https://files.pythonhosted.org/packages/de/6c/741fdb139390c5a07d3938711c4c82681b9bc757781e0fd0cdb0a61636f6/sqlbabel-0.154.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:fd2e2b24ff7be607a40fd8991cb3bbb8c1e9145bfcaf8a4f102e836bc3dec080", size = 49775270, upload-time = "2026-12-25T18:57:20.25Z" },
-    { url = "https://files.pythonhosted.org/packages/6d/94/18b1ea28ca361a84093d08a609b248069b3b6bdb424ff92554aff7c5278c/sqlbabel-0.154.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:7d0c056322835f4f7874cafec5beeb73e806e00a55470b3e5984644d721bcd8f", size = 55378114, upload-time = "2026-12-25T18:57:23.457Z" },
-    { url = "https://files.pythonhosted.org/packages/68/6c/ce63bca32226a92e4965db640e07b14d9cb8a05c5b1cf002794914ffa3cb/sqlbabel-0.154.0-cp312-abi3-win_amd64.whl", hash = "sha256:129f7de3f5eecd2dc70350f040db6382cd6026740442c35574584b4649baabcf", size = 53778260, upload-time = "2026-12-25T18:57:26.593Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/4c/7e9d8a18c610f42de4890e827a60fed3080b073c05bceda6d7d4d908328c/sqlbabel-0.160.0-cp312-abi3-macosx_10_15_x86_64.whl", hash = "sha256:56cbf032def172ec36605275562a7c6719c8c6cbad2cda8a5c1eadae7b858e9b", size = 51853860, upload-time = "2026-12-26T17:33:45.508Z" },
+    { url = "https://files.pythonhosted.org/packages/99/75/3b5298225ad40f1536ddff73f9a44c8f77d09b8f9ba611c1c45cfb51f316/sqlbabel-0.160.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:6aeb8fb027532cf16de0892df3f1704ba52966fae05c5c8ef02565229fdd4381", size = 47623928, upload-time = "2026-12-26T17:33:48.175Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/bc/4b56745b7949b5f996503e582a70f2b3c44dcca29643d20f68bac561395b/sqlbabel-0.160.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:1a775b425f3be6a2103faa1456335f2577868e2676acc042d94e478fa3461f82", size = 49856301, upload-time = "2026-12-26T17:33:50.871Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/9f/dfd7d42545cb68cb90c9d335432bc82c00bb2c1f027ef0ec3c679179fda4/sqlbabel-0.160.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:01f5877c04fa3cbae8188e354a2d5e3315a6c5693d85909fb89f7605788e9082", size = 55455768, upload-time = "2026-12-26T17:33:53.92Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/b2/ebb5e56fe868112b973fddc5fd1d58e7fd21cb55759a4723c1a5a5edfec3/sqlbabel-0.160.0-cp312-abi3-win_amd64.whl", hash = "sha256:6bbe19f309de6e10d8f76333b6a7718933ca12a587bf5bdb076a8bc83997fa8e", size = 53874975, upload-time = "2026-12-26T17:33:56.554Z" },
 ]
 
 [[package]]
 name = "sqlbabel-cli"
-version = "0.154.0"
+version = "0.160.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b3/22/6bf26add30e17309c8573d7c3d9785e5f5b5702b78c8d48b1a5b92bc0e29/sqlbabel_cli-0.154.0.tar.gz", hash = "sha256:55cc78528a521d5c1398e42a8667a766a41087f15354b49a26b4e58f54244465", size = 6347645, upload-time = "2026-12-25T18:57:01.696Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b9/92/7142ba6cf5f9fefa03dffdaab3af0534da33f9e2f62926ec225d8a726bd1/sqlbabel_cli-0.160.0.tar.gz", hash = "sha256:dcb73fdb6cc5a4ba5ec2eb233ba28a6ee51c8e44d4fb5c119ba4a9f90b6c424e", size = 6426822, upload-time = "2026-12-26T17:33:35.09Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ab/59/4bfcd44c2ebe18e96df4f1154974793fe3d23f937a0ae34903cd3110483c/sqlbabel_cli-0.154.0-py3-none-macosx_10_15_x86_64.whl", hash = "sha256:8b5d9b132f2136580e2eff87facf7bf529a75e6b3427a91324adfe37f03a6917", size = 58823584, upload-time = "2026-12-25T18:56:41.363Z" },
-    { url = "https://files.pythonhosted.org/packages/fe/dd/3ff34b4409580b9ebc034d976af7b5952c05b4c4bee196a429f5864ed988/sqlbabel_cli-0.154.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:e810839ddbe94b7e19da1bf3d93a2415e3ab6b011193f2f931ef2f43fbe9ff68", size = 53900060, upload-time = "2026-12-25T18:56:45.954Z" },
-    { url = "https://files.pythonhosted.org/packages/75/cf/d5619cdb83cf7626b61a8045ab6ad13dc3746bb62a7f606f8c1ce203c3b4/sqlbabel_cli-0.154.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:53786c4667c90cb740af899211408b10cdf4bcd2887475907976656a8e7b1cfa", size = 55427506, upload-time = "2026-12-25T18:56:50.14Z" },
-    { url = "https://files.pythonhosted.org/packages/03/dd/9ffc219b595d35296e33faaf0b677b6e724240991355c985c4dbd463acdc/sqlbabel_cli-0.154.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:95191b4abf089d311d7bc3f363862714d21f63e5cf78f41886d047b96b85a337", size = 61317879, upload-time = "2026-12-25T18:56:54.365Z" },
-    { url = "https://files.pythonhosted.org/packages/27/8a/280bb8a6c8bde4f8f477278350daa943e64424a58abf9735b072ee198fa0/sqlbabel_cli-0.154.0-py3-none-win_amd64.whl", hash = "sha256:835809c999a4d9d6b1b531de86bff3acd30715c56d290aa927950a98c16143cf", size = 60375989, upload-time = "2026-12-25T18:56:58.602Z" },
+    { url = "https://files.pythonhosted.org/packages/00/b6/98f4b143f581ac8f9455fcd4168b8eac30eb11760eac16fe658e0705c604/sqlbabel_cli-0.160.0-py3-none-macosx_10_15_x86_64.whl", hash = "sha256:b98ae9c329b0ba6359c68f176c98fc8240d248402bf621e12fb233b7fdbbe559", size = 58995724, upload-time = "2026-12-26T17:33:20.228Z" },
+    { url = "https://files.pythonhosted.org/packages/75/47/6e443d72506d786a8b9f25b79c0ec433a95df742a9c235b495be039b0ef6/sqlbabel_cli-0.160.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:d630a4f4a847d4a449f719705a9bf4ed8aceb6d6d48e81f340d2c324ff49bc5f", size = 54109849, upload-time = "2026-12-26T17:33:23.253Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/60/9e7a9b949fa1dd233bb85d32a7652966638242478fe4ae5159506265af76/sqlbabel_cli-0.160.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:80d7ffbe20829dd3f326f8db724fac56355a7c41c0f06b166905b0e51048ed6e", size = 55620982, upload-time = "2026-12-26T17:33:26.183Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/ec/003cfb6ab59218a599dc55cf624d453461e6a71c9d49ab89765a25e7ee67/sqlbabel_cli-0.160.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:ec3de63056687bcd4390a0fd93de0d2d7500d2797990aff765a076e34cf678a5", size = 61462771, upload-time = "2026-12-26T17:33:29.324Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/3e/9f1e07f330ecde2a4e9b4b2e0968e6809ee3f96148f755ea86cf4c964533/sqlbabel_cli-0.160.0-py3-none-win_amd64.whl", hash = "sha256:0c7c4509e1a83f9e3e27298e4c3a607331e45212d7780058b8ac996e618f9b5c", size = 60443626, upload-time = "2026-12-26T17:33:32.774Z" },
 ]
 
 [[package]]
 name = "sqlbuild"
-version = "0.412.2"
+version = "0.412.3"
 source = { editable = "." }
 dependencies = [
     { name = "dagnet" },
@@ -3954,7 +3954,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=0.15" },
-    { name = "dagnet", specifier = "==0.19.0" },
+    { name = "dagnet", specifier = "==0.20.0" },
     { name = "dagster", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "dagster-webserver", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "databricks-sdk", marker = "extra == 'databricks'", specifier = ">=0.47.0" },
@@ -3971,7 +3971,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "rivers", marker = "extra == 'rivers'", specifier = ">=0.1.4" },
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
-    { name = "sqlbabel", specifier = "==0.154.0" },
+    { name = "sqlbabel", specifier = "==0.160.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
     { name = "sqlload-api", specifier = "==0.122.0" },
 ]

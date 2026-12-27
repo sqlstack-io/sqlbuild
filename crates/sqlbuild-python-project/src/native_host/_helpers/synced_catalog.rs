@@ -98,6 +98,7 @@ pub(crate) fn synced_row<'py>(
     let columns: Vec<(String, String)> = record
         .columns
         .iter()
+        .flatten()
         .map(|column| (column.name.clone(), column.data_type.clone()))
         .collect();
     PyTuple::new(

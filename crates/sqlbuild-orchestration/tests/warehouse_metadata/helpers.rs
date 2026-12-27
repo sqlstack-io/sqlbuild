@@ -17,11 +17,15 @@ use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
 use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
 use crate::warehouse_metadata::main::ingest::ingest_janitor_events::ingest_janitor_events;
+use crate::warehouse_metadata::main::ingest::ingest_migrations::ingest_migrations;
+use crate::warehouse_metadata::main::ingest::ingest_old_name_views::ingest_old_name_views;
+use crate::warehouse_metadata::main::location_reads::read_compatibility_views::read_compatibility_views;
 use crate::warehouse_metadata::main::reconcile::read_record_hashes::read_record_hashes;
 use crate::warehouse_metadata::main::reconcile::remove_records::remove_records;
 use crate::warehouse_metadata::models::{
-    MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseJanitorRecord,
-    WarehouseRecordHashRead, WarehouseRecordRemoval, WarehouseStateLocation,
+    CompatibilityViewsRead, MetadataBatch, MetadataScan, WarehouseHistoryKind,
+    WarehouseJanitorRecord, WarehouseRecordHashRead, WarehouseRecordRemoval,
+    WarehouseStateLocation,
 };
 use crate::warehouse_metadata::tests::test_types::{
     IngestPage, IngestPageCostTestCase, PageCost, ReconcileOutcome,
@@ -32,12 +36,16 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 use dagnet_store::store::testing::{LONGEST_HOLD, STATEMENTS, TRANSACTIONS};
 
-/// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
+/// A copy as the server serves it: a relation, one whose columns the sync could not read, a build's work relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
     json!({
         "synced_at": "2026-03-01T12:00:00Z",
         "relations": [{"state_database": "WAREHOUSE", "state_schema": "SHOP", "name": "ORDERS",
-            "relation_type": "TABLE", "columns": [{"name": "ID", "data_type": "NUMBER"}]}],
+            "relation_type": "TABLE", "columns": [{"name": "ID", "data_type": "NUMBER"}]},
+            {"state_database": "WAREHOUSE", "state_schema": "SHOP", "name": "ORDERS__STAGING",
+            "relation_type": "TABLE", "columns": null, "work_relation": true},
+            {"state_database": "WAREHOUSE", "state_schema": "SHOP", "name": "RETURNS",
+            "relation_type": "VIEW", "columns": null}],
         "fingerprints": [{"event_id": "fingerprint-1", "state_database": "WAREHOUSE", "state_schema": "SHOP",
             "node_type": "model", "node_name": "orders", "target_database": "WAREHOUSE",
             "target_schema": "SHOP", "target_name": "ORDERS", "run_id": "run-1",
@@ -58,13 +66,17 @@ pub(crate) fn served_copy() -> Value {
     })
 }
 
-/// The same facts as a stored state fixture holds them.
+/// The same facts as a stored state fixture holds them, the work relation apart from the relations plans read.
 pub(crate) fn stored_parts() -> Value {
     let location = json!({"database": "WAREHOUSE", "schema": "SHOP"});
     json!({
         "provenance": {"synced_at": "2026-03-01T12:00:00Z", "version": "mirror-7"},
         "relations": [{"database": "WAREHOUSE", "schema": "SHOP", "name": "ORDERS", "relation_type": "TABLE",
-            "columns": [{"name": "ID", "data_type": "NUMBER"}]}],
+            "columns": [{"name": "ID", "data_type": "NUMBER"}]},
+            {"database": "WAREHOUSE", "schema": "SHOP", "name": "RETURNS", "relation_type": "VIEW",
+            "columns": null}],
+        "work_relations": [{"database": "WAREHOUSE", "schema": "SHOP", "name": "ORDERS__STAGING",
+            "relation_type": "TABLE", "columns": null}],
         "fingerprints": [{"location": location, "node_type": "model", "node_name": "orders",
             "target_database": "WAREHOUSE", "target_schema": "SHOP", "target_name": "ORDERS",
             "run_id": "run-1", "definition_hash": "definition", "version_hash": "version",
@@ -595,4 +607,112 @@ pub(crate) fn no_scan() -> Value {
 /// An unfinished scan of the `main` schema, as a catalog page carries.
 pub(crate) fn main_schema_scan() -> Value {
     json!({"scan_id": Uuid::now_v7(), "location": {"database": null, "schema": "main"}, "complete": false})
+}
+
+/// Move `id` of `name` out of `schema`, recorded in `main`.
+pub(crate) fn move_record(id: &str, (name, schema): (&str, &str)) -> Value {
+    let mut record = history_record("migration_history.json");
+    record["event_id"] = json!(id);
+    record["origin_schema"] = json!(schema);
+    record["origin_name"] = json!(name);
+    record
+}
+
+/// Step `id`, of type `event_type`, of move `move_id`'s old-name view of `name` in `schema`.
+pub(crate) fn view_step(
+    (id, move_id): (&str, &str),
+    (name, schema): (&str, &str),
+    event_type: &str,
+) -> Value {
+    let mut record = history_record("old_name_history.json");
+    record["event_id"] = json!(id);
+    record["migration_event_id"] = json!(move_id);
+    record["event_type"] = json!(event_type);
+    record["old_schema"] = json!(schema);
+    record["old_name"] = json!(name);
+    record
+}
+
+/// A generation-1 history batch of `kind` holding `records`.
+pub(crate) fn history_batch(session_id: Uuid, kind: &str, records: Vec<Value>) -> MetadataBatch {
+    serde_json::from_value(
+        json!({"kind": kind, "session_id": session_id, "generation": 1, "records": records}),
+    )
+    .expect("batch")
+}
+
+/// The sorted move and step ids the server answers for `namespace`, after two moves out of `legacy` and one out of `staging`.
+pub(crate) async fn compatibility_answer(
+    backend: Backend,
+    namespace: &str,
+) -> Option<(Vec<String>, Vec<String>)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let scope = (location, "development");
+    let moves = vec![
+        move_record("move-orders", ("orders", "legacy")),
+        move_record("move-customers", ("customers", "legacy")),
+        move_record("move-staging-orders", ("orders", "staging")),
+    ];
+    let steps = vec![
+        view_step(
+            ("view-orders-required", "move-orders"),
+            ("orders", "legacy"),
+            "required",
+        ),
+        view_step(
+            ("view-orders-created", "move-orders"),
+            ("orders", "legacy"),
+            "created",
+        ),
+        view_step(
+            ("view-customers-required", "move-customers"),
+            ("customers", "LEGACY"),
+            "required",
+        ),
+        view_step(
+            ("view-staging-orders", "move-staging-orders"),
+            ("orders", "staging"),
+            "required",
+        ),
+    ];
+    ingest_migrations(
+        store,
+        scope,
+        &history_batch(session_id, "migrations", moves),
+    )
+    .await
+    .expect("moves");
+    ingest_old_name_views(
+        store,
+        scope,
+        &history_batch(session_id, "old_name_views", steps),
+    )
+    .await
+    .expect("steps");
+    let views = read_compatibility_views(
+        store,
+        scope,
+        &CompatibilityViewsRead {
+            session_id,
+            generation: 1,
+            location: WarehouseStateLocation {
+                database: None,
+                schema: namespace.into(),
+            },
+        },
+    )
+    .await
+    .expect("compatibility views");
+    let mut moves: Vec<String> = views.migrations.into_iter().map(|m| m.event_id).collect();
+    let mut steps: Vec<String> = views
+        .old_name_views
+        .into_iter()
+        .map(|s| s.event_id)
+        .collect();
+    moves.sort();
+    steps.sort();
+    close_test_store(fixture).await;
+    Some((moves, steps))
 }

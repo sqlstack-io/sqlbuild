@@ -262,6 +262,20 @@ def review_schemas(*, project_dir: Path) -> tuple[str, ...]:
     return tuple(str(row[0]) for row in rows)
 
 
+def review_markers(*, project_dir: Path) -> tuple[str, ...]:
+    """The review schemas whose ownership markers the target's state table holds."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / DATABASE_FILE))
+    try:
+        rows: list[tuple[Any, ...]] = connection.execute(
+            "SELECT DISTINCT node_name FROM dev._sqlbuild_fingerprints "
+            "WHERE node_type = 'review_schema' ORDER BY node_name"
+        ).fetchall()
+    finally:
+        connection.close()
+    return tuple(str(row[0]) for row in rows)
+
+
 def execute_review_database(*, project_dir: Path, sql: str) -> None:
     """Run mutating SQL against the project database."""
 

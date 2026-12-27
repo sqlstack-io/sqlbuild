@@ -63,6 +63,37 @@ _NO_CONNECTION: tuple[tuple[str, str], ...] = (
     ),
 )
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
+# A scalar subquery beside a step over a VARIANT, whose check once sliced the converted SQL inside
+# a multi-byte step marker and stopped the whole run.
+_SUBQUERY_BESIDE_VARIANT_STEP: dict[str, str] = {
+    "sqlbuild_project.toml": _NO_CONNECTION[0][1],
+    "sql/sources/raw_orders.yml": (
+        "sources:\n"
+        "  - name: raw_orders\n    description: Raw orders.\n"
+        "    database: RAW\n    schema: shop\n    table: orders\n"
+        "    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n"
+        "      - name: items\n        type: VARIANT\n"
+    ),
+    "sql/models/order_scores.sql": (
+        "MODEL (description 'Each order scored by its item count and the newest order id.');\n\n"
+        "SELECT\n"
+        "  order_id,\n"
+        '  ARRAY_SIZE(items) + (SELECT MAX(order_id) FROM __source("raw_orders")) AS score\n'
+        'FROM __source("raw_orders")\n'
+    ),
+    "tests/unit/test_order_scores.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_orders AS (\n"
+        "  SELECT 1 AS order_id, PARSE_JSON('[1, 2]') AS items\n"
+        "  UNION ALL SELECT 3 AS order_id, PARSE_JSON('[]') AS items\n"
+        "),\n"
+        "__expected__order_scores AS (\n"
+        "  SELECT 1 AS order_id, 5 AS score UNION ALL SELECT 3 AS order_id, 3 AS score\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
 # A scenario's NOT IN over a seed column declared NOT NULL: the declaration is no proof that the
 # loaded rows hold no NULL, so the scenario needs `not_in_nullable` allowed to run locally.
@@ -351,6 +382,41 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
 ) -> None:
     project: Path = prepare_inline_project(
         tmp_path=tmp_path, project_name="run_on_snowflake", repo_files=SNOWFLAKE_FILES
+    )
+
+    result: CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert test_case.expected_text in _DURATION.sub("", result.stdout), result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        RunOnTextE2ETestCase(
+            description="inspect places the test locally",
+            command=("test", "--sql", "--inspect"),
+            expected_exit_code=0,
+            expected_text="test_order_scores\n  runs on: local\n",
+        ),
+        RunOnTextE2ETestCase(
+            description="the test runs and passes in DuckDB",
+            command=("test", "--sql", "--run-on", "local"),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0  TOTAL=1",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_subquery_beside_a_variant_step_when_testing_locally_then_it_converts(
+    tmp_path: Path, test_case: RunOnTextE2ETestCase
+) -> None:
+    project: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="run_on_variant_step",
+        repo_files=_SUBQUERY_BESIDE_VARIANT_STEP,
     )
 
     result: CompletedProcess[str] = run_sqb(
