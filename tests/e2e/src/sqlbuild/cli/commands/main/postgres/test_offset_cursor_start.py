@@ -51,18 +51,16 @@ def test_given_cursor_starts_with_utc_offsets_when_building_twice_on_postgres_th
         assert [build.returncode for build in builds] == [0, 0], [
             build.stdout + build.stderr for build in builds
         ]
-        loaded: dict[str, tuple[int, ...]] = {
-            name: tuple(
-                fetch_postgres_rows(
-                    config=postgres_e2e_config,
-                    sql=(
-                        "SELECT array_agg(id ORDER BY seen_at, id) FROM "
-                        f"{relation_name(schema_name=schema_name, name=name)}"
-                    ),
-                )[0][0]
+        loaded: dict[str, tuple[object, ...]] = {}
+        for name in test_case.expected_ids:
+            rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+                config=postgres_e2e_config,
+                sql=(
+                    f"SELECT id FROM {relation_name(schema_name=schema_name, name=name)} "
+                    "ORDER BY seen_at, id"
+                ),
             )
-            for name in test_case.expected_ids
-        }
+            loaded[name] = tuple(row[0] for row in rows)
     finally:
         cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
 
