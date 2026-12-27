@@ -13,7 +13,7 @@ use crate::api::_helpers::resources::{
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(
     paths(
-        administrators::definitions,
+        administrators::_schema_definitions,
         person_operations::request_job,
         person_operations::request_adhoc,
         person_operations::check_adhoc,
@@ -22,10 +22,10 @@ use crate::api::_helpers::resources::{
         person_operations::retry_member,
         person_operations::cancel_member,
         person_operations::confirm_stopped,
-        person_operations::recent_runs,
+        person_operations::_schema_recent_runs,
         person_reads::_schema_run_nodes,
-        person_reads::run_node_changes,
-        person_reads::run_family,
+        person_reads::_schema_run_node_changes,
+        person_reads::_schema_run_family,
         person_reads::_schema_run_root_failures,
         person_reads::_schema_run_edges,
         person_reads::_schema_nodes,
@@ -42,15 +42,15 @@ use crate::api::_helpers::resources::{
         person_reads::_schema_run_output,
         person_reads::_schema_run_node_error,
         person_reads::_schema_run_node_errors,
-        person_reads::jobs,
-        person_reads::job,
+        person_reads::_schema_jobs,
+        person_reads::_schema_job,
         person_reads::_schema_providers,
-        person_reads::triggers,
+        person_reads::_schema_triggers,
         person_reads::_schema_sensor_state,
-        person_reads::sensor_events,
-        person_reads::snapshots,
-        person_reads::health,
-        person_reads::problems,
+        person_reads::_schema_sensor_events,
+        person_reads::_schema_snapshots,
+        person_reads::_schema_health,
+        person_reads::_schema_problems,
         person_operations::catalog,
         person_operations::statistics,
         person_operations::fingerprint,
@@ -68,7 +68,7 @@ use crate::api::_helpers::resources::{
         person_location_work::result,
         person_location_work::request_model_preview,
         person_location_work::preview_result,
-        person_republish::discovered,
+        person_republish::_schema_discovered,
         person_plans::request,
         person_plans::leave,
         person_plans::cancel,
@@ -76,10 +76,10 @@ use crate::api::_helpers::resources::{
         person_plans::summary,
         person_plans::rows,
         person_plans::diff,
-        person_selection::evaluate,
-        person_selection::vocabulary,
-        person_selection::variables,
-        person_selection::past_runs,
+        person_selection::_schema_evaluate,
+        person_selection::_schema_vocabulary,
+        person_selection::_schema_variables,
+        person_selection::_schema_past_runs,
         person_node_sql::read,
         location_health::report,
         location_health::recent,
@@ -140,18 +140,6 @@ pub(crate) struct ControlApi;
 ))]
 pub(crate) struct WarehouseApi;
 
-/// A page of runs, newest first; the `before_*` pair names the last run of the previous page, and `node` keeps the runs that select that node. `queued` lists the queue instead.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunsQuery {
-    pub(crate) limit: Option<u32>,
-    #[serde(default)]
-    pub(crate) queued: bool,
-    pub(crate) before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub(crate) before_run_id: Option<uuid::Uuid>,
-    pub(crate) node: Option<String>,
-}
-
 /// A person asks a location to preview one model's rows.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -194,24 +182,6 @@ pub(crate) struct CostSeriesQuery {
     #[serde(default)]
     pub(crate) exclude: String,
     pub(crate) groups: String,
-}
-
-/// The version of a run's nodes a page holds, from the last answer it applied.
-#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunNodeChangesQuery {
-    /// The `version` of the last answer; without it, every node.
-    pub(crate) since: Option<i64>,
-}
-
-/// The version of a run's family a page holds, from the last answer it applied.
-#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct RunFamilyQuery {
-    /// The `version` of the last answer; without it, every run.
-    pub(crate) since: Option<i64>,
 }
 
 /// A page of a run's statements: those with events after the cursor `after`, at most `limit`.

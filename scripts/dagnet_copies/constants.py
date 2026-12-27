@@ -25,6 +25,9 @@ RUST: Language = Language(
     ignored=RUST_TRAIT_METHODS_EVERY_HOST_WRITES,
 )
 
+RUST_WRAPPING: frozenset[str] = frozenset({"Ok", "return", "(", ")", "{", "}", ",", ";"})
+RUST_MIN_BODY_SHINGLES: int = 75
+
 ALLOWED: str = "scripts/dagnet_copies/allowed.toml"
 ALLOWED_FIELDS: tuple[str, ...] = ("path", "function", "reason")
 ALLOWED_TABLE: str = "allowed"

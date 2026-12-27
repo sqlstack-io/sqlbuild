@@ -87,6 +87,21 @@ pub(crate) fn node_history(records: Vec<Row>, cap: usize) -> Result<Vec<History>
 }
 """
 
+_HANDLER: str = """
+async fn history_page(
+    State(store): State<ControlStore>,
+    Extension(reader): Extension<Reader>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Query(options): Query<HistoryOptions>,
+) -> Result<Json<HistoryPage>, StoreError> {
+    let access = authorize(&store, &reader, (location, &target)).await?;
+    let cap = options.limit.unwrap_or(100);
+    let records = list_records(&store, &access, options.before).await?;
+    BODY
+    Ok(Json(HistoryPage { records: out, limit: cap }))
+}
+"""
+
 _UI_PATH: str = "ui/src/lib/folders.ts"
 _RUST_PATH: str = "crates/sqlbuild-demo/src/history.rs"
 _UI_COPY: str = (
@@ -113,6 +128,25 @@ _RUST_COPY: str = (
             sqlbuild_files=((_RUST_PATH, _RENAMED_RUST),),
             allowed="",
             expected_errors=(_RUST_COPY,),
+        ),
+        DagnetCopiesTestCase(
+            description="a helper inlined inside a larger handler fails even without its Ok wrapper",
+            sqlbuild_files=(
+                (
+                    _RUST_PATH,
+                    _HANDLER.replace("BODY", _RENAMED_RUST.split("{", 1)[1].split("Ok(out)")[0]),
+                ),
+            ),
+            allowed="",
+            expected_errors=(_RUST_COPY.replace("node_history", "history_page"),),
+        ),
+        DagnetCopiesTestCase(
+            description="a handler that calls the shared helper passes",
+            sqlbuild_files=(
+                (_RUST_PATH, _HANDLER.replace("BODY", "let out = run_rows(records, cap)?;")),
+            ),
+            allowed="",
+            expected_errors=(),
         ),
         DagnetCopiesTestCase(
             description="SQLBuild's own code of the same size passes",
