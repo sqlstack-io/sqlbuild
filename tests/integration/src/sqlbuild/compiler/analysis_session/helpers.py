@@ -603,7 +603,10 @@ def compiled_project_view(
     files: dict[str, str],
     capsys: pytest.CaptureFixture[str],
 ) -> tuple[int, object, object, dict[str, str]]:
-    """Compile a written project through the CLI: exit code, report, manifest nodes, SQL files."""
+    """Compile a written project through the CLI: exit code, report, manifest nodes, SQL files.
+
+    A compile that found errors leaves its SQL and manifest in ``target/compiled-failed/``.
+    """
 
     for relative_path, contents in files.items():
         path: Path = project_dir / relative_path
@@ -612,10 +615,13 @@ def compiled_project_view(
     _ = capsys.readouterr()
     code: int = main(["--project-dir", str(project_dir), "compile", "--json", "--manifest"])
     report: dict[str, object] = json.loads(capsys.readouterr().out)
+    failed: Path = project_dir / "target" / "compiled-failed"
+    compiled: Path = failed if failed.is_dir() else project_dir / "target" / "compiled"
     manifest: dict[str, object] = json.loads(
-        (project_dir / "target" / "manifest.json").read_text(encoding="utf-8")
+        (failed if failed.is_dir() else project_dir / "target")
+        .joinpath("manifest.json")
+        .read_text(encoding="utf-8")
     )
-    compiled: Path = project_dir / "target" / "compiled"
     _ = report.pop("compile_timings")
     _ = manifest.pop("metadata")
     return (

@@ -102,8 +102,8 @@ pub fn format_compile_text(report: &CompileTextReport) -> String {
         style.muted("Wrote:"),
         report.compiled_dir
     ));
-    if report.manifest {
-        lines.push(format!("  {} target/manifest.json", style.muted("Wrote:")));
+    if let Some(manifest) = &report.manifest {
+        lines.push(format!("  {} {manifest}", style.muted("Wrote:")));
     }
     match report.lineage {
         LineageNote::Rich => lines.push(format!(

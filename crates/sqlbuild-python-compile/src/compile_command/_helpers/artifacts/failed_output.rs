@@ -1,4 +1,4 @@
-//! Where a compile that found errors leaves its output. The artifact writer always writes `target/compiled/`; these move directories around that write, so `target/compiled/` keeps the last passing compile and `target/compiled-failed/` holds the newest compile, when it found errors.
+//! Where a compile that found errors leaves its output. The artifact writer always writes `target/compiled/` and the manifest files at the top of `target/`; these move them around that write, so `target/compiled/` and `target/manifest.json` keep the last passing compile and `target/compiled-failed/` holds the newest compile, its manifest included, when it found errors.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -14,9 +14,11 @@ use crate::compile_command::_helpers::artifacts::target_writer::{
     FAILED_HEADER, MANIFEST_FILE, SEMANTIC_FILE, error_lines, native_model_output_path,
 };
 use crate::compile_command::_helpers::invocation::reuse_recording::{
-    artifact_tree_moved_at, artifact_written_at,
+    artifact_moved_at, artifact_tree_moved_at, artifact_written_at,
 };
-use crate::compile_command::constants::{COMPILED_DIRECTORY_NAME, LAST_PASSING_DIRECTORY_NAME};
+use crate::compile_command::constants::{
+    COMPILED_DIRECTORY_NAME, LAST_PASSING_DIRECTORY_NAME, LAST_PASSING_FILES_DIRECTORY_NAME,
+};
 use crate::compile_command::types::ArtifactRecorder;
 
 /// `target/compiled/`, `target/compiled-failed/` and the last passing compile set aside during a write.
@@ -26,6 +28,51 @@ fn directories(target: &Path) -> (PathBuf, PathBuf, PathBuf) {
         target.join(FAILED_COMPILED_DIRECTORY_NAME),
         target.join(LAST_PASSING_DIRECTORY_NAME),
     )
+}
+
+/// The files at the top of `target/` that describe one compile.
+const COMPILE_FILES: [&str; 2] = [MANIFEST_FILE, SEMANTIC_FILE];
+
+/// Where the last passing compile's manifest files wait while a compile that found errors writes its own.
+fn files_aside(target: &Path) -> PathBuf {
+    target.join(LAST_PASSING_FILES_DIRECTORY_NAME)
+}
+
+/// Set the last passing compile's manifest files aside, so the write of a compile that found errors cannot replace them.
+fn set_files_aside(target: &Path) -> PyResult<()> {
+    let aside: PathBuf = files_aside(target);
+    std::fs::create_dir_all(&aside)?;
+    for file in COMPILE_FILES {
+        unless_missing(std::fs::rename(target.join(file), aside.join(file)))?;
+    }
+    Ok(())
+}
+
+/// Put the manifest files set aside back at the top of `target/`. The ones the write left there move to `failed` when given, replacing an older failing compile's, and are removed otherwise; the recorder follows each move.
+fn restored_files(
+    target: &Path,
+    failed: Option<&Path>,
+    (recorder, py): (ArtifactRecorder<'_>, Python<'_>),
+) -> PyResult<()> {
+    let aside: PathBuf = files_aside(target);
+    if !aside.is_dir() {
+        return Ok(());
+    }
+    for file in COMPILE_FILES {
+        let written: PathBuf = target.join(file);
+        if let Some(failed) = failed {
+            let moved: PathBuf = failed.join(file);
+            unless_missing(std::fs::remove_file(&moved))?;
+            if written.is_file() {
+                std::fs::create_dir_all(failed)?;
+                std::fs::rename(&written, &moved)?;
+                artifact_moved_at(py, recorder, &written, &moved)?;
+            }
+        }
+        unless_missing(std::fs::remove_file(&written))?;
+        unless_missing(std::fs::rename(aside.join(file), &written))?;
+    }
+    removed(&aside)
 }
 
 fn removed(directory: &Path) -> PyResult<()> {
@@ -71,14 +118,15 @@ fn copied(source: &Path, destination: &Path) -> PyResult<()> {
 
 /// Whether a write that set the last passing compile aside stopped before putting it back. The next compile is then full, since `target/compiled/` may hold part of a compile that found errors.
 pub(crate) fn interrupted_write(target: &Path) -> bool {
-    directories(target).2.is_dir()
+    directories(target).2.is_dir() || files_aside(target).is_dir()
 }
 
-/// Before the write, put the output the writer should update at `target/compiled/`: the newest output when this compile found errors, and the last passing compile otherwise.
+/// Before the write, put the output the writer should update at `target/compiled/`: the newest output when this compile found errors, and the last passing compile otherwise. A compile that found errors also sets the last passing compile's manifest files aside.
 pub(crate) fn newest_output_at_compiled(
     target: &Path,
     analysis_failed: bool,
     delta: bool,
+    py: Python<'_>,
 ) -> PyResult<()> {
     let (compiled, failed, aside) = directories(target);
     removed(&partial_copy(&aside))?;
@@ -86,6 +134,10 @@ pub(crate) fn newest_output_at_compiled(
         removed(&compiled)?;
         removed(&failed)?;
         std::fs::rename(&aside, &compiled)?;
+    }
+    restored_files(target, None, (None, py))?;
+    if analysis_failed {
+        set_files_aside(target)?;
     }
     if !failed.is_dir() {
         if analysis_failed && compiled.is_dir() {
@@ -102,12 +154,12 @@ pub(crate) fn newest_output_at_compiled(
     Ok(())
 }
 
-/// After a write that stopped on an error, put back what `newest_output_at_compiled` set aside: the newest output, however far the write got, moves to `target/compiled-failed/` and the last passing compile returns to `target/compiled/`.
-pub(crate) fn undo_failed_write(target: &Path) -> PyResult<()> {
+/// After a write that stopped on an error, put back what `newest_output_at_compiled` set aside: the newest output, however far the write got, moves to `target/compiled-failed/`, the last passing compile returns to `target/compiled/`, and its manifest files return to the top of `target/` in place of any the write left.
+pub(crate) fn undo_failed_write(target: &Path, py: Python<'_>) -> PyResult<()> {
     if directories(target).2.is_dir() {
         let _ = swapped_back(target)?;
     }
-    Ok(())
+    restored_files(target, None, (None, py))
 }
 
 /// Move the newest output from `target/compiled/` to `target/compiled-failed/`, and the last passing compile set aside back to `target/compiled/`; whether the newest output moved.
@@ -160,7 +212,7 @@ pub(crate) fn marked_in_place(
     Ok(true)
 }
 
-/// After a write that found errors, move the output to `target/compiled-failed/` and put the last passing compile back at `target/compiled/`. A manifest no longer describes `target/`, so it is removed. The writer starts each failing model it wrote with its header; a model a delta compile did not rerun keeps the header it has, and any other failing model without one gets it here. The recorder follows each rewrite and the move, so compile reuse checks the files where they now are. Returns the failing models' files, relative to `target/compiled-failed/` and sorted.
+/// After a write that found errors, move the output to `target/compiled-failed/`, its manifest files included, and put the last passing compile back at `target/compiled/` and its manifest files back at the top of `target/`. The writer starts each failing model it wrote with its header; a model a delta compile did not rerun keeps the header it has, and any other failing model without one gets it here. The recorder follows each rewrite and the move, so compile reuse checks the files where they now are. Returns the failing models' files, relative to `target/compiled-failed/` and sorted.
 pub(crate) fn moved_failed_output(
     target: &Path,
     (model_paths, headers): (&[String], &HashMap<String, String>),
@@ -184,12 +236,10 @@ pub(crate) fn moved_failed_output(
             );
         }
     }
-    for file in [MANIFEST_FILE, SEMANTIC_FILE] {
-        unless_missing(std::fs::remove_file(target.join(file)))?;
-    }
     if swapped_back(target)? {
         artifact_tree_moved_at(py, recorder, &compiled, &failed)?;
     }
+    restored_files(target, Some(&failed), (recorder, py))?;
     failing.sort_unstable();
     Ok(failing)
 }

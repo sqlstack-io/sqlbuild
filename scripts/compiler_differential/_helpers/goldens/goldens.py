@@ -119,7 +119,7 @@ def golden_path(*, golden_dir: Path, project: str) -> Path | None:
 def golden_payload(
     *, run: ProjectRun, masked_paths: tuple[tuple[str, str], ...]
 ) -> dict[str, object]:
-    """Return a run's diagnostics, compiled and failed-compile SQL and slimmed manifest, masked."""
+    """Return a run's diagnostics, compiled and failed-compile SQL and slimmed manifests, masked."""
 
     payload: dict[str, object] = {
         "commands": [
@@ -130,6 +130,8 @@ def golden_payload(
     if run.compiled_failed:
         payload["compiled_failed"] = _tree(files=run.compiled_failed, masked_paths=masked_paths)
     payload["manifest"] = _manifest(text=run.manifest, masked_paths=masked_paths)
+    if run.failed_manifest is not None:
+        payload["failed_manifest"] = _manifest(text=run.failed_manifest, masked_paths=masked_paths)
     return payload
 
 

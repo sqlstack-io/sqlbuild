@@ -424,35 +424,69 @@ def test_given_an_error_compile_when_its_write_stops_then_compiled_keeps_the_las
     "test_case",
     [
         RuleFailureManifestTestCase(
-            description="JSON names the failed SQL and no manifest",
-            compile_args=("--manifest", "--json"),
+            description="a first compile that fails writes its manifest beside its SQL",
+            passed_before=False,
             expected_artifacts={
                 "compiled_sql_dir": "target/compiled-failed/",
-                "manifest": None,
+                "manifest": "target/compiled-failed/manifest.json",
+                "failed_model_sql": ["target/compiled-failed/sql/models/open_orders.sql"],
+            },
+        ),
+        RuleFailureManifestTestCase(
+            description="a failing compile after a passing one keeps the passing manifest",
+            passed_before=True,
+            expected_artifacts={
+                "compiled_sql_dir": "target/compiled-failed/",
+                "manifest": "target/compiled-failed/manifest.json",
                 "failed_model_sql": ["target/compiled-failed/sql/models/open_orders.sql"],
             },
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_manifest_requested_when_rules_fail_then_json_reports_no_manifest(
+def test_given_manifest_requested_when_rules_fail_then_the_failing_manifest_sits_beside_its_sql(
     test_case: RuleFailureManifestTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    target: Path = tmp_path / "target"
     write_project_files(
         project_dir=tmp_path,
         files={
             "sqlbuild_project.toml": _PROJECT,
             "sql/models/orders.sql": _ORDERS,
-            "sql/models/open_orders.sql": open_orders_model(_FAILING),
+            "sql/models/open_orders.sql": open_orders_model(_PASSING),
         },
     )
+    compile_args: list[str] = ["--project-dir", str(tmp_path), "compile", "--manifest", "--json"]
+    if test_case.passed_before:
+        assert main(compile_args) == 0
+    passing_manifest: bytes | None = _bytes_or_none(target / "manifest.json")
+    _ = capsys.readouterr()
+    write_project_files(
+        project_dir=tmp_path, files={"sql/models/open_orders.sql": open_orders_model(_FAILING)}
+    )
 
-    exit_code: int = main(["--project-dir", str(tmp_path), "compile", *test_case.compile_args])
+    exit_code: int = main(compile_args)
 
     payload: dict[str, object] = json.loads(capsys.readouterr().out)
+    failing_manifest: dict[str, object] = json.loads(
+        (target / "compiled-failed" / "manifest.json").read_text(encoding="utf-8")
+    )
     assert exit_code == 1
     assert payload["artifacts"] == test_case.expected_artifacts
-    assert not (tmp_path / "target" / "manifest.json").exists()
+    assert _bytes_or_none(target / "manifest.json") == passing_manifest
+    assert (passing_manifest is not None) == test_case.passed_before
+    assert "model.shop.open_orders" in json.dumps(failing_manifest["nodes"])
+    write_project_files(
+        project_dir=tmp_path, files={"sql/models/open_orders.sql": open_orders_model(_PASSING)}
+    )
+    assert main(compile_args) == 0
+    _ = capsys.readouterr()
+    assert not (target / "compiled-failed").exists()
+    assert (target / "manifest.json").is_file()
+
+
+def _bytes_or_none(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
 
 
 @pytest.mark.parametrize(

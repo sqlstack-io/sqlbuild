@@ -63,6 +63,9 @@ pub(crate) const COMPILED_DIRECTORY_NAME: &str = "compiled";
 /// Where a write that found errors keeps the last passing `target/compiled/` until it moves back.
 pub(crate) const LAST_PASSING_DIRECTORY_NAME: &str = ".compiled-last-pass";
 
+/// Where the last passing compile's manifest files wait while a compile that found errors writes, under `target/`.
+pub(crate) const LAST_PASSING_FILES_DIRECTORY_NAME: &str = ".manifest-last-pass";
+
 /// Set on an error a compile raised once it started writing `target/`.
 pub const WRITE_STARTED_ATTR: &str = "sqb_compile_write_started";
 

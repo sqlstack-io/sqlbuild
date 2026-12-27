@@ -1493,7 +1493,7 @@ class SignalledScenarioTestCase:
 @dataclass(frozen=True)
 class RuleFailureManifestTestCase:
     description: str
-    compile_args: tuple[str, ...]
+    passed_before: bool
     expected_artifacts: dict[str, object]
 
 

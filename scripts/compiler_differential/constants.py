@@ -42,6 +42,8 @@ PROJECT_DIRECTORY: str = "project"
 CAPTURES_DIRECTORY: str = "captures"
 COMPILED_DIRECTORY: str = "target/compiled"
 FAILED_COMPILED_DIRECTORY: str = "target/compiled-failed"
+# The manifest files a failing compile writes beside its SQL; goldens keep the manifest slimmed.
+FAILED_COMPILE_FILES: frozenset[str] = frozenset({"manifest.json", "semantic.json"})
 MANIFEST_FILE: str = "target/manifest.json"
 ELAPSED_TIME_PATTERN: re.Pattern[str] = re.compile(r"\b\d+(?:\.\d+)?\s?m?s\b")
 ELAPSED_TIME_MASK: str = "<elapsed>"

@@ -13,6 +13,7 @@ from scripts.compiler_differential.constants import (
     COMPILED_DIRECTORY,
     EXCLUDED_ENVIRONMENT_KEYS,
     EXCLUDED_ENVIRONMENT_PREFIX,
+    FAILED_COMPILE_FILES,
     FAILED_COMPILED_DIRECTORY,
     GENERATOR_ENVIRONMENT,
     MANIFEST_FILE,
@@ -74,7 +75,12 @@ def run_project(
         compiled=_compiled_tree(project_dir / COMPILED_DIRECTORY),
         manifest=_optional_text(project_dir / MANIFEST_FILE),
         captures=_captures(capture_root),
-        compiled_failed=_compiled_tree(project_dir / FAILED_COMPILED_DIRECTORY),
+        compiled_failed={
+            path: text
+            for path, text in _compiled_tree(project_dir / FAILED_COMPILED_DIRECTORY).items()
+            if path not in FAILED_COMPILE_FILES
+        },
+        failed_manifest=_optional_text(project_dir / FAILED_COMPILED_DIRECTORY / "manifest.json"),
     )
 
 

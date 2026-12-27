@@ -250,8 +250,7 @@ fn compiled_with_status<'py>(
     let skip_write: bool =
         native_field(&native_field(request, "profile_flags")?, "skip_write")?.is_truthy()?;
     let manifest_requested: bool = native_field(request, "manifest")?.is_truthy()?;
-    let manifest: Bound<'py, PyAny> =
-        manifest_payload(manifest_requested && !analysis_failed, &analysis, status)?;
+    let manifest: Bound<'py, PyAny> = manifest_payload(manifest_requested, &analysis, status)?;
     let dag_path: Bound<'py, PyAny> = if analysis_failed {
         py.None().into_bound(py)
     } else {
@@ -268,7 +267,7 @@ fn compiled_with_status<'py>(
     };
     let write_output = || -> PyResult<(Bound<'py, PyAny>, i64)> {
         if !skip_write {
-            newest_output_at_compiled(&target, analysis_failed, delta_model_paths.is_some())?;
+            newest_output_at_compiled(&target, analysis_failed, delta_model_paths.is_some(), py)?;
         }
         write_dag_artifact((&dag_path, &project_dir), (&analysis, recorder), status)?;
         let (written, write_ms): (Bound<'py, PyAny>, i64) = write_artifacts(
@@ -311,7 +310,7 @@ fn compiled_with_status<'py>(
     let (written, write_ms): (Bound<'py, PyAny>, i64) = match write_output() {
         Ok(output) => output,
         Err(error) => {
-            let _ = undo_failed_write(&target);
+            let _ = undo_failed_write(&target, py);
             let _ = error.value(py).setattr(WRITE_STARTED_ATTR, true);
             return Err(error);
         }

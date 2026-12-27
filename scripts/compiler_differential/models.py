@@ -60,6 +60,7 @@ class ProjectRun:
     manifest: str | None
     captures: dict[str, dict[str, Path]] = field(default_factory=dict)
     compiled_failed: dict[str, bytes] = field(default_factory=dict)
+    failed_manifest: str | None = None
 
 
 @dataclass(frozen=True)
