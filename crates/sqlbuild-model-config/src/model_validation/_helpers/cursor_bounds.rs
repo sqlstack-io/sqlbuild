@@ -17,7 +17,7 @@ use crate::types::{AuthoredNode, NodeKind};
 
 const MICROS_PER_SECOND: i64 = 1_000_000;
 /// The Python planner parses bounds again; Python 3.12 accepts the fewest ISO forms.
-const ISOFORMAT_PYTHON_MINOR: u8 = 12;
+pub(crate) const ISOFORMAT_PYTHON_MINOR: u8 = 12;
 
 /// A bound's `_cursor_contract_key`, or the overflow Python reports while shifting it to UTC.
 pub(crate) enum BoundKey {

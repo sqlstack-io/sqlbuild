@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -25,6 +26,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     FAN_OUT_EXPORTS,
     FAN_OUT_SLEEP_SECONDS,
     ITEM_FAN_OUT_ITEMS,
+    OFFSET_CURSOR_START_LATER_EVENTS,
     SOURCE_LOAD_SLOW_SECONDS,
     BlockedAssetBuild,
     ChangedBuildStep,
@@ -1532,6 +1534,32 @@ def target_concurrency_microbatch_files() -> dict[str, str]:
             "WHERE event_time >= __cursor_start() AND event_time < __cursor_end()\n"
         ),
     }
+
+
+OFFSET_CURSOR_START_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/offset_cursor_start"
+# Each offset cursor_start model's event IDs after both builds, in time order.
+OFFSET_CURSOR_START_IDS: dict[str, tuple[int, ...]] = {
+    "events_from_eight_utc": (22, 23, 4),
+    "events_from_seven_utc": (3, 3, 21, 22, 23, 4),
+}
+
+
+def offset_cursor_start_builds(
+    *, project_dir: Path, project_toml: str
+) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
+    """Build the offset cursor_start fixture, add the later events, and build it again."""
+
+    shutil.copytree(
+        OFFSET_CURSOR_START_FIXTURE, project_dir, ignore=shutil.ignore_patterns("README.md")
+    )
+    (project_dir / "sqlbuild_project.toml").write_text(project_toml, encoding="utf-8")
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    (project_dir / "sql" / "seeds" / "raw_events.csv").write_text(
+        OFFSET_CURSOR_START_LATER_EVENTS, encoding="utf-8"
+    )
+    return first, run_sqb(command=("--no-color", "build"), project_dir=project_dir)
 
 
 CHANGED_BUILDS_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds"

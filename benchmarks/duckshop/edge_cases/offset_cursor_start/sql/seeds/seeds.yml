@@ -1,0 +1,8 @@
+seeds:
+  - name: raw_events
+    description: Events stamped in UTC.
+    columns:
+      - name: id
+        type: INTEGER
+      - name: seen_at
+        type: TIMESTAMP
