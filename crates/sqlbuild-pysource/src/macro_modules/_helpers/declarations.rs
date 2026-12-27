@@ -1,8 +1,9 @@
 //! Top-level declarations of a macro module: private-name rules, exports and their signatures.
 
-use ruff_python_ast::{Expr, ModModule, Stmt, StmtFunctionDef};
+use ruff_python_ast::{ExceptHandler, Expr, ModModule, Stmt, StmtFunctionDef};
 use ruff_text_size::Ranged;
 use std::collections::HashSet;
+use std::iter::once;
 
 use crate::macro_modules::constants::PRIVATE_PREFIX;
 use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
@@ -32,6 +33,46 @@ pub(crate) fn public_non_function_declaration(statement: &Stmt) -> Option<String
     names
         .into_iter()
         .find(|name| !name.starts_with(PRIVATE_PREFIX))
+}
+
+/// Every branch body of an `if`, `try`, `with`, loop or `match` statement; none for any other statement.
+pub(crate) fn block_bodies(statement: &Stmt) -> Vec<&[Stmt]> {
+    match statement {
+        Stmt::For(node) => vec![&node.body, &node.orelse],
+        Stmt::While(node) => vec![&node.body, &node.orelse],
+        Stmt::If(node) => once(node.body.as_slice())
+            .chain(
+                node.elif_else_clauses
+                    .iter()
+                    .map(|clause| clause.body.as_slice()),
+            )
+            .collect(),
+        Stmt::With(node) => vec![&node.body],
+        Stmt::Match(node) => node.cases.iter().map(|case| case.body.as_slice()).collect(),
+        Stmt::Try(node) => once(node.body.as_slice())
+            .chain(
+                node.handlers
+                    .iter()
+                    .map(|ExceptHandler::ExceptHandler(handler)| handler.body.as_slice()),
+            )
+            .chain([node.orelse.as_slice(), node.finalbody.as_slice()])
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The first public function `statement`'s blocks define at any depth outside function and class bodies, with its definition line. The static inventory exports only top-level functions, so such a function would load as a macro it never analysed; other names bound inside blocks, such as an optional import's fallback, never load as macros.
+pub(crate) fn public_block_function(source: &str, statement: &Stmt) -> Option<(String, usize)> {
+    block_bodies(statement)
+        .into_iter()
+        .flatten()
+        .find_map(|inner| match inner {
+            Stmt::FunctionDef(function) if is_public(function.name.as_str()) => Some((
+                function.name.as_str().to_owned(),
+                definition_line(source, function),
+            )),
+            _ => public_block_function(source, inner),
+        })
 }
 
 /// The top-level function definitions, public or not, in source order.
