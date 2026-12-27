@@ -171,9 +171,8 @@ pub(crate) fn compile_phases<'py>(
     total_start: f64,
 ) -> PyResult<PhasesOutcome<'py>> {
     let py: Python<'py> = request.py();
-    let skip_write: bool = native_field(request, "profile_flags")?
-        .getattr("skip_write")?
-        .is_truthy()?;
+    let skip_write: bool =
+        native_field(&native_field(request, "profile_flags")?, "skip_write")?.is_truthy()?;
     let staging: bool = !skip_write
         && sqlbuild_python_base::compile_context::main::delta::injection::injection().is_none();
     let (outcome, input_reads, artifact_writes): (
@@ -246,12 +245,10 @@ fn compiled_with_status<'py>(
     let analysis_failed: bool = any_error(&native_field(&analysis, "diagnostics")?)?;
     let project: Bound<'py, PyAny> = native_field(&native_field(&analysis, "graph")?, "project")?;
     let target: PathBuf = target_dir(&project_dir)?.extract()?;
-    let compiled_paths: Vec<String> = model_paths(&project)?;
     let delta_model_paths: Option<Vec<String>> =
         injection().map(|injection| injection.project_model_paths.clone());
-    let skip_write: bool = native_field(request, "profile_flags")?
-        .getattr("skip_write")?
-        .is_truthy()?;
+    let skip_write: bool =
+        native_field(&native_field(request, "profile_flags")?, "skip_write")?.is_truthy()?;
     let manifest_requested: bool = native_field(request, "manifest")?.is_truthy()?;
     let manifest: Bound<'py, PyAny> =
         manifest_payload(manifest_requested && !analysis_failed, &analysis, status)?;
@@ -286,7 +283,10 @@ fn compiled_with_status<'py>(
             let failing: Vec<String> = moved_failed_output(
                 &target,
                 (
-                    delta_model_paths.as_deref().unwrap_or(&compiled_paths),
+                    &match &delta_model_paths {
+                        Some(paths) => paths.clone(),
+                        None => model_paths(&project)?,
+                    },
                     headers,
                 ),
                 recorder,

@@ -1440,6 +1440,7 @@ class StoppedErrorWriteTestCase:
     description: str
     added_model: str
     blocked_output: str
+    expected_failed_output: str
 
 
 @dataclass(frozen=True)
@@ -1448,6 +1449,8 @@ class FailingFixCompileTestCase:
     failing_select: str
     fix_select: str
     downstream_model: str
+    expected_exit_codes: tuple[int, ...]
+    expected_failed_fragment: bytes
 
 
 @dataclass(frozen=True)

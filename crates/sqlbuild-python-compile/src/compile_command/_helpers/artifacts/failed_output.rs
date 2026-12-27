@@ -74,9 +74,7 @@ pub(crate) fn interrupted_write(target: &Path) -> bool {
     directories(target).2.is_dir()
 }
 
-/// Before the write, put the output the writer should update at `target/compiled/`. A compile that found errors updates the newest output, which is `target/compiled-failed/` when the previous compile found errors, so files that did not change keep their stamps; a passing compile updates the last passing compile, whose unchanged files then keep their timestamps. When this compile found errors, the last passing compile is first set aside: moved when the failed output takes its place, and otherwise copied with its modification times, since the writer updates it. A last passing compile left aside by an interrupted write is restored first.
-///
-/// A passing delta compile after a compile that found errors falls back to a full compile: the delta may still fall back or find errors in a later round, and only the full compile's outcome decides what `target/compiled/` keeps.
+/// Before the write, put the output the writer should update at `target/compiled/`: the newest output when this compile found errors, and the last passing compile otherwise.
 pub(crate) fn newest_output_at_compiled(
     target: &Path,
     analysis_failed: bool,

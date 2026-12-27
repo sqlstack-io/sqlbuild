@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -327,6 +328,8 @@ def test_given_an_error_compile_when_editing_then_a_delta_compiles_and_the_fix_m
                 'MODEL (\n  description "Open status",\n  materialized table,\n);\n\n'
                 'SELECT s.order_id, s.status FROM __ref("open_orders") AS s\n'
             ),
+            expected_exit_codes=(1, 1),
+            expected_failed_fragment=b"order_status",
         ),
     ],
     ids=lambda case: case.description,
@@ -360,10 +363,10 @@ def test_given_an_error_compile_when_the_next_edit_fails_elsewhere_then_compiled
         exit_codes.append(main(compile_args))
 
     output: str = "".join(capsys.readouterr())
-    assert exit_codes == [1, 1], output
+    assert tuple(exit_codes) == test_case.expected_exit_codes, output
     assert artifact_tree(tmp_path / "target" / "compiled") == passing
     assert (
-        b"order_status"
+        test_case.expected_failed_fragment
         in artifact_tree(tmp_path / "target" / "compiled-failed")["sql/models/open_orders.sql"]
     )
 
@@ -375,6 +378,7 @@ def test_given_an_error_compile_when_the_next_edit_fails_elsewhere_then_compiled
             description="a directory stands where a new failing model's SQL goes",
             added_model=open_orders_model(_FAILING),
             blocked_output="sql/models/new_orders.sql",
+            expected_failed_output="sql/models/open_orders.sql",
         ),
     ],
     ids=lambda case: case.description,
@@ -410,11 +414,10 @@ def test_given_an_error_compile_when_its_write_stops_then_compiled_keeps_the_las
 
     output: str = "".join(capsys.readouterr())
     assert "nothing written" not in output
-    assert {
-        path: sql for path, sql in artifact_tree(compiled).items() if "blocker" not in path
-    } == passing
+    shutil.rmtree(compiled / test_case.blocked_output)
+    assert artifact_tree(compiled) == passing
     assert not (tmp_path / "target" / ".compiled-last-pass").exists()
-    assert (tmp_path / "target" / "compiled-failed" / "sql" / "models" / "open_orders.sql").exists()
+    assert (tmp_path / "target" / "compiled-failed" / test_case.expected_failed_output).exists()
 
 
 @pytest.mark.parametrize(
