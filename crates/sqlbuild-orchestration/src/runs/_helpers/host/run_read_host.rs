@@ -95,3 +95,5 @@ impl RunReadHost for SqlRunHost {
         run_edges_in(transaction, run_id).await
     }
 }
+
+impl dagnet_server::api::types::PersonApiHost for SqlRunHost {}
