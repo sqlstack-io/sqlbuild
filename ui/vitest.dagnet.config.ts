@@ -21,6 +21,7 @@ export default defineConfig({
 			// Runes and effects run only as the browser compiles them, so a `.svelte.test.ts` gets the browser's build, as in DagNet.
 			{
 				extends: true,
+				resolve: { conditions: ['browser'] },
 				test: {
 					name: 'runes',
 					include: ['node_modules/@sqlstack/dagnet-ui/**/*.svelte.test.ts'],

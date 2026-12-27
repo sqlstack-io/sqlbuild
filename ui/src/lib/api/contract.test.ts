@@ -17,7 +17,9 @@ const FIXED = [
 	// Request flags and result shapes.
 	'cancelled', 'done', 'full', 'ignore_audit_failures', 'keepalive', 'queued', 'tail',
 	// Kept until the server reports them.
-	'builds', 'errorDetail', 'formerKey', 'rootFailures'
+	'builds', 'errorDetail', 'rootFailures',
+	// Only the overview sets this locally. The shared run mapper reads the actual heartbeat.
+	'lastHeartbeatAt'
 ];
 
 const isFixed = (e: ts.Expression) =>
