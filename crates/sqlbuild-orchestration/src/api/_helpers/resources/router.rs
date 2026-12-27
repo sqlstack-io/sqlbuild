@@ -4,8 +4,8 @@ use axum::routing::{get, post};
 use axum::{Extension, Router};
 
 use crate::api::_helpers::resources::{
-    changed_builds, location_health, location_work, run_reads, runs, snapshots, trigger_reads,
-    warehouse_metadata,
+    changed_builds, location_health, location_work, run_heartbeat, run_reads, runs, snapshots,
+    trigger_reads, warehouse_metadata,
 };
 use crate::api::constants::MACHINE_RELEASE;
 use dagnet_server::api::main::machine::machine_routes::machine_routes;
@@ -125,7 +125,7 @@ pub(crate) fn router(
         )
         .route(
             dagnet_server::api::constants::HEARTBEAT_PATH,
-            post(runs::heartbeat),
+            post(run_heartbeat::heartbeat),
         )
         .route("/api/runs/{run_id}/output", post(runs::output))
         .route("/api/runs/{run_id}/recall", post(runs::recall));

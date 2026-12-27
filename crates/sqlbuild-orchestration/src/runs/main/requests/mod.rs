@@ -1,7 +1,6 @@
 pub mod applied_build_settings;
 pub mod cancel_person_plan;
 pub mod check_adhoc_run;
-pub mod confirm_statements_stopped;
 pub(crate) mod frozen_job_inputs;
 pub(crate) mod frozen_job_request;
 pub mod leave_person_plan;

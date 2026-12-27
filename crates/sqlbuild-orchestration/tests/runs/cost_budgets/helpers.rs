@@ -807,13 +807,13 @@ pub(crate) async fn retry_writer_cost(members: usize) -> (usize, Duration) {
             "both retries prepared against the same failed member"
         );
         tokio::time::timeout(Duration::from_secs(2), async {
-            crate::runs::main::execution::heartbeat_run::heartbeat_run(
-                store,
-                (worker.request.run_id, worker.claim_id),
-                Default::default(),
-            )
-            .await
-            .expect("heartbeat");
+            dagnet_server::health::models::Liveness::from(store)
+                .heartbeat::<crate::runs::models::SqlRunHost>(
+                    (worker.request.run_id, worker.claim_id),
+                    Default::default(),
+                )
+                .await
+                .expect("heartbeat");
             renew(store, &started).await;
         })
         .await

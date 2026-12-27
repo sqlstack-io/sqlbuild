@@ -1872,7 +1872,7 @@ allowed_paths = [
 [targets.rust.rule_options.XSB084]
 liveness_paths = [
     "crates/sqlbuild-orchestration/src/worker/main/start_worker.rs=The worker must report startup over its bound client, never through the control writer.",
-    "crates/sqlbuild-orchestration/src/runs/main/execution/heartbeat_run.rs=An ordinary heartbeat must not wait for the control writer.",
+    "crates/sqlbuild-orchestration/src/api/_helpers/resources/run_heartbeat.rs=An ordinary heartbeat must not wait for the control writer.",
 ]
 
 [targets.rust.rule_options.XSB083]
