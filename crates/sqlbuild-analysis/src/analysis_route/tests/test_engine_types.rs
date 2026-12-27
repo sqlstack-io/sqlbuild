@@ -1,4 +1,6 @@
-use crate::analysis_route::models::{DuckDbDialect, SnowflakeDialect, TypeMatch};
+use crate::analysis_route::models::{
+    DuckDbDialect, PostgresDialect, SnowflakeDialect, SqliteDialect, TypeMatch,
+};
 use crate::analysis_route::tests::test_types::EngineTypeMatchTestCase;
 use crate::analysis_route::types::NativeDialect;
 
@@ -326,6 +328,100 @@ fn given_snowflake_contract_types_when_matching_then_the_types_snowflake_stores_
     for test_case in test_cases {
         assert_eq!(
             SnowflakeDialect.type_match(test_case.declared, Some(test_case.inferred), false),
+            TypeMatch::Compared {
+                same_type: test_case.expected_same_type,
+                nullable_into_non_null: false,
+            },
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_sqlite_contract_types_when_matching_then_integer_affinity_types_are_one_type() {
+    let test_cases = [
+        EngineTypeMatchTestCase {
+            description: "a BIGINT cast is stored with INTEGER affinity",
+            declared: "BIGINT",
+            inferred: "INTEGER",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "INTEGER meets a declared SMALLINT",
+            declared: "SMALLINT",
+            inferred: "BIGINT",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "an integer is not a decimal",
+            declared: "DECIMAL(10,2)",
+            inferred: "INTEGER",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "an integer is not text",
+            declared: "BIGINT",
+            inferred: "TEXT",
+            expected_same_type: false,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            SqliteDialect.type_match(test_case.declared, Some(test_case.inferred), false),
+            TypeMatch::Compared {
+                same_type: test_case.expected_same_type,
+                nullable_into_non_null: false,
+            },
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_postgres_contract_types_when_matching_then_unbounded_strings_are_one_type() {
+    let test_cases = [
+        EngineTypeMatchTestCase {
+            description: "a string literal's TEXT meets a declared VARCHAR",
+            declared: "VARCHAR",
+            inferred: "TEXT",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "a VARCHAR column meets a declared TEXT",
+            declared: "TEXT",
+            inferred: "VARCHAR",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "the long spelling of VARCHAR meets TEXT",
+            declared: "CHARACTER VARYING",
+            inferred: "TEXT",
+            expected_same_type: true,
+        },
+        EngineTypeMatchTestCase {
+            description: "a length limits the values a VARCHAR holds",
+            declared: "VARCHAR(20)",
+            inferred: "TEXT",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "a fixed-length CHAR pads its values",
+            declared: "CHAR(3)",
+            inferred: "TEXT",
+            expected_same_type: false,
+        },
+        EngineTypeMatchTestCase {
+            description: "text is not an integer",
+            declared: "VARCHAR",
+            inferred: "INTEGER",
+            expected_same_type: false,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            PostgresDialect.type_match(test_case.declared, Some(test_case.inferred), false),
             TypeMatch::Compared {
                 same_type: test_case.expected_same_type,
                 nullable_into_non_null: false,

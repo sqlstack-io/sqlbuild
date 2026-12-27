@@ -95,6 +95,15 @@ def test_given_schema_backfill_mutation_when_planning_then_expected_metadata_is_
     tmp_path: Path,
 ) -> None:
     project_dir: Path = prepare_waffle_shop(tmp_path)
+    # Without a contract the declared column may stay out of the SELECT, so the declaration alone
+    # changes the table's schema.
+    contract_path: Path = project_dir / test_case.mutate_schema_file
+    contract_path.write_text(
+        contract_path.read_text(encoding="utf-8").replace(
+            test_case.schema_before_text, "  contract none,\n" + test_case.schema_before_text
+        ),
+        encoding="utf-8",
+    )
 
     initial_build_result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir

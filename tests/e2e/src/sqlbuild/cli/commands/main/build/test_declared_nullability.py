@@ -93,7 +93,7 @@ def test_given_declared_columns_when_building_on_duckdb_then_nullability_follows
             settings="",
             model_sql='MODEL (description "Orders.", materialized snapshot, '
             "unique_key [order_id], snapshot_strategy timestamp, updated_at order_date, "
-            f"{_ORDER_COLUMNS});\n"
+            f"contract none, {_ORDER_COLUMNS});\n"
             "SELECT order_id, CAST(NULL AS BIGINT) AS amount, order_date "
             'FROM __source("raw_orders")\n',
             expected_exit_code=1,
