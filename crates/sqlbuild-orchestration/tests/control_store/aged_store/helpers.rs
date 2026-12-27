@@ -14,7 +14,7 @@ use dagnet_store::store::testing::writer_turn_so_far;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::aged_store::test_types::{
-    AgedStore, AgedStoreDialect, PagedDeletion, RetentionCost, StatementCost,
+    AgedStore, AgedStoreDialect, PagedDeletion, RetentionCost, RowsLeftCount, StatementCost,
 };
 use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store_with,
@@ -329,7 +329,7 @@ pub(crate) async fn retention_cost(aged: AgedStore) -> RetentionCost {
 }
 
 /// Counts of the rows past their horizon, then the history rows, of each kind: events, server requests, plans, location instances and sensor evaluations, each with the parameter it takes at the store's clock.
-fn rows_left_counts() -> [(&'static str, fn(DateTime<Utc>) -> Parameter); 10] {
+fn rows_left_counts() -> [RowsLeftCount; 10] {
     const EVENTS: &str = "SELECT COUNT(*) AS left FROM recall_events WHERE event_id LIKE $1";
     const REQUESTS: &str =
         "SELECT COUNT(*) AS left FROM recall_server_requests WHERE request_id LIKE $1";

@@ -1,6 +1,7 @@
 //! What an aged store holds and what a background statement costs on it.
 
 use chrono::{DateTime, Utc};
+use dagnet_store::store::models::Parameter;
 
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
 
@@ -23,6 +24,9 @@ pub(crate) struct AgedStore {
     pub(crate) fixture: TestStore,
     pub(crate) dialect: &'static AgedStoreDialect,
 }
+
+/// A count of rows left after a pass, with the parameter it takes at the store's clock.
+pub(crate) type RowsLeftCount = (&'static str, fn(DateTime<Utc>) -> Parameter);
 
 /// A paged retention deletion as the aged-store test runs it: the name its step carries, its statement, the page it deletes and its horizon at the store's clock.
 pub(crate) struct PagedDeletion {
