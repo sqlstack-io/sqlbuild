@@ -307,11 +307,16 @@ ENFORCED_CONTRACT_CONFIG: str = (
 
 
 def declare_downstream_column_type(*, project_dir: Path) -> None:
-    """Change the declared type of the star downstream's id column in its own contract."""
+    """Change the declared type of the star downstream's id column in its own contract.
+
+    The downstream casts id to the new type too, so its contract still holds.
+    """
 
     path: Path = project_dir / "sql/models/down.sql"
     path.write_text(
-        path.read_text(encoding="utf-8").replace("id (type INTEGER)", "id (type BIGINT)"),
+        path.read_text(encoding="utf-8")
+        .replace("id (type INTEGER)", "id (type BIGINT)")
+        .replace("SELECT *", "SELECT CAST(id AS BIGINT) AS id, event_date"),
         encoding="utf-8",
     )
 

@@ -5,6 +5,7 @@ pub mod build_project_relation_targets;
 pub mod build_python_relation_targets;
 pub mod build_python_run_plan_outputs;
 pub mod build_static_pipeline_result;
+pub mod checked_contracts;
 pub mod compile_adapter_context;
 pub mod compile_project_phase;
 pub mod compiled_phase;

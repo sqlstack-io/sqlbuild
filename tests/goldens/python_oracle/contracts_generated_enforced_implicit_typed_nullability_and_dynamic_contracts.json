@@ -448,7 +448,7 @@
 {
 "None": "93fa1f32e42b03867c79e594",
 "duckdb": "93fa1f32e42b03867c79e594",
-"postgres": "c4a875a9dc1909a445a74784",
+"postgres": "93fa1f32e42b03867c79e594",
 "snowflake": "93fa1f32e42b03867c79e594",
 "bigquery": "93fa1f32e42b03867c79e594",
 "databricks": "93fa1f32e42b03867c79e594",
