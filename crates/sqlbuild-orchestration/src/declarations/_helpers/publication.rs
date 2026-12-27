@@ -14,7 +14,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use uuid::Uuid;
 
-/// Publishes jobs, then schedules (retiring the target's triggers), then sensors.
+/// Publishes jobs, schedules and sensors, then appends calendar events in schedule-name order.
 pub(crate) async fn publish_projections(
     transaction: ControlTransaction,
     snapshot: &SnapshotRecord,
@@ -35,7 +35,6 @@ pub(crate) async fn publish_projections(
     .await?;
     let mut transaction = publish_sensors(transaction, snapshot, &definitions).await?;
     let mut dropped: Vec<_> = dropped.into_iter().collect();
-    // Events used to follow the declaration map's Rust string order, not UUID or database collation order.
     if dropped.len() > 1 {
         let rows;
         (transaction, rows) = query(
@@ -44,7 +43,7 @@ pub(crate) async fn publish_projections(
             vec![Parameter::Id(snapshot.snapshot_id)],
         )
         .await?;
-        let mut names = std::collections::BTreeMap::new();
+        let mut names: std::collections::BTreeMap<Uuid, String> = std::collections::BTreeMap::new();
         for row in rows {
             let id = serde_json::from_value::<Uuid>(row["trigger_id"].clone())
                 .map_err(|error| ControlError::Schema(error.to_string()))?;
