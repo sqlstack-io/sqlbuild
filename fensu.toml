@@ -2349,7 +2349,6 @@ edge_paths = [
 pending_budgets = [
     "crates/sqlbuild-python-base/src/boundary/_helpers/config_values.rs=13",
     "crates/sqlbuild-python-base/src/boundary/_helpers/python_calls.rs=11",
-    "crates/sqlbuild-python-base/src/boundary/_helpers/text_units.rs=1",
     "crates/sqlbuild-python-base/src/boundary/main/imported.rs=1",
     "crates/sqlbuild-python-base/src/boundary/models.rs=2",
     "crates/sqlbuild-python-base/src/build_command/_helpers/support.rs=7",
@@ -4049,10 +4048,6 @@ reason = "Each reads a two-field key from a different record type (a SqlResource
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-compile/src/rules/_helpers/sql/sql_test_objects.rs", "crates/sqlbuild-python-front/src/discovery/_helpers/project/project_facts.rs"]
 reason = "Each parses one closed string set into its own enum: SQL test modes, directly tested resource kinds, and Python node kinds. Only the match-or-ValueError shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs"]
-reason = "Each reads at most one row of its own table by its own key: a published job, one stream of a run's output, the current snapshot record. Only the query-then-take-the-first shape is alike."
 
 [[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/python_nodes/_helpers/ingress_execution.py", "src/sqlbuild/executor/python_nodes/classes/read_side_python_execution_tracker.py"]
