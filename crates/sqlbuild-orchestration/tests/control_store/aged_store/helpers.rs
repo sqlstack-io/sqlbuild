@@ -1,6 +1,7 @@
-//! An aged control store: months of Recall history, nearly all of it outside what a background statement deletes, so a statement that reads it shows its cost.
+//! An aged control store: months of Recall history, server requests and plans, nearly all of it outside what a background statement deletes, so a statement that reads it shows its cost.
 
 use chrono::{DateTime, TimeDelta, Utc};
+use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -8,15 +9,19 @@ use dagnet_store::store::models::{ControlStore, Parameter, StoreHost, Transactio
 
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::aged_store::test_types::{
-    AgedStore, AgedStoreDialect, StatementCost,
+    AgedStore, AgedStoreDialect, RetentionCost, StatementCost,
 };
 use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store_with,
 };
 use crate::control_store::tests::store_test_types::Backend;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::health::constants::DEFAULT_SERVER_REQUEST_DAYS;
 use crate::platform::_helpers::maintenance::retention::{
-    PLATFORM_RETENTION, page_deletion, retain,
+    PLAN_DIFFS, PLATFORM_RETENTION, SERVER_REQUESTS, page_deletion, retain,
 };
+use crate::runs::tests::helpers::snapshot;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 /// The page retention deletes per writer turn.
@@ -42,10 +47,44 @@ const EXPIRED_EVENTS: &str = "INSERT INTO recall_events (event_id, invocation_se
     SELECT 'expired-' || CAST($5 AS TEXT) || '-' || i, i, $1, CAST($5 AS TEXT), 'runtime', 'info', \
     'platform', 1, '{}', 'platform/expired', $2, 1, '1', $2, 'expired'";
 
+/// One recorded server request per row of the dialect's series, its ID `$5` then the row number, all at `$1`.
+const SERVER_REQUEST_ROWS: &str = "INSERT INTO recall_server_requests (request_id, requested_at, \
+    server_id, method, route, path, status, duration_ms, decode_wait_ms, decoded_nodes, decoded_mib, \
+    store_statements, store_ms, invocation_id, invocation_started_at, schema_version, producer_version, \
+    ingested_at, content_hash) \
+    SELECT CAST($5 AS TEXT) || i, $1, 'server', 'GET', '/runs', '/runs', 200, 1, 0, 0, 0, 1, 1, \
+    'server/history', $2, 1, '1', $2, 'history'";
+
+/// One completed plan of location `$5`'s snapshot `$7` (target `$6`, generation `$8`) per row of the dialect's series, expired and completed at `$1` and requested at `$2`; `{uuid}` numbers each.
+const PLAN_ROWS: &str = "INSERT INTO sqb_location_work (request_id, location_id, target, snapshot_id, \
+    generation, request_json, requested_by, requested_at, expires_at, completed_at) \
+    SELECT {uuid}, $5, $6, $7, $8, '{}', 'history', $2, $1, $1";
+
+/// One diff for each plan.
+const PLAN_DIFF_ROWS: &str = "INSERT INTO sqb_plan_diffs (request_id, model, diff_json) \
+    SELECT request_id, 'orders', '{}' FROM sqb_location_work";
+
+/// The tables that grow with a store's history, and the aliases the measured statements give them: a plan that reads one whole costs more as the store ages.
+const HISTORY_RELATIONS: [&str; 9] = [
+    "recall_events",
+    "recall_server_requests",
+    "sqb_location_work",
+    "w",
+    "sqb_plan_diffs",
+    "d",
+    "sqb_sensor_evaluation_events",
+    "e",
+    "later",
+];
+
+/// History events per history server request and per completed plan: a store holds far fewer of either than events.
+const PLANS_PER_EVENT: i64 = 5;
+
 /// SQLite numbers rows `$3` to `$4` with a recursive query, reads a plan with EXPLAIN QUERY PLAN, and counts the work a statement does in VM steps.
 pub(crate) const SQLITE_AGED_STORE: AgedStoreDialect = AgedStoreDialect {
     series: "FROM (WITH RECURSIVE n(i) AS (SELECT $3 UNION ALL SELECT i + 1 FROM n WHERE i < $4) \
         SELECT i FROM n)",
+    uuid: "printf('00000000-0000-0000-0000-%012x', i)",
     explain: "EXPLAIN QUERY PLAN",
     plan_column: "detail",
     node_separator: "\n->",
@@ -54,16 +93,17 @@ pub(crate) const SQLITE_AGED_STORE: AgedStoreDialect = AgedStoreDialect {
 /// PostgreSQL numbers rows `$3` to `$4` with generate_series, and reads a plan and the buffers a statement touches with EXPLAIN ANALYZE.
 pub(crate) const POSTGRES_AGED_STORE: AgedStoreDialect = AgedStoreDialect {
     series: "FROM generate_series(CAST($3 AS BIGINT), CAST($4 AS BIGINT)) AS i",
+    uuid: "CAST(lpad(to_hex(i), 32, '0') AS UUID)",
     explain: "EXPLAIN (ANALYZE, BUFFERS)",
     plan_column: "QUERY PLAN",
     node_separator: "\n",
 };
 
-/// A migrated `backend` store holding `history` Recall events that no platform retention deletes, plus `expired` heartbeats and alerts that it does. Nothing runs ANALYZE, as nothing does on a production store, so a statement must find its index without planner statistics.
+/// A migrated `backend` store holding `history` Recall events, and a fifth as many server requests and completed plans with their diffs, that no retention deletes, plus `expired` rows of each kind past its horizon: heartbeats, alerts, server requests and plans. Nothing runs ANALYZE, as nothing does on a production store, so a statement must find its index without planner statistics.
 pub(crate) async fn aged_store(
     (backend, dialect): (Backend, &'static AgedStoreDialect),
     history: i64,
-    (heartbeats, alerts): (i64, i64),
+    expired: i64,
 ) -> Option<AgedStore> {
     let fixture = open_test_store_with(
         backend,
@@ -76,8 +116,7 @@ pub(crate) async fn aged_store(
     migrate_store(&fixture.store).await.expect("migrate");
     let store = &fixture.store;
     let history_sql = format!("{HISTORY_EVENTS} {}", dialect.series);
-    for first in (1..=history).step_by(HISTORY_BATCH as usize) {
-        let last = (first + HISTORY_BATCH - 1).min(history);
+    for (first, last) in batches(1, history) {
         seed(store, &history_sql, |now| {
             vec![
                 Parameter::Time(now - TimeDelta::hours(1)),
@@ -89,22 +128,63 @@ pub(crate) async fn aged_store(
         .await;
     }
     let expired_sql = format!("{EXPIRED_EVENTS} {}", dialect.series);
-    for (count, days, event_type) in [
-        (heartbeats, 3, "platform_heartbeat"),
-        (alerts, 31, "platform_tick_overdue"),
-    ] {
+    for (days, event_type) in [(3, "platform_heartbeat"), (31, "platform_tick_overdue")] {
         seed(store, &expired_sql, |now| {
             vec![
                 Parameter::Time(now - TimeDelta::days(days)),
                 Parameter::Time(now - TimeDelta::days(days)),
                 Parameter::Integer(1),
-                Parameter::Integer(count),
+                Parameter::Integer(expired),
                 Parameter::Text(event_type.to_owned()),
             ]
         })
         .await;
     }
+    let others = history / PLANS_PER_EVENT;
+    let requests_sql = format!("{SERVER_REQUEST_ROWS} {}", dialect.series);
+    for (prefix, age, (first, last)) in [("request-", TimeDelta::hours(1), (1, others)), ("expired-request-", TimeDelta::days(31), (1, expired))] {
+        for (first, last) in batches(first, last) {
+            seed(store, &requests_sql, |now| {
+                vec![
+                    Parameter::Time(now - age),
+                    Parameter::Time(now - age),
+                    Parameter::Integer(first),
+                    Parameter::Integer(last),
+                    Parameter::Text(prefix.to_owned()),
+                ]
+            })
+            .await;
+        }
+    }
+    let location = create_location(store, "orders", "test-owner").await.expect("location");
+    let published = publish_snapshot(store, &snapshot(location)).await.expect("publish");
+    let plans_sql = format!("{PLAN_ROWS} {}", dialect.series).replace("{uuid}", dialect.uuid);
+    for (age, (first, last)) in [(TimeDelta::hours(1), (1, others)), (TimeDelta::days(8), (others + 1, others + expired))] {
+        for (first, last) in batches(first, last) {
+            seed(store, &plans_sql, |now| {
+                vec![
+                    Parameter::Time(now - age),
+                    Parameter::Time(now - age - TimeDelta::hours(1)),
+                    Parameter::Integer(first),
+                    Parameter::Integer(last),
+                    Parameter::Id(location),
+                    Parameter::Text(published.target.clone()),
+                    Parameter::Id(published.snapshot_id),
+                    Parameter::Integer(published.generation),
+                ]
+            })
+            .await;
+        }
+    }
+    seed(store, PLAN_DIFF_ROWS, |_| Vec::new()).await;
     Some(AgedStore { fixture, dialect })
+}
+
+/// Rows `first` to `last` in batches of `HISTORY_BATCH`, so no one statement holds the whole fixture.
+fn batches(first: i64, last: i64) -> impl Iterator<Item = (i64, i64)> {
+    (first..=last)
+        .step_by(HISTORY_BATCH as usize)
+        .map(move |start| (start, (start + HISTORY_BATCH - 1).min(last)))
 }
 
 /// Run one seeding statement with parameters taken at the store's clock.
@@ -123,41 +203,75 @@ async fn seed(
     commit(transaction).await.expect("commit seeding");
 }
 
-/// What platform retention costs on `aged`, then what a retention pass leaves: each platform deletion's measured work and the scans in its plan that read `recall_events` whole, the most VM steps a retention writer turn took on SQLite, and the expired and history events left.
-pub(crate) async fn platform_retention_cost(
-    aged: AgedStore,
-) -> (Vec<StatementCost>, u64, i64, i64) {
+/// What retention costs on `aged`, then what a retention pass leaves: each paged deletion's measured work and the scans in its plan that read a history table whole, the most VM steps a retention writer turn took on SQLite, and the rows past their horizon and the history rows left.
+pub(crate) async fn retention_cost(aged: AgedStore) -> RetentionCost {
     let store = &aged.fixture.store;
-    let mut costs = Vec::new();
-    for (name, deletion, days) in PLATFORM_RETENTION {
+    let deletions = PLATFORM_RETENTION.into_iter().chain([
+        (
+            SERVER_REQUESTS.0,
+            SERVER_REQUESTS.1,
+            i64::from(DEFAULT_SERVER_REQUEST_DAYS),
+        ),
+        (PLAN_DIFFS.0, PLAN_DIFFS.1, LOCATION_RETENTION_DAYS),
+    ]);
+    let mut statements = Vec::new();
+    for (name, deletion, days) in deletions {
         let sql = page_deletion(store, deletion);
-        costs.push(statement_cost(store, aged.dialect, (name, &sql, days)).await);
+        statements.push(statement_cost(store, aged.dialect, (name, &sql, days)).await);
     }
-    let (passed, (_, steps)) = costliest_writer_turn(retain(store, Default::default(), &[])).await;
+    let (passed, (_, costliest_turn)) =
+        costliest_writer_turn(retain(store, Default::default(), &[])).await;
     passed.expect("retention pass");
-    let (expired, history) = (
-        events_left(store, "expired-").await,
-        events_left(store, "history-").await,
-    );
+    let mut left = Vec::new();
+    for (sql, parameter) in rows_left_counts() {
+        left.push(rows_left(store, sql, parameter).await);
+    }
     close_test_store(aged.fixture).await;
-    (costs, steps, expired, history)
+    RetentionCost {
+        statements,
+        costliest_turn,
+        expired_left: [left[0], left[2], left[4]],
+        history_left: [left[1], left[3], left[5]],
+    }
 }
 
-/// The events whose IDs start with `prefix`.
-async fn events_left(store: &ControlStore, prefix: &str) -> i64 {
+/// Counts of the rows past their horizon, then the history rows, of each kind: events, server requests and plans, each with the parameter it takes at the store's clock.
+fn rows_left_counts() -> [(&'static str, fn(DateTime<Utc>) -> Parameter); 6] {
+    const EVENTS: &str = "SELECT COUNT(*) AS left FROM recall_events WHERE event_id LIKE $1";
+    const REQUESTS: &str =
+        "SELECT COUNT(*) AS left FROM recall_server_requests WHERE request_id LIKE $1";
+    [
+        (EVENTS, |_| Parameter::Text("expired-%".to_owned())),
+        (EVENTS, |_| Parameter::Text("history-%".to_owned())),
+        (REQUESTS, |_| Parameter::Text("expired-request-%".to_owned())),
+        (REQUESTS, |_| Parameter::Text("request-%".to_owned())),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_location_work WHERE expires_at < $1",
+            |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
+        ),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_location_work WHERE expires_at >= $1",
+            |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
+        ),
+    ]
+}
+
+/// The count `sql` reads with its parameter taken at the store's clock.
+async fn rows_left(
+    store: &ControlStore,
+    sql: &str,
+    parameter: fn(DateTime<Utc>) -> Parameter,
+) -> i64 {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT COUNT(*) AS left FROM recall_events WHERE event_id LIKE $1",
-        vec![Parameter::Text(format!("{prefix}%"))],
-    )
-    .await
-    .expect("count events left");
+    let now = transaction.now;
+    let (transaction, rows) = query(transaction, sql, vec![parameter(now)])
+        .await
+        .expect("count rows left");
     commit(transaction).await.expect("close read");
     rows[0]["left"].as_i64().expect("count")
 }
 
-/// `sql` deleting one page of what is older than `days`, in a transaction rolled back so the retention pass after it still finds every expired event: the buffers its PostgreSQL plan touched and the VM steps SQLite took, with each node of its plan that reads `recall_events` whole.
+/// `sql` deleting one page of what is older than `days`, in a transaction rolled back so the retention pass after it still finds every expired row: the buffers its PostgreSQL plan touched and the VM steps SQLite took, with each node of its plan that reads a history table whole.
 async fn statement_cost(
     store: &ControlStore,
     dialect: &AgedStoreDialect,
@@ -213,11 +327,20 @@ fn plan_buffers(lines: &[&str]) -> u64 {
         .sum()
 }
 
-/// Each node of `plan` that reads `recall_events` whole: a sequential scan, a SQLite SCAN, or an index scan with no index condition, which walks the index end to end. Each node runs from its `->` to the next.
+/// Each node of `plan` that reads a history table whole: a sequential scan, a SQLite SCAN, or an index scan with no index condition, which walks the index end to end. Each node runs from its `->` to the next. PostgreSQL names the table a node scans after ` on `; SQLite names its alias after `SCAN `.
 fn full_scans(plan: &str) -> Vec<String> {
     plan.split("->")
         .map(str::trim)
-        .filter(|node| node.contains("recall_events"))
+        .filter(|node| {
+            let first_line = node.lines().next().unwrap_or_default();
+            let scanned = first_line
+                .split_once(" on ")
+                .map(|(_, rest)| rest)
+                .or_else(|| first_line.strip_prefix("SCAN "))
+                .and_then(|rest| rest.split_whitespace().next())
+                .unwrap_or_default();
+            HISTORY_RELATIONS.contains(&scanned)
+        })
         .filter(|node| {
             node.starts_with("Seq Scan")
                 || node.starts_with("SCAN ")

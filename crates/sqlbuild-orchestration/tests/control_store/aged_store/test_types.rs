@@ -6,6 +6,8 @@ use crate::control_store::tests::store_test_types::{Backend, TestStore};
 pub(crate) struct AgedStoreDialect {
     /// A `FROM` clause numbering rows `$3` to `$4` as `i`.
     pub(crate) series: &'static str,
+    /// An expression giving row `i` a UUID of its own.
+    pub(crate) uuid: &'static str,
     /// What goes before a statement to read its plan.
     pub(crate) explain: &'static str,
     /// The column holding each line of the plan.
@@ -29,15 +31,28 @@ pub(crate) struct StatementCost {
     pub(crate) full_scans: Vec<String>,
 }
 
-pub(crate) struct PlatformRetentionCostTestCase {
+pub(crate) struct RetentionCostTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) dialect: &'static AgedStoreDialect,
     /// History events in the smaller and the larger store.
     pub(crate) history: (i64, i64),
-    /// Expired heartbeats and alerts in each store.
-    pub(crate) expired: (i64, i64),
+    /// Rows of each kind past its horizon in each store.
+    pub(crate) expired: i64,
     /// How much more work, in percent of the smaller store's, any statement or writer turn may do on the larger.
     pub(crate) expected_most_growth_percent: u64,
-    pub(crate) expected_expired_left: i64,
+    pub(crate) expected_expired_left: [i64; 3],
+    /// History events, server requests and plans left in the smaller and the larger store.
+    pub(crate) expected_history_left: ([i64; 3], [i64; 3]),
+}
+
+/// What retention costs on an aged store and what a pass leaves.
+pub(crate) struct RetentionCost {
+    pub(crate) statements: Vec<StatementCost>,
+    /// The most SQLite VM steps one retention writer turn took.
+    pub(crate) costliest_turn: u64,
+    /// Rows past their horizon left after the pass: events, server requests and plans.
+    pub(crate) expired_left: [i64; 3],
+    /// History rows left after the pass, in the same order.
+    pub(crate) history_left: [i64; 3],
 }
