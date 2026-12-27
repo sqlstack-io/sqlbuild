@@ -2,7 +2,6 @@
 
 use crate::runs::models::{PastRunsRead, SelectionVocabulary};
 use dagnet_server::runs::models::{SelectionEvaluation, SelectionVariables};
-use uuid::Uuid;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/selection",
     operation_id = "evaluateSelection",
