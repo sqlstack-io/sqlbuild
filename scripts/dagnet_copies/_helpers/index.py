@@ -5,7 +5,14 @@ from __future__ import annotations
 import hashlib
 from collections import defaultdict
 
-from scripts.dagnet_copies.constants import HASH_BYTES, HASH_SPACE, MINHASH_BAND, MINHASH_BINS
+from scripts.dagnet_copies.constants import (
+    HASH_BYTES,
+    HASH_SPACE,
+    MINHASH_BAND,
+    MINHASH_BINS,
+    UI,
+    UI_SAME_NAME_SIMILARITY,
+)
 from scripts.dagnet_copies.models import Copy, Function, Language
 
 
@@ -76,9 +83,12 @@ def near_copies(*, ours: list[Function], theirs: list[Function], language: Langu
             other: frozenset[int] = original_shingles[position]
             union: frozenset[int] = hashes | other
             similarity: float = len(hashes & other) / len(union) if union else 0.0
-            if similarity >= language.min_similarity and (
-                best is None or similarity > best.similarity
-            ):
+            threshold: float = (
+                UI_SAME_NAME_SIMILARITY
+                if language == UI and function.name == original.name
+                else language.min_similarity
+            )
+            if similarity >= threshold and (best is None or similarity > best.similarity):
                 best = Copy(copy=function, original=original, similarity=similarity)
         if best:
             copies.append(best)
