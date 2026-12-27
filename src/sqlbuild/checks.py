@@ -6,7 +6,9 @@ from collections.abc import Callable, Sequence
 from typing import cast
 
 from dagnet.python_nodes.main.apply_check import apply_check
-from dagnet.python_nodes.main.read_check_definition import read_check_definition
+from dagnet.python_nodes.main.read_check_definition import (
+    read_check_definition as get_check_definition,
+)
 from dagnet.python_nodes.models import CheckDefinition, NodeSetRef
 from dagnet.python_nodes.types import PythonCheckSeverity
 
@@ -54,9 +56,3 @@ def check(
         meta=meta,
         targets=targets,
     )
-
-
-def get_check_definition(function: Callable[..., object]) -> CheckDefinition | None:
-    """Return SQLBuild check metadata from a decorated function, if present."""
-
-    return read_check_definition(function)

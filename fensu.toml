@@ -1553,11 +1553,6 @@ symbols = ["apply_asset"]
 reason = "apply_asset takes @asset's public keywords one for one, so both signatures stay readable side by side."
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
-path = "src/sqlbuild/discovery.py"
-symbols = ["discover"]
-reason = "Bare @discover is evaluated by Python as discover(function), requiring positional function calling."
-[[targets.python.rule_exceptions]]
-rule = "FFS120"
 path = "src/sqlbuild/hooks.py"
 symbols = ["hook"]
 reason = "Bare @hook is evaluated by Python as hook(function), requiring positional function calling."
@@ -1641,9 +1636,19 @@ path = "src/sqlbuild/discovery.py"
 reason = "Documented public sqlbuild.discovery facade over the dagnet SDK that implements it, so user imports stay unchanged."
 
 [[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/discovery.py"
+reason = "Public discovery imports must resolve to the shared decorators without wrapping them."
+
+[[targets.python.rule_exceptions]]
 rule = "FFR307"
 path = "src/sqlbuild/factories.py"
 reason = "Documented public sqlbuild.factories facade over the dagnet SDK that implements it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/factories.py"
+reason = "Public factory imports must resolve to the shared decorators without wrapping them."
 
 [[targets.python.rule_exceptions]]
 rule = "FFR307"
