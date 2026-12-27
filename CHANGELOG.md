@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.413.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.413.0...v0.413.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* build on SQLBabel 0.161.0 ([#2811](https://github.com/sqlstack-io/sqlbuild/issues/2811)) ([14ec43b](https://github.com/sqlstack-io/sqlbuild/commit/14ec43b0c4cb28954d248e39bc815b3f1a8a6cd4))
+* report macros defined inside top-level blocks instead of crashing ([#2810](https://github.com/sqlstack-io/sqlbuild/issues/2810)) ([f3c3cc0](https://github.com/sqlstack-io/sqlbuild/commit/f3c3cc0019934aff334110f3d002a3b5b6df28b1))
+
 ## [0.413.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.3...v0.413.0) (2026-12-27)
 
 
