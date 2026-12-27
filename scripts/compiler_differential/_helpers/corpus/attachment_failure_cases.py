@@ -105,6 +105,18 @@ def attachment_failure_cases() -> tuple[FailureCase, ...]:
                 **_staging_audits('floor (minimum 0, run_scope "always")'),
             },
         ),
+        *(
+            failure_case(
+                name=f"generic-audit-header-{key.replace('_', '-')}",
+                expected_code="P001",
+                expected_message=f"sets {key} in its AUDIT header, where it has no effect",
+                files={
+                    _FLOOR_AUDIT_PATH: _FLOOR_AUDIT.replace("AUDIT ()", f"AUDIT ({key} {value})"),
+                    **_staging_audits("floor (minimum 0)"),
+                },
+            )
+            for key, value in (("severity", "warn"), ("run_scope", "final"))
+        ),
         failure_case(
             name="generic-audit-overrides-implicit-model",
             expected_code="P001",
