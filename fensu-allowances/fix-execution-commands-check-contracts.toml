@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 6
+reason = "Plan and build run the model contract phase after compiling."

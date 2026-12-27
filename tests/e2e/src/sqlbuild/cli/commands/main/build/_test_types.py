@@ -160,6 +160,17 @@ class DeclaredKeysBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ModelContractErrorE2ETestCase:
+    """Test case for an execution command stopping on a model contract error."""
+
+    description: str
+    command: str
+    column_metadata: str
+    query: str
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
 class DeclaredKeyCompileErrorE2ETestCase:
     """Test case for the compile errors a declared primary key raises."""
 
