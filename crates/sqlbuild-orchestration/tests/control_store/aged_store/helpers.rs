@@ -129,8 +129,8 @@ pub(crate) async fn platform_retention_cost(
 ) -> (Vec<StatementCost>, u64, i64, i64) {
     let store = &aged.fixture.store;
     let mut costs = Vec::new();
-    for (name, page, days) in PLATFORM_RETENTION {
-        let sql = page_deletion(store, page);
+    for (name, deletion, days) in PLATFORM_RETENTION {
+        let sql = page_deletion(store, deletion);
         costs.push(statement_cost(store, aged.dialect, (name, &sql, days)).await);
     }
     let (passed, (_, steps)) = costliest_writer_turn(retain(store, Default::default(), &[])).await;
