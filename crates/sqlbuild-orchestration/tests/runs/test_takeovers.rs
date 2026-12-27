@@ -8,9 +8,7 @@ use chrono::{Duration, Utc};
 
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::run_execution::run_execution;
-use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use crate::runs::tests::claim_helpers::keys;
 use crate::runs::tests::helpers::{request, rows};
 use crate::runs::tests::monitor_helpers::start_run;
@@ -24,6 +22,7 @@ use crate::runs::tests::test_types::{
     TakeoverTestCase,
 };
 use dagnet_server::api::models::DefaultRole;
+use dagnet_server::lost_runs::main::confirm_statements_stopped::confirm_statements_stopped;
 use dagnet_server::lost_runs::main::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::lost_runs::models::{
@@ -247,13 +246,13 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
             let holder = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
             started_orders(store, &holder).await;
             let waiter = start_run(store, &lease, &request(scope, 2, 0, &["orders"])).await;
-            let waiting = heartbeat_run(
-                store,
-                (waiter.request.run_id, waiter.claim_id),
-                StaleClaimTimeout::default(),
-            )
-            .await
-            .expect("heartbeat while held");
+            let waiting = dagnet_server::health::models::Liveness::from(store)
+                .heartbeat::<crate::runs::models::SqlRunHost>(
+                    (waiter.request.run_id, waiter.claim_id),
+                    StaleClaimTimeout::default(),
+                )
+                .await
+                .expect("heartbeat while held");
             assert_eq!(
                 (waiting.waiting_nodes, waiting.takeovers),
                 (keys(test_case.expected_while_held), Vec::new()),
@@ -261,13 +260,13 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
                 test_case.description
             );
             end(store, (&lease, &holder), test_case.ending).await;
-            let granted = heartbeat_run(
-                store,
-                (waiter.request.run_id, waiter.claim_id),
-                StaleClaimTimeout::default(),
-            )
-            .await
-            .expect("heartbeat once granted");
+            let granted = dagnet_server::health::models::Liveness::from(store)
+                .heartbeat::<crate::runs::models::SqlRunHost>(
+                    (waiter.request.run_id, waiter.claim_id),
+                    StaleClaimTimeout::default(),
+                )
+                .await
+                .expect("heartbeat once granted");
             assert_eq!(
                 (granted.waiting_nodes, granted.takeovers),
                 (
@@ -503,7 +502,7 @@ fn given_a_lost_run_when_a_confirmation_is_not_allowed_then_it_is_refused_with_t
             started_orders(store, &lost).await;
             end(store, (&lease, &lost), test_case.ending).await;
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
-            let refusal = confirm_statements_stopped(
+            let refusal = confirm_statements_stopped::<SqlRunHost>(
                 store,
                 (&roles.context, Some((test_case.confirmer)(&roles))),
                 (
@@ -588,18 +587,59 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     .expect("run"),
                 target_blocks().await.expect("target read"),
             );
+            let api = crate::api::tests::helpers::start_api_with_authentication(
+                store,
+                dagnet_server::api::models::ApiAuthentication {
+                    login: dagnet_server::api::models::HumanLogin::Password(
+                        "https://control.example.com".into(),
+                    ),
+                    ..Default::default()
+                },
+            )
+            .await;
+            let client = dagnet_api::tls::main::client_builder::client_builder()
+                .build()
+                .expect("client");
+            let target = format!(
+                "{}/api/control/locations/{}/targets/development",
+                api.url, scope.0
+            );
+            for (path, pointer) in [
+                (format!("{target}/lost-run-blocks"), "/0"),
+                (
+                    format!("{target}/runs/{}/lost-run-blocks", blocked.request.run_id),
+                    "/blocked_by/0",
+                ),
+            ] {
+                let person = &roles.administrator;
+                let answer = crate::api::tests::denials_helpers::person_send(
+                    &client,
+                    (&path, &person.bearer, &person.csrf),
+                    None,
+                )
+                .await
+                .error_for_status()
+                .expect("lost blocks")
+                .json::<serde_json::Value>()
+                .await
+                .expect("JSON");
+                let block = answer.pointer(pointer).expect("lost block");
+                assert_eq!(block["warehouse_user"], "ETL");
+                assert!(block.get("writer").is_none());
+            }
+            crate::api::tests::helpers::stop_api(api).await;
             let confirm = ConfirmStoppedRequest {
                 reason: "The warehouse console shows no queries for ETL".into(),
                 from: ConfirmedFrom::Cli,
             };
-            let confirmed = confirm_statements_stopped(
+            let confirmed = confirm_statements_stopped::<SqlRunHost>(
                 store,
                 (&roles.context, Some(administrator(&roles))),
                 (lost.request.run_id, &confirm),
             )
             .await
             .expect("confirmed");
-            let replayed = confirm_statements_stopped(
+            let replayed = confirm_statements_stopped::<SqlRunHost>(
                 store,
                 (&roles.context, Some(administrator(&roles))),
                 (lost.request.run_id, &confirm),

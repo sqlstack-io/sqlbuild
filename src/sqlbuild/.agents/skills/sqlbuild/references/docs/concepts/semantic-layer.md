@@ -187,7 +187,11 @@ the model's schema, which the target keeps when it sets `schema = "preserve"` or
 template; a target with one schema builds the export there.
 
 Each export carries the tag `sqlmetric_export`, so `sqb build --select tag:sqlmetric_export`
-builds them alone, and build output shows them as `(from metric view)`.
+builds them alone, and build output shows them as `(from metric view)`. A
+[job](orchestration/jobs.md) can select the tag too. In a
+[job group](orchestration/job-groups.md), the member that builds the exports waits for
+the members that build what they read and, by default, skips an export whose inputs failed; see
+[failure handling](orchestration/job-groups.md#failure-handling).
 
 `sqb compile` stops when:
 

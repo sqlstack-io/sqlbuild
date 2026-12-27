@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::snapshots::constants::{CONNECTION_DOCUMENT, FILE_DATABASE_KEYS};
-use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
 use crate::snapshots::models::ConnectionDetails;
+use dagnet_server::snapshots::main::read_snapshots_documents::read_snapshots_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

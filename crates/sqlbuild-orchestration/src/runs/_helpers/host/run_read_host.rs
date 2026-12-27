@@ -95,3 +95,13 @@ impl RunReadHost for SqlRunHost {
         run_edges_in(transaction, run_id).await
     }
 }
+
+impl dagnet_server::api::types::PersonApiHost for SqlRunHost {
+    const TARGET_DOCUMENTS: &'static [&'static str] =
+        &[crate::snapshots::constants::SEMANTIC_DOCUMENT];
+}
+
+impl dagnet_server::api::types::ProjectReadHost for SqlRunHost {
+    type Snapshot = crate::snapshots::models::PublishedSnapshot;
+    const INVALID_TRIAL_IS_CONFLICT: bool = false;
+}

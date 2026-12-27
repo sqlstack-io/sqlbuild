@@ -22,11 +22,24 @@ pub(crate) fn reject_compile_errors(
     options: &Bound<'_, PyAny>,
     (on_progress, seconds): (&Bound<'_, PyAny>, f64),
 ) -> PyResult<()> {
-    let py: Python<'_> = project.py();
+    reject_errors(
+        &native_field(project, "diagnostics")?,
+        options,
+        (on_progress, COMPILE_PHASE, seconds),
+    )
+}
+
+/// Raise one `CompileInputError` listing every error among `diagnostics` the command must stop on, failing `phase`.
+pub(crate) fn reject_errors(
+    diagnostics: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+    (on_progress, phase, seconds): (&Bound<'_, PyAny>, &str, f64),
+) -> PyResult<()> {
+    let py: Python<'_> = diagnostics.py();
     let plan_sql_tests: bool = native_field(options, "plan_sql_tests")?.is_truthy()?;
     let sql_test: Bound<'_, PyAny> = enum_member(py, RecordId::CompiledResourceType, "SQL_TEST")?;
     let mut errors: Vec<Bound<'_, PyAny>> = Vec::new();
-    for diagnostic in native_field(project, "diagnostics")?.try_iter()? {
+    for diagnostic in diagnostics.try_iter()? {
         let diagnostic: Bound<'_, PyAny> = diagnostic?;
         if native_field(&diagnostic, "is_error")?.is_truthy()?
             && (plan_sql_tests || native_field(&diagnostic, "resource_type")?.ne(&sql_test)?)
@@ -40,7 +53,7 @@ pub(crate) fn reject_compile_errors(
     let noun: &str = if errors.len() == 1 { "error" } else { "errors" };
     progress(
         on_progress,
-        PhaseProgress::failed(COMPILE_PHASE, seconds, format!("{} {noun}", errors.len())),
+        PhaseProgress::failed(phase, seconds, format!("{} {noun}", errors.len())),
     )?;
     let mut lines: Vec<String> = Vec::with_capacity(errors.len());
     let helps: Bound<'_, PySet> = PySet::empty(py)?;

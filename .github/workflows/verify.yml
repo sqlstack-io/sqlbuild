@@ -1882,6 +1882,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
+      # Static checks runs this through check-ci; a UI-only change skips that job.
+      - name: No unlisted copies of DagNet functions
+        if: needs.changes.outputs.checks == 'false'
+        working-directory: .
+        run: python3 -m scripts.check_dagnet_copies
       - name: Render the shared UI against the fixture host
         if: needs.changes.outputs.standalone_ui == 'true'
         run: |

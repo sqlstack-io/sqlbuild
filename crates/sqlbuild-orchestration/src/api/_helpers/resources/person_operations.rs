@@ -1,19 +1,12 @@
 //! Person operations use person sessions, never the machine-resource bearer router.
 
-use crate::authorization::models::Action;
-use crate::runs::models::SqlRunHost;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::models::RunsQuery;
-
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
-use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
-use crate::runs::main::requests::request_member_cancel::request_member_cancel;
-use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
@@ -35,11 +28,8 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
-use dagnet_server::runs::main::person::list_person_runs::list_person_runs;
 use dagnet_server::runs::models::RerunRequest;
 use dagnet_server::runs::models::{CancelMemberRequest, CancelRunRequest, RetryMemberRequest};
-use dagnet_server::runs::types::RunsListing;
-use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/statistics", operation_id = "readPersonStatistics",
@@ -138,20 +128,7 @@ pub(crate) async fn check_adhoc(
     params(("x-sqb-csrf" = String, Header)), request_body = CancelRunRequest,
     responses((status = 200, body = MutationResponse), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn cancel_run(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-    Json(request): Json<CancelRunRequest>,
-) -> Result<Json<MutationResponse>, ApiError> {
-    Ok(Json(MutationResponse {
-        applied: request_person_run(
-            &store,
-            (&context, principal),
-            PersonRunRequest::Cancel(&request),
-        )
-        .await?,
-    }))
-}
+fn _schema_cancel_run() {}
 
 #[utoipa::path(post, path = "/api/control/runs/rerun", operation_id = "rerunPersonRun",
     params(("x-sqb-csrf" = String, Header)), request_body = RerunRequest,
@@ -174,15 +151,7 @@ pub(crate) async fn rerun(
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The group run has ended, the job hasn't started, is being cancelled or isn't a member, or it has no unfinished nodes"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn retry_member(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-    Json(request): Json<RetryMemberRequest>,
-) -> Result<Json<MutationResponse>, ApiError> {
-    Ok(Json(MutationResponse {
-        applied: request_member_retry(&store, (&context, principal), &request).await?,
-    }))
-}
+fn _schema_retry_member() {}
 
 #[utoipa::path(post, path = "/api/control/runs/cancel-member", operation_id = "cancelGroupMember",
     params(("x-sqb-csrf" = String, Header)), request_body = CancelMemberRequest,
@@ -190,15 +159,7 @@ pub(crate) async fn retry_member(
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn cancel_member(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-    Json(request): Json<CancelMemberRequest>,
-) -> Result<Json<MutationResponse>, ApiError> {
-    Ok(Json(MutationResponse {
-        applied: request_member_cancel(&store, (&context, principal), &request).await?,
-    }))
-}
+fn _schema_cancel_member() {}
 
 #[utoipa::path(post, path = "/api/control/runs/{run_id}/confirm-stopped", operation_id = "confirmStatementsStopped",
     params(("run_id" = Uuid, Path), ("x-sqb-csrf" = String, Header)), request_body = ConfirmStoppedRequest,
@@ -206,16 +167,7 @@ pub(crate) async fn cancel_member(
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn confirm_stopped(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-    Path(run_id): Path<Uuid>,
-    Json(request): Json<ConfirmStoppedRequest>,
-) -> Result<Json<ConfirmedStopped>, ApiError> {
-    Ok(Json(
-        confirm_statements_stopped(&store, (&context, Some(principal)), (run_id, &request)).await?,
-    ))
-}
+fn _schema_confirm_stopped() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs", operation_id = "listPersonRuns",
     params(("location_id" = Uuid, Path), ("target" = String, Path),
@@ -228,48 +180,7 @@ pub(crate) async fn confirm_stopped(
         (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn recent_runs(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunListing>, ApiError> {
-    let limit = options.limit.unwrap_or(100);
-    let newest = |before| match options.node.clone() {
-        Some(node) => RunsListing::Selecting(node, limit, before),
-        None => RunsListing::Newest(limit, before),
-    };
-    let listing = match (
-        options.queued,
-        options.before_queued_at,
-        options.before_run_id,
-    ) {
-        (false, Some(queued_at), Some(run_id)) => newest(Some((queued_at, run_id))),
-        (false, None, None) => newest(None),
-        (true, None, None) if options.node.is_none() => RunsListing::Queue(limit),
-        (true, None, None) => {
-            return Err(ControlError::Invalid("the queue is not filtered by node".into()).into());
-        }
-        (true, ..) => {
-            return Err(ControlError::Invalid("the queue is not paged".into()).into());
-        }
-        _ => {
-            return Err(ControlError::Invalid(
-                "before_queued_at and before_run_id go together".into(),
-            )
-            .into());
-        }
-    };
-    Ok(Json(RunListing::from(
-        list_person_runs::<Action, SqlRunHost>(
-            &store,
-            (&context, principal),
-            (location_id, &target, listing),
-            default_role,
-        )
-        .await?,
-    )))
-}
+fn _schema_recent_runs() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/catalog", operation_id = "readPersonCatalog",
     params(("location_id" = Uuid, Path), ("target" = String, Path),

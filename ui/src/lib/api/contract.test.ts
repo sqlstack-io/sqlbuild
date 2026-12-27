@@ -15,9 +15,11 @@ const methodsOf = (client: object) => {
 /** UI fields the server doesn't send yet, which a mapper fills with one fixed value until it does, and flags whose fixed value is the point. */
 const FIXED = [
 	// Request flags and result shapes.
-	'cancelled', 'full', 'ignore_audit_failures', 'keepalive', 'tail',
+	'cancelled', 'done', 'full', 'ignore_audit_failures', 'keepalive', 'queued', 'tail',
 	// Kept until the server reports them.
-	'builds', 'errorDetail', 'formerKey', 'rootFailures'
+	'builds', 'errorDetail', 'rootFailures',
+	// Only the overview sets this locally. The shared run mapper reads the actual heartbeat.
+	'lastHeartbeatAt'
 ];
 
 const isFixed = (e: ts.Expression) =>

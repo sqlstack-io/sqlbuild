@@ -1,7 +1,7 @@
 //! Python values as `json.dumps` would encode them, optionally after `dataclasses.asdict`.
 
-use crate::boundary::main::utf16_units::utf16_units;
 use dagnet_core::json::models::JsonInteger;
+use dagnet_python::bindings::main::utf16_units::utf16_units;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString,

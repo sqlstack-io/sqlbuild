@@ -86,7 +86,7 @@ def test_given_decimal_columns_when_nullable_false_rebuilds_on_sqlite_then_value
         builds=(
             (
                 "amount (type DECIMAL(10,2), nullable false), total (type DECIMAL(20,2))",
-                "'10.50' AS amount, '1234567.89' AS total",
+                "CAST('10.50' AS DECIMAL(10,2)) AS amount, CAST('1234567.89' AS DECIMAL(20,2)) AS total",
             ),
         )
         * test_case.runs,

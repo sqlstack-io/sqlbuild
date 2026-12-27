@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from functools import partial
 from pathlib import Path
-from types import MappingProxyType, ModuleType
+from types import CodeType, FunctionType, MappingProxyType, ModuleType
 from typing import cast
 
 import sqlbuild._native as _native
@@ -246,15 +246,38 @@ def _load_python_macros(macro_files: tuple[DiscoveredMacroFile, ...]) -> dict[st
                     f"Macro name collision for '{attribute_name}': "
                     f"{existing_macro.file_path} and {macro_file.file_path}"
                 )
+            dependencies: tuple[DeclarationIdentity, ...] | None = export_dependencies.get(
+                (macro_file.relative_path, attribute_name)
+            )
+            if dependencies is None:
+                raise _unlisted_macro_error(
+                    macro_file=macro_file, name=attribute_name, function=attribute_value
+                )
             loaded_macros[attribute_name] = LoadedMacro(
                 name=attribute_name,
                 file_path=macro_file.file_path,
                 relative_path=macro_file.relative_path,
                 raw_source=macro_file.contents,
                 function=attribute_value,
-                dependencies=export_dependencies[(macro_file.relative_path, attribute_name)],
+                dependencies=dependencies,
             )
     return loaded_macros
+
+
+def _unlisted_macro_error(
+    *, macro_file: DiscoveredMacroFile, name: str, function: FunctionType
+) -> CompileInputError:
+    """The error for a public function made without a top-level def, unseen by the static check."""
+
+    code: CodeType = function.__code__
+    where: str = (
+        f" at line {code.co_firstlineno}" if code.co_filename == str(macro_file.file_path) else ""
+    )
+    return CompileInputError(
+        f"Macro module '{macro_file.relative_path.as_posix()}' defines public function "
+        f"'{name}'{where} outside a top-level def; define macros with def at the module's top "
+        "level, and give other names a leading underscore"
+    )
 
 
 def _static_macro_export(

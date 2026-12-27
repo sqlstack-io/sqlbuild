@@ -47,6 +47,18 @@ _CASES: dict[str, FailureCase] = {case.name: case for case in attachment_failure
             expected_error_type=_ERROR_TYPE,
         ),
         NativeAttachmentErrorTestCase(
+            description="a severity in a generic audit's own header",
+            case_name="generic-audit-header-severity",
+            expected_macro_calls=1,
+            expected_error_type=_ERROR_TYPE,
+        ),
+        NativeAttachmentErrorTestCase(
+            description="a run scope in a generic audit's own header",
+            case_name="generic-audit-header-run-scope",
+            expected_macro_calls=1,
+            expected_error_type=_ERROR_TYPE,
+        ),
+        NativeAttachmentErrorTestCase(
             description="an audit argument overriding the implicit model",
             case_name="generic-audit-overrides-implicit-model",
             expected_macro_calls=1,

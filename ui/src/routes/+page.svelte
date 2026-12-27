@@ -27,7 +27,7 @@
 	import { CLEARED_REASON, acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords, type JudgedRead } from '@sqlstack/dagnet-ui/attention-conditions';
 	import { withdrawalsDue } from '$lib/build-area/conditions';
 	import { nodeChangeLine } from '$lib/build-area/changes';
-	import { cappedFolders } from '$lib/build-area/overview-panels';
+	import { cappedFolders } from '@sqlstack/dagnet-ui/catalog/folders';
 	import { recentDeployRows } from '@sqlstack/dagnet-ui/changes';
 	import { pagesBeyondTarget } from '$lib/nav';
 	import { CREDIT_PRICE_HINT, costTitle, formatQueryCost, reportsCost } from '$lib/operate/cost';

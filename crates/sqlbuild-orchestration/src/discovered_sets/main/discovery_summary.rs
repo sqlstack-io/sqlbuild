@@ -1,8 +1,8 @@
 //! The line `sqb dev`'s ready card shows of a publication's discovered sets.
 
 use crate::discovered_sets::_helpers::item_graph::{item_count, item_count_text};
-use crate::discovered_sets::models::DiscoveredSetStatus;
-use crate::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::models::DiscoveredSetStatus;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 
 /// `orders_plan 27 items · returns_plan ✗ ssh timeout (using last good, 11 items)`; `None` without sets.
 pub fn discovery_summary(sets: &DiscoveredSets) -> Option<String> {

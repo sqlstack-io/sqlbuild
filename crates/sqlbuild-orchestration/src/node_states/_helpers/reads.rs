@@ -10,7 +10,6 @@ use crate::node_states::_helpers::freshness::{newest_observations, node_freshnes
 use crate::node_states::_helpers::status::{StatusNode, apply_statuses};
 use crate::node_states::models::{ChangedBuild, ChangedBuildNodes, NodeState, NodeStatesExtra};
 use crate::runs::models::SqlRunHost;
-use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
 use crate::warehouse_history::main::checks::read_node_check_counts::read_node_check_counts;
@@ -24,6 +23,7 @@ use crate::warehouse_metadata::models::{
 };
 use dagnet_server::node_states::models::{SnapshotCatalog, TargetView};
 use dagnet_server::node_states::types::TargetRead;
+use dagnet_server::snapshots::main::read_current_record::read_current_record;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

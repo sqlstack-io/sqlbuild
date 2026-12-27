@@ -7,6 +7,7 @@ from dagnet.diagnostics.constants import SQL_PRIVATE_RECORD_MARKER as SQL_PRIVAT
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context as diagnostics_context
 from dagnet.diagnostics.models import ProcessResourceUsage as ProcessResourceUsage
 from dagnet.provider.exceptions import ProviderInputError as ProviderInputError
+from dagnet.python_nodes.main.identity_pass import identity_pass as _identity_pass
 from dagnet.python_nodes.main.read_asset_definition import (
     read_asset_definition as read_asset_definition,
 )
@@ -283,9 +284,6 @@ from sqlbuild.compiler.macro_bridge.main.active_macro_bridge import (
 )
 from sqlbuild.compiler.pipeline._helpers.materializations import (
     load_custom_materializations as load_custom_materializations,
-)
-from sqlbuild.compiler.python_nodes._helpers.user_inventory import (
-    python_identity_pass as python_identity_pass,
 )
 from sqlbuild.compiler.python_nodes._helpers.user_inventory import (
     python_node_dependency_key as python_node_dependency_key,
@@ -624,6 +622,7 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
 )
 from sqlbuild.sql_values.exceptions import SqlValueRenderingError as SqlValueRenderingError
 
+python_identity_pass = _identity_pass
 package_file: str
 
 def host_targets() -> dict[str, tuple[str, str]]: ...

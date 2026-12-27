@@ -215,6 +215,12 @@ so an `error` failure keeps the previous rows and blocks downstream models. With
 
 ## Severity and run scope
 
+Set `severity` and `run_scope` where a model, source or seed uses a generic audit, as in
+`audits [not_null (severity warn)]`, or for every audit with `default_audit_severity` and
+`default_audit_run_scope` under `[settings]`. A singular audit sets them in its own `AUDIT` header,
+and a measurement audit's severity comes from its thresholds. A generic audit's own header can't set
+them: compilation fails with `P001`, naming the file.
+
 - **Severity:** `error` (default, set via `[settings] default_audit_severity`) blocks promotion/DML;
   `warn` reports and continues. Warehouse query errors fail regardless of severity.
 

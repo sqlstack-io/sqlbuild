@@ -5162,3 +5162,21 @@ def _build_moved_views(warehouse: Path, fixture_path: str) -> None:
         assert built.returncode == 0, built.stdout + built.stderr
     with duckdb.connect(str(warehouse)) as connection:
         _ = connection.execute(fixture["replace_sql"])
+
+
+SEMANTIC_SHOP_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/semantic_shop")
+
+
+def semantic_shop_files(orders_sql: str) -> dict[str, str]:
+    """The semantic shop's SQL and semantic files, the orders model's body replaced by
+    `orders_sql` under its unchanged MODEL header."""
+
+    paths: list[Path] = [
+        *SEMANTIC_SHOP_FIXTURE.glob("sql/*/*"),
+        *SEMANTIC_SHOP_FIXTURE.glob("semantic/**/*.toml"),
+    ]
+    files: dict[str, str] = {
+        str(path.relative_to(SEMANTIC_SHOP_FIXTURE)): path.read_text() for path in paths
+    }
+    header: str = files["sql/models/orders.sql"].rsplit(");", 1)[0]
+    return files | {"sql/models/orders.sql": f"{header});\n\n{orders_sql}\n"}

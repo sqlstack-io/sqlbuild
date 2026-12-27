@@ -1,22 +1,17 @@
 //! A run's page follows each of its runs with one read: events, statements and, when asked, output, each on from its own cursor.
 
-use crate::authorization::models::Action;
+use crate::api::models::{LostRunBlock, LostRunBlocks, RunFollowQuery, RunFollowRecord};
 use crate::runs::models::SqlRunHost;
-use axum::extract::{Path, Query, State};
-use axum::{Extension, Json};
-use uuid::Uuid;
-
-use crate::api::_helpers::resources::person_reads::event_types;
-use crate::api::models::{RunFollowQuery, RunFollowRecord, ServerFacts};
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use crate::warehouse_history::models::RunStatementRecord;
 use dagnet_api::api::errors::ApiError;
-use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
-use dagnet_server::api::main::transport::not_found::not_found;
-use dagnet_server::api::models::DefaultRole;
-use dagnet_server::api::models::RequestId;
-use dagnet_server::run_output::main::follow_person_output::follow_person_output;
-use dagnet_server::runs::main::person::read_person_run_events::read_person_run_events;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_server::api::models::{DefaultRole, StandaloneRunFollowQuery};
+use dagnet_server::api::types::RunPageHost;
+use dagnet_server::run_output::models::FollowedOutput;
 use dagnet_store::store::models::ControlStore;
+use std::sync::Arc;
+use uuid::Uuid;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow", operation_id = "followPersonRun",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunFollowQuery),
@@ -24,66 +19,51 @@ use dagnet_store::store::models::ControlStore;
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn follow_run(
-    (State(store), Extension(context), Extension(facts)): (
-        State<ControlStore>,
-        Extension<AuditContext>,
-        Extension<ServerFacts>,
-    ),
-    (Extension(default_role), Extension(RequestId(request))): (
-        Extension<DefaultRole>,
-        Extension<RequestId>,
-    ),
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<RunFollowQuery>,
-    ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunFollowRecord>, ApiError> {
-    let person = (&context, principal);
-    let run = (location_id, target.as_str(), run_id);
-    let types = event_types(&query.event_types);
-    let missing = || not_found("run not found");
-    let events = read_person_run_events::<Action, SqlRunHost>(
-        &store,
-        person,
+fn _schema_follow_run() {}
+
+impl RunPageHost for SqlRunHost {
+    type Block = LostRunBlock;
+    type Blocks = LostRunBlocks;
+    type Query = RunFollowQuery;
+    type Cursor = (i64, u32);
+    type Section = Arc<Vec<RunStatementRecord>>;
+    type Page = RunFollowRecord;
+
+    fn cursors(query: RunFollowQuery) -> (StandaloneRunFollowQuery, Self::Cursor) {
         (
-            run,
-            (
-                query.events_after.unwrap_or(0),
-                query.events_limit.unwrap_or(1000),
-                &types,
-            ),
-        ),
-        default_role,
-    )
-    .await?
-    .ok_or_else(missing)?;
-    let statements = read_person_run_statements(
-        &store,
-        person,
-        (
-            run,
+            StandaloneRunFollowQuery {
+                events_after: query.events_after,
+                events_limit: query.events_limit,
+                event_types: query.event_types,
+                output: query.output,
+                output_from: query.output_from,
+                output_limit: query.output_limit,
+            },
             (
                 query.statements_after.unwrap_or(0),
                 query.statements_limit.unwrap_or(1000),
             ),
-        ),
-        default_role,
-    )
-    .await?
-    .ok_or_else(missing)?;
-    let output = follow_person_output::<crate::authorization::models::Action>(
-        &store,
-        (facts.output.as_ref(), request),
-        (person, run, default_role),
-        (query.output, query.output_from, query.output_limit),
-    )
-    .await?
-    .ok_or_else(missing)?;
-    Ok(Json(RunFollowRecord {
-        events,
-        statements: std::sync::Arc::unwrap_or_clone(statements),
-        output,
-    }))
+        )
+    }
+
+    async fn section(
+        store: &ControlStore,
+        person: (&AuditContext, Uuid),
+        run: (Uuid, &str, Uuid),
+        (page, role): (Self::Cursor, DefaultRole),
+    ) -> Result<Option<Self::Section>, ApiError> {
+        Ok(read_person_run_statements(store, person, (run, page), role).await?)
+    }
+
+    fn page(
+        events: Vec<Self::Event>,
+        statements: Self::Section,
+        output: FollowedOutput,
+    ) -> RunFollowRecord {
+        RunFollowRecord {
+            events,
+            statements: Arc::unwrap_or_clone(statements),
+            output,
+        }
+    }
 }

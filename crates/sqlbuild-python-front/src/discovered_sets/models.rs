@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use uuid::Uuid;
 
 /// The sets a compile expands `for_each` assets from.

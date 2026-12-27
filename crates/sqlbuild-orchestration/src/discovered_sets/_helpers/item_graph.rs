@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::discovered_sets::models::{DiscoveredResult, DiscoveredSet, ItemDependency};
+use dagnet_server::discovered_sets::models::{DiscoveredResult, DiscoveredSet, ItemDependency};
 
 /// Each item's ID with the IDs of the items of its set it waits on.
 pub(crate) fn item_parents(result: &DiscoveredResult) -> BTreeMap<&str, BTreeSet<&str>> {

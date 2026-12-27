@@ -1,6 +1,6 @@
 //! Frozen run requests and the run, node and claim records the control store keeps.
 
-use crate::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
@@ -1356,11 +1356,10 @@ pub struct RunSoFar {
     pub skipped: usize,
 }
 
-/// A person's change to the run queue: a published job, a command the planner resolves on the server, or a cancellation.
+/// A person's change to the run queue: a published job or a command the planner resolves on the server.
 pub enum PersonRunRequest<'a> {
     Job(&'a dyn CommandPlanner, &'a JobRunRequest),
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
-    Cancel(&'a dagnet_server::runs::models::CancelRunRequest),
 }
 
 /// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.
@@ -1421,15 +1420,6 @@ pub struct PastRunResults {
     /// The settings the run was launched with, by name, as its request froze them with its cursor window in place of any cursor flags; a command selecting from the run starts from them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: BTreeMap<String, serde_json::Value>,
-}
-
-/// The past runs to read for a command's `run:`, `failed:` and `skipped:` selectors.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PastRunsQuery {
-    /// Comma-separated run IDs, full or a unique prefix of at least 8 characters.
-    #[serde(default)]
-    pub ids: String,
 }
 
 /// The word of a command a refusal comes from: its index in the command, the verb first, and the refused range of it.
@@ -1752,15 +1742,6 @@ pub struct PastRunsRead {
     pub error: Option<String>,
 }
 
-impl From<dagnet_server::runs::models::PastRunsRead<PastRunResults>> for PastRunsRead {
-    fn from(read: dagnet_server::runs::models::PastRunsRead<PastRunResults>) -> Self {
-        PastRunsRead {
-            runs: read.runs,
-            error: read.error,
-        }
-    }
-}
-
 /// Whose access a member's newer version needs: no one's for a group run a schedule, a sensor or the system started, else the starting person's roles for the target, none when they are disabled or unknown.
 #[derive(Debug)]
 pub enum Starter {
@@ -1889,15 +1870,6 @@ impl dagnet_server::runs::types::RunRequestFields for RunRequest {
     }
 }
 
-impl From<dagnet_server::runs::models::RunListing<RunRecord>> for RunListing {
-    fn from(listing: dagnet_server::runs::models::RunListing<RunRecord>) -> Self {
-        Self {
-            runs: listing.runs,
-            unreadable: listing.unreadable,
-        }
-    }
-}
-
 impl From<dagnet_server::runs::models::FamilyPage<RunRecord>> for RunFamily {
     fn from(page: dagnet_server::runs::models::FamilyPage<RunRecord>) -> Self {
         Self {
@@ -1905,16 +1877,6 @@ impl From<dagnet_server::runs::models::FamilyPage<RunRecord>> for RunFamily {
             full: page.full,
             run_ids: page.run_ids,
             runs: page.runs,
-        }
-    }
-}
-
-impl From<dagnet_server::runs::models::RunNodeChanges<RunNodesRecord>> for RunNodeChanges {
-    fn from(changes: dagnet_server::runs::models::RunNodeChanges<RunNodesRecord>) -> Self {
-        Self {
-            version: changes.version,
-            full: changes.full,
-            runs: changes.runs,
         }
     }
 }

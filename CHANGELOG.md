@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.415.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.414.0...v0.415.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* `sqb plan`, `sqb build`, `sqb preview`, `sqb load` and `sqb review` now stop on the model contract errors `sqb compile` reports, and a code location refuses to load a project with one
+
+### Bug Fixes
+
+* `sqb plan`, `sqb build`, `sqb preview`, `sqb load` and `sqb review` now stop on the model contract errors `sqb compile` reports, and a code location refuses to load a project with one ([1040668](https://github.com/sqlstack-io/sqlbuild/commit/1040668c17349f28fba22c39defc0a80c0821c59))
+* on PostgreSQL, `TEXT` and a `VARCHAR` without a length are one type in contract checks ([1040668](https://github.com/sqlstack-io/sqlbuild/commit/1040668c17349f28fba22c39defc0a80c0821c59))
+* on SQLite, a declared integer type matches any integer type the query produces ([1040668](https://github.com/sqlstack-io/sqlbuild/commit/1040668c17349f28fba22c39defc0a80c0821c59))
+
+## [0.414.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.413.1...v0.414.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* refuse severity and run_scope in a generic audit's own header ([#2816](https://github.com/sqlstack-io/sqlbuild/issues/2816))
+
+### Bug Fixes
+
+* refuse severity and run_scope in a generic audit's own header ([#2816](https://github.com/sqlstack-io/sqlbuild/issues/2816)) ([72b7d4b](https://github.com/sqlstack-io/sqlbuild/commit/72b7d4b17e1ad564488580079aadac0b68788bac))
+
+## [0.413.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.413.0...v0.413.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* build on SQLBabel 0.161.0 ([#2811](https://github.com/sqlstack-io/sqlbuild/issues/2811)) ([14ec43b](https://github.com/sqlstack-io/sqlbuild/commit/14ec43b0c4cb28954d248e39bc815b3f1a8a6cd4))
+* report macros defined inside top-level blocks instead of crashing ([#2810](https://github.com/sqlstack-io/sqlbuild/issues/2810)) ([f3c3cc0](https://github.com/sqlstack-io/sqlbuild/commit/f3c3cc0019934aff334110f3d002a3b5b6df28b1))
+
+## [0.413.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.3...v0.413.0) (2026-12-27)
+
+
+### Features
+
+* plan janitor commands from the synced warehouse copy ([#2803](https://github.com/sqlstack-io/sqlbuild/issues/2803)) ([0136364](https://github.com/sqlstack-io/sqlbuild/commit/0136364a6143534fbac8abba7694bf4c65541fcd))
+
+
+### Bug Fixes
+
+* keep running the other local tests when SQLBabel panics on one ([#2806](https://github.com/sqlstack-io/sqlbuild/issues/2806)) ([e76fc63](https://github.com/sqlstack-io/sqlbuild/commit/e76fc63ad0ef89cf013edcbe889e3f6def3fe791))
+* remove a code location's plan copy files once their process stops; the one plan copy file per location and target that earlier versions left in the temp directory, named without a process ID, is safe to delete once no earlier sqb runs on that machine ([d9c24ef](https://github.com/sqlstack-io/sqlbuild/commit/d9c24effa034bc463d483e6fe815f080ce545115))
+
 ## [0.412.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.412.2...v0.412.3) (2026-12-26)
 
 

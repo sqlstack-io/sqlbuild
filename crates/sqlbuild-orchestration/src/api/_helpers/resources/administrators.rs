@@ -1,16 +1,10 @@
 //! Project role definitions and the host-specific retention settings.
 
-use axum::extract::{Path, State};
-use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::models::ServerFacts;
-use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::types::RoleOverview;
 use crate::platform::constants::{HEARTBEAT_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS};
-use dagnet_api::api::errors::ApiError;
-use dagnet_auth::credentials::models::AuditContext;
-use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_server::api::models::LoginMode;
 use dagnet_server::api::models::{ServerRetention, ServerSettings};
 use dagnet_server::health::models::InstallationRecord;
@@ -24,15 +18,7 @@ use dagnet_store::store::models::ControlStore;
     responses((status = 200, body = Vec<RoleOverview>, description = "Built-in roles, then the target's published custom roles"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn definitions(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
-    Path((location_id, target)): Path<(Uuid, String)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<RoleOverview>>, ApiError> {
-    Ok(Json(
-        list_role_definitions(&store, (&context, principal), (location_id, &target)).await?,
-    ))
-}
+fn _schema_definitions() {}
 
 impl dagnet_server::api::types::ServerConfiguration for ServerFacts {
     type LocationState = crate::platform::models::LocationState;

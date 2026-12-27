@@ -9,13 +9,13 @@ from typing import cast
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError as DeclarationError
 from dagnet.python_nodes.main.apply_asset import apply_asset as shared_asset
 from dagnet.python_nodes.main.attach_definition import attach_definition
+from dagnet.python_nodes.main.cancel_grace_seconds import cancel_grace_seconds
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition, ColumnLineageRef, NodeSetRef, RetryPolicy
 from dagnet.python_nodes.models import SourceColumnEntry as SharedColumn
 from dagnet.python_nodes.types import ColumnLineageRefSpec, PythonNodeColumnSpec
 
-from sqlbuild._native import PythonNodeDiscoveryError, SourceColumnEntry
-from sqlbuild.python_nodes._helpers.cancel_grace import cancel_grace_seconds
+from sqlbuild._native import PythonNodeDiscoveryError, SourceColumnEntry, execution_limit_seconds
 from sqlbuild.python_nodes.models import SqlResourceRef
 
 
@@ -41,7 +41,9 @@ def apply_asset(  # noqa: PLR0913
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Mark a function as an asset; `for_each` makes one per item, `targets` limits its targets."""
 
-    seconds: int | None = cancel_grace_seconds(cancel_grace)
+    seconds: int | None = cancel_grace_seconds(
+        cancel_grace=cancel_grace, parse=execution_limit_seconds, error=PythonNodeDiscoveryError
+    )
     try:
         declaration: Callable[..., object] = shared_asset(
             function=None,

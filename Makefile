@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: accept-sqlbabel-snapshot fold-line-caps verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-fensu-scopes check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: accept-sqlbabel-snapshot fold-line-caps verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-fensu-scopes check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-dagnet-copies check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -168,6 +168,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_manifest_artifact_gating.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_materialization_type_change.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_model_config_build.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_model_contract_errors.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_no_tests_no_audits_flags.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_plan_command_surface.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_hooks.py \
@@ -815,7 +816,7 @@ verify-quick:
 	exit $$status
 
 
-check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-fensu-scopes check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint $(CHECK_NATIVE_LINK)
+check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-fensu-scopes check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-dagnet-copies check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint $(CHECK_NATIVE_LINK)
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run ty check src tests
@@ -859,6 +860,11 @@ check-build-features:
 # SQLBabel's Rust crates build from the release tag of the Python package's pinned version.
 check-sqlbabel-pin:
 	uv run python -m scripts.check_sqlbabel_pin
+
+
+# SQLBuild calls DagNet's functions instead of keeping copies; a reviewed copy is listed with its reason.
+check-dagnet-copies:
+	uv run python -m scripts.check_dagnet_copies
 
 
 # Configuration CI prints, such as fensu.toml reasons, must cite no issue-tracker identifiers.

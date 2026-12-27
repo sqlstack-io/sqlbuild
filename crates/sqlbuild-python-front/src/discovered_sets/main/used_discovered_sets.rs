@@ -1,6 +1,6 @@
 //! The discovered sets the newest compile of this process used.
 
-use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
+use dagnet_server::discovered_sets::types::DiscoveredSets;
 
 use std::sync::PoisonError;
 

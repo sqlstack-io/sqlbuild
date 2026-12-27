@@ -747,6 +747,17 @@ class RunOnTextE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ConvertedStatementE2ETestCase:
+    """A project whose model SQLBabel once panicked on, one `sqb test` run and its expected text."""
+
+    description: str
+    repo_files: dict[str, str]
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_text: str
+
+
+@dataclass(frozen=True)
 class LocalPythonUdfE2ETestCase:
     """A Python UDF's declared packages, one `sqb test` invocation and the text it must print."""
 
