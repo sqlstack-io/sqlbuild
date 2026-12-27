@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::declarations::constants::DEFINITION_DOCUMENTS;
 use crate::declarations::models::{Definitions, FrozenDefinitions};
-use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
+use dagnet_server::snapshots::main::read_snapshots_documents::read_snapshots_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

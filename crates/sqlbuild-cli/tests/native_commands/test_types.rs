@@ -85,6 +85,13 @@ pub(crate) struct NetworkKeyTestCase {
     pub(crate) expected_name: &'static str,
 }
 
+pub(crate) struct SessionStartupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) minutes: u16,
+    pub(crate) arguments: &'static [&'static str],
+    pub(crate) expected_status: reqwest::StatusCode,
+}
+
 pub(crate) struct ServerConfigurationTestCase {
     pub(crate) description: &'static str,
     pub(crate) configuration: &'static str,

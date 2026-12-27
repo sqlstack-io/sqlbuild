@@ -1,13 +1,14 @@
 import { shortName } from '$lib/build-area/labels';
 import type { components } from '$control/schema.d.ts';
 import type { Location, LocationHealth, PlatformEvent, Snapshot, WarehouseSync } from './types';
-import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, FailedDeploy, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
+import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, FailedDeploy, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
 import { groupedCount } from '$lib/format/plural';
+import { instancesOf, LIVE_WINDOW_MS } from '@sqlstack/dagnet-ui/location-detail';
+
+export { instancesOf };
 
 type Wire = components['schemas'];
 
-/** Locations report every 30 seconds; the server treats two missed reports as down. */
-const LIVE_WINDOW_MS = 90_000;
 
 function latestOf<K extends Wire['LocationHealth']['kind']>(observations: Wire['LocationHealthObservation'][], kind: K) {
 	return observations.find((o) => o.report.health.kind === kind) as (Wire['LocationHealthObservation'] & { report: { health: Extract<Wire['LocationHealth'], { kind: K }> } }) | undefined;
@@ -141,19 +142,6 @@ export function toLocationSummary(
 		activeProblems,
 		snapshot: snapshotOf(published)
 	};
-}
-
-/** One process per reporting session, newest check-in first; the server's own pool-cap warning is no process. */
-export function instancesOf(observations: Wire['LocationHealthObservation'][], now: number): LocationInstance[] {
-	const lastSeen = new Map<string, string>();
-	for (const o of observations) {
-		if (o.report.health.kind === 'pool_capped') continue;
-		const seen = lastSeen.get(o.report.session_id);
-		if (!seen || o.received_at > seen) lastSeen.set(o.report.session_id, o.received_at);
-	}
-	return [...lastSeen]
-		.sort(([, a], [, b]) => b.localeCompare(a))
-		.map(([id, lastSeenAt]) => ({ id, lastSeenAt, state: now - Date.parse(lastSeenAt) <= LIVE_WINDOW_MS ? 'live' : 'stale' }));
 }
 
 /** The server's newest pool-cap warning: each job or group asking a pool for more than this server's cap. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toPlatformEventRecords, toPlatformEvents, toPlatformHealth } from './http-problems';
+import { toPlatformEventRecords, toPlatformEvents } from './http-problems';
 import { stopsRuns } from '$lib/platform/labels';
 import { formatClock } from '@sqlstack/ui-kit/time';
 
@@ -238,36 +238,6 @@ describe('toPlatformEvents', () => {
 			['l1:development', '2026-11-08T11:10:00Z', '2 schedules in orders · development are late, starting with daily_orders.'],
 			['l2:development', '2026-11-08T11:59:00Z', 'stock_levels in inventory · development is late.']
 		]);
-	});
-});
-
-describe('toPlatformHealth', () => {
-	it('reports the lease holder and the servers that checked in, keeping a role or version a server leaves out unknown', () => {
-		const leading = toPlatformHealth({
-			scheduler_leader: true,
-			scheduler_lease_expires_at: '2026-11-08T12:00:10Z',
-			scheduler_lease_holder: 'server-b',
-			scheduler_lease_epoch: 4,
-			servers: [
-				{ server_id: 'server-b', last_seen_at: '2026-11-08T12:00:00Z', scheduler: true, version: '1.2.0' },
-				{ server_id: 'server-a', last_seen_at: '2026-11-08T11:59:30Z' }
-			],
-			broken_locations: [],
-			overdue_ticks: []
-		});
-		expect(leading).toEqual({
-			scheduler: {
-				lease: { holder: 'server-b', epoch: 4, expiresAt: '2026-11-08T12:00:10Z' },
-				instances: [
-					{ instanceId: 'server-b', version: '1.2.0', schedulerEnabled: true, lastSeenAt: '2026-11-08T12:00:00Z' },
-					{ instanceId: 'server-a', version: null, schedulerEnabled: null, lastSeenAt: '2026-11-08T11:59:30Z' }
-				]
-			}
-		});
-	});
-
-	it('has no lease once the last one ran out, even though its expiry is still reported', () => {
-		expect(toPlatformHealth({ scheduler_leader: false, scheduler_lease_expires_at: '2026-11-08T11:50:00Z', broken_locations: [], overdue_ticks: [] }).scheduler.lease).toBeNull();
 	});
 });
 

@@ -4,7 +4,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '@sqlstack/dagnet-ui/refresh-button.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { usedBySummary } from './utils';
+	import { usedBySummary } from '@sqlstack/dagnet-ui/provider-usage';
 
 	const providers = createResource((client, scope) => client.listProviders(scope));
 </script>
