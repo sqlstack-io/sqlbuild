@@ -96,7 +96,10 @@ impl RunReadHost for SqlRunHost {
     }
 }
 
-impl dagnet_server::api::types::PersonApiHost for SqlRunHost {}
+impl dagnet_server::api::types::PersonApiHost for SqlRunHost {
+    const TARGET_DOCUMENTS: &'static [&'static str] =
+        &[crate::snapshots::constants::SEMANTIC_DOCUMENT];
+}
 
 impl dagnet_server::api::types::ProjectReadHost for SqlRunHost {
     type Snapshot = crate::snapshots::models::PublishedSnapshot;
