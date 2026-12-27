@@ -11,7 +11,7 @@ use dagnet_server::access::main::authorize_listing::authorize_listing;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::snapshots::main::read_current_record::read_current_record;
 use dagnet_server::snapshots::main::read_snapshot_documents::read_snapshot_documents;
-use dagnet_server::snapshots::main::snapshot_node_keys::snapshot_node_keys;
+use dagnet_server::snapshots::main::read_snapshot_keys::read_snapshot_keys;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -40,7 +40,7 @@ pub async fn read_person_column_lineage(
             edges: Vec::new(),
         });
     };
-    let (transaction, current) = snapshot_node_keys(transaction, snapshot.snapshot_id).await?;
+    let (transaction, current) = read_snapshot_keys(transaction, snapshot.snapshot_id).await?;
     let (transaction, documents) =
         read_snapshot_documents(transaction, snapshot.snapshot_id, Some(&["lineage"])).await?;
     let edges = neighbourhood(

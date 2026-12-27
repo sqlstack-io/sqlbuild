@@ -25,7 +25,7 @@ use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::snapshots::main::read_current_record::read_current_record;
-use dagnet_server::snapshots::main::snapshot_node_keys::snapshot_node_keys;
+use dagnet_server::snapshots::main::read_snapshot_keys::read_snapshot_keys;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -153,7 +153,7 @@ async fn read_publication(
     planner: &dyn CommandPlanner,
     snapshot_id: Uuid,
 ) -> Result<(ControlTransaction, CachedPublication), ControlError> {
-    let (transaction, node_keys) = snapshot_node_keys(transaction, snapshot_id).await?;
+    let (transaction, node_keys) = read_snapshot_keys(transaction, snapshot_id).await?;
     let nodes = snapshot_nodes(&transaction.store, snapshot_id).await?;
     let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
     let definitions = frozen.take(snapshot_id);
