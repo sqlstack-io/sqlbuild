@@ -806,7 +806,7 @@ def wait_for_table_sync(
     *,
     after: datetime,
 ) -> None:
-    """Wait for a report that `table` synced without a failure in a sync cycle begun after `after`."""
+    """Wait for a report that `table` synced cleanly in a sync cycle begun after `after`."""
     deadline: float = time.monotonic() + 45
     while not any(
         _synced_without_failure(report, table, after) for report in location_health_reports(api)
