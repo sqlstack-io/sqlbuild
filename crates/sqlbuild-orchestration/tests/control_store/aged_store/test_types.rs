@@ -1,5 +1,7 @@
 //! What an aged store holds and what a background statement costs on it.
 
+use chrono::{DateTime, Utc};
+
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
 
 /// How a backend numbers seeded rows and shows a statement's plan and work.
@@ -22,6 +24,14 @@ pub(crate) struct AgedStore {
     pub(crate) dialect: &'static AgedStoreDialect,
 }
 
+/// A paged retention deletion as the aged-store test runs it: the name its step carries, its statement, the page it deletes and its horizon at the store's clock.
+pub(crate) struct PagedDeletion {
+    pub(crate) name: &'static str,
+    pub(crate) sql: String,
+    pub(crate) page: i64,
+    pub(crate) cutoff: Box<dyn Fn(DateTime<Utc>) -> DateTime<Utc>>,
+}
+
 /// One background statement's measured work and the scans its plan makes that read a table whole.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct StatementCost {
@@ -41,9 +51,9 @@ pub(crate) struct RetentionCostTestCase {
     pub(crate) expired: i64,
     /// How much more work, in percent of the smaller store's, any statement or writer turn may do on the larger.
     pub(crate) expected_most_growth_percent: u64,
-    pub(crate) expected_expired_left: [i64; 3],
-    /// History events, server requests and plans left in the smaller and the larger store.
-    pub(crate) expected_history_left: ([i64; 3], [i64; 3]),
+    pub(crate) expected_expired_left: [i64; 5],
+    /// History events, server requests, plans, location instances and sensor evaluations left in the smaller and the larger store.
+    pub(crate) expected_history_left: ([i64; 5], [i64; 5]),
 }
 
 /// What retention costs on an aged store and what a pass leaves.
@@ -51,8 +61,8 @@ pub(crate) struct RetentionCost {
     pub(crate) statements: Vec<StatementCost>,
     /// The most SQLite VM steps one retention writer turn took.
     pub(crate) costliest_turn: u64,
-    /// Rows past their horizon left after the pass: events, server requests and plans.
-    pub(crate) expired_left: [i64; 3],
+    /// Rows past their horizon left after the pass: events, server requests, plans, location instances and sensor evaluations.
+    pub(crate) expired_left: [i64; 5],
     /// History rows left after the pass, in the same order.
-    pub(crate) history_left: [i64; 3],
+    pub(crate) history_left: [i64; 5],
 }

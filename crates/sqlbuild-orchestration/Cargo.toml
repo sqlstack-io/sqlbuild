@@ -49,6 +49,7 @@ object_store.workspace = true
 openidconnect.workspace = true
 chrono-tz.workspace = true
 dagnet-control = { workspace = true, features = ["test-support"] }
+dagnet-server = { workspace = true, features = ["test-support"] }
 dagnet-store = { workspace = true, features = ["test-support"] }
 axum-server.workspace = true
 proptest.workspace = true

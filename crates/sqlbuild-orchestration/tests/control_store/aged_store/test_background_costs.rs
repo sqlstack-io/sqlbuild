@@ -10,6 +10,17 @@ use crate::control_store::tests::store_test_types::Backend;
 /// Set by the control store load gate.
 const GATE_VARIABLE: &str = "SQLBUILD_TEST_LOAD_GATE";
 
+/// Every paged retention deletion, SQLBuild's and DagNet's location history, in the order a pass runs them: each must be measured.
+const BUDGETED_DELETIONS: [&str; 7] = [
+    "pruning platform heartbeats",
+    "pruning platform events",
+    "pruning server requests",
+    "pruning plan diffs",
+    "pruning location work",
+    "pruning location instances",
+    "pruning sensor evaluations",
+];
+
 #[test]
 fn given_10_expired_rows_of_each_kind_among_100k_or_5m_history_events_when_retention_runs_then_each_paged_delete_stays_flat_and_no_plan_reads_history_whole()
  {
@@ -25,8 +36,11 @@ fn given_10_expired_rows_of_each_kind_among_100k_or_5m_history_events_when_reten
             history: (100_000, 5_000_000),
             expired: 10,
             expected_most_growth_percent: 150,
-            expected_expired_left: [0, 0, 0],
-            expected_history_left: ([100_000, 20_000, 20_000], [5_000_000, 1_000_000, 1_000_000]),
+            expected_expired_left: [0, 0, 0, 0, 0],
+            expected_history_left: (
+                [100_000, 20_000, 20_000, 10, 20_000],
+                [5_000_000, 1_000_000, 1_000_000, 10, 1_000_000],
+            ),
         },
         RetentionCostTestCase {
             description: "PostgreSQL",
@@ -35,8 +49,11 @@ fn given_10_expired_rows_of_each_kind_among_100k_or_5m_history_events_when_reten
             history: (100_000, 5_000_000),
             expired: 10,
             expected_most_growth_percent: 150,
-            expected_expired_left: [0, 0, 0],
-            expected_history_left: ([100_000, 20_000, 20_000], [5_000_000, 1_000_000, 1_000_000]),
+            expected_expired_left: [0, 0, 0, 0, 0],
+            expected_history_left: (
+                [100_000, 20_000, 20_000, 10, 20_000],
+                [5_000_000, 1_000_000, 1_000_000, 10, 1_000_000],
+            ),
         },
     ];
     let mut completed = 0;
@@ -61,13 +78,22 @@ fn given_10_expired_rows_of_each_kind_among_100k_or_5m_history_events_when_reten
                 test_case.expected_expired_left,
                 test_case.expected_expired_left
             ),
-            "{}: retention deletes every expired event, server request and plan",
+            "{}: retention deletes every expired event, server request, plan, location instance and sensor evaluation",
             test_case.description
         );
         assert_eq!(
             (narrow.history_left, wide.history_left),
             test_case.expected_history_left,
             "{}: retention keeps every history row",
+            test_case.description
+        );
+        assert_eq!(
+            wide.statements
+                .iter()
+                .map(|statement| statement.name)
+                .collect::<Vec<_>>(),
+            BUDGETED_DELETIONS,
+            "{}: every paged retention deletion is measured",
             test_case.description
         );
         for (narrow, wide) in narrow.statements.iter().zip(&wide.statements) {

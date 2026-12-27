@@ -1,25 +1,27 @@
 //! An aged control store: months of Recall history, server requests and plans, nearly all of it outside what a background statement deletes, so a statement that reads it shows its cost.
 
 use chrono::{DateTime, TimeDelta, Utc};
-use dagnet_server::platform::constants::LOCATION_RETENTION_DAYS;
+use dagnet_server::platform::constants::{
+    LOCATION_RETENTION_DAYS, SENSOR_EVALUATION_RETENTION_DAYS,
+};
+use dagnet_server::platform::testing::location_history_pages;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, StoreHost, TransactionMode};
+use dagnet_store::store::testing::writer_turn_so_far;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::aged_store::test_types::{
-    AgedStore, AgedStoreDialect, RetentionCost, StatementCost,
+    AgedStore, AgedStoreDialect, PagedDeletion, RetentionCost, StatementCost,
 };
 use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store_with,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::authorization::tests::location_helpers::create_location;
-use crate::health::constants::DEFAULT_SERVER_REQUEST_DAYS;
-use crate::platform::_helpers::maintenance::retention::{
-    PLAN_DIFFS, PLATFORM_RETENTION, SERVER_REQUESTS, page_deletion, retain,
-};
+use crate::health::models::ServerRequestRetention;
+use crate::platform::_helpers::maintenance::retention::{PAGED_RETENTION, page_deletion, retain};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -59,6 +61,28 @@ const SERVER_REQUEST_ROWS: &str = "INSERT INTO recall_server_requests (request_i
 const PLAN_ROWS: &str = "INSERT INTO sqb_location_work (request_id, location_id, target, snapshot_id, \
     generation, request_json, requested_by, requested_at, expires_at, completed_at) \
     SELECT {uuid}, $5, $6, $7, $8, '{}', 'history', $2, $1, $1";
+
+/// One location instance of location `$5`'s target `$2` per row of the dialect's series, last seen at `$1`; `{uuid}` numbers each.
+const INSTANCE_ROWS: &str = "INSERT INTO sqb_location_instances (instance_id, location_id, target, \
+    last_seen_at, health_json) SELECT {uuid}, $5, CAST($2 AS TEXT), $1, '{}'";
+
+/// The sensor whose evaluations the store records: trigger `$1` of location `$2`'s target `$3` in snapshot `$4`.
+const SENSOR_TRIGGER: &str = "INSERT INTO sqb_triggers (trigger_id, location_id, target, kind, name, \
+    job_key, definition_json, snapshot_id) VALUES ($1, $2, $3, 'sensor', 'orders_landed', 'orders', '{}', $4)";
+
+/// One evaluation phase `$2` of trigger `$5` per row of the dialect's series, at `$1`; `{uuid}` numbers each event and its evaluation.
+const SENSOR_EVALUATION_ROWS: &str = "INSERT INTO sqb_sensor_evaluation_events (event_id, evaluation_id, \
+    trigger_id, phase, occurred_at, fact_json) SELECT {uuid}, {uuid}, $5, CAST($2 AS TEXT), $1, '{}'";
+
+/// DagNet's location history deletions, in the order `location_history_pages` gives them, each with the name its step carries and the days it keeps.
+const LOCATION_HISTORY_STEPS: [(&str, i64); 3] = [
+    ("pruning location work", LOCATION_RETENTION_DAYS),
+    ("pruning location instances", LOCATION_RETENTION_DAYS),
+    (
+        "pruning sensor evaluations",
+        SENSOR_EVALUATION_RETENTION_DAYS,
+    ),
+];
 
 /// One diff for each plan.
 const PLAN_DIFF_ROWS: &str = "INSERT INTO sqb_plan_diffs (request_id, model, diff_json) \
@@ -142,7 +166,10 @@ pub(crate) async fn aged_store(
     }
     let others = history / PLANS_PER_EVENT;
     let requests_sql = format!("{SERVER_REQUEST_ROWS} {}", dialect.series);
-    for (prefix, age, (first, last)) in [("request-", TimeDelta::hours(1), (1, others)), ("expired-request-", TimeDelta::days(31), (1, expired))] {
+    for (prefix, age, (first, last)) in [
+        ("request-", TimeDelta::hours(1), (1, others)),
+        ("expired-request-", TimeDelta::days(31), (1, expired)),
+    ] {
         for (first, last) in batches(first, last) {
             seed(store, &requests_sql, |now| {
                 vec![
@@ -156,10 +183,17 @@ pub(crate) async fn aged_store(
             .await;
         }
     }
-    let location = create_location(store, "orders", "test-owner").await.expect("location");
-    let published = publish_snapshot(store, &snapshot(location)).await.expect("publish");
+    let location = create_location(store, "orders", "test-owner")
+        .await
+        .expect("location");
+    let published = publish_snapshot(store, &snapshot(location))
+        .await
+        .expect("publish");
     let plans_sql = format!("{PLAN_ROWS} {}", dialect.series).replace("{uuid}", dialect.uuid);
-    for (age, (first, last)) in [(TimeDelta::hours(1), (1, others)), (TimeDelta::days(8), (others + 1, others + expired))] {
+    for (age, (first, last)) in [
+        (TimeDelta::hours(1), (1, others)),
+        (TimeDelta::days(8), (others + 1, others + expired)),
+    ] {
         for (first, last) in batches(first, last) {
             seed(store, &plans_sql, |now| {
                 vec![
@@ -177,6 +211,56 @@ pub(crate) async fn aged_store(
         }
     }
     seed(store, PLAN_DIFF_ROWS, |_| Vec::new()).await;
+    let instances_sql =
+        format!("{INSTANCE_ROWS} {}", dialect.series).replace("{uuid}", dialect.uuid);
+    for (age, (first, last)) in [
+        (TimeDelta::hours(1), (1, expired)),
+        (TimeDelta::days(8), (expired + 1, 2 * expired)),
+    ] {
+        seed(store, &instances_sql, |now| {
+            vec![
+                Parameter::Time(now - age),
+                Parameter::Text(published.target.clone()),
+                Parameter::Integer(first),
+                Parameter::Integer(last),
+                Parameter::Id(location),
+            ]
+        })
+        .await;
+    }
+    let trigger = uuid::Uuid::now_v7();
+    seed(store, SENSOR_TRIGGER, |_| {
+        vec![
+            Parameter::Id(trigger),
+            Parameter::Id(location),
+            Parameter::Text(published.target.clone()),
+            Parameter::Id(published.snapshot_id),
+        ]
+    })
+    .await;
+    let evaluations_sql =
+        format!("{SENSOR_EVALUATION_ROWS} {}", dialect.series).replace("{uuid}", dialect.uuid);
+    for (phase, age, (first, last)) in [
+        ("requested", TimeDelta::hours(1), (1, others)),
+        (
+            "completed",
+            TimeDelta::days(8),
+            (others + 1, others + expired),
+        ),
+    ] {
+        for (first, last) in batches(first, last) {
+            seed(store, &evaluations_sql, |now| {
+                vec![
+                    Parameter::Time(now - age),
+                    Parameter::Text(phase.to_owned()),
+                    Parameter::Integer(first),
+                    Parameter::Integer(last),
+                    Parameter::Id(trigger),
+                ]
+            })
+            .await;
+        }
+    }
     Some(AgedStore { fixture, dialect })
 }
 
@@ -206,18 +290,27 @@ async fn seed(
 /// What retention costs on `aged`, then what a retention pass leaves: each paged deletion's measured work and the scans in its plan that read a history table whole, the most VM steps a retention writer turn took on SQLite, and the rows past their horizon and the history rows left.
 pub(crate) async fn retention_cost(aged: AgedStore) -> RetentionCost {
     let store = &aged.fixture.store;
-    let deletions = PLATFORM_RETENTION.into_iter().chain([
-        (
-            SERVER_REQUESTS.0,
-            SERVER_REQUESTS.1,
-            i64::from(DEFAULT_SERVER_REQUEST_DAYS),
-        ),
-        (PLAN_DIFFS.0, PLAN_DIFFS.1, LOCATION_RETENTION_DAYS),
-    ]);
+    let (location_pages, location_page) = location_history_pages();
+    let mut deletions: Vec<PagedDeletion> = PAGED_RETENTION
+        .into_iter()
+        .map(|(name, deletion, horizon)| PagedDeletion {
+            name,
+            sql: page_deletion(store, deletion),
+            page: DRAIN_PAGE,
+            cutoff: Box::new(move |now| horizon(now, ServerRequestRetention::default())),
+        })
+        .collect();
+    deletions.extend(LOCATION_HISTORY_STEPS.into_iter().zip(location_pages).map(
+        |((name, days), sql)| PagedDeletion {
+            name,
+            sql: sql.to_owned(),
+            page: location_page,
+            cutoff: Box::new(move |now| now - TimeDelta::days(days)),
+        },
+    ));
     let mut statements = Vec::new();
-    for (name, deletion, days) in deletions {
-        let sql = page_deletion(store, deletion);
-        statements.push(statement_cost(store, aged.dialect, (name, &sql, days)).await);
+    for measured in 1..=deletions.len() {
+        statements.push(statement_cost(store, aged.dialect, &deletions[..measured]).await);
     }
     let (passed, (_, costliest_turn)) =
         costliest_writer_turn(retain(store, Default::default(), &[])).await;
@@ -230,20 +323,22 @@ pub(crate) async fn retention_cost(aged: AgedStore) -> RetentionCost {
     RetentionCost {
         statements,
         costliest_turn,
-        expired_left: [left[0], left[2], left[4]],
-        history_left: [left[1], left[3], left[5]],
+        expired_left: [left[0], left[2], left[4], left[6], left[8]],
+        history_left: [left[1], left[3], left[5], left[7], left[9]],
     }
 }
 
-/// Counts of the rows past their horizon, then the history rows, of each kind: events, server requests and plans, each with the parameter it takes at the store's clock.
-fn rows_left_counts() -> [(&'static str, fn(DateTime<Utc>) -> Parameter); 6] {
+/// Counts of the rows past their horizon, then the history rows, of each kind: events, server requests, plans, location instances and sensor evaluations, each with the parameter it takes at the store's clock.
+fn rows_left_counts() -> [(&'static str, fn(DateTime<Utc>) -> Parameter); 10] {
     const EVENTS: &str = "SELECT COUNT(*) AS left FROM recall_events WHERE event_id LIKE $1";
     const REQUESTS: &str =
         "SELECT COUNT(*) AS left FROM recall_server_requests WHERE request_id LIKE $1";
     [
         (EVENTS, |_| Parameter::Text("expired-%".to_owned())),
         (EVENTS, |_| Parameter::Text("history-%".to_owned())),
-        (REQUESTS, |_| Parameter::Text("expired-request-%".to_owned())),
+        (REQUESTS, |_| {
+            Parameter::Text("expired-request-%".to_owned())
+        }),
         (REQUESTS, |_| Parameter::Text("request-%".to_owned())),
         (
             "SELECT COUNT(*) AS left FROM sqb_location_work WHERE expires_at < $1",
@@ -252,6 +347,22 @@ fn rows_left_counts() -> [(&'static str, fn(DateTime<Utc>) -> Parameter); 6] {
         (
             "SELECT COUNT(*) AS left FROM sqb_location_work WHERE expires_at >= $1",
             |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
+        ),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_location_instances WHERE last_seen_at < $1",
+            |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
+        ),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_location_instances WHERE last_seen_at >= $1",
+            |now| Parameter::Time(now - TimeDelta::days(LOCATION_RETENTION_DAYS)),
+        ),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_sensor_evaluation_events WHERE occurred_at < $1",
+            |now| Parameter::Time(now - TimeDelta::days(SENSOR_EVALUATION_RETENTION_DAYS)),
+        ),
+        (
+            "SELECT COUNT(*) AS left FROM sqb_sensor_evaluation_events WHERE occurred_at >= $1",
+            |now| Parameter::Time(now - TimeDelta::days(SENSOR_EVALUATION_RETENTION_DAYS)),
         ),
     ]
 }
@@ -271,28 +382,39 @@ async fn rows_left(
     rows[0]["left"].as_i64().expect("count")
 }
 
-/// `sql` deleting one page of what is older than `days`, in a transaction rolled back so the retention pass after it still finds every expired row: the buffers its PostgreSQL plan touched and the VM steps SQLite took, with each node of its plan that reads a history table whole.
+/// The last of `deletions` deleting one page, after the ones before it each delete theirs as a pass does, in a transaction rolled back so the retention pass after it still finds every expired row: the buffers its PostgreSQL plan touched and the VM steps SQLite took for it alone, with each node of its plan that reads a history table whole.
 async fn statement_cost(
     store: &ControlStore,
     dialect: &AgedStoreDialect,
-    (name, sql, days): (&'static str, &str, i64),
+    deletions: &[PagedDeletion],
 ) -> StatementCost {
-    let ((buffers, scans), (_, steps)) = costliest_writer_turn(async {
-        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-        let parameters = vec![
-            Parameter::Time(transaction.now - TimeDelta::days(days)),
-            Parameter::Integer(DRAIN_PAGE),
-        ];
+    let (measured, earlier) = deletions.split_last().expect("a deletion to measure");
+    let ((buffers, steps, scans), _) = costliest_writer_turn(async {
+        let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let now = transaction.now;
+        let parameters = |deletion: &PagedDeletion| {
+            vec![
+                Parameter::Time((deletion.cutoff)(now)),
+                Parameter::Integer(deletion.page),
+            ]
+        };
+        for deletion in earlier {
+            (transaction, _) = query(transaction, &deletion.sql, parameters(deletion))
+                .await
+                .expect("delete what the pass deletes first");
+        }
         let (transaction, plan) = query(
             transaction,
-            &format!("{} {sql}", dialect.explain),
-            parameters.clone(),
+            &format!("{} {}", dialect.explain, measured.sql),
+            parameters(measured),
         )
         .await
         .expect("explain");
-        let (transaction, _) = query(transaction, sql, parameters)
+        let before = writer_turn_so_far().expect("counted writer turn").now.1;
+        let (transaction, _) = query(transaction, &measured.sql, parameters(measured))
             .await
             .expect("delete a page");
+        let steps = writer_turn_so_far().expect("counted writer turn").now.1 - before;
         drop(transaction);
         let lines: Vec<&str> = plan
             .iter()
@@ -300,12 +422,13 @@ async fn statement_cost(
             .collect();
         (
             plan_buffers(&lines),
+            steps,
             full_scans(&lines.join(dialect.node_separator)),
         )
     })
     .await;
     StatementCost {
-        name,
+        name: measured.name,
         work: buffers + steps,
         full_scans: scans,
     }
