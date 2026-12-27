@@ -806,7 +806,7 @@ def wait_for_table_sync(
     *,
     after: datetime,
 ) -> None:
-    """Wait for a report that `table` synced without a failure from a read begun after `after`."""
+    """Wait for a report that `table` synced without a failure in a sync cycle begun after `after`."""
     deadline: float = time.monotonic() + 45
     while not any(
         _synced_without_failure(report, table, after) for report in location_health_reports(api)
@@ -823,7 +823,7 @@ def _synced_without_failure(report: dict[str, Any], table: str, after: datetime)
         table,
         None,
     ) and datetime.fromisoformat(report["received_at"]) - timedelta(
-        milliseconds=health["elapsed_millis"]
+        milliseconds=health["progress"]["elapsed_millis"]
     ) > after
 
 
