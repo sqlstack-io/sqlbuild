@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
-use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
@@ -22,7 +21,6 @@ use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::execution::change_run_linked::change_run_linked;
-use dagnet_server::runs::models::HeartbeatResponse;
 use dagnet_server::runs::models::RunAuthority;
 
 use dagnet_server::api::main::machine::require_reports::require_reports;
@@ -111,20 +109,6 @@ pub(crate) async fn report_batch(
     )
     .await?;
     Ok(Json(RunChangeBatchReceipt { applied }))
-}
-
-#[utoipa::path(post, path = "/api/runs/{run_id}/heartbeat", params(("run_id" = Uuid, Path)),
-    responses((status = 200, body = HeartbeatResponse), (status = 401, description = "Invalid credential"),
-        (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
-pub(crate) async fn heartbeat(
-    Extension(store): Extension<dagnet_server::health::models::Liveness>,
-    (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
-    Path(run_id): Path<Uuid>,
-) -> Result<Json<HeartbeatResponse>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
-    Ok(Json(
-        heartbeat_run(store, (run_id, claim_id), facts.stale_claim_timeout).await?,
-    ))
 }
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/output", params(("run_id" = Uuid, Path)),

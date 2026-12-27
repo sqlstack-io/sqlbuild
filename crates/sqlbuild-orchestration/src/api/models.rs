@@ -6,8 +6,8 @@ use uuid::Uuid;
 use crate::api::_helpers::resources::{
     administrators, changed_builds, location_health, location_work, person_checks, person_cost,
     person_location_work, person_maintenance, person_node_sql, person_operations, person_plans,
-    person_reads, person_republish, person_run_follow, person_selection, run_reads, runs,
-    snapshots, trigger_reads, warehouse_metadata,
+    person_reads, person_republish, person_run_follow, person_selection, run_heartbeat, run_reads,
+    runs, snapshots, trigger_reads, warehouse_metadata,
 };
 
 #[derive(Debug, utoipa::OpenApi)]
@@ -92,7 +92,7 @@ use crate::api::_helpers::resources::{
         runs::execution,
         runs::report,
         runs::report_batch,
-        runs::heartbeat,
+        run_heartbeat::heartbeat,
         runs::output,
         runs::recall,
         run_reads::recent,
