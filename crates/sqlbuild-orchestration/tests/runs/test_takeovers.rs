@@ -588,6 +588,47 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     .expect("run"),
                 target_blocks().await.expect("target read"),
             );
+            let api = crate::api::tests::helpers::start_api_with_authentication(
+                store,
+                dagnet_server::api::models::ApiAuthentication {
+                    login: dagnet_server::api::models::HumanLogin::Password(
+                        "https://control.example.com".into(),
+                    ),
+                    ..Default::default()
+                },
+            )
+            .await;
+            let client = dagnet_api::tls::main::client_builder::client_builder()
+                .build()
+                .expect("client");
+            let target = format!(
+                "{}/api/control/locations/{}/targets/development",
+                api.url, scope.0
+            );
+            for (path, pointer) in [
+                (format!("{target}/lost-run-blocks"), "/0"),
+                (
+                    format!("{target}/runs/{}/lost-run-blocks", blocked.request.run_id),
+                    "/blocked_by/0",
+                ),
+            ] {
+                let person = &roles.administrator;
+                let answer = crate::api::tests::denials_helpers::person_send(
+                    &client,
+                    (&path, &person.bearer, &person.csrf),
+                    None,
+                )
+                .await
+                .error_for_status()
+                .expect("lost blocks")
+                .json::<serde_json::Value>()
+                .await
+                .expect("JSON");
+                let block = answer.pointer(pointer).expect("lost block");
+                assert_eq!(block["warehouse_user"], "ETL");
+                assert!(block.get("writer").is_none());
+            }
+            crate::api::tests::helpers::stop_api(api).await;
             let confirm = ConfirmStoppedRequest {
                 reason: "The warehouse console shows no queries for ETL".into(),
                 from: ConfirmedFrom::Cli,
