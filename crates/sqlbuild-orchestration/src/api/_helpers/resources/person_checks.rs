@@ -18,11 +18,7 @@ use dagnet_store::store::models::ControlStore;
         (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn list() {}
+fn _schema_list() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}", operation_id = "readPersonCheckHistory",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path),
@@ -30,11 +26,7 @@ pub(crate) async fn list() {}
     responses((status = 200, body = Vec<CheckResult>, description = "Empty for an unknown check"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn history() {}
+fn _schema_history() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}/sql", operation_id = "readPersonCheckSql",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path)),
@@ -59,8 +51,4 @@ pub(crate) async fn sql(
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path), ("event_id" = Uuid, Path)),
     responses((status = 200, body = Option<CheckEvidence>), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn evidence() {}
+fn _schema_evidence() {}

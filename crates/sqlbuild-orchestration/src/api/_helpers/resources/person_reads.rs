@@ -70,11 +70,7 @@ const COST_DAYS: (u32, u32) = (7, 90);
         (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_nodes() {}
+fn _schema_run_nodes() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes", operation_id = "listPersonRunNodeChanges",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunNodeChangesQuery),
@@ -136,11 +132,7 @@ pub(crate) async fn run_family(
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_root_failures() {}
+fn _schema_run_root_failures() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges", operation_id = "listPersonRunEdges",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
@@ -148,11 +140,7 @@ pub(crate) async fn run_root_failures() {}
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_edges() {}
+fn _schema_run_edges() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/nodes", operation_id = "listPersonCatalogNodes",
     params(("location_id" = Uuid, Path), ("target" = String, Path),
@@ -162,22 +150,14 @@ pub(crate) async fn run_edges() {}
         (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn nodes() {}
+fn _schema_nodes() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/node-states", operation_id = "readPersonNodeStates",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = NodeStatesRecord, description = "Every current node's state at the state version node_status events continue from"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn node_states() {}
+fn _schema_node_states() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs", operation_id = "listPersonNodeRuns",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("node_key" = String, Path),
@@ -185,11 +165,7 @@ pub(crate) async fn node_states() {}
     responses((status = 200, body = Vec<NodeRunRecord>, description = "Runs that built the node, newest first"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn node_runs() {}
+fn _schema_node_runs() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events", operation_id = "listPersonRunEvents",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
@@ -200,11 +176,7 @@ pub(crate) async fn node_runs() {}
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_events() {}
+fn _schema_run_events() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks", operation_id = "readPersonLostRunBlocks",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
@@ -422,11 +394,7 @@ pub(crate) async fn run_statement_sql(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run or check result not found")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_check_evidence() {}
+fn _schema_run_check_evidence() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error", operation_id = "readPersonRunNodeError",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), ("node_key" = String, Path)),
@@ -434,11 +402,7 @@ pub(crate) async fn run_check_evidence() {}
         (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on the node"),
         (status = 404, description = "Node not found in this run")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_node_error() {}
+fn _schema_run_node_error() {}
 
 #[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/node-errors", operation_id = "readPersonRunNodeErrors",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
@@ -447,11 +411,7 @@ pub(crate) async fn run_node_error() {}
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Asked for none or more than 100 nodes"),
         (status = 401, description = "Session rejected")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_node_errors() {}
+fn _schema_run_node_errors() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output", operation_id = "readPersonRunOutput",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
@@ -459,11 +419,7 @@ pub(crate) async fn run_node_errors() {}
         (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn run_output() {}
+fn _schema_run_output() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/jobs/{job_key}", operation_id = "readPersonJob",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("job_key" = String, Path)),
@@ -512,11 +468,7 @@ pub(crate) async fn jobs(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = ProvidersRead, description = "Declared providers without setting values"), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn providers() {}
+fn _schema_providers() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers", operation_id = "listPersonTriggers",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
@@ -551,11 +503,7 @@ pub(crate) async fn triggers(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Sensor not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-#[expect(
-    dead_code,
-    reason = "DagNet's person read routes serve it; the annotation keeps SQLBuild's types in the OpenAPI document."
-)]
-pub(crate) async fn sensor_state() {}
+fn _schema_sensor_state() {}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events", operation_id = "readPersonSensorEvents",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path), SensorEventsQuery),
