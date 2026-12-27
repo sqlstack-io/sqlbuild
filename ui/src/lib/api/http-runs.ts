@@ -1,9 +1,9 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode } from '$lib/status';
 import { shellQuote } from '$lib/run/command';
-import { queueEntriesOf as queueEntriesWith, requesterOf, runRowPageOver as rowPageWith, toRuns as toRunsWith } from '@sqlstack/dagnet-ui/run-wire';
+import { queueEntriesOf as queueEntriesWith, toRun as sharedRun, runRowPageOver as rowPageWith, toRuns as toRunsWith } from '@sqlstack/dagnet-ui/run-wire';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRowPage, RunRowQuery, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRowPage, RunRowQuery, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
 
 export { RUN_WINDOW, fullWindow, parseRunCursor, toUnreadableRuns, windowEnd } from '@sqlstack/dagnet-ui/run-wire';
@@ -232,42 +232,10 @@ function cancelOf(run: Run, wire: Wire['RunRecord']): CancelProgress | null {
 	};
 }
 
-function countsOf(wire: Wire['RunRecord']): NodeCounts {
-	const c = wire.node_counts_json;
-	const n = (key: string) => c[key] ?? 0;
-	return {
-		success: n('success'),
-		warn: n('warn'),
-		failed: n('failed') + n('cancelled'),
-		skipped: n('skipped'),
-		notRun: n('not_run'),
-		running: n('running'),
-		pending: n('pending')
-	};
-}
-
 export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount: number): Run {
 	return {
-		id: wire.run_id,
-		kind: wire.kind,
-		origin: wire.origin,
-		status: wire.status,
-		statusReason: wire.status_reason ?? null,
-		cancelRequestedAt: isActiveRun(wire.status) ? (wire.cancel_requested_at ?? null) : null,
-		cancelForced: wire.cancel_forced ?? false,
-		// A group's cancel stops each running member as the group, not as the person.
-		...(wire.cancelled_by ? { cancelledBy: { name: wire.canceller_name ?? null, group: wire.cancelled_by === 'system:group', reason: wire.cancel_reason ?? null } } : {}),
+		...sharedRun(wire, locationId, childRunCount),
 		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null, help: (wire.failure as { help?: string | null }).help ?? null } : null,
-		jobKey: wire.job_key ?? null,
-		parentRunId: wire.parent_run_id ?? null,
-		rootRunId: wire.root_run_id,
-		childRunCount,
-		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null, jobKey: w.job_key ?? null })),
-		triggerId: wire.trigger_id ?? null,
-		triggerName: wire.trigger_name ?? null,
-		tickId: wire.tick_id ?? null,
-		tickScheduledFor: null,
-		rerunOfRunId: wire.rerun_of_run_id ?? null,
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
 		settings: wire.settings ?? {},
@@ -276,25 +244,11 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		adhocJobs: wire.adhoc_jobs ?? [],
 		work: { command: wire.work?.command ?? 'build', cloneFrom: wire.work?.clone_from ?? null },
 		window: wire.window ? { start: String(wire.window.start), end: String(wire.window.end) } : null,
-		requestedBy: requesterOf(wire),
-		priority: wire.priority,
 		rewriteHistory: wire.rewrite_history,
-		locationId,
-		target: wire.target,
-		snapshotId: wire.snapshot_id,
-		snapshotGeneration: wire.snapshot_generation ?? null,
-		gitRevision: wire.git_revision ?? null,
-		queuedAt: wire.queued_at,
-		launchedAt: wire.launched_at ?? null,
-		startedAt: wire.started_at ?? null,
-		endedAt: wire.ended_at ?? null,
-		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
-		nodeCounts: countsOf(wire),
 		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
 		versionPolicy: wire.version_policy ?? null,
 		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, job: s.job_key ?? '', reason: s.reason_code, message: s.message })),
-		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id })),
-		notWaitedFor: (wire.not_waited_for ?? []).map((n) => ({ jobKey: n.job_key, runId: n.run_id ?? null, status: n.status ?? null }))
+		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id }))
 	};
 }
 

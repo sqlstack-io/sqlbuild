@@ -647,7 +647,7 @@ wheels = [
 
 [[package]]
 name = "dagnet"
-version = "0.23.0"
+version = "0.25.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
@@ -657,12 +657,12 @@ dependencies = [
     { name = "uuid6" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/56/85f2f13179121cfab67390742a12faaa9cce2685b277b14ffc7965a09612/dagnet-0.23.0.tar.gz", hash = "sha256:30c33138de4a593161eaa72de63a1ab5b42465eb5fffe2e5554224e1135965b7", size = 1579034, upload-time = "2026-12-27T12:33:40.939Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9d/35/3ba5451bce982aee7da9463147675e489b007707a9a98d02500ad7db1561/dagnet-0.25.0.tar.gz", hash = "sha256:f7ca092d2c1f6d9d4fa588ff359dc9127c3a277fd035f71eb354931f53391004", size = 1581821, upload-time = "2026-12-27T16:08:38.455Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d5/dc/ddd0e6cf57f2bbd814f7516d11d64f69079e55e72f1061e6e99a9add5cfa/dagnet-0.23.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:d0681a25691af8ca0a6b2ba4ded201b9bf7c001463d9bcd7a1171b1db1e122f3", size = 19011933, upload-time = "2026-12-27T12:33:31.509Z" },
-    { url = "https://files.pythonhosted.org/packages/67/33/48a83c44f33fa5830e6885093ef521eaeacf8d58510ea3b7024a52382af5/dagnet-0.23.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:f396441f0b8709992a35ff54e43aaedc8330e5cc1eb272a8590032bd00b4e765", size = 20602947, upload-time = "2026-12-27T12:33:33.915Z" },
-    { url = "https://files.pythonhosted.org/packages/5e/89/316d47f5cedc023339fc70a17fd1ebb0745a243412cc30992784814f5993/dagnet-0.23.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:835b747bcf2364072576fe1f931fdddb31d435111dd27830ae784bb8ddb79ea6", size = 21302684, upload-time = "2026-12-27T12:33:36.093Z" },
-    { url = "https://files.pythonhosted.org/packages/61/83/6fbe8a7d85f4789ebe21f120fa7cf00898d156688f2dd1a33536aef3e955/dagnet-0.23.0-cp312-abi3-win_amd64.whl", hash = "sha256:7a54621c7eeb46803ae3e308d6964fb453d7f3c194bad74c02135a4863971a40", size = 21547393, upload-time = "2026-12-27T12:33:38.542Z" },
+    { url = "https://files.pythonhosted.org/packages/27/02/8c2438d18902830fa0e018376732fc57545997982da6a6cfc2c5e8dbd3fe/dagnet-0.25.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:89f14914d423751bf00fe41b1d4559ba3f76c664a8e8eed3f119c57d12ed631b", size = 18989296, upload-time = "2026-12-27T16:08:27.015Z" },
+    { url = "https://files.pythonhosted.org/packages/59/45/3482e146ea998c0d1c503bcfacc265b23759d597d12d8f0409e96360e614/dagnet-0.25.0-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:5c0abc466f497c6d30e574115870a3a03af6a3d90e322736bd09855eb1f614fb", size = 20656190, upload-time = "2026-12-27T16:08:30.018Z" },
+    { url = "https://files.pythonhosted.org/packages/55/f1/af3e76f125bf5129f08239826eef39a8a305f4a6539640b393bbc2f13d85/dagnet-0.25.0-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:9059177b6d4571cd8fe80d84cb9e96bbebc64b3b461601a00a8aeda43afe28fc", size = 21371483, upload-time = "2026-12-27T16:08:33.067Z" },
+    { url = "https://files.pythonhosted.org/packages/21/02/bcbe46d7e80e20ac178d09ab3b190075b1efec7a4c0e53d984691f1ed7b0/dagnet-0.25.0-cp312-abi3-win_amd64.whl", hash = "sha256:acd672e61fd1967a40160316bdceea509e372858ae5e8ed2252ae0e1e42d29ad", size = 21519335, upload-time = "2026-12-27T16:08:36.211Z" },
 ]
 
 [[package]]
@@ -3882,7 +3882,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.414.0"
+version = "0.415.0"
 source = { editable = "." }
 dependencies = [
     { name = "dagnet" },
@@ -3954,7 +3954,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=0.15" },
-    { name = "dagnet", specifier = "==0.23.0" },
+    { name = "dagnet", specifier = "==0.25.0" },
     { name = "dagster", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "dagster-webserver", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "databricks-sdk", marker = "extra == 'databricks'", specifier = ">=0.47.0" },
