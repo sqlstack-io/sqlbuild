@@ -62,7 +62,7 @@ const PLAN_ROWS: &str = "INSERT INTO sqb_location_work (request_id, location_id,
     generation, request_json, requested_by, requested_at, expires_at, completed_at) \
     SELECT {uuid}, $5, $6, $7, $8, '{}', 'history', $2, $1, $1";
 
-/// One location instance of location `$5`'s target `$2` per row of the dialect's series, last seen at `$1`; `{uuid}` numbers each.
+/// One location instance of location `$5`'s target `$2` per row of the dialect's series, last seen at `$1`; `{uuid}` numbers each. Instances stay as few in an old store as in a young one, so both hold the same handful.
 const INSTANCE_ROWS: &str = "INSERT INTO sqb_location_instances (instance_id, location_id, target, \
     last_seen_at, health_json) SELECT {uuid}, $5, CAST($2 AS TEXT), $1, '{}'";
 
@@ -88,7 +88,7 @@ const LOCATION_HISTORY_STEPS: [(&str, i64); 3] = [
 const PLAN_DIFF_ROWS: &str = "INSERT INTO sqb_plan_diffs (request_id, model, diff_json) \
     SELECT request_id, 'orders', '{}' FROM sqb_location_work";
 
-/// The tables that grow with a store's history, and the aliases the measured statements give them: a plan that reads one whole costs more as the store ages.
+/// The tables that grow with a store's history, and the aliases the measured statements give them: a plan that reads one whole costs more as the store ages. Location instances are not among them: a store holds one per process session seen within the location horizon, however old it is, so their prune may read them whole.
 const HISTORY_RELATIONS: [&str; 9] = [
     "recall_events",
     "recall_server_requests",
@@ -300,14 +300,18 @@ pub(crate) async fn retention_cost(aged: AgedStore) -> RetentionCost {
             cutoff: Box::new(move |now| horizon(now, ServerRequestRetention::default())),
         })
         .collect();
-    deletions.extend(LOCATION_HISTORY_STEPS.into_iter().zip(location_pages).map(
-        |((name, days), sql)| PagedDeletion {
-            name,
-            sql: sql.to_owned(),
-            page: location_page,
-            cutoff: Box::new(move |now| now - TimeDelta::days(days)),
-        },
-    ));
+    let [work, instances, evaluations] = location_pages;
+    deletions.extend(
+        LOCATION_HISTORY_STEPS
+            .into_iter()
+            .zip([work, instances, evaluations])
+            .map(|((name, days), sql)| PagedDeletion {
+                name,
+                sql: sql.to_owned(),
+                page: location_page,
+                cutoff: Box::new(move |now| now - TimeDelta::days(days)),
+            }),
+    );
     let mut statements = Vec::new();
     for measured in 1..=deletions.len() {
         statements.push(statement_cost(store, aged.dialect, &deletions[..measured]).await);
