@@ -1,4 +1,4 @@
-import { NAMED_MAX } from '@sqlstack/dagnet-ui/sensors';
+import { NAMED_MAX, shownCursor, toEvaluation as sensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
 import type { components } from '$control/schema.d.ts';
 import { ApiError } from './client';
 import type { Iso } from './types';
@@ -120,31 +120,10 @@ export function toTriggerStateEvent(wire: Wire['PersonTriggerChange']): TriggerS
 	};
 }
 
-/** A built-in sensor's cursor is a control event position; a custom sensor's is its own value. */
-const shownCursor = (cursor: Wire['PersonSensorCursor']): string | null => cursor.custom ?? (cursor.event_storage_id > 0 ? `event ${cursor.event_storage_id}` : null);
-
 const OUTCOMES: readonly SensorEvaluationOutcome[] = ['running', 'handled', 'skipped', 'started', 'failed', 'timed_out', 'abandoned'];
 
 function toEvaluation(wire: Wire['PersonSensorEvaluation']): SensorEvaluation {
-	return {
-		id: wire.evaluation_id,
-		outcome: OUTCOMES.find((o) => o === wire.outcome) ?? 'running',
-		requestedAt: wire.requested_at,
-		finishedAt: wire.finished_at ?? null,
-		cursorBefore: shownCursor(wire.cursor_before),
-		cursorAfter: wire.cursor_after ? shownCursor(wire.cursor_after) : null,
-		eventId: wire.event_id ?? null,
-		eventSummary: wire.event_summary ?? null,
-		runIds: wire.run_ids,
-		skipReason: wire.skip_reason ?? null,
-		skippedFor: wire.skipped_for,
-		failureCode: wire.failure_code ?? null,
-		error: wire.error ?? null,
-		abandonedBecause: wire.abandoned_because ?? null,
-		skippedBy: wire.skipped_by ?? null,
-		unreadable: wire.unreadable ?? null,
-		definitionFingerprint: wire.definition_fingerprint
-	};
+	return { ...sensorEvaluation(wire), outcome: OUTCOMES.find((o) => o === wire.outcome) ?? 'running' };
 }
 
 /** A sensor whose latest ticks failed, as the trigger list and Overview show it. */

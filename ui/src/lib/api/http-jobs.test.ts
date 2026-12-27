@@ -151,6 +151,8 @@ describe('trigger mapping', () => {
 			['e-old', 'started', null, 'event 40', 'source:abc', ['r-7'], null, null, ['r-busy', 'r-busy']]
 		]);
 		expect(detail.runRequests).toEqual([{ runKey: 'stock-7', runId: 'r-7', evaluationId: 'e-old', requestedAt: '2026-11-07T06:00:05Z', runStatus: 'success' }]);
+		const newerServer = { ...state, evaluations: state.evaluations.map((tick) => ({ ...tick, outcome: 'unrecognized' })) };
+		expect(triggerDetailOf(toTrigger(onInventory, [], null), onInventory, [], [], newerServer).evaluations?.[0].outcome).toBe('running');
 		const fresh = triggerDetailOf(toTrigger(onInventory, [], null), onInventory, [], [], { ...state, cursor: null, evaluations: [], failing: null });
 		expect([fresh.sensor?.cursor, fresh.sensor?.cursorKnown, fresh.definitionChanged, fresh.sensor?.cursorUpdatedAt, fresh.sensor?.failing, fresh.jobKey]).toEqual([null, true, false, null, null, null]);
 	});

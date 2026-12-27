@@ -403,6 +403,17 @@ fn _schema_sensor_events() {}
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 fn _schema_snapshots() {}
 
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-documents/{kind}", operation_id = "readPersonSnapshotDocument",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("kind" = String, Path, description = "SQLBuild serves only `semantic`"),
+        ("If-None-Match" = Option<String>, Header, description = "An ETag from an earlier response")),
+    responses((status = 200, body = serde_json::Value, description = "The semantic document for readers of every current node", headers(("ETag" = String))),
+        (status = 304, description = "The snapshot has not changed", headers(("ETag" = String))),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Unknown kind or no published document")), security(("session" = []), ("cliSession" = [])))]
+fn _schema_snapshot_document() {}
+
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/health", operation_id = "readPersonLocationHealth",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = PersonLocationHealth, description = "This target's state and the newest health observations and instance check-ins it was computed from"),

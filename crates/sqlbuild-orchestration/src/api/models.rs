@@ -49,6 +49,7 @@ use crate::api::_helpers::resources::{
         person_reads::_schema_sensor_state,
         person_reads::_schema_sensor_events,
         person_reads::_schema_snapshots,
+        person_reads::_schema_snapshot_document,
         person_reads::_schema_health,
         person_reads::_schema_problems,
         person_operations::catalog,

@@ -9,9 +9,10 @@ import sys
 from collections.abc import Callable
 from importlib.machinery import ModuleSpec
 from pathlib import Path
-from types import ModuleType, UnionType
-from typing import TYPE_CHECKING, Annotated, Literal, Union, get_args, get_origin, get_type_hints
+from types import ModuleType
+from typing import TYPE_CHECKING, get_type_hints
 
+from dagnet.provider.main.annotation_text import annotation_text
 from dagnet.runtime.observability.models import LifecycleEvent
 from dagnet.runtime.user_code.main.register_user_code_root import register_user_code_root
 from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
@@ -442,6 +443,8 @@ def provider_usages(
 def provider_settings(*, provider_class: type) -> dict[str, object]:
     """A provider class's path, docstring and declared setting fields; never a setting value."""
 
+    from dagnet.provider.main.environment_alias import environment_alias
+
     config: dict[str, object] = dict(getattr(provider_class, "model_config", {}))
     fields: dict[str, FieldInfo] = getattr(provider_class, "model_fields", {})
     lines: dict[str, int] = _field_lines(provider_class)
@@ -450,9 +453,9 @@ def provider_settings(*, provider_class: type) -> dict[str, object]:
         rows.append(
             {
                 "name": name,
-                "type": _annotation_text(info.annotation),
+                "type": annotation_text(info.annotation),
                 "required": info.is_required(),
-                "alias": _environment_alias(info),
+                "alias": environment_alias(info.validation_alias or info.alias),
                 "description": info.description,
                 "line": lines.get(name),
             }
@@ -489,39 +492,3 @@ def _field_lines(provider_class: type) -> dict[str, int]:
         if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
             lines[statement.target.id] = first + statement.lineno - 1
     return lines
-
-
-def _environment_alias(info: FieldInfo) -> str | None:
-    """The first environment variable an alias names: an `AliasChoices` choice or path head."""
-
-    from pydantic import AliasChoices, AliasPath
-
-    alias: object = info.validation_alias or info.alias
-    if isinstance(alias, AliasChoices | AliasPath):
-        first: object = next(iter(alias.convert_to_aliases()), None)
-        if isinstance(first, list):
-            first = next(iter(first), None)
-        return first if isinstance(first, str) else None
-    return alias if isinstance(alias, str) else None
-
-
-def _annotation_text(annotation: object) -> str:
-    """An annotation as a reader writes it: `SecretStr | None`, `list[str]` or `Literal['gzip']`."""
-
-    if annotation is None or annotation is type(None):
-        return "None"
-    origin: object = get_origin(annotation)
-    arguments: tuple[object, ...] = get_args(annotation)
-    if origin is None or not arguments:
-        if isinstance(annotation, type):
-            return annotation.__name__
-        return str(annotation).replace("typing.", "")
-    if origin is Annotated:
-        return _annotation_text(arguments[0])
-    if origin is Literal:
-        return f"Literal[{', '.join(repr(argument) for argument in arguments)}]"
-    parts: list[str] = [_annotation_text(argument) for argument in arguments]
-    if origin is Union or origin is UnionType:
-        return " | ".join(parts)
-    name: str = origin.__name__ if isinstance(origin, type) else str(origin).replace("typing.", "")
-    return f"{name}[{', '.join(parts)}]"

@@ -2,7 +2,7 @@
 	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import SelectionChips from '@sqlstack/dagnet-ui/selection/selection-chips.svelte';
 	import JobDetail from '@sqlstack/dagnet-ui/job-detail.svelte';
-	import type { JobHost, PickedNode, SelectedMember } from '@sqlstack/dagnet-ui/job-detail';
+	import type { JobHost, PickedNode } from '@sqlstack/dagnet-ui/job-detail';
 	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { pickNode } from '@sqlstack/dagnet-ui/lineage/graph-pick';
@@ -13,7 +13,7 @@
 	import GroupGrid from './group-grid.svelte';
 	import { page } from '$app/state';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import { createDetailsPanel } from '@sqlstack/dagnet-ui/lineage/details-panel.svelte';
+	import { createJobGraph } from '@sqlstack/dagnet-ui/job-graph.svelte';
 	import { openRow, to } from '$lib/paths';
 	import { goto } from '$app/navigation';
 	import type { CatalogNode, JobDetail as Job, RunNode } from '$lib/api';
@@ -31,7 +31,7 @@
 	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
 	import MemberGraph from '@sqlstack/dagnet-ui/lineage/member-graph.svelte';
 	import { JOB_GRAPH_FOLDERS } from '$lib/app-hosts';
-	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '@sqlstack/dagnet-ui/lineage/member-graph';
+	import { waitLinks, type MemberInfo } from '@sqlstack/dagnet-ui/lineage/member-graph';
 	import { discoveredBoxes, setsInJob } from '@sqlstack/dagnet-ui/discovered';
 
 	let { name }: { name: string } = $props();
@@ -68,57 +68,17 @@
 	const selectionNames = $derived((catalog.data ?? []).filter((n) => jobKeys.has(n.key)).map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
 	/** The job's nodes the graph draws: those the selection holds, or all of them. */
 	const shownKeys = $derived(selection.active && selection.keys ? (def?.resolvedNodes ?? []).filter((k) => selection.keys!.has(k)) : (def?.resolvedNodes ?? []));
-	/** A group's members holding a selected node, each with only those nodes. */
-	const shownMembers = $derived.by(() => {
-		const all = def?.groupMembers ?? [];
-		const keys = selection.active ? selection.keys : null;
-		if (!keys || !memberJobs.data) return { members: all, info: memberJobs.data ?? new Map<string, MemberInfo>() };
-		const info = new Map<string, MemberInfo>();
-		for (const [k, m] of memberJobs.data) info.set(k, { ...m, nodes: m.nodes?.filter((n) => keys.has(n)) ?? null, nodeCount: m.nodes ? m.nodes.filter((n) => keys.has(n)).length : m.nodeCount });
-		return { members: all.filter((m) => (info.get(m.jobKey)?.nodes?.length ?? 0) > 0), info };
-	});
 	// A run is always reviewed on the plan page before it starts.
 	function run() {
 		void goto(to(planHref([], 'build', { job: name, jobGroup: def?.kind === 'job_group', work: def && { command: def.work.command, settings: def.settings } })));
 	}
 	// A group's History tab: its members × its last 14 runs; `?tab=history` opens on it.
 	const startOn = page.url.searchParams.get('tab') === 'history' ? 'history' : 'overview';
-	// Nodes clicked in the graph, by catalog key, for the details panel; what runs is the selection bar's.
-	let picked = $state<string[]>([]);
-	// On a group's graph: the member job, or one of its nodes, selected.
-	let memberSelection = $state<MemberSelection | null>(null);
-	$effect(() => {
-		if (def?.kind === 'job_group') picked = memberSelection?.node ? [memberSelection.node] : [];
-	});
-	// A group's sidebar works as Lineage's: closed until something is selected, then as the person last left it.
-	const details = createDetailsPanel('job-group', () => !!memberSelection);
-	const railOpen = $derived(def?.kind !== 'job_group' || details.open);
-	const selectedMember = $derived(memberSelection && !memberSelection.node ? memberSelection.member : null);
-	/** The selected member as the group declares it: what it waits for, and the times of day `start_by` and `not_before` set. */
-	const memberDef = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember) ?? null);
-	/** Upstream members the selected member reads without waiting for, each with the node links it reads through. */
-	const memberNotWaited = $derived(
-		memberDef ? (memberDef.notWaitedFor ?? []).map((upstream) => ({ upstream, reasons: (notWaitedLinks([memberDef]).get(`${upstream}>${memberDef.jobKey}`) ?? []).slice(0, 5) })) : []
-	);
-	/** The member job selected on the graph, as the side panel shows it. */
-	const member = $derived.by((): SelectedMember | null => {
-		if (!selectedMember) return null;
-		const facts = memberJobs.data?.get(selectedMember) ?? null;
-		return {
-			key: selectedMember,
-			nodeCount: facts?.nodeCount,
-			description: facts?.description,
-			lastRun: facts?.lastRun,
-			waits: def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : [],
-			notWaited: memberNotWaited,
-			startBy: memberDef?.startBy ?? null,
-			notBefore: memberDef?.notBefore ?? null
-		};
-	});
+	const jobGraph = createJobGraph(() => def, () => memberJobs.data, () => links, () => selection.active ? selection.keys : null);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	/** The nodes clicked in the graph, each with what the Catalog knows of it. */
 	const pickedNodes = $derived(
-		picked.flatMap((k): PickedNode[] => {
+		jobGraph.picked.flatMap((k): PickedNode[] => {
 			const n = byKey.get(k);
 			if (!n) return [];
 			return [
@@ -193,7 +153,7 @@
 	canToggle={app.can('trigger.toggle')}
 	canSkip={app.can('sensor.reset_cursor')}
 	refusal={app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)")}
-	{startOn} {railOpen} {member} picked={pickedNodes}
+	{startOn} railOpen={jobGraph.railOpen} member={jobGraph.member} picked={pickedNodes}
 	graphReady={def?.kind === 'job_group' ? !!memberJobs.data : !!catalog.data}
 	graphError={def?.kind === 'job_group' ? memberJobs.error : catalog.error}
 	{host}
@@ -208,10 +168,10 @@
 	{#snippet graph()}
 		{#if def?.kind === 'job_group'}
 			<!-- A group draws its member jobs; each member's page draws that job's nodes. -->
-			<GraphBoundary><MemberGraph folders={JOB_GRAPH_FOLDERS} members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, selectorOf, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
+			<GraphBoundary><MemberGraph folders={JOB_GRAPH_FOLDERS} members={jobGraph.shownMembers.members} info={jobGraph.shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={jobGraph.selection} onpick={(pick, event) => pickNode(selection, selectorOf, pick, event)} details={{ open: jobGraph.details.open, toggle: jobGraph.details.toggle }} /></GraphBoundary>
 		{:else if catalog.data}
 			{#key boxes.length}
-				<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} onpick={(key, event) => pickNode(selection, selectorOf, { node: key }, event)} /></GraphBoundary>
+				<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (jobGraph.picked = keys)} onpick={(key, event) => pickNode(selection, selectorOf, { node: key }, event)} /></GraphBoundary>
 			{/key}
 		{/if}
 	{/snippet}
