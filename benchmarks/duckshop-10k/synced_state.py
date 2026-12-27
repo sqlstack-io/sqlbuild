@@ -124,8 +124,13 @@ def planned_identities(capture: Path, dialect: str) -> dict[str, dict[str, str]]
     found: dict[str, dict[str, str]] = {}
     audits: dict[str, list[dict[str, Any]]] = {}
     pending: list[Any] = [document]
+    visited: set[int] = set()
     while pending:
         value: Any = resolved(pending.pop())
+        if isinstance(value, (dict, list)):
+            if id(value) in visited:
+                continue
+            visited.add(id(value))
         if isinstance(value, list):
             pending.extend(value)
             continue
